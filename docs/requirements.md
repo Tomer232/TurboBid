@@ -195,7 +195,7 @@ flowchart LR
 | ID | Requirement | P |
 |---|---|---|
 | NF-1 | Every service returns errors as RFC 9457 `problem+json` with a stable `code`. The list of codes is part of each OpenAPI contract | M |
-| NF-2 | Bedrock throttled or down during checks: 3 retries with backoff, then `check_failed`, visible to the seller, retryable (L-7) | M |
+| NF-2 | Bedrock throttled or down during checks: 3 retries with backoff, then `check_failed`, visible to the seller, retryable (L-7). The exception is the brief's summary: if only that call fails, the brief is published without a summary | M |
 | NF-3 | Bedrock throttled or down during Q&A: `503` with `Retry-After`. The question is not lost; the user can resend | M |
 | NF-4 | pricing-service down or slow (over 2 s): the brief is published without a price range and says so | M |
 | NF-5 | NHTSA down (vPIC, or the complaints and recalls API during R-9): the check retries, then the listing goes to `check_failed`, retryable. No listing goes live with an unchecked VIN or without its model check | M |

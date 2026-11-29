@@ -33,7 +33,7 @@ flowchart LR
 | 003 | Document upload to S3, outbox relay to SQS | listing-service | D-1 to D-3, D-9, NF-7 | A, after 002 |
 | 004 | Corpus: NHTSA ingestion (pre-load and on demand), embeddings, hybrid retrieval | agent-service | R-1 to R-5, R-8 to R-10, Q-7 | B |
 | 005 | Worker: queue consumers, retries, auction close scheduling | worker | B-9, B-10, NF-6, NF-7, NF-10 | C |
-| 006 | The three checks and the brief | worker, agent-service, listing-service | C-1 to C-15, D-4 to D-8, L-3, L-7, NF-2, NF-4, NF-5, NF-12, NF-17 | after A, B, C, D |
+| 006 | The three checks and the brief, in three parts that share `006-checks-overview.md`: 006a brief storage (listing-service), 006b check jobs (agent-service), 006c orchestration (worker) | three services | C-1 to C-15, D-4 to D-8, L-3, L-7, NF-2, NF-4, NF-5, NF-12, NF-17 | after A, B, C, D; the three parts in parallel |
 | 007 | Fair-price model and service | pricing-service | P-1 to P-7, NF-15 | D |
 | 008 | Listing assistant (LangGraph) and Q&A | agent-service, listing-service | Q-1 to Q-9, NF-3, NF-13, NF-18, NF-25 | after 006 |
 | 009 | Email notifications through SNS | worker, listing-service | N-1 to N-8 | after 006 |

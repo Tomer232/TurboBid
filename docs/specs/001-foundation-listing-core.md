@@ -101,7 +101,7 @@ Listing as returned to the public: `id`, `seller` (`id`, `display_name`), `vin`,
 
 | Method and path | Caller | Body | Success | Error codes |
 |---|---|---|---|---|
-| `POST /listings/{id}/transitions` | worker | `{to, reason}` with `to` one of `live`, `check_failed`, `closed` | `200` listing | `404 listing_not_found`, `409 invalid_transition` |
+| `POST /listings/{id}/transitions` | worker | `{to, reason}` with `to` one of `live`, `check_failed`, `closed`, and `reason` an object `{code, message, details}` | `200` listing | `404 listing_not_found`, `409 invalid_transition` |
 
 Repeating a transition to the status the listing is already in returns `200` and changes nothing, so a redelivered message is harmless.
 
@@ -110,7 +110,7 @@ Repeating a transition to the status the listing is already in returns `200` and
 | Table | Columns |
 |---|---|
 | `users` | `id`, `email` (unique), `display_name`, `password_hash`, `created_at` |
-| `listings` | `id`, `seller_id` → users, `vin`, `make`, `model`, `year`, `mileage`, `title`, `description`, `starting_price`, `reserve_price` (null), `duration`, `status`, `status_reason` (null), `ends_at` (null), `created_at`, `updated_at` |
+| `listings` | `id`, `seller_id` → users, `vin`, `make`, `model`, `year`, `mileage`, `title`, `description`, `starting_price`, `reserve_price` (null), `duration`, `status`, `status_reason` (JSON, null), `ends_at` (null), `created_at`, `updated_at` |
 | `listing_status_events` | `id`, `listing_id`, `from_status` (null), `to_status`, `reason`, `created_at` |
 | `outbox` | `id`, `event_type`, `payload` (JSON), `created_at`, `sent_at` (null) |
 
@@ -139,7 +139,7 @@ Each one becomes at least one automated test.
 13. **AC-13** With one listing of a VIN in `checking`, submitting a second draft with the same VIN returns `409 vin_already_listed`. Two simultaneous submits of two drafts with the same VIN end with exactly one in `checking`.
 14. **AC-14** `PATCH` on a `live` listing returns `409 listing_not_editable`.
 15. **AC-15** Internal transition `checking` → `live` sets `ends_at` to now plus the duration, within a few seconds. `draft` → `live` returns `409 invalid_transition`. Repeating `checking` → `live` on a live listing returns `200` and does not move `ends_at`.
-16. **AC-16** Internal transition to `check_failed` stores the reason; the seller sees it as `status_reason`; the seller can submit again and reaches `checking`.
+16. **AC-16** Internal transition to `check_failed` stores the reason object; the seller sees it as `status_reason` (`code`, `message`, `details`); the seller can submit again and reaches `checking`.
 17. **AC-17** `GET /listings` returns only `live` listings, soonest `ends_at` first. A draft never appears.
 18. **AC-18** `GET /listings/{id}` on someone else's draft returns `404 listing_not_found`; the seller gets `200`.
 19. **AC-19** A public listing response contains `has_reserve` and no `reserve_price`; the seller's response contains `reserve_price`. No listing response contains an email.
