@@ -2,7 +2,8 @@
 
 Solo project by Tomer, built with two Claude models in fixed roles. Read this file first, find your role, and stay in it.
 
-- **Product and scope:** `docs/spec.md` is the source of truth. If code and spec disagree, the spec wins until an ADR changes it.
+- **What this is for:** a demo that gets Tomer hired by the companies watching it, not a product with customers yet. Optimise for what an engineer reviewing it will see and probe. Do not raise legal, consent or real-customer friction concerns with Tomer; he has ruled them out for this build.
+- **Product and scope:** `docs/requirements.md` is the full requirement set and `docs/spec.md` is its 4-page course view. If code and these disagree, they win until an ADR changes them.
 - **Owner:** Tomer makes every product, scope and money call. Both models advise him; neither overrules him.
 
 ## Roles
@@ -42,7 +43,8 @@ The Builder starts with no memory of the Architect's conversation. Everything it
 
 | Path | Written by | Holds |
 |---|---|---|
-| `docs/spec.md` | Architect | Product spec, system-level FR/NFR |
+| `docs/requirements.md` | Architect | Every FR and NFR, with IDs and priorities |
+| `docs/spec.md` | Architect | The course's 4-page spec, derived from the requirements |
 | `docs/specs/NNN-name.md` | Architect | One buildable unit of work |
 | `docs/adr/NNN-name.md` | Architect | One decision: context, options, choice, consequences |
 | `docs/status.md` | Architect, at session end | Current state and sync points |
@@ -52,7 +54,7 @@ The Builder starts with no memory of the Architect's conversation. Everything it
 Each `docs/specs/NNN-name.md` has:
 
 1. **Goal**, in one or two sentences, and the `docs/spec.md` sections it implements.
-2. **FR**, numbered `FR-NNN.x`, each one testable.
+2. **FR**: the requirement IDs from `docs/requirements.md` it covers, plus any spec-level detail, each one testable.
 3. **NFR** with numbers: latency, cost, failure behaviour, security.
 4. **Interfaces:** endpoints, events, table changes. Schemas and signatures are fine; implementations are not.
 5. **Acceptance criteria** the Builder can turn directly into tests.

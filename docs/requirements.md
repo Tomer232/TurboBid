@@ -2,7 +2,9 @@
 
 The full requirement set for the December build. `docs/spec.md` is the 4-page course view of this file; each `docs/specs/NNN-*.md` implements a slice of it and cites these IDs.
 
-**Status:** draft, 29 Nov 2026. Items marked **(OQ-n)** depend on an open question in section 14. Until Tomer decides, the recommendation there is the working assumption.
+**Status:** decided by Tomer on 29 Nov 2026, except OQ-4 (demo documents), which is still open. Section 14 records the decisions.
+
+**What this build is for:** a demo that gets Tomer hired by the companies watching it. Requirements are judged by what an engineer reviewing the system will see and probe: architecture, correctness, failure handling, AI grounding, tests. Hardening for real customers (legal, consent, account recovery, abuse at scale) is out unless it is nearly free.
 
 **Priority:** **M** must (the demo fails without it), **S** should (build if the musts are done), **C** could (only if time is left over).
 
@@ -30,7 +32,8 @@ flowchart LR
 | ID | Requirement | P |
 |---|---|---|
 | U-1 | A visitor can browse live and closed listings, read briefs and read published Q&A without signing in | M |
-| U-2 | Creating a listing, bidding and asking a question require a signed-in user **(OQ-1)** | M |
+| U-2 | Creating a listing, bidding and asking a question require a signed-in user | M |
+| U-7 | Sign-up with email, display name and password. The password is stored only as a salted hash. Sign-in sets a signed session cookie. No email verification, no password reset | M |
 | U-3 | A user has an id, an email and a display name. One account can both sell and buy | M |
 | U-4 | Only the listing's seller can edit it, add documents to it, or answer its forwarded questions | M |
 | U-5 | A seller cannot bid on their own listing | M |
@@ -40,9 +43,9 @@ flowchart LR
 
 | ID | Requirement | P |
 |---|---|---|
-| L-1 | A seller creates a draft with: VIN, make, model, year, mileage, title, description, starting price, auction duration | M |
+| L-1 | A seller creates a draft with: VIN, make, model, year, mileage, title, description, starting price, optional reserve price, auction duration | M |
 | L-2 | The VIN is validated on input: 17 characters, allowed character set, check digit. A bad VIN is rejected with `invalid_vin` before anything is saved | M |
-| L-3 | Only supported make/model/year combinations can be listed; others are rejected with `model_not_supported` and the supported list is shown **(OQ-2)** | M |
+| L-3 | Any car whose VIN decodes to a make, model and year can be listed. If the corpus has no NHTSA data for that model year yet, it is fetched during the checks (R-9) | M |
 | L-4 | Duration is picked from a fixed set that includes short options for demos (10 min, 1 h, 24 h, 7 days). The clock starts when the listing goes live, not at submission | M |
 | L-5 | Status: `draft` → `checking` → `live` or `check_failed` → `closed`. No other transitions. Every transition is recorded with a time and a reason | M |
 | L-6 | Submitting a draft moves it to `checking` and emits `listing.created` | M |
@@ -50,7 +53,7 @@ flowchart LR
 | L-8 | After a listing is live, car details, starting price and end time cannot change. The seller can still add documents and answer questions | M |
 | L-9 | Anyone can list live listings sorted by ending soonest, and open one | M |
 | L-10 | The list can be filtered by make, model, year range and current price | S |
-| L-11 | A seller can attach up to 8 photos. They are displayed and never analysed **(OQ-6)** | S |
+| L-11 | A seller can attach up to 8 photos. They are displayed and never analysed | S |
 | L-12 | A seller can withdraw a listing that has no bids | C |
 
 ## 4. Documents (D)
@@ -61,8 +64,8 @@ flowchart LR
 | D-2 | File type is checked by content, not by extension. Wrong type or size is rejected with a specific code | M |
 | D-3 | Files go to a private S3 bucket. No file is reachable by a public URL | M |
 | D-4 | Each file is turned into service events: date, mileage, work done, shop name. A file that cannot be read is listed as unreadable, with no guessed content | M |
-| D-5 | Extraction leaves out people's names, addresses, phone numbers and plate numbers. They are not stored in `documents.extracted` or in `chunks` | M |
-| D-6 | Buyers see the extracted summary only, not the original file **(OQ-8)** | M |
+| D-5 | Extraction leaves out people's names, addresses, phone numbers and plate numbers. They are not stored in `documents.extracted` or in `chunks` | S |
+| D-6 | Buyers see the extracted summary only, not the original file | M |
 | D-7 | Mileage timeline, computed in code: readings must not go down over time, and the latest reading must not exceed the listing mileage. Each violation becomes a flagged claim | M |
 | D-8 | Adding a document to a live listing re-runs the document check and the brief writer only. The model and identity results are reused | M |
 | D-9 | A seller can remove a document; the brief is rebuilt without it | S |
@@ -72,7 +75,7 @@ flowchart LR
 | ID | Requirement | P |
 |---|---|---|
 | C-1 | **Identity check.** The VIN is decoded through NHTSA vPIC and compared with the seller's make, model and year | M |
-| C-2 | A VIN that does not decode, or decodes to a different make, model or year, stops the listing at `check_failed` with the decoded values shown, so the seller can correct the details **(OQ-3)** | M |
+| C-2 | A VIN that does not decode, or decodes to a different make, model or year, stops the listing at `check_failed` with the decoded values shown, so the seller can correct the details | M |
 | C-3 | **Model check, recalls.** All NHTSA recalls for the make, model and year: campaign number, component, summary, link | M |
 | C-4 | **Model check, complaints.** The top complaint components for that model year. The counts come from SQL over chunk metadata, not from the LLM. The LLM only summarises retrieved complaints for each top component | M |
 | C-5 | Every model-check claim is worded as being about the model, never about this car | M |
@@ -98,7 +101,7 @@ flowchart LR
 | Q-5 | Questions and answers are public on the listing | M |
 | Q-6 | The assistant declines anything that is not about this listing or this model, and gives no buy, sell or bid advice | M |
 | Q-7 | Retrieval for a listing reads only NHTSA chunks for that make, model and year, plus that listing's own document chunks. Another listing's documents can never be retrieved | M |
-| Q-8 | Rate limit: 10 questions per user per listing per hour, else `429` | M |
+| Q-8 | Rate limit: 10 questions per user per listing per hour, else `429` | S |
 | Q-9 | Published seller replies become retrievable for later questions, at the "seller's statement" level | S |
 | Q-10 | Follow-up questions with conversation memory | C |
 
@@ -114,10 +117,10 @@ flowchart LR
 | B-6 | The listing shows the current price, bid count, time left and bid history (display name, amount, time) | M |
 | B-7 | The listing page refreshes price and time left without a reload, by polling every 5 s | M |
 | B-8 | The listing shows where the current price sits against the fair-price range: below, within or above | S |
-| B-9 | At `ends_at` the auction closes: status `closed`, winner and final price recorded. No bids means closed with no winner | M |
+| B-9 | At `ends_at` the auction closes: status `closed`, winner and final price recorded. No bids, or a highest bid below the reserve, means closed with no winner | M |
 | B-10 | Closing is idempotent. A duplicate or late close message changes nothing | M |
-| B-11 | Anti-sniping: a bid in the last 2 minutes extends the auction by 2 minutes **(OQ-9)** | C |
-| B-12 | Reserve price **(OQ-9)** | C |
+| B-11 | Anti-sniping: a bid in the last 2 minutes extends the auction by 2 minutes | C |
+| B-12 | Reserve price: optional, set by the seller at creation, at or above the starting price, never shown to buyers. The listing shows only "reserve met" or "reserve not met" | M |
 
 ## 8. Notifications (N)
 
@@ -127,12 +130,12 @@ flowchart LR
 | N-2 | Outbid | Previous highest bidder | M |
 | N-3 | Question forwarded | Seller | M |
 | N-4 | Seller replied | The asker | M |
-| N-5 | Auction closed | Winner and seller, each given the other's email | M |
+| N-5 | Auction closed: sold, or not sold because there were no bids or the reserve was not met | Winner and seller, each given the other's email; seller only if not sold | M |
 
 | ID | Requirement | P |
 |---|---|---|
-| N-6 | Every notification is stored and shown in an in-app list with an unread count **(OQ-5)** | M |
-| N-7 | The same notifications are sent by email through SNS **(OQ-5)** | S |
+| N-6 | Every notification is sent by email through SNS. At sign-up the user's email is subscribed to the topic with a filter on their user id; they confirm once by clicking the SNS link | M |
+| N-7 | Notifications are also stored and shown in an in-app list with an unread count | S |
 | N-8 | A notification is sent once per event, even if its message is delivered twice | M |
 
 ## 9. Fair-price range (P)
@@ -142,7 +145,7 @@ flowchart LR
 | P-1 | Input: make, model, year, mileage. Output: low, high, point estimate, model version | M |
 | P-2 | The range is a conformal interval at 80% coverage | M |
 | P-3 | If the car is outside what the model was trained on (unseen make/model, year or mileage out of range), the service returns no range and a reason. It does not extrapolate | M |
-| P-4 | The brief states what the range is: an estimate from US asking prices collected in \<period\>, not a valuation of this car **(OQ-7)** | M |
+| P-4 | The brief states what the range is: an estimate from US asking prices collected in \<period\>, not a valuation of this car. No inflation adjustment | M |
 | P-5 | A model card in the repo: data, features, held-out MAE and MAPE, measured interval coverage, known limits | M |
 | P-6 | The model file is versioned in S3 and loaded at startup. Training runs offline and is reproducible from a script | M |
 | P-7 | Dataset attribution (CC BY 4.0) appears in the UI footer and the README | M |
@@ -151,7 +154,7 @@ flowchart LR
 
 | ID | Requirement | P |
 |---|---|---|
-| R-1 | An ingestion script loads NHTSA complaints and recalls for the supported models, 2012 to 2022. Re-running it creates no duplicates | M |
+| R-1 | An ingestion script pre-loads NHTSA complaints and recalls for about 30 common models, 2012 to 2022, so demo listings of those cars are fast. Re-running it creates no duplicates | M |
 | R-2 | One complaint per chunk, with make, model, year, component, complaint id and date. Long complaints are cut at a fixed token limit | M |
 | R-3 | Embeddings: Titan Embed v2, 1024 dimensions, one model for documents and queries. The model id and dimension are stored with the corpus; changing either means re-embedding everything | M |
 | R-4 | Retrieval: metadata filter first, then vector similarity mixed with Postgres full-text, top 8 | M |
@@ -159,6 +162,8 @@ flowchart LR
 | R-6 | A labeled set of 40 questions, including at least 10 that the sources cannot answer | M |
 | R-7 | Targets: retrieval recall@5 ≥ 0.80; answer pass rate ≥ 0.85; at least 9 of the 10 unanswerable questions get "not provided". Results are recorded in Langfuse and in the repo | M |
 | R-8 | Listing documents are chunked by service event and tagged with the listing id | M |
+| R-9 | On-demand ingestion: when a listing's make, model and year are not in the corpus, the worker fetches that model year's complaints and recalls from the NHTSA API before the model check. All complaints are stored with their metadata, so counts are complete; the 300 most recent are embedded. It uses the same code path as R-1 | M |
+| R-10 | Two listings of the same new model year trigger one ingestion, not two. A model year with zero complaints is a valid result and is not fetched again on every listing | M |
 
 ## 11. MCP server (M)
 
@@ -177,7 +182,8 @@ flowchart LR
 | W-2 | Listing: photos if any, brief grouped by claim level with source links, price range, bid box and history, Q&A | M |
 | W-3 | Create listing: form, file upload, then check progress and result | M |
 | W-4 | Seller dashboard: my listings with status, questions waiting for a reply, nudges | M |
-| W-5 | Sign in, and a notifications list | M |
+| W-5 | Sign up and sign in | M |
+| W-8 | Notifications list (N-7) | S |
 | W-6 | My bids: listings I bid on, and whether I am winning | S |
 | W-7 | A "try a sample VIN" helper on the create form, so a reviewer can list a supported car in a minute | S |
 
@@ -191,10 +197,10 @@ flowchart LR
 | NF-2 | Bedrock throttled or down during checks: 3 retries with backoff, then `check_failed`, visible to the seller, retryable (L-7) | M |
 | NF-3 | Bedrock throttled or down during Q&A: `503` with `Retry-After`. The question is not lost; the user can resend | M |
 | NF-4 | pricing-service down or slow (over 2 s): the brief is published without a price range and says so | M |
-| NF-5 | NHTSA vPIC down: the identity check retries, then the listing goes to `check_failed`. No listing goes live with an unchecked VIN | M |
+| NF-5 | NHTSA down (vPIC, or the complaints and recalls API during R-9): the check retries, then the listing goes to `check_failed`, retryable. No listing goes live with an unchecked VIN or without its model check | M |
 | NF-6 | Duplicate SQS delivery: every handler is idempotent on (listing id, check or event id) | M |
 | NF-7 | A message that fails 3 times goes to a dead-letter queue. Nothing is dropped silently | M |
-| NF-8 | A listing stuck in `checking` for over 5 minutes is moved to `check_failed` | S |
+| NF-8 | A listing stuck in `checking` for over 10 minutes is moved to `check_failed` | S |
 
 ### Concurrency and timing
 
@@ -208,7 +214,7 @@ flowchart LR
 
 | ID | Requirement | P |
 |---|---|---|
-| NF-12 | Brief ready within 90 s of submission (p95) for a listing with up to 5 documents. Documents are extracted in parallel | M |
+| NF-12 | Brief ready within 90 s of submission (p95) for a listing with up to 5 documents whose model year is already in the corpus. The first listing of a new model year may take up to 5 minutes (R-9). Documents are extracted in parallel | M |
 | NF-13 | Q&A answer within 8 s (p95) | M |
 | NF-14 | Bid accepted or rejected within 500 ms (p95) | M |
 | NF-15 | Price range within 300 ms (p95) | M |
@@ -218,7 +224,7 @@ flowchart LR
 
 | ID | Requirement | P |
 |---|---|---|
-| NF-17 | LLM calls per brief: one per document, plus at most 4 for the model check and the brief writer. This replaces the spec's "6 per brief", which cannot hold with 10 documents | M |
+| NF-17 | LLM calls per brief: one per document, plus at most 4 for the model check and the brief writer. Embedding calls are not counted. This replaces the spec's "6 per brief", which cannot hold with 10 documents | M |
 | NF-18 | At most 5 agent steps per question. A max-token cap on every call | M |
 | NF-19 | Haiku for every LLM job. A stronger model needs an ADR | M |
 | NF-20 | Cost per brief and per question is visible in Langfuse | M |
@@ -232,7 +238,7 @@ flowchart LR
 | NF-23 | Only the web UI, the public API and the MCP endpoint are reachable from the internet. Other service ports listen on localhost. RDS accepts connections from the EC2 security group only | M |
 | NF-24 | Authorisation is checked in the service on every write (U-4, U-5), not only in the UI | M |
 | NF-25 | Retrieved text (complaints, documents, seller replies) is treated as data. Instructions inside it are not followed. Covered by at least 3 injection test cases in the labeled set | M |
-| NF-26 | Personal details from documents never reach a buyer (D-5, D-6), including through Q&A | M |
+| NF-26 | Personal details from documents do not reach a buyer (D-5, D-6), including through Q&A | S |
 | NF-27 | The demo is served over HTTPS | S |
 | NF-28 | Request bodies are validated by schema. Uploads are limited by size at the edge | M |
 
@@ -253,27 +259,36 @@ flowchart LR
 
 | ID | Requirement | P |
 |---|---|---|
-| NF-37 | Real public data only: NHTSA, the Craigslist used-cars dataset. No generated listings, complaints or prices **(OQ-4)** | M |
+| NF-37 | Real public data only: NHTSA, the Craigslist used-cars dataset. No generated listings, complaints or prices. Service records for demo listings: **(OQ-4)** | M |
 | NF-38 | Sources and licences are listed in the README | M |
 
-## 14. Open questions
+## 14. Decisions and open questions
 
-| # | Question | Recommendation | Why |
-|---|---|---|---|
-| OQ-1 | How real is sign-in? | Email and display name, no password, no verification; a signed session cookie | Identity verification is out of scope, and a full auth flow costs a day that shows nothing in the demo |
-| OQ-2 | A car outside the ~30 supported models? | Reject with a clear message (L-3). Fetching NHTSA data on demand for any model is a C item | The complaint corpus is pre-built; on-demand ingestion adds a slow, failure-prone step to every such listing |
-| OQ-3 | VIN decodes to a different car than the seller typed? | Stop at `check_failed` and show the decoded values (C-2) | It is usually a typo, and the model check is wrong if the make, model or year is wrong |
-| OQ-4 | Where do demo service records and seed listings come from, given the real-data rule? | Real invoices from cars you have access to, with personal details blacked out, on real VINs of supported models | Generated invoices break your own rule; this is the one input no public dataset provides |
-| OQ-5 | Email or in-app notifications? | In-app is M, email is S | SNS email needs each recipient to confirm a subscription first, so email alone would make the demo depend on reviewers clicking a confirmation link |
-| OQ-6 | Photos on listings? | Yes, displayed only (L-11, S) | A car listing with no photo looks broken, but analysing photos is out of scope |
-| OQ-7 | The price data is several years old. Adjust it? | No adjustment; state the collection period on the brief (P-4) | An honest label fits the product; an inflation correction is a second model to defend |
-| OQ-8 | Can buyers open the seller's original files? | No, summary only (D-6) | Invoices carry names, addresses and plates |
-| OQ-9 | Reserve price and anti-sniping? | Neither in this build (C) | Both change the auction rules and the close scheduling, for little demo value |
+Decided by Tomer, 29 Nov 2026:
+
+| # | Question | Decision |
+|---|---|---|
+| OQ-1 | How real is sign-in? | Email, display name and password (U-7). Chosen over Google sign-in because it needs no OAuth client, consent screen or HTTPS redirect setup |
+| OQ-2 | A car outside the pre-loaded models? | Fetch its NHTSA data on demand (L-3, R-9, R-10) |
+| OQ-3 | VIN decodes to a different car than the seller typed? | Block at `check_failed` (C-2) |
+| OQ-5 | Email or in-app notifications? | Email is a must, and the one-time SNS confirmation click is accepted (N-6). In-app is a should (N-7) |
+| OQ-6 | Photos on listings? | Yes, displayed only (L-11) |
+| OQ-7 | Adjust the old price data? | No; state the collection period (P-4) |
+| OQ-8 | Can buyers open the seller's original files? | No, summary only (D-6) |
+| OQ-9 | Reserve price and anti-sniping? | Reserve price is in (B-12). Anti-sniping stays a could (B-11) |
+
+Still open:
+
+| # | Question | Options |
+|---|---|---|
+| OQ-4 | Where do service records for the demo listings come from? Tomer has no US invoices. | See the PR discussion; decision pending |
 
 ## 15. Spec corrections this file implies
 
 - The "6 LLM calls per brief" limit becomes NF-17.
-- The spec has no users. U-1 to U-6 add a `users` table and an owner on listings, bids and questions.
-- The spec has no notification store. N-6 adds a `notifications` table.
+- The spec has no users. U-1 to U-7 add a `users` table (with a password hash) and an owner on listings, bids and questions.
+- `listings` gains `starting_price` and `reserve_price`.
+- The corpus is no longer limited to about 30 models: the worker ingests NHTSA data on demand (R-9), so the worker also calls Bedrock embeddings through agent-service.
+- In-app notifications (N-7) would add a `notifications` table.
 - Document reading from images and scanned PDFs was not addressed. Working assumption: Haiku reads the file directly through Bedrock; the Builder confirms this in the first document spec, with Textract as the fallback.
-- The 90 s brief target is tied to 5 documents (NF-12), not 10.
+- The 90 s brief target is tied to 5 documents and a model year already in the corpus (NF-12).
