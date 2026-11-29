@@ -55,6 +55,7 @@ flowchart LR
 | L-10 | The list can be filtered by make, model, year range and current price | S |
 | L-11 | A seller can attach up to 8 photos. They are displayed and never analysed | S |
 | L-12 | A seller can withdraw a listing that has no bids | C |
+| L-13 | A VIN that already has a listing in `checking` or `live` cannot be submitted again (`vin_already_listed`). Enforced by the database, so two simultaneous submits cannot both succeed | M |
 
 ## 4. Documents (D)
 
