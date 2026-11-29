@@ -2,7 +2,7 @@
 
 The full requirement set for the December build. `docs/spec.md` is the 4-page course view of this file; each `docs/specs/NNN-*.md` implements a slice of it and cites these IDs.
 
-**Status:** draft, 29 Nov 2026. Items marked **(Q-n)** depend on an open question in section 14. Until Tomer decides, the recommendation there is the working assumption.
+**Status:** draft, 29 Nov 2026. Items marked **(OQ-n)** depend on an open question in section 14. Until Tomer decides, the recommendation there is the working assumption.
 
 **Priority:** **M** must (the demo fails without it), **S** should (build if the musts are done), **C** could (only if time is left over).
 
@@ -30,7 +30,7 @@ flowchart LR
 | ID | Requirement | P |
 |---|---|---|
 | U-1 | A visitor can browse live and closed listings, read briefs and read published Q&A without signing in | M |
-| U-2 | Creating a listing, bidding and asking a question require a signed-in user **(Q-1)** | M |
+| U-2 | Creating a listing, bidding and asking a question require a signed-in user **(OQ-1)** | M |
 | U-3 | A user has an id, an email and a display name. One account can both sell and buy | M |
 | U-4 | Only the listing's seller can edit it, add documents to it, or answer its forwarded questions | M |
 | U-5 | A seller cannot bid on their own listing | M |
@@ -42,7 +42,7 @@ flowchart LR
 |---|---|---|
 | L-1 | A seller creates a draft with: VIN, make, model, year, mileage, title, description, starting price, auction duration | M |
 | L-2 | The VIN is validated on input: 17 characters, allowed character set, check digit. A bad VIN is rejected with `invalid_vin` before anything is saved | M |
-| L-3 | Only supported make/model/year combinations can be listed; others are rejected with `model_not_supported` and the supported list is shown **(Q-2)** | M |
+| L-3 | Only supported make/model/year combinations can be listed; others are rejected with `model_not_supported` and the supported list is shown **(OQ-2)** | M |
 | L-4 | Duration is picked from a fixed set that includes short options for demos (10 min, 1 h, 24 h, 7 days). The clock starts when the listing goes live, not at submission | M |
 | L-5 | Status: `draft` → `checking` → `live` or `check_failed` → `closed`. No other transitions. Every transition is recorded with a time and a reason | M |
 | L-6 | Submitting a draft moves it to `checking` and emits `listing.created` | M |
@@ -50,7 +50,7 @@ flowchart LR
 | L-8 | After a listing is live, car details, starting price and end time cannot change. The seller can still add documents and answer questions | M |
 | L-9 | Anyone can list live listings sorted by ending soonest, and open one | M |
 | L-10 | The list can be filtered by make, model, year range and current price | S |
-| L-11 | A seller can attach up to 8 photos. They are displayed and never analysed **(Q-6)** | S |
+| L-11 | A seller can attach up to 8 photos. They are displayed and never analysed **(OQ-6)** | S |
 | L-12 | A seller can withdraw a listing that has no bids | C |
 
 ## 4. Documents (D)
@@ -62,7 +62,7 @@ flowchart LR
 | D-3 | Files go to a private S3 bucket. No file is reachable by a public URL | M |
 | D-4 | Each file is turned into service events: date, mileage, work done, shop name. A file that cannot be read is listed as unreadable, with no guessed content | M |
 | D-5 | Extraction leaves out people's names, addresses, phone numbers and plate numbers. They are not stored in `documents.extracted` or in `chunks` | M |
-| D-6 | Buyers see the extracted summary only, not the original file **(Q-8)** | M |
+| D-6 | Buyers see the extracted summary only, not the original file **(OQ-8)** | M |
 | D-7 | Mileage timeline, computed in code: readings must not go down over time, and the latest reading must not exceed the listing mileage. Each violation becomes a flagged claim | M |
 | D-8 | Adding a document to a live listing re-runs the document check and the brief writer only. The model and identity results are reused | M |
 | D-9 | A seller can remove a document; the brief is rebuilt without it | S |
@@ -72,7 +72,7 @@ flowchart LR
 | ID | Requirement | P |
 |---|---|---|
 | C-1 | **Identity check.** The VIN is decoded through NHTSA vPIC and compared with the seller's make, model and year | M |
-| C-2 | A VIN that does not decode, or decodes to a different make, model or year, stops the listing at `check_failed` with the decoded values shown, so the seller can correct the details **(Q-3)** | M |
+| C-2 | A VIN that does not decode, or decodes to a different make, model or year, stops the listing at `check_failed` with the decoded values shown, so the seller can correct the details **(OQ-3)** | M |
 | C-3 | **Model check, recalls.** All NHTSA recalls for the make, model and year: campaign number, component, summary, link | M |
 | C-4 | **Model check, complaints.** The top complaint components for that model year. The counts come from SQL over chunk metadata, not from the LLM. The LLM only summarises retrieved complaints for each top component | M |
 | C-5 | Every model-check claim is worded as being about the model, never about this car | M |
@@ -116,8 +116,8 @@ flowchart LR
 | B-8 | The listing shows where the current price sits against the fair-price range: below, within or above | S |
 | B-9 | At `ends_at` the auction closes: status `closed`, winner and final price recorded. No bids means closed with no winner | M |
 | B-10 | Closing is idempotent. A duplicate or late close message changes nothing | M |
-| B-11 | Anti-sniping: a bid in the last 2 minutes extends the auction by 2 minutes **(Q-9)** | C |
-| B-12 | Reserve price **(Q-9)** | C |
+| B-11 | Anti-sniping: a bid in the last 2 minutes extends the auction by 2 minutes **(OQ-9)** | C |
+| B-12 | Reserve price **(OQ-9)** | C |
 
 ## 8. Notifications (N)
 
@@ -131,8 +131,8 @@ flowchart LR
 
 | ID | Requirement | P |
 |---|---|---|
-| N-6 | Every notification is stored and shown in an in-app list with an unread count **(Q-5)** | M |
-| N-7 | The same notifications are sent by email through SNS **(Q-5)** | S |
+| N-6 | Every notification is stored and shown in an in-app list with an unread count **(OQ-5)** | M |
+| N-7 | The same notifications are sent by email through SNS **(OQ-5)** | S |
 | N-8 | A notification is sent once per event, even if its message is delivered twice | M |
 
 ## 9. Fair-price range (P)
@@ -142,7 +142,7 @@ flowchart LR
 | P-1 | Input: make, model, year, mileage. Output: low, high, point estimate, model version | M |
 | P-2 | The range is a conformal interval at 80% coverage | M |
 | P-3 | If the car is outside what the model was trained on (unseen make/model, year or mileage out of range), the service returns no range and a reason. It does not extrapolate | M |
-| P-4 | The brief states what the range is: an estimate from US asking prices collected in \<period\>, not a valuation of this car **(Q-7)** | M |
+| P-4 | The brief states what the range is: an estimate from US asking prices collected in \<period\>, not a valuation of this car **(OQ-7)** | M |
 | P-5 | A model card in the repo: data, features, held-out MAE and MAPE, measured interval coverage, known limits | M |
 | P-6 | The model file is versioned in S3 and loaded at startup. Training runs offline and is reproducible from a script | M |
 | P-7 | Dataset attribution (CC BY 4.0) appears in the UI footer and the README | M |
@@ -253,22 +253,22 @@ flowchart LR
 
 | ID | Requirement | P |
 |---|---|---|
-| NF-37 | Real public data only: NHTSA, the Craigslist used-cars dataset. No generated listings, complaints or prices **(Q-4)** | M |
+| NF-37 | Real public data only: NHTSA, the Craigslist used-cars dataset. No generated listings, complaints or prices **(OQ-4)** | M |
 | NF-38 | Sources and licences are listed in the README | M |
 
 ## 14. Open questions
 
 | # | Question | Recommendation | Why |
 |---|---|---|---|
-| Q-1 | How real is sign-in? | Email and display name, no password, no verification; a signed session cookie | Identity verification is out of scope, and a full auth flow costs a day that shows nothing in the demo |
-| Q-2 | A car outside the ~30 supported models? | Reject with a clear message (L-3). Fetching NHTSA data on demand for any model is a C item | The complaint corpus is pre-built; on-demand ingestion adds a slow, failure-prone step to every such listing |
-| Q-3 | VIN decodes to a different car than the seller typed? | Stop at `check_failed` and show the decoded values (C-2) | It is usually a typo, and the model check is wrong if the make, model or year is wrong |
-| Q-4 | Where do demo service records and seed listings come from, given the real-data rule? | Real invoices from cars you have access to, with personal details blacked out, on real VINs of supported models | Generated invoices break your own rule; this is the one input no public dataset provides |
-| Q-5 | Email or in-app notifications? | In-app is M, email is S | SNS email needs each recipient to confirm a subscription first, so email alone would make the demo depend on reviewers clicking a confirmation link |
-| Q-6 | Photos on listings? | Yes, displayed only (L-11, S) | A car listing with no photo looks broken, but analysing photos is out of scope |
-| Q-7 | The price data is several years old. Adjust it? | No adjustment; state the collection period on the brief (P-4) | An honest label fits the product; an inflation correction is a second model to defend |
-| Q-8 | Can buyers open the seller's original files? | No, summary only (D-6) | Invoices carry names, addresses and plates |
-| Q-9 | Reserve price and anti-sniping? | Neither in this build (C) | Both change the auction rules and the close scheduling, for little demo value |
+| OQ-1 | How real is sign-in? | Email and display name, no password, no verification; a signed session cookie | Identity verification is out of scope, and a full auth flow costs a day that shows nothing in the demo |
+| OQ-2 | A car outside the ~30 supported models? | Reject with a clear message (L-3). Fetching NHTSA data on demand for any model is a C item | The complaint corpus is pre-built; on-demand ingestion adds a slow, failure-prone step to every such listing |
+| OQ-3 | VIN decodes to a different car than the seller typed? | Stop at `check_failed` and show the decoded values (C-2) | It is usually a typo, and the model check is wrong if the make, model or year is wrong |
+| OQ-4 | Where do demo service records and seed listings come from, given the real-data rule? | Real invoices from cars you have access to, with personal details blacked out, on real VINs of supported models | Generated invoices break your own rule; this is the one input no public dataset provides |
+| OQ-5 | Email or in-app notifications? | In-app is M, email is S | SNS email needs each recipient to confirm a subscription first, so email alone would make the demo depend on reviewers clicking a confirmation link |
+| OQ-6 | Photos on listings? | Yes, displayed only (L-11, S) | A car listing with no photo looks broken, but analysing photos is out of scope |
+| OQ-7 | The price data is several years old. Adjust it? | No adjustment; state the collection period on the brief (P-4) | An honest label fits the product; an inflation correction is a second model to defend |
+| OQ-8 | Can buyers open the seller's original files? | No, summary only (D-6) | Invoices carry names, addresses and plates |
+| OQ-9 | Reserve price and anti-sniping? | Neither in this build (C) | Both change the auction rules and the close scheduling, for little demo value |
 
 ## 15. Spec corrections this file implies
 
