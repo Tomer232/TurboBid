@@ -3,15 +3,19 @@
 | | |
 |---|---|
 | Last session | 2026-11-29 |
-| TurboBid `main` synced to | 28a60f7 |
+| TurboBid `main` synced to | PR #4 merge |
 | Course repo synced to | 1ff9769 |
 
 ## Done
-- `docs/spec.md` merged (PR #1)
-- `CLAUDE.md` working agreement
+- `CLAUDE.md` working agreement (PR #2)
+- `docs/requirements.md`: full FR + NFR, all open questions decided (PR #3, #4)
 
 ## In progress
-- Nothing. Implementation has not started.
+- `docs/spec.md` v2, aligned with the requirements: PR #5, left open for course staff to comment on
+
+## Next
+- Cut build specs in `docs/specs/`, starting with listing-service (users, listings, bids)
+- Pick 6 to 8 closed Cars & Bids listings for seed data
 
 ## Blocked
 - Course rule: implementation starts only after staff approve the spec.
