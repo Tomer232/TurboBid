@@ -37,7 +37,7 @@ flowchart LR
 | 007 | Fair-price model and service | pricing-service | P-1 to P-7, NF-15 | D |
 | 008 | Listing assistant (LangGraph) and Q&A | agent-service, listing-service | Q-1 to Q-9, NF-3, NF-13, NF-18, NF-25 | after 006 |
 | 009 | Email notifications through SNS | worker, listing-service | N-1 to N-8 | after 006 |
-| 010 | Web UI | web | W-1 to W-8, B-6 to B-8, L-11 | slices after 001, 002, 006, 008 |
+| 010 | Web UI, in three slices (010a, 010b, 010c), following `docs/design/` | web | W-1 to W-8, B-6 to B-8, L-11 | 010a after 001 and 002; 010b after 006a; 010c after 008 |
 | 011 | AWS resources, deploy, CD to EC2 | all | NF-22, NF-23, NF-27, NF-33, NF-36 | starts after 001 |
 | 012 | MCP server | mcp-server | M-1 to M-4 | last |
 | 013 | Labeled set and RAG evaluation | agent-service | R-6, R-7, NF-25 | after 008 |
