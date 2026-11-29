@@ -34,8 +34,8 @@ flowchart LR
     O -->|question: options + pick| F
     F -->|answer, ADR if the spec changes| O
     O -->|PR + FR report| F
-    F -->|review vs spec| T
-    T -->|merge| M[(main)]
+    F -->|review vs spec, then merge| M[(main)]
+    F -->|what merged and why| T
 ```
 
 The Builder starts with no memory of the Architect's conversation. Everything it needs must be in the spec file and this repo, and every lasting decision ends up in a file here.
@@ -64,6 +64,8 @@ Specs say what and why. The Builder owns how. Prefer diagrams for anything with 
 When starting the Builder: one spec per subagent, on its own branch. Independent specs can run in parallel; specs that touch the same service or contract run one after the other.
 
 When reviewing a PR, check it against the FRs, NFRs and acceptance criteria one by one, and report each as met, not met or not verifiable, with the file and line.
+
+Merging: Tomer gave the Architect standing approval to merge PRs in this repo (29 Nov 2026). Merge only when the review passes and CI is green, then tell Tomer what merged. The Builder never merges.
 
 ## Builder: implementing a spec
 
