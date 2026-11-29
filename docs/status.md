@@ -16,7 +16,8 @@
 
 ## Next
 - Specs ready for the Builder: 001 (foundation, listing core), then four parallel tracks: 002 → 003 (listing-service), 004 (agent-service), 005 (worker), 007 (pricing-service). Plan: `docs/specs/README.md`
-- Still to write: 006 (checks and brief), 008 (assistant), 009 (notifications), 010 (web UI), 011 (AWS deploy), 012 (MCP), 013 (evaluation)
+- Also ready: 006 (checks and brief) in three parallel parts, 006a/006b/006c, to start once 003, 004, 005 and 007 are merged
+- Still to write: 008 (assistant), 009 (notifications), 010 (web UI), 011 (AWS deploy), 012 (MCP), 013 (evaluation)
 - Needs Tomer: AWS account access for 011; one run of the dataset download and training for 007; picking 6 to 8 closed public auction listings for seed data
 
 ## Blocked
