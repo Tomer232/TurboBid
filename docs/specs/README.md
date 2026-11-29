@@ -6,41 +6,45 @@ How `docs/requirements.md` is cut into buildable specs, in what order, and the c
 
 ```mermaid
 flowchart LR
-    S1[001 foundation +<br/>listing core] --> S2[002 bids +<br/>auction close]
-    S1 --> S3[003 documents +<br/>event relay]
+    S1[001 foundation +<br/>listing core] --> S2[002 bids +<br/>close rules]
+    S2 --> S3[003 documents +<br/>outbox relay]
     S1 --> S4[004 corpus +<br/>retrieval]
-    S3 --> S5[005 checks +<br/>brief]
-    S4 --> S5
-    S4 --> S6[006 listing assistant]
+    S1 --> S5[005 worker +<br/>auction close]
+    S1 --> S7[007 pricing-service]
+    S3 --> S6[006 checks +<br/>brief]
+    S4 --> S6
     S5 --> S6
-    S7[007 pricing-service] --> S5
-    S2 --> S8[008 notifications]
-    S5 --> S8
-    S1 --> S9[009 web UI]
-    S2 --> S9
-    S5 --> S9
+    S7 --> S6
+    S6 --> S8[008 listing assistant]
+    S5 --> S9[009 notifications]
     S6 --> S9
-    S1 --> S10[010 AWS deploy + CD]
-    S5 --> S11[011 mcp-server]
-    S6 --> S12[012 RAG evaluation]
+    S2 --> S10[010 web UI]
+    S6 --> S10
+    S8 --> S10
+    S1 --> S11[011 AWS deploy + CD]
+    S6 --> S12[012 mcp-server]
+    S8 --> S13[013 RAG evaluation]
 ```
 
-| # | Spec | Service | Requirements | Can run in parallel with |
+| # | Spec | Service | Requirements | Track |
 |---|---|---|---|---|
-| 001 | Foundation and listing core: repo layout, CI, users, sessions, listings, status machine | listing-service | U-1 to U-7, L-1, L-2, L-4 to L-10, L-13 | |
-| 002 | Bids, reserve, auction close | listing-service, worker | B-1 to B-10, B-12, NF-9 to NF-11 | 003, 004, 007 |
-| 003 | Document upload to S3, outbox relay to SQS, DLQ | listing-service, worker | D-1 to D-3, D-9, NF-6, NF-7 | 002, 004, 007 |
-| 004 | Corpus: NHTSA ingestion (pre-load and on demand), embeddings, hybrid retrieval | agent-service | R-1 to R-5, R-8 to R-10, Q-7 | 002, 003, 007 |
-| 005 | The three checks and the brief | worker, agent-service, listing-service | C-1 to C-15, D-4 to D-8, L-3, L-7, NF-2, NF-4, NF-5, NF-12, NF-17 | |
-| 006 | Listing assistant (LangGraph) and Q&A | agent-service, listing-service | Q-1 to Q-9, NF-3, NF-13, NF-18, NF-25 | 008 |
-| 007 | Fair-price model and service | pricing-service | P-1 to P-7, NF-15 | 002, 003, 004 |
-| 008 | Email notifications through SNS | worker, listing-service | N-1 to N-8 | 006 |
-| 009 | Web UI | web | W-1 to W-8, B-6 to B-8, L-11 | built in slices after 001, 002, 005, 006 |
-| 010 | AWS resources, deploy, CD to EC2 | all | NF-22, NF-23, NF-27, NF-33, NF-36 | starts after 001 |
-| 011 | MCP server | mcp-server | M-1 to M-4 | |
-| 012 | Labeled set and RAG evaluation | agent-service | R-6, R-7, NF-25 | |
+| 001 | Foundation and listing core: repo layout, CI, users, sessions, listings, status machine | listing-service | U-1 to U-7, L-1, L-2, L-4 to L-10, L-13 | first, alone |
+| 002 | Bids, reserve, close rules | listing-service | B-1 to B-10, B-12, NF-9 to NF-11, NF-14 | A |
+| 003 | Document upload to S3, outbox relay to SQS | listing-service | D-1 to D-3, D-9, NF-7 | A, after 002 |
+| 004 | Corpus: NHTSA ingestion (pre-load and on demand), embeddings, hybrid retrieval | agent-service | R-1 to R-5, R-8 to R-10, Q-7 | B |
+| 005 | Worker: queue consumers, retries, auction close scheduling | worker | B-9, B-10, NF-6, NF-7, NF-10 | C |
+| 006 | The three checks and the brief | worker, agent-service, listing-service | C-1 to C-15, D-4 to D-8, L-3, L-7, NF-2, NF-4, NF-5, NF-12, NF-17 | after A, B, C, D |
+| 007 | Fair-price model and service | pricing-service | P-1 to P-7, NF-15 | D |
+| 008 | Listing assistant (LangGraph) and Q&A | agent-service, listing-service | Q-1 to Q-9, NF-3, NF-13, NF-18, NF-25 | after 006 |
+| 009 | Email notifications through SNS | worker, listing-service | N-1 to N-8 | after 006 |
+| 010 | Web UI | web | W-1 to W-8, B-6 to B-8, L-11 | slices after 001, 002, 006, 008 |
+| 011 | AWS resources, deploy, CD to EC2 | all | NF-22, NF-23, NF-27, NF-33, NF-36 | starts after 001 |
+| 012 | MCP server | mcp-server | M-1 to M-4 | last |
+| 013 | Labeled set and RAG evaluation | agent-service | R-6, R-7, NF-25 | after 008 |
 
-010 starts right after 001 so that every later spec lands on a system that is already deployed. 011 is first to go if time runs short.
+After 001, four tracks run at the same time because each touches a different service: **A** listing-service (002 then 003), **B** agent-service (004), **C** worker (005), **D** pricing-service (007). Two specs on the same service never run in parallel: they would collide on that service's contract file.
+
+011 starts right after 001 so that every later spec lands on a system that is already deployed. 012 is first to go if time runs short.
 
 ## Conventions for every spec
 
@@ -74,7 +78,11 @@ docs/
 
 **Values:** ids are UUIDs. Money is whole US dollars as an integer. Times are UTC, ISO 8601 in JSON, compared using server time only.
 
-**Events:** a service that changes state and must announce it writes the event to its `outbox` table in the same transaction (ADR 001). It never calls SQS inside a request.
+**Events:** a service that changes state and must announce it writes the event to its `outbox` table in the same transaction (ADR 001). It never calls SQS inside a request. One SQS queue carries all events; the message body is `{event_type, payload}` and `event_type` is also a message attribute. Delivery is at least once and unordered, so every handler must be safe to run twice.
+
+**Approved libraries:** boto3, moto (tests), httpx, argon2-cffi, pypdf, pgvector, langfuse, langgraph, one of LightGBM / CatBoost / XGBoost, scikit-learn, pandas. Anything else of similar weight needs the Architect's yes.
+
+**Test data:** fixtures in tests may be small made-up rows. The real-data rule is about what the demo shows, not about unit tests.
 
 **Tests:** external systems (Bedrock, S3, SQS, SNS, NHTSA) are mocked. Postgres is real, in a container, locally and in CI. Test names or docstrings carry the requirement or acceptance-criterion id they cover.
 

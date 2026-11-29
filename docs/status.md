@@ -15,9 +15,9 @@
 - `docs/spec.md` v2, aligned with the requirements: PR #5, left open for course staff to comment on
 
 ## Next
-- Build plan and conventions: `docs/specs/README.md`. Spec 001 (foundation and listing core) is written and ready for the Builder
-- Write specs 002 (bids, auction close), 003 (documents, event relay), 004 (corpus, retrieval), 007 (pricing): they can be built in parallel once 001 is merged
-- Pick 6 to 8 closed public auction listings for seed data
+- Specs ready for the Builder: 001 (foundation, listing core), then four parallel tracks: 002 → 003 (listing-service), 004 (agent-service), 005 (worker), 007 (pricing-service). Plan: `docs/specs/README.md`
+- Still to write: 006 (checks and brief), 008 (assistant), 009 (notifications), 010 (web UI), 011 (AWS deploy), 012 (MCP), 013 (evaluation)
+- Needs Tomer: AWS account access for 011; one run of the dataset download and training for 007; picking 6 to 8 closed public auction listings for seed data
 
 ## Blocked
 - Course rule: implementation starts only after staff approve the spec.

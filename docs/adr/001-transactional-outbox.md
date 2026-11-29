@@ -25,7 +25,7 @@ Sending first and committing second fails the other way: the worker acts on a li
 
 ## Decision
 
-The outbox. A service inserts into its `outbox` table inside the transaction that changes state. A relay loop in the worker reads unsent rows, sends them to SQS, and marks them sent.
+The outbox. A service inserts into its `outbox` table inside the transaction that changes state. A relay process that belongs to the same service reads unsent rows, sends them to SQS, and marks them sent. It is a second entry point in that service's code, not part of the worker, so no other service ever reads the table.
 
 ## Consequences
 
