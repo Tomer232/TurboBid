@@ -4,7 +4,7 @@ Full requirement set with IDs and priorities: [`requirements.md`](requirements.m
 
 ## 1. Business
 
-- **Product:** an online used-car auction. A narrow slice of Copart / Carvana, in the format of Cars & Bids.
+- **Product:** an online used-car auction. A narrow slice of Copart / Carvana.
 - **Users:** private buyers with little car knowledge; private sellers.
 - **Problem:** a listing shows only what the seller chooses to show. Recalls and known defects for a model are public but scattered, and most buyers cannot read a stack of service invoices.
 - **Revenue:** commission on the closing price.
