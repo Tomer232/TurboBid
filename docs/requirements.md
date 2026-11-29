@@ -276,7 +276,7 @@ Decided by Tomer, 29 Nov 2026:
 | OQ-7 | Adjust the old price data? | No; state the collection period (P-4) |
 | OQ-8 | Can buyers open the seller's original files? | No, summary only (D-6) |
 | OQ-9 | Reserve price and anti-sniping? | Reserve price is in (B-12). Anti-sniping stays a could (B-11) |
-| OQ-4 | Where do service records for the demo listings come from? | Real invoice photos from 6 to 8 closed Cars & Bids auctions of common models, used with those cars' VINs as seed listings. The files are kept in S3 only and never committed to this repo |
+| OQ-4 | Where do service records for the demo listings come from? | Real invoice photos from 6 to 8 closed public car auctions of common models, used with those cars' VINs as seed listings. The files are kept in S3 only and never committed to this repo |
 
 ## 15. Spec corrections this file implies
 

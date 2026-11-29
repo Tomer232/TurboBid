@@ -15,7 +15,7 @@
 
 ## Next
 - Cut build specs in `docs/specs/`, starting with listing-service (users, listings, bids)
-- Pick 6 to 8 closed Cars & Bids listings for seed data
+- Pick 6 to 8 closed public auction listings for seed data
 
 ## Blocked
 - Course rule: implementation starts only after staff approve the spec.
