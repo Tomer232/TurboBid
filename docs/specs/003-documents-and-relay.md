@@ -31,6 +31,11 @@ flowchart LR
 - **D-list** The seller can list a listing's documents: id, original file name, type, size, pages, status. Nobody else can. Status is `uploaded` here; spec 006 moves it to `extracted` or `unreadable`.
 - **D-orphan** If the S3 write succeeds and the database write fails, the object is deleted before the error is returned. If that delete also fails, it is logged with the key.
 
+**Photos (should, L-11)**
+
+- **PH-1** The seller can add up to 8 photos to a listing in `draft`, `check_failed` or `live`: JPG or PNG, at most 5 MB each, type decided from the file's first bytes. Stored in the same private bucket under `listings/{listing_id}/photos/`. Photos are never read by any check.
+- **PH-2** The listing response gains `photos`: an ordered list of `{id, url}`, where `url` is a listing-service route that streams the image. A photo of a `live` or `closed` listing is public; before that, seller only. The seller can delete a photo.
+
 **Relay**
 
 - **R-1** A second entry point in `services/listing` runs the relay loop: read unsent `outbox` rows oldest first, send each to the events queue, set `sent_at`.
@@ -58,6 +63,9 @@ flowchart LR
 |---|---|---|---|
 | `POST /listings/{id}/documents` multipart `file` | session, seller | `201` document | `401`, `403 not_owner`, `404 listing_not_found`, `409 listing_busy`, `409 listing_not_editable`, `409 too_many_documents`, `409 duplicate_document`, `413 file_too_large`, `415 unsupported_file_type`, `422 too_many_pages` |
 | `GET /listings/{id}/documents` | session, seller | `200` list | `401`, `403 not_owner`, `404 listing_not_found` |
+| `POST /listings/{id}/photos` multipart `file` | session, seller | `201` photo | `401`, `403 not_owner`, `404 listing_not_found`, `409 too_many_photos`, `409 listing_not_editable`, `413 file_too_large`, `415 unsupported_file_type` |
+| `GET /listings/{id}/photos/{photo_id}` | none, or seller | `200` image bytes | `404 photo_not_found` |
+| `DELETE /listings/{id}/photos/{photo_id}` | session, seller | `204` | `401`, `403 not_owner`, `404 photo_not_found` |
 | `DELETE /listings/{id}/documents/{document_id}` | session, seller | `204` | `401`, `403 not_owner`, `404 document_not_found`, `409 listing_busy`, `409 listing_not_editable` |
 
 ### Internal, under `/internal/v1`
@@ -66,7 +74,9 @@ flowchart LR
 |---|---|---|
 | `GET /listings/{id}/documents` | worker, agent-service | `200` list including `s3_bucket` and `s3_key` |
 
-### Table
+### Tables
+
+`photos` (should): `id`, `listing_id`, `s3_key`, `content_type`, `size_bytes`, `position`, `created_at`.
 
 `documents`: `id`, `listing_id`, `s3_key`, `original_filename`, `content_type`, `size_bytes`, `page_count`, `sha256`, `status`, `extracted` (JSON, null), `created_at`. Unique on (`listing_id`, `sha256`).
 
@@ -96,10 +106,11 @@ S3 and SQS are mocked in all of these.
 13. **AC-13** Two relay passes running at the same time over ten rows send ten messages, not twenty.
 14. **AC-14** A row whose send succeeded but whose mark-sent failed is sent again on the next pass (this test documents the at-least-once behaviour).
 15. **AC-15** The repo documents one command that starts the API and one that starts the relay.
+16. **AC-16** (should) A photo uploads with `201`, appears in the listing's `photos`, and its `url` returns the image bytes with the right content type. A 9th photo returns `409 too_many_photos`. The photo of a draft is `404` to anyone but the seller.
 
 ## 6. Out of scope
 
-Reading the files and extracting service events (006). Photos (010). Creating the bucket, the queue and the dead-letter queue (011). Consuming messages (005). Virus scanning.
+Reading the files and extracting service events (006). Showing photos (010). Creating the bucket, the queue and the dead-letter queue (011). Consuming messages (005). Virus scanning.
 
 ## 7. Left to the Builder
 

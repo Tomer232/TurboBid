@@ -47,6 +47,7 @@ The Builder starts with no memory of the Architect's conversation. Everything it
 | `docs/spec.md` | Architect | The course's 4-page spec, derived from the requirements |
 | `docs/specs/NNN-name.md` | Architect | One buildable unit of work |
 | `docs/adr/NNN-name.md` | Architect | One decision: context, options, choice, consequences |
+| `docs/design/` | Architect | Design tokens and brand rules for the web UI, copied from the TurboBid design system (https://claude.ai/artifact/1WaWVqCs4H1mJG3F7gGmci). If the design system changes, the Architect refreshes this copy |
 | `docs/status.md` | Architect, at session end | Current state and sync points |
 
 ## Architect: writing a spec
