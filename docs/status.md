@@ -2,24 +2,31 @@
 
 | | |
 |---|---|
-| Last session | 2026-11-29 |
-| TurboBid `main` synced to | PR #4 merge |
-| Course repo synced to | 1ff9769 |
+| Last session | 2026-11-30 |
+| TurboBid `main` synced to | 3279cd6 plus this change |
+| Course repo synced to | 1ff9769 (no change since 29 Nov) |
 
 ## Done
-- `CLAUDE.md` working agreement (PR #2)
-- `docs/requirements.md`: full FR + NFR, all open questions decided (PR #3, #4)
+- `CLAUDE.md` working agreement
+- `docs/requirements.md`: every FR and NFR, all open questions decided
 - ADR 001: transactional outbox
+- Design system, copied to `docs/design/`
+- All build specs, 001 to 013: `docs/specs/README.md` has the plan and the order
 
 ## In progress
-- `docs/spec.md` v2, aligned with the requirements: PR #5, left open for course staff to comment on
-
-## Next
-- Specs ready for the Builder: 001 (foundation, listing core), then four parallel tracks: 002 → 003 (listing-service), 004 (agent-service), 005 (worker), 007 (pricing-service). Plan: `docs/specs/README.md`
-- Also ready: 006 (checks and brief) in three parallel parts, 006a/006b/006c, to start once 003, 004, 005 and 007 are merged
-- Also ready: 010 (web UI) in three slices, with the design system copied to `docs/design/`
-- Still to write: 008 (assistant), 009 (notifications), 011 (AWS deploy), 012 (MCP), 013 (evaluation)
-- Needs Tomer: AWS account access for 011; one run of the dataset download and training for 007; picking 6 to 8 closed public auction listings for seed data
+- `docs/spec.md` v2, trimmed to an estimated 4 pages: PR #5, left open for course staff to comment on. Staff approval is expected Wednesday 2 Dec
 
 ## Blocked
-- Course rule: implementation starts only after staff approve the spec.
+- Course rule: implementation starts only after staff approve the spec. No code exists yet.
+
+## Next
+- If staff ask for changes: update `docs/requirements.md` and the affected build specs together
+- After approval: start the Builder on spec 001, then the four parallel tracks
+
+## Needs Tomer
+1. AWS: which account is this (the course's or his own)? Can it create RDS, IAM roles, SNS, SQS and an Elastic IP? Is an EC2 instance already provided?
+2. A domain name for HTTPS, if he wants the MCP server usable from Claude (spec 012 needs a public HTTPS address)
+3. A Langfuse project (cloud) and its two keys, set as secrets on the instance
+4. One run of the price-model training (spec 007)
+5. 6 to 8 closed public auction listings with invoice photos, for seed data
+6. About an hour to review the 40 evaluation questions (spec 013)

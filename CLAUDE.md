@@ -98,7 +98,7 @@ The question states: what you were doing, the options you see, the one you would
 - **Stack:** Python for all services, Next.js for the web UI, Postgres with pgvector.
 - **Data:** real public data only (NHTSA, the Craigslist used-cars dataset). No generated demo data. Demo service records are real invoice photos from closed public car auctions; they live in S3 only and are never committed.
 - **Secrets:** never commit them. `.env.example` only.
-- **If time runs short**, cut in the order given at the end of `docs/spec.md`. Only Tomer triggers a cut.
+- **If time runs short**, cut in the order given in `docs/requirements.md` ("Cut order"). Only Tomer triggers a cut.
 
 ## Talking to Tomer
 

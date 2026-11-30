@@ -35,8 +35,8 @@ flowchart LR
 | 005 | Worker: queue consumers, retries, auction close scheduling | worker | B-9, B-10, NF-6, NF-7, NF-10 | C |
 | 006 | The three checks and the brief, in three parts that share `006-checks-overview.md`: 006a brief storage (listing-service), 006b check jobs (agent-service), 006c orchestration (worker) | three services | C-1 to C-15, D-4 to D-8, L-3, L-7, NF-2, NF-4, NF-5, NF-12, NF-17 | after A, B, C, D; the three parts in parallel |
 | 007 | Fair-price model and service | pricing-service | P-1 to P-7, NF-15 | D |
-| 008 | Listing assistant (LangGraph) and Q&A | agent-service, listing-service | Q-1 to Q-9, NF-3, NF-13, NF-18, NF-25 | after 006 |
-| 009 | Email notifications through SNS | worker, listing-service | N-1 to N-8 | after 006 |
+| 008 | Listing assistant (LangGraph) and Q&A, in two parts: 008a listing-service, 008b agent-service | two services | Q-1 to Q-9, NF-3, NF-13, NF-18, NF-25 | after 006; parts in parallel |
+| 009 | Email notifications through SNS, in two parts: 009a listing-service, 009b worker | two services | N-1 to N-8, Q-9 | after 006; parts in parallel |
 | 010 | Web UI, in three slices (010a, 010b, 010c), following `docs/design/` | web | W-1 to W-8, B-6 to B-8, L-11 | 010a after 001 and 002; 010b after 006a; 010c after 008 |
 | 011 | AWS resources, deploy, CD to EC2 | all | NF-22, NF-23, NF-27, NF-33, NF-36 | starts after 001 |
 | 012 | MCP server | mcp-server | M-1 to M-4 | last |
@@ -80,7 +80,7 @@ docs/
 
 **Events:** a service that changes state and must announce it writes the event to its `outbox` table in the same transaction (ADR 001). It never calls SQS inside a request. One SQS queue carries all events; the message body is `{event_type, payload}` and `event_type` is also a message attribute. Delivery is at least once and unordered, so every handler must be safe to run twice.
 
-**Approved libraries:** boto3, moto (tests), httpx, argon2-cffi, pypdf, pgvector, langfuse, langgraph, one of LightGBM / CatBoost / XGBoost, scikit-learn, pandas. Anything else of similar weight needs the Architect's yes.
+**Approved libraries:** boto3, moto (tests), httpx, argon2-cffi, pypdf, pgvector, langfuse, langgraph, the official MCP Python SDK, one of LightGBM / CatBoost / XGBoost, scikit-learn, pandas. Infrastructure is Terraform. Anything else of similar weight needs the Architect's yes.
 
 **Test data:** fixtures in tests may be small made-up rows. The real-data rule is about what the demo shows, not about unit tests.
 
