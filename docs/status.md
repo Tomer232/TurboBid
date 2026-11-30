@@ -24,7 +24,7 @@
 - After approval: start the Builder on spec 001, then the four parallel tracks
 
 ## Needs Tomer
-1. AWS (answered 30 Nov): the course's account; it can create RDS, IAM roles, SNS, SQS and an Elastic IP; an EC2 instance is already provided. Still needed before spec 011 is built: the instance's id, type and region, and whether it already has an IAM role
+1. AWS (answered 30 Nov): the course's account; it can create RDS, IAM roles, SNS, SQS and an Elastic IP; an EC2 instance is already provided. Region us-east-1. The instance can be a t3.xlarge. The account is not fresh: it was used for the earlier course project and probably already has an instance role. Tomer will connect the Architect to the account; the Architect then reads what exists (instance id, role, anything already deployed) before spec 011 is built, and changes nothing
 2. A domain name for HTTPS: Tomer will try to get one. Without it the site runs on HTTP and spec 012 (MCP) is cut
 3. A Langfuse project (cloud) and its two keys, set as secrets on the instance: agreed
 4. One run of the price-model training (spec 007)
