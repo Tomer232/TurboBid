@@ -24,9 +24,9 @@
 - After approval: start the Builder on spec 001, then the four parallel tracks
 
 ## Needs Tomer
-1. AWS: which account is this (the course's or his own)? Can it create RDS, IAM roles, SNS, SQS and an Elastic IP? Is an EC2 instance already provided?
-2. A domain name for HTTPS, if he wants the MCP server usable from Claude (spec 012 needs a public HTTPS address)
-3. A Langfuse project (cloud) and its two keys, set as secrets on the instance
+1. AWS (answered 30 Nov): the course's account; it can create RDS, IAM roles, SNS, SQS and an Elastic IP; an EC2 instance is already provided. Still needed before spec 011 is built: the instance's id, type and region, and whether it already has an IAM role
+2. A domain name for HTTPS: Tomer will try to get one. Without it the site runs on HTTP and spec 012 (MCP) is cut
+3. A Langfuse project (cloud) and its two keys, set as secrets on the instance: agreed
 4. One run of the price-model training (spec 007)
 5. 6 to 8 closed public auction listings with invoice photos, for seed data
 6. About an hour to review the 40 evaluation questions (spec 013)
