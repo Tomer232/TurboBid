@@ -47,7 +47,7 @@ flowchart TB
 
   | Resource | Settings that matter |
   |---|---|
-  | EC2 | **Not created here.** The course provides the instance; Terraform takes its id as a variable and only attaches to it: the Elastic IP, the security-group rules, and the instance role. It needs about 4 GB of memory for seven processes plus the web build; if the provided instance is smaller, stop and ask |
+  | EC2 | **Not created here.** The course provides the instance; Terraform takes its id as a variable and only attaches to it: the Elastic IP, the security-group rules, and the instance role. A `t3.xlarge` is available, which is more than enough. The account already holds an earlier course project: leave its resources alone |
   | Security groups | Instance: 80 and 443 from anywhere, 22 from one configured address. Database: 5432 from the instance's group only |
   | RDS | Postgres 16, smallest burstable class, not publicly reachable, `vector` extension enabled |
   | S3 | One private bucket, public access blocked. Prefixes: `listings/`, `models/` |
