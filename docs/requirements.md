@@ -263,6 +263,10 @@ flowchart LR
 | NF-37 | Real public data only: NHTSA, the Craigslist used-cars dataset. No generated listings, complaints or prices. Service records for demo listings are real invoice photos from closed public auctions (OQ-4) | M |
 | NF-38 | Sources and licences are listed in the README | M |
 
+## Cut order if time runs short
+
+First every should and could item above. Then: 1. mcp-server 2. pricing-service. The checks, the brief, the listing assistant and the auction stay. Only Tomer triggers a cut.
+
 ## 14. Decisions
 
 Decided by Tomer, 29 Nov 2026:
