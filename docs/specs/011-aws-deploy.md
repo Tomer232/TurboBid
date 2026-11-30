@@ -42,11 +42,12 @@ flowchart TB
 
 **Resources as code (NF-36)**
 
+- **I-0** The AWS account is the course's, not Tomer's. It may create RDS, IAM roles, SQS, SNS and an Elastic IP (confirmed by Tomer, 30 Nov 2026). Before writing Terraform, the Builder gets from Tomer: the instance's id, type and region, and whether it already has an IAM role attached. If it has one, Terraform adds a policy to that role and does not replace it.
 - **I-1** `infra/` holds Terraform for every resource below, in one configuration with variables for names, region, instance size and the allowed SSH address. Running it twice changes nothing.
 
   | Resource | Settings that matter |
   |---|---|
-  | EC2 | Ubuntu LTS, `t3.medium`, Elastic IP, 30 GB disk |
+  | EC2 | **Not created here.** The course provides the instance; Terraform takes its id as a variable and only attaches to it: the Elastic IP, the security-group rules, and the instance role. It needs about 4 GB of memory for seven processes plus the web build; if the provided instance is smaller, stop and ask |
   | Security groups | Instance: 80 and 443 from anywhere, 22 from one configured address. Database: 5432 from the instance's group only |
   | RDS | Postgres 16, smallest burstable class, not publicly reachable, `vector` extension enabled |
   | S3 | One private bucket, public access blocked. Prefixes: `listings/`, `models/` |
@@ -105,7 +106,7 @@ Checked in CI where possible; the rest on the real account, recorded in the PR.
 3. **AC-3** CI: a test reads every unit file and confirms each service binds to 127.0.0.1 and restarts on failure.
 4. **AC-4** CI: the deploy script, run against a temporary directory with stub services, switches `current` on success and switches back when a stub reports unhealthy, exiting non-zero.
 5. **AC-5** CI: the deploy script skips a service whose directory is absent.
-6. **AC-6** Real: `terraform apply` from an empty account creates everything; a second `apply` reports no changes.
+6. **AC-6** Real: `terraform apply` creates everything except the instance; a second `apply` reports no changes. Nothing the course set up on the account or the instance is modified or removed.
 7. **AC-7** Real: after a merge to `main`, the workflow deploys and the site answers on the Elastic IP; `/api/listing/healthz` returns `200` and `/internal/v1/listings/due` returns `404` from outside.
 8. **AC-8** Real: from another machine, a connection to the database port is refused, and so are the service ports.
 9. **AC-9** Real: a deliberately broken commit (a service that fails to start) leaves the previous version serving, and the workflow run shows the failure and the log lines.
