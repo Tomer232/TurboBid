@@ -195,7 +195,7 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | Q-12 | The filter set is fixed and typed: maximum price, minimum year, body type, fuel, gearbox, seats, make, badge colours. The model never writes SQL. Results are ordered by similarity on listing cards (R-5) blended with the trust rank | M |
 | Q-13 | Statements from per-model statistics are worded as about the model, never about this car | M |
 | Q-14 | The assistant answers in the language of the question, Hebrew or English, whatever the page's locale (I-10) | M |
-| Q-15 | Tools: `get_facts`, `search_chunks`, `get_price_range`, `ask_seller`, `search_listings`. No others | M |
+| Q-15 | Tools: `get_facts`, `search_chunks`, `ask_seller`, `search_listings`, and `get_price_range` once the price range is resumed. No others | M |
 
 ## 8. Bidding and auction (B)
 
@@ -231,6 +231,8 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | N-8 | A notification is sent once per event, even if its message is delivered twice | M |
 
 ## 10. Price range (P)
+
+**On hold (Tomer, 2 Dec 2026).** Yad2 has no official API and no source of asking prices has been chosen, so pricing-service is not built for now. Until this section is resumed: listings show no price range, the assistant has no `get_price_range` tool, and B-8, P-8, NF-4 and the price part of NF-15, M-2, R-5 and W-2 do not apply. Nothing else depends on it. The requirements below stay as the design to resume from.
 
 | ID | Requirement | P |
 |---|---|---|
@@ -383,7 +385,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 
 ## 16. Cut order if time runs short
 
-First every should and could item above. Then: 1. mcp-server 2. pricing-service 3. find me a car (Q-11, Q-12). The registry, the documents, the badges, the trust rank, questions with quotes and the auction stay. Only Tomer triggers a cut.
+First every should and could item above. Then: 1. mcp-server 2. find me a car (Q-11, Q-12). The price range is already on hold (section 10). The registry, the documents, the badges, the trust rank, questions with quotes and the auction stay. Only Tomer triggers a cut.
 
 ## 17. Decisions
 
@@ -421,22 +423,23 @@ First every should and could item above. Then: 1. mcp-server 2. pricing-service 
 | Models | Claude Sonnet or lower, GPT-4 or lower (NF-19) |
 | Accounts | Sellers must create an account; keep it lean (U-7) |
 
-**Chosen by the Architect, for Tomer to confirm**
+**Chosen by the Architect, approved by Tomer on 2 Dec 2026**
 
-| # | Question | Choice in this file |
-|---|---|---|
-| A-1 | Is the vehicle licence required to list? | No. Without it Identity is yellow (C-3). Follows "anyone can list" |
-| A-2 | Does the seller type the owner count? | No. Owners come from the registry, so there is nothing to contradict |
-| A-3 | Minimum bid increment | 500 NIS (B-2) |
-| A-5 | A scan or photo of a claims or lien report | At most yellow; only the original PDF can give green (C-18, a should) |
-| A-6 | Is the licensed-garage list a must? | Yes, because the Condition green rule needs it (G-12), with an ADR if the dataset cannot be loaded |
+| Question | Decision |
+|---|---|
+| Is the vehicle licence required to list? | No. Without it Identity is yellow (C-3). Follows "anyone can list" |
+| Does the seller type the owner count? | No. Owners come from the registry, so there is nothing to contradict |
+| Minimum bid increment | 500 NIS (B-2) |
+| A scan or photo of a claims or lien report | At most yellow; only the original PDF can give green (C-18, a should) |
+| Is the licensed-garage list a must? | Yes, because the Condition green rule needs it (G-12), with an ADR if the dataset cannot be loaded |
+| Price range | **On hold** (section 10). Not built until Tomer picks a source of asking prices |
 
 **Open items**
 
 | # | Item | Owner |
 |---|---|---|
 | O-1 | Which GPT model id on Bedrock is inside the staff's limit (R-9) | Tomer asks staff |
-| O-2 | How the asking-price sample is collected (P-7). Checked 2 Dec: Yad2 publishes no official API; only paid third-party scrapers exist, and Yad2 is reported to serve full data to Israeli addresses only. Options: one paid one-time pull, a manual sample, or no price range. Until a sample exists, pricing-service returns no range (P-3) | Tomer decides |
+| O-2 | A source of asking prices for the price range (P-7). Checked 2 Dec: Yad2 publishes no official API; only paid third-party scrapers exist, and Yad2 is reported to serve full data to Israeli addresses only. Tomer put the price range on hold; it resumes when he picks a source | Tomer |
 | O-3 | The bulk files download from the course EC2 instance (G-14) | Builder, day one |
 | O-4 | Dataset id of the licensed-garage list (G-12), and the spec-sheet field that holds the safety level | Builder, day one |
 
