@@ -50,6 +50,14 @@ class ListingStatus(enum.StrEnum):
     closed = "closed"
 
 
+class Outcome(enum.StrEnum):
+    """B-9.a: how a closed auction ended."""
+
+    sold = "sold"
+    reserve_not_met = "reserve_not_met"
+    no_bids = "no_bids"
+
+
 class Duration(enum.StrEnum):
     m10 = "10m"
     h1 = "1h"
@@ -177,6 +185,9 @@ class Listing(Base):
         ),
         Index("ix_listings_public_order", "status", text("rank_key DESC"), "ends_at"),
         Index("ix_listings_seller", "seller_id", "created_at"),
+        CheckConstraint(f"outcome IS NULL OR outcome IN ({_in(Outcome)})", name="outcome"),
+        CheckConstraint("bid_count >= 0", name="bid_count"),
+        Index("ix_listings_live_ends_at", "ends_at", postgresql_where=text("status = 'live'")),
         {"schema": LISTING_SCHEMA},
     )
 
@@ -201,6 +212,38 @@ class Listing(Base):
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Spec 002: bids and close.
+    current_price: Mapped[int | None] = mapped_column(BigInteger)
+    bid_count: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
+    highest_bidder_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
+    )
+    winner_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
+    )
+    final_price: Mapped[int | None] = mapped_column(BigInteger)
+    outcome: Mapped[str | None] = mapped_column(String(16))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Bid(Base):
+    __tablename__ = "bids"
+    __table_args__ = (
+        CheckConstraint("amount >= 1", name="amount"),
+        Index("ix_bids_listing", "listing_id", "created_at"),
+        Index("ix_bids_bidder", "bidder_id", "listing_id"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id")
+    )
+    bidder_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
+    )
+    amount: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ListingStatusEvent(Base):

@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from listing import listings as listings_module
 from listing.models import Listing, ListingStatusEvent, Outbox
-from listing_testkit import create_listing, sign_up, transition
+from listing_testkit import close_now, create_listing, sign_up, transition
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -112,7 +112,7 @@ def test_ac11_outbox_failure_rolls_back_status(app, client, add_vehicle, db, eng
 
 
 @pytest.mark.parametrize("status", ["checking", "live", "closed"])
-def test_ac12_submit_from_wrong_status_returns_409(client, add_vehicle, status):
+def test_ac12_submit_from_wrong_status_returns_409(client, add_vehicle, engine, status):
     """AC-12: submit on checking, live or closed returns 409 invalid_transition."""
     add_vehicle()
     sign_up(client)
@@ -121,7 +121,7 @@ def test_ac12_submit_from_wrong_status_returns_409(client, add_vehicle, status):
     if status in ("live", "closed"):
         transition(client, listing["id"], "live")
     if status == "closed":
-        transition(client, listing["id"], "closed")
+        close_now(client, engine, listing["id"])
     resp = client.post(f"/api/v1/listings/{listing['id']}/submit")
     assert resp.status_code == 409
     assert resp.json()["code"] == "invalid_transition"

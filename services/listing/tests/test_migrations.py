@@ -43,6 +43,20 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
     assert {"make_en", "vin_raw", "tyre_front", "tyre_rear", "engine_model"} <= vehicle_columns
     index_names = {i["name"] for i in insp.get_indexes("listings", schema="listing")}
     assert "uq_listings_plate_active" in index_names
+    # Spec 002: bids table and the bid/close columns on listings.
+    assert "bids" in insp.get_table_names(schema="listing")
+    listing_columns = {c["name"] for c in insp.get_columns("listings", schema="listing")}
+    assert {
+        "current_price",
+        "bid_count",
+        "highest_bidder_id",
+        "winner_id",
+        "final_price",
+        "outcome",
+        "closed_at",
+    } <= listing_columns
+    bid_columns = {c["name"] for c in insp.get_columns("bids", schema="listing")}
+    assert bid_columns == {"id", "listing_id", "bidder_id", "amount", "created_at"}
     command.downgrade(cfg, "base")
     assert inspect(engine).get_table_names(schema="registry") == []
     command.upgrade(cfg, "head")

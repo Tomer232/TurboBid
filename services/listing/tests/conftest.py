@@ -7,6 +7,7 @@ named in it is dropped and recreated, then migrated from empty to head.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -16,7 +17,13 @@ from listing import registry_download
 from listing.app import create_app
 from listing.models import Vehicle
 from listing.settings import Settings
-from listing_testkit import alembic_config, database_url_from_env, recreate_database, vehicle_row
+from listing_testkit import (
+    FakeClock,
+    alembic_config,
+    database_url_from_env,
+    recreate_database,
+    vehicle_row,
+)
 from registry_testkit import RegistryFiles, load
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
@@ -58,7 +65,8 @@ def _clean(request: pytest.FixtureRequest) -> None:
     with eng.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE listing.outbox, listing.listing_status_events, listing.listings, "
+                "TRUNCATE listing.outbox, listing.listing_status_events, listing.bids, "
+                "listing.listings, "
                 "listing.users, registry.vehicles, registry.mileage, registry.ownership, "
                 "registry.recalls, registry.recall_campaigns, registry.model_specs, "
                 "registry.list_prices, registry.plate_status, registry.licensed_garages, "
@@ -130,6 +138,16 @@ def make_client(app):
     yield factory
     for c in clients:
         c.__exit__(None, None, None)
+
+
+@pytest.fixture
+def clock(app) -> Iterator[FakeClock]:
+    """Spec 002 NF-11: replace the app's clock with one the test moves by hand."""
+    fake = FakeClock(datetime.now(UTC).replace(microsecond=0))
+    original = app.state.clock
+    app.state.clock = fake
+    yield fake
+    app.state.clock = original
 
 
 @pytest.fixture

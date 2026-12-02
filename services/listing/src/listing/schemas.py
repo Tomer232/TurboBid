@@ -7,7 +7,17 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    StrictInt,
+    StrictStr,
+    field_validator,
+    model_serializer,
+)
+from pydantic.json_schema import SkipJsonSchema
 
 from listing.registry import LookupOutcome
 
@@ -16,6 +26,7 @@ _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 Locale = Literal["he", "en"]
 DurationCode = Literal["10m", "1h", "24h", "7d"]
 StatusCode = Literal["draft", "checking", "live", "check_failed", "closed"]
+OutcomeCode = Literal["sold", "reserve_not_met", "no_bids"]
 
 Mileage = Annotated[StrictInt, Field(ge=0, le=999_999)]
 Price = Annotated[StrictInt, Field(ge=1, le=1_000_000_000)]
@@ -296,7 +307,8 @@ class StatusReason(BaseModel):
 
 
 class TransitionIn(RequestModel):
-    to: Literal["live", "check_failed", "closed"]
+    # Spec 002 L-live: `closed` is reached only through POST /listings/{id}/close.
+    to: Literal["live", "check_failed"]
     reason: StatusReason
 
 
@@ -305,8 +317,18 @@ class SellerRef(BaseModel):
     display_name: str
 
 
+class WinnerRef(BaseModel):
+    display_name: str
+
+
 class ListingOut(BaseModel):
-    """A listing as anyone may see it: no reserve price, no email (L-R, U-6.a)."""
+    """A listing as anyone may see it: no reserve price, no email (L-R, U-6.a).
+
+    `reserve_met` is present only when `has_reserve` is true (spec 002 B-6.a, AC-10).
+    """
+
+    # The output schema is the field list as declared, so `reserve_met` shows as optional.
+    model_config = ConfigDict(json_schema_mode_override="validation")
 
     id: uuid.UUID
     seller: SellerRef
@@ -324,6 +346,28 @@ class ListingOut(BaseModel):
     status: StatusCode
     ends_at: datetime | None
     created_at: datetime
+    # Spec 002 B-6.a
+    current_price: int | None = Field(description="Highest bid; null with no bids")
+    bid_count: int
+    minimum_bid: int = Field(
+        description="starting_price with no bids, otherwise current_price + 500 (B-2)"
+    )
+    server_time: datetime = Field(description="The server clock when the response was built")
+    reserve_met: bool | SkipJsonSchema[None] = Field(
+        default=None, description="Present only when has_reserve is true (B-12.a)"
+    )
+    outcome: OutcomeCode | None = Field(description="Set once closed (B-9.a)")
+    final_price: int | None = Field(description="Set when outcome is sold")
+    winner: WinnerRef | None = Field(description="Set when outcome is sold")
+
+    @model_serializer(mode="wrap")
+    def _omit_reserve_met_without_reserve(self, handler: SerializerFunctionWrapHandler):
+        # No return annotation: with one, pydantic would publish the return type (a bare
+        # object) as the response schema instead of the fields above.
+        data = handler(self)
+        if self.reserve_met is None:
+            data.pop("reserve_met", None)
+        return data
 
 
 class SellerListingOut(ListingOut):
@@ -345,6 +389,68 @@ class SellerListingPage(BaseModel):
     page: int
     page_size: int
     total: int
+
+
+# ---------- bids (spec 002) ----------
+
+BidAmount = Annotated[StrictInt, Field(ge=1, le=1_000_000_000, description="Whole NIS")]
+
+
+class BidIn(RequestModel):
+    amount: BidAmount
+
+
+class BidPlacedOut(BaseModel):
+    """201 for an accepted bid: the bid and the listing's new price and minimum."""
+
+    id: uuid.UUID
+    listing_id: uuid.UUID
+    amount: int
+    created_at: datetime
+    current_price: int
+    bid_count: int
+    minimum_bid: int
+
+
+class BidderRef(BaseModel):
+    display_name: str
+
+
+class BidOut(BaseModel):
+    """B-6.b: one row of public bid history. Display name only, never an email."""
+
+    id: uuid.UUID
+    bidder: BidderRef
+    amount: int
+    created_at: datetime
+
+
+class BidPage(BaseModel):
+    items: list[BidOut] = Field(description="Newest first")
+    page: int
+    page_size: int
+    total: int
+
+
+class MyBidOut(BaseModel):
+    """W-6.a: a listing I bid on, my highest bid, and where I stand."""
+
+    listing: ListingOut
+    my_highest_bid: int
+    my_last_bid_at: datetime
+    is_highest_bidder: bool = Field(description="True while I hold the highest bid")
+    is_winner: bool | None = Field(description="Null until closed; then whether I won")
+
+
+class MyBidPage(BaseModel):
+    items: list[MyBidOut] = Field(description="Most recently bid on first")
+    page: int
+    page_size: int
+    total: int
+
+
+class DueListingsOut(BaseModel):
+    listing_ids: list[uuid.UUID]
 
 
 class HealthOut(BaseModel):
