@@ -6,7 +6,7 @@ Mid-course project for Oz VeRuach "AI Augmented Backend Software Engineering".
 
 - Spec: [`docs/spec.md`](docs/spec.md)
 - Changelog: [`CHANGELOG.md`](CHANGELOG.md)
-- Status: spec 001 (foundation and listing core) in progress.
+- Status: [`docs/status.md`](docs/status.md)
 
 ## Local development
 
