@@ -92,6 +92,8 @@ Core set (vehicles, mileage, ownership, recalls, specs, prices): about 1.3 GB of
 
 The driving-school value contains a stray quote character in the data. Match it loosely.
 
+Five more values turned up in a full read on 2 Dec 2026, 2,836 rows together (0.1%). They load as `other` (G-7) and are logged; no enum value was added for them: יבוא אישי (1,181), החכר-השכרה (917), דפלומטי (609), משומש מיבואן (111), יבואן אבטפוס (16).
+
 **Fuel** (`sug_delek_nm`, vehicles)
 
 | Value | Enum | Count |

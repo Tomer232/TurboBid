@@ -41,7 +41,7 @@ The third option.
 
 - The loader fetches each dataset with `datastore_search`: `limit=32000`, a rising `offset`, `sort=_id` so pages do not overlap or skip, `records_format=csv`, `include_total=false` after the first page. It appends each page to one local CSV file per dataset, with a header line built from the response's `fields`, then loads that file with `COPY` exactly as before.
 - One request at a time, no parallel requests to the site. A failed page is retried three times with a pause; a dataset that still fails leaves the old table in place (G-5 is unchanged).
-- The row count check uses `total` from the first page: the file must hold that many rows or the dataset fails.
+- The row count check uses `total` from the first page: the file must hold that many rows or the dataset fails. By default the API estimates `total` on large tables (`total_was_estimated: true`); the first request sends `total_estimation_threshold=100000000`, which returns the exact count. A total that still comes back estimated fails the dataset.
 - The client name stays honest: `registry-loader/1.0`. No browser User-Agent anywhere.
 - No user request ever calls data.gov.il. That half of G-4 is unchanged.
 
