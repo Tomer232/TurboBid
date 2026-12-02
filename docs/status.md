@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-02 |
-| TurboBid `main` synced to | 3279cd6 plus this change |
+| TurboBid `main` synced to | 830e5be plus this change |
 | Course repo synced to | 1ff9769 (no change since 29 Nov) |
 
 ## Done
@@ -22,13 +22,16 @@
 - **Accounts:** sellers (and bidders) must create an account, kept as lean as possible for a proof of concept: email, display name, password. No email verification, no password reset, no profile page. This is what U-1 to U-7 and spec 001 already say
 
 ## To do, in order
-1. [ ] Realign `docs/requirements.md` to spec v3 (Israel, plate lookup, badges, trust rank, Sonnet and GPT)
-2. [ ] Rewrite the stale build specs to match: 003, 004, 006 (a to c), 007, 008, 010, 012, 013. Small edits to 001, 002, 005, 009
+1. [x] Realign `docs/requirements.md` to spec v3: done 2 Dec, version 3. Hebrew and English are both first-class (section 14, decided 2 Dec). Tomer approved the Architect's choices. Open items O-1 to O-4 are in its section 17
+2. [ ] Rewrite the stale build specs to match, using the ID map in requirements section 18: 003, 004, 006 (a to c), 008, 010, 012, 013 (007 is on hold). Languages (requirements section 14) touch 009 and 010. Small edits to 001, 002, 005, 009. A new spec is needed for the registry (G-1 to G-14)
 3. [ ] Start the Builder on spec 001 (foundation, accounts, listings). It does not depend on the stale specs
 4. [ ] Spec 011 right after 001: Postgres on the instance, deploy and CD
 5. [ ] Day one on the instance: test data.gov.il file downloads from us-east-1, and check free disk (40 GB needed)
 6. [ ] Confirm with staff which GPT model id on Bedrock is within their limit
 7. [ ] Then the parallel tracks: bids, documents, registry load, price model
+
+## On hold
+- **Price range** (pricing-service, spec 007): Tomer, 2 Dec. Yad2 has no official API; waits for a source of asking prices. Nothing else depends on it
 
 ## Blocked
 - Nothing. Specs 003 to 013 wait for step 2 above
@@ -37,6 +40,5 @@
 1. AWS (answered 30 Nov): the course's account; it can create IAM roles, SNS, SQS and an Elastic IP, but not RDS (staff, 2 Dec); an EC2 instance is already provided. Region us-east-1. The instance can be a t3.xlarge. The account is not fresh: it was used for the earlier course project and probably already has an instance role. Tomer will connect the Architect to the account; the Architect then reads what exists (instance id, role, anything already deployed) before spec 011 is built, and changes nothing
 2. A domain name for HTTPS: Tomer will try to get one. Without it the site runs on HTTP and spec 012 (MCP) is cut
 3. A Langfuse project (cloud) and its two keys, set as secrets on the instance: agreed
-4. One run of the price-model training (spec 007)
 5. Demo documents for the real cars: vehicle licence and an insurers' claims report for each, plus any inspection report or garage invoices
 6. About an hour to review the 40 evaluation questions (spec 013)

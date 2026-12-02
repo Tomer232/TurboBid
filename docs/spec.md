@@ -74,7 +74,7 @@ flowchart LR
 |---|---|
 | Accounts | Listing, bidding and asking need an account; browsing does not. One account sells and buys. No email verification or password reset in this proof of concept |
 | Plate lookup | Only active private and light-commercial cars can be listed; every other outcome has its own error code |
-| Extraction | Each field is stored with the text it was read from. A field that fails validation (plate, VIN, date, odometer order) is stored as unverified, never corrected |
+| Extraction | Each field is stored with the text it was read from. A field that fails validation (plate, VIN, date, odometer) is stored as unverified, never corrected |
 | Badges | A badge is stored with at least one reason: source, value and date. No rule can produce red from missing data |
 | Q&A | Each factual sentence carries a quote that code finds word for word in the cited source; otherwise "not provided", forwarded to the seller |
 | Auction | A bid must beat the highest bid and arrive before the end time, else `409`. Sold only if the highest bid meets the hidden reserve |
@@ -85,6 +85,7 @@ flowchart LR
 | A dependency is down | Checks retry 3 times, then `check_failed`, retryable by the seller. Q&A returns `503` with `Retry-After`. Pricing down: published without a price range |
 | Registry | Read from a local copy, never live from data.gov.il. A failed nightly load keeps yesterday's copy; listings show the data date |
 | Duplicates and races | SQS handlers are idempotent; 3 failures send a message to the DLQ. Row lock on the listing: one of two equal bids wins |
+| Languages | Hebrew and English everywhere: pages, emails, badge reasons, answers. Services return codes; the UI renders the text. Right to left for Hebrew |
 | Latency (p95) | Plate lookup 300 ms; checks 90 s for 5 documents; Q&A 8 s; bid 500 ms |
 | Cost | Two LLM calls per document; 5 agent steps per question; every call traced in Langfuse with its cost |
 
@@ -139,7 +140,7 @@ Beyond the course: Bedrock, SQS with a DLQ, SNS, EventBridge Scheduler. No RDS (
 - **Document types, all in Hebrew:** vehicle licence, insurers' claims report, lien report, inspection report, garage invoice; plus the odometer photo.
 - **RAG, built by us.** Corpus: each listing's document chunks, one generated card per listing for cross-listing search, and per-model statistics computed from the registry (recall campaigns, median mileage by age), shown as context only. Buyers see facts and quotes, not files, and one listing's documents are never retrievable from another. Query: vector similarity fused with Postgres full-text by reciprocal rank, in SQL. The embedding model, Titan Embed v2 or Cohere Embed v4, is chosen by recall@5 on our Hebrew questions.
 - **Evaluation.** Extraction: 25 real documents, exact match per field. Retrieval: 40 Hebrew questions, recall@5 for vector, full-text and fused; target ≥ 0.80. Answers: 40 answerable and 20 unanswerable questions, 3 with injected instructions; targets: pass rate ≥ 0.85, 18 of 20 refused.
-- **Price range.** Not an LLM: gradient-boosted quantile models (10%, 50%, 90%) on asking price divided by the importer's list price when new, from age, mileage, owners and original use. Trained on a one-time sample of public asking prices and labelled as such. No range for models outside the training data.
+- **Price range, on hold** until a source of asking prices is chosen (Yad2 has no open API); nothing else depends on it. Not an LLM: gradient-boosted quantile models (10%, 50%, 90%) on asking price divided by the importer's list price when new, from age, mileage, owners and original use. Trained on a one-time sample of public asking prices and labelled as such. No range for models outside the training data.
 
 ## 9. Test plan
 
