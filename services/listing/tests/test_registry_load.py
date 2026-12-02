@@ -503,13 +503,20 @@ class FakeApi:
 
     FIELDS = ("_id", "MISPAR_RECHEV", "TEUR_TAKALA")
 
-    def __init__(self, rows: int, total: int | None = None, failures: dict[int, int] | None = None):
+    def __init__(
+        self,
+        rows: int,
+        total: int | None = None,
+        failures: dict[int, int] | None = None,
+        estimated: bool = False,
+    ):
         self.rows = [
             (str(i + 1), str(1000000 + i), f"תיאור {i}, עם פסיק\nושורה") for i in range(rows)
         ]
         self.total = rows if total is None else total
         self.failures = dict(failures or {})  # offset -> how many times it fails first
         self.calls: list[dict[str, str]] = []
+        self.estimated = estimated
 
     def __call__(self, req, timeout):
         assert req.get_header("User-agent") == "registry-loader/1.0"  # ADR 003: honest name
@@ -526,6 +533,7 @@ class FakeApi:
         result = {"records": out.getvalue(), "fields": [{"id": f} for f in self.FIELDS]}
         if q.get("include_total") != "false":
             result["total"] = self.total
+            result["total_was_estimated"] = self.estimated
         return _Resp(json.dumps({"success": True, "result": result}).encode())
 
 
@@ -632,6 +640,44 @@ def test_g5_failed_page_keeps_the_old_table(engine, loaded, fake_api, monkeypatc
     d = _datasets(engine)["recall_campaigns"]
     assert d["last_status"] == "failed"
     assert "failed 4 times" in d["last_error"]
+    assert _count(engine, "recall_campaigns") == 2
+
+
+@pytest.mark.nodb
+def test_g4a_first_page_asks_for_an_exact_total(tmp_path, fake_api):
+    """G-4.a: the first page (the only one that asks for the total) carries
+    total_estimation_threshold so the API counts exactly; later pages do not need it."""
+    api = FakeApi(rows=7)
+    fake_api(api)
+    registry_download.download_dataset(
+        "https://data.gov.il", "rid", tmp_path / "r.csv", page_size=3
+    )
+    assert api.calls[0]["total_estimation_threshold"] == "100000000"
+    assert "include_total" not in api.calls[0]
+    for later in api.calls[1:]:
+        assert "total_estimation_threshold" not in later
+        assert later["include_total"] == "false"
+
+
+def test_g4a_estimated_total_fails_the_dataset(engine, loaded, fake_api):
+    """G-4.a: if the API still says total_was_estimated, the dataset fails with a clear
+    error rather than compare against an estimate, and the old table stays (G-5)."""
+    fake_api(FakeApi(rows=7, estimated=True))
+    with pytest.raises(registry_download.DownloadError, match="is an estimate"):
+        registry_download.download_dataset("https://data.gov.il", "rid", loaded.workdir / "e.csv")
+    real_fetch = loaded.fetch
+
+    def fetch(base_url, resource_id, dest):
+        if resource_id == "2c33523f-87aa-44ec-a736-edbb0a82975e":  # recall_campaigns
+            return registry_download.download_resource("https://data.gov.il", resource_id, dest)
+        return real_fetch(base_url, resource_id, dest)
+
+    loaded.fetch = fetch
+    _run_id, status = load(engine, loaded)
+    assert status.value == "partial"
+    d = _datasets(engine)["recall_campaigns"]
+    assert d["last_status"] == "failed"
+    assert "is an estimate" in d["last_error"]
     assert _count(engine, "recall_campaigns") == 2
 
 

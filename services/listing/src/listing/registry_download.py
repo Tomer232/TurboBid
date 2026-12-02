@@ -29,6 +29,8 @@ PAGE_SIZE = 32_000
 TIMEOUT_S = 120
 RETRIES = 3  # retries per page after the first failure
 RETRY_PAUSE_S = 5.0
+# Above every dataset's size, so the API counts exactly instead of estimating (G-4.a).
+EXACT_TOTAL_THRESHOLD = 100_000_000
 
 # Indirections so tests can replace the HTTP client and the pause in one place (AC-16).
 urlopen = urllib.request.urlopen
@@ -104,6 +106,9 @@ def download_dataset(
                 params = {**base, "offset": offset}
                 if offset:
                     params["include_total"] = "false"
+                else:
+                    # Only the first page asks for the total; ask for an exact count.
+                    params["total_estimation_threshold"] = EXACT_TOTAL_THRESHOLD
                 result, got = _page(base_url, params)
                 pages += 1
                 size += got
@@ -113,6 +118,10 @@ def download_dataset(
                     writer.writerow([names[i] for i in keep])
                     total = int(result["total"])
                     estimated = bool(result.get("total_was_estimated"))
+                    if estimated:
+                        raise DownloadError(
+                            f"the API's total ({total}) is an estimate; rows cannot be checked"
+                        )
                 n = 0
                 for record in csv.reader(io.StringIO(result.get("records") or "")):
                     if not record:
