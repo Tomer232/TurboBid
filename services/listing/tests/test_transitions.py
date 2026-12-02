@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from listing.models import Listing, ListingStatusEvent
-from listing_testkit import create_listing, sign_up, transition
+from listing_testkit import close_now, create_listing, sign_up, transition
 from sqlalchemy import select
 
 
@@ -59,31 +59,28 @@ def test_ac15_repeat_live_is_idempotent(client, add_vehicle, db):
     assert len(events) == 1
 
 
-def test_l5a_allowed_and_forbidden_internal_transitions(client, add_vehicle):
+def test_l5a_allowed_and_forbidden_internal_transitions(client, add_vehicle, engine):
     """L-5.a: only the diagram's transitions are allowed."""
     add_vehicle()
     sign_up(client)
     listing = create_listing(client)
     lid = listing["id"]
     assert transition(client, lid, "check_failed").status_code == 409  # draft -> check_failed
-    assert transition(client, lid, "closed").status_code == 409  # draft -> closed
     client.post(f"/api/v1/listings/{lid}/submit")
-    assert transition(client, lid, "closed").status_code == 409  # checking -> closed
     assert transition(client, lid, "live").status_code == 200
     assert transition(client, lid, "check_failed").status_code == 409  # live -> check_failed
-    assert transition(client, lid, "closed").status_code == 200
+    close_now(client, engine, lid)  # spec 002: live -> closed only through the close route
     assert transition(client, lid, "live").status_code == 409  # closed -> live
-    assert transition(client, lid, "closed").status_code == 200  # repeat is a no-op
 
 
-def test_l5a_every_transition_is_recorded(client, add_vehicle, db):
+def test_l5a_every_transition_is_recorded(client, add_vehicle, db, engine):
     """L-5.a: each transition inserts a status event with old, new, reason and time."""
     add_vehicle()
     sign_up(client)
     lid = create_listing(client)["id"]
     client.post(f"/api/v1/listings/{lid}/submit")
     transition(client, lid, "live", code="checks_passed")
-    transition(client, lid, "closed", code="auction_ended")
+    close_now(client, engine, lid)
     events = db.scalars(
         select(ListingStatusEvent)
         .where(ListingStatusEvent.listing_id == lid)

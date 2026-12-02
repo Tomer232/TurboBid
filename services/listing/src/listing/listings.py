@@ -14,7 +14,9 @@ from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 from tb_common.request_id import get_request_id
 
+from listing.auction_rules import minimum_bid, reserve_met
 from listing.auth import DB, CurrentUser, OptionalUser
+from listing.clock import Clock
 from listing.models import (
     PLATE_LOCK_INDEX,
     PLATE_LOCKING_STATUSES,
@@ -33,6 +35,7 @@ from listing.schemas import (
     SellerListingOut,
     SellerListingPage,
     TransitionIn,
+    WinnerRef,
 )
 
 router = APIRouter(tags=["listings"])
@@ -49,13 +52,14 @@ PUBLIC_STATUSES = {ListingStatus.live.value, ListingStatus.closed.value}
 EDITABLE_STATUSES = {ListingStatus.draft.value, ListingStatus.check_failed.value}
 SUBMITTABLE_STATUSES = EDITABLE_STATUSES
 
-# L-5.a: transitions the worker may request. Submit (to checking) is the seller's route.
+# L-5.a: transitions the worker may request. Submit (to checking) is the seller's route;
+# closing is POST /internal/v1/listings/{id}/close (spec 002 L-live).
 INTERNAL_TRANSITIONS: dict[str, set[str]] = {
     ListingStatus.checking.value: {ListingStatus.live.value, ListingStatus.check_failed.value},
-    ListingStatus.live.value: {ListingStatus.closed.value},
 }
 
 LISTING_CREATED = "listing.created"
+LISTING_LIVE = "listing.live"
 
 
 def utcnow() -> datetime:
@@ -65,7 +69,10 @@ def utcnow() -> datetime:
 # ---------- shaping responses ----------
 
 
-def _public(listing: Listing, seller: User) -> ListingOut:
+def public_view(
+    listing: Listing, seller: User, now: datetime, winner: User | None = None
+) -> ListingOut:
+    sold_to = winner if winner is not None and winner.id == listing.winner_id else None
     return ListingOut(
         id=listing.id,
         seller={"id": seller.id, "display_name": seller.display_name},
@@ -81,22 +88,47 @@ def _public(listing: Listing, seller: User) -> ListingOut:
         status=listing.status,
         ends_at=listing.ends_at,
         created_at=listing.created_at,
+        current_price=listing.current_price,
+        bid_count=listing.bid_count or 0,
+        minimum_bid=minimum_bid(listing.starting_price, listing.current_price),
+        server_time=now,
+        reserve_met=reserve_met(listing.reserve_price, listing.current_price),
+        outcome=listing.outcome,
+        final_price=listing.final_price,
+        winner=WinnerRef(display_name=sold_to.display_name) if sold_to is not None else None,
     )
 
 
-def _for_seller(listing: Listing, seller: User) -> SellerListingOut:
+def seller_view(
+    listing: Listing, seller: User, now: datetime, winner: User | None = None
+) -> SellerListingOut:
     show_reason = listing.status == ListingStatus.check_failed.value
+    public = public_view(listing, seller, now, winner)
     return SellerListingOut(
-        **_public(listing, seller).model_dump(),
+        **{name: getattr(public, name) for name in type(public).model_fields},
         reserve_price=listing.reserve_price,
         status_reason=listing.status_reason if show_reason else None,
     )
 
 
-def _view(listing: Listing, seller: User, viewer: User | None) -> ListingOut | SellerListingOut:
+def view(
+    listing: Listing, seller: User, viewer: User | None, now: datetime, winner: User | None = None
+) -> ListingOut | SellerListingOut:
     if viewer is not None and viewer.id == listing.seller_id:
-        return _for_seller(listing, seller)
-    return _public(listing, seller)
+        return seller_view(listing, seller, now, winner)
+    return public_view(listing, seller, now, winner)
+
+
+def winners_of(db: Session, listings: list[Listing]) -> dict[uuid.UUID, User]:
+    """The winners of closed, sold listings, by user id, in one query."""
+    ids = {listing.winner_id for listing in listings if listing.winner_id is not None}
+    if not ids:
+        return {}
+    return {user.id: user for user in db.scalars(select(User).where(User.id.in_(ids)))}
+
+
+def winner_of(db: Session, listing: Listing) -> User | None:
+    return db.get(User, listing.winner_id) if listing.winner_id is not None else None
 
 
 # ---------- helpers ----------
@@ -118,8 +150,13 @@ def _check_reserve(starting_price: int, reserve_price: int | None) -> None:
         )
 
 
-def _record_status(
-    db: Session, listing: Listing, from_status: str | None, to_status: str, reason: dict
+def record_status(
+    db: Session,
+    listing: Listing,
+    from_status: str | None,
+    to_status: str,
+    reason: dict,
+    at: datetime | None = None,
 ) -> None:
     db.add(
         ListingStatusEvent(
@@ -128,12 +165,26 @@ def _record_status(
             from_status=from_status,
             to_status=to_status,
             reason=reason,
-            created_at=utcnow(),
+            created_at=at or utcnow(),
         )
     )
 
 
-def _load_for_update(db: Session, listing_id: uuid.UUID) -> Listing:
+def add_event(db: Session, event_type: str, payload: dict[str, Any], now: datetime) -> uuid.UUID:
+    """ADR 001: the event as an outbox row, in the caller's transaction."""
+    event_id = uuid.uuid4()
+    db.add(
+        Outbox(
+            id=event_id,
+            event_type=event_type,
+            payload={"event_id": str(event_id), **payload, "occurred_at": now.isoformat()},
+            created_at=now,
+        )
+    )
+    return event_id
+
+
+def load_for_update(db: Session, listing_id: uuid.UUID) -> Listing:
     listing = db.scalar(select(Listing).where(Listing.id == listing_id).with_for_update())
     if listing is None:
         raise ProblemError(404, "listing_not_found", "No such listing.")
@@ -141,7 +192,7 @@ def _load_for_update(db: Session, listing_id: uuid.UUID) -> Listing:
 
 
 def _owned_for_update(db: Session, listing_id: uuid.UUID, user: User) -> Listing:
-    listing = _load_for_update(db, listing_id)
+    listing = load_for_update(db, listing_id)
     if listing.seller_id != user.id:
         raise ProblemError(403, "not_owner", "Only the seller may do this.")
     return listing
@@ -187,7 +238,7 @@ def _plate_taken_error() -> ProblemError:
     ),
 )
 def create_listing(
-    body: ListingCreateIn, user: CurrentUser, db: DB, request: Request
+    body: ListingCreateIn, user: CurrentUser, db: DB, request: Request, clock: Clock
 ) -> SellerListingOut:
     plate = _plate_or_422(body.plate)
     _check_reserve(body.starting_price, body.reserve_price)
@@ -215,9 +266,9 @@ def create_listing(
         updated_at=now,
     )
     db.add(listing)
-    _record_status(db, listing, None, ListingStatus.draft.value, {"code": "created"})
+    record_status(db, listing, None, ListingStatus.draft.value, {"code": "created"})
     db.commit()
-    return _for_seller(listing, user)
+    return seller_view(listing, user, clock())
 
 
 @router.patch(
@@ -233,7 +284,7 @@ def create_listing(
     ),
 )
 def patch_listing(
-    listing_id: uuid.UUID, body: ListingPatchIn, user: CurrentUser, db: DB
+    listing_id: uuid.UUID, body: ListingPatchIn, user: CurrentUser, db: DB, clock: Clock
 ) -> SellerListingOut:
     listing = _owned_for_update(db, listing_id, user)
     if listing.status not in EDITABLE_STATUSES:
@@ -256,7 +307,7 @@ def patch_listing(
         setattr(listing, field, value)
     listing.updated_at = utcnow()
     db.commit()
-    return _for_seller(listing, user)
+    return seller_view(listing, user, clock())
 
 
 @router.post(
@@ -271,11 +322,13 @@ def patch_listing(
         (409, "plate_already_listed"),
     ),
 )
-def submit_listing(listing_id: uuid.UUID, user: CurrentUser, db: DB) -> SellerListingOut:
-    return submit(db, listing_id, user)
+def submit_listing(
+    listing_id: uuid.UUID, user: CurrentUser, db: DB, clock: Clock
+) -> SellerListingOut:
+    return submit(db, listing_id, user, clock())
 
 
-def submit(db: Session, listing_id: uuid.UUID, user: User) -> SellerListingOut:
+def submit(db: Session, listing_id: uuid.UUID, user: User, now: datetime) -> SellerListingOut:
     """L-6.a: status, status event and outbox row in one transaction (ADR 001)."""
     listing = _owned_for_update(db, listing_id, user)
     if listing.status not in SUBMITTABLE_STATUSES:
@@ -284,12 +337,11 @@ def submit(db: Session, listing_id: uuid.UUID, user: User) -> SellerListingOut:
         )
     if _plate_taken(db, listing.plate, listing.id):
         raise _plate_taken_error()
-    now = utcnow()
     old = listing.status
     listing.status = ListingStatus.checking.value
     listing.status_reason = None
     listing.updated_at = now
-    _record_status(db, listing, old, listing.status, {"code": "submitted"})
+    record_status(db, listing, old, listing.status, {"code": "submitted"}, now)
     event_id = uuid.uuid4()
     db.add(
         Outbox(
@@ -312,7 +364,7 @@ def submit(db: Session, listing_id: uuid.UUID, user: User) -> SellerListingOut:
         if _is_plate_lock_violation(exc):
             raise _plate_taken_error() from exc
         raise
-    return _for_seller(listing, user)
+    return seller_view(listing, user, now)
 
 
 @router.get(
@@ -321,7 +373,7 @@ def submit(db: Session, listing_id: uuid.UUID, user: User) -> SellerListingOut:
     responses=errors((404, "listing_not_found")),
 )
 def get_listing(
-    listing_id: uuid.UUID, viewer: OptionalUser, db: DB
+    listing_id: uuid.UUID, viewer: OptionalUser, db: DB, clock: Clock
 ) -> ListingOut | SellerListingOut:
     row = db.execute(
         select(Listing, User)
@@ -334,7 +386,7 @@ def get_listing(
     is_seller = viewer is not None and viewer.id == listing.seller_id
     if listing.status not in PUBLIC_STATUSES and not is_seller:
         raise ProblemError(404, "listing_not_found", "No such listing.")
-    return _view(listing, seller, viewer)
+    return view(listing, seller, viewer, clock(), winner_of(db, listing))
 
 
 def _escape_like(value: str) -> str:
@@ -352,6 +404,7 @@ PageSize = Annotated[int, Query(ge=1, le=100)]
 @router.get("/listings", response_model=ListingPage, responses=errors((422, "validation_error")))
 def browse_listings(
     db: DB,
+    clock: Clock,
     status: Literal["live", "closed"] = "live",
     sort: Literal["rank", "ending"] = "rank",
     make: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
@@ -380,18 +433,25 @@ def browse_listings(
     if year_max is not None:
         query = query.where(Listing.car_year <= year_max)
     if max_price is not None:
-        query = query.where(Listing.starting_price <= max_price)
+        # L-10.b: the current price, or the starting price while there are no bids.
+        price = func.coalesce(Listing.current_price, Listing.starting_price)
+        query = query.where(price <= max_price)
 
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     if status == ListingStatus.closed.value:
-        order = [Listing.updated_at.desc(), Listing.id]
+        order = [Listing.closed_at.desc().nulls_last(), Listing.updated_at.desc(), Listing.id]
     elif sort == "ending":
         order = [Listing.ends_at.asc().nulls_last(), Listing.id]
     else:
         order = [Listing.rank_key.desc(), Listing.ends_at.asc().nulls_last(), Listing.id]
-    rows = db.execute(query.order_by(*order).offset((page - 1) * page_size).limit(page_size))
+    rows = db.execute(query.order_by(*order).offset((page - 1) * page_size).limit(page_size)).all()
+    winners = winners_of(db, [listing for listing, _seller in rows])
+    now = clock()
     return ListingPage(
-        items=[_public(listing, seller) for listing, seller in rows],
+        items=[
+            public_view(listing, seller, now, winners.get(listing.winner_id))
+            for listing, seller in rows
+        ],
         page=page,
         page_size=page_size,
         total=total,
@@ -405,7 +465,7 @@ def browse_listings(
     responses=errors((401, "not_authenticated")),
 )
 def my_listings(
-    user: CurrentUser, db: DB, page: PageNo = 1, page_size: PageSize = 20
+    user: CurrentUser, db: DB, clock: Clock, page: PageNo = 1, page_size: PageSize = 20
 ) -> SellerListingPage:
     base = select(Listing).where(Listing.seller_id == user.id)
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
@@ -413,9 +473,11 @@ def my_listings(
         base.order_by(Listing.created_at.desc(), Listing.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
-    )
+    ).all()
+    winners = winners_of(db, list(rows))
+    now = clock()
     return SellerListingPage(
-        items=[_for_seller(listing, user) for listing in rows],
+        items=[seller_view(listing, user, now, winners.get(listing.winner_id)) for listing in rows],
         page=page,
         page_size=page_size,
         total=total,
@@ -432,26 +494,41 @@ def my_listings(
         (404, "listing_not_found"), (409, "invalid_transition"), (422, "validation_error")
     ),
 )
-def transition(listing_id: uuid.UUID, body: TransitionIn, db: DB) -> SellerListingOut:
-    """Worker-driven transitions. Repeating the current status is a no-op (idempotent)."""
-    listing = _load_for_update(db, listing_id)
+def transition(listing_id: uuid.UUID, body: TransitionIn, db: DB, clock: Clock) -> SellerListingOut:
+    """Worker-driven transitions. Repeating the current status is a no-op (idempotent).
+
+    Spec 002 L-live: going live also writes a `listing.live` outbox row, in the same
+    transaction, so the worker can schedule the close at `ends_at`.
+    """
+    listing = load_for_update(db, listing_id)
     seller = db.get(User, listing.seller_id)
+    now = clock()
     if listing.status == body.to:
         db.rollback()
-        return _for_seller(listing, seller)
+        return seller_view(listing, seller, now)
     if body.to not in INTERNAL_TRANSITIONS.get(listing.status, set()):
         raise ProblemError(
             409, "invalid_transition", f"Cannot move a listing from {listing.status} to {body.to}."
         )
-    now = utcnow()
     old = listing.status
     reason = body.reason.model_dump()
     listing.status = body.to
     listing.updated_at = now
     if body.to == ListingStatus.live.value:
         listing.ends_at = now + DURATIONS[listing.duration]
+        add_event(
+            db,
+            LISTING_LIVE,
+            {
+                "listing_id": str(listing.id),
+                "seller_id": str(listing.seller_id),
+                "ends_at": listing.ends_at.isoformat(),
+                "request_id": get_request_id(),
+            },
+            now,
+        )
     if body.to == ListingStatus.check_failed.value:
         listing.status_reason = reason
-    _record_status(db, listing, old, body.to, reason)
+    record_status(db, listing, old, body.to, reason, now)
     db.commit()
-    return _for_seller(listing, seller)
+    return seller_view(listing, seller, now)

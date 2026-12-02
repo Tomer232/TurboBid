@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import os
+import threading
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
@@ -111,5 +112,55 @@ def make_live(client: TestClient, plate: str = "1234567", **overrides: Any) -> d
     listing = create_listing(client, plate, **overrides)
     assert client.post(f"/api/v1/listings/{listing['id']}/submit").status_code == 202
     resp = transition(client, listing["id"], "live")
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+# ---------- spec 002: bids and close ----------
+
+
+class FakeClock:
+    """A clock tests move by hand (NF-11). Installed as `app.state.clock`."""
+
+    def __init__(self, now: datetime) -> None:
+        self._now = now
+        self._lock = threading.Lock()
+
+    def __call__(self) -> datetime:
+        with self._lock:
+            return self._now
+
+    def set(self, at: datetime) -> None:
+        with self._lock:
+            self._now = at
+
+    def advance(self, delta: timedelta) -> None:
+        with self._lock:
+            self._now = self._now + delta
+
+
+def bid(client: TestClient, listing_id: str, amount: Any) -> Any:
+    return client.post(f"/api/v1/listings/{listing_id}/bids", json={"amount": amount})
+
+
+def close(client: TestClient, listing_id: str) -> Any:
+    return client.post(f"/internal/v1/listings/{listing_id}/close")
+
+
+def end_now(engine: Engine, listing_id: str) -> None:
+    """Move a live listing's ends_at into the past, as if its time had run out."""
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE listing.listings SET ends_at = now() - interval '1 second' WHERE id = :id"
+            ),
+            {"id": listing_id},
+        )
+
+
+def close_now(client: TestClient, engine: Engine, listing_id: str) -> dict:
+    """End the auction and run the close operation (spec 002 B-9.a)."""
+    end_now(engine, listing_id)
+    resp = close(client, listing_id)
     assert resp.status_code == 200, resp.text
     return resp.json()

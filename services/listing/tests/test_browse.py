@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from listing_testkit import create_listing, make_live, sign_up, transition
+from listing_testkit import close_now, create_listing, make_live, sign_up, transition
 from sqlalchemy import text
 
 
@@ -37,7 +37,7 @@ def test_ac17_public_list_live_only_ordered(client, make_client, add_vehicle, en
     assert page["page"] == 1
 
 
-def test_l9a_closed_listings_most_recent_first(client, add_vehicle):
+def test_l9a_closed_listings_most_recent_first(client, add_vehicle, engine):
     """L-9.a: status=closed returns closed listings, most recently closed first."""
     for plate in ("1111111", "2222222", "3333333"):
         add_vehicle(plate)
@@ -45,8 +45,8 @@ def test_l9a_closed_listings_most_recent_first(client, add_vehicle):
     a = make_live(client, "1111111")
     b = make_live(client, "2222222")
     make_live(client, "3333333")
-    transition(client, a["id"], "closed")
-    transition(client, b["id"], "closed")
+    close_now(client, engine, a["id"])
+    close_now(client, engine, b["id"])
     assert _ids(client.get("/api/v1/listings", params={"status": "closed"})) == [b["id"], a["id"]]
     bad = client.get("/api/v1/listings", params={"status": "draft"})
     assert bad.status_code == 422

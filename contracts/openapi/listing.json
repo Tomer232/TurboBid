@@ -1,6 +1,145 @@
 {
   "components": {
     "schemas": {
+      "BidIn": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "Whole NIS",
+            "maximum": 1000000000.0,
+            "minimum": 1.0,
+            "title": "Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amount"
+        ],
+        "title": "BidIn",
+        "type": "object"
+      },
+      "BidOut": {
+        "description": "B-6.b: one row of public bid history. Display name only, never an email.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "bidder": {
+            "$ref": "#/components/schemas/BidderRef"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "bidder",
+          "amount",
+          "created_at"
+        ],
+        "title": "BidOut",
+        "type": "object"
+      },
+      "BidPage": {
+        "properties": {
+          "items": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/BidOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "BidPage",
+        "type": "object"
+      },
+      "BidPlacedOut": {
+        "description": "201 for an accepted bid: the bid and the listing's new price and minimum.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "bid_count": {
+            "title": "Bid Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_price": {
+            "title": "Current Price",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "minimum_bid": {
+            "title": "Minimum Bid",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "listing_id",
+          "amount",
+          "created_at",
+          "current_price",
+          "bid_count",
+          "minimum_bid"
+        ],
+        "title": "BidPlacedOut",
+        "type": "object"
+      },
+      "BidderRef": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name"
+        ],
+        "title": "BidderRef",
+        "type": "object"
+      },
       "CarCard": {
         "description": "The car card for an `ok` plate: Hebrew values with enum codes beside them (I-7).\n\nFields added by spec 014 have defaults, so listings created before it still validate.",
         "properties": {
@@ -623,6 +762,23 @@
         "title": "DatasetStatusOut",
         "type": "object"
       },
+      "DueListingsOut": {
+        "properties": {
+          "listing_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Listing Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "listing_ids"
+        ],
+        "title": "DueListingsOut",
+        "type": "object"
+      },
       "FieldError": {
         "properties": {
           "field": {
@@ -753,8 +909,12 @@
         "type": "object"
       },
       "ListingOut": {
-        "description": "A listing as anyone may see it: no reserve price, no email (L-R, U-6.a).",
+        "description": "A listing as anyone may see it: no reserve price, no email (L-R, U-6.a).\n\n`reserve_met` is present only when `has_reserve` is true (spec 002 B-6.a, AC-10).",
         "properties": {
+          "bid_count": {
+            "title": "Bid Count",
+            "type": "integer"
+          },
           "car": {
             "anyOf": [
               {
@@ -770,6 +930,18 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "current_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Highest bid; null with no bids",
+            "title": "Current Price"
           },
           "description": {
             "title": "Description",
@@ -797,6 +969,18 @@
             ],
             "title": "Ends At"
           },
+          "final_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when outcome is sold",
+            "title": "Final Price"
+          },
           "has_reserve": {
             "title": "Has Reserve",
             "type": "boolean"
@@ -810,17 +994,50 @@
             "title": "Mileage",
             "type": "integer"
           },
+          "minimum_bid": {
+            "description": "starting_price with no bids, otherwise current_price + 500 (B-2)",
+            "title": "Minimum Bid",
+            "type": "integer"
+          },
           "needs_odometer_photo": {
             "description": "L-14.a: the registry holds no mileage for this car (never tested)",
             "title": "Needs Odometer Photo",
             "type": "boolean"
           },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sold",
+                  "reserve_not_met",
+                  "no_bids"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set once closed (B-9.a)",
+            "title": "Outcome"
+          },
           "plate": {
             "title": "Plate",
             "type": "string"
           },
+          "reserve_met": {
+            "description": "Present only when has_reserve is true (B-12.a)",
+            "title": "Reserve Met",
+            "type": "boolean"
+          },
           "seller": {
             "$ref": "#/components/schemas/SellerRef"
+          },
+          "server_time": {
+            "description": "The server clock when the response was built",
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
           },
           "starting_price": {
             "title": "Starting Price",
@@ -840,6 +1057,17 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WinnerRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when outcome is sold"
           }
         },
         "required": [
@@ -856,7 +1084,14 @@
           "duration",
           "status",
           "ends_at",
-          "created_at"
+          "created_at",
+          "current_price",
+          "bid_count",
+          "minimum_bid",
+          "server_time",
+          "outcome",
+          "final_price",
+          "winner"
         ],
         "title": "ListingOut",
         "type": "object"
@@ -1193,6 +1428,81 @@
         "title": "ModelStatsOut",
         "type": "object"
       },
+      "MyBidOut": {
+        "description": "W-6.a: a listing I bid on, my highest bid, and where I stand.",
+        "properties": {
+          "is_highest_bidder": {
+            "description": "True while I hold the highest bid",
+            "title": "Is Highest Bidder",
+            "type": "boolean"
+          },
+          "is_winner": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until closed; then whether I won",
+            "title": "Is Winner"
+          },
+          "listing": {
+            "$ref": "#/components/schemas/ListingOut"
+          },
+          "my_highest_bid": {
+            "title": "My Highest Bid",
+            "type": "integer"
+          },
+          "my_last_bid_at": {
+            "format": "date-time",
+            "title": "My Last Bid At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "listing",
+          "my_highest_bid",
+          "my_last_bid_at",
+          "is_highest_bidder",
+          "is_winner"
+        ],
+        "title": "MyBidOut",
+        "type": "object"
+      },
+      "MyBidPage": {
+        "properties": {
+          "items": {
+            "description": "Most recently bid on first",
+            "items": {
+              "$ref": "#/components/schemas/MyBidOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "MyBidPage",
+        "type": "object"
+      },
       "OpenRecall": {
         "properties": {
           "category": {
@@ -1475,6 +1785,10 @@
       "SellerListingOut": {
         "description": "The seller's view adds the reserve and, for check_failed, the reason.",
         "properties": {
+          "bid_count": {
+            "title": "Bid Count",
+            "type": "integer"
+          },
           "car": {
             "anyOf": [
               {
@@ -1490,6 +1804,18 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "current_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Highest bid; null with no bids",
+            "title": "Current Price"
           },
           "description": {
             "title": "Description",
@@ -1517,6 +1843,18 @@
             ],
             "title": "Ends At"
           },
+          "final_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when outcome is sold",
+            "title": "Final Price"
+          },
           "has_reserve": {
             "title": "Has Reserve",
             "type": "boolean"
@@ -1530,14 +1868,41 @@
             "title": "Mileage",
             "type": "integer"
           },
+          "minimum_bid": {
+            "description": "starting_price with no bids, otherwise current_price + 500 (B-2)",
+            "title": "Minimum Bid",
+            "type": "integer"
+          },
           "needs_odometer_photo": {
             "description": "L-14.a: the registry holds no mileage for this car (never tested)",
             "title": "Needs Odometer Photo",
             "type": "boolean"
           },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sold",
+                  "reserve_not_met",
+                  "no_bids"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set once closed (B-9.a)",
+            "title": "Outcome"
+          },
           "plate": {
             "title": "Plate",
             "type": "string"
+          },
+          "reserve_met": {
+            "description": "Present only when has_reserve is true (B-12.a)",
+            "title": "Reserve Met",
+            "type": "boolean"
           },
           "reserve_price": {
             "anyOf": [
@@ -1552,6 +1917,12 @@
           },
           "seller": {
             "$ref": "#/components/schemas/SellerRef"
+          },
+          "server_time": {
+            "description": "The server clock when the response was built",
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
           },
           "starting_price": {
             "title": "Starting Price",
@@ -1581,6 +1952,17 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WinnerRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when outcome is sold"
           }
         },
         "required": [
@@ -1598,6 +1980,13 @@
           "status",
           "ends_at",
           "created_at",
+          "current_price",
+          "bid_count",
+          "minimum_bid",
+          "server_time",
+          "outcome",
+          "final_price",
+          "winner",
           "reserve_price",
           "status_reason"
         ],
@@ -1854,8 +2243,7 @@
           "to": {
             "enum": [
               "live",
-              "check_failed",
-              "closed"
+              "check_failed"
             ],
             "title": "To",
             "type": "string"
@@ -1958,11 +2346,24 @@
         ],
         "title": "UserPatchIn",
         "type": "object"
+      },
+      "WinnerRef": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name"
+        ],
+        "title": "WinnerRef",
+        "type": "object"
       }
     }
   },
   "info": {
-    "description": "Users, sessions, listings (spec 001) and the registry copy (spec 014).",
+    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002).",
     "title": "TurboBid listing-service",
     "version": "0.1.0"
   },
@@ -2344,6 +2745,176 @@
         ]
       }
     },
+    "/api/v1/listings/{listing_id}/bids": {
+      "get": {
+        "description": "B-6.b: display name, amount and time, newest first. No emails (AC-18).",
+        "operationId": "bid_history_api_v1_listings__listing_id__bids_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BidPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Bid History",
+        "tags": [
+          "bids"
+        ]
+      },
+      "post": {
+        "description": "B-1.a to B-4.a: check and write in one short transaction under the listing row lock.",
+        "operationId": "place_bid_api_v1_listings__listing_id__bids_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BidIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BidPlacedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "own_listing"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "bid_too_low, already_highest_bidder, auction_closed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Place Bid",
+        "tags": [
+          "bids"
+        ]
+      }
+    },
     "/api/v1/listings/{listing_id}/submit": {
       "post": {
         "operationId": "submit_listing_api_v1_listings__listing_id__submit_post",
@@ -2697,6 +3268,75 @@
         ]
       }
     },
+    "/api/v1/users/me/bids": {
+      "get": {
+        "description": "W-6.a: the listings I bid on, my highest bid, and whether I lead or won.",
+        "operationId": "my_bids_api_v1_users_me_bids_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyBidPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "My Bids",
+        "tags": [
+          "bids",
+          "users"
+        ]
+      }
+    },
     "/api/v1/users/me/listings": {
       "get": {
         "operationId": "my_listings_api_v1_users_me_listings_get",
@@ -2796,9 +3436,95 @@
         ]
       }
     },
+    "/internal/v1/listings/due": {
+      "get": {
+        "description": "The `live` listings whose `ends_at` has passed, soonest first (the worker's sweeper).",
+        "operationId": "due_listings_internal_v1_listings_due_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueListingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Due Listings",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/listings/{listing_id}/close": {
+      "post": {
+        "description": "B-9.a / B-10: close a live listing whose `ends_at` has passed, exactly once.\n\nAlready closed: 200 and nothing changes. Before `ends_at`: 409 not_due with `ends_at`\nin the body. Never live: 409 invalid_transition.",
+        "operationId": "close_listing_internal_v1_listings__listing_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerListingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_due, invalid_transition"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Close Listing",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
     "/internal/v1/listings/{listing_id}/transitions": {
       "post": {
-        "description": "Worker-driven transitions. Repeating the current status is a no-op (idempotent).",
+        "description": "Worker-driven transitions. Repeating the current status is a no-op (idempotent).\n\nSpec 002 L-live: going live also writes a `listing.live` outbox row, in the same\ntransaction, so the worker can schedule the close at `ends_at`.",
         "operationId": "transition_internal_v1_listings__listing_id__transitions_post",
         "parameters": [
           {
