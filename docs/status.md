@@ -7,7 +7,7 @@
 | Course repo synced to | a695045 (2 Dec: two LangGraph tutorials and a README row; `tasks/mid_project.md` unchanged since 25 Nov, no effect on our spec) |
 
 ## In progress
-- Builder on spec 002 (bids and close), branch `feat/002-bids-and-close`
+- Spec 002 (bids and close), PR #24: built, CI green, review passed, all 18 acceptance criteria met. Follow-up for spec 009: the `auction.closed` event carries no `request_id`, unlike `listing.live` and `bid.placed`; add it when notifications are specified
 
 ## Local setup (Tomer's Windows PC, 2 Dec)
 - No Docker on this machine. Tests use Postgres 18 inside WSL Ubuntu (CI uses 16), reached at `127.0.0.1:5432`. WSL stops when idle, so hold it awake during a run (`wsl.exe -d Ubuntu -- sleep 600 &`). The 96 tests of spec 001 pass in about 2.5 minutes
