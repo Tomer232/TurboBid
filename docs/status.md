@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | Last session | 2026-12-02 |
-| TurboBid `main` synced to | 37909ca (PR #24 merge) |
+| TurboBid `main` synced to | 87e9478 (PR #26 merge, tag `v0.1.0`) |
 | Course repo synced to | a695045 (2 Dec: two LangGraph tutorials and a README row; `tasks/mid_project.md` unchanged since 25 Nov, no effect on our spec) |
 
 ## In progress
-- PR #25 (`CLAUDE.md` working agreement v2, and this status) and PR #26 (`CHANGELOG.md`, `AGENTS.md`): both open and mergeable, review of #26 passed. **GitHub Actions started no run on either** (2 Dec, about 16:10 to 16:25 UTC; workflow active, no GitHub incident, close/reopen and a new push did not help). Next session: check whether the runs appeared; if not, find out why before anything else. Merge both only on green CI
-- After PR #26 merges: tag that merge commit `v0.1.0` and push the tag
+- PR #25 (`CLAUDE.md` working agreement v2, and this status): open and mergeable. **GitHub Actions has started no run on it** since it was opened on 2 Dec at about 16:05 UTC, through a close/reopen and several pushes. PR #26, opened 15 minutes later, got its run normally, so Actions works. Next session: check whether a run appeared; if not, find out why. Merge only on green CI
+- PR #26 (`CHANGELOG.md`, `AGENTS.md`) merged on 2 Dec, CI green, and tagged `v0.1.0` (87e9478)
 - Small Builder chore: the README status line still says "spec 001 in progress"
 - Follow-up for spec 009: the `auction.closed` event carries no `request_id`, unlike `listing.live` and `bid.placed`; add it when notifications are specified
 - Repo cleanup done 2 Dec: 24 merged remote branches, 9 local branches and 3 old agent worktrees deleted
