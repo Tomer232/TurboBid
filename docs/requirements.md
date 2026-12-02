@@ -2,7 +2,7 @@
 
 The full requirement set for the December build. `docs/spec.md` is the 4-page course view of this file; each `docs/specs/NNN-*.md` implements a slice of it and cites these IDs.
 
-**Status:** version 3, 2 Dec 2026. Matches the spec the course staff approved on 2 Dec 2026. Section 16 records the decisions; section 17 maps every ID from the 29 Nov version to this one.
+**Status:** version 3, 2 Dec 2026. Matches the spec the course staff approved on 2 Dec 2026. Section 17 records the decisions; section 18 maps every ID from the 29 Nov version to this one.
 
 **What this build is for:** a demo that gets Tomer hired by the companies watching it. Requirements are judged by what an engineer reviewing the system will see and probe: architecture, correctness, failure handling, AI grounding, tests. Hardening for real customers (legal, consent, account recovery, abuse at scale) is out unless it is nearly free.
 
@@ -28,7 +28,7 @@ flowchart LR
     B -->|bid| AU[Timed auction] -->|close| W([Winner + seller])
 ```
 
-**In:** Israeli private and light-commercial cars, found by licence plate; auction with an optional hidden reserve; five Hebrew document types plus an odometer photo; three rule-based badges; trust rank; an assistant that answers with quotes and finds cars from a description; price range; read-only MCP.
+**In:** Hebrew and English throughout; Israeli private and light-commercial cars, found by licence plate; auction with an optional hidden reserve; five Hebrew document types plus an odometer photo; three rule-based badges; trust rank; an assistant that answers with quotes and finds cars from a description; price range; read-only MCP.
 
 **Out for this build:** payments, identity verification of people, forgery detection, annual-test defects (not published), history for cars first registered before 2017 (the registry has none), motorcycles, trucks, taxis and buses, the police stolen-vehicle check (a web form, not a dataset), an agent that bids for a buyer, an agent that talks for the seller, MCP tools that write.
 
@@ -42,7 +42,7 @@ Accounts are deliberately lean: this is a proof of concept.
 |---|---|---|
 | U-1 | A visitor can browse live and closed listings, open badges and their reasons, and read published Q&A without signing in | M |
 | U-2 | Creating a listing, bidding and asking a question require a signed-in user | M |
-| U-7 | Sign-up with email, display name and password. The password is stored only as a salted hash. Sign-in sets a signed session cookie. No email verification, no password reset, no profile page | M |
+| U-7 | Sign-up with email, display name and password; the account also keeps the user's language (I-2). The password is stored only as a salted hash. Sign-in sets a signed session cookie. No email verification, no password reset, no profile page | M |
 | U-3 | A user has an id, an email and a display name. One account can both sell and buy | M |
 | U-4 | Only the listing's seller can edit it, add documents to it, or answer its forwarded questions | M |
 | U-5 | A seller cannot bid on their own listing | M |
@@ -194,7 +194,7 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | Q-11 | **Find me a car.** From the browse page, a user describes what they need in plain words. The assistant fills the typed filter set of `search_listings(filters, text)` and returns up to 5 live listings, each with one line saying why it matches, taken from that listing's facts | M |
 | Q-12 | The filter set is fixed and typed: maximum price, minimum year, body type, fuel, gearbox, seats, make, badge colours. The model never writes SQL. Results are ordered by similarity on listing cards (R-5) blended with the trust rank | M |
 | Q-13 | Statements from per-model statistics are worded as about the model, never about this car | M |
-| Q-14 | The assistant answers in the language of the question, Hebrew or English | M |
+| Q-14 | The assistant answers in the language of the question, Hebrew or English, whatever the page's locale (I-10) | M |
 | Q-15 | Tools: `get_facts`, `search_chunks`, `get_price_range`, `ask_seller`, `search_listings`. No others | M |
 
 ## 8. Bidding and auction (B)
@@ -240,7 +240,7 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | P-4 | The listing states what the range is: an estimate from asking prices collected in \<period\>, not a valuation of this car | M |
 | P-5 | A model card in the repo: data, features, held-out error on the ratio, the share of held-out prices that fall inside the 10% to 90% band, known limits | M |
 | P-6 | The model file is versioned in S3 and loaded at startup. Training runs offline and is reproducible from a script | M |
-| P-7 | Training data: a one-time sample of public asking prices for the best-selling models, at least 3,000 rows, collected offline and joined to list prices through the model code. No scraper runs in the product. How the sample is collected is an open item (section 16) | M |
+| P-7 | Training data: a one-time sample of public asking prices for the best-selling models, at least 3,000 rows, collected offline and joined to list prices through the model code. No scraper runs in the product. How the sample is collected is an open item (section 17) | M |
 | P-8 | The seller is warned at creation when the reserve price is above the high end of the range | S |
 | P-9 | The range also returns the three features that moved the estimate most, for the assistant to quote | C |
 
@@ -253,7 +253,7 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | R-3 | One embedding model for documents and queries. The model id and dimension are stored with the corpus; changing either means re-embedding everything. The model is chosen between Titan Embed v2 and Cohere Embed v4 by recall@5 on the retrieval set (R-6), and the choice is recorded in an ADR | M |
 | R-4 | Retrieval: filter by kind and listing first, then vector similarity fused with Postgres full-text (the `simple` configuration; Hebrew has no stemmer) by reciprocal rank fusion in SQL, top 8 | M |
 | R-5 | A listing card is built from the listing's facts by a template, with no model call: make and model in Hebrew and English, year, body, fuel, gearbox, seats, mileage, owners, badge colours with their main reasons, price. It is rebuilt whenever the badges change | M |
-| R-6 | Three labeled sets, in the repo: 25 real documents with their expected fields; 40 Hebrew questions each tied to the chunk that answers it; 40 answerable and 20 unanswerable questions, 3 of which carry injected instructions | M |
+| R-6 | Three labeled sets, in the repo: 25 real documents with their expected fields; 40 Hebrew questions each tied to the chunk that answers it, 10 of them also asked in English; 40 answerable and 20 unanswerable questions, 3 of which carry injected instructions | M |
 | R-7 | Targets: field exact match reported per document type; recall@5 ≥ 0.80 for fused retrieval; answer pass rate ≥ 0.85; at least 18 of the 20 unanswerable questions get "not provided" | M |
 | R-8 | Retrieval is reported three ways, vector only, full-text only and fused, in one table in the repo | M |
 | R-9 | Answer faithfulness is judged by a GPT model on Bedrock, a different model family from the one that wrote the answer. 20 verdicts are checked by hand and the agreement is reported. The judge's model id is recorded with the results | M |
@@ -280,9 +280,30 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | W-8 | Notifications list (N-7) | S |
 | W-6 | My bids: listings I bid on, and whether I am winning | S |
 | W-9 | Badge colours: green, yellow, red and grey, each with an icon and a word, so colour is never the only signal | M |
-| W-10 | Hebrew registry values, document quotes and Hebrew chat answers display right to left inside an otherwise left-to-right page | M |
+| W-10 | Every page exists in Hebrew and English with a language switch, and follows section 14 (I-1 to I-13) | M |
 
-## 14. Non-functional requirements
+## 14. Languages (I)
+
+Hebrew and English are both first-class, everywhere a person reads text.
+
+| ID | Requirement | P |
+|---|---|---|
+| I-1 | Two locales, `he` and `en`. Every interface string comes from a message catalogue; no text is hard-coded in a component. A CI test fails when the two catalogues do not have the same keys | M |
+| I-2 | The locale is in the URL (`/he/...`, `/en/...`). A switch on every page changes it and keeps the user on the same page. First visit: the browser's language, else Hebrew. The choice is kept in a cookie and, for a signed-in user, on the account | M |
+| I-3 | Direction follows the locale: `dir="rtl"` and `lang="he"` on the page for Hebrew, `ltr` and `en` for English. Layout uses logical CSS properties only (inline-start and inline-end, never left and right). Icons that point in a direction are mirrored in Hebrew | M |
+| I-4 | Text whose language is not known in advance (seller titles and descriptions, document quotes, chat messages, seller replies) is rendered with automatic direction and isolated from the text around it. Plates, VINs, prices, dates and other numbers always read left to right, also inside Hebrew text | M |
+| I-5 | Dates, numbers and currency are formatted for the locale with the platform's internationalisation library, never by hand. Prices are in NIS. Times are stored in UTC (NF-11) and shown in Israel time | M |
+| I-6 | Services return codes and parameters, not sentences: error codes (NF-1), badge reasons (rule id plus the values it used), nudges, coverage, the not-checked notice, notification types. The web UI renders them from the catalogues, so each exists in both languages with no model call | M |
+| I-7 | Closed value sets from the registry (fuel, owner type, original use, colour, body type, gearbox, recall type, damage type, inspection sections) are stored as enums with a label in each language. The original Hebrew value is kept beside the enum | M |
+| I-8 | Make and model: the registry's Hebrew name and its English commercial name are both stored. Each locale shows its own, falling back to the other when one is missing | M |
+| I-9 | Emails are sent in the recipient's language (the locale on the account), from the same catalogues | M |
+| I-10 | The assistant answers in the language of the question (Q-14). Quotes stay word for word in the document's language, since the quote check depends on it (Q-3); the sentence around the quote says what it means in the answer's language | M |
+| I-11 | Search works in both languages: the listing card carries both (R-5), and a description typed in English finds the same cars as its Hebrew equivalent. Covered by the retrieval set (R-6) | M |
+| I-12 | Seller-typed text (title, description, replies) is shown as typed and is not translated | M |
+| I-13 | A UI test opens every page in both locales and checks the direction, the `lang` attribute, and that no raw message key or untranslated string is visible | M |
+| I-14 | The MCP tools take a `lang` parameter and return labels in that language | S |
+
+## 15. Non-functional requirements
 
 ### Failure behaviour
 
@@ -360,11 +381,11 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | NF-37 | Real data only: the Ministry of Transport open data, and a sample of public asking prices. No generated cars, documents or prices. Demo listings are real cars with their real documents, used with the owners' agreement. Plates and files are kept in S3 only and never committed to this repo | M |
 | NF-38 | Sources and licences are listed in the README | M |
 
-## 15. Cut order if time runs short
+## 16. Cut order if time runs short
 
 First every should and could item above. Then: 1. mcp-server 2. pricing-service 3. find me a car (Q-11, Q-12). The registry, the documents, the badges, the trust rank, questions with quotes and the auction stay. Only Tomer triggers a cut.
 
-## 16. Decisions
+## 17. Decisions
 
 **Decided by Tomer, 29 Nov 2026, still in force**
 
@@ -388,6 +409,7 @@ First every should and could item above. Then: 1. mcp-server 2. pricing-service 
 | Chat | The centre of the listing page: auction panel on top, a plain chat input at the bottom (W-2) |
 | Recommender | Describe what you need, get matching cars, blended with the trust rank (Q-11) |
 | Fixed-price selling | Not in this build, no longer ruled out |
+| Languages | Hebrew and English, handled to best practice in every place (section 14) |
 | Demo cars | Tomer's and his family's real cars and documents (NF-37) |
 
 **Decided by course staff, 2 Dec 2026**
@@ -406,7 +428,6 @@ First every should and could item above. Then: 1. mcp-server 2. pricing-service 
 | A-1 | Is the vehicle licence required to list? | No. Without it Identity is yellow (C-3). Follows "anyone can list" |
 | A-2 | Does the seller type the owner count? | No. Owners come from the registry, so there is nothing to contradict |
 | A-3 | Minimum bid increment | 500 NIS (B-2) |
-| A-4 | Interface language | English page, with Hebrew data and Hebrew answers shown right to left (W-10, Q-14) |
 | A-5 | A scan or photo of a claims or lien report | At most yellow; only the original PDF can give green (C-18, a should) |
 | A-6 | Is the licensed-garage list a must? | Yes, because the Condition green rule needs it (G-12), with an ADR if the dataset cannot be loaded |
 
@@ -415,11 +436,11 @@ First every should and could item above. Then: 1. mcp-server 2. pricing-service 
 | # | Item | Owner |
 |---|---|---|
 | O-1 | Which GPT model id on Bedrock is inside the staff's limit (R-9) | Tomer asks staff |
-| O-2 | How the asking-price sample is collected (P-7). Until it exists, pricing-service returns no range (P-3) | Tomer and the Architect |
+| O-2 | How the asking-price sample is collected (P-7). Checked 2 Dec: Yad2 publishes no official API; only paid third-party scrapers exist, and Yad2 is reported to serve full data to Israeli addresses only. Options: one paid one-time pull, a manual sample, or no price range. Until a sample exists, pricing-service returns no range (P-3) | Tomer decides |
 | O-3 | The bulk files download from the course EC2 instance (G-14) | Builder, day one |
 | O-4 | Dataset id of the licensed-garage list (G-12), and the spec-sheet field that holds the safety level | Builder, day one |
 
-## 17. What changed from the 29 Nov version
+## 18. What changed from the 29 Nov version
 
 Build specs written against the old IDs use this table.
 
@@ -437,4 +458,5 @@ Build specs written against the old IDs use this table.
 | R | | R-1 to R-10 (the NHTSA corpus is replaced) | | |
 | M | M-3, M-4 | M-1, M-2 (`get_brief` is now `get_listing`) | | |
 | W | W-4, W-5, W-6, W-8 | W-1, W-2, W-3 | W-7 | W-9, W-10 |
+| I | | | | I-1 to I-14 |
 | NF | NF-1, NF-3, NF-6 to NF-11, NF-13, NF-14, NF-16, NF-18, NF-20 to NF-24, NF-27 to NF-33, NF-35, NF-36, NF-38 | NF-2, NF-4, NF-5, NF-12, NF-15, NF-17, NF-19, NF-25, NF-26, NF-29, NF-34, NF-37 | | NF-39, NF-40, NF-41 |

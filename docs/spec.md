@@ -85,6 +85,7 @@ flowchart LR
 | A dependency is down | Checks retry 3 times, then `check_failed`, retryable by the seller. Q&A returns `503` with `Retry-After`. Pricing down: published without a price range |
 | Registry | Read from a local copy, never live from data.gov.il. A failed nightly load keeps yesterday's copy; listings show the data date |
 | Duplicates and races | SQS handlers are idempotent; 3 failures send a message to the DLQ. Row lock on the listing: one of two equal bids wins |
+| Languages | Hebrew and English everywhere: pages, emails, badge reasons, answers. Services return codes; the UI renders the text. Right to left for Hebrew |
 | Latency (p95) | Plate lookup 300 ms; checks 90 s for 5 documents; Q&A 8 s; bid 500 ms |
 | Cost | Two LLM calls per document; 5 agent steps per question; every call traced in Langfuse with its cost |
 
