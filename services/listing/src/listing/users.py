@@ -1,0 +1,94 @@
+"""Users and sessions: sign-up, sign-in, sign-out, me (U-1 to U-7, I-2)."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Request, Response
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from tb_common.errors import ProblemError
+from tb_common.openapi import errors
+
+from listing.auth import (
+    DB,
+    CurrentUser,
+    clear_session_cookie,
+    hash_password,
+    set_session_cookie,
+    verify_password,
+)
+from listing.models import User
+from listing.schemas import SignInIn, SignUpIn, UserMeOut, UserOut, UserPatchIn
+
+router = APIRouter(tags=["users"])
+
+
+def _out(user: User) -> UserOut:
+    return UserOut(
+        id=user.id, display_name=user.display_name, locale=user.locale, created_at=user.created_at
+    )
+
+
+@router.post(
+    "/users",
+    status_code=201,
+    response_model=UserOut,
+    responses=errors((409, "email_taken"), (422, "validation_error")),
+)
+def sign_up(body: SignUpIn, request: Request, response: Response, db: DB) -> UserOut:
+    if db.scalar(select(User.id).where(User.email == body.email)) is not None:
+        raise ProblemError(409, "email_taken", "An account with this email exists.")
+    user = User(
+        id=uuid.uuid4(),
+        email=body.email,
+        display_name=body.display_name,
+        password_hash=hash_password(body.password),
+        locale=body.locale,
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ProblemError(409, "email_taken", "An account with this email exists.") from exc
+    db.refresh(user)
+    set_session_cookie(request, response, user.id)
+    return _out(user)
+
+
+@router.post(
+    "/sessions",
+    response_model=UserOut,
+    responses=errors((401, "invalid_credentials"), (422, "validation_error")),
+)
+def sign_in(body: SignInIn, request: Request, response: Response, db: DB) -> UserOut:
+    email = body.email.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if not verify_password(user.password_hash if user else None, body.password) or user is None:
+        raise ProblemError(401, "invalid_credentials", "Email or password is wrong.")
+    set_session_cookie(request, response, user.id)
+    return _out(user)
+
+
+@router.delete("/sessions/current", status_code=204, responses=errors((401, "not_authenticated")))
+def sign_out(user: CurrentUser, request: Request) -> Response:
+    response = Response(status_code=204)
+    clear_session_cookie(request, response)
+    return response
+
+
+@router.get("/users/me", response_model=UserMeOut, responses=errors((401, "not_authenticated")))
+def me(user: CurrentUser) -> UserMeOut:
+    return UserMeOut(**_out(user).model_dump(), email=user.email)
+
+
+@router.patch(
+    "/users/me",
+    response_model=UserOut,
+    responses=errors((401, "not_authenticated"), (422, "validation_error")),
+)
+def patch_me(body: UserPatchIn, user: CurrentUser, db: DB) -> UserOut:
+    user.locale = body.locale
+    db.commit()
+    return _out(user)

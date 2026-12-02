@@ -1,0 +1,452 @@
+"""Listings: create, edit, submit, read, browse, and the internal status transitions."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Query
+from sqlalchemy import Select, func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from tb_common.errors import ProblemError
+from tb_common.openapi import errors
+from tb_common.request_id import get_request_id
+
+from listing.auth import DB, CurrentUser, OptionalUser
+from listing.models import (
+    PLATE_LOCK_INDEX,
+    PLATE_LOCKING_STATUSES,
+    Listing,
+    ListingStatus,
+    ListingStatusEvent,
+    Outbox,
+    User,
+)
+from listing.registry import LISTABLE_OUTCOMES, LookupOutcome, lookup_plate, normalize_plate
+from listing.schemas import (
+    ListingCreateIn,
+    ListingOut,
+    ListingPage,
+    ListingPatchIn,
+    SellerListingOut,
+    SellerListingPage,
+    TransitionIn,
+)
+
+router = APIRouter(tags=["listings"])
+internal_router = APIRouter(tags=["internal"])
+
+DURATIONS = {
+    "10m": timedelta(minutes=10),
+    "1h": timedelta(hours=1),
+    "24h": timedelta(hours=24),
+    "7d": timedelta(days=7),
+}
+
+PUBLIC_STATUSES = {ListingStatus.live.value, ListingStatus.closed.value}
+EDITABLE_STATUSES = {ListingStatus.draft.value, ListingStatus.check_failed.value}
+SUBMITTABLE_STATUSES = EDITABLE_STATUSES
+
+# L-5.a: transitions the worker may request. Submit (to checking) is the seller's route.
+INTERNAL_TRANSITIONS: dict[str, set[str]] = {
+    ListingStatus.checking.value: {ListingStatus.live.value, ListingStatus.check_failed.value},
+    ListingStatus.live.value: {ListingStatus.closed.value},
+}
+
+LISTING_CREATED = "listing.created"
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+# ---------- shaping responses ----------
+
+
+def _public(listing: Listing, seller: User) -> ListingOut:
+    return ListingOut(
+        id=listing.id,
+        seller={"id": seller.id, "display_name": seller.display_name},
+        plate=listing.plate,
+        car=listing.car,
+        mileage=listing.mileage,
+        title=listing.title,
+        description=listing.description,
+        starting_price=listing.starting_price,
+        has_reserve=listing.reserve_price is not None,
+        duration=listing.duration,
+        status=listing.status,
+        ends_at=listing.ends_at,
+        created_at=listing.created_at,
+    )
+
+
+def _for_seller(listing: Listing, seller: User) -> SellerListingOut:
+    show_reason = listing.status == ListingStatus.check_failed.value
+    return SellerListingOut(
+        **_public(listing, seller).model_dump(),
+        reserve_price=listing.reserve_price,
+        status_reason=listing.status_reason if show_reason else None,
+    )
+
+
+def _view(listing: Listing, seller: User, viewer: User | None) -> ListingOut | SellerListingOut:
+    if viewer is not None and viewer.id == listing.seller_id:
+        return _for_seller(listing, seller)
+    return _public(listing, seller)
+
+
+# ---------- helpers ----------
+
+
+def _plate_or_422(raw: str) -> str:
+    plate = normalize_plate(raw)
+    if plate is None:
+        raise ProblemError(
+            422, "invalid_plate", "A plate is 7 or 8 digits; dashes and spaces are ignored."
+        )
+    return plate
+
+
+def _check_reserve(starting_price: int, reserve_price: int | None) -> None:
+    if reserve_price is not None and reserve_price < starting_price:
+        raise ProblemError(
+            422, "reserve_below_start", "reserve_price must be at least starting_price."
+        )
+
+
+def _record_status(
+    db: Session, listing: Listing, from_status: str | None, to_status: str, reason: dict
+) -> None:
+    db.add(
+        ListingStatusEvent(
+            id=uuid.uuid4(),
+            listing_id=listing.id,
+            from_status=from_status,
+            to_status=to_status,
+            reason=reason,
+            created_at=utcnow(),
+        )
+    )
+
+
+def _load_for_update(db: Session, listing_id: uuid.UUID) -> Listing:
+    listing = db.scalar(select(Listing).where(Listing.id == listing_id).with_for_update())
+    if listing is None:
+        raise ProblemError(404, "listing_not_found", "No such listing.")
+    return listing
+
+
+def _owned_for_update(db: Session, listing_id: uuid.UUID, user: User) -> Listing:
+    listing = _load_for_update(db, listing_id)
+    if listing.seller_id != user.id:
+        raise ProblemError(403, "not_owner", "Only the seller may do this.")
+    return listing
+
+
+def _is_plate_lock_violation(exc: IntegrityError) -> bool:
+    diag = getattr(exc.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) == PLATE_LOCK_INDEX
+
+
+def _plate_taken(db: Session, plate: str, other_than: uuid.UUID) -> bool:
+    return (
+        db.scalar(
+            select(Listing.id).where(
+                Listing.plate == plate,
+                Listing.status.in_(PLATE_LOCKING_STATUSES),
+                Listing.id != other_than,
+            )
+        )
+        is not None
+    )
+
+
+def _plate_taken_error() -> ProblemError:
+    return ProblemError(
+        409, "plate_already_listed", "This car already has a listing in checking or live."
+    )
+
+
+# ---------- public routes ----------
+
+
+@router.post(
+    "/listings",
+    status_code=201,
+    response_model=SellerListingOut,
+    responses=errors(
+        (401, "not_authenticated"),
+        (422, "validation_error"),
+        (422, "invalid_plate"),
+        (422, "reserve_below_start"),
+        *[(422, o.value) for o in LookupOutcome if o not in LISTABLE_OUTCOMES],
+    ),
+)
+def create_listing(body: ListingCreateIn, user: CurrentUser, db: DB) -> SellerListingOut:
+    plate = _plate_or_422(body.plate)
+    _check_reserve(body.starting_price, body.reserve_price)
+    result = lookup_plate(db, plate)
+    if result.outcome not in LISTABLE_OUTCOMES:
+        raise ProblemError(422, result.outcome.value, "The plate cannot be listed.")
+    car = result.car or {}
+    now = utcnow()
+    listing = Listing(
+        id=uuid.uuid4(),
+        seller_id=user.id,
+        plate=plate,
+        car=car,
+        car_make=car.get("make_he"),
+        car_model=car.get("model_he"),
+        car_year=car.get("year"),
+        mileage=body.mileage,
+        title=body.title,
+        description=body.description,
+        starting_price=body.starting_price,
+        reserve_price=body.reserve_price,
+        duration=body.duration,
+        status=ListingStatus.draft.value,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(listing)
+    _record_status(db, listing, None, ListingStatus.draft.value, {"code": "created"})
+    db.commit()
+    return _for_seller(listing, user)
+
+
+@router.patch(
+    "/listings/{listing_id}",
+    response_model=SellerListingOut,
+    responses=errors(
+        (401, "not_authenticated"),
+        (403, "not_owner"),
+        (404, "listing_not_found"),
+        (409, "listing_not_editable"),
+        (422, "validation_error"),
+        (422, "reserve_below_start"),
+    ),
+)
+def patch_listing(
+    listing_id: uuid.UUID, body: ListingPatchIn, user: CurrentUser, db: DB
+) -> SellerListingOut:
+    listing = _owned_for_update(db, listing_id, user)
+    if listing.status not in EDITABLE_STATUSES:
+        raise ProblemError(
+            409, "listing_not_editable", "Only draft and check_failed listings can be edited."
+        )
+    changes = body.model_dump(exclude_unset=True)
+    for field in ("mileage", "title", "description", "starting_price", "duration"):
+        if field in changes and changes[field] is None:
+            raise ProblemError(
+                422,
+                "validation_error",
+                "This field cannot be null.",
+                errors=[{"field": field, "message": "null_not_allowed"}],
+            )
+    starting = changes.get("starting_price", listing.starting_price)
+    reserve = changes.get("reserve_price", listing.reserve_price)
+    _check_reserve(starting, reserve)
+    for field, value in changes.items():
+        setattr(listing, field, value)
+    listing.updated_at = utcnow()
+    db.commit()
+    return _for_seller(listing, user)
+
+
+@router.post(
+    "/listings/{listing_id}/submit",
+    status_code=202,
+    response_model=SellerListingOut,
+    responses=errors(
+        (401, "not_authenticated"),
+        (403, "not_owner"),
+        (404, "listing_not_found"),
+        (409, "invalid_transition"),
+        (409, "plate_already_listed"),
+    ),
+)
+def submit_listing(listing_id: uuid.UUID, user: CurrentUser, db: DB) -> SellerListingOut:
+    return submit(db, listing_id, user)
+
+
+def submit(db: Session, listing_id: uuid.UUID, user: User) -> SellerListingOut:
+    """L-6.a: status, status event and outbox row in one transaction (ADR 001)."""
+    listing = _owned_for_update(db, listing_id, user)
+    if listing.status not in SUBMITTABLE_STATUSES:
+        raise ProblemError(
+            409, "invalid_transition", f"Cannot submit a listing in {listing.status}."
+        )
+    if _plate_taken(db, listing.plate, listing.id):
+        raise _plate_taken_error()
+    now = utcnow()
+    old = listing.status
+    listing.status = ListingStatus.checking.value
+    listing.status_reason = None
+    listing.updated_at = now
+    _record_status(db, listing, old, listing.status, {"code": "submitted"})
+    event_id = uuid.uuid4()
+    db.add(
+        Outbox(
+            id=event_id,
+            event_type=LISTING_CREATED,
+            payload={
+                "event_id": str(event_id),
+                "listing_id": str(listing.id),
+                "plate": listing.plate,
+                "request_id": get_request_id(),
+                "occurred_at": now.isoformat(),
+            },
+            created_at=now,
+        )
+    )
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if _is_plate_lock_violation(exc):
+            raise _plate_taken_error() from exc
+        raise
+    return _for_seller(listing, user)
+
+
+@router.get(
+    "/listings/{listing_id}",
+    response_model=SellerListingOut | ListingOut,
+    responses=errors((404, "listing_not_found")),
+)
+def get_listing(
+    listing_id: uuid.UUID, viewer: OptionalUser, db: DB
+) -> ListingOut | SellerListingOut:
+    row = db.execute(
+        select(Listing, User)
+        .join(User, User.id == Listing.seller_id)
+        .where(Listing.id == listing_id)
+    ).first()
+    if row is None:
+        raise ProblemError(404, "listing_not_found", "No such listing.")
+    listing, seller = row
+    is_seller = viewer is not None and viewer.id == listing.seller_id
+    if listing.status not in PUBLIC_STATUSES and not is_seller:
+        raise ProblemError(404, "listing_not_found", "No such listing.")
+    return _view(listing, seller, viewer)
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _contains(column, value: str):
+    return column.ilike(f"%{_escape_like(value)}%", escape="\\")
+
+
+PageNo = Annotated[int, Query(ge=1, le=10_000)]
+PageSize = Annotated[int, Query(ge=1, le=100)]
+
+
+@router.get("/listings", response_model=ListingPage, responses=errors((422, "validation_error")))
+def browse_listings(
+    db: DB,
+    status: Literal["live", "closed"] = "live",
+    sort: Literal["rank", "ending"] = "rank",
+    make: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    model: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    year_min: Annotated[int | None, Query(ge=1900, le=2100)] = None,
+    year_max: Annotated[int | None, Query(ge=1900, le=2100)] = None,
+    max_price: Annotated[int | None, Query(ge=1)] = None,
+    page: PageNo = 1,
+    page_size: PageSize = 20,
+) -> ListingPage:
+    """L-9.a, L-10.a. Live by default, ordered by rank then soonest end."""
+    commercial = Listing.car["commercial_name"].astext
+    query: Select[Any] = (
+        select(Listing, User)
+        .join(User, User.id == Listing.seller_id)
+        .where(Listing.status == status)
+    )
+    if make:
+        query = query.where(or_(_contains(Listing.car_make, make), _contains(commercial, make)))
+    if model:
+        query = query.where(or_(_contains(Listing.car_model, model), _contains(commercial, model)))
+    if year_min is not None:
+        query = query.where(Listing.car_year >= year_min)
+    if year_max is not None:
+        query = query.where(Listing.car_year <= year_max)
+    if max_price is not None:
+        query = query.where(Listing.starting_price <= max_price)
+
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    if status == ListingStatus.closed.value:
+        order = [Listing.updated_at.desc(), Listing.id]
+    elif sort == "ending":
+        order = [Listing.ends_at.asc().nulls_last(), Listing.id]
+    else:
+        order = [Listing.rank_key.desc(), Listing.ends_at.asc().nulls_last(), Listing.id]
+    rows = db.execute(query.order_by(*order).offset((page - 1) * page_size).limit(page_size))
+    return ListingPage(
+        items=[_public(listing, seller) for listing, seller in rows],
+        page=page,
+        page_size=page_size,
+        total=total,
+    )
+
+
+@router.get(
+    "/users/me/listings",
+    response_model=SellerListingPage,
+    tags=["users"],
+    responses=errors((401, "not_authenticated")),
+)
+def my_listings(
+    user: CurrentUser, db: DB, page: PageNo = 1, page_size: PageSize = 20
+) -> SellerListingPage:
+    base = select(Listing).where(Listing.seller_id == user.id)
+    total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    rows = db.scalars(
+        base.order_by(Listing.created_at.desc(), Listing.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    return SellerListingPage(
+        items=[_for_seller(listing, user) for listing in rows],
+        page=page,
+        page_size=page_size,
+        total=total,
+    )
+
+
+# ---------- internal routes ----------
+
+
+@internal_router.post(
+    "/listings/{listing_id}/transitions",
+    response_model=SellerListingOut,
+    responses=errors(
+        (404, "listing_not_found"), (409, "invalid_transition"), (422, "validation_error")
+    ),
+)
+def transition(listing_id: uuid.UUID, body: TransitionIn, db: DB) -> SellerListingOut:
+    """Worker-driven transitions. Repeating the current status is a no-op (idempotent)."""
+    listing = _load_for_update(db, listing_id)
+    seller = db.get(User, listing.seller_id)
+    if listing.status == body.to:
+        db.rollback()
+        return _for_seller(listing, seller)
+    if body.to not in INTERNAL_TRANSITIONS.get(listing.status, set()):
+        raise ProblemError(
+            409, "invalid_transition", f"Cannot move a listing from {listing.status} to {body.to}."
+        )
+    now = utcnow()
+    old = listing.status
+    reason = body.reason.model_dump()
+    listing.status = body.to
+    listing.updated_at = now
+    if body.to == ListingStatus.live.value:
+        listing.ends_at = now + DURATIONS[listing.duration]
+    if body.to == ListingStatus.check_failed.value:
+        listing.status_reason = reason
+    _record_status(db, listing, old, body.to, reason)
+    db.commit()
+    return _for_seller(listing, seller)
