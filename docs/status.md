@@ -3,8 +3,32 @@
 | | |
 |---|---|
 | Last session | 2026-12-02 |
-| TurboBid `main` synced to | PR #17 merge plus this change |
-| Course repo synced to | 1ff9769 (no change since 29 Nov) |
+| TurboBid `main` synced to | ee171a1 (PR #18 merge) plus this change |
+| Course repo synced to | a695045 (2 Dec: two LangGraph tutorials and a README row; `tasks/mid_project.md` unchanged since 25 Nov, no effect on our spec) |
+
+## In progress
+- Builder on spec 014 (registry), branch `feat/014-registry`
+- Builder on spec 005 (worker), branch `feat/005-worker-and-auction-close`
+
+## Local setup (Tomer's Windows PC, 2 Dec)
+- No Docker on this machine. Tests use Postgres 18 inside WSL Ubuntu (CI uses 16), reached at `127.0.0.1:5432`. WSL stops when idle, so hold it awake during a run (`wsl.exe -d Ubuntu -- sleep 600 &`). The 96 tests of spec 001 pass in about 2.5 minutes
+- pgvector is not installed in WSL: needed from spec 004, takes Tomer's sudo password
+- The Architect reaches AWS through the AWS connector, as Tomer's course user. Account id, instance ids and addresses are not written in this public repo; the Architect reads them from the account each session
+
+## AWS account, read on 2 Dec (nothing changed)
+The course account, us-east-1, shared by the whole class. Tomer has two stopped instances there:
+
+| | AgroPilot instance | RAGFlow instance |
+|---|---|---|
+| Size, disk | t3.medium, 20 GB | t3.xlarge, 50 GB |
+| Elastic IP | yes | none |
+| Instance role | its own | its own, Bedrock only |
+| Open to the internet | port 3000 | nothing (22 and 80 from one address) |
+
+- **Decision (Tomer, 2 Dec):** TurboBid deploys on the RAGFlow instance, and only after staff confirm it may be overwritten (the course still gives tasks on it). Until then, build locally. **AgroPilot is not touched:** its instance, Elastic IP, bucket and role stay as they are
+- The RAGFlow instance role allows only `amazon.nova-pro-v1:0` and `amazon.titan-embed-text-v2:0`. Spec 011 must widen it to the product model and the judge model
+- The RAGFlow instance has no Elastic IP: spec 011 allocates a new one (the account allows it)
+- Bedrock in this account lists Claude Sonnet (4.5, 4.6, 5, 5.5) but no GPT-4: only `openai.gpt-5.4` and newer, and `openai.gpt-oss-*`. See "Needs Tomer"
 
 ## Done
 - `CLAUDE.md` working agreement
@@ -26,7 +50,7 @@
 1. [x] Realign `docs/requirements.md` to spec v3: done 2 Dec, version 3. Hebrew and English are both first-class (section 14, decided 2 Dec). Tomer approved the Architect's choices. Open items O-1 to O-4 are in its section 17
 2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 011, 012, 014 (registry, new). Still stale: 003, 004, 006 (a to c), 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
 3. [x] Spec 001 built and merged (PR #17, 2 Dec): 96 tests, CI green, all 27 acceptance criteria met. Next for the Builder: 014 (registry), with 005 (worker) in parallel
-4. [ ] Spec 011 right after 001: Postgres on the instance, deploy and CD
+4. [ ] Spec 011: Postgres on the instance, deploy and CD. Waits for staff's answer on the RAGFlow instance; spec 011 needs the facts in "AWS account" above written into it first
 5. [ ] Day one on the instance: test data.gov.il file downloads from us-east-1, and check free disk (40 GB needed)
 6. [ ] Confirm with staff which GPT model id on Bedrock is within their limit
 7. [ ] Then the parallel tracks: bids, documents, registry load, price model
@@ -38,7 +62,7 @@
 - Nothing. Specs 003 to 013 wait for step 2 above
 
 ## Needs Tomer
-1. AWS (answered 30 Nov): the course's account; it can create IAM roles, SNS, SQS and an Elastic IP, but not RDS (staff, 2 Dec); an EC2 instance is already provided. Region us-east-1. The instance can be a t3.xlarge. The account is not fresh: it was used for the earlier course project and probably already has an instance role. Tomer will connect the Architect to the account; the Architect then reads what exists (instance id, role, anything already deployed) before spec 011 is built, and changes nothing
+1. Two questions for staff: (a) may the RAGFlow instance be overwritten with TurboBid, and from when; (b) which GPT model id on Bedrock may be the evaluation judge, since the account has no GPT-4 (NF-19). Spec 011 waits for (a)
 2. A domain name for HTTPS: Tomer will try to get one. Without it the site runs on HTTP and spec 012 (MCP) is cut
 3. A Langfuse project (cloud) and its two keys, set as secrets on the instance: agreed
 5. Demo documents for the real cars: vehicle licence and an insurers' claims report for each, plus any inspection report or garage invoices
