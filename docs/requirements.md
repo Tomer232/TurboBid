@@ -55,6 +55,7 @@ flowchart LR
 | L-10 | The list can be filtered by make, model, year range and current price | S |
 | L-11 | A seller can attach up to 8 photos. They are displayed and never analysed | S |
 | L-12 | A seller can withdraw a listing that has no bids | C |
+| L-13 | A VIN that already has a listing in `checking` or `live` cannot be submitted again (`vin_already_listed`). Enforced by the database, so two simultaneous submits cannot both succeed | M |
 
 ## 4. Documents (D)
 
@@ -194,7 +195,7 @@ flowchart LR
 | ID | Requirement | P |
 |---|---|---|
 | NF-1 | Every service returns errors as RFC 9457 `problem+json` with a stable `code`. The list of codes is part of each OpenAPI contract | M |
-| NF-2 | Bedrock throttled or down during checks: 3 retries with backoff, then `check_failed`, visible to the seller, retryable (L-7) | M |
+| NF-2 | Bedrock throttled or down during checks: 3 retries with backoff, then `check_failed`, visible to the seller, retryable (L-7). The exception is the brief's summary: if only that call fails, the brief is published without a summary | M |
 | NF-3 | Bedrock throttled or down during Q&A: `503` with `Retry-After`. The question is not lost; the user can resend | M |
 | NF-4 | pricing-service down or slow (over 2 s): the brief is published without a price range and says so | M |
 | NF-5 | NHTSA down (vPIC, or the complaints and recalls API during R-9): the check retries, then the listing goes to `check_failed`, retryable. No listing goes live with an unchecked VIN or without its model check | M |
@@ -262,6 +263,10 @@ flowchart LR
 | NF-37 | Real public data only: NHTSA, the Craigslist used-cars dataset. No generated listings, complaints or prices. Service records for demo listings are real invoice photos from closed public auctions (OQ-4) | M |
 | NF-38 | Sources and licences are listed in the README | M |
 
+## Cut order if time runs short
+
+First every should and could item above. Then: 1. mcp-server 2. pricing-service. The checks, the brief, the listing assistant and the auction stay. Only Tomer triggers a cut.
+
 ## 14. Decisions
 
 Decided by Tomer, 29 Nov 2026:
@@ -276,7 +281,7 @@ Decided by Tomer, 29 Nov 2026:
 | OQ-7 | Adjust the old price data? | No; state the collection period (P-4) |
 | OQ-8 | Can buyers open the seller's original files? | No, summary only (D-6) |
 | OQ-9 | Reserve price and anti-sniping? | Reserve price is in (B-12). Anti-sniping stays a could (B-11) |
-| OQ-4 | Where do service records for the demo listings come from? | Real invoice photos from 6 to 8 closed Cars & Bids auctions of common models, used with those cars' VINs as seed listings. The files are kept in S3 only and never committed to this repo |
+| OQ-4 | Where do service records for the demo listings come from? | Real invoice photos from 6 to 8 closed public car auctions of common models, used with those cars' VINs as seed listings. The files are kept in S3 only and never committed to this repo |
 
 ## 15. Spec corrections this file implies
 

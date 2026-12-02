@@ -47,6 +47,7 @@ The Builder starts with no memory of the Architect's conversation. Everything it
 | `docs/spec.md` | Architect | The course's 4-page spec, derived from the requirements |
 | `docs/specs/NNN-name.md` | Architect | One buildable unit of work |
 | `docs/adr/NNN-name.md` | Architect | One decision: context, options, choice, consequences |
+| `docs/design/` | Architect | Design tokens and brand rules for the web UI, copied from the TurboBid design system (https://claude.ai/artifact/1WaWVqCs4H1mJG3F7gGmci). If the design system changes, the Architect refreshes this copy |
 | `docs/status.md` | Architect, at session end | Current state and sync points |
 
 ## Architect: writing a spec
@@ -95,9 +96,9 @@ The question states: what you were doing, the options you see, the one you would
 - **Course minimum:** at least 2 services over HTTP, structured errors, tests with external dependencies mocked and run in CI, CI on every PR, CD to EC2 on merge, an AI feature traced with Langfuse, a basic UI, branches and PRs from day 1. `docs/spec.md` stays at 4 pages or fewer.
 - **Course rules:** the demo runs on AWS Bedrock. The RAG is built by us, not a managed knowledge base. Use a cheap model (Haiku by default, nothing above Sonnet). No LLM API keys; the EC2 instance role invokes Bedrock.
 - **Stack:** Python for all services, Next.js for the web UI, Postgres with pgvector.
-- **Data:** real public data only (NHTSA, the Craigslist used-cars dataset). No generated demo data. Demo service records are real invoice photos from closed Cars & Bids auctions; they live in S3 only and are never committed.
+- **Data:** real public data only (NHTSA, the Craigslist used-cars dataset). No generated demo data. Demo service records are real invoice photos from closed public car auctions; they live in S3 only and are never committed.
 - **Secrets:** never commit them. `.env.example` only.
-- **If time runs short**, cut in the order given at the end of `docs/spec.md`. Only Tomer triggers a cut.
+- **If time runs short**, cut in the order given in `docs/requirements.md` ("Cut order"). Only Tomer triggers a cut.
 
 ## Talking to Tomer
 
