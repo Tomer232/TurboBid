@@ -52,7 +52,7 @@ flowchart TB
   | SQS | Events queue with a 120 s visibility timeout; dead-letter queue; redrive after 3 receives |
   | EventBridge Scheduler | A schedule group, and a role the scheduler assumes that may only send to the events queue |
   | SNS | One topic |
-  | IAM instance role | Invoke the configured Bedrock models; read and write the bucket; send, receive and delete on the queue; subscribe and publish on the topic; create and delete schedules in the group and pass the scheduler role; read parameters under one prefix. Nothing wider |
+  | IAM instance role | Invoke the configured Bedrock models; read and write the bucket; send, receive, delete and change message visibility on the queue (the worker extends and hands back messages, spec 005 W-5 and W-7); subscribe and publish on the topic; create and delete schedules in the group and pass the scheduler role; read parameters under one prefix. Nothing wider |
   | SSM parameters | Placeholders for the session secret, database password and Langfuse keys; values are set by hand, never in Terraform files or state in git |
   | Budget | (should, NF-21) a monthly budget with an email alert |
 

@@ -72,7 +72,7 @@ A closed listing's public response also carries `outcome`, and for `sold`: `fina
 | Method and path | Caller | Success | Error codes |
 |---|---|---|---|
 | `POST /listings/{id}/close` | worker | `200` listing with `outcome` | `404 listing_not_found`, `409 not_due`, `409 invalid_transition` |
-| `GET /listings/due` | worker | `200` ids of `live` listings whose `ends_at` has passed | |
+| `GET /listings/due` | worker | `200` `{"listing_ids": ["<uuid>", ...]}`: the ids of `live` listings whose `ends_at` has passed, an empty list when there are none | |
 
 ### Tables
 
