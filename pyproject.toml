@@ -1,0 +1,41 @@
+[project]
+name = "turbobid"
+version = "0.1.0"
+description = "TurboBid monorepo workspace"
+requires-python = ">=3.12,<3.13"
+dependencies = ["turbobid-common", "turbobid-listing"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["libs/common", "services/listing"]
+
+[tool.uv.sources]
+turbobid-common = { workspace = true }
+turbobid-listing = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["services/*/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "SIM", "RUF"]
+ignore = ["S101", "B008", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S105", "S106", "S311"]
+
+[tool.pytest.ini_options]
+addopts = "-ra --import-mode=importlib"
+testpaths = ["libs/common/tests", "services/listing/tests"]
+pythonpath = ["services/listing/tests"]
+markers = ["nodb: the test needs no database"]

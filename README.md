@@ -5,4 +5,24 @@ A used-car auction where every listing gets a due-diligence brief with a source 
 Mid-course project for Oz VeRuach "AI Augmented Backend Software Engineering".
 
 - Spec: [`docs/spec.md`](docs/spec.md)
-- Status: spec in review. Implementation starts after the spec is approved.
+- Status: spec 001 (foundation and listing core) in progress.
+
+## Local development
+
+Needs [uv](https://docs.astral.sh/uv/) and Docker. Python 3.12 is installed by uv if missing.
+
+```sh
+cp .env.example .env      # then set SESSION_SECRET (32+ characters)
+make install              # uv sync: libs/common and services/listing, editable
+make db                   # Postgres 16 + pgvector in Docker (docker-compose.yml)
+make run                  # migrate, then listing-service on http://localhost:8001
+make test                 # pytest against real Postgres (TEST_DATABASE_URL; the database is recreated)
+make lint                 # ruff check + ruff format --check
+make openapi              # regenerate contracts/openapi/listing.json after changing a route
+```
+
+| Path | Holds |
+|---|---|
+| `libs/common` | Shared package `tb_common`: problem+json errors, request id, JSON logs, settings, session verifier |
+| `services/listing` | listing-service (FastAPI): users, sessions, plate lookup, listings; Alembic migrations in `migrations/` |
+| `contracts/openapi/listing.json` | Generated contract; CI fails if it is stale |

@@ -1,0 +1,155 @@
+"""Browsing and visibility: L-9, L-10, L-V, L-R, U-6 (AC-17 to AC-19, AC-25)."""
+
+from __future__ import annotations
+
+from listing_testkit import create_listing, make_live, sign_up, transition
+from sqlalchemy import text
+
+
+def _ids(resp):
+    assert resp.status_code == 200, resp.text
+    return [item["id"] for item in resp.json()["items"]]
+
+
+def test_ac17_public_list_live_only_ordered(client, make_client, add_vehicle, engine):
+    """AC-17: only live listings, highest rank_key first then soonest ends_at; no drafts."""
+    for plate in ("1111111", "2222222", "3333333", "4444444", "5555555"):
+        add_vehicle(plate)
+    sign_up(client)
+    long_low = make_live(client, "1111111", duration="7d")
+    short_low = make_live(client, "2222222", duration="10m")
+    mid_high = make_live(client, "3333333", duration="1h")
+    draft = create_listing(client, "4444444")
+    checking = create_listing(client, "5555555")
+    client.post(f"/api/v1/listings/{checking['id']}/submit")
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE listing.listings SET rank_key = 5 WHERE id = :id"), {"id": mid_high["id"]}
+        )
+    anon = make_client()
+    ranked = _ids(anon.get("/api/v1/listings"))
+    assert ranked == [mid_high["id"], short_low["id"], long_low["id"]]
+    assert draft["id"] not in ranked and checking["id"] not in ranked
+    ending = _ids(anon.get("/api/v1/listings", params={"sort": "ending"}))
+    assert ending == [short_low["id"], mid_high["id"], long_low["id"]]
+    page = anon.get("/api/v1/listings").json()
+    assert page["total"] == 3
+    assert page["page"] == 1
+
+
+def test_l9a_closed_listings_most_recent_first(client, add_vehicle):
+    """L-9.a: status=closed returns closed listings, most recently closed first."""
+    for plate in ("1111111", "2222222", "3333333"):
+        add_vehicle(plate)
+    sign_up(client)
+    a = make_live(client, "1111111")
+    b = make_live(client, "2222222")
+    make_live(client, "3333333")
+    transition(client, a["id"], "closed")
+    transition(client, b["id"], "closed")
+    assert _ids(client.get("/api/v1/listings", params={"status": "closed"})) == [b["id"], a["id"]]
+    bad = client.get("/api/v1/listings", params={"status": "draft"})
+    assert bad.status_code == 422
+    assert bad.json()["code"] == "validation_error"
+
+
+def test_l9a_pagination(client, add_vehicle):
+    """L-9.a: the list is paginated."""
+    for i in range(5):
+        add_vehicle(f"100000{i}")
+        sign_up(client)
+        make_live(client, f"100000{i}")
+    first = client.get("/api/v1/listings", params={"page_size": 2}).json()
+    second = client.get("/api/v1/listings", params={"page_size": 2, "page": 2}).json()
+    third = client.get("/api/v1/listings", params={"page_size": 2, "page": 3}).json()
+    assert first["total"] == 5
+    assert [len(p["items"]) for p in (first, second, third)] == [2, 2, 1]
+    all_ids = [i["id"] for p in (first, second, third) for i in p["items"]]
+    assert len(set(all_ids)) == 5
+    assert client.get("/api/v1/listings", params={"page_size": 101}).status_code == 422
+
+
+def test_ac25_filters(client, add_vehicle):
+    """AC-25: make matches the Hebrew and English name in any case; year and price bounds."""
+    add_vehicle("1111111", make_he="טויוטה יפן", commercial_name="COROLLA", year=2015)
+    add_vehicle(
+        "2222222", make_he="יונדאי קוריאה", model_he="I30", commercial_name="i30", year=2020
+    )
+    add_vehicle("3333333", make_he="טויוטה טורקיה", commercial_name="C-HR", year=2022)
+    sign_up(client)
+    toyota_old = make_live(client, "1111111", starting_price=40000, reserve_price=None)
+    hyundai = make_live(client, "2222222", starting_price=70000, reserve_price=None)
+    toyota_new = make_live(client, "3333333", starting_price=120000, reserve_price=None)
+
+    def ids(**params):
+        return set(_ids(client.get("/api/v1/listings", params=params)))
+
+    assert ids(make="טויוטה") == {toyota_old["id"], toyota_new["id"]}
+    assert ids(make="corolla") == {toyota_old["id"]}
+    assert ids(make="CoRoLlA") == {toyota_old["id"]}
+    assert ids(make="I30") == {hyundai["id"]}
+    assert ids(make="%") == set()  # LIKE wildcards are matched literally
+    assert ids(model="i30") == {hyundai["id"]}
+    assert ids(year_min=2016) == {hyundai["id"], toyota_new["id"]}
+    assert ids(year_max=2020) == {toyota_old["id"], hyundai["id"]}
+    assert ids(year_min=2016, year_max=2021) == {hyundai["id"]}
+    assert ids(max_price=70000) == {toyota_old["id"], hyundai["id"]}
+    assert ids(max_price=39999) == set()
+    assert ids(make="טויוטה", max_price=100000) == {toyota_old["id"]}
+
+
+def test_ac18_others_draft_is_404_seller_gets_200(client, make_client, add_vehicle):
+    """AC-18 / L-V: someone else's draft is 404 listing_not_found; the seller gets 200."""
+    add_vehicle()
+    sign_up(client)
+    draft = create_listing(client)
+    other = make_client()
+    sign_up(other)
+    for viewer in (other, make_client()):
+        resp = viewer.get(f"/api/v1/listings/{draft['id']}")
+        assert resp.status_code == 404
+        assert resp.json()["code"] == "listing_not_found"
+    assert client.get(f"/api/v1/listings/{draft['id']}").status_code == 200
+    client.post(f"/api/v1/listings/{draft['id']}/submit")
+    assert other.get(f"/api/v1/listings/{draft['id']}").status_code == 404  # checking
+    transition(client, draft["id"], "live")
+    assert other.get(f"/api/v1/listings/{draft['id']}").status_code == 200  # live is public
+
+
+def test_ac19_reserve_only_for_seller_and_no_email(client, make_client, add_vehicle):
+    """AC-19 / L-R / U-6.a: public sees has_reserve only; seller sees reserve_price; no email."""
+    add_vehicle()
+    seller_email = "seller-ac19@example.com"
+    sign_up(client, email=seller_email)
+    live = make_live(client, reserve_price=65000)
+    anon = make_client()
+    public = anon.get(f"/api/v1/listings/{live['id']}")
+    assert public.json()["has_reserve"] is True
+    assert "reserve_price" not in public.json()
+    assert "status_reason" not in public.json()
+    assert "65000" not in public.text
+    listed = anon.get("/api/v1/listings")
+    assert "reserve_price" not in listed.text
+    own = client.get(f"/api/v1/listings/{live['id']}")
+    assert own.json()["reserve_price"] == 65000
+    assert own.json()["has_reserve"] is True
+    mine = client.get("/api/v1/users/me/listings")
+    for resp in (public, listed, own, mine):
+        assert seller_email not in resp.text
+        assert "email" not in resp.text
+    assert public.json()["seller"] == {"id": own.json()["seller"]["id"], "display_name": "Seller"}
+
+
+def test_my_listings_all_statuses(client, make_client, add_vehicle):
+    """GET /users/me/listings returns my listings in every status, not other people's."""
+    for plate in ("1111111", "2222222", "3333333"):
+        add_vehicle(plate)
+    sign_up(client)
+    draft = create_listing(client, "1111111")
+    live = make_live(client, "2222222")
+    other = make_client()
+    sign_up(other)
+    create_listing(other, "3333333")
+    items = client.get("/api/v1/users/me/listings").json()["items"]
+    assert {i["id"] for i in items} == {draft["id"], live["id"]}
+    assert all("reserve_price" in i for i in items)
