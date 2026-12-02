@@ -5,6 +5,7 @@ A used-car auction where every listing gets a due-diligence brief with a source 
 Mid-course project for Oz VeRuach "AI Augmented Backend Software Engineering".
 
 - Spec: [`docs/spec.md`](docs/spec.md)
+- Changelog: [`CHANGELOG.md`](CHANGELOG.md)
 - Status: spec 001 (foundation and listing core) in progress.
 
 ## Local development
