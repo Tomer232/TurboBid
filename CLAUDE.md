@@ -48,6 +48,7 @@ The Builder starts with no memory of the Architect's conversation. Everything it
 | `docs/specs/NNN-name.md` | Architect | One buildable unit of work |
 | `docs/adr/NNN-name.md` | Architect | One decision: context, options, choice, consequences |
 | `docs/design/` | Architect | Design tokens and brand rules for the web UI, copied from the TurboBid design system (https://claude.ai/artifact/1WaWVqCs4H1mJG3F7gGmci). If the design system changes, the Architect refreshes this copy |
+| `docs/data/` | Architect | Reference data notes: the Israeli vehicle datasets, their fields and value sets |
 | `docs/status.md` | Architect, at session end | Current state and sync points |
 
 ## Architect: writing a spec
@@ -95,7 +96,7 @@ The question states: what you were doing, the options you see, the one you would
 - **Course deadlines:** spec 2 Dec 2026, implementation 12 Dec, staff review 15 Dec with the system deployed and working.
 - **Course minimum:** at least 2 services over HTTP, structured errors, tests with external dependencies mocked and run in CI, CI on every PR, CD to EC2 on merge, an AI feature traced with Langfuse, a basic UI, branches and PRs from day 1. `docs/spec.md` stays at 4 pages or fewer.
 - **Course rules:** the demo runs on AWS Bedrock. The RAG is built by us, not a managed knowledge base. Models stay inside the staff's limit (Claude Sonnet or lower, GPT-4 or lower): Claude Sonnet for the product, GPT for the evaluation judge (NF-19). No LLM API keys; the EC2 instance role invokes Bedrock. No RDS: Postgres runs on the instance.
-- **Stack:** Python for all services, Next.js for the web UI, Postgres with pgvector.
+- **Stack:** Python for all services, Next.js for the web UI, Postgres with pgvector on the instance. Hebrew and English are both first-class (requirements section 14).
 - **Data:** real data only: the Israeli Ministry of Transport open data (data.gov.il) and a sample of public asking prices. No generated demo data. Demo listings are real cars with their real documents; plates and files live in S3 only and are never committed.
 - **Secrets:** never commit them. `.env.example` only.
 - **If time runs short**, cut in the order given in `docs/requirements.md` ("Cut order"). Only Tomer triggers a cut.

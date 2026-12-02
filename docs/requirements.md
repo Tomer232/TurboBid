@@ -50,7 +50,7 @@ Accounts are deliberately lean: this is a proof of concept.
 
 ## 3. Registry (G)
 
-The copy of the Ministry of Transport open data that everything else reads. Dataset ids, field names and measured sizes are in the project docs `israel-vehicle-data-findings.md` and `israel-data-case-map.md`; the Builder gets them with the spec.
+The copy of the Ministry of Transport open data that everything else reads. Dataset ids, field names, value sets and measured sizes are in `docs/data/israel-vehicle-data.md`.
 
 | ID | Requirement | P |
 |---|---|---|
@@ -261,13 +261,15 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | R-9 | Answer faithfulness is judged by a GPT model on Bedrock, a different model family from the one that wrote the answer. 20 verdicts are checked by hand and the agreement is reported. The judge's model id is recorded with the results | M |
 | R-10 | Trigram matching (`pg_trgm`) is added to the fusion for plates, model names and part numbers, if it raises recall@5 on the retrieval set | S |
 
-## 12. MCP server (M)
+## 12. MCP endpoint (M)
+
+Not a separate service: listing-service mounts the endpoint on its own app (ADR 002).
 
 | ID | Requirement | P |
 |---|---|---|
 | M-1 | `search_listings(filters)` with the filter set of Q-12 returns live listings with id, title, current price, end time and badge colours | S |
 | M-2 | `get_listing(listing_id)` returns the car card, the three badges with their reasons and sources, and the price range | S |
-| M-3 | Read-only, public data only, no user context. Rate-limited per client | S |
+| M-3 | Read-only, public data only, no user context. Rate-limited per client. Exactly these two operations are exposed, by an allow-list; a test fails if the tool list is anything else | S |
 | M-4 | Works from Claude as a remote MCP server over HTTP | S |
 
 ## 13. Web UI (W)
@@ -385,7 +387,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 
 ## 16. Cut order if time runs short
 
-First every should and could item above. Then: 1. mcp-server 2. find me a car (Q-11, Q-12). The price range is already on hold (section 10). The registry, the documents, the badges, the trust rank, questions with quotes and the auction stay. Only Tomer triggers a cut.
+First every should and could item above. Then: 1. the MCP endpoint 2. find me a car (Q-11, Q-12). The price range is already on hold (section 10). The registry, the documents, the badges, the trust rank, questions with quotes and the auction stay. Only Tomer triggers a cut.
 
 ## 17. Decisions
 

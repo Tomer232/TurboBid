@@ -16,7 +16,7 @@ flowchart TB
             PX --> WEB[web :3000]
             PX -->|/api/listing| LS[listing-api :8001]
             PX -->|/api/agent| AG[agent-api :8002]
-            PX -->|/mcp| MCP[mcp :8005]
+            PX -->|/mcp| LS
             PR[pricing-api :8003]
             WK[worker]
             RL[listing-relay]
@@ -62,9 +62,9 @@ flowchart TB
 **On the instance (NF-22, NF-23)**
 
 - **H-1** A bootstrap script, run once, installs what the services need, creates the directories, and installs the systemd units and the proxy configuration from the repo. Units and proxy configuration live in `deploy/` in git.
-- **H-2** One systemd unit per process: `listing-api`, `listing-relay`, `agent-api`, `pricing-api`, `worker`, `mcp`, `web`. Each restarts on failure and logs to the journal.
+- **H-2** One systemd unit per process: `listing-api`, `listing-relay`, `agent-api`, `pricing-api`, `worker`, `web`. Each restarts on failure and logs to the journal.
 - **NF-23.a** Every service listens on 127.0.0.1. Only the reverse proxy listens publicly.
-- **H-3** Reverse proxy routes: `/api/listing/*` to listing-service's `/api/v1/*`, `/api/agent/*` to agent-service's `/api/v1/*`, `/mcp` to the MCP server, everything else to the web app. No route reaches any `/internal/` path; a request for one returns `404`.
+- **H-3** Reverse proxy routes: `/api/listing/*` to listing-service's `/api/v1/*`, `/api/agent/*` to agent-service's `/api/v1/*`, `/mcp` to listing-service's MCP endpoint (ADR 002), everything else to the web app. No route reaches any `/internal/` path; a request for one returns `404`.
 - **NF-27.a** (should) HTTPS with an automatically renewed certificate when a domain name is configured; plain HTTP on the Elastic IP otherwise.
 - **H-5** Postgres 16 with the `vector` and `pg_trgm` extensions runs on the instance as its own systemd unit, installed by the bootstrap script, with its data on the instance's EBS volume. It listens on 127.0.0.1 only. One database, one schema and one role per service. The bootstrap script checks for at least 40 GB of free disk (the registry copy and its indexes) and stops with a clear message otherwise.
 - **H-6** A nightly timer dumps every schema except the `registry_*` tables (they reload from data.gov.il) to `backups/` in the bucket and keeps the last 7 dumps. `infra/README.md` has the one-command restore.
@@ -93,7 +93,7 @@ flowchart TB
 
 ## 4. Interfaces
 
-Ports: listing-api 8001, agent-api 8002, pricing-api 8003, worker health 8004, mcp 8005, web 3000. Service-to-service URLs use these on 127.0.0.1.
+Ports: listing-api 8001, agent-api 8002, pricing-api 8003, worker health 8004, web 3000. Service-to-service URLs use these on 127.0.0.1.
 
 GitHub secrets: `EC2_HOST`, `EC2_SSH_KEY`. SSM prefix: `/turbobid/`.
 
