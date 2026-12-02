@@ -1,0 +1,130 @@
+"""Helpers for worker tests (NF-34): moto for SQS and EventBridge Scheduler, an httpx
+MockTransport standing in for listing-service."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+from worker.consumer import Consumer
+
+REGION = "eu-west-1"
+GROUP = "turbobid"
+ROLE_ARN = "arn:aws:iam::123456789012:role/turbobid-scheduler"
+NOW = datetime(2026, 12, 2, 12, 0, 0, tzinfo=UTC)
+LISTING_ID = "3f1c9a1e-8a2b-4c3d-9e4f-5a6b7c8d9e0f"
+OTHER_ID = "7d2e4f60-1b3c-4d5e-8f90-a1b2c3d4e5f6"
+
+
+@dataclass
+class Queues:
+    sqs: Any
+    url: str
+    arn: str
+    dlq_url: str
+
+    def send(self, body: str | dict[str, Any], url: str | None = None) -> str:
+        text = body if isinstance(body, str) else json.dumps(body)
+        return self.sqs.send_message(QueueUrl=url or self.url, MessageBody=text)["MessageId"]
+
+    def count(self, url: str | None = None) -> int:
+        """Messages in the queue, visible or in flight."""
+        attrs = self.sqs.get_queue_attributes(
+            QueueUrl=url or self.url,
+            AttributeNames=["ApproximateNumberOfMessages", "ApproximateNumberOfMessagesNotVisible"],
+        )["Attributes"]
+        return int(attrs["ApproximateNumberOfMessages"]) + int(
+            attrs["ApproximateNumberOfMessagesNotVisible"]
+        )
+
+    def receive_all(self, url: str | None = None) -> list[dict[str, Any]]:
+        return self.sqs.receive_message(
+            QueueUrl=url or self.url,
+            MaxNumberOfMessages=10,
+            WaitTimeSeconds=0,
+            MessageAttributeNames=["All"],
+        ).get("Messages", [])
+
+
+def make_queues(sqs: Any, name: str, visibility_timeout: int) -> Queues:
+    """A queue whose redrive policy moves a message to `<name>-dlq` after 3 receives."""
+    dlq_url = sqs.create_queue(QueueName=f"{name}-dlq")["QueueUrl"]
+    dlq_arn = sqs.get_queue_attributes(QueueUrl=dlq_url, AttributeNames=["QueueArn"])["Attributes"][
+        "QueueArn"
+    ]
+    url = sqs.create_queue(
+        QueueName=name,
+        Attributes={
+            "VisibilityTimeout": str(visibility_timeout),
+            "RedrivePolicy": json.dumps({"deadLetterTargetArn": dlq_arn, "maxReceiveCount": "3"}),
+        },
+    )["QueueUrl"]
+    arn = sqs.get_queue_attributes(QueueUrl=url, AttributeNames=["QueueArn"])["Attributes"][
+        "QueueArn"
+    ]
+    return Queues(sqs=sqs, url=url, arn=arn, dlq_url=dlq_url)
+
+
+def schedules(scheduler_client: Any) -> list[dict[str, Any]]:
+    names = [s["Name"] for s in scheduler_client.list_schedules(GroupName=GROUP)["Schedules"]]
+    return [scheduler_client.get_schedule(GroupName=GROUP, Name=n) for n in names]
+
+
+def event(event_type: str, **payload: Any) -> dict[str, Any]:
+    return {"event_type": event_type, "payload": payload}
+
+
+def poll_and_wait(consumer: Consumer) -> int:
+    """One poll, then wait for the handlers it started."""
+    taken = consumer.poll_once()
+    assert consumer.wait_idle(10)
+    return taken
+
+
+# ---------- listing-service fake ----------
+
+Responder = Callable[[httpx.Request], httpx.Response]
+
+
+def problem(status: int, code: str, **extra: Any) -> httpx.Response:
+    body = {"type": f"urn:turbobid:problem:{code}", "title": "x", "status": status, "code": code}
+    body.update(extra)
+    return httpx.Response(status, json=body, headers={"content-type": "application/problem+json"})
+
+
+def ok_closed() -> httpx.Response:
+    return httpx.Response(200, json={"id": LISTING_ID, "status": "closed", "outcome": "sold"})
+
+
+@dataclass
+class FakeListing:
+    """listing-service's two internal routes. Each answers from a list of responses
+    (the last one repeats) or from a callable."""
+
+    close: list[httpx.Response] | Responder = field(default_factory=lambda: [ok_closed()])
+    due: list[httpx.Response] | Responder = field(
+        default_factory=lambda: [httpx.Response(200, json={"listing_ids": []})]
+    )
+    requests: list[httpx.Request] = field(default_factory=list)
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        path = request.url.path
+        if request.method == "POST" and path.endswith("/close"):
+            route = self.close
+            seen = len(self.calls("/close"))
+        elif request.method == "GET" and path == "/internal/v1/listings/due":
+            route = self.due
+            seen = len(self.calls("/due"))
+        else:
+            return problem(404, "not_found")
+        if callable(route):
+            return route(request)
+        return route[min(seen - 1, len(route) - 1)]
+
+    def calls(self, suffix: str) -> list[httpx.Request]:
+        return [r for r in self.requests if r.url.path.endswith(suffix)]

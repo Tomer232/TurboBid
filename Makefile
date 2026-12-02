@@ -1,5 +1,5 @@
 # Developer commands. Requires uv (https://docs.astral.sh/uv/) and Docker.
-.PHONY: install db migrate run test lint format openapi
+.PHONY: install db migrate run test lint format openapi run-worker test-worker
 
 install:
 	uv sync
@@ -26,3 +26,9 @@ format:
 
 openapi:
 	uv run python -m listing.openapi
+
+run-worker:
+	uv run --env-file .env python -m worker.main
+
+test-worker:
+	uv run pytest -q services/worker/tests

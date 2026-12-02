@@ -56,10 +56,30 @@ jobs:
       - name: OpenAPI contract is current (NF-35)
         run: uv run python -m listing.openapi --check
       - name: pytest (libs/common, services/listing)
-        run: uv run pytest -q --junitxml=pytest-report.xml
+        run: uv run pytest -q libs/common/tests services/listing/tests --junitxml=pytest-report.xml
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pytest-report
           path: pytest-report.xml
+
+  test-worker:
+    name: test worker (pytest, SQS/Scheduler/listing-service mocked)
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: pytest (services/worker)
+        run: uv run pytest -q services/worker/tests --junitxml=pytest-worker-report.xml
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-worker-report
+          path: pytest-worker-report.xml
