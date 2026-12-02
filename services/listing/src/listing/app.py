@@ -13,6 +13,7 @@ from tb_common.session import SessionCodec
 
 from listing import SERVICE_NAME, health, listings, registry_routes, users
 from listing.db import make_engine, make_sessionmaker
+from listing.registry_load import config_from_settings
 from listing.settings import Settings
 
 API_PREFIX = "/api/v1"
@@ -29,13 +30,14 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app = FastAPI(
         title="TurboBid listing-service",
         version="0.1.0",
-        description="Users, sessions, plate lookup and listings (spec 001).",
+        description="Users, sessions, listings (spec 001) and the registry copy (spec 014).",
     )
     app.state.settings = settings
     app.state.session_codec = SessionCodec(settings.session_secret)
     engine = make_engine(settings.database_url)
     app.state.engine = engine
     app.state.sessionmaker = make_sessionmaker(engine)
+    app.state.registry_loader = config_from_settings(settings)
 
     install_error_handlers(app)
     install_problem_openapi(app)
@@ -47,6 +49,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(registry_routes.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
     app.include_router(listings.internal_router, prefix=INTERNAL_PREFIX)
+    app.include_router(registry_routes.internal_router, prefix=INTERNAL_PREFIX)
 
     logging.getLogger("listing").info("app created")
     return app

@@ -75,11 +75,58 @@ class UserMeOut(UserOut):
 # ---------- registry ----------
 
 
+OwnerTypeCode = Literal["private", "leasing", "company", "dealer", "rental", "other"]
+
+
+class OwnerPeriod(BaseModel):
+    owner_type: OwnerTypeCode
+    owner_type_he: str | None
+    start_month: str = Field(description="YYYY-MM")
+
+
+class ChangeFlags(BaseModel):
+    structural_change: bool | None
+    lpg_added: bool | None
+    colour_changed: bool | None
+    tyre_changed: bool | None
+
+
+class OpenRecall(BaseModel):
+    recall_id: int
+    recall_type: Literal["safety_defect", "service_campaign"] | None
+    recall_type_he: str | None
+    category: str | None = Field(description="Enum code, see RecallCategory in the registry")
+    category_he: str | None
+    description_he: str | None
+    opened_on: str | None = Field(description="YYYY-MM-DD")
+    fix_he: str | None = Field(description="The fix, from the recall campaign catalog")
+
+
+class ListPriceOut(BaseModel):
+    price_nis: int | None
+    importer: str | None
+
+
+class SpecHighlights(BaseModel):
+    horsepower: int | None
+    engine_cc: int | None
+    gearbox: Literal["automatic", "manual"] | None
+    body_type_he: str | None
+    airbags: int | None
+    safety_systems: list[str] = Field(description="Codes of the safety systems the model has")
+    weight_kg: int | None
+    drive_technology_he: str | None
+
+
 class CarCard(BaseModel):
-    """The registry row as stored: Hebrew values with enum codes beside them (I-7)."""
+    """The car card for an `ok` plate: Hebrew values with enum codes beside them (I-7).
+
+    Fields added by spec 014 have defaults, so listings created before it still validate.
+    """
 
     make_code: str | None
     make_he: str | None
+    make_en: str | None = None
     model_code: str | None
     model_he: str | None
     model_type: str | None
@@ -90,18 +137,132 @@ class CarCard(BaseModel):
     fuel_he: str | None
     fuel: Literal["petrol", "diesel", "electric", "hybrid_petrol", "hybrid_diesel", "lpg"] | None
     owner_type_he: str | None
-    owner_type: Literal["private", "leasing", "company", "dealer", "rental"] | None
+    owner_type: OwnerTypeCode | None
     vin: str | None
     last_test_date: str | None = Field(description="YYYY-MM-DD")
     test_valid_until: str | None = Field(description="YYYY-MM-DD")
     first_registration: str | None = Field(description="YYYY-MM")
-    data_date: str = Field(description="Date of the registry data, YYYY-MM-DD")
+    tyre_front: str | None = None
+    tyre_rear: str | None = None
+    engine_model: str | None = None
+    owners: list[OwnerPeriod] = Field(default_factory=list, description="Oldest first")
+    owner_count: int | None = None
+    last_test_km: int | None = Field(default=None, description="Null when never tested")
+    never_tested: bool = False
+    original_use: (
+        Literal[
+            "leasing",
+            "rental",
+            "driving_school",
+            "personal_import_used",
+            "state_fleet",
+            "tourism",
+            "other",
+        ]
+        | None
+    ) = None
+    original_use_he: str | None = None
+    change_flags: ChangeFlags | None = None
+    recalls: list[OpenRecall] = Field(default_factory=list)
+    list_price: ListPriceOut | None = None
+    specs: SpecHighlights | None = None
+    missing_joins: list[Literal["model_specs", "list_prices"]] = Field(
+        default_factory=list, description="Joins that found no row; those parts are null"
+    )
+    has_registry_history: bool | None = Field(
+        default=None, description="False when the registry has no mileage or owner rows"
+    )
+    needs_odometer_photo: bool = False
+    data_date: str = Field(description="Oldest registry data date the card used, YYYY-MM-DD")
+    stale: bool = False
+
+
+class PersonalImportCard(BaseModel):
+    """G-9.c: a personal import has no model code, so the card is the plate and status only."""
+
+    plate: str
+    status: Literal["personal_import"]
 
 
 class PlateLookupOut(BaseModel):
     outcome: LookupOutcome
     plate: str
-    car: CarCard | None
+    car: CarCard | PersonalImportCard | None
+
+
+class DatasetStatusOut(BaseModel):
+    name: str
+    data_date: str | None = Field(description="Date of the last good load, YYYY-MM-DD")
+    row_count: int | None
+    last_status: Literal["ok", "failed"] | None
+    last_run_at: datetime | None
+    last_error: str | None
+    stale: bool
+
+
+class RegistryStatusOut(BaseModel):
+    datasets: list[DatasetStatusOut]
+    stale: bool = Field(description="True when any dataset is stale")
+
+
+DatasetName = Literal[
+    "vehicles",
+    "mileage",
+    "ownership",
+    "recalls",
+    "recall_campaigns",
+    "model_specs",
+    "list_prices",
+    "personal_imports",
+    "motorcycles",
+    "trucks",
+    "public_vehicles",
+    "inactive",
+    "cancelled",
+    "licensed_garages",
+]
+
+
+class LoadIn(RequestModel):
+    datasets: list[DatasetName] | None = Field(
+        default=None, min_length=1, description="Default: every dataset"
+    )
+
+
+class LoadStartedOut(BaseModel):
+    run_id: uuid.UUID
+    status: Literal["running"]
+
+
+class DatasetResultOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    status: Literal["ok", "failed"]
+    rows: int | None = None
+    history_rows: int | None = None
+    error: str | None = None
+    duration_s: float | None = None
+
+
+class LoadRunOut(BaseModel):
+    run_id: uuid.UUID
+    status: Literal["running", "ok", "partial", "failed"]
+    datasets: list[str]
+    results: dict[str, DatasetResultOut]
+    error: str | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
+class ModelStatsOut(BaseModel):
+    make_code: str
+    model_code: str
+    year: int
+    car_count: int
+    recall_campaigns: int
+    median_last_test_km: int | None
+    leasing_or_rental_share: float | None
+    median_owner_count: float | None
 
 
 # ---------- listings ----------
@@ -150,7 +311,10 @@ class ListingOut(BaseModel):
     id: uuid.UUID
     seller: SellerRef
     plate: str
-    car: CarCard
+    car: CarCard | PersonalImportCard
+    needs_odometer_photo: bool = Field(
+        description="L-14.a: the registry holds no mileage for this car (never tested)"
+    )
     mileage: int
     title: str
     description: str

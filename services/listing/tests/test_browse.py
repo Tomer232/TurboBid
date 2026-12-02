@@ -70,10 +70,18 @@ def test_l9a_pagination(client, add_vehicle):
 
 
 def test_ac25_filters(client, add_vehicle):
-    """AC-25: make matches the Hebrew and English name in any case; year and price bounds."""
+    """AC-25: make matches the Hebrew and English name in any case; year and price bounds.
+
+    Spec 014 (I-8.a, AC-20): the English name `make` matches is now the make (make_en), no
+    longer the commercial model name; `model` still matches the commercial name."""
     add_vehicle("1111111", make_he="טויוטה יפן", commercial_name="COROLLA", year=2015)
     add_vehicle(
-        "2222222", make_he="יונדאי קוריאה", model_he="I30", commercial_name="i30", year=2020
+        "2222222",
+        make_he="יונדאי קוריאה",
+        make_en="Hyundai",
+        model_he="I30",
+        commercial_name="i30",
+        year=2020,
     )
     add_vehicle("3333333", make_he="טויוטה טורקיה", commercial_name="C-HR", year=2022)
     sign_up(client)
@@ -85,9 +93,10 @@ def test_ac25_filters(client, add_vehicle):
         return set(_ids(client.get("/api/v1/listings", params=params)))
 
     assert ids(make="טויוטה") == {toyota_old["id"], toyota_new["id"]}
-    assert ids(make="corolla") == {toyota_old["id"]}
-    assert ids(make="CoRoLlA") == {toyota_old["id"]}
-    assert ids(make="I30") == {hyundai["id"]}
+    assert ids(make="toyota") == {toyota_old["id"], toyota_new["id"]}
+    assert ids(make="HyUnDaI") == {hyundai["id"]}
+    assert ids(make="corolla") == set()  # AC-20: a model name no longer matches on make
+    assert ids(model="CoRoLlA") == {toyota_old["id"]}
     assert ids(make="%") == set()  # LIKE wildcards are matched literally
     assert ids(model="i30") == {hyundai["id"]}
     assert ids(year_min=2016) == {hyundai["id"], toyota_new["id"]}

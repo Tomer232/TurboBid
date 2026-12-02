@@ -12,10 +12,12 @@ from typing import Any
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
+from listing import registry_download
 from listing.app import create_app
 from listing.models import Vehicle
 from listing.settings import Settings
 from listing_testkit import alembic_config, database_url_from_env, recreate_database, vehicle_row
+from registry_testkit import RegistryFiles, load
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
@@ -57,9 +59,49 @@ def _clean(request: pytest.FixtureRequest) -> None:
         conn.execute(
             text(
                 "TRUNCATE listing.outbox, listing.listing_status_events, listing.listings, "
-                "listing.users, registry.vehicles CASCADE"
+                "listing.users, registry.vehicles, registry.mileage, registry.ownership, "
+                "registry.recalls, registry.recall_campaigns, registry.model_specs, "
+                "registry.list_prices, registry.plate_status, registry.licensed_garages, "
+                "registry.datasets, registry.history, registry.load_runs, registry.model_stats "
+                "CASCADE"
             )
         )
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC-16 / NF-34: no test reaches data.gov.il. The loader's HTTP client fails the test;
+    tests that load replace the download function with fixture files (registry_testkit)."""
+
+    def _fail(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail("a test tried to open a network connection to data.gov.il")
+
+    monkeypatch.setattr(registry_download, "urlopen", _fail)
+
+
+@pytest.fixture
+def registry_files(tmp_path) -> RegistryFiles:
+    return RegistryFiles(tmp_path)
+
+
+@pytest.fixture
+def use_loader(app):
+    """Point the load route at a test loader config; restored afterwards."""
+    original = app.state.registry_loader
+
+    def _use(cfg) -> None:
+        app.state.registry_loader = cfg
+
+    yield _use
+    app.state.registry_loader = original
+
+
+@pytest.fixture
+def loaded(engine: Engine, registry_files: RegistryFiles) -> RegistryFiles:
+    """Every dataset loaded once from the fixtures."""
+    _run_id, status = load(engine, registry_files)
+    assert status.value == "ok"
+    return registry_files
 
 
 @pytest.fixture

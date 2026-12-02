@@ -2,8 +2,18 @@
   "components": {
     "schemas": {
       "CarCard": {
-        "description": "The registry row as stored: Hebrew values with enum codes beside them (I-7).",
+        "description": "The car card for an `ok` plate: Hebrew values with enum codes beside them (I-7).\n\nFields added by spec 014 have defaults, so listings created before it still validate.",
         "properties": {
+          "change_flags": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeFlags"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "colour_he": {
             "anyOf": [
               {
@@ -27,9 +37,20 @@
             "title": "Commercial Name"
           },
           "data_date": {
-            "description": "Date of the registry data, YYYY-MM-DD",
+            "description": "Oldest registry data date the card used, YYYY-MM-DD",
             "title": "Data Date",
             "type": "string"
+          },
+          "engine_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Model"
           },
           "first_registration": {
             "anyOf": [
@@ -73,6 +94,18 @@
             ],
             "title": "Fuel He"
           },
+          "has_registry_history": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "False when the registry has no mileage or owner rows",
+            "title": "Has Registry History"
+          },
           "last_test_date": {
             "anyOf": [
               {
@@ -85,6 +118,28 @@
             "description": "YYYY-MM-DD",
             "title": "Last Test Date"
           },
+          "last_test_km": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when never tested",
+            "title": "Last Test Km"
+          },
+          "list_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListPriceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "make_code": {
             "anyOf": [
               {
@@ -96,6 +151,17 @@
             ],
             "title": "Make Code"
           },
+          "make_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Make En"
+          },
           "make_he": {
             "anyOf": [
               {
@@ -106,6 +172,18 @@
               }
             ],
             "title": "Make He"
+          },
+          "missing_joins": {
+            "description": "Joins that found no row; those parts are null",
+            "items": {
+              "enum": [
+                "model_specs",
+                "list_prices"
+              ],
+              "type": "string"
+            },
+            "title": "Missing Joins",
+            "type": "array"
           },
           "model_code": {
             "anyOf": [
@@ -140,6 +218,58 @@
             ],
             "title": "Model Type"
           },
+          "needs_odometer_photo": {
+            "default": false,
+            "title": "Needs Odometer Photo",
+            "type": "boolean"
+          },
+          "never_tested": {
+            "default": false,
+            "title": "Never Tested",
+            "type": "boolean"
+          },
+          "original_use": {
+            "anyOf": [
+              {
+                "enum": [
+                  "leasing",
+                  "rental",
+                  "driving_school",
+                  "personal_import_used",
+                  "state_fleet",
+                  "tourism",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Use"
+          },
+          "original_use_he": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Use He"
+          },
+          "owner_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Count"
+          },
           "owner_type": {
             "anyOf": [
               {
@@ -148,7 +278,8 @@
                   "leasing",
                   "company",
                   "dealer",
-                  "rental"
+                  "rental",
+                  "other"
                 ],
                 "type": "string"
               },
@@ -168,6 +299,36 @@
               }
             ],
             "title": "Owner Type He"
+          },
+          "owners": {
+            "description": "Oldest first",
+            "items": {
+              "$ref": "#/components/schemas/OwnerPeriod"
+            },
+            "title": "Owners",
+            "type": "array"
+          },
+          "recalls": {
+            "items": {
+              "$ref": "#/components/schemas/OpenRecall"
+            },
+            "title": "Recalls",
+            "type": "array"
+          },
+          "specs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpecHighlights"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           },
           "test_valid_until": {
             "anyOf": [
@@ -191,6 +352,28 @@
               }
             ],
             "title": "Trim"
+          },
+          "tyre_front": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tyre Front"
+          },
+          "tyre_rear": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tyre Rear"
           },
           "vin": {
             "anyOf": [
@@ -238,6 +421,208 @@
         "title": "CarCard",
         "type": "object"
       },
+      "ChangeFlags": {
+        "properties": {
+          "colour_changed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour Changed"
+          },
+          "lpg_added": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lpg Added"
+          },
+          "structural_change": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structural Change"
+          },
+          "tyre_changed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tyre Changed"
+          }
+        },
+        "required": [
+          "structural_change",
+          "lpg_added",
+          "colour_changed",
+          "tyre_changed"
+        ],
+        "title": "ChangeFlags",
+        "type": "object"
+      },
+      "DatasetResultOut": {
+        "additionalProperties": true,
+        "properties": {
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "history_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Rows"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "DatasetResultOut",
+        "type": "object"
+      },
+      "DatasetStatusOut": {
+        "properties": {
+          "data_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Date of the last good load, YYYY-MM-DD",
+            "title": "Data Date"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "last_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Status"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Count"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "data_date",
+          "row_count",
+          "last_status",
+          "last_run_at",
+          "last_error",
+          "stale"
+        ],
+        "title": "DatasetStatusOut",
+        "type": "object"
+      },
       "FieldError": {
         "properties": {
           "field": {
@@ -268,6 +653,38 @@
           "status"
         ],
         "title": "HealthOut",
+        "type": "object"
+      },
+      "ListPriceOut": {
+        "properties": {
+          "importer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importer"
+          },
+          "price_nis": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Nis"
+          }
+        },
+        "required": [
+          "price_nis",
+          "importer"
+        ],
+        "title": "ListPriceOut",
         "type": "object"
       },
       "ListingCreateIn": {
@@ -339,7 +756,15 @@
         "description": "A listing as anyone may see it: no reserve price, no email (L-R, U-6.a).",
         "properties": {
           "car": {
-            "$ref": "#/components/schemas/CarCard"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarCard"
+              },
+              {
+                "$ref": "#/components/schemas/PersonalImportCard"
+              }
+            ],
+            "title": "Car"
           },
           "created_at": {
             "format": "date-time",
@@ -385,6 +810,11 @@
             "title": "Mileage",
             "type": "integer"
           },
+          "needs_odometer_photo": {
+            "description": "L-14.a: the registry holds no mileage for this car (never tested)",
+            "title": "Needs Odometer Photo",
+            "type": "boolean"
+          },
           "plate": {
             "title": "Plate",
             "type": "string"
@@ -417,6 +847,7 @@
           "seller",
           "plate",
           "car",
+          "needs_odometer_photo",
           "mileage",
           "title",
           "description",
@@ -549,8 +980,139 @@
         "title": "ListingPatchIn",
         "type": "object"
       },
+      "LoadIn": {
+        "additionalProperties": false,
+        "properties": {
+          "datasets": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "vehicles",
+                    "mileage",
+                    "ownership",
+                    "recalls",
+                    "recall_campaigns",
+                    "model_specs",
+                    "list_prices",
+                    "personal_imports",
+                    "motorcycles",
+                    "trucks",
+                    "public_vehicles",
+                    "inactive",
+                    "cancelled",
+                    "licensed_garages"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default: every dataset",
+            "title": "Datasets"
+          }
+        },
+        "title": "LoadIn",
+        "type": "object"
+      },
+      "LoadRunOut": {
+        "properties": {
+          "datasets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Datasets",
+            "type": "array"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "results": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DatasetResultOut"
+            },
+            "title": "Results",
+            "type": "object"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "ok",
+              "partial",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "datasets",
+          "results",
+          "error",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "LoadRunOut",
+        "type": "object"
+      },
+      "LoadStartedOut": {
+        "properties": {
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "running",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status"
+        ],
+        "title": "LoadStartedOut",
+        "type": "object"
+      },
       "LookupOutcome": {
-        "description": "All six outcomes of G-8. Spec 001 produces `ok` and `plate_not_found`;\nspec 014 adds the others without changing this contract.",
+        "description": "All six outcomes of G-8, each a stable code.",
         "enum": [
           "ok",
           "ok_personal_import",
@@ -562,6 +1124,238 @@
         "title": "LookupOutcome",
         "type": "string"
       },
+      "ModelStatsOut": {
+        "properties": {
+          "car_count": {
+            "title": "Car Count",
+            "type": "integer"
+          },
+          "leasing_or_rental_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leasing Or Rental Share"
+          },
+          "make_code": {
+            "title": "Make Code",
+            "type": "string"
+          },
+          "median_last_test_km": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Last Test Km"
+          },
+          "median_owner_count": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Owner Count"
+          },
+          "model_code": {
+            "title": "Model Code",
+            "type": "string"
+          },
+          "recall_campaigns": {
+            "title": "Recall Campaigns",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "make_code",
+          "model_code",
+          "year",
+          "car_count",
+          "recall_campaigns",
+          "median_last_test_km",
+          "leasing_or_rental_share",
+          "median_owner_count"
+        ],
+        "title": "ModelStatsOut",
+        "type": "object"
+      },
+      "OpenRecall": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Enum code, see RecallCategory in the registry",
+            "title": "Category"
+          },
+          "category_he": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category He"
+          },
+          "description_he": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description He"
+          },
+          "fix_he": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fix, from the recall campaign catalog",
+            "title": "Fix He"
+          },
+          "opened_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "YYYY-MM-DD",
+            "title": "Opened On"
+          },
+          "recall_id": {
+            "title": "Recall Id",
+            "type": "integer"
+          },
+          "recall_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "safety_defect",
+                  "service_campaign"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall Type"
+          },
+          "recall_type_he": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall Type He"
+          }
+        },
+        "required": [
+          "recall_id",
+          "recall_type",
+          "recall_type_he",
+          "category",
+          "category_he",
+          "description_he",
+          "opened_on",
+          "fix_he"
+        ],
+        "title": "OpenRecall",
+        "type": "object"
+      },
+      "OwnerPeriod": {
+        "properties": {
+          "owner_type": {
+            "enum": [
+              "private",
+              "leasing",
+              "company",
+              "dealer",
+              "rental",
+              "other"
+            ],
+            "title": "Owner Type",
+            "type": "string"
+          },
+          "owner_type_he": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Type He"
+          },
+          "start_month": {
+            "description": "YYYY-MM",
+            "title": "Start Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_type",
+          "owner_type_he",
+          "start_month"
+        ],
+        "title": "OwnerPeriod",
+        "type": "object"
+      },
+      "PersonalImportCard": {
+        "description": "G-9.c: a personal import has no model code, so the card is the plate and status only.",
+        "properties": {
+          "plate": {
+            "title": "Plate",
+            "type": "string"
+          },
+          "status": {
+            "const": "personal_import",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plate",
+          "status"
+        ],
+        "title": "PersonalImportCard",
+        "type": "object"
+      },
       "PlateLookupOut": {
         "properties": {
           "car": {
@@ -570,9 +1364,13 @@
                 "$ref": "#/components/schemas/CarCard"
               },
               {
+                "$ref": "#/components/schemas/PersonalImportCard"
+              },
+              {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Car"
           },
           "outcome": {
             "$ref": "#/components/schemas/LookupOutcome"
@@ -652,11 +1450,41 @@
         "title": "Problem",
         "type": "object"
       },
+      "RegistryStatusOut": {
+        "properties": {
+          "datasets": {
+            "items": {
+              "$ref": "#/components/schemas/DatasetStatusOut"
+            },
+            "title": "Datasets",
+            "type": "array"
+          },
+          "stale": {
+            "description": "True when any dataset is stale",
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "datasets",
+          "stale"
+        ],
+        "title": "RegistryStatusOut",
+        "type": "object"
+      },
       "SellerListingOut": {
         "description": "The seller's view adds the reserve and, for check_failed, the reason.",
         "properties": {
           "car": {
-            "$ref": "#/components/schemas/CarCard"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarCard"
+              },
+              {
+                "$ref": "#/components/schemas/PersonalImportCard"
+              }
+            ],
+            "title": "Car"
           },
           "created_at": {
             "format": "date-time",
@@ -701,6 +1529,11 @@
           "mileage": {
             "title": "Mileage",
             "type": "integer"
+          },
+          "needs_odometer_photo": {
+            "description": "L-14.a: the registry holds no mileage for this car (never tested)",
+            "title": "Needs Odometer Photo",
+            "type": "boolean"
           },
           "plate": {
             "title": "Plate",
@@ -755,6 +1588,7 @@
           "seller",
           "plate",
           "car",
+          "needs_odometer_photo",
           "mileage",
           "title",
           "description",
@@ -877,6 +1711,111 @@
           "password"
         ],
         "title": "SignUpIn",
+        "type": "object"
+      },
+      "SpecHighlights": {
+        "properties": {
+          "airbags": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Airbags"
+          },
+          "body_type_he": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Type He"
+          },
+          "drive_technology_he": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drive Technology He"
+          },
+          "engine_cc": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Cc"
+          },
+          "gearbox": {
+            "anyOf": [
+              {
+                "enum": [
+                  "automatic",
+                  "manual"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gearbox"
+          },
+          "horsepower": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Horsepower"
+          },
+          "safety_systems": {
+            "description": "Codes of the safety systems the model has",
+            "items": {
+              "type": "string"
+            },
+            "title": "Safety Systems",
+            "type": "array"
+          },
+          "weight_kg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Kg"
+          }
+        },
+        "required": [
+          "horsepower",
+          "engine_cc",
+          "gearbox",
+          "body_type_he",
+          "airbags",
+          "safety_systems",
+          "weight_kg",
+          "drive_technology_he"
+        ],
+        "title": "SpecHighlights",
         "type": "object"
       },
       "StatusReason": {
@@ -1023,7 +1962,7 @@
     }
   },
   "info": {
-    "description": "Users, sessions, plate lookup and listings (spec 001).",
+    "description": "Users, sessions, listings (spec 001) and the registry copy (spec 014).",
     "title": "TurboBid listing-service",
     "version": "0.1.0"
   },
@@ -1530,6 +2469,28 @@
         ]
       }
     },
+    "/api/v1/registry/status": {
+      "get": {
+        "description": "G-3, NF-5.a: per dataset, the last good load and whether it is stale.",
+        "operationId": "registry_status_api_v1_registry_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Registry Status",
+        "tags": [
+          "registry"
+        ]
+      }
+    },
     "/api/v1/sessions": {
       "post": {
         "operationId": "sign_in_api_v1_sessions_post",
@@ -1904,6 +2865,195 @@
           }
         },
         "summary": "Transition",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/registry/load": {
+      "post": {
+        "description": "G-11.a: start a load of the named datasets (default all) in the background.",
+        "operationId": "start_load_internal_v1_registry_load_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LoadIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadStartedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "load_in_progress"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Start Load",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/registry/load/{run_id}": {
+      "get": {
+        "operationId": "load_status_internal_v1_registry_load__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "run_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Load Status",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/registry/model-stats": {
+      "get": {
+        "description": "G-13: one model's statistics, for agent-service. Models under 30 cars have none.",
+        "operationId": "model_stats_internal_v1_registry_model_stats_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "make_code",
+            "required": true,
+            "schema": {
+              "maxLength": 20,
+              "minLength": 1,
+              "title": "Make Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model_code",
+            "required": true,
+            "schema": {
+              "maxLength": 20,
+              "minLength": 1,
+              "title": "Model Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "maximum": 2100,
+              "minimum": 1900,
+              "title": "Year",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelStatsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "no_stats"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Model Stats",
         "tags": [
           "internal"
         ]
