@@ -3,11 +3,14 @@ AC-15 to AC-17, AC-20)."""
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 import logging
 import threading
 import time
+import urllib.error
+import urllib.parse
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -481,54 +484,169 @@ def test_ac16_http_client_is_replaced_in_tests(tmp_path):
         registry_download.probe_row("https://data.gov.il", "x")
 
 
+# ---------- paging through the API: G-4.a, ADR 003 ----------
+
+
+class _Resp(io.BytesIO):
+    status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class FakeApi:
+    """A fake datastore_search: serves `rows` in pages, as CSV records without a header.
+    No network (AC-16)."""
+
+    FIELDS = ("_id", "MISPAR_RECHEV", "TEUR_TAKALA")
+
+    def __init__(self, rows: int, total: int | None = None, failures: dict[int, int] | None = None):
+        self.rows = [
+            (str(i + 1), str(1000000 + i), f"תיאור {i}, עם פסיק\nושורה") for i in range(rows)
+        ]
+        self.total = rows if total is None else total
+        self.failures = dict(failures or {})  # offset -> how many times it fails first
+        self.calls: list[dict[str, str]] = []
+
+    def __call__(self, req, timeout):
+        assert req.get_header("User-agent") == "registry-loader/1.0"  # ADR 003: honest name
+        url = urllib.parse.urlsplit(req.full_url)
+        assert url.path == "/api/3/action/datastore_search"
+        q = dict(urllib.parse.parse_qsl(url.query))
+        self.calls.append(q)
+        offset, limit = int(q["offset"]), int(q["limit"])
+        if self.failures.get(offset, 0) > 0:
+            self.failures[offset] -= 1
+            raise urllib.error.URLError("connection reset")
+        out = io.StringIO()
+        csv.writer(out).writerows(self.rows[offset : offset + limit])
+        result = {"records": out.getvalue(), "fields": [{"id": f} for f in self.FIELDS]}
+        if q.get("include_total") != "false":
+            result["total"] = self.total
+        return _Resp(json.dumps({"success": True, "result": result}).encode())
+
+
+@pytest.fixture
+def fake_api(monkeypatch):
+    pauses: list[float] = []
+    monkeypatch.setattr(registry_download, "sleep", pauses.append)
+
+    def install(api: FakeApi) -> list[float]:
+        monkeypatch.setattr(registry_download, "urlopen", api)
+        return pauses
+
+    return install
+
+
 @pytest.mark.nodb
-def test_g4a_download_writes_the_bulk_file_to_disk(tmp_path, monkeypatch):
-    """G-4.a: the download function asks for the resource's file URL, then streams the
-    file to disk. The HTTP client here is a fake: no network (AC-16)."""
-    calls: list[str] = []
-
-    class Resp(io.BytesIO):
-        status = 200
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-    def fake_urlopen(req, timeout):
-        calls.append(req.full_url)
-        if "resource_show" in req.full_url:
-            return Resp(
-                json.dumps({"success": True, "result": {"url": "https://f.invalid/r.csv"}}).encode()
-            )
-        return Resp(b"mispar_rechev\n1234567\n")
-
-    monkeypatch.setattr(registry_download, "urlopen", fake_urlopen)
-    out = registry_download.download_resource("https://data.gov.il", "rid", tmp_path / "r.csv")
-    assert out.read_bytes() == b"mispar_rechev\n1234567\n"
-    assert calls[0].startswith("https://data.gov.il/api/3/action/resource_show?id=rid")
-    assert calls[1] == "https://f.invalid/r.csv"
-
-
-# ---------- CSV dialects ----------
+def test_g4a_pages_until_a_short_page(tmp_path, fake_api):
+    """G-4.a / ADR 003: several full pages then a short last page, requested one after the
+    other with a rising offset, sort=_id, CSV records, include_total=false after page one;
+    one local CSV with a header from `fields`, `_id` dropped, quoted values intact."""
+    api = FakeApi(rows=7)
+    fake_api(api)
+    result = registry_download.download_dataset(
+        "https://data.gov.il", "rid", tmp_path / "r.csv", page_size=3
+    )
+    assert (result.rows, result.total, result.pages) == (7, 7, 3)
+    assert [int(c["offset"]) for c in api.calls] == [0, 3, 6]
+    for i, c in enumerate(api.calls):
+        assert c["sort"] == "_id"
+        assert c["records_format"] == "csv"
+        assert c["limit"] == "3"
+        assert c["resource_id"] == "rid"
+        assert ("include_total" in c) == (i > 0)
+    rows = list(read_rows(tmp_path / "r.csv"))
+    assert len(rows) == 7
+    assert rows[0] == {"mispar_rechev": "1000000", "teur_takala": "תיאור 0, עם פסיק\nושורה"}
+    assert "_id" not in (tmp_path / "r.csv").read_text(encoding="utf-8").splitlines()[0]
 
 
 @pytest.mark.nodb
-def test_g4a_csv_dialects(tmp_path: Path):
-    """The loader reads UTF-8 with or without a BOM, Windows-1255, and comma or pipe files;
-    header names are matched case-insensitively (the recalls file is uppercase, G-7.e)."""
-    cases = {
-        "bom.csv": "﻿MISPAR_RECHEV,RECALL_ID\n1000001,9001\n".encode(),
-        "cp1255.csv": "mispar_rechev|baalut\n1000001|פרטי\n".encode("cp1255"),
-    }
-    for name, data in cases.items():
-        (tmp_path / name).write_bytes(data)
-    assert list(read_rows(tmp_path / "bom.csv")) == [
+def test_g4a_exact_multiple_of_page_size_ends_on_an_empty_page(tmp_path, fake_api):
+    """G-4.a: when the rows fill the last page exactly, one more (empty) page ends it."""
+    api = FakeApi(rows=6)
+    fake_api(api)
+    result = registry_download.download_dataset(
+        "https://data.gov.il", "rid", tmp_path / "r.csv", page_size=3
+    )
+    assert result.rows == 6
+    assert [int(c["offset"]) for c in api.calls] == [0, 3, 6]
+
+
+@pytest.mark.nodb
+def test_g4a_row_count_must_match_total(tmp_path, fake_api):
+    """G-4.a / ADR 003: the file must hold `total` rows (from page one) or the dataset
+    fails, and no file is left behind."""
+    fake_api(FakeApi(rows=7, total=8))
+    with pytest.raises(registry_download.DownloadError, match="got 7 rows, the API's total is 8"):
+        registry_download.download_dataset(
+            "https://data.gov.il", "rid", tmp_path / "r.csv", page_size=3
+        )
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.nodb
+def test_g4a_page_retried_three_times_then_succeeds(tmp_path, fake_api):
+    """G-4.a / ADR 003: a failed page is retried, with a pause, up to three times."""
+    api = FakeApi(rows=7, failures={3: 3})
+    pauses = fake_api(api)
+    result = registry_download.download_dataset(
+        "https://data.gov.il", "rid", tmp_path / "r.csv", page_size=3
+    )
+    assert result.rows == 7
+    assert [int(c["offset"]) for c in api.calls] == [0, 3, 3, 3, 3, 6]
+    assert len(pauses) == 3 and all(p > 0 for p in pauses)
+
+
+@pytest.mark.nodb
+def test_g4a_page_failing_after_three_retries_fails_the_download(tmp_path, fake_api):
+    """G-4.a / ADR 003: a page that still fails after three retries fails the dataset."""
+    api = FakeApi(rows=7, failures={3: 4})
+    fake_api(api)
+    with pytest.raises(registry_download.DownloadError, match="offset 3 failed 4 times"):
+        registry_download.download_dataset(
+            "https://data.gov.il", "rid", tmp_path / "r.csv", page_size=3
+        )
+    assert [int(c["offset"]) for c in api.calls] == [0, 3, 3, 3, 3]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_g5_failed_page_keeps_the_old_table(engine, loaded, fake_api, monkeypatch):
+    """G-5 / G-3.c with ADR 003: when a page fails for good, that dataset fails, its live
+    table is untouched, and the run is partial."""
+    fake_api(FakeApi(rows=7, failures={0: 4}))
+    real_fetch = loaded.fetch
+
+    def fetch(base_url, resource_id, dest):
+        if resource_id == "2c33523f-87aa-44ec-a736-edbb0a82975e":  # recall_campaigns
+            return registry_download.download_resource("https://data.gov.il", resource_id, dest)
+        return real_fetch(base_url, resource_id, dest)
+
+    loaded.fetch = fetch
+    _run_id, status = load(engine, loaded)
+    assert status.value == "partial"
+    d = _datasets(engine)["recall_campaigns"]
+    assert d["last_status"] == "failed"
+    assert "failed 4 times" in d["last_error"]
+    assert _count(engine, "recall_campaigns") == 2
+
+
+# ---------- reading the local CSV ----------
+
+
+@pytest.mark.nodb
+def test_g7e_headers_case_insensitive_and_id_dropped(tmp_path: Path):
+    """G-7.e: header names match case-insensitively (the recalls dataset is uppercase);
+    an `_id` column from the API is dropped."""
+    (tmp_path / "r.csv").write_text(
+        "_id,MISPAR_RECHEV,RECALL_ID\n1,1000001,9001\n", encoding="utf-8"
+    )
+    assert list(read_rows(tmp_path / "r.csv")) == [
         {"mispar_rechev": "1000001", "recall_id": "9001"}
-    ]
-    assert list(read_rows(tmp_path / "cp1255.csv")) == [
-        {"mispar_rechev": "1000001", "baalut": "פרטי"}
     ]
 
 

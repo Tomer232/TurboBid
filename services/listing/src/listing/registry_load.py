@@ -2,7 +2,8 @@
 
 Per dataset, on one connection and in one transaction:
 
-    download file(s) -> COPY normalised rows into a temp staging table -> check the count
+    fetch through the API into a local CSV (ADR 003) -> COPY normalised rows into a temp
+    staging table -> check the count
     -> append history -> replace the live rows -> update registry.datasets -> commit
 
 The live table is replaced with DELETE + INSERT inside that transaction. Readers keep seeing
@@ -23,7 +24,6 @@ Command line, for the first load (G-11.a):
 from __future__ import annotations
 
 import csv
-import io
 import json
 import logging
 import os
@@ -105,38 +105,21 @@ class LoaderConfig:
 # ---------- CSV reading ----------
 
 
-def _open_text(path: Path) -> io.TextIOWrapper:
-    """The files are UTF-8 (sometimes with a BOM); fall back to Windows-1255 if not."""
-    raw = path.open("rb")
-    head = raw.read(64 * 1024)
-    raw.seek(0)
-    try:
-        head.decode("utf-8-sig")
-        encoding = "utf-8-sig"
-    except UnicodeDecodeError as exc:
-        # A multi-byte character cut at the end of the sample is still UTF-8.
-        encoding = "utf-8-sig" if exc.start >= len(head) - 4 else "cp1255"
-    return io.TextIOWrapper(raw, encoding=encoding, errors="replace", newline="")
-
-
 def read_rows(path: Path) -> Iterator[dict[str, str]]:
-    """Rows as dicts with lowercased header names (the recalls file is uppercase, G-7.e)."""
-    with _open_text(path) as f:
-        sample = f.read(64 * 1024)
-        f.seek(0)
-        try:
-            dialect: Any = csv.Sniffer().sniff(sample.splitlines()[0], delimiters=",|;\t")
-        except (csv.Error, IndexError):
-            dialect = csv.excel
-        reader = csv.reader(f, dialect)
+    """Rows of the local CSV the downloader wrote (UTF-8, comma-separated, ADR 003) as dicts.
+    Header names are lowercased, so the recalls dataset's uppercase names match (G-7.e);
+    the API's `_id` column is dropped if present."""
+    with path.open(encoding="utf-8", newline="") as f:
+        reader = csv.reader(f)
         header = next(reader, None)
         if not header:
             return
         names = [h.strip().lower() for h in header]
+        keep = [i for i, n in enumerate(names) if n != "_id"]
         for values in reader:
             if not values:
                 continue
-            yield dict(zip(names, values, strict=False))
+            yield {names[i]: values[i] for i in keep if i < len(values)}
 
 
 # ---------- one dataset ----------
