@@ -7,8 +7,8 @@
 | Course repo synced to | a695045 (2 Dec: two LangGraph tutorials and a README row; `tasks/mid_project.md` unchanged since 25 Nov, no effect on our spec) |
 
 ## In progress
-- Builder on spec 014 (registry), branch `feat/014-registry`
-- Builder on spec 005 (worker), branch `feat/005-worker-and-auction-close`
+- Spec 014 (registry), PR #21: built with CI green, but data.gov.il refuses the bulk files to our client (403). ADR 003 moves the load to the datastore API in CSV pages; the Builder is reworking the download step. AC-18 and AC-19 (real load on the instance) wait for the instance
+- Spec 005 (worker): built and merged, PR #20, 2 Dec. All 18 acceptance criteria met
 
 ## Local setup (Tomer's Windows PC, 2 Dec)
 - No Docker on this machine. Tests use Postgres 18 inside WSL Ubuntu (CI uses 16), reached at `127.0.0.1:5432`. WSL stops when idle, so hold it awake during a run (`wsl.exe -d Ubuntu -- sleep 600 &`). The 96 tests of spec 001 pass in about 2.5 minutes

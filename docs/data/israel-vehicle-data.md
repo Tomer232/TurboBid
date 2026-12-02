@@ -4,7 +4,7 @@ Reference for every spec that touches the registry. Verified live against data.g
 
 ## Access
 
-Per-row search (used for verification only; the product reads bulk files, G-4):
+The datastore API. The product loads every dataset through it in pages of 32,000 rows (G-4, ADR 003); the full CSV files are refused to our client (HTTP 403):
 
 `GET https://data.gov.il/api/3/action/datastore_search?resource_id=<id>&filters=<url-encoded JSON>&limit=N`
 
@@ -21,15 +21,18 @@ Response shape: `{ success, result: { total, fields, records: [...] } }`. Filter
 | Recall campaign catalog | 2c33523f-87aa-44ec-a736-edbb0a82975e | 3,671 | small | RECALL_ID, TOZAR_TEUR, DEGEM, SHNAT_RECALL, BUILD_BEGIN_A, BUILD_END_A, OFEN_TIKUN (the fix), YEVUAN_TEUR, TELEPHONE, WEBSITE |
 | Model spec sheet (95 fields) | 142afde2-6228-49f9-8a29-9b6c3a0cbe40 | 102,784 | 54 MB | tozeret_cd, degem_cd, shnat_yitzur, koah_sus, nefah_manoa, automatic_ind, mispar_kariot_avir, safety-system flags, merkav, mishkal_kolel, technologiat_hanaa_nm |
 | Importer list price when new | 39f455bf-6db0-4926-859d-017f34eacbcb | 102,784 | 12 MB | tozeret_cd, degem_cd, shnat_yitzur, mehir (NIS), shem_yevuan |
-| Personal imports | 03adc637-… | 27,414 | 5 MB | mispar_rechev |
-| Inactive, with model code | f6efe89a-… | 614,032 | 133 MB | same fields as vehicles, including last test and validity dates |
-| Inactive, without model code | to confirm | 1,442,314 | not measured | mispar_rechev |
-| Final cancellation | 851ecab1-… | 1,239,221 | 339 MB | mispar_rechev |
-| Public vehicles (taxis, buses) | to confirm | 66,322 | not measured | mispar_rechev |
-| Motorcycles | to confirm | 194,681 | not measured | mispar_rechev |
-| Heavy trucks | to confirm | 425,962 | not measured | mispar_rechev |
+| Personal imports | 03adc637-b6fe-402b-9937-7c3d3afc9140 | 27,414 | 5 MB | mispar_rechev |
+| Inactive, with model code | f6efe89a-fb3d-43a4-bb61-9bf12a9b9099 | 614,032 | 133 MB | same fields as vehicles, including last test and validity dates |
+| Inactive, without model code | 6f6acd03-f351-4a8f-8ecf-df792f4f573a | 1,442,314 | not measured | mispar_rechev |
+| Final cancellation | 851ecab1-0622-4dbe-a6c7-f950cf82abf9 | 1,239,221 | 339 MB | mispar_rechev |
+| Public vehicles (taxis, buses) | cf29862d-ca25-4691-84f6-1be60dcb4a1e | 66,322 | not measured | mispar_rechev |
+| Motorcycles | bf9df4e2-d90d-4c0a-a400-19e15af8e95f | 194,681 | not measured | mispar_rechev |
+| Heavy trucks (over 3.5 t and vehicles without a model code, so it includes trailers) | cd3acc5c-03c3-4c89-9c54-d40f93c0d790 | 425,962 | not measured | mispar_rechev |
 
-Three resource ids above are shortened and four are marked "to confirm": the Builder reads the full ids from the data.gov.il dataset pages on day one and records them here.
+All ids were read from the dataset pages on 2 Dec 2026. Two more findings from that day:
+
+- **Licensed garages** exists: `bb68386a-a331-4bbc-b668-bba2766d517d`, 13,943 rows, one row per garage and trade. It is loaded as one row per licence number (G-12).
+- The vehicles dataset has a second resource, `0866573c-40cd-4ca8-91d2-9dd2d7a492e5`, with tyre codes and tow-hook data. It holds no extra cars and is not loaded.
 
 Core set (vehicles, mileage, ownership, recalls, specs, prices): about 1.3 GB of CSV. With inactive and cancelled: about 1.8 GB.
 
