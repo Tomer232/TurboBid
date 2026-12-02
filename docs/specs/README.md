@@ -30,7 +30,7 @@ flowchart LR
 
 | # | Spec | Service | Requirements | State | Track |
 |---|---|---|---|---|---|
-| 001 | Foundation and listing core: repo layout, CI, users, sessions, plate lookup (first slice), listings, status machine | listing-service | U-1 to U-7, G-8 (two outcomes), L-1 to L-10, L-13, I-2, I-6 | ready | first, alone |
+| 001 | Foundation and listing core: repo layout, CI, users, sessions, plate lookup (first slice), listings, status machine | listing-service | U-1 to U-7, G-8 (two outcomes), L-1 to L-10, L-13, I-2, I-6 | **built**, PR #17 merged 2 Dec | first, alone |
 | 014 | Registry: nightly load, all datasets, six lookup outcomes, history, car card | listing-service | G-1 to G-14, L-3, L-14, NF-5, NF-39 | ready | A, after 001 |
 | 002 | Bids, reserve, close rules | listing-service | B-1 to B-10, B-12, NF-9 to NF-11, NF-14 | ready | A, after 014 |
 | 003 | Photos and document upload to S3, outbox relay to SQS | listing-service | D-1 to D-3, D-15, L-11, NF-7 | stale | A, after 002 |
@@ -72,9 +72,9 @@ docs/
 **HTTP**
 
 - Public routes live under `/api/v1`. Routes for other services live under `/internal/v1` and are never exposed by the reverse proxy.
-- Errors are RFC 9457 `application/problem+json` with `type`, `title`, `status`, `detail`, `code` and `request_id`. Validation errors add `errors: [{field, message}]`. The `code` values are listed in each spec and are part of the contract.
+- Errors are RFC 9457 `application/problem+json` with `type`, `title`, `status`, `detail`, `code` and `request_id`. Validation errors add `errors: [{field, message}]`. The `code` values are listed in each spec and are part of the contract. Four codes belong to every service and are not repeated per spec: `internal_error` (500), `not_found` (unknown route), `method_not_allowed` (405), `payload_too_large` (413).
 - Every request carries `X-Request-Id`; a service creates one if it is missing, logs it on every line, and passes it on to HTTP calls and queue messages.
-- `GET /healthz` returns `200` when the service and its database are reachable.
+- `GET /healthz`, at the root and not under `/api/v1`, returns `200` when the service and its database are reachable.
 
 **Identity:** listing-service issues the session. Other services verify it with the shared helper in `libs/common`; they never issue or change it.
 
@@ -82,7 +82,7 @@ docs/
 
 **Events:** a service that changes state and must announce it writes the event to its `outbox` table in the same transaction (ADR 001). It never calls SQS inside a request. One SQS queue carries all events; the message body is `{event_type, payload}` and `event_type` is also a message attribute. Delivery is at least once and unordered, so every handler must be safe to run twice.
 
-**Approved libraries:** boto3, moto (tests), httpx, argon2-cffi, pypdf, pgvector, langfuse, langgraph, `fastapi-mcp` (ADR 002; the official MCP Python SDK in tests only), one of LightGBM / CatBoost / XGBoost (when 007 resumes), scikit-learn, pandas. Infrastructure is Terraform. Anything else of similar weight needs the Architect's yes.
+**Approved libraries:** uvicorn, psycopg 3, hatchling (build only), boto3, moto (tests), httpx, argon2-cffi, pypdf, pgvector, langfuse, langgraph, `fastapi-mcp` (ADR 002; the official MCP Python SDK in tests only), one of LightGBM / CatBoost / XGBoost (when 007 resumes), scikit-learn, pandas. Infrastructure is Terraform. Anything else of similar weight needs the Architect's yes.
 
 **Test data:** fixtures in tests may be small made-up rows. The real-data rule is about what the demo shows, not about unit tests.
 

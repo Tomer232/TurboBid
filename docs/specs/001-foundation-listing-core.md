@@ -103,7 +103,7 @@ IDs are from `docs/requirements.md`. The lettered items add the detail this spec
 | `POST /listings/{id}/submit` | session, seller | `202` listing in `checking` | `401`, `403 not_owner`, `404 listing_not_found`, `409 invalid_transition`, `409 plate_already_listed` |
 | `GET /listings` | none | `200` page of listings | `422 validation_error` |
 | `GET /listings/{id}` | none, or seller | `200` listing | `404 listing_not_found` |
-| `GET /healthz` | none | `200` | `503 unhealthy` |
+| `GET /healthz` (at the root, not under `/api/v1`) | none | `200` | `503 unhealthy` |
 
 Listing as returned to the public: `id`, `seller` (`id`, `display_name`), `plate`, `car` (the registry snapshot and its data date), `mileage`, `title`, `description`, `starting_price`, `has_reserve`, `duration`, `status`, `ends_at`, `created_at`. The seller also gets `reserve_price` and, for `check_failed`, `status_reason`.
 
@@ -151,7 +151,7 @@ Each one becomes at least one automated test.
 7. **AC-7** Plate table test: 7 digits and 8 digits pass; `12-345-67` and `123 45 678` are accepted and stored as digits; 6 digits, 9 digits and a plate with a letter each return `422 invalid_plate`. A valid plate that is not in `registry.vehicles` returns `422 plate_not_found` on create, and outcome `plate_not_found` on `GET /registry/plates/{plate}`.
 8. **AC-8** `reserve_price` below `starting_price` returns `422 reserve_below_start`.
 9. **AC-9** A user who is not the seller gets `403 not_owner` on `PATCH` and on submit.
-10. **AC-10** Submit on a draft returns `202`; afterwards the listing is `checking`, one `listing_status_events` row and one unsent `outbox` row of type `listing.created` exist for it.
+10. **AC-10** Submit on a draft returns `202`; afterwards the listing is `checking`, one `listing_status_events` row for the submit (besides the row written at creation) and one unsent `outbox` row of type `listing.created` exist for it.
 11. **AC-11** If the outbox insert fails, the status is still `draft` (the transaction rolled back).
 12. **AC-12** Submit on a listing in `checking`, `live` or `closed` returns `409 invalid_transition`.
 13. **AC-13** With one listing of a plate in `checking`, submitting a second draft with the same plate returns `409 plate_already_listed`. Two simultaneous submits of two drafts with the same plate end with exactly one in `checking`.
