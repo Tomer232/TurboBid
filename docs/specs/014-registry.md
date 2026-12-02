@@ -25,8 +25,9 @@ flowchart LR
 
 **Day-one check (G-14). Do this before writing the loader.**
 
-- **G-14.a** A script `scripts/check_registry_access.py` downloads the first megabyte of each core dataset's bulk file and one row through the per-row API, and prints for each: HTTP status, bytes received, time taken. The Builder runs it once from the sandbox and Tomer runs it once from the course EC2 instance. Its output from the instance is pasted into the PR.
-- **G-14.b** If the instance cannot download the files, stop and escalate. Do not build a workaround; the fallback is an Architect decision (ADR).
+- **G-14.a** A script `services/listing/scripts/check_registry_access.py` fetches, for each core dataset, one row and one full page of 32,000 rows through the API, and prints for each: HTTP status, bytes received, time taken. The Builder runs it once from the sandbox and Tomer runs it once from the course EC2 instance. Its output from the instance is pasted into the PR.
+- **G-14.b** If the instance cannot reach the API, stop and escalate. Do not build a workaround; the fallback is an Architect decision (ADR). The bulk files themselves are refused to our client (ADR 003), which is why the load uses the API.
+- **G-14.c** Decisions confirmed at review, 2 Dec: `plate_status` is keyed by (`plate`, `status`), since a plate can be on several lists, and the two inactive files load as one dataset. A table `registry.load_runs` backs the run-status route; a run whose lock is gone reads as `failed` with error `interrupted`. `owner_type`, original use and recall category each gain the value `other` for values the source adds later.
 
 **Datasets and tables (G-1, G-2, G-12)**
 
@@ -51,7 +52,7 @@ flowchart LR
 
 **The load (G-3, G-4, G-5, G-11, NF-39)**
 
-- **G-4.a** The loader downloads each dataset's bulk file to local disk, then bulk-loads it (`COPY`) into a staging table. It never loads row by row and never uses the per-row API.
+- **G-4.a** The loader fetches each dataset through `datastore_search` in pages of 32,000 rows as CSV (ADR 003: `sort=_id`, `records_format=csv`, one request at a time, three retries per page), appends them to one local CSV file, then bulk-loads that file (`COPY`) into a staging table. It never inserts row by row and never asks the API for a single car. The file must hold as many rows as the API's `total`, or the dataset fails. The client name is `registry-loader/1.0`; no browser User-Agent.
 - **G-3.a** Per dataset, in order: download, load to staging, normalise (G-7), check, append history (G-6), swap. The swap replaces the live table's contents and updates `datasets` in one transaction, so a reader sees either yesterday's rows or today's, never a mix and never an empty table.
 - **G-3.b** The check: staging row count is above zero and within 10% of `datasets.row_count`. On the very first load there is no previous count and only "above zero" applies.
 - **G-3.c** A dataset that fails at any step is left as it was. `datasets.last_status` becomes `failed` with the error. The run continues with the next dataset and ends as `partial` or `failed`; it never raises out of the worker handler in a way that loses the other datasets.
