@@ -24,7 +24,7 @@
 
 ## To do, in order
 1. [x] Realign `docs/requirements.md` to spec v3: done 2 Dec, version 3. Hebrew and English are both first-class (section 14, decided 2 Dec). Tomer approved the Architect's choices. Open items O-1 to O-4 are in its section 17
-2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 011, 012. To write: 014 (registry, new). Still stale: 003, 004, 006 (a to c), 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
+2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 011, 012, 014 (registry, new). Still stale: 003, 004, 006 (a to c), 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
 3. [ ] Builder on spec 001: started 2 Dec
 4. [ ] Spec 011 right after 001: Postgres on the instance, deploy and CD
 5. [ ] Day one on the instance: test data.gov.il file downloads from us-east-1, and check free disk (40 GB needed)
