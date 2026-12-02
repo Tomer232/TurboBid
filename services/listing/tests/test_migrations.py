@@ -24,7 +24,23 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "outbox",
         "alembic_version",
     }
-    assert insp.get_table_names(schema="registry") == ["vehicles"]
+    assert set(insp.get_table_names(schema="registry")) == {
+        "vehicles",
+        "mileage",
+        "ownership",
+        "recalls",
+        "recall_campaigns",
+        "model_specs",
+        "list_prices",
+        "plate_status",
+        "licensed_garages",
+        "datasets",
+        "history",
+        "load_runs",
+        "model_stats",
+    }  # spec 014 G-1.a; no staging tables (NF-32)
+    vehicle_columns = {c["name"] for c in insp.get_columns("vehicles", schema="registry")}
+    assert {"make_en", "vin_raw", "tyre_front", "tyre_rear", "engine_model"} <= vehicle_columns
     index_names = {i["name"] for i in insp.get_indexes("listings", schema="listing")}
     assert "uq_listings_plate_active" in index_names
     command.downgrade(cfg, "base")

@@ -25,7 +25,7 @@ def test_ac6_create_draft_with_registry_snapshot(client, add_vehicle, db):
     body = resp.json()
     assert body["status"] == "draft"
     assert body["ends_at"] is None
-    expected = car_card(db.get(Vehicle, "1234567"))
+    expected = car_card(db, db.get(Vehicle, "1234567"))
     assert body["car"] == expected
     stored = db.get(Listing, body["id"])
     assert stored.car == expected

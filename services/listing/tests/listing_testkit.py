@@ -42,6 +42,7 @@ def vehicle_row(plate: str = "1234567", **overrides: Any) -> dict[str, Any]:
         "plate": plate,
         "make_code": "413",
         "make_he": "טויוטה יפן",
+        "make_en": "Toyota",
         "model_code": "1092",
         "model_he": "ZRE211L",
         "model_type": "P",

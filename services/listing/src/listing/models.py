@@ -8,10 +8,13 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     MetaData,
@@ -20,7 +23,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 LISTING_SCHEMA = "listing"
@@ -69,6 +72,67 @@ class OwnerType(enum.StrEnum):
     company = "company"
     dealer = "dealer"
     rental = "rental"
+    other = "other"  # G-7.b: an unknown value never fails the load
+
+
+class OriginalUse(enum.StrEnum):
+    leasing = "leasing"
+    rental = "rental"
+    driving_school = "driving_school"
+    personal_import_used = "personal_import_used"
+    state_fleet = "state_fleet"
+    tourism = "tourism"
+    other = "other"
+
+
+class RecallType(enum.StrEnum):
+    safety_defect = "safety_defect"
+    service_campaign = "service_campaign"
+
+
+class RecallCategory(enum.StrEnum):
+    brakes = "brakes"
+    airbags = "airbags"
+    seat_belts = "seat_belts"
+    steering_suspension = "steering_suspension"
+    engine = "engine"
+    fuel_system = "fuel_system"
+    drivetrain = "drivetrain"
+    exhaust = "exhaust"
+    body_chassis = "body_chassis"
+    electrics_ac = "electrics_ac"
+    safety_system = "safety_system"
+    stability = "stability"
+    accessories = "accessories"
+    other = "other"
+
+
+class Gearbox(enum.StrEnum):
+    automatic = "automatic"
+    manual = "manual"
+
+
+class PlateStatus(enum.StrEnum):
+    """G-2: the status lists the plate lookup needs, plate and status only."""
+
+    personal_import = "personal_import"
+    inactive = "inactive"
+    cancelled = "cancelled"
+    motorcycle = "motorcycle"
+    truck = "truck"
+    public_vehicle = "public_vehicle"
+
+
+class DatasetStatus(enum.StrEnum):
+    ok = "ok"
+    failed = "failed"
+
+
+class RunStatus(enum.StrEnum):
+    running = "running"
+    ok = "ok"
+    partial = "partial"
+    failed = "failed"
 
 
 def _in(values: type[enum.StrEnum]) -> str:
@@ -206,3 +270,232 @@ class Vehicle(Base):
     test_valid_until: Mapped[date | None] = mapped_column(Date)
     first_registration: Mapped[str | None] = mapped_column(String(7))
     data_date: Mapped[date] = mapped_column(Date)
+    # Spec 014
+    make_en: Mapped[str | None] = mapped_column(Text)
+    vin_raw: Mapped[str | None] = mapped_column(Text)
+    tyre_front: Mapped[str | None] = mapped_column(Text)
+    tyre_rear: Mapped[str | None] = mapped_column(Text)
+    engine_model: Mapped[str | None] = mapped_column(Text)
+
+
+class Mileage(Base):
+    """registry.mileage: last-test mileage, original use and change flags (cars since 2017)."""
+
+    __tablename__ = "mileage"
+    __table_args__ = (
+        CheckConstraint(
+            f"original_use IS NULL OR original_use IN ({_in(OriginalUse)})", name="original_use"
+        ),
+        CheckConstraint("last_test_km IS NULL OR last_test_km > 0", name="last_test_km"),
+        {"schema": REGISTRY_SCHEMA},
+    )
+
+    plate: Mapped[str] = mapped_column(String(8), primary_key=True)
+    last_test_km: Mapped[int | None] = mapped_column(Integer)
+    never_tested: Mapped[bool] = mapped_column(Boolean)
+    original_use: Mapped[str | None] = mapped_column(String(24))
+    original_use_he: Mapped[str | None] = mapped_column(Text)
+    first_registered: Mapped[date | None] = mapped_column(Date)
+    structural_change: Mapped[bool | None] = mapped_column(Boolean)
+    lpg_added: Mapped[bool | None] = mapped_column(Boolean)
+    colour_changed: Mapped[bool | None] = mapped_column(Boolean)
+    tyre_changed: Mapped[bool | None] = mapped_column(Boolean)
+
+
+class Ownership(Base):
+    """registry.ownership: one row per owner period (cars since 2017)."""
+
+    __tablename__ = "ownership"
+    __table_args__ = (
+        CheckConstraint(f"owner_type IN ({_in(OwnerType)})", name="owner_type"),
+        CheckConstraint("start_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'", name="start_month"),
+        {"schema": REGISTRY_SCHEMA},
+    )
+
+    plate: Mapped[str] = mapped_column(String(8), primary_key=True)
+    start_month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    owner_type: Mapped[str] = mapped_column(String(16))
+    owner_type_he: Mapped[str | None] = mapped_column(Text)
+
+
+class Recall(Base):
+    """registry.recalls: open recalls per car."""
+
+    __tablename__ = "recalls"
+    __table_args__ = (
+        CheckConstraint(
+            f"recall_type IS NULL OR recall_type IN ({_in(RecallType)})", name="recall_type"
+        ),
+        CheckConstraint(
+            f"category IS NULL OR category IN ({_in(RecallCategory)})", name="category"
+        ),
+        {"schema": REGISTRY_SCHEMA},
+    )
+
+    plate: Mapped[str] = mapped_column(String(8), primary_key=True)
+    recall_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    recall_type: Mapped[str | None] = mapped_column(String(24))
+    recall_type_he: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(String(24))
+    category_he: Mapped[str | None] = mapped_column(Text)
+    description_he: Mapped[str | None] = mapped_column(Text)
+    opened_on: Mapped[date | None] = mapped_column(Date)
+
+
+class RecallCampaign(Base):
+    """registry.recall_campaigns: the campaign catalog, joined on recall_id for the fix."""
+
+    __tablename__ = "recall_campaigns"
+    __table_args__ = ({"schema": REGISTRY_SCHEMA},)
+
+    recall_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    maker: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    recall_year: Mapped[int | None] = mapped_column(Integer)
+    build_from: Mapped[date | None] = mapped_column(Date)
+    build_to: Mapped[date | None] = mapped_column(Date)
+    fix_he: Mapped[str | None] = mapped_column(Text)
+    importer: Mapped[str | None] = mapped_column(Text)
+    phone: Mapped[str | None] = mapped_column(Text)
+    website: Mapped[str | None] = mapped_column(Text)
+
+
+class ModelSpec(Base):
+    """registry.model_specs: the model spec sheet, keyed like the vehicles join (G-9.b)."""
+
+    __tablename__ = "model_specs"
+    __table_args__ = (
+        CheckConstraint(f"gearbox IS NULL OR gearbox IN ({_in(Gearbox)})", name="gearbox"),
+        {"schema": REGISTRY_SCHEMA},
+    )
+
+    make_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    model_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    model_type: Mapped[str] = mapped_column(Text, primary_key=True)
+    horsepower: Mapped[int | None] = mapped_column(Integer)
+    engine_cc: Mapped[int | None] = mapped_column(Integer)
+    gearbox: Mapped[str | None] = mapped_column(String(16))
+    body_type_he: Mapped[str | None] = mapped_column(Text)
+    airbags: Mapped[int | None] = mapped_column(Integer)
+    # Safety-system flags, keyed by the codes in registry_sources.SAFETY_FLAGS.
+    safety: Mapped[dict] = mapped_column(JSONB)
+    weight_kg: Mapped[int | None] = mapped_column(Integer)
+    drive_technology_he: Mapped[str | None] = mapped_column(Text)
+    # Every source column not mapped above, kept rather than dropped (G-1.a).
+    extra: Mapped[dict] = mapped_column(JSONB)
+
+
+class ListPrice(Base):
+    """registry.list_prices: the importer's list price when new."""
+
+    __tablename__ = "list_prices"
+    __table_args__ = ({"schema": REGISTRY_SCHEMA},)
+
+    make_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    model_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    model_type: Mapped[str] = mapped_column(Text, primary_key=True)
+    price_nis: Mapped[int | None] = mapped_column(BigInteger)
+    importer: Mapped[str | None] = mapped_column(Text)
+
+
+class PlateStatusRow(Base):
+    """registry.plate_status: plate and status only (G-2). A plate can be on more than one
+    list (for example both inactive files), so the key is (plate, status); lookups use the
+    primary key's leading plate column."""
+
+    __tablename__ = "plate_status"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_in(PlateStatus)})", name="status"),
+        CheckConstraint("plate ~ '^[0-9]{1,8}$'", name="plate_digits"),
+        {"schema": REGISTRY_SCHEMA},
+    )
+
+    plate: Mapped[str] = mapped_column(String(8), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), primary_key=True)
+
+
+class LicensedGarage(Base):
+    """registry.licensed_garages: ministry list of licensed garages and test stations (G-12)."""
+
+    __tablename__ = "licensed_garages"
+    __table_args__ = ({"schema": REGISTRY_SCHEMA},)
+
+    licence_number: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    name: Mapped[str | None] = mapped_column(Text)
+    garage_type_he: Mapped[str | None] = mapped_column(Text)
+    town: Mapped[str | None] = mapped_column(Text)
+    trades_he: Mapped[list[str]] = mapped_column(ARRAY(Text))
+
+
+class Dataset(Base):
+    """registry.datasets: one row per source dataset and its last load (G-5)."""
+
+    __tablename__ = "datasets"
+    __table_args__ = (
+        CheckConstraint(
+            f"last_status IS NULL OR last_status IN ({_in(DatasetStatus)})", name="last_status"
+        ),
+        {"schema": REGISTRY_SCHEMA},
+    )
+
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    resource_id: Mapped[str] = mapped_column(Text)
+    data_date: Mapped[date | None] = mapped_column(Date)
+    row_count: Mapped[int | None] = mapped_column(BigInteger)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_status: Mapped[str | None] = mapped_column(String(16))
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
+class History(Base):
+    """registry.history: previous readings, append-only (G-6)."""
+
+    __tablename__ = "history"
+    __table_args__ = (
+        Index("ix_history_plate", "plate", "seen_until"),
+        {"schema": REGISTRY_SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    plate: Mapped[str] = mapped_column(String(8))
+    field: Mapped[str] = mapped_column(String(32))
+    old_value: Mapped[str | None] = mapped_column(Text)
+    seen_until: Mapped[date] = mapped_column(Date)
+
+
+class LoadRun(Base):
+    """registry.load_runs: one row per load run, so a run can be followed by id (G-11)."""
+
+    __tablename__ = "load_runs"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_in(RunStatus)})", name="status"),
+        Index("ix_load_runs_started", "started_at"),
+        {"schema": REGISTRY_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16))
+    datasets: Mapped[list] = mapped_column(JSONB)
+    results: Mapped[dict] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ModelStats(Base):
+    """registry.model_stats: per-model statistics rebuilt after each load (G-13)."""
+
+    __tablename__ = "model_stats"
+    __table_args__ = ({"schema": REGISTRY_SCHEMA},)
+
+    make_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    model_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    car_count: Mapped[int] = mapped_column(Integer)
+    recall_campaigns: Mapped[int] = mapped_column(Integer)
+    median_last_test_km: Mapped[int | None] = mapped_column(Integer)
+    leasing_or_rental_share: Mapped[float | None] = mapped_column(Float)
+    median_owner_count: Mapped[float | None] = mapped_column(Float)
+    built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

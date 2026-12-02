@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -71,6 +71,7 @@ def _public(listing: Listing, seller: User) -> ListingOut:
         seller={"id": seller.id, "display_name": seller.display_name},
         plate=listing.plate,
         car=listing.car,
+        needs_odometer_photo=bool(listing.car.get("needs_odometer_photo")),
         mileage=listing.mileage,
         title=listing.title,
         description=listing.description,
@@ -185,11 +186,13 @@ def _plate_taken_error() -> ProblemError:
         *[(422, o.value) for o in LookupOutcome if o not in LISTABLE_OUTCOMES],
     ),
 )
-def create_listing(body: ListingCreateIn, user: CurrentUser, db: DB) -> SellerListingOut:
+def create_listing(
+    body: ListingCreateIn, user: CurrentUser, db: DB, request: Request
+) -> SellerListingOut:
     plate = _plate_or_422(body.plate)
     _check_reserve(body.starting_price, body.reserve_price)
-    result = lookup_plate(db, plate)
-    if result.outcome not in LISTABLE_OUTCOMES:
+    result = lookup_plate(db, plate, request.app.state.settings.registry_stale_days)
+    if result.outcome not in LISTABLE_OUTCOMES:  # L-3.a: the other four, each with its code
         raise ProblemError(422, result.outcome.value, "The plate cannot be listed.")
     car = result.car or {}
     now = utcnow()
@@ -361,13 +364,15 @@ def browse_listings(
 ) -> ListingPage:
     """L-9.a, L-10.a. Live by default, ordered by rank then soonest end."""
     commercial = Listing.car["commercial_name"].astext
+    make_en = Listing.car["make_en"].astext
     query: Select[Any] = (
         select(Listing, User)
         .join(User, User.id == Listing.seller_id)
         .where(Listing.status == status)
     )
     if make:
-        query = query.where(or_(_contains(Listing.car_make, make), _contains(commercial, make)))
+        # I-8.a: make matches the snapshot's Hebrew or English make name.
+        query = query.where(or_(_contains(Listing.car_make, make), _contains(make_en, make)))
     if model:
         query = query.where(or_(_contains(Listing.car_model, model), _contains(commercial, model)))
     if year_min is not None:
