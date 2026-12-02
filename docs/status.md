@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-02 |
-| TurboBid `main` synced to | 830e5be plus this change |
+| TurboBid `main` synced to | PR #17 merge plus this change |
 | Course repo synced to | 1ff9769 (no change since 29 Nov) |
 
 ## Done
@@ -25,7 +25,7 @@
 ## To do, in order
 1. [x] Realign `docs/requirements.md` to spec v3: done 2 Dec, version 3. Hebrew and English are both first-class (section 14, decided 2 Dec). Tomer approved the Architect's choices. Open items O-1 to O-4 are in its section 17
 2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 011, 012, 014 (registry, new). Still stale: 003, 004, 006 (a to c), 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
-3. [ ] Builder on spec 001: started 2 Dec
+3. [x] Spec 001 built and merged (PR #17, 2 Dec): 96 tests, CI green, all 27 acceptance criteria met. Next for the Builder: 014 (registry), with 005 (worker) in parallel
 4. [ ] Spec 011 right after 001: Postgres on the instance, deploy and CD
 5. [ ] Day one on the instance: test data.gov.il file downloads from us-east-1, and check free disk (40 GB needed)
 6. [ ] Confirm with staff which GPT model id on Bedrock is within their limit

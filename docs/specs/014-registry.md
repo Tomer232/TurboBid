@@ -34,7 +34,7 @@ flowchart LR
 
   | Table | Source dataset | Key | Notes |
   |---|---|---|---|
-  | `vehicles` | Vehicles | `plate` | Extends 001's table with `tyre_front`, `tyre_rear`, `engine_model`. 001's columns stay as they are |
+  | `vehicles` | Vehicles | `plate` | Extends 001's table with `tyre_front`, `tyre_rear`, `engine_model` and `make_en`. 001's columns stay as they are |
   | `mileage` | Mileage and change flags | `plate` | `last_test_km` (null when never tested, G-7), `never_tested` (boolean), `original_use` (enum), `original_use_he`, `first_registered`, the four change flags as booleans |
   | `ownership` | Ownership timeline | (`plate`, `start_month`) | `owner_type` (enum), `owner_type_he` |
   | `recalls` | Open recalls per car | (`plate`, `recall_id`) | `recall_type` (enum: `safety_defect`, `service_campaign`), `category`, `description_he`, `opened_on` |
@@ -62,6 +62,8 @@ flowchart LR
 - **NF-39.b** Downloaded files are deleted after a successful load of that dataset. Before downloading, the loader checks free disk and fails the run with `insufficient_disk` if less than 5 GB is free.
 
 **Normalisation (G-7)**
+
+- **I-8.a** `make_en` comes from a static map in code, make code to English make name, covering every make code present in the vehicles file. A code missing from the map gets null and is logged once per load with its count. The listing filter `make` (001, L-10.a) then matches `make_he` or `make_en`, and no longer `commercial_name`; `model` keeps matching `model_he` or `commercial_name`. `listings.car_make` is not changed by this spec: the filter reads the snapshot's two names.
 
 - **G-7.a** VIN: uppercase, everything except letters and digits removed. The original is kept in `vin_raw`.
 - **G-7.b** Owner type: both spellings of leasing map to `leasing`. An unknown value maps to `other` and is logged once per load with its count; it never fails the load.
@@ -142,6 +144,7 @@ Automated unless marked "real".
 10. **AC-10** While a load runs against a table, a concurrent lookup returns a complete result from the previous contents (a test holds the load before the swap and reads).
 11. **AC-11** A second `POST /registry/load` during a run returns `409 load_in_progress`.
 12. **AC-12** The car card of the full fixture car has: owner periods oldest first and their count, open recalls with the fix text from the campaign, the list price and the spec highlights. A fixture car with no matching spec row gets a card with those parts null and the missing join named.
+20. **AC-20** After a load, a fixture car's `make_en` is filled from the map; filtering listings by the English make name finds it, and by an English model name no longer matches on `make`. An unmapped make code loads with null and one log line.
 13. **AC-13** A fixture car with no mileage and no ownership rows has `has_registry_history: false` and outcome `ok`.
 14. **AC-14** With `data_date` set four days back, the card and `/registry/status` show `stale: true`.
 15. **AC-15** With free disk mocked below the limit, the run fails with `insufficient_disk` before any download.
