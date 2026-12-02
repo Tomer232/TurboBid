@@ -17,7 +17,7 @@
 
 | # | User | System |
 |---|---|---|
-| 1 | Seller signs in and types the plate number | Looks the plate up in its copy of the registry and shows the car (model, year, owners, last test mileage). Off the road, scrapped, out-of-scope class or unknown: rejected with the reason |
+| 1 | Seller creates an account (email, display name, password) and types the plate number | Looks the plate up in its copy of the registry and shows the car (model, year, owners, last test mileage). Off the road, scrapped, out-of-scope class or unknown: rejected with the reason |
 | 2 | Seller adds photos (required), mileage, starting price, optional reserve and documents | Saves the listing, stores files in S3, emits `listing.created` |
 | 3 | | Status `checking`. Worker reads each document, validates the fields, cross-checks them against the registry, computes the badges and the price range, then sets the listing `live`, or `check_failed` with a reason. A licence whose VIN differs from the registry blocks the listing. The seller is told which document would turn which badge green; a new document re-runs the checks |
 | 4 | Buyer browses, or describes the car they need | Lists cars by trust rank; the assistant turns the description into filters |
@@ -72,6 +72,7 @@ flowchart LR
 
 | FR | |
 |---|---|
+| Accounts | Listing, bidding and asking need an account; browsing does not. One account sells and buys. No email verification or password reset in this proof of concept |
 | Plate lookup | Only active private and light-commercial cars can be listed; every other outcome has its own error code |
 | Extraction | Each field is stored with the text it was read from. A field that fails validation (plate, VIN, date, odometer order) is stored as unverified, never corrected |
 | Badges | A badge is stored with at least one reason: source, value and date. No rule can produce red from missing data |
@@ -107,15 +108,14 @@ flowchart TB
     subgraph AWS us-east-1
         subgraph EC2[EC2, systemd units]
             UI2[web UI] --- L2[listing-service] --- A2[agent-service] --- P2[pricing-service] --- W2[worker] --- M2[mcp-server]
+            PG[(Postgres + pgvector<br/>localhost only)]
         end
-        RDS[(RDS Postgres<br/>pgvector)]
-        S32[(S3: uploads, model file)]
+        S32[(S3: uploads, model file,<br/>nightly database dump)]
         SQS2[[SQS + DLQ: listing.created, bid.placed,<br/>auction.close, registry.sync]]
         EB[EventBridge Scheduler] -->|at ends_at, and nightly| SQS2
         SNS2[SNS: email per user]
         BR2[Bedrock: Claude Sonnet, GPT,<br/>text embeddings]
     end
-    EC2 --> RDS
     EC2 --> S32
     EC2 <--> SQS2
     EC2 --> SNS2
@@ -124,7 +124,7 @@ flowchart TB
     EC2 -->|nightly files| GOV2([data.gov.il])
 ```
 
-Beyond the course: Bedrock, SQS with a DLQ, SNS, EventBridge Scheduler, RDS. No LLM keys: the EC2 instance role invokes Bedrock.
+Beyond the course: Bedrock, SQS with a DLQ, SNS, EventBridge Scheduler. No RDS (course rule): Postgres runs on the instance and is dumped to S3 nightly. No LLM keys: the EC2 instance role invokes Bedrock.
 
 ## 8. AI in the product
 

@@ -13,21 +13,28 @@
 - Design system, copied to `docs/design/`
 - All build specs, 001 to 013: `docs/specs/README.md` has the plan and the order
 
-## In progress
-- `docs/spec.md` v3 (2 Dec): rewritten for Israel. Plate lookup on Ministry of Transport open data, three rule-based evidence badges, trust ranking, chat with quoted answers, price range on the retention ratio, Claude Sonnet and GPT on Bedrock. About 4 pages. PR #5, open for course staff
-- **Stale until realigned to spec v3:** `docs/requirements.md` and build specs 003, 004, 006 (a to c), 007, 008, 010, 012 and 013 still describe the US build (VIN, NHTSA, Haiku, the sourced brief). Specs 001, 002, 005, 009 and 011 need small edits only
+## Approved
+- **Course staff approved the spec on 2 Dec 2026.** Building may start. `docs/spec.md` v3 is merged (PR #5)
+
+## Decisions from staff, 2 Dec
+- **No RDS.** Postgres 16 with pgvector runs on the EC2 instance, localhost only, with a nightly dump to S3 (spec 011, H-5 and H-6)
+- **Models:** Claude Sonnet or lower, GPT-4 or lower. We use Sonnet for the product and GPT as the evaluation judge
+- **Accounts:** sellers (and bidders) must create an account, kept as lean as possible for a proof of concept: email, display name, password. No email verification, no password reset, no profile page. This is what U-1 to U-7 and spec 001 already say
+
+## To do, in order
+1. [ ] Realign `docs/requirements.md` to spec v3 (Israel, plate lookup, badges, trust rank, Sonnet and GPT)
+2. [ ] Rewrite the stale build specs to match: 003, 004, 006 (a to c), 007, 008, 010, 012, 013. Small edits to 001, 002, 005, 009
+3. [ ] Start the Builder on spec 001 (foundation, accounts, listings). It does not depend on the stale specs
+4. [ ] Spec 011 right after 001: Postgres on the instance, deploy and CD
+5. [ ] Day one on the instance: test data.gov.il file downloads from us-east-1, and check free disk (40 GB needed)
+6. [ ] Confirm with staff which GPT model id on Bedrock is within their limit
+7. [ ] Then the parallel tracks: bids, documents, registry load, price model
 
 ## Blocked
-- Course rule: implementation starts only after staff approve the spec. No code exists yet.
-
-## Next
-- Realign `docs/requirements.md` and the stale build specs to spec v3, together with any staff comments
-- Day one of the build: test data.gov.il file downloads from the course EC2 (us-east-1)
-- Confirm with staff which GPT model id on Bedrock is within their limit
-- After approval: start the Builder on spec 001, then the four parallel tracks
+- Nothing. Specs 003 to 013 wait for step 2 above
 
 ## Needs Tomer
-1. AWS (answered 30 Nov): the course's account; it can create RDS, IAM roles, SNS, SQS and an Elastic IP; an EC2 instance is already provided. Region us-east-1. The instance can be a t3.xlarge. The account is not fresh: it was used for the earlier course project and probably already has an instance role. Tomer will connect the Architect to the account; the Architect then reads what exists (instance id, role, anything already deployed) before spec 011 is built, and changes nothing
+1. AWS (answered 30 Nov): the course's account; it can create IAM roles, SNS, SQS and an Elastic IP, but not RDS (staff, 2 Dec); an EC2 instance is already provided. Region us-east-1. The instance can be a t3.xlarge. The account is not fresh: it was used for the earlier course project and probably already has an instance role. Tomer will connect the Architect to the account; the Architect then reads what exists (instance id, role, anything already deployed) before spec 011 is built, and changes nothing
 2. A domain name for HTTPS: Tomer will try to get one. Without it the site runs on HTTP and spec 012 (MCP) is cut
 3. A Langfuse project (cloud) and its two keys, set as secrets on the instance: agreed
 4. One run of the price-model training (spec 007)
