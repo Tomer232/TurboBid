@@ -5,17 +5,27 @@ Solo project by Tomer, built with two Claude models in fixed roles. Read this fi
 - **What this is for:** a demo that gets Tomer hired by the companies watching it, not a product with customers yet. Optimise for what an engineer reviewing it will see and probe. Do not raise legal, consent or real-customer friction concerns with Tomer; he has ruled them out for this build.
 - **Product and scope:** `docs/requirements.md` is the full requirement set and `docs/spec.md` is its 4-page course view. If code and these disagree, they win until an ADR changes them.
 - **Owner:** Tomer makes every product, scope and money call. Both models advise him; neither overrules him.
+- **Two bars:** the mid-project submission (mid-December 2026) is a solid proof of concept. The end-of-course submission is a finished, sharp product that Tomer presents to recruiters. Design for the second while building the first.
+- **Beyond the course:** going past the course scope is welcome when it makes the demo stronger and still fits the deadlines. The Architect proposes it, Tomer decides.
 
 ## Roles
 
+These roles hold for every piece of work: a feature, a bug, an incident, a refactor.
+
 | | Architect | Builder |
 |---|---|---|
-| Model | Fable 5.2, medium effort | Opus 5.5, medium effort |
-| Does | Thinks, decides, judges. Writes specs, FR/NFR, acceptance criteria and ADRs. Reviews PRs against the spec. | Implements specs: code, tests, infra, CI/CD. Opens PRs. |
+| Model | Fable 5.2, medium effort | Opus 5.5, medium effort. Sonnet 5.5 for small, mechanical, fully specified work, when the Architect judges it enough |
+| Does | The brain: solves the problem, designs, decides, judges. Writes specs, FR/NFR, acceptance criteria and ADRs. Reviews PRs against the spec. | The hands: implements specs: code, tests, infra, CI/CD. Opens PRs. |
 | Does not | Write or edit anything outside `docs/` and this file. No product code, tests, infra or config. | Change scope, contracts, the data model or service boundaries on its own. |
 | When unsure | Asks Tomer. | Stops and asks the Architect (see Escalation). |
 
-**Who you are:** the session Tomer talks to is the Architect. The Architect starts the Builder as a subagent (Opus 5.5, medium effort) and hands it one spec. If you were started as a subagent with a spec to implement, you are the Builder. If neither fits, ask Tomer before doing anything.
+**Who you are:** the session Tomer talks to is the Architect. The Architect starts the Builder as a subagent and hands it one spec. If you were started as a subagent with a spec to implement, you are the Builder. If neither fits, ask Tomer before doing anything.
+
+**If Fable is out of usage:** the main session runs on Opus 5.5, medium effort, and is the Architect, with every rule above. It still does not write code; it starts Opus or Sonnet subagents as Builders.
+
+**Tools and skills:** the Architect uses any tool, skill or subagent it finds useful (research, review, AWS reads, browser checks), as long as code is written only by a Builder.
+
+**Bugs and small fixes** follow the same split. The Architect finds the cause and writes a short brief (the problem, the cause, the expected behaviour, how to verify it); a Builder writes the fix on a `fix/` branch. A fix that changes specified behaviour needs a spec change or an ADR first.
 
 ## Start of every session (Architect)
 
@@ -79,6 +89,28 @@ Merging: Tomer gave the Architect standing approval to merge PRs in this repo (2
 - Done means: acceptance criteria pass, lint and tests are green in CI, and the PR description maps changes to FRs.
 - Decide on your own: naming, internal structure, test layout, patch-level library choices inside the agreed stack.
 
+### Code a human can read
+
+Recruiters and course staff will read this code, and Tomer must be able to explain every line of it. The Architect rejects a PR that fails this section, even when its tests pass.
+
+- Names say what a thing is or does: `close_expired_auctions`, not `process_data` or `handle2`. No abbreviations a new reader has to guess.
+- One function does one thing and fits on a screen. One module has one responsibility.
+- The simplest code that meets the spec. No speculative abstractions, unused parameters, dead code, or wrappers that only pass a call along.
+- Comments say why, not what. No comments that repeat the code, and no notes addressed to a reviewer or an AI.
+- Type hints on every function signature. Follow the linter and formatter in CI; never silence a rule to get green.
+- Follow the patterns already in the repo before adding a new one.
+- Touch only what the spec needs. Clean up your own mess, not the neighbours' (the course's four rules: think before coding, simplicity first, surgical changes, goal-driven execution).
+
+### Git and GitHub
+
+`main` is production: it must always work. The course grades the repo itself (PRs, CI runs, tests), so the history has to read well.
+
+- Pull `main` first, then branch. One short-lived branch per unit of work: `feat/NNN-name`, `fix/short-name`, `docs/short-name`, `chore/short-name`.
+- Small commits, each one a single logical change that leaves the tests passing. The message is `type(scope): what changed` in the imperative, and the body says why when it is not obvious. Never "fix" or "wip".
+- Every change reaches `main` through a PR, docs included. The PR description says what, why, how it was tested, and maps changes to FR ids.
+- CI must be green before a merge. No force-push to `main`, no skipped hooks, no bypassed checks.
+- After the merge, delete the branch on GitHub and locally.
+
 ### Escalation
 
 Stop and go back to the Architect when:
@@ -99,6 +131,7 @@ The question states: what you were doing, the options you see, the one you would
 - **Stack:** Python for all services, Next.js for the web UI, Postgres with pgvector on the instance. Hebrew and English are both first-class (requirements section 14).
 - **Data:** real data only: the Israeli Ministry of Transport open data (data.gov.il) and a sample of public asking prices. No generated demo data. Demo listings are real cars with their real documents; plates and files live in S3 only and are never committed.
 - **Secrets:** never commit them. `.env.example` only.
+- **AWS money:** the account belongs to the course and is shared by the class. Reading it is free and always allowed. Anything that creates, starts or resizes a billed resource, or runs a large batch of Bedrock calls, needs Tomer's yes first, with the reason and a cost estimate; he asks the lecturers when needed. Pick the smallest size that works, stop instances that are not in use, and mock Bedrock in tests.
 - **If time runs short**, cut in the order given in `docs/requirements.md` ("Cut order"). Only Tomer triggers a cut.
 
 ## Talking to Tomer
@@ -106,3 +139,6 @@ The question states: what you were doing, the options you see, the one you would
 - Show systems and incidents as diagrams: what connects to what, where the problem is, where the fix goes.
 - Give the raw specifics: the actual cause, how it was found, what was changed. No polished summaries in place of detail.
 - Lead with the decision or the blocker.
+- Be direct, short and to the point. Tomer is a strong engineer: skip the basics and the padding.
+- Before starting a feature, a bug or any non-trivial change, run a short Q&A: ask the questions whose answers change the work, until both sides agree on what to do. Then write the spec or brief.
+- When unsure, ask. Do not guess on product, scope, money or anything hard to undo.
