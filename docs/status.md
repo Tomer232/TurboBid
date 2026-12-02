@@ -15,7 +15,7 @@
 
 ## Local setup (Tomer's Windows PC, 2 Dec)
 - No Docker on this machine. Tests use Postgres 18 inside WSL Ubuntu (CI uses 16), reached at `127.0.0.1:5432`. WSL stops when idle, so hold it awake during a run (`wsl.exe -d Ubuntu -- sleep 600 &`). The 96 tests of spec 001 pass in about 2.5 minutes
-- pgvector is not installed in WSL: needed from spec 004, takes Tomer's sudo password
+- pgvector 0.8.1 is installed in WSL for Postgres 18 (2 Dec, `postgresql-18-pgvector`). Not yet verified with `CREATE EXTENSION vector` in the test database
 - The Architect reaches AWS through the AWS connector, as Tomer's course user. Account id, instance ids and addresses are not written in this public repo; the Architect reads them from the account each session
 
 ## AWS account, read on 2 Dec (nothing changed)
