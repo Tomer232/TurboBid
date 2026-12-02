@@ -3,13 +3,14 @@
 | | |
 |---|---|
 | Last session | 2026-12-02 |
-| TurboBid `main` synced to | aaaf089 (PR #25 merge); release tag `v0.1.0` is on 87e9478 |
+| TurboBid `main` synced to | the PR #29 merge; release tag `v0.1.0` is on 87e9478 |
 | Course repo synced to | a695045 (2 Dec: two LangGraph tutorials and a README row; `tasks/mid_project.md` unchanged since 25 Nov, no effect on our spec) |
 
 ## In progress
 - PR #25 (`CLAUDE.md` working agreement v2) merged on 2 Dec with Tomer's explicit yes, before its checks were visible. GitHub Actions was slow that afternoon: the PR's run appeared about 18 minutes late and passed, on commit ec336e2; the commits after it changed only this file. Nothing left to investigate unless it happens again
 - PR #26 (`CHANGELOG.md`, `AGENTS.md`) merged on 2 Dec, CI green, and tagged `v0.1.0` (87e9478)
-- PR #27 (README links to this file instead of restating progress): opened 2 Dec by a Builder
+- PR #27 (README links to this file) merged 2 Dec, CI green
+- **Spec 003 rewritten to requirements v3 (PR #29, merged 2 Dec) and approved by Tomer**, including the photo rules: required at submit, never zero once submitted, first photo is the cover, no thumbnails. **Next: start an Opus Builder on it** (`feat/003-documents-and-relay`), then rewrite spec 004
 - Follow-up for spec 009: the `auction.closed` event carries no `request_id`, unlike `listing.live` and `bid.placed`; add it when notifications are specified
 - Repo cleanup done 2 Dec: 24 merged remote branches, 9 local branches and 3 old agent worktrees deleted
 
@@ -51,7 +52,7 @@ The course account, us-east-1, shared by the whole class. Tomer has two stopped 
 
 ## To do, in order
 1. [x] Realign `docs/requirements.md` to spec v3: done 2 Dec, version 3. Hebrew and English are both first-class (section 14, decided 2 Dec). Tomer approved the Architect's choices. Open items O-1 to O-4 are in its section 17
-2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 011, 012, 014 (registry, new). Still stale: 003, 004, 006 (a to c), 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
+2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 003, 011, 012, 014 (registry, new). Still stale: 004, 006 (a to c), 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
 3. [x] Spec 001 built and merged (PR #17, 2 Dec): 96 tests, CI green, all 27 acceptance criteria met
    - Spec 002 (bids and close) built and merged (PR #24, 2 Dec): all 18 acceptance criteria met
    - Spec 005 (worker) built and merged (PR #20, 2 Dec): all 18 acceptance criteria met
