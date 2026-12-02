@@ -236,7 +236,7 @@ flowchart LR
 | ID | Requirement | P |
 |---|---|---|
 | NF-22 | No secrets in the repo. No LLM keys at all; the EC2 instance role calls Bedrock, S3, SQS and SNS | M |
-| NF-23 | Only the web UI, the public API and the MCP endpoint are reachable from the internet. Other service ports listen on localhost. RDS accepts connections from the EC2 security group only | M |
+| NF-23 | Only the web UI, the public API and the MCP endpoint are reachable from the internet. Other service ports listen on localhost. Postgres runs on the instance and listens on localhost only (no RDS: course staff ruled it out on 2 Dec 2026) | M |
 | NF-24 | Authorisation is checked in the service on every write (U-4, U-5), not only in the UI | M |
 | NF-25 | Retrieved text (complaints, documents, seller replies) is treated as data. Instructions inside it are not followed. Covered by at least 3 injection test cases in the labeled set | M |
 | NF-26 | Personal details from documents do not reach a buyer (D-5, D-6), including through Q&A | S |

@@ -1,37 +1,41 @@
-# TurboBid: car auction with a sourced due-diligence brief
+# TurboBid: used-car auction ranked by verified evidence
 
 ## 1. Business
 
-- **Product:** an online used-car auction. A narrow slice of Copart / Carvana, in the format of Cars & Bids.
-- **Users:** private buyers with little car knowledge; private sellers.
-- **Problem:** a listing shows only what the seller chooses to show. Recalls and known defects for a model are public but scattered, and most buyers cannot read a stack of service invoices.
-- **Revenue:** commission on the closing price.
+- **Product:** an online used-car auction for Israel. A narrow slice of Yad2, the country's main used-car board, run as an auction.
+- **Users:** private buyers with little car knowledge; private sellers. **Revenue:** commission on the closing price.
+- **Problem:** on a listing board, owner count, mileage and history are whatever the seller types. The state vehicle registry is public, but nobody checks the seller's claims and documents against it, so an honest seller gains nothing.
+- **Edge:** each listing's facts are cross-checked between the registry and the seller's documents. The result is three colour badges, and the badges decide the ranking.
 
 ## 2. Solution
 
-**Does:** on every upload, runs three checks and publishes a brief on the listing, with a source for each claim. Answers buyer questions from the same sources. Runs a timed auction.
+**Does:** the seller types a licence plate; the system pulls the car from Ministry of Transport open data, reads the uploaded documents, cross-checks the two and publishes three badges with their reasons and sources. Listings are sorted by the badges. A chat answers buyer questions with quotes or forwards them to the seller, and finds cars from a plain description. Runs a timed auction with an optional hidden reserve.
 
-**Does not:** authenticate documents, report accident or ownership history, take payments, verify identity, analyse photos, sell at a fixed price, or cover non-US cars (all data is US).
+**Does not:** detect forged documents, show annual-test defects (not published), give history for cars registered before 2017 (the registry has none), list motorcycles, trucks, taxis or buses, take payments, or verify people's identity.
 
 ## 3. User flow
 
 | # | User | System |
 |---|---|---|
-| 1 | Seller submits car details, VIN and service-record files | Saves the listing, stores files in S3, emits `listing.created` |
-| 2 | | Worker runs the three checks and the price range, writes the brief, sets the listing live |
-| 3 | Seller sees "no timing-belt record found" and uploads it | Re-runs the document check, updates the brief |
-| 4 | Buyer opens the listing | Shows the brief: each claim with its level, its source link, and the fair-price range |
-| 5 | Buyer asks a question | Answers from retrieved text, or says "not provided" and forwards it to the seller; the seller's reply is published |
+| 1 | Seller creates an account (email, display name, password) and types the plate number | Looks the plate up in its copy of the registry and shows the car (model, year, owners, last test mileage). Off the road, scrapped, out-of-scope class or unknown: rejected with the reason |
+| 2 | Seller adds photos (required), mileage, starting price, optional reserve and documents | Saves the listing, stores files in S3, emits `listing.created` |
+| 3 | | Status `checking`. Worker reads each document, validates the fields, cross-checks them against the registry, computes the badges and the price range, then sets the listing `live`, or `check_failed` with a reason. A licence whose VIN differs from the registry blocks the listing. The seller is told which document would turn which badge green; a new document re-runs the checks |
+| 4 | Buyer browses, or describes the car they need | Lists cars by trust rank; the assistant turns the description into filters |
+| 5 | Buyer opens a listing and asks a question | Shows the auction panel, badges with reasons, price range and chat. Answers with quotes from the sources, or says "not provided" and forwards the question to the seller; the reply is published as a seller statement |
 | 6 | Buyer bids | Saves the bid, emits `bid.placed`, emails the outbid bidder |
-| 7 | | At the end time, closes the auction and emails the winner and the seller |
+| 7 | | At the end time, closes the auction: sold if the highest bid meets the reserve; emails the winner and the seller |
 
-**The three checks**
+**The three badges**
 
-| Check | Source | Claim level shown on the brief |
-|---|---|---|
-| Model | NHTSA recalls and owner complaints (RAG) | "About this model" |
-| Identity | VIN decode compared with the seller's details | "About this car, verified" |
-| Document | Seller's service records: dates, mileage, work done; mileage timeline compared with the listing | "From the seller's documents, not verified" |
+| Badge | Evidence | Red, only from a fact | Green |
+|---|---|---|---|
+| Identity: is this the car? | Registry; vehicle licence | A licence field contradicts the registry | Licence matches the registry on plate, VIN, model, year and validity date |
+| History: what happened to it? | Registry owners, mileage and recalls; insurers' claims report; lien report | Mileage lower than an earlier reading; total loss or theft claim; active lien; open safety recall | Clean registry rows and a claims report under 30 days old with no claims |
+| Condition: what state is it in? | Pre-purchase inspection report; garage invoices | Structural, engine, gearbox or airbag fault in the inspection | Inspection under 90 days old from a licensed station, no safety finding |
+
+- **Yellow:** partial evidence or a caution (ex-leasing or rental car, no claims report, expired document). **Grey:** nothing to judge. Missing evidence is never red.
+- **Trust rank:** no red badge first, then the number of green badges, then sources checked, then the newest document.
+- **Never-tested cars** (30% of registry mileage rows): mileage comes from an odometer photo, shown as "seller-reported" until a dated document confirms it.
 
 ## 4. Service architecture
 
@@ -43,9 +47,11 @@ flowchart LR
     L --> DB[(Postgres + pgvector)]
     L --> S3[(S3)]
     L --> Q[[SQS]]
+    L --> GOV([data.gov.il<br/>registry files])
     Q --> W[worker]
+    Q -.->|3 failures| DLQ[[DLQ]]
+    W --> L
     W --> A
-    W --> NH([NHTSA APIs])
     A --> BR([Bedrock])
     A --> DB
     A --> P[pricing-service]
@@ -56,46 +62,43 @@ flowchart LR
 
 | Service | Responsibility | Owns |
 |---|---|---|
-| listing-service | Listings, documents, bids, questions; auction rules | Postgres tables, S3 uploads |
-| agent-service | The four LLM jobs in section 8; retrieval | `chunks` table, Bedrock calls |
-| pricing-service | Fair-price range for a car | Model file in S3 |
-| worker | Consumes SQS: runs checks, sends emails, closes auctions | Nothing (calls the services) |
-| mcp-server | Two read-only tools: `search_listings`, `get_brief` | Nothing |
+| listing-service | Users, listings, documents, bids, questions; auction rules; registry load and plate lookup; badge rules | Postgres tables, S3 uploads |
+| agent-service | Reads documents into fields; ingestion and retrieval; the assistant | `chunks` table, Bedrock calls |
+| pricing-service | Price range for a car | Model file in S3 |
+| worker | Consumes SQS: runs the checks, starts the nightly load, sends emails, closes auctions | Nothing (calls the services) |
+| mcp-server | Two read-only tools: `search_listings`, `get_listing` | Nothing |
 
 ## 5. Requirements
 
 | FR | |
 |---|---|
-| FR-1 | Create a listing with a VIN and up to 10 files (PDF, JPG, PNG; 10 MB each) |
-| FR-2 | Listing status: `draft` → `checking` → `live` or `check_failed` → `closed` |
-| FR-3 | Every brief claim has a level and a source. A claim without a source is rejected on write |
-| FR-4 | The brief lists what is missing ("no service records uploaded") |
-| FR-5 | Q&A answers only from retrieved text. Nothing retrieved: "not provided", and the question goes to the seller |
-| FR-6 | A bid must exceed the highest bid and arrive before the end time, else `409` |
-| FR-7 | The auction closes at its end time and records the winner and final price |
+| Accounts | Listing, bidding and asking need an account; browsing does not. One account sells and buys. No email verification or password reset in this proof of concept |
+| Plate lookup | Only active private and light-commercial cars can be listed; every other outcome has its own error code |
+| Extraction | Each field is stored with the text it was read from. A field that fails validation (plate, VIN, date, odometer order) is stored as unverified, never corrected |
+| Badges | A badge is stored with at least one reason: source, value and date. No rule can produce red from missing data |
+| Q&A | Each factual sentence carries a quote that code finds word for word in the cited source; otherwise "not provided", forwarded to the seller |
+| Auction | A bid must beat the highest bid and arrive before the end time, else `409`. Sold only if the highest bid meets the hidden reserve |
 
 | NFR | |
 |---|---|
 | Errors | RFC 9457 `problem+json` with a stable `code` on every service |
-| Bedrock throttled or down | Checks retry 3 times with backoff, then `check_failed`, visible to the seller. Q&A returns `503` with `Retry-After` |
-| Pricing down | The brief is published without a price range |
-| Duplicate SQS delivery | Workers are idempotent per listing and check |
-| Concurrent bids | Row lock on the listing; exactly one of two equal bids wins |
-| Latency | Brief ready within 90 s of upload (p95); Q&A answer within 8 s (p95) |
-| Cost | At most 6 LLM calls per brief, 5 agent steps per question, a token cap per call. Cost per request visible in Langfuse |
-| Secrets | No LLM keys. The EC2 instance role invokes Bedrock |
+| A dependency is down | Checks retry 3 times, then `check_failed`, retryable by the seller. Q&A returns `503` with `Retry-After`. Pricing down: published without a price range |
+| Registry | Read from a local copy, never live from data.gov.il. A failed nightly load keeps yesterday's copy; listings show the data date |
+| Duplicates and races | SQS handlers are idempotent; 3 failures send a message to the DLQ. Row lock on the listing: one of two equal bids wins |
+| Latency (p95) | Plate lookup 300 ms; checks 90 s for 5 documents; Q&A 8 s; bid 500 ms |
+| Cost | Two LLM calls per document; 5 agent steps per question; every call traced in Langfuse with its cost |
 
 ## 6. Data model
 
-| Table | Key fields | Relation |
-|---|---|---|
-| `listings` | id, vin, make, model, year, mileage, status, ends_at, final_price | |
-| `documents` | id, s3_key, extracted (date, mileage, work) | many per listing |
-| `briefs` | id, status, price_low, price_high | one per listing |
-| `brief_claims` | id, level, text, source_url or source_chunk_id | many per brief |
-| `chunks` | id, text, embedding, make, model, year, component, listing_id (null for NHTSA text) | |
-| `questions` | id, text, answer, answered_by (assistant or seller) | many per listing |
-| `bids` | id, bidder, amount, created_at | many per listing |
+| Table | Key fields |
+|---|---|
+| `users`, `listings` | email, display_name; seller_id, plate, vin, status, mileage, starting_price, reserve_price, ends_at, rank_key, winner_id |
+| `registry_*` | Nightly copy of six datasets: vehicles, mileage, ownership, recalls, model specs, list prices. Changed mileage rows are appended, so a history builds up |
+| `documents` | id, listing_id, type, s3_key, issued_at |
+| `facts` | listing_id, source (registry or document), field, value, source text, status |
+| `badges`, `badge_reasons` | colour per badge; each reason: rule, fact, source |
+| `chunks` | id, text, embedding, tsvector, kind (document, listing card, model statistics), listing_id |
+| `questions`, `bids` | question, answer, answered_by (assistant or seller); bidder, amount, time |
 
 ## 7. Cloud architecture
 
@@ -105,50 +108,42 @@ flowchart TB
     subgraph AWS us-east-1
         subgraph EC2[EC2, systemd units]
             UI2[web UI] --- L2[listing-service] --- A2[agent-service] --- P2[pricing-service] --- W2[worker] --- M2[mcp-server]
+            PG[(Postgres + pgvector<br/>localhost only)]
         end
-        RDS[(RDS Postgres<br/>pgvector)]
-        S32[(S3: uploads, model file)]
-        SQS2[[SQS: listing.created,<br/>bid.placed, auction.close]]
-        EB[EventBridge Scheduler] -->|at ends_at| SQS2
-        SNS2[SNS]
-        BR2[Bedrock: Claude Haiku,<br/>Titan Embed v2]
+        S32[(S3: uploads, model file,<br/>nightly database dump)]
+        SQS2[[SQS + DLQ: listing.created, bid.placed,<br/>auction.close, registry.sync]]
+        EB[EventBridge Scheduler] -->|at ends_at, and nightly| SQS2
+        SNS2[SNS: email per user]
+        BR2[Bedrock: Claude Sonnet, GPT,<br/>text embeddings]
     end
-    EC2 --> RDS
     EC2 --> S32
     EC2 <--> SQS2
     EC2 --> SNS2
     EC2 --> BR2
     EC2 --> LF2([Langfuse cloud])
+    EC2 -->|nightly files| GOV2([data.gov.il])
 ```
 
-Beyond the course: Bedrock, SQS, SNS, EventBridge Scheduler, RDS.
+Beyond the course: Bedrock, SQS with a DLQ, SNS, EventBridge Scheduler. No RDS (course rule): Postgres runs on the instance and is dumped to S3 nightly. No LLM keys: the EC2 instance role invokes Bedrock.
 
 ## 8. AI in the product
 
 | # | Job | Model | In → out | Guard |
 |---|---|---|---|---|
-| 1 | Model check | Titan Embed v2, Haiku | make, model, year → complaint patterns and recalls | Only retrieved chunks; each claim keeps its chunk id |
-| 2 | Document check | Haiku | file text → date, mileage, work done | Structured output; mileage timeline checked in code |
-| 3 | Brief writer, seller nudge | Haiku | check results → brief text, list of missing items | Cannot add a claim the checks did not produce (FR-3) |
-| 4 | Listing assistant (LangGraph) | Titan Embed v2, Haiku | buyer question → sourced answer or "not provided" | Tools: `search_chunks`, `get_brief`, `forward_to_seller` |
+| 1 | Document reader | Claude Sonnet (vision) | file → document type, then that type's fields | Structured output, validated in code. Odometer photo read twice, accepted only if both agree |
+| 2 | Ask about this car (LangGraph) | Embeddings, Claude Sonnet | buyer question → quoted answer or "not provided" | Tools: `get_facts`, `search_chunks`, `get_price_range`, `ask_seller`. Quote check in code |
+| 3 | Find me a car (same agent) | Embeddings, Claude Sonnet | description → ranked listings | Tool `search_listings(filters, text)`: typed filters, no generated SQL; results blended with trust rank |
+| 4 | Evaluation judge | GPT | answer and sources → faithful or not | A different model family from the one it grades; 20 verdicts checked by hand |
 
-- **RAG, built by us.** Corpus: NHTSA complaints and recalls for about 30 common models, 2012 to 2022, plus each listing's documents. One complaint per chunk, with make, model, year and component. Query: filter by make, model and year, then vector similarity mixed with Postgres full-text, top 8.
-- **Evaluation.** 40 labeled questions. Retrieval: recall@5. Answers: pass rate against expected facts. Both recorded in Langfuse.
-- **Fair-price range.** Not an LLM. Gradient boosting on the Craigslist used-cars dataset (Zenodo, CC BY 4.0), with a conformal interval. Trained offline, served by pricing-service.
-- **Tracing.** Every Bedrock call goes through Langfuse: prompt, output, latency, cost.
+- **Models:** Claude Sonnet and GPT on Bedrock, within the staff's limit. **Badges use no LLM:** the model only reads documents; fixed rules in code set the colours.
+- **Document types, all in Hebrew:** vehicle licence, insurers' claims report, lien report, inspection report, garage invoice; plus the odometer photo.
+- **RAG, built by us.** Corpus: each listing's document chunks, one generated card per listing for cross-listing search, and per-model statistics computed from the registry (recall campaigns, median mileage by age), shown as context only. Buyers see facts and quotes, not files, and one listing's documents are never retrievable from another. Query: vector similarity fused with Postgres full-text by reciprocal rank, in SQL. The embedding model, Titan Embed v2 or Cohere Embed v4, is chosen by recall@5 on our Hebrew questions.
+- **Evaluation.** Extraction: 25 real documents, exact match per field. Retrieval: 40 Hebrew questions, recall@5 for vector, full-text and fused; target ≥ 0.80. Answers: 40 answerable and 20 unanswerable questions, 3 with injected instructions; targets: pass rate ≥ 0.85, 18 of 20 refused.
+- **Price range.** Not an LLM: gradient-boosted quantile models (10%, 50%, 90%) on asking price divided by the importer's list price when new, from age, mileage, owners and original use. Trained on a one-time sample of public asking prices and labelled as such. No range for models outside the training data.
 
 ## 9. Test plan
 
-| Layer | What | External dependencies |
-|---|---|---|
-| Unit | Bid rules, claim validation, mileage-timeline check, chunker | None |
-| Service API | Each endpoint, happy path and error codes | Bedrock, S3, SQS, SNS and NHTSA mocked |
-| Worker | Duplicate message, Bedrock failure and retry, pricing down | Mocked |
-| Contract | Responses match `contracts/openapi/<service>.json` | None |
-| RAG | Recall@5 and answer pass rate on the labeled set | Real Bedrock, run by hand, not in CI |
-
-CI runs lint and tests per service on every PR. CD deploys to EC2 on merge to `main`.
-
-## Cut order if time runs short
-
-1. mcp-server 2. pricing-service 3. seller nudge. The checks, the brief and the listing assistant stay.
+- **Unit:** badge rules (every lookup outcome and colour rule, "missing data is never red"), bid and reserve rules, field validation, mileage timeline.
+- **Service API and worker:** happy paths, error codes, authorisation, concurrent bids, duplicate messages, dependency failures. AWS, Bedrock and data.gov.il mocked, Postgres real.
+- **Contract:** responses match `contracts/openapi/<service>.json`.
+- CI runs these on every PR; CD deploys on merge. The RAG evaluation runs by hand on real Bedrock, on real Israeli cars and their documents.

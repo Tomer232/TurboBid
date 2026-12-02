@@ -20,8 +20,8 @@ flowchart TB
             PR[pricing-api :8003]
             WK[worker]
             RL[listing-relay]
+            PG[(Postgres 16 + pgvector<br/>127.0.0.1:5432)]
         end
-        RDS[(RDS Postgres 16 + pgvector)]
         S3[(S3 bucket)]
         SQS[[events queue + DLQ]]
         SCH[EventBridge Scheduler group]
@@ -29,7 +29,6 @@ flowchart TB
         BR[Bedrock]
         SSM[SSM Parameter Store: secrets]
     end
-    EC2 --- RDS
     EC2 --- S3
     EC2 --- SQS
     EC2 --- SNS
@@ -42,15 +41,14 @@ flowchart TB
 
 **Resources as code (NF-36)**
 
-- **I-0** The AWS account is the course's, not Tomer's. It may create RDS, IAM roles, SQS, SNS and an Elastic IP (confirmed by Tomer, 30 Nov 2026). Before writing Terraform, the Builder gets from Tomer: the instance's id, type and region, and whether it already has an IAM role attached. If it has one, Terraform adds a policy to that role and does not replace it.
+- **I-0** The AWS account is the course's, not Tomer's. It may create IAM roles, SQS, SNS and an Elastic IP (confirmed by Tomer, 30 Nov 2026). **RDS may not be used** (course staff, 2 Dec 2026): the database runs on the instance (H-5). Before writing Terraform, the Builder gets from Tomer: the instance's id, type and region, and whether it already has an IAM role attached. If it has one, Terraform adds a policy to that role and does not replace it.
 - **I-1** `infra/` holds Terraform for every resource below, in one configuration with variables for names, region, instance size and the allowed SSH address. Running it twice changes nothing.
 
   | Resource | Settings that matter |
   |---|---|
   | EC2 | **Not created here.** The course provides the instance; Terraform takes its id as a variable and only attaches to it: the Elastic IP, the security-group rules, and the instance role. A `t3.xlarge` is available, which is more than enough. The account already holds an earlier course project: leave its resources alone |
-  | Security groups | Instance: 80 and 443 from anywhere, 22 from one configured address. Database: 5432 from the instance's group only |
-  | RDS | Postgres 16, smallest burstable class, not publicly reachable, `vector` extension enabled |
-  | S3 | One private bucket, public access blocked. Prefixes: `listings/`, `models/` |
+  | Security groups | Instance: 80 and 443 from anywhere, 22 from one configured address. No database port is open |
+  | S3 | One private bucket, public access blocked. Prefixes: `listings/`, `models/`, `backups/` |
   | SQS | Events queue with a 120 s visibility timeout; dead-letter queue; redrive after 3 receives |
   | EventBridge Scheduler | A schedule group, and a role the scheduler assumes that may only send to the events queue |
   | SNS | One topic |
@@ -68,6 +66,8 @@ flowchart TB
 - **NF-23.a** Every service listens on 127.0.0.1. Only the reverse proxy listens publicly.
 - **H-3** Reverse proxy routes: `/api/listing/*` to listing-service's `/api/v1/*`, `/api/agent/*` to agent-service's `/api/v1/*`, `/mcp` to the MCP server, everything else to the web app. No route reaches any `/internal/` path; a request for one returns `404`.
 - **NF-27.a** (should) HTTPS with an automatically renewed certificate when a domain name is configured; plain HTTP on the Elastic IP otherwise.
+- **H-5** Postgres 16 with the `vector` and `pg_trgm` extensions runs on the instance as its own systemd unit, installed by the bootstrap script, with its data on the instance's EBS volume. It listens on 127.0.0.1 only. One database, one schema and one role per service. The bootstrap script checks for at least 40 GB of free disk (the registry copy and its indexes) and stops with a clear message otherwise.
+- **H-6** A nightly timer dumps every schema except the `registry_*` tables (they reload from data.gov.il) to `backups/` in the bucket and keeps the last 7 dumps. `infra/README.md` has the one-command restore.
 - **H-4** Settings reach the services through one environment file written at deploy time from non-secret values in the repo plus the secrets read from SSM. The file is readable only by the service user and is never in git.
 
 **Deploy and CD (NF-33)**
@@ -109,6 +109,8 @@ Checked in CI where possible; the rest on the real account, recorded in the PR.
 6. **AC-6** Real: `terraform apply` creates everything except the instance; a second `apply` reports no changes. Nothing the course set up on the account or the instance is modified or removed.
 7. **AC-7** Real: after a merge to `main`, the workflow deploys and the site answers on the Elastic IP; `/api/listing/healthz` returns `200` and `/internal/v1/listings/due` returns `404` from outside.
 8. **AC-8** Real: from another machine, a connection to the database port is refused, and so are the service ports.
+13. **AC-13** Real: a dump from H-6 is restored into an empty database and the services start against it.
+14. **AC-14** Real: after an instance reboot, Postgres and every service come back without manual steps and the data is intact.
 9. **AC-9** Real: a deliberately broken commit (a service that fails to start) leaves the previous version serving, and the workflow run shows the failure and the log lines.
 10. **AC-10** Real: on the instance, calling Bedrock, S3, SQS, SNS and the scheduler with the instance role works; no access key exists on the machine.
 11. **AC-11** Real: a message that fails three times is in the dead-letter queue.
@@ -116,7 +118,7 @@ Checked in CI where possible; the rest on the real account, recorded in the PR.
 
 ## 6. Out of scope
 
-Containers, autoscaling, multiple instances, a staging environment, monitoring dashboards and alarms beyond the budget alert, backups beyond the RDS default.
+Containers, autoscaling, multiple instances, a staging environment, monitoring dashboards and alarms beyond the budget alert, a managed or replicated database, point-in-time recovery.
 
 ## 7. Needs a person
 
