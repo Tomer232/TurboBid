@@ -107,7 +107,7 @@ class FakeListing:
 
     close: list[httpx.Response] | Responder = field(default_factory=lambda: [ok_closed()])
     due: list[httpx.Response] | Responder = field(
-        default_factory=lambda: [httpx.Response(200, json=[])]
+        default_factory=lambda: [httpx.Response(200, json={"listing_ids": []})]
     )
     requests: list[httpx.Request] = field(default_factory=list)
 

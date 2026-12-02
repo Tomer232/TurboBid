@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from worker.listing_client import CloseOutcome, ListingClient
+from worker.listing_client import CloseOutcome, ListingClient, UnexpectedResponse
 from worker.messages import Message
 from worker.scheduling import AuctionCloseScheduler
 from worker.timeutil import ceil_to_second, parse_utc, utcnow
@@ -79,7 +79,8 @@ def handle_auction_close(message: Message, deps: Deps) -> None:
         log.info("auction closed", extra={"listing_id": listing_id})
         return
     if result.outcome is CloseOutcome.NOT_DUE:
-        assert result.ends_at is not None
+        if result.ends_at is None:
+            raise UnexpectedResponse("409 not_due without ends_at")
         at = result.ends_at
         now = deps.clock()
         if ceil_to_second(at) <= now:

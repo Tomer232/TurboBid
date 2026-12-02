@@ -2,7 +2,8 @@
 
 - `POST /internal/v1/listings/{id}/close`: `200` listing with `outcome`; `404 listing_not_found`,
   `409 not_due` (body carries `ends_at`), `409 invalid_transition`.
-- `GET /internal/v1/listings/due`: `200` ids of `live` listings whose `ends_at` has passed.
+- `GET /internal/v1/listings/due`: `200` `{"listing_ids": [...]}`, the `live` listings whose
+  `ends_at` has passed (empty list when none are due).
 """
 
 from __future__ import annotations
@@ -76,24 +77,9 @@ class ListingClient:
 
 
 def _ids(data: Any) -> list[str]:
-    """Spec 002 says "ids of live listings" without fixing the JSON shape. Accept a bare
-    list, or an object holding the list under one of the usual keys; each item an id
-    string or an object with `id` / `listing_id`."""
-    if isinstance(data, dict):
-        for key in ("listing_ids", "ids", "items", "listings"):
-            if isinstance(data.get(key), list):
-                data = data[key]
-                break
-        else:
-            raise UnexpectedResponse("due response holds no list of ids")
-    if not isinstance(data, list):
-        raise UnexpectedResponse("due response is not a list")
-    ids: list[str] = []
-    for item in data:
-        if isinstance(item, str):
-            ids.append(item)
-        elif isinstance(item, dict) and isinstance(item.get("id") or item.get("listing_id"), str):
-            ids.append(item.get("id") or item["listing_id"])
-        else:
-            raise UnexpectedResponse("due response has an item that is not an id")
+    """Spec 002: `{"listing_ids": ["<uuid>", ...]}`, empty when none are due. Anything
+    else raises UnexpectedResponse."""
+    ids = data.get("listing_ids") if isinstance(data, dict) else None
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        raise UnexpectedResponse('due response is not {"listing_ids": [string, ...]}')
     return ids
