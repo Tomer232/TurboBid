@@ -3,19 +3,19 @@
 | | |
 |---|---|
 | Last session | 2026-12-02 |
-| TurboBid `main` synced to | 87e9478 (PR #26 merge, tag `v0.1.0`) |
+| TurboBid `main` synced to | aaaf089 (PR #25 merge); release tag `v0.1.0` is on 87e9478 |
 | Course repo synced to | a695045 (2 Dec: two LangGraph tutorials and a README row; `tasks/mid_project.md` unchanged since 25 Nov, no effect on our spec) |
 
 ## In progress
-- PR #25 (`CLAUDE.md` working agreement v2, and this status): open and mergeable. **GitHub Actions has started no run on it** since it was opened on 2 Dec at about 16:05 UTC, through a close/reopen and several pushes. PR #26, opened 15 minutes later, got its run normally, so Actions works. Next session: check whether a run appeared; if not, find out why. Merge only on green CI
+- PR #25 (`CLAUDE.md` working agreement v2) merged on 2 Dec with Tomer's explicit yes, before its checks were visible. GitHub Actions was slow that afternoon: the PR's run appeared about 18 minutes late and passed, on commit ec336e2; the commits after it changed only this file. Nothing left to investigate unless it happens again
 - PR #26 (`CHANGELOG.md`, `AGENTS.md`) merged on 2 Dec, CI green, and tagged `v0.1.0` (87e9478)
-- Small Builder chore: the README status line still says "spec 001 in progress"
+- PR #27 (README links to this file instead of restating progress): opened 2 Dec by a Builder
 - Follow-up for spec 009: the `auction.closed` event carries no `request_id`, unlike `listing.live` and `bid.placed`; add it when notifications are specified
 - Repo cleanup done 2 Dec: 24 merged remote branches, 9 local branches and 3 old agent worktrees deleted
 
 ## Local setup (Tomer's Windows PC, 2 Dec)
 - No Docker on this machine. Tests use Postgres 18 inside WSL Ubuntu (CI uses 16), reached at `127.0.0.1:5432`. WSL stops when idle, so hold it awake during a run (`wsl.exe -d Ubuntu -- sleep 600 &`). The 96 tests of spec 001 pass in about 2.5 minutes
-- pgvector 0.8.1 is installed in WSL for Postgres 18 (2 Dec, `postgresql-18-pgvector`). Not yet verified with `CREATE EXTENSION vector` in the test database
+- pgvector 0.8.1 is installed in WSL for Postgres 18 (2 Dec) and Postgres lists `vector` as available. The `turbobid` role is not a superuser, so whether it can run `CREATE EXTENSION vector` itself is not yet verified: spec 004 must settle who creates the extension, locally and on the instance
 - The Architect reaches AWS through the AWS connector, as Tomer's course user. Account id, instance ids and addresses are not written in this public repo; the Architect reads them from the account each session
 
 ## AWS account, read on 2 Dec (nothing changed)
