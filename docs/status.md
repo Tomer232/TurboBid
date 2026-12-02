@@ -19,12 +19,13 @@
 ## Decisions from staff, 2 Dec
 - **No RDS.** Postgres 16 with pgvector runs on the EC2 instance, localhost only, with a nightly dump to S3 (spec 011, H-5 and H-6)
 - **Models:** Claude Sonnet or lower, GPT-4 or lower. We use Sonnet for the product and GPT as the evaluation judge
+- **MCP:** no separate mcp-server. listing-service mounts the endpoint itself and exposes two read-only operations by allow-list (ADR 002)
 - **Accounts:** sellers (and bidders) must create an account, kept as lean as possible for a proof of concept: email, display name, password. No email verification, no password reset, no profile page. This is what U-1 to U-7 and spec 001 already say
 
 ## To do, in order
 1. [x] Realign `docs/requirements.md` to spec v3: done 2 Dec, version 3. Hebrew and English are both first-class (section 14, decided 2 Dec). Tomer approved the Architect's choices. Open items O-1 to O-4 are in its section 17
-2. [ ] Rewrite the stale build specs to match, using the ID map in requirements section 18: 003, 004, 006 (a to c), 008, 010, 012, 013 (007 is on hold). Languages (requirements section 14) touch 009 and 010. Small edits to 001, 002, 005, 009. A new spec is needed for the registry (G-1 to G-14)
-3. [ ] Start the Builder on spec 001 (foundation, accounts, listings). It does not depend on the stale specs
+2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 011, 012. To write: 014 (registry, new). Still stale: 003, 004, 006 (a to c), 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
+3. [ ] Builder on spec 001: started 2 Dec
 4. [ ] Spec 011 right after 001: Postgres on the instance, deploy and CD
 5. [ ] Day one on the instance: test data.gov.il file downloads from us-east-1, and check free disk (40 GB needed)
 6. [ ] Confirm with staff which GPT model id on Bedrock is within their limit

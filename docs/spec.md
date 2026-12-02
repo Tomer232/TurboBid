@@ -43,7 +43,7 @@
 flowchart LR
     UI[Web UI<br/>Next.js] --> L[listing-service]
     UI --> A[agent-service]
-    EXT([Claude / ChatGPT]) --> M[mcp-server] --> L
+    EXT([Claude / ChatGPT]) -->|MCP| L
     L --> DB[(Postgres + pgvector)]
     L --> S3[(S3)]
     L --> Q[[SQS]]
@@ -62,11 +62,10 @@ flowchart LR
 
 | Service | Responsibility | Owns |
 |---|---|---|
-| listing-service | Users, listings, documents, bids, questions; auction rules; registry load and plate lookup; badge rules | Postgres tables, S3 uploads |
+| listing-service | Users, listings, documents, bids, questions; auction rules; registry load and plate lookup; badge rules; an MCP endpoint with two read-only tools, `search_listings` and `get_listing` | Postgres tables, S3 uploads |
 | agent-service | Reads documents into fields; ingestion and retrieval; the assistant | `chunks` table, Bedrock calls |
 | pricing-service | Price range for a car | Model file in S3 |
 | worker | Consumes SQS: runs the checks, starts the nightly load, sends emails, closes auctions | Nothing (calls the services) |
-| mcp-server | Two read-only tools: `search_listings`, `get_listing` | Nothing |
 
 ## 5. Requirements
 
@@ -108,7 +107,7 @@ flowchart TB
     GH([GitHub Actions<br/>CI on PR, CD on merge]) -->|deploy| EC2
     subgraph AWS us-east-1
         subgraph EC2[EC2, systemd units]
-            UI2[web UI] --- L2[listing-service] --- A2[agent-service] --- P2[pricing-service] --- W2[worker] --- M2[mcp-server]
+            UI2[web UI] --- L2[listing-service] --- A2[agent-service] --- P2[pricing-service] --- W2[worker]
             PG[(Postgres + pgvector<br/>localhost only)]
         end
         S32[(S3: uploads, model file,<br/>nightly database dump)]

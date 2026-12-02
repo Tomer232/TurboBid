@@ -25,7 +25,7 @@ sequenceDiagram
 ## 2. Functional requirements
 
 - **B-1.a** Bidding needs a session. The seller gets `403 own_listing`. The listing must be `live`.
-- **B-2.a** The minimum bid is `starting_price` when there are no bids, otherwise `current_price + 100`. A lower amount returns `409 bid_too_low` with `minimum_bid` in the body. Amounts are whole dollars.
+- **B-2.a** The minimum bid is `starting_price` when there are no bids, otherwise `current_price + 500` (NIS, B-2). A lower amount returns `409 bid_too_low` with `minimum_bid` in the body. Amounts are whole dollars.
 - **B-2.b** The current highest bidder cannot bid again: `409 already_highest_bidder`.
 - **B-3.a** A bid is accepted only if the time is strictly before `ends_at`. At or after it, or on a listing that is not `live`: `409 auction_closed`. This holds whether or not the close operation has run.
 - **B-4.a** The check and the write happen in one transaction that holds a row lock on the listing. The transaction inserts the bid, updates `current_price`, `bid_count` and `highest_bidder_id`, and inserts a `bid.placed` outbox row.
