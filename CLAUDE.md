@@ -110,6 +110,9 @@ Recruiters and course staff will read this code, and Tomer must be able to expla
 - Every change reaches `main` through a PR, docs included. The PR description says what, why, how it was tested, and maps changes to FR ids.
 - CI must be green before a merge. No force-push to `main`, no skipped hooks, no bypassed checks.
 - After the merge, delete the branch on GitHub and locally.
+- `CHANGELOG.md`: a PR that changes behaviour adds its line under `## Unreleased`. After the merge the Architect asks a Builder to cut the release when one is due, then tags it (`v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH).
+- `contracts/openapi/<service>.json` is the committed API contract of each service. A PR that changes an endpoint regenerates it in the same PR; CI fails when the file and the code disagree.
+- `AGENTS.md` only points to this file, for tools that read the open standard. Rules live here.
 
 ### Escalation
 
