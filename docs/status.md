@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-02 |
-| TurboBid `main` synced to | 3279cd6 plus this change |
+| TurboBid `main` synced to | 830e5be plus this change |
 | Course repo synced to | 1ff9769 (no change since 29 Nov) |
 
 ## Done
@@ -22,8 +22,8 @@
 - **Accounts:** sellers (and bidders) must create an account, kept as lean as possible for a proof of concept: email, display name, password. No email verification, no password reset, no profile page. This is what U-1 to U-7 and spec 001 already say
 
 ## To do, in order
-1. [ ] Realign `docs/requirements.md` to spec v3 (Israel, plate lookup, badges, trust rank, Sonnet and GPT)
-2. [ ] Rewrite the stale build specs to match: 003, 004, 006 (a to c), 007, 008, 010, 012, 013. Small edits to 001, 002, 005, 009
+1. [x] Realign `docs/requirements.md` to spec v3: done 2 Dec, version 3. Six Architect choices (A-1 to A-6) and four open items (O-1 to O-4) are listed in its section 16 for Tomer to confirm
+2. [ ] Rewrite the stale build specs to match, using the ID map in requirements section 17: 003, 004, 006 (a to c), 007, 008, 010, 012, 013. Small edits to 001, 002, 005, 009. A new spec is needed for the registry (G-1 to G-14)
 3. [ ] Start the Builder on spec 001 (foundation, accounts, listings). It does not depend on the stale specs
 4. [ ] Spec 011 right after 001: Postgres on the instance, deploy and CD
 5. [ ] Day one on the instance: test data.gov.il file downloads from us-east-1, and check free disk (40 GB needed)

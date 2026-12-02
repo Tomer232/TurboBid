@@ -74,7 +74,7 @@ flowchart LR
 |---|---|
 | Accounts | Listing, bidding and asking need an account; browsing does not. One account sells and buys. No email verification or password reset in this proof of concept |
 | Plate lookup | Only active private and light-commercial cars can be listed; every other outcome has its own error code |
-| Extraction | Each field is stored with the text it was read from. A field that fails validation (plate, VIN, date, odometer order) is stored as unverified, never corrected |
+| Extraction | Each field is stored with the text it was read from. A field that fails validation (plate, VIN, date, odometer) is stored as unverified, never corrected |
 | Badges | A badge is stored with at least one reason: source, value and date. No rule can produce red from missing data |
 | Q&A | Each factual sentence carries a quote that code finds word for word in the cited source; otherwise "not provided", forwarded to the seller |
 | Auction | A bid must beat the highest bid and arrive before the end time, else `409`. Sold only if the highest bid meets the hidden reserve |
