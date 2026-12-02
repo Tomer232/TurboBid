@@ -11,7 +11,7 @@
 
 **Does:** the seller types a licence plate; the system pulls the car from Ministry of Transport open data, reads the uploaded documents, cross-checks the two and publishes three badges with their reasons and sources. Listings are sorted by the badges. A chat answers buyer questions with quotes or forwards them to the seller, and finds cars from a plain description. Runs a timed auction with an optional hidden reserve.
 
-**Does not:** detect forged documents, show annual-test defects (not published), give history for cars registered before 2017 (the registry has none), list motorcycles, trucks, taxis or buses, take payments, verify people's identity, or sell at a fixed price.
+**Does not:** detect forged documents, show annual-test defects (not published), give history for cars registered before 2017 (the registry has none), list motorcycles, trucks, taxis or buses, take payments, or verify people's identity.
 
 ## 3. User flow
 
