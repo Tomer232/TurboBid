@@ -15,6 +15,7 @@ class Settings:
     scheduler_group: str
     scheduler_role_arn: str
     listing_service_url: str = "http://127.0.0.1:8001"
+    agent_service_url: str = "http://127.0.0.1:8002"
     # Optional: derived from the queue URL when empty (saves a GetQueueAttributes call).
     events_queue_arn: str | None = None
     max_in_flight: int = 5
@@ -48,6 +49,7 @@ class Settings:
             scheduler_group=required("SCHEDULER_GROUP_NAME"),
             scheduler_role_arn=required("SCHEDULER_ROLE_ARN"),
             listing_service_url=env_str("LISTING_SERVICE_URL", "http://127.0.0.1:8001") or "",
+            agent_service_url=env_str("AGENT_SERVICE_URL", "http://127.0.0.1:8002") or "",
             events_queue_arn=env_str("EVENTS_QUEUE_ARN"),
             max_in_flight=env_int("WORKER_MAX_IN_FLIGHT", 5),
             poll_wait_seconds=env_int("WORKER_POLL_WAIT_SECONDS", 10),

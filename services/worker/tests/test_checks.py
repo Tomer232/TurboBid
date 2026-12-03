@@ -1,0 +1,547 @@
+"""Document checks (spec 006c): `listing.created`, `document.added`, `document.removed` and
+`badges.reevaluate`. AC-1 to AC-17, O-9, NF-12, NF-30.
+
+listing-service and agent-service are CheckServices (checks_testkit); SQS is moto.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import logging
+import threading
+import time
+from dataclasses import replace
+
+import httpx
+import pytest
+from checks_testkit import (
+    FILE_NAME,
+    OTHER_VIN,
+    PLATE,
+    QUOTE,
+    VIN,
+    CheckServices,
+    blocked_on_vin,
+    reading,
+)
+from tb_common.logs import JsonFormatter
+from worker.agent_client import AgentClient
+from worker.checks import ReevaluateFailed
+from worker.handlers import HANDLERS, Deps
+from worker.listing_client import ListingClient
+from worker.messages import Message
+from worker.service_client import ServiceClient, ServiceUnavailable
+from worker.visibility import EXTEND_TO_SECONDS
+from worker_testkit import LISTING_ID, OTHER_ID, event, poll_and_wait, problem
+
+DOC_A = "a1a1a1a1-0000-4000-8000-000000000001"
+DOC_B = "b2b2b2b2-0000-4000-8000-000000000002"
+DOC_C = "c3c3c3c3-0000-4000-8000-000000000003"
+THIRD_ID = "9e8d7c6b-5a49-4382-a716-151413121110"
+
+
+@pytest.fixture
+def services() -> CheckServices:
+    return CheckServices(documents={DOC_A: "uploaded", DOC_B: "uploaded"})
+
+
+@pytest.fixture
+def check_deps(deps: Deps, services: CheckServices) -> Deps:
+    def client(base_url: str) -> ServiceClient:
+        return ServiceClient(base_url, transport=services.client_transport(), sleep=lambda _s: None)
+
+    return replace(
+        deps,
+        listing=ListingClient(client("http://listing.test")),
+        agent=AgentClient(client("http://agent.test")),
+    )
+
+
+def run(event_type: str, deps: Deps, extensions: list[int] | None = None, **payload) -> None:
+    """Call the registered handler the way the consumer does, without the queue."""
+    message = Message(
+        event_type=event_type,
+        payload={"request_id": "req-checks", **payload},
+        request_id="req-checks",
+        message_id="m-1",
+        receive_count=1,
+        _extend=(extensions if extensions is not None else []).append,
+    )
+    HANDLERS[event_type](message, deps)
+
+
+def created(deps: Deps) -> None:
+    run("listing.created", deps, listing_id=LISTING_ID)
+
+
+def ai_unavailable_for(document_id: str):
+    def respond(request: httpx.Request) -> httpx.Response:
+        if document_id in request.content.decode():
+            return problem(503, "ai_unavailable")
+        return httpx.Response(200, json=reading(DOC_B))
+
+    return respond
+
+
+# ---------- listing.created ----------
+
+
+def test_ac1_happy_path_reads_stores_evaluates_card_then_live_in_order(services, check_deps):
+    """AC-1 / O-2, O-5, O-6: two reads, two stored readings, one evaluate after both, one card,
+    then one transition to live, in that order."""
+    created(check_deps)
+
+    reads = services.calls_to("read_document")
+    stores = services.calls_to("store_reading")
+    assert sorted(reads) == [f"read_document {DOC_A}", f"read_document {DOC_B}"]
+    assert sorted(stores) == [f"store_reading {DOC_A}", f"store_reading {DOC_B}"]
+    for document_id in (DOC_A, DOC_B):
+        assert services.index(f"read_document {document_id}") < services.index(
+            f"store_reading {document_id}"
+        )
+    assert services.calls_to("evaluate") == [f"evaluate {LISTING_ID}"]
+    assert services.calls_to("store_card") == [f"store_card {LISTING_ID}"]
+    assert services.calls_to("transition") == [f"transition {LISTING_ID}"]
+    evaluate_at = services.index(f"evaluate {LISTING_ID}")
+    assert all(services.index(s) < evaluate_at for s in stores)
+    assert evaluate_at < services.index(f"store_card {LISTING_ID}")
+    assert services.calls[-1] == f"transition {LISTING_ID}"
+    assert services.transitions == [
+        {"to": "live", "reason": {"code": "checks_passed", "message": "", "details": {}}}
+    ]
+    assert services.cards == {LISTING_ID: f"card of {LISTING_ID}"}
+
+
+def test_ac1_read_request_carries_the_listing_plate_and_file_location(services, check_deps):
+    """O-2 / 006b RD-1: the read body is the document id, listing id, plate, S3 location and
+    content type; the stored reading is the reading agent-service returned."""
+    services.documents = {DOC_A: "uploaded"}
+    created(check_deps)
+
+    (read,) = [r for r in services.requests if r.url.path == "/internal/v1/documents/read"]
+    assert json.loads(read.content) == {
+        "document_id": DOC_A,
+        "listing_id": LISTING_ID,
+        "plate": PLATE,
+        "s3_bucket": "turbobid-files",
+        "s3_key": f"listings/{LISTING_ID}/documents/{DOC_A}.pdf",
+        "content_type": "application/pdf",
+    }
+    assert services.stored_readings[DOC_A] == reading(DOC_A)
+
+
+def test_ac1_from_the_queue_message_deleted_and_request_id_passed_on(
+    queues, services, check_deps, make_consumer
+):
+    """AC-1 through the consumer: the message is deleted after the listing goes live, and every
+    call, including the reads run in their own threads, carries the payload's request id."""
+    queues.send(event("listing.created", listing_id=LISTING_ID, request_id="req-queue-1"))
+    poll_and_wait(make_consumer(deps=check_deps))
+
+    assert services.went_live()
+    assert queues.count() == 0
+    assert {r.headers["X-Request-Id"] for r in services.requests} == {"req-queue-1"}
+
+
+def test_ac2_listing_already_live_loads_it_and_stops(services, check_deps):
+    """AC-2 / O-1: a redelivered listing.created for a live listing makes no other call."""
+    services.status = "live"
+    created(check_deps)
+    assert services.calls == [f"get_listing {LISTING_ID}"]
+
+
+def test_o1_unknown_listing_stops_after_loading(services, check_deps):
+    """O-1: listing-service does not know the listing: nothing to check, nothing raised."""
+    services.overrides["get_listing"] = lambda _r: problem(404, "listing_not_found")
+    created(check_deps)
+    assert services.calls == [f"get_listing {LISTING_ID}"]
+
+
+def test_ac3_no_documents_evaluates_and_goes_live(services, check_deps):
+    """AC-3 / O-2: no read, then evaluate, card, live."""
+    services.documents = {}
+    created(check_deps)
+    assert services.calls == [
+        f"get_listing {LISTING_ID}",
+        f"list_documents {LISTING_ID}",
+        f"evaluate {LISTING_ID}",
+        f"store_card {LISTING_ID}",
+        f"transition {LISTING_ID}",
+    ]
+    assert services.went_live()
+
+
+def test_ac4_only_uploaded_documents_are_read(services, check_deps):
+    """AC-4 / O-2: a document already `read` is not read again."""
+    services.documents = {DOC_A: "read", DOC_B: "uploaded"}
+    created(check_deps)
+    assert services.calls_to("read_document") == [f"read_document {DOC_B}"]
+    assert services.calls_to("store_reading") == [f"store_reading {DOC_B}"]
+    assert services.went_live()
+
+
+def test_ac5_reads_of_three_documents_overlap(services, check_deps):
+    """AC-5 / NF-12: each read waits until all three have started; run one after the other,
+    the barrier would break and the check would fail."""
+    services.documents = {DOC_A: "uploaded", DOC_B: "uploaded", DOC_C: "uploaded"}
+    all_started = threading.Barrier(3, timeout=5)
+
+    def read_when_all_started(request: httpx.Request) -> httpx.Response:
+        all_started.wait()
+        return services.read_document(request, "")
+
+    services.overrides["read_document"] = read_when_all_started
+    created(check_deps)
+
+    assert not all_started.broken
+    assert len(services.calls_to("store_reading")) == 3
+    assert services.went_live()
+
+
+def test_nf12_at_most_five_reads_at_once(services, check_deps):
+    """NF-12: seven documents are read with at most five in flight."""
+    services.documents = {f"d0000000-0000-4000-8000-00000000000{i}": "uploaded" for i in range(7)}
+    lock = threading.Lock()
+    in_flight, peak = [0], [0]
+
+    def slow_read(request: httpx.Request) -> httpx.Response:
+        with lock:
+            in_flight[0] += 1
+            peak[0] = max(peak[0], in_flight[0])
+        time.sleep(0.1)
+        with lock:
+            in_flight[0] -= 1
+        return services.read_document(request, "")
+
+    services.overrides["read_document"] = slow_read
+    created(check_deps)
+
+    assert peak[0] == 5
+    assert len(services.calls_to("store_reading")) == 7
+
+
+def test_ac6_unreadable_reading_is_stored_and_listing_goes_live(services, check_deps):
+    """AC-6 / O-3: `unreadable` is a normal result."""
+
+    def one_unreadable(request: httpx.Request) -> httpx.Response:
+        if DOC_A in request.content.decode():
+            return httpx.Response(200, json=reading(DOC_A, outcome="unreadable"))
+        return httpx.Response(200, json=reading(DOC_B))
+
+    services.overrides["read_document"] = one_unreadable
+    created(check_deps)
+
+    assert services.stored_readings[DOC_A]["outcome"] == "unreadable"
+    assert services.stored_readings[DOC_B]["outcome"] == "read"
+    assert services.went_live()
+
+
+def test_ac7_ai_unavailable_fails_the_check_and_keeps_the_other_reading(services, check_deps):
+    """AC-7 / O-4: one transition to check_failed with ai_unavailable; the other document's
+    reading is stored; no evaluate, no live."""
+    services.overrides["read_document"] = ai_unavailable_for(DOC_A)
+    created(check_deps)
+
+    assert services.transitions == [
+        {"to": "check_failed", "reason": {"code": "ai_unavailable", "message": "", "details": {}}}
+    ]
+    assert services.calls_to("store_reading") == [f"store_reading {DOC_B}"]
+    assert services.calls_to("evaluate") == []
+    assert not services.went_live()
+    # The service client's own retries ran first (W-6).
+    assert services.calls_to("read_document").count(f"read_document {DOC_A}") == 3
+
+
+def test_o4_retry_after_ai_unavailable_reads_only_what_is_left(services, check_deps):
+    """O-4: after the seller retries, the reading stored the first time is not read again."""
+    services.overrides["read_document"] = ai_unavailable_for(DOC_A)
+    created(check_deps)
+    services.overrides.clear()
+    services.status = "checking"  # the seller submitted again
+    services.calls.clear()
+
+    created(check_deps)
+
+    assert services.calls_to("read_document") == [f"read_document {DOC_A}"]
+    assert services.went_live()
+
+
+def test_ac9_blocked_licence_fails_with_both_values_and_stores_no_card(services, check_deps):
+    """AC-9 / O-5, C-2: check_failed with licence_mismatch and the VIN pair in details."""
+    services.overrides["evaluate"] = lambda _r: blocked_on_vin()
+    created(check_deps)
+
+    assert services.transitions == [
+        {
+            "to": "check_failed",
+            "reason": {
+                "code": "licence_mismatch",
+                "message": "",
+                "details": {"fields": [{"name": "vin", "registry": VIN, "licence": OTHER_VIN}]},
+            },
+        }
+    ]
+    assert services.calls_to("store_card") == []
+
+
+def test_ac10_rejected_reading_fails_with_internal_error_and_logs_the_listing(
+    services, check_deps, caplog
+):
+    """AC-10 / O-7: a 422 on store-reading is our bug: check_failed with internal_error and an
+    error log carrying the listing id, the route and the response code."""
+    services.overrides["store_reading"] = lambda _r: problem(422, "validation_error")
+    created(check_deps)
+
+    assert [t["reason"]["code"] for t in services.transitions] == ["internal_error"]
+    assert services.transitions[0]["to"] == "check_failed"
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert any(
+        r.listing_id == LISTING_ID
+        and r.route == "PUT /internal/v1/documents/{document_id}/reading"
+        and r.status_code == 422
+        for r in errors
+    )
+
+
+def test_o7_rejected_card_fails_with_internal_error(services, check_deps):
+    """O-7: a card agent-service refuses (here 409 embedding_model_mismatch) is our bug too."""
+    services.overrides["store_card"] = lambda _r: problem(409, "embedding_model_mismatch")
+    created(check_deps)
+    assert [t["reason"]["code"] for t in services.transitions] == ["internal_error"]
+
+
+def test_ac11_evaluate_500_after_retries_raises_and_makes_no_transition(services, check_deps):
+    """AC-11 / O-8: a 5xx that outlives the retries raises, so the message is redelivered."""
+    services.overrides["evaluate"] = lambda _r: problem(500, "internal_error")
+    with pytest.raises(ServiceUnavailable):
+        created(check_deps)
+    assert len(services.calls_to("evaluate")) == 3
+    assert services.calls_to("transition") == []
+
+
+def read_timeout(request: httpx.Request) -> httpx.Response:
+    raise httpx.ReadTimeout("slow", request=request)
+
+
+def test_o8_read_timeout_after_retries_raises(services, check_deps):
+    """O-8: a read that keeps timing out raises; nothing moves the listing."""
+    services.overrides["read_document"] = read_timeout
+    with pytest.raises(ServiceUnavailable):
+        created(check_deps)
+    assert services.calls_to("transition") == []
+
+
+def test_o8_failed_message_stays_on_the_queue(queues, services, check_deps, make_consumer):
+    """O-8 / NF-7: the raised failure leaves the message queued for redelivery."""
+    services.overrides["evaluate"] = lambda _r: problem(503, "unhealthy")
+    queues.send(event("listing.created", listing_id=LISTING_ID))
+    poll_and_wait(make_consumer(deps=check_deps))
+    assert queues.count() == 1
+
+
+FAILING_SCENARIOS = {
+    "ai_unavailable": ("read_document", lambda _r: problem(503, "ai_unavailable")),
+    "read_timeout": ("read_document", read_timeout),
+    "read_rejected": ("read_document", lambda _r: problem(404, "object_not_found")),
+    "reading_rejected": ("store_reading", lambda _r: problem(422, "validation_error")),
+    "reading_500": ("store_reading", lambda _r: problem(500, "internal_error")),
+    "blocked": ("evaluate", lambda _r: blocked_on_vin()),
+    "evaluate_500": ("evaluate", lambda _r: problem(500, "internal_error")),
+    "evaluate_409": ("evaluate", lambda _r: problem(409, "listing_not_evaluable")),
+    "card_rejected": ("store_card", lambda _r: problem(409, "embedding_model_mismatch")),
+    "card_503": ("store_card", lambda _r: problem(503, "embedding_unavailable")),
+}
+
+
+@pytest.mark.parametrize("scenario", list(FAILING_SCENARIOS))
+def test_ac8_no_failing_scenario_reaches_live(services, check_deps, scenario):
+    """AC-8: in every failing scenario the live transition is never called."""
+    route, responder = FAILING_SCENARIOS[scenario]
+    services.overrides[route] = responder
+    # O-8 scenarios raise; the point here is what was called.
+    with contextlib.suppress(ServiceUnavailable):
+        created(check_deps)
+    assert not any(
+        json.loads(r.content)["to"] == "live"
+        for r in services.requests
+        if r.url.path.endswith("/transitions")
+    )
+
+
+# ---------- document.added and document.removed ----------
+
+
+def test_ac12_document_added_to_live_listing(services, check_deps):
+    """AC-12 / O-11, O-12: one read, one stored reading, one evaluate, one card; the listing's
+    status is never touched."""
+    services.status = "live"
+    services.documents = {DOC_A: "read", DOC_B: "uploaded"}
+    run("document.added", check_deps, listing_id=LISTING_ID, document_id=DOC_B)
+
+    assert services.writes() == [
+        f"read_document {DOC_B}",
+        f"store_reading {DOC_B}",
+        f"evaluate {LISTING_ID}",
+        f"store_card {LISTING_ID}",
+    ]
+    assert services.calls_to("transition") == []
+
+
+def test_o16_document_added_twice_reads_once(services, check_deps):
+    """O-16: the second delivery finds the document no longer `uploaded`; it only refreshes
+    the badges again."""
+    services.status = "live"
+    services.documents = {DOC_B: "uploaded"}
+    for _ in range(2):
+        run("document.added", check_deps, listing_id=LISTING_ID, document_id=DOC_B)
+    assert services.calls_to("read_document") == [f"read_document {DOC_B}"]
+    assert len(services.calls_to("store_card")) == 2
+
+
+def test_ac13_document_removed_drops_chunks_then_evaluates(services, check_deps):
+    """AC-13 / O-11, D-15: chunks deleted, then evaluate and card; no read, no transition."""
+    services.status = "live"
+    services.documents = {DOC_B: "read"}
+    run("document.removed", check_deps, listing_id=LISTING_ID, document_id=DOC_A)
+
+    assert services.writes() == [
+        f"delete_chunks {DOC_A}",
+        f"evaluate {LISTING_ID}",
+        f"store_card {LISTING_ID}",
+    ]
+
+
+@pytest.mark.parametrize("event_type", ["document.added", "document.removed"])
+def test_ac14_document_event_for_a_closed_listing_only_loads_it(services, check_deps, event_type):
+    """AC-14 / O-10: a listing that is not live: no call beyond loading it."""
+    services.status = "closed"
+    run(event_type, check_deps, listing_id=LISTING_ID, document_id=DOC_A)
+    assert services.calls == [f"get_listing {LISTING_ID}"]
+
+
+def test_o13_failure_on_a_live_listing_raises_and_keeps_it_live(services, check_deps):
+    """O-12, O-13: a rejected reading on a live listing is logged and raised; no transition."""
+    services.status = "live"
+    services.overrides["store_reading"] = lambda _r: problem(422, "validation_error")
+    with pytest.raises(Exception, match="422"):
+        run("document.added", check_deps, listing_id=LISTING_ID, document_id=DOC_A)
+    assert services.calls_to("transition") == []
+    assert services.status == "live"
+
+
+def test_o12_blocked_on_a_live_listing_is_raised_without_transition(services, check_deps):
+    """O-12: `blocked` cannot occur for a live listing; if it does, no card, no transition."""
+    services.status = "live"
+    services.overrides["evaluate"] = lambda _r: blocked_on_vin()
+    with pytest.raises(Exception, match="blocked"):
+        run("document.removed", check_deps, listing_id=LISTING_ID, document_id=DOC_A)
+    assert services.calls_to("store_card") == []
+    assert services.calls_to("transition") == []
+
+
+# ---------- badges.reevaluate ----------
+
+
+def test_ac15_reevaluate_continues_past_a_failing_listing_then_raises(services, check_deps, caplog):
+    """AC-15 / O-14: the second listing fails on evaluate; the first and third are evaluated
+    and their cards stored, and the handler raises."""
+    services.live_ids = [LISTING_ID, OTHER_ID, THIRD_ID]
+
+    def second_fails(request: httpx.Request) -> httpx.Response:
+        if OTHER_ID in request.url.path:
+            return problem(500, "internal_error")
+        return services.evaluate(request, request.url.path.split("/")[-2])
+
+    services.overrides["evaluate"] = second_fails
+    with pytest.raises(ReevaluateFailed):
+        run("badges.reevaluate", check_deps)
+
+    assert set(services.cards) == {LISTING_ID, THIRD_ID}
+    assert f"evaluate {THIRD_ID}" in services.calls
+    failures = [
+        r for r in caplog.records if r.getMessage() == "re-evaluating a live listing failed"
+    ]
+    assert [r.listing_id for r in failures] == [OTHER_ID]
+
+
+def test_o14_reevaluate_with_every_listing_fine_returns(services, check_deps):
+    """O-14: evaluate and card for each live listing, no read, no transition."""
+    services.live_ids = [LISTING_ID, OTHER_ID]
+    run("badges.reevaluate", check_deps)
+    assert services.writes() == [
+        f"evaluate {LISTING_ID}",
+        f"store_card {LISTING_ID}",
+        f"evaluate {OTHER_ID}",
+        f"store_card {OTHER_ID}",
+    ]
+
+
+# ---------- idempotency, visibility, logs ----------
+
+
+def test_ac16_same_message_twice_second_run_makes_no_writes(services, check_deps):
+    """AC-16 / O-16: the second run finds the listing live and writes nothing."""
+    created(check_deps)
+    writes_after_first = services.writes()
+    assert services.status == "live"
+
+    created(check_deps)
+
+    assert services.writes() == writes_after_first
+    assert services.calls[-1] == f"get_listing {LISTING_ID}"
+
+
+def test_o9_visibility_is_extended_while_the_handler_works(services, check_deps):
+    """O-9 / W-5: a slow check keeps its message hidden; extensions stop when it ends."""
+    check_deps = replace(check_deps, visibility_every_seconds=0.02)
+
+    def slow_read(request: httpx.Request) -> httpx.Response:
+        time.sleep(0.2)
+        return services.read_document(request, "")
+
+    services.overrides["read_document"] = slow_read
+    extensions: list[int] = []
+    run("listing.created", check_deps, extensions, listing_id=LISTING_ID)
+    count_at_end = len(extensions)
+    time.sleep(0.1)
+
+    assert count_at_end >= 2
+    assert set(extensions) == {EXTEND_TO_SECONDS}
+    assert len(extensions) == count_at_end
+
+
+def test_ac17_no_log_line_holds_a_file_name_or_field_value(services, check_deps, caplog):
+    """AC-17 / NF-30: a full run (reads, then a blocked licence) logs ids, never the file name,
+    the plate, a VIN, a quote or the card text."""
+    caplog.set_level(logging.DEBUG)
+    created(check_deps)
+    services.status = "checking"
+    services.documents = {DOC_C: "uploaded"}
+    services.overrides["evaluate"] = lambda _r: blocked_on_vin()
+    created(check_deps)
+
+    formatter = JsonFormatter()
+    lines = [formatter.format(r) for r in caplog.records]
+    assert any('"step": "read_document"' in line for line in lines)
+    for secret in (FILE_NAME, PLATE, VIN, OTHER_VIN, QUOTE, f"card of {LISTING_ID}"):
+        assert not [line for line in lines if secret in line], secret
+
+
+def test_nf30_each_step_logs_start_and_end_with_duration_and_outcome(services, check_deps, caplog):
+    """NF-30: every step has a start line and an end line with duration and outcome."""
+    caplog.set_level(logging.INFO)
+    created(check_deps)
+    started = [r for r in caplog.records if r.getMessage() == "step started"]
+    finished = [r for r in caplog.records if r.getMessage() == "step finished"]
+    steps = {r.step for r in finished}
+    assert steps == {
+        "read_document",
+        "store_reading",
+        "evaluate",
+        "store_listing_card",
+        "transition",
+    }
+    assert len(started) == len(finished)
+    assert all(r.outcome == "ok" and r.duration_ms >= 0 for r in finished)
+    assert all(r.listing_id == LISTING_ID for r in finished)
