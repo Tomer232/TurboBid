@@ -57,7 +57,8 @@ flowchart LR
 
 **Bedrock client**
 
-- **BR-1** The calls go through the one Bedrock client module of spec 004 (A-2), using `InvokeModel` with the Anthropic Messages request format, not the Converse API. Reason: the Converse document block gives Claude only a PDF's extracted text unless citations are enabled, so a scanned PDF would arrive empty; `InvokeModel` is the documented path for full PDF reading (page images and text) on Bedrock, and its request limit fits a 10 MB file. A PDF goes in a base64 `document` block, a JPG or PNG in a base64 `image` block, and structured output is forced with `tool_choice`. Model id from the setting `DOCUMENT_MODEL_ID` (Claude Sonnet 5.5; required, no default in code). Temperature 0 and a max-token cap on every call.
+- **BR-1** The calls go through the one Bedrock client module of spec 004 (A-2), using `InvokeModel` with the Anthropic Messages request format, not the Converse API. Reason: the Converse document block gives Claude only a PDF's extracted text unless citations are enabled, so a scanned PDF would arrive empty; `InvokeModel` is the documented path for full PDF reading (page images and text) on Bedrock, and its request limit fits a 10 MB file. A PDF goes in a base64 `document` block, a JPG or PNG in a base64 `image` block.
+- **BR-2** What Claude Sonnet 5.5 accepts, each of which is a `400` when crossed: the reply shape is set with structured outputs (`output_config.format`, a JSON schema), not with a forced `tool_choice`, which this model rejects; no `temperature`, `top_p` or `top_k` is sent; thinking is left adaptive (the `thinking` field is omitted) and its depth is set by `output_config.effort` from the setting `DOCUMENT_EFFORT`, default `low`. The reply is read by block type, because a thinking block can come before the text block. A reply whose `stop_reason` is `refusal` or `max_tokens` counts as a misfit (EX-5). Model id from the setting `DOCUMENT_MODEL_ID` (Claude Sonnet 5.5; required, no default in code). A max-token cap on every call, sized for thinking as well as the reply.
 
 ## 3. Non-functional requirements
 
@@ -78,7 +79,7 @@ flowchart LR
 |---|---|---|---|
 | `POST /internal/v1/documents/read` | `{document_id, listing_id, plate, s3_bucket, s3_key, content_type}` | `200` the reading (overview, section 3) | `422 validation_error`, `404 object_not_found`, `503 ai_unavailable`, `503 storage_unavailable`, `409 embedding_model_mismatch`, `503 embedding_unavailable` |
 
-Settings: `DOCUMENT_MODEL_ID`, `DOCUMENT_MAX_OUTPUT_TOKENS`. No table changes.
+Settings: `DOCUMENT_MODEL_ID`, `DOCUMENT_MAX_OUTPUT_TOKENS`, `DOCUMENT_EFFORT`. No table changes.
 
 **Smoke script:** `python -m agent.read_folder <folder>` reads every file of a local folder on real Bedrock and prints each reading and its timing. It runs by hand only, with Tomer's yes (it costs model calls), and never from tests or CI. The folder holds real documents and is never committed.
 
@@ -101,7 +102,7 @@ Bedrock and S3 are mocked in all of these.
 13. **AC-13** With Langfuse mocked, one document read produces one trace holding its model calls, tagged with the document id and listing id, with token counts. With Langfuse raising, AC-2 still passes.
 14. **AC-14** The seller's file name never appears in a model call or a log line.
 15. **AC-15** The validation function imports no Bedrock client and is tested without mocks.
-16. **AC-16** A scanned PDF is sent through `invoke_model` as a base64 `document` block with a forced `tool_choice`; no Converse call is made anywhere in the service.
+16. **AC-16** A scanned PDF is sent through `invoke_model` as a base64 `document` block. Every document call carries `output_config.format` with the JSON schema and `output_config.effort`, and carries no `tool_choice`, no `tools`, no `temperature` and no `thinking` field. No Converse call is made anywhere in the service. A reply with a thinking block before the text block is read correctly; a reply with `stop_reason` `refusal`, then a good one, gives `read` after one retry.
 17. **AC-17** A 9 MB, 6000 px wide JPG is sent as an image inside the documented size and pixel limits with a long edge of at least 1568 px; the object in S3 is unchanged. A small image is sent as it is.
 18. **AC-18** A licence `validity_date` two years ahead is `verified`; an inspection `date` in the future is `unverified`.
 
