@@ -1,0 +1,39 @@
+# agent-service
+
+Document chunks, listing cards and per-model statistics, embedded with Titan Embed v2 and searched by fused vector and full-text retrieval (spec 004). All routes are under `/internal/v1`; the contract is `contracts/openapi/agent.json`.
+
+```sh
+make migrate-agent   # alembic upgrade head for schema `agent`
+make run-agent       # http://localhost:8002
+make test-agent      # pytest against real Postgres with pgvector
+make reembed         # re-embed every chunk after EMBEDDING_MODEL_ID changes (R-3.c)
+```
+
+Settings: `services/agent/.env.example`.
+
+## The `vector` extension (NF-41)
+
+The migration runs `CREATE EXTENSION IF NOT EXISTS vector`. In the Docker Postgres and in CI the `turbobid` role is a superuser, so nothing else is needed. Where it is not (a local Postgres, the instance), a superuser creates the extension once per database before the first migration:
+
+```sh
+sudo -u postgres psql -d turbobid -c "CREATE EXTENSION IF NOT EXISTS vector"
+```
+
+The tests use the database named in `TEST_DATABASE_URL` with `_agent` added (`turbobid_test_agent` by default). They create it when it is missing but never drop it, so the extension stays. Create it once:
+
+```sh
+sudo -u postgres psql -c "CREATE DATABASE turbobid_test_agent OWNER turbobid"
+sudo -u postgres psql -d turbobid_test_agent -c "CREATE EXTENSION IF NOT EXISTS vector"
+```
+
+## How text is cut
+
+A document page over 400 tokens is cut at paragraph breaks, then line breaks, then spaces, and only a single word longer than the limit is cut inside. Tokens are estimated as one per two bytes of UTF-8: a Hebrew letter (two bytes) counts as a whole token and English as one token per two characters, both above what the embedding tokenizer produces, so a piece within the estimate is within the real limit.
+
+Each piece is stored as received (`text`) and embedded after a one-line prefix (`embedded_text`): the document type in English and Hebrew, the issue date and the issuer, separated by ` | `.
+
+A chunk is embedded again only when its `embedded_text` changes: storing the same document, card or statistics row twice makes no Bedrock call.
+
+## Search latency
+
+`services/agent/scripts/measure_search.py` loads 20,000 chunks into the database in `DATABASE_URL`, times listing and card searches in every mode without the embedding call, prints p50 and p95, and deletes its rows. Run it by hand against a scratch database; it is not a CI gate.
