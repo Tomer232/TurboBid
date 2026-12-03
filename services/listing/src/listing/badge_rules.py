@@ -328,6 +328,14 @@ def _history_readings(history: tuple[HistoryRow, ...]) -> list[Reading]:
     return readings
 
 
+def _dated_well_enough(document: Document) -> bool:
+    """B-3: an inspection or invoice without a found issue date stays off the timeline,
+    because its upload day could place an old reading after a newer one (C-6). An odometer
+    photo is dated by its upload day, which is when it was taken."""
+    undated = not document.issue_date_found
+    return not (undated and document.document_type in ("inspection_report", "garage_invoice"))
+
+
 def mileage_readings(evidence: Evidence, history: tuple[HistoryRow, ...]) -> list[Reading]:
     readings = []
     km_fact = evidence.registry.get("last_test_km")
@@ -339,6 +347,8 @@ def mileage_readings(evidence: Evidence, history: tuple[HistoryRow, ...]) -> lis
         )
     readings += _history_readings(history)
     for document in evidence.documents:
+        if not _dated_well_enough(document.document):
+            continue
         odometer = document.field("odometer")
         km = as_int(odometer.value) if odometer else None
         if km is not None:

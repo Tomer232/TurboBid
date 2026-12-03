@@ -686,3 +686,58 @@ def test_k2_catalogue_labels_every_rule_and_colour(locale):
     assert labelled == set(RULES)
     for rule_id in RULES:
         assert listing_card.label(locale, f"badge_rules.{rule_id}").strip()
+
+
+# ---------- AC-24 and AC-25 (spec 006a review) ----------
+
+LAST_YEAR_REGISTRY = [
+    *registry(last_test_km=90000, last_test_date="2025-11-20"),
+    seller_mileage(95000),
+]
+
+
+def test_ac24_undated_invoice_is_off_the_timeline_and_fires_no_rollback():
+    """AC-24 / B-3 / C-6: an invoice whose issue date was not found, dated by its upload
+    day, would sit after the newer registry reading; it is left out instead."""
+    undated = Document("invoice", "garage_invoice", TODAY, False)
+    inputs = scenario((undated, fields(undated, odometer=60000)), facts=LAST_YEAR_REGISTRY)
+    assert "history.mileage_rollback" not in fired(inputs)
+    assert all(r.document is None for r in Evidence(inputs).readings)
+
+
+def test_ac24_dated_older_invoice_is_on_the_timeline_and_fires_nothing():
+    """AC-24: the same invoice with its date found, before the registry reading."""
+    dated = Document("invoice", "garage_invoice", date(2023, 3, 1), True)
+    inputs = scenario((dated, fields(dated, odometer=60000)), facts=LAST_YEAR_REGISTRY)
+    assert "history.mileage_rollback" not in fired(inputs)
+    assert [r.km for r in Evidence(inputs).readings if r.document is not None] == [60000]
+
+
+def test_ac24_undated_inspection_never_gives_condition_green():
+    """AC-24: an inspection with no issue date found cannot give Condition green."""
+    condition = badge(scenario(inspection(days_old=0, found=False)), "condition")
+    assert condition.colour != "green"
+    assert "condition.inspection_ok" not in {r.rule_id for r in condition.reasons}
+
+
+def test_b3_undated_odometer_photo_stays_on_the_timeline():
+    """B-3: an odometer photo is dated by its upload day."""
+    photo = Document("photo", "odometer_photo", TODAY, False)
+    inputs = scenario((photo, fields(photo, odometer=70000)))
+    assert "history.mileage_rollback" in fired(inputs)
+
+
+def test_ac25_licence_without_model_gives_identity_unconfirmed():
+    """AC-25: a read licence with no model field: Identity yellow, `identity.unconfirmed`."""
+    without_model = {k: v for k, v in MATCHING_LICENCE.items() if k != "model"}
+    identity = badge(scenario(licence(**without_model)), "identity")
+    assert identity.colour == "yellow"
+    assert [r.rule_id for r in identity.reasons] == ["identity.unconfirmed"]
+
+
+def test_ac25_pre_2017_car_without_documents_is_grey_with_nothing_to_judge_alone():
+    """AC-25: History grey with `history.nothing_to_judge` as its only reason."""
+    old = registry(first_registration="2014-01", last_test_km=None, owner_count=0)
+    history = badge(scenario(facts=old), "history")
+    assert history.colour == "grey"
+    assert [r.rule_id for r in history.reasons] == ["history.nothing_to_judge"]
