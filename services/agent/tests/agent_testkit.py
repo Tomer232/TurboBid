@@ -10,6 +10,7 @@ import math
 import os
 import random
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -115,7 +116,27 @@ def throttling_error() -> ClientError:
     )
 
 
-NO_TOOL_CALL = object()
+@dataclass(frozen=True)
+class FakeMessage:
+    """A whole scripted Messages reply, for replies a plain JSON object cannot express."""
+
+    content: list[dict[str, Any]]
+    stop_reason: str = "end_turn"
+
+
+# A reply whose text is not JSON at all.
+NOT_JSON = FakeMessage([{"type": "text", "text": "I cannot help with that."}])
+REFUSAL = FakeMessage([{"type": "text", "text": "I can't help with that."}], "refusal")
+
+
+def thinking_first(output: dict[str, Any]) -> FakeMessage:
+    """The JSON reply after an (empty) adaptive-thinking block, as Sonnet 5.5 may send it."""
+    return FakeMessage(
+        [
+            {"type": "thinking", "thinking": "", "signature": "sig"},
+            {"type": "text", "text": json.dumps(output)},
+        ]
+    )
 
 
 class FakeBedrockRuntime:
@@ -134,8 +155,8 @@ class FakeBedrockRuntime:
         self.failures: list[Exception] = []
         self.fail_always: Exception | None = None
 
-        # Messages calls (the document model): each takes the next scripted reply, a tool
-        # input (dict), NO_TOOL_CALL or an exception to raise.
+        # Messages calls (the document model): each takes the next scripted reply, the JSON
+        # object the model answers (dict), a FakeMessage or an exception to raise.
         self.message_calls: list[dict[str, Any]] = []
         self.replies: list[Any] = []
         self.messages_fail_always: Exception | None = None
@@ -151,9 +172,9 @@ class FakeBedrockRuntime:
             payload = self._embed(modelId, request)
         return {"body": io.BytesIO(json.dumps(payload).encode())}
 
-    def tool_schemas(self) -> list[dict[str, Any]]:
+    def reply_schemas(self) -> list[dict[str, Any]]:
         """The reply schema sent with each Messages call, in call order."""
-        return [call["tools"][0]["input_schema"] for call in self.message_calls]
+        return [call["output_config"]["format"]["schema"] for call in self.message_calls]
 
     def _answer_message(self, model_id: str, request: dict[str, Any]) -> dict[str, Any]:
         self.message_calls.append({**request, "modelId": model_id})
@@ -162,16 +183,13 @@ class FakeBedrockRuntime:
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
-        if reply is NO_TOOL_CALL:
-            content = [{"type": "text", "text": "I cannot help with that."}]
-        else:
-            name = request["tools"][0]["name"]
-            content = [{"type": "tool_use", "id": "toolu_1", "name": name, "input": reply}]
+        if not isinstance(reply, FakeMessage):
+            reply = FakeMessage([{"type": "text", "text": json.dumps(reply)}])
         return {
             "type": "message",
             "role": "assistant",
-            "content": content,
-            "stop_reason": "tool_use",
+            "content": reply.content,
+            "stop_reason": reply.stop_reason,
             "usage": {"input_tokens": 1200, "output_tokens": 300},
         }
 

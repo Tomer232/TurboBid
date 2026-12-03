@@ -18,15 +18,18 @@ from agent_testkit import (
     BUCKET,
     DOCUMENT_MODEL_ID,
     JPEG_BYTES,
-    NO_TOOL_CALL,
+    NOT_JSON,
+    REFUSAL,
     BrokenLangfuse,
     FakeLangfuse,
+    FakeMessage,
     classified,
     extracted,
     field,
     jpeg,
     scanned_pdf,
     text_pdf,
+    thinking_first,
     throttling_error,
 )
 from botocore.exceptions import EndpointConnectionError
@@ -201,10 +204,22 @@ def test_ac16_no_converse_call_anywhere_in_the_service():
     assert not [p.name for p in sources if ".converse(" in p.read_text(encoding="utf-8")]
 
 
-def test_ac16_scanned_pdf_is_sent_as_a_base64_document_with_a_forced_tool(client, s3, bedrock):
-    """AC-16 / RD-2, EX-2, BR-1: a PDF without a text layer goes through invoke_model as a
-    base64 `document` block with a forced tool_choice; the transcript is the text the quotes
-    are checked against."""
+def assert_sonnet_5_5_request(call: dict[str, Any]) -> None:
+    """BR-2: the reply shape comes from structured outputs, depth from effort, and nothing
+    Claude Sonnet 5.5 answers with a 400 is sent."""
+    assert call["anthropic_version"] == "bedrock-2023-05-31"
+    assert call["output_config"]["format"]["type"] == "json_schema"
+    assert call["output_config"]["format"]["schema"]["additionalProperties"] is False
+    assert call["output_config"]["effort"] == "low"
+    rejected = {"tools", "tool_choice", "temperature", "top_p", "top_k", "thinking"}
+    assert not rejected & set(call)
+    assert "minimum" not in json.dumps(call["output_config"]["format"]["schema"])
+
+
+def test_ac16_scanned_pdf_is_sent_as_a_base64_document_with_structured_output(client, s3, bedrock):
+    """AC-16 / RD-2, EX-2, BR-1, BR-2: a PDF without a text layer goes through invoke_model
+    as a base64 `document` block; every call asks for structured output and sends nothing
+    the model rejects; the transcript is the text the quotes are checked against."""
     data = scanned_pdf(2)
     key = put_file(s3, data, "application/pdf")
     bedrock.replies = [
@@ -228,9 +243,8 @@ def test_ac16_scanned_pdf_is_sent_as_a_base64_document_with_a_forced_tool(client
                 "data": base64.b64encode(data).decode(),
             },
         }
-        assert call["anthropic_version"] == "bedrock-2023-05-31"
-        assert call["tool_choice"] == {"type": "tool", "name": call["tools"][0]["name"]}
-    assert "transcript" in bedrock.tool_schemas()[1]["required"]
+        assert_sonnet_5_5_request(call)
+    assert "transcript" in bedrock.reply_schemas()[1]["required"]
     assert reading["fields"][0]["status"] == "verified"
 
 
@@ -354,7 +368,7 @@ def test_ac2_each_type_uses_its_schema_and_field_names(client, s3, bedrock, docu
 
     assert reading["outcome"] == "read"
     assert reading["document_type"] == document_type
-    classify_schema, extract_schema = bedrock.tool_schemas()[:2]
+    classify_schema, extract_schema = bedrock.reply_schemas()[:2]
     assert classify_schema["properties"]["document_type"]["enum"] == [
         "claims_report",
         "lien_report",
@@ -377,19 +391,61 @@ def test_ac2_each_type_uses_its_schema_and_field_names(client, s3, bedrock, docu
         assert all(f["status"] == "verified" for f in reading["fields"])
 
 
-def test_br1_calls_use_the_document_model_at_temperature_zero(client, s3, bedrock):
-    """CL-1, BR-1: the model id is DOCUMENT_MODEL_ID, temperature 0, a max-token cap, and the
-    reply is forced through the one tool."""
+def test_ac16_every_call_uses_structured_output_and_the_document_model(client, s3, bedrock):
+    """AC-16 / BR-2: on the text path too, every call goes to DOCUMENT_MODEL_ID with
+    `output_config.format` and `effort`, a max-token cap sized for thinking, and no tools,
+    tool_choice, sampling parameters or thinking field."""
     key = put_file(s3, pdf(INSPECTION_PAGES), "application/pdf")
     bedrock.replies = [classified("inspection_report"), inspection_reply()]
 
     read(client, key)
 
+    assert len(bedrock.message_calls) == 2
     for call in bedrock.message_calls:
         assert call["modelId"] == DOCUMENT_MODEL_ID
-        assert call["temperature"] == 0
-        assert call["max_tokens"] > 0
-        assert call["tool_choice"] == {"type": "tool", "name": call["tools"][0]["name"]}
+        assert call["max_tokens"] == 16_000
+        assert_sonnet_5_5_request(call)
+
+
+def test_ac16_reply_with_a_thinking_block_first_is_read(client, s3, bedrock):
+    """AC-16 / BR-2: the JSON is read from the text block, whatever comes before it."""
+    key = put_file(s3, pdf(INSPECTION_PAGES), "application/pdf")
+    bedrock.replies = [
+        thinking_first(classified("inspection_report")),
+        thinking_first(inspection_reply()),
+    ]
+
+    reading = read(client, key)
+
+    assert reading["outcome"] == "read"
+    assert len(reading["fields"]) == 4
+    assert len(bedrock.message_calls) == 2
+
+
+def test_ac16_refusal_then_a_good_reply_is_read_after_one_retry(client, s3, bedrock):
+    """AC-16 / BR-2, EX-5: stop_reason `refusal` counts as a misfit and is retried once."""
+    key = put_file(s3, pdf(INSPECTION_PAGES), "application/pdf")
+    bedrock.replies = [classified("inspection_report"), REFUSAL, inspection_reply()]
+
+    reading = read(client, key)
+
+    assert reading["outcome"] == "read"
+    assert len(bedrock.message_calls) == 3
+
+
+def test_br2_reply_cut_off_at_max_tokens_twice_is_extraction_invalid(client, s3, bedrock):
+    """BR-2, EX-5: stop_reason `max_tokens` is a misfit even when the text parses."""
+    key = put_file(s3, pdf(INSPECTION_PAGES), "application/pdf")
+    cut_off = FakeMessage([{"type": "text", "text": json.dumps(inspection_reply())}], "max_tokens")
+    bedrock.replies = [classified("inspection_report"), cut_off, cut_off]
+
+    reading = read(client, key)
+
+    assert (reading["outcome"], reading["unreadable_reason"]) == (
+        "unreadable",
+        "extraction_invalid",
+    )
+    assert len(bedrock.message_calls) == 3
 
 
 def test_ac3_two_calls_for_a_claims_report(client, s3, bedrock):
@@ -448,12 +504,13 @@ def test_ac8_misfit_then_fit_is_read_after_three_calls(client, s3, bedrock):
 @pytest.mark.parametrize(
     "misfit",
     [
-        NO_TOOL_CALL,
+        NOT_JSON,
+        REFUSAL,
         {"issue_date": None, "issuer": None, "fields": [field("owner_name", "Dana", "Dana")]},
         {"issue_date": None, "issuer": None, "fields": [field("odometer", 1.5, "1.5")]},
         {"issuer": None, "fields": []},
     ],
-    ids=["no_tool_call", "unknown_field", "float_value", "missing_key"],
+    ids=["not_json", "refusal", "unknown_field", "float_value", "missing_key"],
 )
 def test_ac8_two_misfits_are_extraction_invalid(client, s3, bedrock, misfit):
     """AC-8 / EX-5: a second misfit gives unreadable, extraction_invalid; nothing is
@@ -474,7 +531,7 @@ def test_ac8_two_misfits_are_extraction_invalid(client, s3, bedrock, misfit):
 def test_nf17_one_retry_per_document(client, s3, bedrock):
     """NF-17: at most one retry per document, shared by both calls."""
     key = put_file(s3, pdf(INSPECTION_PAGES), "application/pdf")
-    bedrock.replies = [NO_TOOL_CALL, classified("inspection_report"), NO_TOOL_CALL]
+    bedrock.replies = [NOT_JSON, classified("inspection_report"), NOT_JSON]
 
     reading = read(client, key)
 
@@ -735,6 +792,8 @@ def test_ac13_one_trace_per_document_with_its_model_calls(client, s3, bedrock, i
     for generation in trace.children:
         assert generation.started["as_type"] == "generation"
         assert generation.started["model"] == DOCUMENT_MODEL_ID
+        assert generation.started["metadata"] == {"effort": "low"}
+        assert {"metadata": {"stop_reason": "end_turn"}} in generation.updates
         assert generation.started["input"]["system"]
         usage = [u["usage_details"] for u in generation.updates if "usage_details" in u]
         assert usage == [{"input": 1200, "output": 300}]

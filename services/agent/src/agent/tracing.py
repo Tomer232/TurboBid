@@ -47,14 +47,24 @@ class Tracer:
             return None
 
     def start_generation(
-        self, trace: Any | None, name: str, *, model_id: str, prompt: Any
+        self,
+        trace: Any | None,
+        name: str,
+        *,
+        model_id: str,
+        prompt: Any,
+        metadata: Mapping[str, Any],
     ) -> Any | None:
         """Open one model call inside `trace`. None when the trace is None."""
         if trace is None:
             return None
         try:
             return trace.start_observation(
-                name=name, as_type="generation", model=model_id, input=prompt
+                name=name,
+                as_type="generation",
+                model=model_id,
+                input=prompt,
+                metadata=dict(metadata),
             )
         except Exception:
             log.warning("tracing failed", exc_info=True)

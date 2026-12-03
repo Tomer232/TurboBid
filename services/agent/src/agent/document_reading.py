@@ -74,7 +74,11 @@ def read_document(body: ReadDocumentIn, request: Request, db: DB) -> DocumentRea
     )
     try:
         model = DocumentModel(
-            bedrock, state.document_model_id, state.settings.document_max_output_tokens, trace
+            bedrock,
+            state.document_model_id,
+            state.settings.document_max_output_tokens,
+            state.settings.document_effort,
+            trace,
         )
         result = read_file(
             data, body.content_type, body.document_id, body.plate, model, today_utc()

@@ -77,6 +77,18 @@ def test_br1_refuses_to_start_without_document_model_id(monkeypatch):
 
 
 @pytest.mark.nodb
+def test_br2_document_effort_setting(monkeypatch):
+    """BR-2: DOCUMENT_EFFORT defaults to low; a value the API does not know is refused."""
+    monkeypatch.delenv("DOCUMENT_EFFORT", raising=False)
+    assert Settings.from_env().document_effort == "low"
+    monkeypatch.setenv("DOCUMENT_EFFORT", "medium")
+    assert Settings.from_env().document_effort == "medium"
+    monkeypatch.setenv("DOCUMENT_EFFORT", "extreme")
+    with pytest.raises(SettingsError, match="DOCUMENT_EFFORT"):
+        Settings.from_env()
+
+
+@pytest.mark.nodb
 def test_r3a_embedding_settings(monkeypatch):
     """R-3.a: model id and dimension are settings, Titan Embed v2 at 1024 by default; a
     dimension the column cannot hold is refused at start."""

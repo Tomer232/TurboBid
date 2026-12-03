@@ -12,6 +12,9 @@ DEFAULT_EMBEDDING_MODEL_ID = "amazon.titan-embed-text-v2:0"
 DEFAULT_LISTING_SERVICE_URL = "http://127.0.0.1:8001"
 # Room for five pages of transcript (EX-2) plus the fields of an inspection report.
 DEFAULT_DOCUMENT_MAX_OUTPUT_TOKENS = 16_000
+# How hard the document model thinks (BR-2); spec 013 measures and tunes it.
+DEFAULT_DOCUMENT_EFFORT = "low"
+DOCUMENT_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,7 @@ class Settings:
     # the model in use is always the one recorded in the environment.
     document_model_id: str | None = None
     document_max_output_tokens: int = DEFAULT_DOCUMENT_MAX_OUTPUT_TOKENS
+    document_effort: str = DEFAULT_DOCUMENT_EFFORT
     # Tracing is off unless both keys are set (NF-29).
     langfuse_public_key: str | None = None
     langfuse_secret_key: str | None = None
@@ -39,6 +43,8 @@ class Settings:
                 f"EMBEDDING_DIMENSION must be {VECTOR_DIMENSION}, the size of the "
                 "chunks.embedding column; another size needs a migration"
             )
+        if self.document_effort not in DOCUMENT_EFFORTS:
+            raise SettingsError(f"DOCUMENT_EFFORT must be one of {', '.join(DOCUMENT_EFFORTS)}")
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -55,6 +61,7 @@ class Settings:
             document_max_output_tokens=env_int(
                 "DOCUMENT_MAX_OUTPUT_TOKENS", DEFAULT_DOCUMENT_MAX_OUTPUT_TOKENS
             ),
+            document_effort=env_str("DOCUMENT_EFFORT", DEFAULT_DOCUMENT_EFFORT),
             langfuse_public_key=env_str("LANGFUSE_PUBLIC_KEY"),
             langfuse_secret_key=env_str("LANGFUSE_SECRET_KEY"),
             langfuse_host=env_str("LANGFUSE_HOST"),

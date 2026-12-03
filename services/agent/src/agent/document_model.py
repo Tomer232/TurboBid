@@ -1,5 +1,5 @@
 """The model calls that read one document: classify (CL-1), then extract the type's fields
-(EX-1 to EX-3). Structured output is forced by a tool whose input schema is the reply; a
+(EX-1 to EX-3). The reply is held to a JSON schema with structured outputs (BR-2); a
 reply that does not fit is asked for once more, then given up on (EX-5). The prompts live in
 `prompts/` (EX-6)."""
 
@@ -11,7 +11,7 @@ from typing import Annotated, Any, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, ValidationError
 
-from agent.bedrock import BedrockClient, ModelCall, ModelTool
+from agent.bedrock import BedrockClient, ModelCall
 from agent.document_fields import CLAIM_NAME, FIELDS, field_kind
 from agent.document_source import DocumentSource
 from agent.field_validation import ExtractedField
@@ -82,26 +82,22 @@ class Extraction(Reply):
         return {page.page: page.text for page in self.transcript or []}
 
 
-# ---------- tool schemas ----------
+# ---------- reply schemas (structured outputs: no numeric bounds, objects closed) ----------
 
-CLASSIFY_TOOL = ModelTool(
-    name="record_document_type",
-    description="Record the type of the document.",
-    input_schema={
-        "type": "object",
-        "properties": {
-            "document_type": {"type": "string", "enum": [t.value for t in DocumentType]},
-            "blank": {"type": "boolean", "description": "True when there is nothing to read"},
-        },
-        "required": ["document_type", "blank"],
-        "additionalProperties": False,
+CLASSIFY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "document_type": {"type": "string", "enum": [t.value for t in DocumentType]},
+        "blank": {"type": "boolean", "description": "True when there is nothing to read"},
     },
-)
+    "required": ["document_type", "blank"],
+    "additionalProperties": False,
+}
 
 NULLABLE_DATE = {"type": ["string", "null"], "description": "YYYY-MM-DD, or null"}
 
 
-def extraction_tool(document_type: DocumentType, read_method: ReadMethod) -> ModelTool:
+def extraction_schema(document_type: DocumentType, read_method: ReadMethod) -> dict[str, Any]:
     """The reply schema for this type (EX-1): its field names, a transcript for a scan or a
     photo (EX-2), and a summary instead of fields for `other` (EX-3)."""
     properties: dict[str, Any] = {
@@ -121,7 +117,7 @@ def extraction_tool(document_type: DocumentType, read_method: ReadMethod) -> Mod
             "items": {
                 "type": "object",
                 "properties": {
-                    "page": {"type": "integer", "minimum": 1},
+                    "page": {"type": "integer", "description": "From 1"},
                     "text": {"type": "string"},
                 },
                 "required": ["page", "text"],
@@ -129,16 +125,12 @@ def extraction_tool(document_type: DocumentType, read_method: ReadMethod) -> Mod
             },
         }
         required.append("transcript")
-    return ModelTool(
-        name="record_document",
-        description=f"Record what this {document_type.value} states.",
-        input_schema={
-            "type": "object",
-            "properties": properties,
-            "required": required,
-            "additionalProperties": False,
-        },
-    )
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": False,
+    }
 
 
 def field_item_schema(document_type: DocumentType) -> dict[str, Any]:
@@ -151,7 +143,7 @@ def field_item_schema(document_type: DocumentType) -> dict[str, Any]:
             "name": {"type": "string", "pattern": f"^({names})$"},
             "value": {"type": ["string", "integer", "boolean"]},
             "quote": {"type": "string"},
-            "page": {"type": "integer", "minimum": 1},
+            "page": {"type": "integer", "description": "From 1"},
         },
         "required": ["name", "value", "quote", "page"],
         "additionalProperties": False,
@@ -161,19 +153,19 @@ def field_item_schema(document_type: DocumentType) -> dict[str, Any]:
 # ---------- checking a reply ----------
 
 
-def parse_classification(arguments: dict[str, Any] | None) -> Classification | None:
+def parse_classification(output: dict[str, Any] | None) -> Classification | None:
     try:
-        return Classification.model_validate(arguments)
+        return Classification.model_validate(output)
     except ValidationError:
         return None
 
 
 def parse_extraction(
-    arguments: dict[str, Any] | None, document_type: DocumentType, read_method: ReadMethod
+    output: dict[str, Any] | None, document_type: DocumentType, read_method: ReadMethod
 ) -> Extraction | None:
     """The reply, or None when it does not fit the type's schema."""
     try:
-        extraction = Extraction.model_validate(arguments)
+        extraction = Extraction.model_validate(output)
     except ValidationError:
         return None
     names = [f.name for f in extraction.fields]
@@ -197,17 +189,23 @@ class DocumentModel:
     reply that does not fit (EX-5, NF-17)."""
 
     def __init__(
-        self, bedrock: BedrockClient, model_id: str, max_tokens: int, trace: Any | None
+        self,
+        bedrock: BedrockClient,
+        model_id: str,
+        max_tokens: int,
+        effort: str,
+        trace: Any | None,
     ) -> None:
         self._bedrock = bedrock
         self._model_id = model_id
         self._max_tokens = max_tokens
+        self._effort = effort
         self._trace = trace
         self._retry_left = True
 
     def classify(self, source: DocumentSource) -> Classification:
         content = document_content(source, "Classify this document.")
-        call = self._call(CLASSIFY_PROMPT, content, CLASSIFY_TOOL)
+        call = self._call(CLASSIFY_PROMPT, content, CLASSIFY_SCHEMA)
         return self._ask(call, parse_classification, "classify")
 
     def extract(self, source: DocumentSource, document_type: DocumentType) -> Extraction:
@@ -217,24 +215,28 @@ class DocumentModel:
         call = self._call(
             EXTRACT_PROMPT,
             document_content(source, task),
-            extraction_tool(document_type, source.read_method),
+            extraction_schema(document_type, source.read_method),
         )
         return self._ask(
             call,
-            lambda arguments: parse_extraction(arguments, document_type, source.read_method),
+            lambda output: parse_extraction(output, document_type, source.read_method),
             f"extract {document_type.value}",
         )
 
-    def _call(self, system: str, content: list[dict[str, Any]], tool: ModelTool) -> ModelCall:
-        return ModelCall(self._model_id, system, content, tool, self._max_tokens)
+    def _call(
+        self, system: str, content: list[dict[str, Any]], reply_schema: dict[str, Any]
+    ) -> ModelCall:
+        return ModelCall(
+            self._model_id, system, content, reply_schema, self._max_tokens, self._effort
+        )
 
     def _ask(
         self, call: ModelCall, parse: Callable[[dict[str, Any] | None], T | None], name: str
     ) -> T:
-        parsed = parse(self._bedrock.call_tool(call, self._trace, name).arguments)
+        parsed = parse(self._bedrock.ask_json(call, self._trace, name).output)
         if parsed is None and self._retry_left:
             self._retry_left = False
-            parsed = parse(self._bedrock.call_tool(call, self._trace, f"{name} (retry)").arguments)
+            parsed = parse(self._bedrock.ask_json(call, self._trace, f"{name} (retry)").output)
         if parsed is None:
             raise ExtractionInvalid(name)
         return parsed

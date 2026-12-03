@@ -62,7 +62,13 @@ def bedrock_reader(bedrock: BedrockClient, settings: Settings, plate: str | None
         trace = bedrock.tracer.start_trace(
             "document_read_smoke", metadata={"document_id": str(document_id)}
         )
-        model = DocumentModel(bedrock, model_id, settings.document_max_output_tokens, trace)
+        model = DocumentModel(
+            bedrock,
+            model_id,
+            settings.document_max_output_tokens,
+            settings.document_effort,
+            trace,
+        )
         result = read_file(data, content_type, document_id, plate, model, today_utc())
         bedrock.tracer.end(trace, output={"outcome": result.reading.outcome})
         return result.reading

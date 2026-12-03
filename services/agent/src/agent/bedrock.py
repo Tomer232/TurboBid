@@ -63,28 +63,23 @@ class Embedding:
 
 
 @dataclass(frozen=True)
-class ModelTool:
-    """The one tool the model must call; its input schema is the structured output."""
-
-    name: str
-    description: str
-    input_schema: dict[str, Any]
-
-
-@dataclass(frozen=True)
 class ModelCall:
     model_id: str
     system: str
     content: list[dict[str, Any]]
-    tool: ModelTool
+    # The JSON schema the reply must follow (structured outputs).
+    reply_schema: dict[str, Any]
     max_tokens: int
+    effort: str
 
 
 @dataclass(frozen=True)
-class ToolReply:
-    """The tool input the model sent, or None when it answered without calling the tool."""
+class ModelReply:
+    """The parsed JSON reply, or None when the model refused, ran out of tokens or sent
+    something that is not a JSON object."""
 
-    arguments: dict[str, Any] | None
+    output: dict[str, Any] | None
+    stop_reason: str | None
     input_tokens: int
     output_tokens: int
 
@@ -138,23 +133,28 @@ class BedrockClient:
         self.tracer.end(observation, input_tokens=embedding.input_tokens)
         return embedding
 
-    def call_tool(self, call: ModelCall, trace: Any | None, name: str) -> ToolReply:
-        """One Messages call that must answer by calling `call.tool`, at temperature 0
-        (BR-1). It is traced as one generation named `name` inside `trace` (NF-29)."""
+    def ask_json(self, call: ModelCall, trace: Any | None, name: str) -> ModelReply:
+        """One Messages call whose reply follows `call.reply_schema` (BR-1, BR-2). It is
+        traced as one generation named `name` inside `trace` (NF-29)."""
         generation = self.tracer.start_generation(
-            trace, name, model_id=call.model_id, prompt=_traceable_prompt(call)
+            trace,
+            name,
+            model_id=call.model_id,
+            prompt=_traceable_prompt(call),
+            metadata={"effort": call.effort},
         )
         try:
             response = self._with_retries(lambda: self._invoke_messages(call), ModelUnavailable)
         except ModelUnavailable:
             self.tracer.end(generation, error="ai_unavailable")
             raise
-        reply = _tool_reply(response, call.tool.name)
+        reply = _model_reply(response)
         self.tracer.end(
             generation,
             input_tokens=reply.input_tokens,
             output_tokens=reply.output_tokens,
-            output=reply.arguments,
+            output=reply.output,
+            metadata={"stop_reason": reply.stop_reason},
         )
         return reply
 
@@ -176,21 +176,18 @@ class BedrockClient:
 
     def _invoke_messages(self, call: ModelCall) -> dict[str, Any]:
         """The Anthropic Messages request on InvokeModel: unlike the Converse document
-        block, it gives Claude a PDF's page images as well as its text (BR-1)."""
+        block, it gives Claude a PDF's page images as well as its text (BR-1). What Claude
+        Sonnet 5.5 refuses is left out (BR-2): no sampling parameters, no `thinking` field
+        (adaptive is the default), no forced tool."""
         body = {
             "anthropic_version": ANTHROPIC_VERSION,
             "max_tokens": call.max_tokens,
-            "temperature": 0,
             "system": call.system,
             "messages": [{"role": "user", "content": call.content}],
-            "tools": [
-                {
-                    "name": call.tool.name,
-                    "description": call.tool.description,
-                    "input_schema": call.tool.input_schema,
-                }
-            ],
-            "tool_choice": {"type": "tool", "name": call.tool.name},
+            "output_config": {
+                "format": {"type": "json_schema", "schema": call.reply_schema},
+                "effort": call.effort,
+            },
         }
         response = self._runtime.invoke_model(
             modelId=call.model_id,
@@ -213,21 +210,35 @@ class BedrockClient:
         return Embedding(vector=body["embedding"], input_tokens=body["inputTextTokenCount"])
 
 
-def _tool_reply(response: Mapping[str, Any], tool_name: str) -> ToolReply:
+# A refused or cut-off reply may not follow the schema (structured outputs, "Invalid outputs").
+UNFINISHED_STOP_REASONS = {"refusal", "max_tokens"}
+
+
+def _model_reply(response: Mapping[str, Any]) -> ModelReply:
+    """The JSON is in the text block, read by type: a thinking block can come first."""
     usage = response.get("usage", {})
-    arguments = next(
-        (
-            block.get("input")
-            for block in response.get("content", [])
-            if block.get("type") == "tool_use" and block.get("name") == tool_name
-        ),
-        None,
-    )
-    return ToolReply(
-        arguments=arguments if isinstance(arguments, dict) else None,
+    stop_reason = response.get("stop_reason")
+    output = None
+    if stop_reason not in UNFINISHED_STOP_REASONS:
+        text = next(
+            (b.get("text") for b in response.get("content", []) if b.get("type") == "text"),
+            None,
+        )
+        output = _json_object(text)
+    return ModelReply(
+        output=output,
+        stop_reason=stop_reason,
         input_tokens=usage.get("input_tokens", 0),
         output_tokens=usage.get("output_tokens", 0),
     )
+
+
+def _json_object(text: str | None) -> dict[str, Any] | None:
+    try:
+        value = json.loads(text) if text else None
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def _traceable_prompt(call: ModelCall) -> dict[str, Any]:
@@ -241,4 +252,4 @@ def _traceable_prompt(call: ModelCall) -> dict[str, Any]:
         source = block["source"]
         summary = f"[{block['type']}: {source['media_type']}, {len(source['data'])} base64 chars]"
         content.append({"type": "text", "text": summary})
-    return {"system": call.system, "content": content, "tool": call.tool.name}
+    return {"system": call.system, "content": content, "reply_schema": call.reply_schema}
