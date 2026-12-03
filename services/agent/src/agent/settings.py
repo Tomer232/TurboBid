@@ -1,0 +1,59 @@
+"""agent-service settings, all from environment variables (see .env.example)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from tb_common.settings import SettingsError, env_int, env_str
+
+from agent.models import VECTOR_DIMENSION
+
+DEFAULT_EMBEDDING_MODEL_ID = "amazon.titan-embed-text-v2:0"
+DEFAULT_LISTING_SERVICE_URL = "http://127.0.0.1:8001"
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    # Bedrock is called with the environment's AWS credentials (the instance role), never
+    # with keys from here (NF-22).
+    aws_region: str | None = None
+    embedding_model_id: str = DEFAULT_EMBEDDING_MODEL_ID
+    embedding_dimension: int = VECTOR_DIMENSION
+    listing_service_url: str = DEFAULT_LISTING_SERVICE_URL
+    # Tracing is off unless both keys are set (NF-29).
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: str | None = None
+    langfuse_host: str | None = None
+    log_level: str = "INFO"
+
+    def __post_init__(self) -> None:
+        if self.embedding_dimension != VECTOR_DIMENSION:
+            raise SettingsError(
+                f"EMBEDDING_DIMENSION must be {VECTOR_DIMENSION}, the size of the "
+                "chunks.embedding column; another size needs a migration"
+            )
+
+    @classmethod
+    def from_env(cls) -> Settings:
+        return cls(
+            database_url=env_str(
+                "DATABASE_URL",
+                "postgresql+psycopg://turbobid:turbobid@localhost:5432/turbobid",
+            ),
+            aws_region=env_str("AWS_REGION"),
+            embedding_model_id=env_str("EMBEDDING_MODEL_ID", DEFAULT_EMBEDDING_MODEL_ID),
+            embedding_dimension=env_int("EMBEDDING_DIMENSION", VECTOR_DIMENSION),
+            listing_service_url=env_str("LISTING_SERVICE_URL", DEFAULT_LISTING_SERVICE_URL),
+            langfuse_public_key=env_str("LANGFUSE_PUBLIC_KEY"),
+            langfuse_secret_key=env_str("LANGFUSE_SECRET_KEY"),
+            langfuse_host=env_str("LANGFUSE_HOST"),
+            log_level=env_str("LOG_LEVEL", "INFO"),
+        )
+
+
+def required(value: str | None, name: str) -> str:
+    """The value of a setting that this entry point cannot run without."""
+    if not value:
+        raise SettingsError(f"{name} is required")
+    return value

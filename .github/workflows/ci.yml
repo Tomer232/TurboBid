@@ -64,6 +64,45 @@ jobs:
           name: pytest-report
           path: pytest-report.xml
 
+  test-agent:
+    name: test agent (pytest, Postgres 16 + pgvector, Bedrock mocked)
+    needs: lint
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: turbobid
+          POSTGRES_PASSWORD: turbobid
+          POSTGRES_DB: turbobid
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U turbobid -d turbobid"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # The agent tests use this name plus `_agent`; here the role may create the extension.
+      TEST_DATABASE_URL: postgresql+psycopg://turbobid:turbobid@localhost:5432/turbobid_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: OpenAPI contract is current (NF-35)
+        run: uv run python -m agent.openapi --check
+      - name: pytest (services/agent)
+        run: uv run pytest -q services/agent/tests --junitxml=pytest-agent-report.xml
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-agent-report
+          path: pytest-agent-report.xml
+
   test-worker:
     name: test worker (pytest, SQS/Scheduler/listing-service mocked)
     needs: lint

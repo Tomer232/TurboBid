@@ -20,11 +20,13 @@ make run                  # migrate, then listing-service on http://localhost:80
 make run-relay            # the outbox relay: sends listing-service events to SQS (ADR 001)
 make test                 # pytest against real Postgres (TEST_DATABASE_URL; the database is recreated)
 make lint                 # ruff check + ruff format --check
-make openapi              # regenerate contracts/openapi/listing.json after changing a route
+make openapi              # regenerate contracts/openapi/*.json after changing a route
+make run-agent            # migrate, then agent-service on http://localhost:8002 (services/agent/README.md)
 ```
 
 | Path | Holds |
 |---|---|
 | `libs/common` | Shared package `tb_common`: problem+json errors, request id, JSON logs, settings, session verifier |
 | `services/listing` | listing-service (FastAPI): users, sessions, plate lookup, listings; Alembic migrations in `migrations/` |
-| `contracts/openapi/listing.json` | Generated contract; CI fails if it is stale |
+| `services/agent` | agent-service (FastAPI): document chunks, embeddings, fused retrieval; Alembic migrations in `migrations/` |
+| `contracts/openapi/<service>.json` | Generated contracts; CI fails if one is stale |

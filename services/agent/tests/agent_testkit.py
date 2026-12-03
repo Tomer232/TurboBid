@@ -1,0 +1,280 @@
+"""Helpers shared by agent-service tests: the fake Bedrock runtime, fake Langfuse, fake
+listing-service, and the test database. Made-up rows only."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import math
+import os
+import random
+import uuid
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from agent.models import VECTOR_DIMENSION
+from agent.settings import DEFAULT_EMBEDDING_MODEL_ID
+from alembic.config import Config
+from botocore.exceptions import ClientError
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+
+SERVICE_DIR = Path(__file__).resolve().parents[1]
+DEFAULT_URL = "postgresql+psycopg://turbobid:turbobid@localhost:5432/turbobid_test"
+AWS_REGION = "us-east-1"
+MODEL_ID = DEFAULT_EMBEDDING_MODEL_ID
+LISTING_SERVICE_URL = "http://listing.test"
+
+
+# ---------- database ----------
+
+
+def agent_database_url() -> str:
+    """The database next to the one in TEST_DATABASE_URL, with `_agent` added to its name.
+
+    listing-service tests drop and recreate their database; this one is only created when
+    missing, so the `vector` extension a superuser created in it once stays (NF-41)."""
+    url = make_url(os.environ.get("TEST_DATABASE_URL", DEFAULT_URL))
+    return url.set(database=f"{url.database}_agent").render_as_string(hide_password=False)
+
+
+def ensure_database(url: str) -> None:
+    target = make_url(url)
+    admin = create_engine(target.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        exists = conn.execute(
+            text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": target.database}
+        ).scalar()
+        if not exists:
+            conn.execute(text(f'CREATE DATABASE "{target.database}"'))
+    admin.dispose()
+
+
+def drop_agent_schema(url: str) -> None:
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA IF EXISTS agent CASCADE"))
+    engine.dispose()
+
+
+def alembic_config(url: str) -> Config:
+    cfg = Config(str(SERVICE_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(SERVICE_DIR / "migrations"))
+    cfg.attributes["database_url"] = url
+    return cfg
+
+
+# ---------- vectors ----------
+
+
+def normalised(values: list[float]) -> list[float]:
+    length = math.sqrt(sum(v * v for v in values))
+    return [v / length for v in values]
+
+
+def vector_with_similarity(similarity: float, axis: int) -> list[float]:
+    """A unit vector whose cosine similarity to QUERY_VECTOR is `similarity`. Vectors made
+    with different axes (1 and up) are otherwise unrelated."""
+    vector = [0.0] * VECTOR_DIMENSION
+    vector[0] = similarity
+    vector[axis] = math.sqrt(1 - similarity * similarity)
+    return vector
+
+
+QUERY_VECTOR = vector_with_similarity(1.0, 1)
+
+
+def text_vector(text_value: str, model_id: str) -> list[float]:
+    """Deterministic, different for every text and model, and far from QUERY_VECTOR."""
+    seed = hashlib.sha256(f"{model_id}\n{text_value}".encode()).digest()
+    rng = random.Random(seed)
+    values = [rng.gauss(0, 1) for _ in range(VECTOR_DIMENSION)]
+    values[0] = 0.0
+    return normalised(values)
+
+
+# ---------- Bedrock ----------
+
+
+def throttling_error() -> ClientError:
+    return ClientError(
+        {
+            "Error": {"Code": "ThrottlingException", "Message": "Too many requests"},
+            "ResponseMetadata": {"HTTPStatusCode": 429},
+        },
+        "InvokeModel",
+    )
+
+
+class FakeBedrockRuntime:
+    """Stands in for the boto3 `bedrock-runtime` client (NF-34).
+
+    Every text gets a deterministic vector unless a test pins one: a text containing a
+    pinned marker gets that marker's vector. `failures` are raised, in order, by the next
+    calls; `fail_always` makes every call raise.
+    """
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.models: list[str] = []
+        self.pinned: dict[str, list[float]] = {}
+        self.failures: list[Exception] = []
+        self.fail_always: Exception | None = None
+
+    def pin(self, marker: str, vector: list[float]) -> None:
+        self.pinned[marker] = vector
+
+    def invoke_model(self, *, modelId: str, body: str, contentType: str, accept: str) -> Any:
+        request = json.loads(body)
+        assert request["dimensions"] == VECTOR_DIMENSION and request["normalize"] is True
+        input_text = request["inputText"]
+        self.calls.append(input_text)
+        self.models.append(modelId)
+        if self.fail_always is not None:
+            raise self.fail_always
+        if self.failures:
+            raise self.failures.pop(0)
+        vector = next(
+            (v for marker, v in self.pinned.items() if marker in input_text),
+            text_vector(input_text, modelId),
+        )
+        payload = {"embedding": vector, "inputTextTokenCount": len(input_text.split())}
+        return {"body": io.BytesIO(json.dumps(payload).encode())}
+
+
+# ---------- Langfuse ----------
+
+
+class FakeObservation:
+    def __init__(self, **kwargs: Any) -> None:
+        self.started = kwargs
+        self.updates: list[dict[str, Any]] = []
+        self.ended = False
+
+    def update(self, **kwargs: Any) -> FakeObservation:
+        self.updates.append(kwargs)
+        return self
+
+    def end(self) -> FakeObservation:
+        self.ended = True
+        return self
+
+
+class FakeLangfuse:
+    def __init__(self) -> None:
+        self.observations: list[FakeObservation] = []
+
+    def start_observation(self, **kwargs: Any) -> FakeObservation:
+        observation = FakeObservation(**kwargs)
+        self.observations.append(observation)
+        return observation
+
+    def flush(self) -> None:
+        pass
+
+
+class BrokenLangfuse:
+    """Raises on every call, like a Langfuse that is down or misconfigured."""
+
+    def start_observation(self, **kwargs: Any) -> Any:
+        raise RuntimeError("langfuse is down")
+
+    def flush(self) -> None:
+        raise RuntimeError("langfuse is down")
+
+
+# AC-17: run a test with Langfuse unconfigured, then with a Langfuse that raises on every call.
+WITHOUT_WORKING_LANGFUSE = pytest.mark.parametrize(
+    "bedrock", [None, BrokenLangfuse()], indirect=True, ids=["unconfigured", "raising"]
+)
+
+
+# ---------- listing-service ----------
+
+
+def stats_row(make_code: str = "413", model_code: str = "1092", year: int = 2019, **overrides):
+    row = {
+        "make_code": make_code,
+        "model_code": model_code,
+        "year": year,
+        "car_count": 4821,
+        "recall_campaigns": 3,
+        "median_last_test_km": 87250,
+        "leasing_or_rental_share": 0.37,
+        "median_owner_count": 2.5,
+    }
+    row.update(overrides)
+    return row
+
+
+class FakeListingService:
+    """`GET /internal/v1/registry/model-stats` as listing-service answers it (G-13)."""
+
+    def __init__(self) -> None:
+        self.rows: dict[tuple[str, str, int], dict[str, Any]] = {}
+        self.down = False
+        self.requests: list[httpx.Request] = []
+
+    def add(self, row: dict[str, Any]) -> None:
+        self.rows[(row["make_code"], row["model_code"], row["year"])] = row
+
+    def remove(self, make_code: str, model_code: str, year: int) -> None:
+        del self.rows[(make_code, model_code, year)]
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.down:
+            raise httpx.ConnectError("listing-service is down", request=request)
+        assert request.url.path == "/internal/v1/registry/model-stats"
+        params = request.url.params
+        key = (params["make_code"], params["model_code"], int(params["year"]))
+        if key not in self.rows:
+            return httpx.Response(404, json={"code": "no_stats", "status": 404})
+        return httpx.Response(200, json=self.rows[key])
+
+
+# ---------- requests ----------
+
+
+def document_body(listing_id: uuid.UUID, pages: list[str], **overrides: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "listing_id": str(listing_id),
+        "document_type": "inspection_report",
+        "issue_date": "2026-03-01",
+        "issuer": "Test Garage Ltd",
+        "pages": [{"page": number, "text": page} for number, page in enumerate(pages, start=1)],
+    }
+    body.update(overrides)
+    return body
+
+
+def put_document(
+    client: TestClient, document_id: uuid.UUID, body: dict[str, Any], status: int = 200
+) -> dict[str, Any]:
+    resp = client.put(f"/internal/v1/chunks/documents/{document_id}", json=body)
+    assert resp.status_code == status, resp.text
+    return resp.json()
+
+
+def put_card(client: TestClient, listing_id: uuid.UUID, card_text: str) -> dict[str, Any]:
+    resp = client.put(f"/internal/v1/chunks/listing-cards/{listing_id}", json={"text": card_text})
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def search(client: TestClient, **body: Any) -> list[dict[str, Any]]:
+    body = {k: str(v) if isinstance(v, uuid.UUID) else v for k, v in body.items()}
+    resp = client.post("/internal/v1/retrieval/search", json=body)
+    assert resp.status_code == 200, resp.text
+    return resp.json()["results"]
+
+
+def search_cards(client: TestClient, **body: Any) -> list[dict[str, Any]]:
+    body["listing_ids"] = [str(i) for i in body["listing_ids"]]
+    resp = client.post("/internal/v1/retrieval/listing-cards", json=body)
+    assert resp.status_code == 200, resp.text
+    return resp.json()["results"]

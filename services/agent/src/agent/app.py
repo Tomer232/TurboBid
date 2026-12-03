@@ -1,0 +1,78 @@
+"""agent-service FastAPI app."""
+
+from __future__ import annotations
+
+import logging
+import re
+
+from fastapi import FastAPI
+from tb_common.errors import install_error_handlers
+from tb_common.logs import configure_logging
+from tb_common.middleware import BodySizeLimitMiddleware, PathBodyLimit, RequestIdMiddleware
+from tb_common.openapi import install_problem_openapi
+
+from agent import (
+    INTERNAL_PREFIX,
+    SERVICE_NAME,
+    documents,
+    health,
+    listing_cards,
+    model_stats,
+    retrieval,
+)
+from agent.bedrock import BedrockClient, EmbeddingModel, bedrock_runtime_client
+from agent.db import make_engine, make_sessionmaker
+from agent.problems import install_agent_error_handlers
+from agent.registry_client import RegistryClient
+from agent.settings import Settings, required
+from agent.tracing import tracer_from_settings
+
+MAX_BODY_BYTES = 64 * 1024
+# A document's pages arrive as text in one body; a long scanned report is well under this.
+MAX_DOCUMENT_BODY_BYTES = 4 * 1024 * 1024
+
+DOCUMENT_BODY_LIMIT = PathBodyLimit(
+    re.compile(re.escape(INTERNAL_PREFIX) + r"/chunks/documents/[^/]+"),
+    MAX_DOCUMENT_BODY_BYTES,
+    "payload_too_large",
+)
+
+
+def create_app(settings: Settings | None = None, *, configure_logs: bool = True) -> FastAPI:
+    """Build the app. Without AWS_REGION this raises and the service does not start."""
+    settings = settings or Settings.from_env()
+    if configure_logs:
+        configure_logging(SERVICE_NAME, settings.log_level)
+
+    app = FastAPI(
+        title="TurboBid agent-service",
+        version="0.1.0",
+        description="Document chunks, listing cards, model statistics and retrieval (spec 004).",
+    )
+    app.state.settings = settings
+    app.state.bedrock = BedrockClient(
+        bedrock_runtime_client(required(settings.aws_region, "AWS_REGION")),
+        tracer_from_settings(settings),
+        EmbeddingModel(settings.embedding_model_id, settings.embedding_dimension),
+    )
+    app.state.registry = RegistryClient(settings.listing_service_url)
+    engine = make_engine(settings.database_url)
+    app.state.engine = engine
+    app.state.sessionmaker = make_sessionmaker(engine)
+
+    install_error_handlers(app)
+    install_agent_error_handlers(app)
+    install_problem_openapi(app)
+    app.add_middleware(
+        BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES, path_limits=[DOCUMENT_BODY_LIMIT]
+    )
+    app.add_middleware(RequestIdMiddleware)  # added last, so it runs first
+
+    app.include_router(health.router)
+    app.include_router(documents.router, prefix=INTERNAL_PREFIX)
+    app.include_router(listing_cards.router, prefix=INTERNAL_PREFIX)
+    app.include_router(model_stats.router, prefix=INTERNAL_PREFIX)
+    app.include_router(retrieval.router, prefix=INTERNAL_PREFIX)
+
+    logging.getLogger("agent").info("app created")
+    return app
