@@ -1,6 +1,6 @@
 # agent-service
 
-Document chunks, listing cards and per-model statistics, embedded with Titan Embed v2 and searched by fused vector and full-text retrieval (spec 004). All routes are under `/internal/v1`; the contract is `contracts/openapi/agent.json`.
+Document chunks, listing cards and per-model statistics, embedded with Titan Embed v2 and searched by fused vector and full-text retrieval (spec 004). Reading uploaded documents with Claude on Bedrock (spec 006b). All routes are under `/internal/v1`; the contract is `contracts/openapi/agent.json`.
 
 ```sh
 make migrate-agent   # alembic upgrade head for schema `agent`
@@ -33,6 +33,20 @@ A document page over 400 tokens is cut at paragraph breaks, then line breaks, th
 Each piece is stored as received (`text`) and embedded after a one-line prefix (`embedded_text`): the document type in English and Hebrew, the issue date and the issuer, separated by ` | `.
 
 A chunk is embedded again only when its `embedded_text` changes: storing the same document, card or statistics row twice makes no Bedrock call.
+
+## Reading a document (spec 006b)
+
+`POST /internal/v1/documents/read` fetches one uploaded file from S3 and makes two model calls on `DOCUMENT_MODEL_ID` (three for an odometer photo): classify, then extract that type's fields with the exact quote and page of each. Structured output is forced with a single Converse tool whose input schema is the reply. A PDF whose every page has at least 40 visible characters of text layer is sent as page texts; any other PDF goes as a Converse `document` block and a JPG or PNG as an `image` block, and the model also returns a transcript of each page. The prompts are in `src/agent/prompts/`.
+
+Validation is code (`field_validation.py`): plate, VIN, dates, counts, enums and the quote check. A field that fails stays with its value as returned and status `unverified`. A read document's page texts are stored as its chunks; any other outcome removes them.
+
+Smoke test on real documents, by hand only and with Tomer's yes, because it costs model calls:
+
+```sh
+uv run --env-file .env python -m agent.read_folder <folder> [--plate 1234567]
+```
+
+It prints each file's reading and how long it took, and stores nothing. The folder is never committed.
 
 ## Search latency
 
