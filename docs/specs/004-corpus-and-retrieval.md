@@ -80,7 +80,8 @@ Who writes the text: listing-service owns facts, so it renders the listing card 
 | NF-2, NF-3 | A Bedrock call is retried 3 times with backoff on throttling and 5xx. Then the route returns `503 embedding_unavailable` with `Retry-After`, and nothing is half-written: a failed store leaves the previous chunks as they were |
 | NF-6 | Every write route is safe to repeat (R-2.d, R-5.a, G-13.b) |
 | Q-7 | Isolation is covered by a test that tries to pull another listing's text with its own words (AC-9) |
-| Performance | Search answers within 300 ms (p95), not counting the embedding call, with 20,000 chunks. Measured by a script the Builder provides, run by hand; not a CI gate. A vector index and a full-text index exist |
+| Performance | Search answers within 300 ms (p95), not counting the embedding call, with 20,000 chunks. Measured by a script the Builder provides, run by hand; not a CI gate. A full-text index and indexes on the filter columns exist |
+| Exact vector ranking | There is no approximate vector index (HNSW or IVFFlat). Every search is filtered to one listing's chunks, or to at most 200 cards, before ranking, so the vector ranking is an exact scan of a small candidate set. An approximate index applies the filter after its scan and can return fewer candidates than exist, or none, without any error. If a later spec ever ranks an unfiltered corpus, it adds the index and its recall test then |
 | NF-17, cost | No model call other than embeddings. One embedding call per new chunk and one per search |
 | NF-29, NF-20 | Each embedding call is traced in Langfuse with model, latency, token count, and the listing id or document id when there is one. The re-embed command traces one summary, not one trace per chunk. Langfuse keys come from settings; tracing that is unconfigured or failing never fails a request |
 | NF-22 | Bedrock is called with the environment's AWS credentials. No keys |
@@ -109,7 +110,7 @@ All under `/internal/v1`. This spec adds no public route and changes no other se
 
 | Table | Columns |
 |---|---|
-| `chunks` | `id`; `kind` (`document`, `listing_card`, `model_stats`); `listing_id` (null for `model_stats`); `document_id` and `page` (document chunks only); `position` (order within the document); `make_code`, `model_code`, `year` (`model_stats` only); `text` (the piece as received); `embedded_text` (prefix and piece); `embedding` `vector(1024)`; a full-text column over `embedded_text`, `simple` configuration; `created_at` |
+| `chunks` | `id`; `kind` (`document`, `listing_card`, `model_stats`); `listing_id` (null for `model_stats`); `document_id` and `page` (document chunks only); `position` (order within the document); `make_code`, `model_code`, `year` (`model_stats` only); `text` (the piece as received); `embedded_text` (prefix and piece); `embedding` `vector(1024)`; a full-text column over `embedded_text`, `simple` configuration; `embedding_model_id` (the model that produced this row's vector, so `reembed` knows which rows are done); `created_at` |
 | `corpus_embedding` | one row: `model_id`, `dimension`, `updated_at` |
 
 Constraints: one `listing_card` row per listing; one `model_stats` row per model key; a `document` row always has a listing id and a document id; a `model_stats` row never has a listing id.
@@ -141,7 +142,8 @@ Constraints: one `listing_card` row per listing; one `model_stats` row per model
 15. **AC-15** With `EMBEDDING_MODEL_ID` changed after chunks are stored, a search and each write return `409 embedding_model_mismatch`. After `reembed` runs, every chunk has a new embedding, the stored pair matches the settings, and search works. `reembed` interrupted halfway and run again finishes without embedding a chunk twice.
 16. **AC-16** Bedrock throttling twice then succeeding: the request succeeds. Bedrock failing on every attempt: `503 embedding_unavailable` as problem+json with `Retry-After`, and a document that had chunks before the failed `PUT` still has exactly those.
 17. **AC-17** With Langfuse unconfigured, and with Langfuse raising on every call, AC-4 and AC-8 still pass. With Langfuse mocked, a document store produces one trace per embedding call carrying the document id and listing id.
-18. **AC-18** The migration applies on an empty database that has the `vector` extension, creates the vector and full-text indexes, and downgrades cleanly.
+18. **AC-18** The migration applies on an empty database that has the `vector` extension, creates the full-text index and the filter indexes, creates no approximate vector index, and downgrades cleanly.
+19. **AC-19** Exact ranking under the filter: with 5 chunks on listing A and 300 chunks on other listings that are all closer to the query vector, a listing search for A in mode `vector` at `top_k` 20 returns all 5 of A's chunks. The same for card search over 3 ids among 300 closer cards.
 
 ## 6. Out of scope
 
@@ -149,4 +151,4 @@ Reading documents, classifying them, extracting fields and removing personal det
 
 ## 7. Left to the Builder
 
-How tokens are counted for the 400 limit (an approximation is fine; say which in the service README and keep it on the safe side for Hebrew). The wording of the prefix and of the statistics template. Index types and their parameters. How unchanged text is detected. Whether embedding calls for one document run one by one or concurrently. The shape of the manual performance script.
+How tokens are counted for the 400 limit (an approximation is fine; say which in the service README and keep it on the safe side for Hebrew). The wording of the prefix and of the statistics template. The full-text and filter index definitions. How unchanged text is detected. Whether embedding calls for one document run one by one or concurrently. The shape of the manual performance script.
