@@ -8,6 +8,7 @@ and can never be returned, whatever the query says (Q-7.a).
 from __future__ import annotations
 
 import re
+import uuid
 from collections.abc import Mapping
 from typing import Any
 
@@ -28,6 +29,7 @@ from agent.schemas import (
     ListingSearchHit,
     ListingSearchIn,
     ListingSearchResults,
+    ModelKey,
     SearchMode,
 )
 
@@ -46,21 +48,10 @@ MAX_QUERY_WORDS = 64
 def search_listing(body: ListingSearchIn, request: Request, db: DB) -> ListingSearchResults:
     """R-4.a, Q-7.a: this listing's document chunks, plus its model's statistics chunk when a
     model key is given. Never another listing's chunks, never a listing card."""
-    candidates = and_(Chunk.kind == ChunkKind.document, Chunk.listing_id == body.listing_id)
-    if body.model is not None:
-        candidates = or_(
-            candidates,
-            and_(
-                Chunk.kind == ChunkKind.model_stats,
-                Chunk.make_code == body.model.make_code,
-                Chunk.model_code == body.model.model_code,
-                Chunk.year == body.model.year,
-            ),
-        )
     rows = rank_chunks(
         db,
         request.app.state.bedrock,
-        candidates,
+        listing_candidates(body.listing_id, body.model),
         body.query,
         body.top_k,
         body.mode,
@@ -91,9 +82,14 @@ def search_listing(body: ListingSearchIn, request: Request, db: DB) -> ListingSe
 )
 def search_listing_cards(body: CardSearchIn, request: Request, db: DB) -> CardSearchResults:
     """R-4.b: rank the cards of exactly these listings."""
-    candidates = and_(Chunk.kind == ChunkKind.listing_card, Chunk.listing_id.in_(body.listing_ids))
     rows = rank_chunks(
-        db, request.app.state.bedrock, candidates, body.query, body.top_k, body.mode, {}
+        db,
+        request.app.state.bedrock,
+        card_candidates(body.listing_ids),
+        body.query,
+        body.top_k,
+        body.mode,
+        {},
     )
     return CardSearchResults(
         results=[
@@ -106,6 +102,27 @@ def search_listing_cards(body: CardSearchIn, request: Request, db: DB) -> CardSe
             for row in rows
         ]
     )
+
+
+def listing_candidates(listing_id: uuid.UUID, model: ModelKey | None) -> ColumnElement[bool]:
+    """Q-7.a: the listing's document chunks, and its model's statistics chunk when given."""
+    candidates = and_(Chunk.kind == ChunkKind.document, Chunk.listing_id == listing_id)
+    if model is None:
+        return candidates
+    return or_(
+        candidates,
+        and_(
+            Chunk.kind == ChunkKind.model_stats,
+            Chunk.make_code == model.make_code,
+            Chunk.model_code == model.model_code,
+            Chunk.year == model.year,
+        ),
+    )
+
+
+def card_candidates(listing_ids: list[uuid.UUID]) -> ColumnElement[bool]:
+    """R-4.b: the cards of exactly these listings."""
+    return and_(Chunk.kind == ChunkKind.listing_card, Chunk.listing_id.in_(listing_ids))
 
 
 def rank_chunks(
