@@ -1,0 +1,507 @@
+"""Facts, evaluate and what a listing shows: spec 006a AC-1 to AC-5, AC-14, AC-18 to AC-22."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from datetime import UTC, date, datetime
+
+import pytest
+from listing.badge_rules import BadgeResult, Coverage
+from listing.evaluation import store_badges
+from listing.models import Badge, Document, Fact, Listing, Mileage, Ownership
+from listing_testkit import (
+    add_document,
+    create_listing,
+    pdf_bytes,
+    sign_up,
+    transition,
+)
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+NOW = datetime(2026, 12, 3, 9, 0, tzinfo=UTC)
+PLATE = "1234567"
+VIN = "TESTVIN0000000001"
+
+
+@pytest.fixture(autouse=True)
+def _fixed_clock(clock):
+    clock.set(NOW)
+    return clock
+
+
+def add_registry_history(engine, plate: str = PLATE) -> None:
+    """A mileage row and one owner period, as the registry holds for cars since 2017."""
+    with Session(engine) as session:
+        session.add(
+            Mileage(
+                plate=plate,
+                last_test_km=80000,
+                never_tested=False,
+                first_registered=date(2019, 4, 1),
+                structural_change=False,
+                lpg_added=False,
+                colour_changed=False,
+                tyre_changed=False,
+            )
+        )
+        session.add(Ownership(plate=plate, start_month="2019-04", owner_type="private"))
+        session.commit()
+
+
+def draft(client, add_vehicle, engine, documents: int = 0, plate: str = PLATE, **body) -> tuple:
+    """A draft listing of a car with registry history and `documents` uploaded PDFs."""
+    add_vehicle(plate)
+    add_registry_history(engine, plate)
+    listing_id = create_listing(client, plate, **body)["id"]
+    document_ids = []
+    for seed in range(documents):
+        resp = add_document(client, listing_id, pdf_bytes(seed=seed + int(plate)))
+        assert resp.status_code == 201, resp.text
+        document_ids.append(resp.json()["id"])
+    return listing_id, document_ids
+
+
+def submit(client, listing_id: str) -> None:
+    resp = client.post(f"/api/v1/listings/{listing_id}/submit")
+    assert resp.status_code == 202, resp.text
+
+
+def field(name: str, value, status: str = "verified", page: int = 1) -> dict:
+    return {
+        "name": name,
+        "value": value,
+        "quote": f"{name}: {value}",
+        "page": page,
+        "status": status,
+    }
+
+
+def reading(document_id: str, document_type: str, fields: list[dict], **extra) -> dict:
+    body = {
+        "document_id": document_id,
+        "outcome": "read",
+        "document_type": document_type,
+        "read_method": "text",
+        "issue_date": "2026-11-30",
+        "issuer": "Clearing center",
+        "fields": fields,
+    }
+    return body | extra
+
+
+def put_reading(client, body: dict):
+    return client.put(f"/internal/v1/documents/{body['document_id']}/reading", json=body)
+
+
+def evaluate(client, listing_id: str):
+    return client.post(f"/internal/v1/listings/{listing_id}/evaluate")
+
+
+def facts_of(engine, listing_id: str, source: str | None = None) -> list[Fact]:
+    with Session(engine) as session:
+        query = select(Fact).where(Fact.listing_id == uuid.UUID(listing_id))
+        if source is not None:
+            query = query.where(Fact.source == source)
+        return list(session.scalars(query))
+
+
+# ---------- facts (F-1 to F-5) ----------
+
+
+def test_ac1_submit_stores_registry_and_seller_facts(client, add_vehicle, engine):
+    """AC-1 / F-1 / F-2: the card as registry facts with its data date, and the mileage."""
+    sign_up(client)
+    listing_id, _ = draft(client, add_vehicle, engine)
+    submit(client, listing_id)
+    registry = {f.name: f for f in facts_of(engine, listing_id, "registry")}
+    assert {name: f.value for name, f in registry.items()} == {
+        "lookup_outcome": "ok",
+        "plate": PLATE,
+        "vin": VIN,
+        "make": "טויוטה יפן",
+        "model": "ZRE211L",
+        "commercial_name": "COROLLA",
+        "year": 2019,
+        "colour": "לבן",
+        "owner_type": "private",
+        "owner_count": 1,
+        "last_owner_since": "2019-04",
+        "first_registration": "2019-04",
+        "last_test_date": "2025-05-10",
+        "test_valid_until": "2026-05-09",
+        "last_test_km": 80000,
+        "never_tested": False,
+        "flag.structural_change": False,
+        "flag.lpg_added": False,
+        "flag.colour_changed": False,
+        "flag.tyre_changed": False,
+    }
+    assert {f.as_of for f in registry.values()} == {date(2026, 12, 1)}
+    assert {f.status for f in registry.values()} == {"verified"}
+    [seller] = facts_of(engine, listing_id, "seller")
+    assert (seller.name, seller.value, seller.as_of) == ("mileage", 85000, NOW.date())
+
+
+def test_ac1_retry_replaces_registry_and_seller_facts_and_keeps_document_facts(
+    client, add_vehicle, engine
+):
+    """AC-1: a retry from check_failed replaces the submission facts only."""
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    resp = put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
+    assert resp.status_code == 200, resp.text
+    first_registry = {f.id for f in facts_of(engine, listing_id, "registry")}
+    assert transition(client, listing_id, "check_failed").status_code == 200
+    assert (
+        client.patch(f"/api/v1/listings/{listing_id}", json={"mileage": 90000}).status_code == 200
+    )
+    submit(client, listing_id)
+
+    registry = facts_of(engine, listing_id, "registry")
+    assert len(registry) == len(first_registry)
+    assert not first_registry & {f.id for f in registry}
+    assert [f.value for f in facts_of(engine, listing_id, "seller")] == [90000]
+    [document_fact] = facts_of(engine, listing_id, "document")
+    assert (document_fact.name, document_fact.value) == ("claims_count", 0)
+
+
+def test_ac2_second_reading_replaces_the_first(client, add_vehicle, engine, db):
+    """AC-2 / F-3: only the second set of facts remains, and the row carries the reading."""
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    first = reading(document_id, "claims_report", [field("claims_count", 0), field("plate", PLATE)])
+    assert put_reading(client, first).json() == {"status": "read"}
+    second = reading(
+        document_id,
+        "lien_report",
+        [field("active_pledges", 1)],
+        issue_date="2026-11-20",
+        issuer="Pledges registrar",
+        read_method="image",
+    )
+    assert put_reading(client, second).json() == {"status": "read"}
+    assert [(f.name, f.value) for f in facts_of(engine, listing_id) if f.source == "document"] == [
+        ("active_pledges", 1)
+    ]
+    row = db.get(Document, uuid.UUID(document_id))
+    assert (row.document_type, row.read_method, row.issuer) == (
+        "lien_report",
+        "image",
+        "Pledges registrar",
+    )
+    assert (row.issue_date, row.issue_date_found, row.status) == (date(2026, 11, 20), True, "read")
+
+
+def test_ac2_reading_without_issue_date_uses_the_upload_date(client, add_vehicle, engine, db):
+    """AC-2 / D-9: no issue date in the content: the upload date, marked as not found."""
+    sign_up(client)
+    _listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    body = reading(document_id, "claims_report", [field("claims_count", 0)], issue_date=None)
+    assert put_reading(client, body).status_code == 200
+    row = db.get(Document, uuid.UUID(document_id))
+    assert (row.issue_date, row.issue_date_found) == (NOW.date(), False)
+    [fact] = db.scalars(select(Fact).where(Fact.document_id == row.id)).all()
+    assert fact.as_of == NOW.date()
+
+
+def test_f3_unreadable_and_other_car_readings_store_no_facts(client, add_vehicle, engine, db):
+    sign_up(client)
+    _listing_id, [first, second] = draft(client, add_vehicle, engine, documents=2)
+    unreadable = {
+        "document_id": first,
+        "outcome": "unreadable",
+        "read_method": "image",
+        "unreadable_reason": "illegible",
+    }
+    assert put_reading(client, unreadable).json() == {"status": "unreadable"}
+    other_car = {"document_id": second, "outcome": "other_car", "document_type": "claims_report"}
+    assert put_reading(client, other_car).json() == {"status": "other_car"}
+    assert db.scalars(select(Fact).where(Fact.source == "document")).all() == []
+    assert db.get(Document, uuid.UUID(first)).unreadable_reason == "illegible"
+
+
+def test_f3_reading_errors(client, add_vehicle, engine):
+    sign_up(client)
+    _listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    unknown = reading(str(uuid.uuid4()), "claims_report", [])
+    resp = put_reading(client, unknown)
+    assert (resp.status_code, resp.json()["code"]) == (404, "document_not_found")
+    mismatch = reading(document_id, "claims_report", [])
+    resp = client.put(f"/internal/v1/documents/{uuid.uuid4()}/reading", json=mismatch)
+    assert (resp.status_code, resp.json()["code"]) == (422, "validation_error")
+    no_type = {"document_id": document_id, "outcome": "read", "fields": []}
+    assert put_reading(client, no_type).status_code == 422
+
+
+def test_ac3_deleting_a_document_deletes_its_facts(client, add_vehicle, engine):
+    """AC-3 / F-4 / D-15: the database removes the facts with the document."""
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
+    assert facts_of(engine, listing_id, "document")
+    resp = client.delete(f"/api/v1/listings/{listing_id}/documents/{document_id}")
+    assert resp.status_code == 204
+    assert facts_of(engine, listing_id, "document") == []
+
+
+# ---------- block (E-2, C-2) and the live licence (F-5) ----------
+
+
+def licence_fields(vin: str) -> list[dict]:
+    return [field("plate", "12-345-67"), field("vin", vin), field("colour", "לבן")]
+
+
+def test_ac4_licence_with_another_vin_blocks_and_writes_nothing(client, add_vehicle, engine, db):
+    """AC-4: blocked with the field and both values; no badge stored."""
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    put_reading(
+        client, reading(document_id, "vehicle_licence", licence_fields("OTHERVIN000000009"))
+    )
+    resp = evaluate(client, listing_id)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["blocked"] == {
+        "fields": [{"name": "vin", "registry": VIN, "licence": "OTHERVIN000000009"}]
+    }
+    assert db.scalars(select(Badge)).all() == []
+
+
+def test_ac4_vin_differing_only_by_case_spaces_or_dashes_does_not_block(
+    client, add_vehicle, engine
+):
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    put_reading(
+        client, reading(document_id, "vehicle_licence", licence_fields("testvin-0000 000001"))
+    )
+    body = evaluate(client, listing_id).json()
+    assert body["blocked"] is None
+    assert [b["badge"] for b in body["badges"]] == ["identity", "history", "condition"]
+
+
+def test_ac5_contradicting_licence_on_a_live_listing_is_another_cars(client, add_vehicle, engine):
+    """AC-5 / F-5: stored as other_car with no facts; evaluate is not blocked."""
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    assert transition(client, listing_id, "live").status_code == 200
+    body = reading(document_id, "vehicle_licence", licence_fields("OTHERVIN000000009"))
+    assert put_reading(client, body).json() == {"status": "other_car"}
+    assert facts_of(engine, listing_id, "document") == []
+    result = evaluate(client, listing_id).json()
+    assert result["blocked"] is None
+    identity = result["badges"][0]
+    assert [r["rule_id"] for r in identity["reasons"]] == ["identity.no_licence"]
+
+
+# ---------- evaluate (E-1, B-5) ----------
+
+
+def test_ac14_badge_without_a_reason_is_refused_in_code_and_by_the_database(
+    client, add_vehicle, engine
+):
+    """AC-14 / C-9 / B-5."""
+    sign_up(client)
+    listing_id, _ = draft(client, add_vehicle, engine)
+    empty = BadgeResult("identity", "yellow", (), Coverage(1, 2, ("vehicle_licence",)), ())
+    with Session(engine) as session, pytest.raises(ValueError, match="no reason"):
+        store_badges(session, uuid.UUID(listing_id), [empty], NOW)
+    with Session(engine) as session, pytest.raises(IntegrityError, match="reasons_not_empty"):
+        session.add(
+            Badge(
+                listing_id=uuid.UUID(listing_id),
+                badge="identity",
+                colour="yellow",
+                reasons=[],
+                coverage={},
+                nudges=[],
+                evaluated_at=NOW,
+            )
+        )
+        session.commit()
+
+
+def test_ac18_card_text_holds_the_car_and_every_badge_and_is_stable(client, add_vehicle, engine):
+    """AC-18 / K-1: make and model in Hebrew and English, year, mileage, each badge colour."""
+    sign_up(client)
+    listing_id, _ = draft(client, add_vehicle, engine)
+    submit(client, listing_id)
+    first = evaluate(client, listing_id).json()
+    text = first["card_text"]
+    for expected in ("Toyota", "COROLLA", "טויוטה יפן", "ZRE211L", "2019", "85000 km", "50000 NIS"):
+        assert expected in text
+    assert "Identity: צהוב / Yellow." in text
+    assert "Condition: אפור / Grey." in text
+    assert "History:" in text
+    assert evaluate(client, listing_id).json()["card_text"] == text
+    assert first["model"] == {"make_code": "413", "model_code": "1092", "year": 2019}
+
+
+def test_ac20_draft_is_not_evaluable(client, add_vehicle, engine):
+    """AC-20: draft gives 409 listing_not_evaluable."""
+    sign_up(client)
+    listing_id, _ = draft(client, add_vehicle, engine)
+    resp = evaluate(client, listing_id)
+    assert (resp.status_code, resp.json()["code"]) == (409, "listing_not_evaluable")
+    resp = evaluate(client, str(uuid.uuid4()))
+    assert (resp.status_code, resp.json()["code"]) == (404, "listing_not_found")
+
+
+def test_ac20_evaluating_twice_gives_equal_badges(client, add_vehicle, engine, db):
+    """AC-20 / NF-6: evaluate is safe to repeat."""
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
+    first = evaluate(client, listing_id).json()
+    second = evaluate(client, listing_id).json()
+    assert first == second
+    assert first["badges"][1]["colour"] == "green"
+    listing = db.get(Listing, uuid.UUID(listing_id))
+    assert listing.mileage_label == "registry"
+    assert listing.rank_key > 0
+
+
+# ---------- what the listing shows (V-1 to V-3, AC-19) ----------
+
+
+def live_with_evidence(client, add_vehicle, engine) -> tuple[str, list[str]]:
+    listing_id, documents = draft(client, add_vehicle, engine, documents=2)
+    submit(client, listing_id)
+    claims = reading(
+        documents[0],
+        "claims_report",
+        [field("claims_count", 0), field("plate", "9999999", status="unverified", page=2)],
+    )
+    put_reading(client, claims)
+    unreadable = {
+        "document_id": documents[1],
+        "outcome": "unreadable",
+        "unreadable_reason": "empty",
+    }
+    put_reading(client, unreadable)
+    assert evaluate(client, listing_id).status_code == 200
+    assert transition(client, listing_id, "live").status_code == 200
+    return listing_id, documents
+
+
+def test_ac19_public_listing_shows_verified_evidence_only(client, make_client, add_vehicle, engine):
+    """AC-19 / V-1 / D-12: no nudges, no file name, no unverified fact, no unreadable file."""
+    sign_up(client)
+    listing_id, documents = live_with_evidence(client, add_vehicle, engine)
+    resp = make_client().get(f"/api/v1/listings/{listing_id}")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [b["badge"] for b in body["badges"]] == ["identity", "history", "condition"]
+    assert all("nudges" not in b and b["reasons"] and b["coverage"] for b in body["badges"])
+    [document] = body["documents"]
+    assert document["id"] == documents[0]
+    assert (document["document_type"], document["issue_date"]) == ("claims_report", "2026-11-30")
+    assert document["issue_date_found"] is True
+    assert [(f["name"], f["value"], f["quote"], f["page"]) for f in document["facts"]] == [
+        ("claims_count", 0, "claims_count: 0", 1)
+    ]
+    assert body["registry_data_date"] == "2026-12-01"
+    assert body["mileage_label"] == "registry"
+    assert "original_filename" not in resp.text
+    assert "rank_key" not in resp.text
+    assert "s3_key" not in resp.text
+
+
+def test_ac19_seller_sees_nudges_every_document_and_unverified_facts(client, add_vehicle, engine):
+    """AC-19 / V-2 / NF-24."""
+    sign_up(client)
+    listing_id, documents = live_with_evidence(client, add_vehicle, engine)
+    resp = client.get(f"/api/v1/listings/{listing_id}")
+    body = resp.json()
+    assert "rank_key" not in resp.text
+    assert all("nudges" in b for b in body["badges"])
+    assert body["badges"][2]["nudges"] == ["inspection_report"]
+    by_id = {d["id"]: d for d in body["documents"]}
+    assert by_id[documents[1]]["status"] == "unreadable"
+    assert by_id[documents[1]]["unreadable_reason"] == "empty"
+    assert {(f["name"], f["status"]) for f in by_id[documents[0]]["facts"]} == {
+        ("claims_count", "verified"),
+        ("plate", "unverified"),
+    }
+    assert by_id[documents[0]]["original_filename"] == "licence.pdf"
+
+
+def test_v3_listing_not_yet_evaluated_has_no_badges(client, add_vehicle, engine):
+    sign_up(client)
+    listing_id, _ = draft(client, add_vehicle, engine)
+    body = client.get(f"/api/v1/listings/{listing_id}").json()
+    assert body["badges"] == []
+    assert body["documents"] == []
+    assert body["mileage_label"] is None
+
+
+def test_ac21_browse_follows_the_trust_rank(client, add_vehicle, engine):
+    """AC-21 / C-16: same mechanism (rank_key, then ends_at); a red listing that ends
+    sooner now comes after a listing without red."""
+    sign_up(client)
+    red_id, [lien_id] = draft(client, add_vehicle, engine, documents=1, duration="1h")
+    yellow_id, _ = draft(client, add_vehicle, engine, plate="7654321", duration="24h")
+    submit(client, red_id)
+    submit(client, yellow_id)
+    put_reading(client, reading(lien_id, "lien_report", [field("active_pledges", 1)]))
+    for listing_id in (red_id, yellow_id):
+        assert transition(client, listing_id, "live").status_code == 200
+    items = client.get("/api/v1/listings").json()["items"]
+    assert [i["id"] for i in items] == [red_id, yellow_id]  # not evaluated: ending soonest
+    for listing_id in (red_id, yellow_id):
+        assert evaluate(client, listing_id).status_code == 200
+    items = client.get("/api/v1/listings").json()["items"]
+    assert [i["id"] for i in items] == [yellow_id, red_id]
+    assert items[1]["badges"][1] == {"badge": "history", "colour": "red"}
+
+
+# ---------- internal reads for the worker ----------
+
+
+def test_ac22_internal_listing_in_any_status(client, add_vehicle, engine):
+    """AC-22: status and plate of a draft; 404 for an unknown id."""
+    sign_up(client)
+    listing_id, _ = draft(client, add_vehicle, engine)
+    resp = client.get(f"/internal/v1/listings/{listing_id}")
+    assert resp.json() == {"id": listing_id, "status": "draft", "plate": PLATE}
+    resp = client.get(f"/internal/v1/listings/{uuid.uuid4()}")
+    assert (resp.status_code, resp.json()["code"]) == (404, "listing_not_found")
+
+
+def test_live_ids_lists_live_listings_only(client, add_vehicle, engine):
+    sign_up(client)
+    live_id, _ = draft(client, add_vehicle, engine)
+    draft(client, add_vehicle, engine, plate="7654321")
+    submit(client, live_id)
+    transition(client, live_id, "live")
+    assert client.get("/internal/v1/listings/live-ids").json() == {"listing_ids": [live_id]}
+
+
+def test_internal_document_list_carries_type_and_status(client, add_vehicle, engine):
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    put_reading(client, reading(document_id, "lien_report", [field("active_pledges", 0)]))
+    [item] = client.get(f"/internal/v1/listings/{listing_id}/documents").json()["items"]
+    assert (item["document_type"], item["status"]) == ("lien_report", "read")
+
+
+def test_nf_evaluate_one_listing_under_200_ms(client, add_vehicle, engine):
+    """Spec 006a performance: one evaluate, best of three, under 200 ms."""
+    sign_up(client)
+    listing_id, documents = draft(client, add_vehicle, engine, documents=3)
+    submit(client, listing_id)
+    for document_id in documents:
+        put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
+    timings = []
+    for _ in range(3):
+        started = time.perf_counter()
+        assert evaluate(client, listing_id).status_code == 200
+        timings.append(time.perf_counter() - started)
+    assert min(timings) < 0.2
