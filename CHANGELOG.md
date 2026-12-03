@@ -7,6 +7,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 ### Added
 
 - Photos and documents: upload to a private S3 bucket, photo streaming with cache headers, `photos` on listing responses; submit now needs at least one photo. The outbox relay (`make run-relay`) sends listing-service events to SQS (spec 003)
+- agent-service: document chunks, listing cards and per-model statistics embedded with Titan Embed v2, fused vector and full-text retrieval that never crosses listings, and `make reembed` for a model change (spec 004)
 
 ## v0.1.0 - 2026-12-02
 
