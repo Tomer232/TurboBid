@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -76,25 +79,51 @@ class RequestIdMiddleware:
             reset_request_id(token)
 
 
-class BodySizeLimitMiddleware:
-    """Refuse request bodies larger than `max_bytes` with 413 payload_too_large."""
+@dataclass(frozen=True)
+class PathBodyLimit:
+    """A different body limit, and the 413 code that goes with it, for matching paths."""
 
-    def __init__(self, app: ASGIApp, max_bytes: int = DEFAULT_MAX_BODY) -> None:
+    path: re.Pattern[str]
+    max_bytes: int
+    code: str
+
+
+class BodySizeLimitMiddleware:
+    """Refuse request bodies larger than the limit with 413, without reading past it.
+
+    The limit is `max_bytes` with code payload_too_large, unless the path matches one of
+    `path_limits` (file uploads, for example, which need a larger limit).
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        max_bytes: int = DEFAULT_MAX_BODY,
+        path_limits: Sequence[PathBodyLimit] = (),
+    ) -> None:
         self.app = app
         self.max_bytes = max_bytes
+        self.path_limits = path_limits
+
+    def _limit_for(self, path: str) -> tuple[int, str]:
+        for limit in self.path_limits:
+            if limit.path.fullmatch(path):
+                return limit.max_bytes, limit.code
+        return self.max_bytes, "payload_too_large"
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        max_bytes, code = self._limit_for(scope.get("path", ""))
         for name, value in scope.get("headers", []):
             if name.lower() == b"content-length":
                 try:
                     declared = int(value)
                 except ValueError:
                     declared = 0
-                if declared > self.max_bytes:
-                    await self._refuse(scope, receive, send)
+                if declared > max_bytes:
+                    await self._refuse(scope, receive, send, max_bytes, code)
                     return
 
         # Read the body up to the limit, then replay it to the app.
@@ -107,8 +136,8 @@ class BodySizeLimitMiddleware:
                 return
             body = message.get("body", b"")
             total += len(body)
-            if total > self.max_bytes:
-                await self._refuse(scope, receive, send)
+            if total > max_bytes:
+                await self._refuse(scope, receive, send, max_bytes, code)
                 return
             chunks.append(body)
             more = message.get("more_body", False)
@@ -124,8 +153,10 @@ class BodySizeLimitMiddleware:
 
         await self.app(scope, replay, send)
 
-    async def _refuse(self, scope: Scope, receive: Receive, send: Send) -> None:
+    async def _refuse(
+        self, scope: Scope, receive: Receive, send: Send, max_bytes: int, code: str
+    ) -> None:
         response = problem_response(
-            413, "payload_too_large", f"Request bodies are limited to {self.max_bytes} bytes."
+            413, code, f"Request bodies here are limited to {max_bytes} bytes."
         )
         await response(scope, receive, send)
