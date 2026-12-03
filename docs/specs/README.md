@@ -36,7 +36,7 @@ flowchart LR
 | 003 | Photos and document upload to S3, outbox relay to SQS | listing-service | D-1 to D-3, D-14, D-15, L-11, NF-7 | **built**, PR #31 merged 3 Dec | A, after 002 |
 | 004 | Chunks of three kinds, embeddings, fused retrieval with listing isolation | agent-service | R-1 to R-4, R-5 (storage), Q-7, G-13 (chunks), NF-29 | ready (PR #30, 3 Dec), Builder running | B |
 | 005 | Worker: queue consumers, retries, auction close scheduling | worker | B-9, B-10, NF-6, NF-7, NF-10 | **built**, PR #20 merged 2 Dec | C |
-| 006 | Document reading, facts, badge rules, trust rank, nudges | listing-service, agent-service, worker | D-4 to D-14, C-1 to C-19, L-7, NF-2, NF-12, NF-17, NF-40 | stale | after A, B, C |
+| 006 | Document reading, facts, badge rules, trust rank, nudges (three parts: 006a listing-service, 006b agent-service, 006c worker) | listing-service, agent-service, worker | D-4 to D-11, D-14, D-15, C-1 to C-14, C-16, C-17, L-7, R-5, NF-2, NF-12, NF-17, NF-40 (musts only; C-15, C-18, C-19, D-13, NF-8 go to a follow-up) | ready (3 Dec), waits for Tomer's approval | 006a and 006c now; 006b after 004 |
 | 007 | Price range | pricing-service | P-1 to P-9 | **on hold** | none |
 | 008 | The assistant (LangGraph): questions with quotes, find me a car | listing-service, agent-service | Q-1 to Q-15, NF-3, NF-13, NF-18, NF-25 | stale | after 006 |
 | 009 | Email notifications through SNS, in the recipient's language | listing-service, worker | N-1 to N-8, Q-9, I-9 | needs I-9 added | after 006 |
