@@ -26,7 +26,7 @@ from checks_testkit import (
     reading,
 )
 from tb_common.logs import JsonFormatter
-from worker.agent_client import AgentClient
+from worker.agent_client import AgentClient, AiUnavailable
 from worker.checks import ReevaluateFailed
 from worker.handlers import HANDLERS, Deps
 from worker.listing_client import ListingClient
@@ -350,7 +350,13 @@ FAILING_SCENARIOS = {
     "evaluate_500": ("evaluate", lambda _r: problem(500, "internal_error")),
     "evaluate_409": ("evaluate", lambda _r: problem(409, "listing_not_evaluable")),
     "card_rejected": ("store_card", lambda _r: problem(409, "embedding_model_mismatch")),
-    "card_503": ("store_card", lambda _r: problem(503, "embedding_unavailable")),
+    "read_embedding_unavailable": (
+        "read_document",
+        lambda _r: problem(503, "embedding_unavailable"),
+    ),
+    "read_storage_unavailable": ("read_document", lambda _r: problem(503, "storage_unavailable")),
+    "card_embedding_unavailable": ("store_card", lambda _r: problem(503, "embedding_unavailable")),
+    "card_500": ("store_card", lambda _r: problem(500, "internal_error")),
 }
 
 
@@ -359,14 +365,67 @@ def test_ac8_no_failing_scenario_reaches_live(services, check_deps, scenario):
     """AC-8: in every failing scenario the live transition is never called."""
     route, responder = FAILING_SCENARIOS[scenario]
     services.overrides[route] = responder
-    # O-8 scenarios raise; the point here is what was called.
-    with contextlib.suppress(ServiceUnavailable):
+    # O-8 and live-listing scenarios raise; the point here is what was called.
+    with contextlib.suppress(ServiceUnavailable, AiUnavailable):
         created(check_deps)
     assert not any(
         json.loads(r.content)["to"] == "live"
         for r in services.requests
         if r.url.path.endswith("/transitions")
     )
+
+
+def test_ac18_read_embedding_unavailable_fails_with_ai_unavailable(services, check_deps):
+    """AC-18 / O-4: a read whose last answer is 503 embedding_unavailable ends in one
+    check_failed with ai_unavailable; the other reading stays stored; never live."""
+
+    def embedding_down_for_a(request: httpx.Request) -> httpx.Response:
+        if DOC_A in request.content.decode():
+            return problem(503, "embedding_unavailable")
+        return services.read_document(request)
+
+    services.overrides["read_document"] = embedding_down_for_a
+    created(check_deps)
+
+    assert [(t["to"], t["reason"]["code"]) for t in services.transitions] == [
+        ("check_failed", "ai_unavailable")
+    ]
+    assert services.calls_to("store_reading") == [f"store_reading {DOC_B}"]
+    assert not services.went_live()
+
+
+def test_ac18_card_embedding_unavailable_fails_with_ai_unavailable(services, check_deps):
+    """AC-18 / O-4: the card store answering 503 embedding_unavailable after the retries ends
+    in one check_failed with ai_unavailable and no live."""
+    services.overrides["store_card"] = lambda _r: problem(503, "embedding_unavailable")
+    created(check_deps)
+
+    assert len(services.calls_to("store_card")) == 3
+    assert [(t["to"], t["reason"]["code"]) for t in services.transitions] == [
+        ("check_failed", "ai_unavailable")
+    ]
+
+
+@pytest.mark.parametrize("route", ["read_document", "store_card"])
+def test_ac18_embedding_unavailable_on_a_live_listing_raises_without_transition(
+    services, check_deps, route
+):
+    """AC-18 / O-13: on a live listing the same answers raise and change no status."""
+    services.status = "live"
+    services.documents = {DOC_A: "uploaded"}
+    services.overrides[route] = lambda _r: problem(503, "embedding_unavailable")
+    with pytest.raises(AiUnavailable):
+        run("document.added", check_deps, listing_id=LISTING_ID, document_id=DOC_A)
+    assert services.calls_to("transition") == []
+    assert services.status == "live"
+
+
+def test_o4_storage_unavailable_keeps_raising(services, check_deps):
+    """O-8: 503 storage_unavailable is not Bedrock being down: it raises, no transition."""
+    services.overrides["read_document"] = lambda _r: problem(503, "storage_unavailable")
+    with pytest.raises(ServiceUnavailable):
+        created(check_deps)
+    assert services.calls_to("transition") == []
 
 
 # ---------- document.added and document.removed ----------
@@ -463,6 +522,21 @@ def test_ac15_reevaluate_continues_past_a_failing_listing_then_raises(services, 
         r for r in caplog.records if r.getMessage() == "re-evaluating a live listing failed"
     ]
     assert [r.listing_id for r in failures] == [OTHER_ID]
+
+
+def test_o14_reevaluate_continues_past_embedding_unavailable(services, check_deps):
+    """O-14: Bedrock down on one live listing's card store is that listing's failure only."""
+    services.live_ids = [LISTING_ID, OTHER_ID]
+
+    def first_card_fails(request: httpx.Request) -> httpx.Response:
+        if LISTING_ID in request.url.path:
+            return problem(503, "embedding_unavailable")
+        return services.store_card(request, OTHER_ID)
+
+    services.overrides["store_card"] = first_card_fails
+    with pytest.raises(ReevaluateFailed):
+        run("badges.reevaluate", check_deps)
+    assert services.cards == {OTHER_ID: f"card of {OTHER_ID}"}
 
 
 def test_o14_reevaluate_with_every_listing_fine_returns(services, check_deps):

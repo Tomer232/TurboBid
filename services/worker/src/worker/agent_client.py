@@ -9,12 +9,15 @@ Spec 004:
 - `PUT /internal/v1/chunks/listing-cards/{listing_id}` body `{text}`: `200 {embedded}`.
 - `DELETE /internal/v1/chunks/documents/{document_id}`: `204`, also when there were none.
 
-Any other 4xx raises RejectedRequest (006c O-7).
+`503 ai_unavailable` or `503 embedding_unavailable` after the retries, from the read or the
+card store, raises AiUnavailable (006c O-4). Any other 4xx raises RejectedRequest (O-7).
 """
 
 from __future__ import annotations
 
 from typing import Any
+
+import httpx
 
 from worker.listing_client import DocumentRef, ListingRef, UnexpectedResponse
 from worker.service_client import ServiceClient, ServiceUnavailable, require_status
@@ -27,13 +30,27 @@ DOCUMENT_CHUNKS_PATH = "/internal/v1/chunks/documents/{document_id}"
 READ_TIMEOUT_SECONDS = 90.0
 
 
+# Both mean Bedrock kept failing: the model (006b) or the embeddings (004).
+BEDROCK_DOWN_CODES = {"ai_unavailable", "embedding_unavailable"}
+
+
 class AiUnavailable(RuntimeError):
-    """agent-service answered `503 ai_unavailable` on every attempt (NF-2)."""
+    """agent-service answered `503 ai_unavailable` or `503 embedding_unavailable` on every
+    attempt (NF-2, 006c O-4)."""
 
 
 class AgentClient:
     def __init__(self, client: ServiceClient) -> None:
         self._client = client
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        """ServiceClient.request, with Bedrock being down raised as AiUnavailable."""
+        try:
+            return self._client.request(method, path, **kwargs)
+        except ServiceUnavailable as exc:
+            if exc.status_code == 503 and exc.code in BEDROCK_DOWN_CODES:
+                raise AiUnavailable(str(exc)) from exc
+            raise
 
     def read_document(self, listing: ListingRef, document: DocumentRef) -> dict[str, Any]:
         """The document's reading, passed on to listing-service as it is."""
@@ -45,14 +62,7 @@ class AgentClient:
             "s3_key": document.s3_key,
             "content_type": document.content_type,
         }
-        try:
-            response = self._client.request(
-                "POST", READ_PATH, json=body, timeout=READ_TIMEOUT_SECONDS
-            )
-        except ServiceUnavailable as exc:
-            if exc.status_code == 503 and exc.code == "ai_unavailable":
-                raise AiUnavailable(str(exc)) from exc
-            raise
+        response = self._request("POST", READ_PATH, json=body, timeout=READ_TIMEOUT_SECONDS)
         require_status(response, 200, f"POST {READ_PATH}")
         try:
             reading = response.json()
@@ -63,7 +73,7 @@ class AgentClient:
         return reading
 
     def store_listing_card(self, listing_id: str, text: str) -> None:
-        response = self._client.request(
+        response = self._request(
             "PUT", LISTING_CARD_PATH.format(listing_id=listing_id), json={"text": text}
         )
         require_status(response, 200, f"PUT {LISTING_CARD_PATH}")

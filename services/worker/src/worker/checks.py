@@ -260,7 +260,7 @@ def reevaluate_live_listings(listings: ListingClient, agent: AgentClient) -> Non
     for listing_id in listing_ids:
         try:
             _refresh_badges(listing_id, listings, agent)
-        except (ServiceUnavailable, RejectedRequest, UnexpectedResponse) as exc:
+        except (AiUnavailable, ServiceUnavailable, RejectedRequest, UnexpectedResponse) as exc:
             failed += 1
             log.error(
                 "re-evaluating a live listing failed",
