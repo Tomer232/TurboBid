@@ -8,6 +8,7 @@ import pytest
 from agent.models import Chunk, ChunkKind
 from agent_testkit import (
     QUERY_VECTOR,
+    WITHOUT_WORKING_LANGFUSE,
     document_body,
     put_card,
     put_document,
@@ -35,11 +36,13 @@ def put_model_stats(client, listing_service, key: dict) -> None:
     assert resp.status_code == 200 and resp.json()["stored"], resp.text
 
 
+@WITHOUT_WORKING_LANGFUSE
 def test_ac8_listing_search_returns_own_documents_and_model_stats_only(
-    client, engine, listing_service
+    client, engine, bedrock, listing_service
 ):
     """AC-8 / Q-7.a: the listing's document chunks, plus its model's statistics chunk when a
-    model key is given; never a listing card, never another model's statistics."""
+    model key is given; never a listing card, never another model's statistics.
+    AC-17: also with Langfuse unconfigured and with Langfuse raising."""
     listing_a, listing_b = uuid.uuid4(), uuid.uuid4()
     put_document(client, uuid.uuid4(), document_body(listing_a, ["Brakes replaced.", "Oil."]))
     put_document(client, uuid.uuid4(), document_body(listing_b, ["Brakes worn out."]))

@@ -97,10 +97,12 @@ def install_bedrock(app: FastAPI) -> Callable[..., BedrockClient]:
 
 @pytest.fixture(autouse=True)
 def bedrock(request: pytest.FixtureRequest) -> FakeBedrockRuntime:
-    """NF-34: every test that uses the app runs against the fake runtime."""
+    """NF-34: every test that uses the app runs against the fake runtime. Tracing is off
+    unless a test parametrizes this fixture (indirect) with a Langfuse client (AC-17)."""
     runtime = FakeBedrockRuntime()
     if not request.node.get_closest_marker("nodb"):
-        request.getfixturevalue("install_bedrock")(runtime)
+        langfuse = getattr(request, "param", None)
+        request.getfixturevalue("install_bedrock")(runtime, Tracer(langfuse))
     return runtime
 
 

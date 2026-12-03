@@ -8,7 +8,7 @@ import pytest
 from agent.chunking import DOCUMENT_TYPE_NAMES, TOKEN_LIMIT, count_tokens, split_page
 from agent.models import Chunk, ChunkKind
 from agent.schemas import DocumentType
-from agent_testkit import document_body, put_card, put_document
+from agent_testkit import WITHOUT_WORKING_LANGFUSE, document_body, put_card, put_document
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -111,8 +111,10 @@ def test_ac3_prefix_is_type_alone_without_date_and_issuer(client, engine):
     assert chunk.text == SHORT_PAGE
 
 
+@WITHOUT_WORKING_LANGFUSE
 def test_ac4_same_document_twice_embeds_nothing(client, engine, bedrock):
-    """AC-4 / R-2.d, NF-6: the second PUT reports embedded 0 and makes no Bedrock call."""
+    """AC-4 / R-2.d, NF-6: the second PUT reports embedded 0 and makes no Bedrock call.
+    AC-17: also with Langfuse unconfigured and with Langfuse raising."""
     document_id = uuid.uuid4()
     body = document_body(uuid.uuid4(), [SHORT_PAGE, long_hebrew_page()])
     first = put_document(client, document_id, body)
@@ -126,9 +128,10 @@ def test_ac4_same_document_twice_embeds_nothing(client, engine, bedrock):
     assert [c.id for c in chunks_of(engine, document_id)] == ids_before
 
 
+@WITHOUT_WORKING_LANGFUSE
 def test_ac4_changed_page_embeds_only_its_pieces(client, engine, bedrock):
     """AC-4 / R-2.d: only the changed page's pieces are embedded; none of the old page is
-    left; the unchanged page keeps its row."""
+    left; the unchanged page keeps its row. AC-17: also without a working Langfuse."""
     document_id, listing_id = uuid.uuid4(), uuid.uuid4()
     put_document(client, document_id, document_body(listing_id, [SHORT_PAGE, long_hebrew_page()]))
     page_one_id = chunks_of(engine, document_id)[0].id

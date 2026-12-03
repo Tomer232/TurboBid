@@ -1,0 +1,129 @@
+"""Per-model statistics chunks: G-13 (AC-13, AC-14)."""
+
+from __future__ import annotations
+
+import pytest
+from agent.models import Chunk, ChunkKind
+from agent.registry_client import ModelStatsRow
+from agent_testkit import stats_row
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+KEY = {"make_code": "413", "model_code": "1092", "year": 2019}
+OTHER_KEY = {"make_code": "481", "model_code": "0077", "year": 2021}
+
+
+def stats_chunks(engine) -> list[Chunk]:
+    with Session(engine) as s:
+        return list(
+            s.scalars(
+                select(Chunk).where(Chunk.kind == ChunkKind.model_stats).order_by(Chunk.make_code)
+            )
+        )
+
+
+def put_stats(client, key: dict):
+    return client.put("/internal/v1/chunks/model-stats", json=key)
+
+
+def test_ac13_stores_every_number_in_hebrew_and_english(client, engine, listing_service):
+    """AC-13 / G-13.b: one chunk whose text carries every number of the row, in both
+    languages, read from listing-service by the model key."""
+    listing_service.add(stats_row(**KEY))
+
+    resp = put_stats(client, KEY)
+
+    assert resp.json() == {"stored": True, "embedded": True}
+    (chunk,) = stats_chunks(engine)
+    assert (chunk.make_code, chunk.model_code, chunk.year, chunk.listing_id) == (
+        "413",
+        "1092",
+        2019,
+        None,
+    )
+    english, hebrew = chunk.text.split("\n")
+    assert "Model statistics" in english and "נתונים סטטיסטיים" in hebrew
+    for line in (english, hebrew):
+        for number in ("413", "1092", "2019", "4821", "3 ", "87250", "37%", "2.5"):
+            assert number in line, (number, line)
+    assert chunk.embedded_text == chunk.text
+    (request,) = listing_service.requests
+    assert dict(request.url.params) == {"make_code": "413", "model_code": "1092", "year": "2019"}
+    assert "x-request-id" in request.headers
+
+
+def test_ac13_same_row_not_embedded_again_changed_row_replaced(
+    client, engine, bedrock, listing_service
+):
+    """AC-13 / NF-6: the same row again makes no embedding call; a changed row replaces the
+    chunk."""
+    listing_service.add(stats_row(**KEY))
+    put_stats(client, KEY)
+    calls = len(bedrock.calls)
+
+    assert put_stats(client, KEY).json() == {"stored": True, "embedded": False}
+    assert len(bedrock.calls) == calls
+
+    listing_service.add(stats_row(**KEY, car_count=5012))
+    assert put_stats(client, KEY).json() == {"stored": True, "embedded": True}
+    (chunk,) = stats_chunks(engine)
+    assert "5012" in chunk.text and "4821" not in chunk.text
+
+
+def test_ac13_no_stats_removes_the_chunk(client, engine, listing_service):
+    """AC-13 / G-13.c: 404 no_stats removes the chunk and reports stored false; with no chunk
+    it is not an error either."""
+    listing_service.add(stats_row(**KEY))
+    put_stats(client, KEY)
+    listing_service.remove(**KEY)
+
+    assert put_stats(client, KEY).json() == {"stored": False, "embedded": False}
+    assert stats_chunks(engine) == []
+    assert put_stats(client, KEY).json() == {"stored": False, "embedded": False}
+
+
+def test_ac13_listing_service_unreachable_leaves_the_chunk(client, engine, listing_service):
+    """AC-13: listing-service unreachable is 503 registry_unavailable; the chunk stays."""
+    listing_service.add(stats_row(**KEY))
+    put_stats(client, KEY)
+    (before,) = stats_chunks(engine)
+    listing_service.add(stats_row(**KEY, car_count=1))
+    listing_service.down = True
+
+    resp = put_stats(client, KEY)
+
+    assert resp.status_code == 503
+    assert resp.headers["content-type"].startswith("application/problem+json")
+    assert resp.json()["code"] == "registry_unavailable"
+    (after,) = stats_chunks(engine)
+    assert (after.id, after.text) == (before.id, before.text)
+
+
+def test_ac14_refresh_counts_refreshed_and_removed(client, engine, listing_service):
+    """AC-14 / G-13.d: two stored keys, one now changed and one now no_stats."""
+    listing_service.add(stats_row(**KEY))
+    listing_service.add(stats_row(**OTHER_KEY))
+    put_stats(client, KEY)
+    put_stats(client, OTHER_KEY)
+    listing_service.add(stats_row(**KEY, recall_campaigns=4))
+    listing_service.remove(**OTHER_KEY)
+
+    resp = client.post("/internal/v1/chunks/model-stats/refresh")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"refreshed": 1, "removed": 1}
+    (chunk,) = stats_chunks(engine)
+    assert chunk.model_code == "1092" and "4 recall campaigns" in chunk.text
+
+
+@pytest.mark.nodb
+def test_g13_missing_values_rendered_as_unknown():
+    """G-13.b: a row with no mileage, share or owner count still renders, in both languages."""
+    from agent.model_stats import render_model_stats
+
+    row = ModelStatsRow(
+        **stats_row(median_last_test_km=None, leasing_or_rental_share=None, median_owner_count=None)
+    )
+    english, hebrew = render_model_stats(row).split("\n")
+    assert english.count("unknown") == 3
+    assert hebrew.count("לא ידוע") == 3

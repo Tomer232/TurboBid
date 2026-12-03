@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 from agent.models import VECTOR_DIMENSION
 from agent.settings import DEFAULT_EMBEDDING_MODEL_ID
 from alembic.config import Config
@@ -184,6 +185,12 @@ class BrokenLangfuse:
 
     def flush(self) -> None:
         raise RuntimeError("langfuse is down")
+
+
+# AC-17: run a test with Langfuse unconfigured, then with a Langfuse that raises on every call.
+WITHOUT_WORKING_LANGFUSE = pytest.mark.parametrize(
+    "bedrock", [None, BrokenLangfuse()], indirect=True, ids=["unconfigured", "raising"]
+)
 
 
 # ---------- listing-service ----------
