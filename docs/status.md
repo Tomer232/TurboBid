@@ -2,15 +2,22 @@
 
 | | |
 |---|---|
-| Last session | 2026-12-02 |
-| TurboBid `main` synced to | the PR #29 merge; release tag `v0.1.0` is on 87e9478 |
-| Course repo synced to | a695045 (2 Dec: two LangGraph tutorials and a README row; `tasks/mid_project.md` unchanged since 25 Nov, no effect on our spec) |
+| Last session | 2026-12-03 |
+| TurboBid `main` synced to | 0b680b1 (PR #31 merge); release tag `v0.1.0` is on 87e9478 |
+| Course repo synced to | a695045 (checked 3 Dec, no change since 2 Dec; `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## In progress
 - PR #25 (`CLAUDE.md` working agreement v2) merged on 2 Dec with Tomer's explicit yes, before its checks were visible. GitHub Actions was slow that afternoon: the PR's run appeared about 18 minutes late and passed, on commit ec336e2; the commits after it changed only this file. Nothing left to investigate unless it happens again
 - PR #26 (`CHANGELOG.md`, `AGENTS.md`) merged on 2 Dec, CI green, and tagged `v0.1.0` (87e9478)
 - PR #27 (README links to this file) merged 2 Dec, CI green
-- **Spec 003 rewritten to requirements v3 (PR #29, merged 2 Dec) and approved by Tomer**, including the photo rules: required at submit, never zero once submitted, first photo is the cover, no thumbnails. **Next: start an Opus Builder on it** (`feat/003-documents-and-relay`), then rewrite spec 004
+- **Spec 003 built and merged (PR #31, 3 Dec):** all 21 acceptance criteria met, CI green. `python-multipart` approved and added to the approved libraries. Carried forward from the review:
+  - `documents.status` has a CHECK allowing only `uploaded`; spec 006 must widen it
+  - Uploads hold the listing row lock during the S3 write, so a bid on a live listing waits for a concurrent upload on that listing. Accepted for the demo; revisit only if NF-14 is missed
+  - The root `.env.example` says `us-east-1`, the worker's says `il-central-1`. The account is `us-east-1`; spec 011 settles it
+  - Local test notes: use `127.0.0.1`, not `localhost`, in `TEST_DATABASE_URL` (the session hangs otherwise); `test_bid_concurrency::test_ac8` failed once on Windows on tied timestamps and passed on re-run, CI is unaffected
+  - A release is due: `Unreleased` holds spec 003 (a feature, so `v0.2.0`)
+- **Spec 004 rewritten to requirements v3 (PR #30, merged 3 Dec).** Tomer, 3 Dec: build on Titan Embed v2, 1024 dimensions; the Titan against Cohere comparison (R-3) moves to spec 013, using the `reembed` command. **An Opus Builder is running on it** (`feat/004-chunks-and-retrieval`); its PR needs the Architect's review
+- The AWS connector was disconnected on 3 Dec ("connection was invalidated"). Tomer must reconnect it in the connector settings before any AWS read; nothing was read from AWS this session
 - Follow-up for spec 009: the `auction.closed` event carries no `request_id`, unlike `listing.live` and `bid.placed`; add it when notifications are specified
 - Repo cleanup done 2 Dec: 24 merged remote branches, 9 local branches and 3 old agent worktrees deleted
 
@@ -52,10 +59,11 @@ The course account, us-east-1, shared by the whole class. Tomer has two stopped 
 
 ## To do, in order
 1. [x] Realign `docs/requirements.md` to spec v3: done 2 Dec, version 3. Hebrew and English are both first-class (section 14, decided 2 Dec). Tomer approved the Architect's choices. Open items O-1 to O-4 are in its section 17
-2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 003, 011, 012, 014 (registry, new). Still stale: 004, 006 (a to c), 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
+2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 003, 004, 011, 012, 014 (registry, new). Still stale: 006 (a to c), 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
 3. [x] Spec 001 built and merged (PR #17, 2 Dec): 96 tests, CI green, all 27 acceptance criteria met
    - Spec 002 (bids and close) built and merged (PR #24, 2 Dec): all 18 acceptance criteria met
    - Spec 005 (worker) built and merged (PR #20, 2 Dec): all 18 acceptance criteria met
+   - Spec 003 (photos, documents, relay) built and merged (PR #31, 3 Dec): all 21 acceptance criteria met
    - Spec 014 (registry) built and merged (PR #21, 2 Dec): 20 of 22 acceptance criteria met. data.gov.il refuses the bulk files to our client, so the load pages through the datastore API (ADR 003); the mileage dataset, 2.5 million rows, downloaded in 101 s. AC-18 and AC-19 (a real full load and a real plate lookup under 300 ms, both on the instance) are open until the instance is released
 4. [ ] Spec 011: Postgres on the instance, deploy and CD. Waits for staff's answer on the RAGFlow instance; spec 011 needs the facts in "AWS account" above written into it first
 5. [ ] Day one on the instance: test data.gov.il file downloads from us-east-1, and check free disk (40 GB needed)
