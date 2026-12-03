@@ -20,6 +20,8 @@ from agent.settings import DEFAULT_EMBEDDING_MODEL_ID
 from alembic.config import Config
 from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
@@ -27,7 +29,9 @@ SERVICE_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_URL = "postgresql+psycopg://turbobid:turbobid@localhost:5432/turbobid_test"
 AWS_REGION = "us-east-1"
 MODEL_ID = DEFAULT_EMBEDDING_MODEL_ID
+DOCUMENT_MODEL_ID = "test.document-model"
 LISTING_SERVICE_URL = "http://listing.test"
+BUCKET = "turbobid-test-files"
 
 
 # ---------- database ----------
@@ -110,6 +114,9 @@ def throttling_error() -> ClientError:
     )
 
 
+NO_TOOL_CALL = object()
+
+
 class FakeBedrockRuntime:
     """Stands in for the boto3 `bedrock-runtime` client (NF-34).
 
@@ -125,8 +132,39 @@ class FakeBedrockRuntime:
         self.failures: list[Exception] = []
         self.fail_always: Exception | None = None
 
+        # Converse: each call takes the next scripted reply, a tool input (dict), NO_TOOL_CALL
+        # or an exception to raise.
+        self.converse_calls: list[dict[str, Any]] = []
+        self.replies: list[Any] = []
+        self.converse_fail_always: Exception | None = None
+
     def pin(self, marker: str, vector: list[float]) -> None:
         self.pinned[marker] = vector
+
+    def converse(self, **request: Any) -> dict[str, Any]:
+        self.converse_calls.append(request)
+        if self.converse_fail_always is not None:
+            raise self.converse_fail_always
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        if reply is NO_TOOL_CALL:
+            content = [{"text": "I cannot help with that."}]
+        else:
+            tool_name = request["toolConfig"]["tools"][0]["toolSpec"]["name"]
+            content = [{"toolUse": {"toolUseId": "t1", "name": tool_name, "input": reply}}]
+        return {
+            "output": {"message": {"role": "assistant", "content": content}},
+            "stopReason": "tool_use",
+            "usage": {"inputTokens": 1200, "outputTokens": 300, "totalTokens": 1500},
+        }
+
+    def tool_schemas(self) -> list[dict[str, Any]]:
+        """The reply schema sent with each Converse call, in call order."""
+        return [
+            call["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"]["json"]
+            for call in self.converse_calls
+        ]
 
     def invoke_model(self, *, modelId: str, body: str, contentType: str, accept: str) -> Any:
         request = json.loads(body)
@@ -154,6 +192,12 @@ class FakeObservation:
         self.started = kwargs
         self.updates: list[dict[str, Any]] = []
         self.ended = False
+        self.children: list[FakeObservation] = []
+
+    def start_observation(self, **kwargs: Any) -> FakeObservation:
+        child = FakeObservation(**kwargs)
+        self.children.append(child)
+        return child
 
     def update(self, **kwargs: Any) -> FakeObservation:
         self.updates.append(kwargs)
@@ -235,6 +279,86 @@ class FakeListingService:
         if key not in self.rows:
             return httpx.Response(404, json={"code": "no_stats", "status": 404})
         return httpx.Response(200, json=self.rows[key])
+
+
+# ---------- files ----------
+
+
+def text_pdf(pages: list[str]) -> bytes:
+    """A PDF whose pages carry a text layer, one line of the PDF per line of text."""
+    writer = PdfWriter()
+    font = writer._add_object(
+        DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+    )
+    for page_text in pages:
+        page = writer.add_blank_page(612, 792)
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
+        lines = " ".join(f"({_pdf_escape(line)}) Tj T*" for line in page_text.split("\n"))
+        stream = DecodedStreamObject()
+        stream.set_data(f"BT /F1 10 Tf 72 720 Td 12 TL {lines} ET".encode("latin-1"))
+        page[NameObject("/Contents")] = writer._add_object(stream)
+    return _pdf_bytes(writer)
+
+
+def scanned_pdf(page_count: int) -> bytes:
+    """A PDF whose pages have no text layer, like a scan."""
+    writer = PdfWriter()
+    for _ in range(page_count):
+        writer.add_blank_page(612, 792)
+    return _pdf_bytes(writer)
+
+
+def _pdf_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _pdf_bytes(writer: PdfWriter) -> bytes:
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+# A JPEG signature and filler: the service never decodes it, it only passes the bytes on.
+JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"made-up image bytes" * 10
+
+
+# ---------- model replies ----------
+
+
+def classified(document_type: str, *, blank: bool = False) -> dict[str, Any]:
+    return {"document_type": document_type, "blank": blank}
+
+
+def field(name: str, value: Any, quote: str, page: int = 1) -> dict[str, Any]:
+    return {"name": name, "value": value, "quote": quote, "page": page}
+
+
+def extracted(
+    fields: list[dict[str, Any]] | None = None,
+    *,
+    issue_date: str | None = None,
+    issuer: str | None = None,
+    transcript: list[str] | None = None,
+    summary: str | None = None,
+) -> dict[str, Any]:
+    reply: dict[str, Any] = {"issue_date": issue_date, "issuer": issuer}
+    if summary is None:
+        reply["fields"] = fields or []
+    else:
+        reply["summary"] = summary
+    if transcript is not None:
+        reply["transcript"] = [
+            {"page": number, "text": text} for number, text in enumerate(transcript, start=1)
+        ]
+    return reply
 
 
 # ---------- requests ----------

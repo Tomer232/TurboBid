@@ -10,6 +10,8 @@ from agent.models import VECTOR_DIMENSION
 
 DEFAULT_EMBEDDING_MODEL_ID = "amazon.titan-embed-text-v2:0"
 DEFAULT_LISTING_SERVICE_URL = "http://127.0.0.1:8001"
+# Room for five pages of transcript (EX-2) plus the fields of an inspection report.
+DEFAULT_DOCUMENT_MAX_OUTPUT_TOKENS = 16_000
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,10 @@ class Settings:
     embedding_model_id: str = DEFAULT_EMBEDDING_MODEL_ID
     embedding_dimension: int = VECTOR_DIMENSION
     listing_service_url: str = DEFAULT_LISTING_SERVICE_URL
+    # The model that reads documents (BR-1). Required by the app; no default on purpose, so
+    # the model in use is always the one recorded in the environment.
+    document_model_id: str | None = None
+    document_max_output_tokens: int = DEFAULT_DOCUMENT_MAX_OUTPUT_TOKENS
     # Tracing is off unless both keys are set (NF-29).
     langfuse_public_key: str | None = None
     langfuse_secret_key: str | None = None
@@ -45,6 +51,10 @@ class Settings:
             embedding_model_id=env_str("EMBEDDING_MODEL_ID", DEFAULT_EMBEDDING_MODEL_ID),
             embedding_dimension=env_int("EMBEDDING_DIMENSION", VECTOR_DIMENSION),
             listing_service_url=env_str("LISTING_SERVICE_URL", DEFAULT_LISTING_SERVICE_URL),
+            document_model_id=env_str("DOCUMENT_MODEL_ID"),
+            document_max_output_tokens=env_int(
+                "DOCUMENT_MAX_OUTPUT_TOKENS", DEFAULT_DOCUMENT_MAX_OUTPUT_TOKENS
+            ),
             langfuse_public_key=env_str("LANGFUSE_PUBLIC_KEY"),
             langfuse_secret_key=env_str("LANGFUSE_SECRET_KEY"),
             langfuse_host=env_str("LANGFUSE_HOST"),

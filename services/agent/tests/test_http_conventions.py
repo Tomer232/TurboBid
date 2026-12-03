@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from agent.app import create_app
 from agent.settings import Settings
-from agent_testkit import AWS_REGION
+from agent_testkit import AWS_REGION, DOCUMENT_MODEL_ID
 from fastapi.testclient import TestClient
 from tb_common.settings import SettingsError
 
@@ -48,6 +48,7 @@ def test_nf31_healthz_unhealthy_when_db_down(_aws_env):
         Settings(
             database_url="postgresql+psycopg://nobody:x@127.0.0.1:1/none?connect_timeout=1",
             aws_region=AWS_REGION,
+            document_model_id=DOCUMENT_MODEL_ID,
         ),
         configure_logs=False,
     )
@@ -62,6 +63,16 @@ def test_nf22_refuses_to_start_without_region(monkeypatch):
     """NF-22: Bedrock needs AWS_REGION; credentials come from the environment, never settings."""
     monkeypatch.delenv("AWS_REGION", raising=False)
     with pytest.raises(SettingsError, match="AWS_REGION"):
+        create_app(configure_logs=False)
+
+
+@pytest.mark.nodb
+def test_br1_refuses_to_start_without_document_model_id(monkeypatch):
+    """BR-1: DOCUMENT_MODEL_ID is required and has no default in code."""
+    monkeypatch.setenv("AWS_REGION", AWS_REGION)
+    monkeypatch.delenv("DOCUMENT_MODEL_ID", raising=False)
+    assert Settings.from_env().document_model_id is None
+    with pytest.raises(SettingsError, match="DOCUMENT_MODEL_ID"):
         create_app(configure_logs=False)
 
 
