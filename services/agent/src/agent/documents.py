@@ -68,11 +68,9 @@ def store_document(
         for piece in pieces:
             if unused_rows[piece.embedded_text]:
                 row = unused_rows[piece.embedded_text].pop(0)
-                row.listing_id, row.page, row.position = (
-                    document.listing_id,
-                    piece.page,
-                    piece.position,
-                )
+                row.listing_id = document.listing_id
+                row.page = piece.page
+                row.position = piece.position
                 continue
             if piece.embedded_text not in new_vectors:
                 new_vectors[piece.embedded_text] = bedrock.embed(
