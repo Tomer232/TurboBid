@@ -4,7 +4,9 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- Photos and documents: upload to a private S3 bucket, photo streaming with cache headers, `photos` on listing responses; submit now needs at least one photo. The outbox relay (`make run-relay`) sends listing-service events to SQS (spec 003)
 
 ## v0.1.0 - 2026-12-02
 
