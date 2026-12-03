@@ -1,0 +1,271 @@
+"""The document checks (spec 006c): the flow of the 006 overview, driven across
+listing-service and agent-service.
+
+A `checking` listing ends in exactly one of two states: `live` with stored badges, or
+`check_failed` with a reason the seller can act on. Failures this module cannot classify
+(a 5xx or a timeout that outlived the retries, an unexpected answer) are raised, so the
+message is redelivered and eventually reaches the dead-letter queue (O-8).
+"""
+
+from __future__ import annotations
+
+import contextvars
+import logging
+import time
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from typing import Any
+
+from worker.agent_client import AgentClient, AiUnavailable
+from worker.listing_client import (
+    EVALUATE_PATH,
+    DocumentRef,
+    Evaluation,
+    ListingClient,
+    ListingRef,
+    UnexpectedResponse,
+)
+from worker.service_client import RejectedRequest, ServiceUnavailable
+
+log = logging.getLogger("worker.checks")
+
+CHECKING = "checking"
+LIVE = "live"
+CHECK_FAILED = "check_failed"
+UPLOADED = "uploaded"
+
+MAX_CONCURRENT_READS = 5  # NF-12
+
+
+class ReevaluateFailed(RuntimeError):
+    """At least one live listing could not be re-evaluated (O-14)."""
+
+
+@contextmanager
+def logged_step(step: str, listing_id: str, **ids: str) -> Iterator[None]:
+    """NF-30: a line when a step starts and one when it ends, with its duration and outcome.
+    Only ids are logged, never a file name or anything read from a document."""
+    context = {"step": step, "listing_id": listing_id, **ids}
+    started = time.monotonic()
+    log.info("step started", extra=context)
+    try:
+        yield
+    except Exception as exc:
+        _log_step_end(context, started, type(exc).__name__, logging.WARNING)
+        raise
+    _log_step_end(context, started, "ok", logging.INFO)
+
+
+def _log_step_end(context: dict[str, str], started: float, outcome: str, level: int) -> None:
+    duration_ms = round((time.monotonic() - started) * 1000, 1)
+    log.log(
+        level, "step finished", extra={**context, "outcome": outcome, "duration_ms": duration_ms}
+    )
+
+
+def _reason(code: str, details: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The `{code, message, details}` of spec 001. The web app words it from the code (I-6)."""
+    return {"code": code, "message": "", "details": details or {}}
+
+
+def _log_rejected(exc: RejectedRequest, listing_id: str) -> None:
+    log.error(
+        "request rejected: a bug on our side",
+        extra={
+            "listing_id": listing_id,
+            "route": exc.route,
+            "status_code": exc.status_code,
+            "code": exc.code,
+        },
+    )
+
+
+@contextmanager
+def _rejections_logged(listing_id: str) -> Iterator[None]:
+    """O-12: a live listing is never moved, so a rejection is logged as in O-7 and raised."""
+    try:
+        yield
+    except RejectedRequest as exc:
+        _log_rejected(exc, listing_id)
+        raise
+
+
+# ---------- steps ----------
+
+
+def _read_and_store(
+    listing: ListingRef, document: DocumentRef, listings: ListingClient, agent: AgentClient
+) -> None:
+    """O-2, O-3: an `unreadable` or `other_car` reading is stored like any other."""
+    with logged_step("read_document", listing.id, document_id=document.id):
+        reading = agent.read_document(listing, document)
+    log.info(
+        "document read",
+        extra={
+            "listing_id": listing.id,
+            "document_id": document.id,
+            "reading_outcome": reading.get("outcome"),
+        },
+    )
+    with logged_step("store_reading", listing.id, document_id=document.id):
+        listings.store_reading(document.id, reading)
+
+
+def _read_uploaded_documents(
+    listing: ListingRef, listings: ListingClient, agent: AgentClient
+) -> None:
+    """O-2: read every `uploaded` document, up to 5 at once. Every read runs to its end
+    before the first failure is raised, so the readings that succeeded are stored (O-4)."""
+    documents = [d for d in listings.list_documents(listing.id) if d.status == UPLOADED]
+    with ThreadPoolExecutor(MAX_CONCURRENT_READS, thread_name_prefix="read") as pool:
+        # Each read runs in a copy of this context, so its calls and logs keep the request id.
+        futures = [
+            pool.submit(
+                contextvars.copy_context().run, _read_and_store, listing, document, listings, agent
+            )
+            for document in documents
+        ]
+    for future in futures:
+        future.result()
+
+
+def _evaluate(listing_id: str, listings: ListingClient) -> Evaluation:
+    with logged_step("evaluate", listing_id):
+        return listings.evaluate(listing_id)
+
+
+def _store_card(listing_id: str, card_text: str, agent: AgentClient) -> None:
+    with logged_step("store_listing_card", listing_id):
+        agent.store_listing_card(listing_id, card_text)
+
+
+def _transition(listing_id: str, to: str, reason: dict[str, Any], listings: ListingClient) -> None:
+    with logged_step("transition", listing_id, to=to):
+        listings.transition(listing_id, to, reason)
+
+
+def _refresh_badges(listing_id: str, listings: ListingClient, agent: AgentClient) -> None:
+    """O-12, O-14: evaluate a live listing and store its card."""
+    evaluation = _evaluate(listing_id, listings)
+    if evaluation.blocked_fields is not None:
+        # 006a F-5 stores a contradicting licence on a live listing as `other_car`, so a
+        # block here is a bug in listing-service.
+        log.error(
+            "evaluate blocked a live listing",
+            extra={"listing_id": listing_id, "route": f"POST {EVALUATE_PATH}"},
+        )
+        raise UnexpectedResponse("evaluate returned blocked for a live listing")
+    _store_card(listing_id, evaluation.card_text, agent)
+
+
+# ---------- flows ----------
+
+
+def run_checks(listing_id: str, listings: ListingClient, agent: AgentClient) -> None:
+    """`listing.created`, O-1 to O-8: end a `checking` listing `live` or `check_failed`."""
+    listing = listings.get_listing(listing_id)
+    if listing is None or listing.status != CHECKING:
+        log.info(
+            "listing is not checking; nothing to do",
+            extra={"listing_id": listing_id, "status": listing.status if listing else None},
+        )
+        return
+    failure = _failure_of_checks(listing, listings, agent)
+    if failure is None:
+        _transition(listing.id, LIVE, _reason("checks_passed"), listings)
+    else:
+        _transition(listing.id, CHECK_FAILED, failure, listings)
+    log.info(
+        "checks finished",
+        extra={"listing_id": listing.id, "result": failure["code"] if failure else LIVE},
+    )
+
+
+def _failure_of_checks(
+    listing: ListingRef, listings: ListingClient, agent: AgentClient
+) -> dict[str, Any] | None:
+    """Read, evaluate and store the card. Returns the `check_failed` reason, or None when
+    the listing may go live: the only way to None is an evaluate that succeeded and did not
+    block, followed by a stored card."""
+    try:
+        _read_uploaded_documents(listing, listings, agent)
+        evaluation = _evaluate(listing.id, listings)
+        if evaluation.blocked_fields is not None:
+            # Field names only: the values are the car's identifiers (NF-30).
+            log.info(
+                "licence contradicts the registry",
+                extra={
+                    "listing_id": listing.id,
+                    "fields": [f.get("name") for f in evaluation.blocked_fields],
+                },
+            )
+            return _reason("licence_mismatch", {"fields": evaluation.blocked_fields})
+        _store_card(listing.id, evaluation.card_text, agent)
+    except AiUnavailable:
+        return _reason("ai_unavailable")
+    except RejectedRequest as exc:
+        _log_rejected(exc, listing.id)
+        return _reason("internal_error")
+    return None
+
+
+def _live_listing(listing_id: str, listings: ListingClient) -> ListingRef | None:
+    """O-10: the listing when it is live, otherwise None."""
+    listing = listings.get_listing(listing_id)
+    if listing is None or listing.status != LIVE:
+        log.info(
+            "listing is not live; nothing to do",
+            extra={"listing_id": listing_id, "status": listing.status if listing else None},
+        )
+        return None
+    return listing
+
+
+def recheck_added_document(
+    listing_id: str, document_id: str, listings: ListingClient, agent: AgentClient
+) -> None:
+    """`document.added`, O-10 to O-13: read the new document, then refresh the badges."""
+    listing = _live_listing(listing_id, listings)
+    if listing is None:
+        return
+    with _rejections_logged(listing.id):
+        documents = {d.id: d for d in listings.list_documents(listing.id)}
+        document = documents.get(document_id)
+        # Gone (deleted since) or already read: nothing to read, the badges still refresh.
+        if document is not None and document.status == UPLOADED:
+            _read_and_store(listing, document, listings, agent)
+        _refresh_badges(listing.id, listings, agent)
+
+
+def recheck_removed_document(
+    listing_id: str, document_id: str, listings: ListingClient, agent: AgentClient
+) -> None:
+    """`document.removed`, O-10 to O-13 (D-15): listing-service already deleted the facts
+    with the document; drop its chunks, then refresh the badges."""
+    listing = _live_listing(listing_id, listings)
+    if listing is None:
+        return
+    with _rejections_logged(listing.id):
+        with logged_step("delete_document_chunks", listing.id, document_id=document_id):
+            agent.delete_document_chunks(document_id)
+        _refresh_badges(listing.id, listings, agent)
+
+
+def reevaluate_live_listings(listings: ListingClient, agent: AgentClient) -> None:
+    """`badges.reevaluate`, O-14 (C-17): refresh every live listing's badges; one failing
+    does not stop the others, and the run raises at the end if any failed."""
+    listing_ids = listings.live_listing_ids()
+    failed = 0
+    for listing_id in listing_ids:
+        try:
+            _refresh_badges(listing_id, listings, agent)
+        except (AiUnavailable, ServiceUnavailable, RejectedRequest, UnexpectedResponse) as exc:
+            failed += 1
+            log.error(
+                "re-evaluating a live listing failed",
+                extra={"listing_id": listing_id, "error": str(exc)},
+            )
+    log.info("live listings re-evaluated", extra={"listings": len(listing_ids), "failed": failed})
+    if failed:
+        raise ReevaluateFailed(f"{failed} of {len(listing_ids)} live listings failed")

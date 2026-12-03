@@ -12,10 +12,18 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from worker.agent_client import AgentClient
+from worker.checks import (
+    recheck_added_document,
+    recheck_removed_document,
+    reevaluate_live_listings,
+    run_checks,
+)
 from worker.listing_client import CloseOutcome, ListingClient, UnexpectedResponse
 from worker.messages import Message
 from worker.scheduling import AuctionCloseScheduler
 from worker.timeutil import ceil_to_second, parse_utc, utcnow
+from worker.visibility import EXTEND_EVERY_SECONDS, keep_visible
 
 log = logging.getLogger("worker.handlers")
 
@@ -30,7 +38,9 @@ class Deps:
 
     listing: ListingClient
     scheduler: AuctionCloseScheduler
+    agent: AgentClient
     clock: Callable[[], datetime] = field(default=utcnow)
+    visibility_every_seconds: float = EXTEND_EVERY_SECONDS
 
 
 Handler = Callable[[Message, Deps], None]
@@ -41,11 +51,15 @@ class InvalidPayload(ValueError):
     and ends in the dead-letter queue instead of disappearing (NF-7)."""
 
 
-def _listing_id(message: Message) -> str:
-    value = message.payload.get("listing_id")
+def _payload_id(message: Message, name: str) -> str:
+    value = message.payload.get(name)
     if not isinstance(value, str) or not value:
-        raise InvalidPayload("payload.listing_id is missing")
+        raise InvalidPayload(f"payload.{name} is missing")
     return value
+
+
+def _listing_id(message: Message) -> str:
+    return _payload_id(message, "listing_id")
 
 
 def handle_listing_live(message: Message, deps: Deps) -> None:
@@ -98,8 +112,58 @@ def handle_auction_close(message: Message, deps: Deps) -> None:
     )
 
 
+def handle_listing_created(message: Message, deps: Deps) -> None:
+    """Spec 006c O-1 to O-9: read the listing's documents, evaluate, and end the listing
+    `live` or `check_failed`.
+
+    Twice is harmless (O-16): a second run finds the listing no longer `checking` and stops.
+    If the first run died midway, documents it read are no longer `uploaded` and are not
+    read again, and storing a reading, evaluating and storing the card are safe to repeat.
+    """
+    listing_id = _listing_id(message)
+    with keep_visible(message, deps.visibility_every_seconds):
+        run_checks(listing_id, deps.listing, deps.agent)
+
+
+def handle_document_added(message: Message, deps: Deps) -> None:
+    """Spec 006c O-10 to O-13 (D-14): read a document added to a live listing, then refresh
+    its badges. The listing stays `live`.
+
+    Twice is harmless (O-16): the document is read only while it is still `uploaded`;
+    storing a reading, evaluating and storing the card are safe to repeat.
+    """
+    listing_id = _listing_id(message)
+    document_id = _payload_id(message, "document_id")
+    with keep_visible(message, deps.visibility_every_seconds):
+        recheck_added_document(listing_id, document_id, deps.listing, deps.agent)
+
+
+def handle_document_removed(message: Message, deps: Deps) -> None:
+    """Spec 006c O-10 to O-13 (D-15): drop a removed document's chunks, then refresh the
+    live listing's badges.
+
+    Twice is harmless (O-16): deleting chunks that are already gone succeeds (spec 004
+    R-2.e), and evaluating and storing the card are safe to repeat.
+    """
+    listing_id = _listing_id(message)
+    document_id = _payload_id(message, "document_id")
+    with keep_visible(message, deps.visibility_every_seconds):
+        recheck_removed_document(listing_id, document_id, deps.listing, deps.agent)
+
+
+def handle_badges_reevaluate(message: Message, deps: Deps) -> None:
+    """Spec 006c O-14 (C-17): re-evaluate every live listing once a night, so documents past
+    their expiry lose their green.
+
+    Twice is harmless (O-16): evaluating and storing a card are safe to repeat, and give the
+    same result for the same facts and date.
+    """
+    with keep_visible(message, deps.visibility_every_seconds):
+        reevaluate_live_listings(deps.listing, deps.agent)
+
+
 def _placeholder(message: Message, deps: Deps) -> None:
-    """P-1: log the event and return. Specs 006 and 009 replace these.
+    """P-1: log the event and return. Spec 009 replaces these.
 
     Twice is harmless: it only writes a log line.
     """
@@ -116,9 +180,10 @@ def _placeholder(message: Message, deps: Deps) -> None:
 HANDLERS: Mapping[str, Handler] = {
     "listing.live": handle_listing_live,
     "auction.close": handle_auction_close,
-    "listing.created": _placeholder,
+    "listing.created": handle_listing_created,
+    "document.added": handle_document_added,
+    "document.removed": handle_document_removed,
+    "badges.reevaluate": handle_badges_reevaluate,
     "bid.placed": _placeholder,
     "auction.closed": _placeholder,
-    "document.added": _placeholder,
-    "document.removed": _placeholder,
 }

@@ -1,136 +1,139 @@
-# Spec 006: the three checks and the brief (overview)
+# Spec 006: reading documents, facts and the three badges (overview)
 
-This is the core of the product. It is built as three specs, one per service, that share the flow and the data shapes defined here. Read this file first, then your part:
+This is the core of the product: the model reads the seller's documents into facts, and code turns facts into three badges. It is built as three specs, one per service, that share the flow and the shapes defined here. Read this file first, then your part.
 
-| Part | Service | File |
-|---|---|---|
-| 006a | listing-service: stores the brief, rejects unsourced claims | `006a-brief-storage.md` |
-| 006b | agent-service: model check, document reading, brief composition | `006b-check-jobs.md` |
-| 006c | worker: runs the flow, handles failure | `006c-check-orchestration.md` |
+| Part | Service | File | Can start |
+|---|---|---|---|
+| 006a | listing-service: facts, badge rules, trust rank, listing card text | `006a-facts-and-badges.md` | now (003 is merged) |
+| 006b | agent-service: classify and extract a document, validate, store its chunks | `006b-document-reading.md` | after 004 is merged |
+| 006c | worker: runs the flow, handles failure and re-runs | `006c-check-orchestration.md` | now (005 is merged) |
 
-The three parts can be built in parallel. Each one mocks the other two using the shapes below. Needs 003, 004, 005 and 007 merged.
+Each part mocks the other two using the shapes below. Matches `docs/requirements.md` version 3, sections 5 and 6. Implements `docs/spec.md` sections 3, 4 and 8.
+
+**Scope (Tomer, 3 Dec 2026): every must, no should.** Left for one follow-up spec after the web UI: live check progress (C-15), the scan-against-original rule (C-18), model statistics beside the badges (C-19), removing personal details from chunk text (D-13), the stuck-listing sweeper (NF-8). Document removal (D-15) is the one should item built here, because spec 003 already deletes the file and the badges must not keep reasons from a document that is gone.
 
 ## 1. The flow
 
 ```mermaid
 sequenceDiagram
-    participant W as worker
-    participant L as listing-service
-    participant V as NHTSA vPIC
-    participant A as agent-service
-    participant P as pricing-service
-    Note over W: listing.created arrives
+    participant S as seller
+    participant L as listing-service (006a)
+    participant W as worker (006c)
+    participant A as agent-service (006b)
+    participant B as Bedrock
+    S->>L: submit
+    Note over L: copies registry and seller facts,<br/>status checking, emits listing.created
     W->>L: get listing + documents
-    W->>V: decode VIN
-    alt VIN does not decode, or decodes to a different car
-        W->>L: transition check_failed (vin_mismatch + decoded values)
-    else matches
-        W->>A: ensure corpus for model year (poll until ready)
-        par
-            W->>A: model check
-        and one call per document
-            W->>A: read document
-            W->>L: store extraction
-            W->>A: index document chunks
-        end
-        W->>A: compose brief (identity, model claims, extractions)
-        A->>P: price range
-        A-->>W: brief content
-        W->>L: store brief (rejected if any claim lacks a source)
+    par one per document still "uploaded"
+        W->>A: read document (S3 location, listing plate)
+        A->>B: 1. classify
+        A->>B: 2. extract fields (odometer photo: read twice)
+        Note over A: validates fields in code,<br/>stores the document's chunks
+        A-->>W: reading
+        W->>L: store reading (facts)
+    end
+    W->>L: evaluate
+    Note over L: badge rules, coverage, nudges,<br/>trust rank. No model call
+    alt licence contradicts the registry (C-2)
+        L-->>W: blocked + both values
+        W->>L: transition check_failed
+    else
+        L-->>W: badges stored + listing card text
+        W->>A: store listing card
         W->>L: transition live
     end
 ```
 
-When a document is added to or removed from a **live** listing (`document.added`, `document.removed`), only the document steps and the compose-and-store steps run again. The identity and model claims are reused from the stored brief. The listing stays `live` throughout.
+A document added to or removed from a **live** listing (`document.added`, `document.removed`) runs only: read that document (or drop its chunks), store, evaluate, store the card. The listing stays `live` throughout.
+
+A nightly `badges.reevaluate` message re-runs "evaluate" for every live listing, so documents that have passed their expiry (C-17) lose their green.
 
 ## 2. Where each guarantee lives
 
 | Guarantee | Enforced by | Part |
 |---|---|---|
-| A claim without a source cannot be stored (C-9) | listing-service rejects the whole brief write | 006a |
-| Complaint counts are not written by the LLM (C-4) | counts come from 004's SQL statistics; claim text is built from a template | 006b |
-| Model claims are worded about the model, not this car (C-5) | the framing sentence is a code template; the LLM fills only the pattern description | 006b |
-| The LLM cannot add a claim (C-10) | the summary's sentences must cite claim keys; a sentence citing none, or a key that does not exist, is dropped by 006b and rejected by 006a | 006b, 006a |
-| Mileage timeline is checked in code (D-7) | a pure function over extracted events | 006b |
-| No listing goes live unchecked (NF-5) | the worker transitions to `live` only after the brief write succeeds | 006c |
+| The model cannot set or change a badge (C-10) | The badge module takes facts in and gives colours and reasons out. It imports no Bedrock client and no HTTP client; a test checks its imports | 006a |
+| A badge without a reason cannot be stored (C-9) | Rejected in code on write, and by a database constraint | 006a |
+| Red needs a fact (C-6) | Table-driven tests: no rule gives red when its inputs are missing (NF-40) | 006a |
+| Validation is code, not prompt (D-7) | A pure validation function in agent-service; a failing field is kept as `unverified`, never corrected | 006b |
+| A field the document does not contain is not invented (D-6) | A field whose quote is not found word for word in the page text is stored `unverified` | 006b |
+| Text inside a document is data (NF-25) | The model's only output is the typed extraction; nothing in it reaches a badge except through the rules | 006a, 006b |
+| No listing goes live unchecked | The worker transitions to `live` only after "evaluate" succeeded and was not blocked | 006c |
+| One listing's documents never reach another (Q-7) | Chunks are stored with the listing id through spec 004's store | 006b |
 
 ## 3. Shared shapes
 
-### Claim
+### Document reading (006b returns it, 006c carries it, 006a stores it)
 
 ```
-key          stable string, unique in the brief, e.g. "recall:23V123", "complaints:engine", "mileage:rollback:1"
-level        "model" | "car_verified" | "seller_documents"
-kind         see table
-severity     "info" | "flag"
-text         the sentence shown to the buyer
-sources      one or more Source; never empty
+document_id
+outcome          "read" | "unreadable" | "other_car"
+document_type    vehicle_licence | claims_report | lien_report | inspection_report |
+                 garage_invoice | odometer_photo | other          (null when unreadable)
+read_method      "text" (PDF text layer) | "image" (scan or photo)
+issue_date       YYYY-MM-DD or null
+issuer           string or null
+summary          one paragraph, only for "other"
+unreadable_reason  "illegible" | "empty" | "extraction_invalid"   (only when unreadable)
+fields[]         name, value, quote, page, status ("verified" | "unverified")
 ```
 
-| `kind` | `level` | Produced from |
-|---|---|---|
-| `identity_match` | `car_verified` | VIN decode equals the seller's make, model and year |
-| `recall` | `model` | one per NHTSA recall |
-| `no_recalls` | `model` | zero recalls for the model year |
-| `complaint_total` | `model` | total complaints and filing date range |
-| `complaint_pattern` | `model` | one per top component, up to 5: the count, plus a one or two sentence description of what owners reported |
-| `model_not_found` | `model` | NHTSA has no data under this model name |
-| `service_event` | `seller_documents` | one per extracted service event |
-| `service_summary` | `seller_documents` | number of records, date range, last recorded mileage |
-| `mileage_flag` | `seller_documents` | a reading lower than an earlier one, or the latest reading above the listing's mileage |
+`other_car` means the document's plate is present, valid and differs from the listing's plate (D-11): `fields` is empty and no chunks were stored. `fields` is also empty for `unreadable` and for `other`.
 
-### Source
+Field names per type (D-5). A repeated item carries an index:
 
-```
-type      "url" | "nhtsa_recall" | "nhtsa_complaint" | "document"
-url       required for url, nhtsa_recall, nhtsa_complaint
-ref       campaign number, complaint (ODI) number, or document id
-excerpt   optional, up to 300 characters of the source text
-page      optional, for documents
-```
+| Type | Field names |
+|---|---|
+| `vehicle_licence` | `plate`, `vin`, `make`, `model`, `year`, `colour`, `ownership_date`, `validity_date`, `tyre_front`, `tyre_rear`, `lien_remark` (bool) |
+| `claims_report` | `plate`, `issue_date`, `period_from`, `period_to`, `claims_count`, and per claim `claim.N.date`, `claim.N.damage_type` (`partial`, `theft`, `total_loss`), `claim.N.status` |
+| `lien_report` | `plate`, `issue_date`, `active_pledges` (int) |
+| `inspection_report` | `plate`, `vin`, `date`, `station_name`, `station_licence_number`, `odometer`, and `finding.engine`, `finding.gearbox`, `finding.brakes`, `finding.suspension`, `finding.chassis_body`, `finding.airbags`, each `ok`, `minor` or `fault` |
+| `garage_invoice` | `plate`, `date`, `garage_name`, `odometer`, `work_summary` |
+| `odometer_photo` | `odometer` |
 
-### Document extraction
+A field the document does not carry is absent from `fields`; it is never sent with a null or a guess.
+
+### Fact (006a stores it; the listing shows it)
 
 ```
-status              "extracted" | "unreadable"
-unreadable_reason   when unreadable: "not_a_service_record" | "illegible" | "extraction_invalid"
-events[]            date, mileage (may be null), shop_name (may be null), page,
-                    work_items[]: description, category
+source      "registry" | "document" | "seller"
+document_id only for source "document"
+name        as above for documents; registry and seller names are listed in 006a
+value       string, integer, boolean or date, as JSON
+quote, page only for source "document"
+status      "verified" | "unverified"
+as_of       registry data date | document issue date (upload date when not found) | submission time
 ```
 
-`category` is one of: `oil_change`, `brakes`, `tires`, `transmission`, `coolant`, `timing_belt`, `battery`, `other`.
-
-### Brief content
+### Badge (006a)
 
 ```
-claims[]          Claim, already in display order: flags first, then car_verified, seller_documents, model
-summary[]         sentences, each: text, claim_keys[] (never empty)   (may be an empty list)
-missing[]         buyer-visible gaps, e.g. "No service records uploaded", "2 files could not be read"
-nudges[]          seller-only: "No timing-belt record found" ...       (should, C-13)
-price             available, low, point, high, coverage, data_period, model_version | available: false, reason
-nhtsa_data_date   the corpus fetch date for this model year
-identity          decoded make, model, year, and the vPIC URL used
+badge      "identity" | "history" | "condition"
+colour     "green" | "yellow" | "red" | "grey"
+reasons[]  rule_id, params, fact_ids[]            never empty
+coverage   present, possible, missing[]           (C-12)
+nudges[]   document types that would improve it   (C-13, seller only)
 ```
+
+Services return codes, not sentences (I-6): a reason is a `rule_id` with `params`, and the web app's catalogue turns it into Hebrew or English. The rule ids are listed in 006a and are part of the contract.
 
 ### Why a check failed
 
-The transition to `check_failed` carries a structured reason, shown to the seller:
+The transition to `check_failed` carries the existing `{code, message, details}` reason (spec 001):
 
 | `code` | Meaning | Seller can |
 |---|---|---|
-| `vin_not_decodable` | vPIC could not decode the VIN | fix the VIN |
-| `vin_mismatch` | Decoded make, model or year differs. `details` holds the decoded values | fix the details |
-| `nhtsa_unavailable` | vPIC or the complaints API kept failing | retry later |
-| `corpus_failed` | Ingestion of the model year failed or took over 5 minutes | retry later |
-| `ai_unavailable` | Bedrock kept failing or throttling | retry later |
-| `timeout` | Stuck in `checking` for over 10 minutes | retry |
-| `internal_error` | The brief was rejected on write: a bug on our side, logged with the rejected claim keys | retry |
+| `licence_mismatch` | The uploaded licence's VIN or plate differs from the registry (C-2). `details` holds both values of each differing field | remove the wrong file or fix the plate, then retry |
+| `ai_unavailable` | Bedrock kept failing or throttling (NF-2) | retry later |
+| `internal_error` | A step was rejected by our own service: a bug, logged with the listing id | retry |
 
 ## 4. Decisions made here
 
-- **LLM calls per brief:** one per document, one for the complaint patterns, one for the summary. That is inside NF-17.
-- **A failed summary does not fail the listing.** If the summary call fails after its retries, the brief is published with an empty summary; every claim is still there. A failed model check or document read does fail the listing (`ai_unavailable`), because those produce claims. This refines NF-2.
-- **agent-service reads uploaded files straight from S3**, read-only, using the bucket and key listing-service hands out on its internal route. Files are not copied through listing-service.
-- **Model match rule for the identity check:** make and year must be equal; model is equal if, ignoring case, spaces and punctuation, one name equals the other or starts with it ("Civic Si" matches "Civic").
-- **Haiku reads PDFs and photos directly** through Bedrock's Converse API with forced structured output. The Bedrock model id is a setting. A hand-run smoke script (006b) confirms this on real Bedrock before the demo; if it does not work for PDFs or photos, the Builder stops and asks, and the fallback is Textract.
-- **Spec 001 amendment:** the internal transition's `reason` and the listing's `status_reason` are objects `{code, message, details}`, not strings.
+- **Model:** Claude Sonnet 5.5 on Bedrock reads documents (Tomer, 3 Dec). The model id is a setting; spec 013 measures field accuracy on real documents and may change it.
+- **No real documents yet.** Prompts and schemas are written from the field table above. Tests mock Bedrock. A hand-run script in 006b reads a folder of real files on real Bedrock once Tomer has them; until then extraction quality on real documents is unverified.
+- **Model calls (NF-17):** two per document, classify then extract; an odometer photo is classified once and read twice. Evaluation, the trust rank, the nudges and the listing card use none.
+- **agent-service reads the file straight from S3**, read-only, with the bucket and key listing-service hands out on its internal route. Files are not copied through listing-service.
+- **Chunks are stored by the reader.** agent-service stores a read document's chunks itself through spec 004's store, in the same call. A `vehicle_licence`, an `odometer_photo`, an `unreadable` file and an `other_car` file get no chunks.
+- **A licence that contradicts the registry on a live listing does not un-publish it.** The status machine has no way back from `live` (L-5) and bids may exist. On a live listing such a licence is stored as `other_car`: it contributes no facts and the seller sees "this document is for another car". The block (C-2) applies only while the listing is `checking`.
+- **Facts die with their document.** Deleting a document removes its facts in the database; the worker then drops its chunks and re-evaluates (D-15).
+- **Spec 003 amendment:** `documents.status` gains `read`, `unreadable` and `other_car`, and the row gains the reading's columns (006a).

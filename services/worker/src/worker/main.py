@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import boto3
 from tb_common.logs import configure_logging
 
+from worker.agent_client import AgentClient
 from worker.consumer import Consumer
 from worker.handlers import HANDLERS, Deps
 from worker.health import make_server, serve_in_background
@@ -35,7 +36,7 @@ log = logging.getLogger("worker.main")
 class Worker:
     consumer: Consumer
     sweeper: Sweeper | None
-    service_client: ServiceClient
+    service_clients: list[ServiceClient]
 
     def stop(self) -> None:
         self.consumer.stop()
@@ -46,14 +47,20 @@ class Worker:
 def build(settings: Settings) -> Worker:
     sqs = boto3.client("sqs", region_name=settings.aws_region)
     scheduler = boto3.client("scheduler", region_name=settings.aws_region)
-    service_client = ServiceClient(
+    listing_service = ServiceClient(
         settings.listing_service_url,
         timeout=settings.http_timeout_seconds,
         retries=settings.http_retries,
     )
-    listing = ListingClient(service_client)
+    agent_service = ServiceClient(
+        settings.agent_service_url,
+        timeout=settings.http_timeout_seconds,
+        retries=settings.http_retries,
+    )
+    listing = ListingClient(listing_service)
     deps = Deps(
         listing=listing,
+        agent=AgentClient(agent_service),
         scheduler=AuctionCloseScheduler(
             scheduler_client=scheduler,
             sqs_client=sqs,
@@ -75,7 +82,9 @@ def build(settings: Settings) -> Worker:
     sweeper = (
         Sweeper(listing, settings.sweep_interval_seconds) if settings.sweeper_enabled else None
     )
-    return Worker(consumer=consumer, sweeper=sweeper, service_client=service_client)
+    return Worker(
+        consumer=consumer, sweeper=sweeper, service_clients=[listing_service, agent_service]
+    )
 
 
 def install_signal_handlers(stop: Callable[[], None], signals: Iterable[int]) -> None:
@@ -106,7 +115,8 @@ def main() -> None:
 
     clean = worker.consumer.run()
     health.shutdown()
-    worker.service_client.close()
+    for client in worker.service_clients:
+        client.close()
     logging.shutdown()
     if not clean:
         # Handler threads that overran the grace period would block a normal exit; their

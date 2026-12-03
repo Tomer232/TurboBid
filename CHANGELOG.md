@@ -8,6 +8,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 - Photos and documents: upload to a private S3 bucket, photo streaming with cache headers, `photos` on listing responses; submit now needs at least one photo. The outbox relay (`make run-relay`) sends listing-service events to SQS (spec 003)
 - agent-service: document chunks, listing cards and per-model statistics embedded with Titan Embed v2, fused vector and full-text retrieval that never crosses listings, and `make reembed` for a model change (spec 004)
+- Document checks in the worker: `listing.created` reads the uploaded documents through agent-service (up to 5 at once), evaluates the badges and moves the listing to `live` or `check_failed` (`licence_mismatch`, `ai_unavailable`, `internal_error`); `document.added` and `document.removed` refresh a live listing's badges; `badges.reevaluate` re-evaluates every live listing. New setting `AGENT_SERVICE_URL` (spec 006c)
 
 ## v0.1.0 - 2026-12-02
 
