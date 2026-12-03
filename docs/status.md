@@ -3,13 +3,13 @@
 | | |
 |---|---|
 | Last session | 2026-12-03 |
-| TurboBid `main` synced to | 989911b (PR #40 merge); release tag `v0.1.0` is on 87e9478 |
+| TurboBid `main` synced to | 1910800 (PR #43 merge, tag `v0.2.0`) |
 | Course repo synced to | a695045 (checked 3 Dec, no change since 2 Dec; `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## In progress
 - **Built and merged on 3 Dec, all CI green:** spec 003 (PR #31), spec 004 (PR #35), spec 006a (PR #38), spec 006b (PR #40), spec 006c (PR #34). The check flow now exists end to end in code: submit, read documents, facts, badges, live. **None of it has run against real AWS or real documents yet**
 - **Next to specify:** 008 (the assistant), then 009, 010, 013, and a small follow-up spec for the should items left out of 006 (C-15, C-18, C-19, D-13, NF-8). Each needs a short Q&A with Tomer first. Spec 011 (deploy) still waits for staff's answer on the instance
-- **A release is due:** `Unreleased` holds five features, so the next tag is `v0.2.0`
+- **Released `v0.2.0` on 3 Dec** (PR #43, tag on 1910800): specs 003, 004 and 006. `Unreleased` is empty
 
 ### Decisions made on 3 Dec
 - Tomer: Titan Embed v2 at 1024 dimensions; the Titan against Cohere comparison (R-3) moves to spec 013 and uses the `reembed` command
