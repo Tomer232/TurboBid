@@ -3,23 +3,40 @@
 | | |
 |---|---|
 | Last session | 2026-12-03 |
-| TurboBid `main` synced to | 0b680b1 (PR #31 merge); release tag `v0.1.0` is on 87e9478 |
+| TurboBid `main` synced to | 989911b (PR #40 merge); release tag `v0.1.0` is on 87e9478 |
 | Course repo synced to | a695045 (checked 3 Dec, no change since 2 Dec; `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## In progress
-- PR #25 (`CLAUDE.md` working agreement v2) merged on 2 Dec with Tomer's explicit yes, before its checks were visible. GitHub Actions was slow that afternoon: the PR's run appeared about 18 minutes late and passed, on commit ec336e2; the commits after it changed only this file. Nothing left to investigate unless it happens again
-- PR #26 (`CHANGELOG.md`, `AGENTS.md`) merged on 2 Dec, CI green, and tagged `v0.1.0` (87e9478)
-- PR #27 (README links to this file) merged 2 Dec, CI green
-- **Spec 003 built and merged (PR #31, 3 Dec):** all 21 acceptance criteria met, CI green. `python-multipart` approved and added to the approved libraries. Carried forward from the review:
-  - `documents.status` has a CHECK allowing only `uploaded`; spec 006 must widen it
-  - Uploads hold the listing row lock during the S3 write, so a bid on a live listing waits for a concurrent upload on that listing. Accepted for the demo; revisit only if NF-14 is missed
-  - The root `.env.example` says `us-east-1`, the worker's says `il-central-1`. The account is `us-east-1`; spec 011 settles it
-  - Local test notes: use `127.0.0.1`, not `localhost`, in `TEST_DATABASE_URL` (the session hangs otherwise); `test_bid_concurrency::test_ac8` failed once on Windows on tied timestamps and passed on re-run, CI is unaffected
-  - A release is due: `Unreleased` holds spec 003 (a feature, so `v0.2.0`)
-- **Spec 004 rewritten to requirements v3 (PR #30, merged 3 Dec).** Tomer, 3 Dec: build on Titan Embed v2, 1024 dimensions; the Titan against Cohere comparison (R-3) moves to spec 013, using the `reembed` command. **An Opus Builder is running on it** (`feat/004-chunks-and-retrieval`); its PR needs the Architect's review
-- The AWS connector was disconnected on 3 Dec ("connection was invalidated"). Tomer must reconnect it in the connector settings before any AWS read; nothing was read from AWS this session
-- Follow-up for spec 009: the `auction.closed` event carries no `request_id`, unlike `listing.live` and `bid.placed`; add it when notifications are specified
-- Repo cleanup done 2 Dec: 24 merged remote branches, 9 local branches and 3 old agent worktrees deleted
+- **Built and merged on 3 Dec, all CI green:** spec 003 (PR #31), spec 004 (PR #35), spec 006a (PR #38), spec 006b (PR #40), spec 006c (PR #34). The check flow now exists end to end in code: submit, read documents, facts, badges, live. **None of it has run against real AWS or real documents yet**
+- **Next to specify:** 008 (the assistant), then 009, 010, 013, and a small follow-up spec for the should items left out of 006 (C-15, C-18, C-19, D-13, NF-8). Each needs a short Q&A with Tomer first. Spec 011 (deploy) still waits for staff's answer on the instance
+- **A release is due:** `Unreleased` holds five features, so the next tag is `v0.2.0`
+
+### Decisions made on 3 Dec
+- Tomer: Titan Embed v2 at 1024 dimensions; the Titan against Cohere comparison (R-3) moves to spec 013 and uses the `reembed` command
+- Tomer: spec 006 covers every must and no should; Claude Sonnet 5.5 reads documents; no real documents yet, so prompts are written from the field table
+- Architect: no approximate vector index. Every search ranks one listing's chunks or at most 200 cards, so the ranking is an exact scan; an HNSW index filters after its scan and can return short (spec 004, AC-19)
+- Architect: a licence that contradicts the registry on a live listing is stored as "another car's document" and does not un-publish the listing (006 overview)
+- Architect: undated inspection and invoice readings stay off the mileage timeline, so a missing date can never give red (006a AC-24)
+- Architect: `python-multipart` (listing-service) and Pillow (agent-service) approved
+- Architect: document calls use Bedrock `InvokeModel` with the Messages format and structured outputs. Claude Sonnet 5.5 rejects a forced `tool_choice`, any non-default `temperature` and disabled thinking, and the Converse document block passes only a PDF's extracted text (006b BR-1, BR-2)
+
+### Open risks, all waiting for a real Bedrock run with real documents
+- Every request shape in 006b comes from documentation, not from a call that succeeded. The smoke script `python -m agent.read_folder <folder>` is the first real test; it needs Tomer's yes (it costs model calls), his documents, and the instance role widened to the Sonnet model
+- How well `pypdf` extracts right-to-left Hebrew from a real PDF is unknown. If the text comes out reversed, chunks and full-text search hold reversed text; the fallback is to send every PDF as a file
+- `DOCUMENT_MODEL_ID` in `services/agent/.env.example` is a placeholder. The documented Bedrock id is `anthropic.claude-sonnet-5-5`; whether this account needs a regional prefix such as `us.` is not checked
+- The seat count on the listing card reads a spec-sheet column (`mispar_moshavim`) that was not verified against the full dataset; it is left out when absent
+
+### Carried forward for later specs
+- Spec 011: the listing card reads `web/messages` from the repo root, so the instance needs the repo checkout; it also creates the nightly `badges.reevaluate` schedule, widens the instance role to the Sonnet and judge models, and settles the region (`.env.example` says `us-east-1`, the worker's says `il-central-1`; the account is `us-east-1`)
+- Spec 009: the `auction.closed` event carries no `request_id`, unlike `listing.live` and `bid.placed`
+- Uploads hold the listing row lock during the S3 write, so a bid on a live listing waits for a concurrent upload on that listing. Accepted for the demo; revisit only if NF-14 is missed
+- agent-service embeds inside the document's database transaction, so one connection is held while Bedrock answers. Accepted at demo scale
+- Full-text search is exact-word: a Hebrew word with a prefix letter does not match its bare form. The vector ranking covers it; trigram matching (R-10) is decided in spec 013
+
+### Housekeeping
+- The AWS connector was disconnected all of 3 Dec ("connection was invalidated"). Tomer must reconnect it in the connector settings before any AWS read; nothing was read from AWS this session
+- Local test notes: use `127.0.0.1`, not `localhost`, in `TEST_DATABASE_URL`. Two tests fail now and then on Windows only and pass in CI: `test_bid_concurrency::test_ac8` (tied timestamps) and `test_lifecycle::test_w7_messages_received_during_shutdown_are_released`. The agent tests use the database `<name>_agent`, created once with the `vector` extension (`services/agent/README.md`)
+- Three folders under `.claude/worktrees` could not be deleted on Windows ("permission denied"). Git no longer tracks two of them; all can be deleted by hand
 
 ## Local setup (Tomer's Windows PC, 2 Dec)
 - No Docker on this machine. Tests use Postgres 18 inside WSL Ubuntu (CI uses 16), reached at `127.0.0.1:5432`. WSL stops when idle, so hold it awake during a run (`wsl.exe -d Ubuntu -- sleep 600 &`). The 96 tests of spec 001 pass in about 2.5 minutes
@@ -59,11 +76,13 @@ The course account, us-east-1, shared by the whole class. Tomer has two stopped 
 
 ## To do, in order
 1. [x] Realign `docs/requirements.md` to spec v3: done 2 Dec, version 3. Hebrew and English are both first-class (section 14, decided 2 Dec). Tomer approved the Architect's choices. Open items O-1 to O-4 are in its section 17
-2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 003, 004, 011, 012, 014 (registry, new). Still stale: 006 (a to c), 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
+2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 003, 004, 006 (a to c), 011, 012, 014 (registry, new). Still stale: 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
 3. [x] Spec 001 built and merged (PR #17, 2 Dec): 96 tests, CI green, all 27 acceptance criteria met
    - Spec 002 (bids and close) built and merged (PR #24, 2 Dec): all 18 acceptance criteria met
    - Spec 005 (worker) built and merged (PR #20, 2 Dec): all 18 acceptance criteria met
    - Spec 003 (photos, documents, relay) built and merged (PR #31, 3 Dec): all 21 acceptance criteria met
+   - Spec 004 (chunks and retrieval) built and merged (PR #35, 3 Dec): all 19 acceptance criteria met
+   - Spec 006a (facts and badges, PR #38), 006b (document reading, PR #40) and 006c (check orchestration, PR #34) built and merged on 3 Dec: every acceptance criterion met with Bedrock, S3 and the other services mocked
    - Spec 014 (registry) built and merged (PR #21, 2 Dec): 20 of 22 acceptance criteria met. data.gov.il refuses the bulk files to our client, so the load pages through the datastore API (ADR 003); the mileage dataset, 2.5 million rows, downloaded in 101 s. AC-18 and AC-19 (a real full load and a real plate lookup under 300 ms, both on the instance) are open until the instance is released
 4. [ ] Spec 011: Postgres on the instance, deploy and CD. Waits for staff's answer on the RAGFlow instance; spec 011 needs the facts in "AWS account" above written into it first
 5. [ ] Day one on the instance: test data.gov.il file downloads from us-east-1, and check free disk (40 GB needed)
