@@ -1,0 +1,47 @@
+{
+  "badge_colours": {
+    "green": "ירוק",
+    "yellow": "צהוב",
+    "red": "אדום",
+    "grey": "אפור"
+  },
+  "badge_rules": {
+    "identity": {
+      "colour_mismatch": "הצבע ברישיון שונה מהרשום במשרד התחבורה",
+      "ownership_date_mismatch": "תאריך הבעלות ברישיון שונה מהרשום במשרד התחבורה",
+      "no_licence": "לא הועלה רישיון רכב",
+      "personal_import": "יבוא אישי: מידע חלקי במשרד התחבורה",
+      "mismatch_explained": "הרישיון שונה מהרשום, בגלל שינוי שנרשם כחוק",
+      "unconfirmed": "הרישיון לא מאשר את כל הפרטים",
+      "licence_matches": "הרישיון תואם את הרשום במשרד התחבורה"
+    },
+    "history": {
+      "mileage_rollback": "הקילומטראז' ירד בין שתי קריאות",
+      "total_loss_or_theft": "תביעת אובדן גמור או גניבה",
+      "active_pledge": "יש שעבוד פעיל על הרכב",
+      "safety_recall_open": "ריקול בטיחותי פתוח",
+      "commercial_origin": "שימוש ראשון בליסינג, השכרה, לימוד נהיגה או צי רכב",
+      "owner_is_business": "בבעלות סוחר או חברה כיום",
+      "structure_or_lpg": "נרשם שינוי מבנה או התקנת גפ\"מ",
+      "partial_claims": "תביעות על נזק חלקי",
+      "no_claims_report": "לא הוצג דוח תביעות ביטוח",
+      "document_expired": "תוקף המסמך פג",
+      "unconfirmed": "ההיסטוריה לא אומתה במלואה",
+      "clean": "אין תביעות, והרישומים עקביים",
+      "no_pledge": "אין שעבוד",
+      "service_recall_open": "קריאת שירות פתוחה",
+      "nothing_to_judge": "נרשם לפני 2017: אין היסטוריה לבדוק"
+    },
+    "condition": {
+      "safety_fault": "בבדיקה נמצאה תקלה בטיחותית",
+      "inspection_expired": "הבדיקה נעשתה לפני יותר מ-90 יום",
+      "minor_findings": "בבדיקה נמצאו ליקויים קלים",
+      "invoices_only": "יש רק חשבוניות מוסך, בלי בדיקה",
+      "station_not_licensed": "מכון הבדיקה לא ברשימת המכונים המורשים",
+      "inspection_mismatch": "הבדיקה לא תואמת את רישומי הרכב",
+      "unconfirmed": "המצב לא אומת במלואו",
+      "inspection_ok": "בדיקה עדכנית בלי תקלות בטיחות",
+      "no_evidence": "אין בדיקה או חשבוניות מוסך"
+    }
+  }
+}

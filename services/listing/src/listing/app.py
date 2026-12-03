@@ -18,6 +18,8 @@ from listing import (
     SERVICE_NAME,
     auction,
     documents,
+    evaluation,
+    facts,
     health,
     listings,
     photos,
@@ -60,7 +62,8 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
         version="0.1.0",
         description=(
             "Users, sessions, listings (spec 001), the registry copy (spec 014), "
-            "bids and auction close (spec 002), photos and documents (spec 003)."
+            "bids and auction close (spec 002), photos and documents (spec 003), "
+            "facts, badges and the trust rank (spec 006a)."
         ),
     )
     app.state.settings = settings
@@ -92,6 +95,8 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(listings.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(documents.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(registry_routes.internal_router, prefix=INTERNAL_PREFIX)
+    app.include_router(facts.internal_router, prefix=INTERNAL_PREFIX)
+    app.include_router(evaluation.internal_router, prefix=INTERNAL_PREFIX)
 
     logging.getLogger("listing").info("app created")
     return app

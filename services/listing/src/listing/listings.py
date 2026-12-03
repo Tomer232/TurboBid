@@ -17,7 +17,15 @@ from tb_common.request_id import get_request_id
 from listing.auction_rules import minimum_bid, reserve_met
 from listing.auth import DB, CurrentUser, OptionalUser
 from listing.clock import Clock
+from listing.facts import replace_submission_facts
 from listing.gallery import cover_refs, photo_refs
+from listing.listing_evidence import (
+    badge_colours,
+    public_badges,
+    public_documents,
+    seller_badges,
+    seller_documents,
+)
 from listing.models import (
     PLATE_LOCK_INDEX,
     PLATE_LOCKING_STATUSES,
@@ -29,11 +37,16 @@ from listing.models import (
 )
 from listing.registry import LISTABLE_OUTCOMES, LookupOutcome, lookup_plate, normalize_plate
 from listing.schemas import (
+    BadgeColourOut,
+    InternalListingOut,
     ListingCreateIn,
+    ListingDetailOut,
+    ListingIdsOut,
     ListingOut,
     ListingPage,
     ListingPatchIn,
     PhotoRef,
+    SellerListingDetailOut,
     SellerListingOut,
     SellerListingPage,
     TransitionIn,
@@ -78,6 +91,7 @@ def public_view(
     winner: User | None = None,
     *,
     photos: list[PhotoRef],
+    badges: list[BadgeColourOut],
 ) -> ListingOut:
     sold_to = winner if winner is not None and winner.id == listing.winner_id else None
     return ListingOut(
@@ -104,7 +118,14 @@ def public_view(
         final_price=listing.final_price,
         winner=WinnerRef(display_name=sold_to.display_name) if sold_to is not None else None,
         photos=photos,
+        badges=badges,
+        mileage_label=listing.mileage_label,
+        registry_data_date=listing.registry_data_date,
     )
+
+
+def _fields(model: ListingOut) -> dict[str, Any]:
+    return {name: getattr(model, name) for name in type(model).model_fields}
 
 
 def seller_view(
@@ -114,28 +135,38 @@ def seller_view(
     winner: User | None = None,
     *,
     photos: list[PhotoRef],
+    badges: list[BadgeColourOut],
 ) -> SellerListingOut:
     show_reason = listing.status == ListingStatus.check_failed.value
-    public = public_view(listing, seller, now, winner, photos=photos)
+    public = public_view(listing, seller, now, winner, photos=photos, badges=badges)
     return SellerListingOut(
-        **{name: getattr(public, name) for name in type(public).model_fields},
+        **_fields(public),
         reserve_price=listing.reserve_price,
         status_reason=listing.status_reason if show_reason else None,
     )
 
 
-def view(
+def detail_view(
+    db: Session,
     listing: Listing,
     seller: User,
     viewer: User | None,
     now: datetime,
     winner: User | None = None,
-    *,
-    photos: list[PhotoRef],
-) -> ListingOut | SellerListingOut:
+) -> ListingDetailOut | SellerListingDetailOut:
+    """One listing with its evidence: the seller's view for the seller (spec 006a V-1, V-2)."""
+    photos = photo_refs(db, listing.id)
     if viewer is not None and viewer.id == listing.seller_id:
-        return seller_view(listing, seller, now, winner, photos=photos)
-    return public_view(listing, seller, now, winner, photos=photos)
+        summary = seller_view(listing, seller, now, winner, photos=photos, badges=[])
+        return SellerListingDetailOut(
+            **_fields(summary) | {"badges": seller_badges(db, listing.id)},
+            documents=seller_documents(db, listing.id),
+        )
+    summary = public_view(listing, seller, now, winner, photos=photos, badges=[])
+    return ListingDetailOut(
+        **_fields(summary) | {"badges": public_badges(db, listing.id)},
+        documents=public_documents(db, listing.id),
+    )
 
 
 def winners_of(db: Session, listings: list[Listing]) -> dict[uuid.UUID, User]:
@@ -148,6 +179,24 @@ def winners_of(db: Session, listings: list[Listing]) -> dict[uuid.UUID, User]:
 
 def winner_of(db: Session, listing: Listing) -> User | None:
     return db.get(User, listing.winner_id) if listing.winner_id is not None else None
+
+
+def colours_of(db: Session, listing: Listing) -> list[BadgeColourOut]:
+    return badge_colours(db, [listing.id]).get(listing.id, [])
+
+
+def load_seller_view(
+    db: Session, listing: Listing, seller: User, now: datetime, winner: User | None = None
+) -> SellerListingOut:
+    """The seller's view of one listing, with its photos and badge colours loaded."""
+    return seller_view(
+        listing,
+        seller,
+        now,
+        winner,
+        photos=photo_refs(db, listing.id),
+        badges=colours_of(db, listing),
+    )
 
 
 # ---------- helpers ----------
@@ -292,7 +341,7 @@ def create_listing(
     db.add(listing)
     record_status(db, listing, None, ListingStatus.draft.value, {"code": "created"})
     db.commit()
-    return seller_view(listing, user, clock(), photos=[])
+    return seller_view(listing, user, clock(), photos=[], badges=[])
 
 
 @router.patch(
@@ -331,7 +380,7 @@ def patch_listing(
         setattr(listing, field, value)
     listing.updated_at = utcnow()
     db.commit()
-    return seller_view(listing, user, clock(), photos=photo_refs(db, listing.id))
+    return load_seller_view(db, listing, user, clock())
 
 
 @router.post(
@@ -370,6 +419,7 @@ def submit(db: Session, listing_id: uuid.UUID, user: User, now: datetime) -> Sel
     listing.status_reason = None
     listing.updated_at = now
     record_status(db, listing, old, listing.status, {"code": "submitted"}, now)
+    replace_submission_facts(db, listing, now)
     event_id = uuid.uuid4()
     db.add(
         Outbox(
@@ -392,17 +442,17 @@ def submit(db: Session, listing_id: uuid.UUID, user: User, now: datetime) -> Sel
         if _is_plate_lock_violation(exc):
             raise _plate_taken_error() from exc
         raise
-    return seller_view(listing, user, now, photos=photos)
+    return seller_view(listing, user, now, photos=photos, badges=colours_of(db, listing))
 
 
 @router.get(
     "/listings/{listing_id}",
-    response_model=SellerListingOut | ListingOut,
+    response_model=SellerListingDetailOut | ListingDetailOut,
     responses=errors((404, "listing_not_found")),
 )
 def get_listing(
     listing_id: uuid.UUID, viewer: OptionalUser, db: DB, clock: Clock
-) -> ListingOut | SellerListingOut:
+) -> ListingDetailOut | SellerListingDetailOut:
     row = db.execute(
         select(Listing, User)
         .join(User, User.id == Listing.seller_id)
@@ -414,9 +464,7 @@ def get_listing(
     is_seller = viewer is not None and viewer.id == listing.seller_id
     if listing.status not in PUBLIC_STATUSES and not is_seller:
         raise ProblemError(404, "listing_not_found", "No such listing.")
-    return view(
-        listing, seller, viewer, clock(), winner_of(db, listing), photos=photo_refs(db, listing.id)
-    )
+    return detail_view(db, listing, seller, viewer, clock(), winner_of(db, listing))
 
 
 def _escape_like(value: str) -> str:
@@ -476,12 +524,19 @@ def browse_listings(
         order = [Listing.rank_key.desc(), Listing.ends_at.asc().nulls_last(), Listing.id]
     rows = db.execute(query.order_by(*order).offset((page - 1) * page_size).limit(page_size)).all()
     winners = winners_of(db, [listing for listing, _seller in rows])
-    covers = cover_refs(db, [listing.id for listing, _seller in rows])
+    ids = [listing.id for listing, _seller in rows]
+    covers = cover_refs(db, ids)
+    colours = badge_colours(db, ids)
     now = clock()
     return ListingPage(
         items=[
             public_view(
-                listing, seller, now, winners.get(listing.winner_id), photos=covers[listing.id]
+                listing,
+                seller,
+                now,
+                winners.get(listing.winner_id),
+                photos=covers[listing.id],
+                badges=colours.get(listing.id, []),
             )
             for listing, seller in rows
         ],
@@ -508,12 +563,19 @@ def my_listings(
         .limit(page_size)
     ).all()
     winners = winners_of(db, list(rows))
-    covers = cover_refs(db, [listing.id for listing in rows])
+    ids = [listing.id for listing in rows]
+    covers = cover_refs(db, ids)
+    colours = badge_colours(db, ids)
     now = clock()
     return SellerListingPage(
         items=[
             seller_view(
-                listing, user, now, winners.get(listing.winner_id), photos=covers[listing.id]
+                listing,
+                user,
+                now,
+                winners.get(listing.winner_id),
+                photos=covers[listing.id],
+                badges=colours.get(listing.id, []),
             )
             for listing in rows
         ],
@@ -544,7 +606,7 @@ def transition(listing_id: uuid.UUID, body: TransitionIn, db: DB, clock: Clock) 
     now = clock()
     if listing.status == body.to:
         db.rollback()
-        return seller_view(listing, seller, now, photos=photo_refs(db, listing.id))
+        return load_seller_view(db, listing, seller, now)
     if body.to not in INTERNAL_TRANSITIONS.get(listing.status, set()):
         raise ProblemError(
             409, "invalid_transition", f"Cannot move a listing from {listing.status} to {body.to}."
@@ -570,4 +632,26 @@ def transition(listing_id: uuid.UUID, body: TransitionIn, db: DB, clock: Clock) 
         listing.status_reason = reason
     record_status(db, listing, old, body.to, reason, now)
     db.commit()
-    return seller_view(listing, seller, now, photos=photo_refs(db, listing.id))
+    return load_seller_view(db, listing, seller, now)
+
+
+@internal_router.get("/listings/live-ids", response_model=ListingIdsOut)
+def live_listing_ids(db: DB) -> ListingIdsOut:
+    """For the worker's nightly re-evaluation (C-17)."""
+    ids = db.scalars(
+        select(Listing.id).where(Listing.status == ListingStatus.live.value).order_by(Listing.id)
+    )
+    return ListingIdsOut(listing_ids=list(ids))
+
+
+@internal_router.get(
+    "/listings/{listing_id}",
+    response_model=InternalListingOut,
+    responses=errors((404, "listing_not_found")),
+)
+def internal_listing(listing_id: uuid.UUID, db: DB) -> InternalListingOut:
+    """The listing's status and plate, in any status, for the worker."""
+    listing = db.get(Listing, listing_id)
+    if listing is None:
+        raise ProblemError(404, "listing_not_found", "No such listing.")
+    return InternalListingOut(id=listing.id, status=listing.status, plate=listing.plate)

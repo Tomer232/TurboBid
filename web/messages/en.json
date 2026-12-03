@@ -1,0 +1,47 @@
+{
+  "badge_colours": {
+    "green": "Green",
+    "yellow": "Yellow",
+    "red": "Red",
+    "grey": "Grey"
+  },
+  "badge_rules": {
+    "identity": {
+      "colour_mismatch": "Licence colour differs from the registry",
+      "ownership_date_mismatch": "Licence ownership date differs from the registry",
+      "no_licence": "No vehicle licence uploaded",
+      "personal_import": "Personal import: limited registry data",
+      "mismatch_explained": "Licence differs from the registry, explained by a registered change",
+      "unconfirmed": "Licence does not confirm every detail",
+      "licence_matches": "Licence matches the registry"
+    },
+    "history": {
+      "mileage_rollback": "Mileage went down between readings",
+      "total_loss_or_theft": "Total loss or theft claim",
+      "active_pledge": "Active lien on the car",
+      "safety_recall_open": "Open safety recall",
+      "commercial_origin": "First used as leasing, rental, driving school or fleet car",
+      "owner_is_business": "Now owned by a dealer or a company",
+      "structure_or_lpg": "Structural change or LPG system registered",
+      "partial_claims": "Partial damage claims",
+      "no_claims_report": "Insurance history not provided",
+      "document_expired": "Document expired",
+      "unconfirmed": "History not fully confirmed",
+      "clean": "No claims, registry records consistent",
+      "no_pledge": "No lien",
+      "service_recall_open": "Open service campaign",
+      "nothing_to_judge": "Registered before 2017: no history to check"
+    },
+    "condition": {
+      "safety_fault": "Inspection found a safety fault",
+      "inspection_expired": "Inspection is more than 90 days old",
+      "minor_findings": "Inspection found minor issues",
+      "invoices_only": "Garage invoices only, no inspection",
+      "station_not_licensed": "Inspection station is not on the licensed list",
+      "inspection_mismatch": "Inspection does not match the car's records",
+      "unconfirmed": "Condition not fully confirmed",
+      "inspection_ok": "Recent inspection with no safety faults",
+      "no_evidence": "No inspection or garage invoices"
+    }
+  }
+}

@@ -1,0 +1,743 @@
+"""Badge rules as pure functions: spec 006a AC-6 to AC-17, NF-40, C-6, C-10.
+
+Every scenario is a small made-up fact set. `fired` lists the rules that fire before the
+colours are combined; `evaluate` gives the stored result.
+"""
+
+from __future__ import annotations
+
+import ast
+import inspect
+import json
+from dataclasses import replace
+from datetime import date, timedelta
+
+import pytest
+from listing import badge_rules, listing_card, trust_rank
+from listing.badge_rules import (
+    BADGE_RULES,
+    BADGES,
+    RULES,
+    BadgeResult,
+    Coverage,
+    Document,
+    Evidence,
+    Fact,
+    HistoryRow,
+    Reason,
+    RuleInputs,
+    combine,
+    evaluate,
+)
+
+pytestmark = pytest.mark.nodb
+
+TODAY = date(2026, 12, 3)
+PLATE = "1234567"
+VIN = "TESTVIN0000000001"
+
+REGISTRY = {
+    "lookup_outcome": "ok",
+    "plate": PLATE,
+    "vin": VIN,
+    "model": "ZRE211L",
+    "commercial_name": "COROLLA",
+    "year": 2019,
+    "colour": "לבן",
+    "tyre_front": "205/55R16",
+    "tyre_rear": "205/55R16",
+    "owner_type": "private",
+    "owner_count": 1,
+    "last_owner_since": "2019-04",
+    "first_registration": "2019-04",
+    "last_test_date": "2025-05-10",
+    "test_valid_until": "2026-05-09",
+    "last_test_km": 80000,
+    "never_tested": False,
+    "flag.colour_changed": False,
+    "flag.tyre_changed": False,
+    "flag.structural_change": False,
+    "flag.lpg_added": False,
+}
+
+
+def registry(**changes: object) -> list[Fact]:
+    """The registry facts of an ordinary 2019 car; a change of None removes that fact."""
+    values = {**REGISTRY, **changes}
+    return [
+        Fact(f"registry:{name}", "registry", name, value, "verified", date(2026, 12, 1))
+        for name, value in values.items()
+        if value is not None
+    ]
+
+
+def seller_mileage(km: int = 85000, on: date = TODAY) -> Fact:
+    return Fact("seller:mileage", "seller", "mileage", km, "verified", on)
+
+
+def document(
+    document_type: str, days_old: int = 5, found: bool = True, name: str | None = None
+) -> Document:
+    return Document(name or document_type, document_type, TODAY - timedelta(days_old), found)
+
+
+def fields(doc: Document, status: str = "verified", **values: object) -> list[Fact]:
+    """Document facts; a name with `__` stands for a dot (`claim__1__damage_type`)."""
+    return [
+        Fact(
+            f"{doc.id}:{name}",
+            "document",
+            name.replace("__", "."),
+            value,
+            status,
+            doc.issue_date,
+            doc.id,
+        )
+        for name, value in values.items()
+    ]
+
+
+def licence(days_old: int = 5, **values: object) -> tuple[Document, list[Fact]]:
+    doc = document("vehicle_licence", days_old)
+    return doc, fields(doc, **values)
+
+
+MATCHING_LICENCE = {
+    "plate": "12-345-67",
+    "vin": "testvin-0000000001",
+    "model": "corolla",
+    "year": 2019,
+    "validity_date": "2026-05-09",
+}
+
+
+def claims(days_old: int = 5, found: bool = True, **values: object) -> tuple[Document, list[Fact]]:
+    doc = document("claims_report", days_old, found)
+    return doc, fields(doc, **values)
+
+
+def lien(days_old: int = 5, **values: object) -> tuple[Document, list[Fact]]:
+    doc = document("lien_report", days_old)
+    return doc, fields(doc, **values)
+
+
+GOOD_INSPECTION = {
+    "plate": PLATE,
+    "vin": VIN,
+    "odometer": 84000,
+    "station_licence_number": "0451",
+    "finding__engine": "ok",
+    "finding__gearbox": "ok",
+    "finding__brakes": "ok",
+    "finding__suspension": "ok",
+    "finding__chassis_body": "ok",
+    "finding__airbags": "ok",
+}
+LICENSED = frozenset({"451"})
+
+
+def inspection(
+    days_old: int = 5, found: bool = True, **changes: object
+) -> tuple[Document, list[Fact]]:
+    doc = document("inspection_report", days_old, found)
+    values = {k: v for k, v in {**GOOD_INSPECTION, **changes}.items() if v is not None}
+    return doc, fields(doc, **values)
+
+
+def invoice(days_old: int = 30, **values: object) -> tuple[Document, list[Fact]]:
+    doc = document("garage_invoice", days_old)
+    return doc, fields(doc, **values)
+
+
+def scenario(
+    *documents: tuple[Document, list[Fact]],
+    facts: list[Fact] | None = None,
+    history: tuple[HistoryRow, ...] = (),
+    licensed: frozenset[str] = LICENSED,
+    today: date = TODAY,
+) -> RuleInputs:
+    base = facts if facts is not None else [*registry(), seller_mileage()]
+    document_facts = [fact for _doc, doc_facts in documents for fact in doc_facts]
+    return RuleInputs(
+        facts=tuple(base + document_facts),
+        documents=tuple(doc for doc, _facts in documents),
+        history=history,
+        licensed_stations=licensed,
+        today=today,
+    )
+
+
+def fired(inputs: RuleInputs) -> set[str]:
+    evidence = Evidence(inputs)
+    return {reason.rule_id for badge in BADGES for reason in BADGE_RULES[badge](evidence)}
+
+
+def badge(inputs: RuleInputs, name: str) -> BadgeResult:
+    return next(b for b in evaluate(inputs).badges if b.badge == name)
+
+
+# ---------- AC-6: every rule fires on its minimal fact set, and not without it ----------
+
+# rule id, the colour the spec gives it, inputs where it fires, inputs where it does not.
+RULE_CASES = [
+    (
+        "identity.colour_mismatch",
+        "red",
+        scenario(licence(colour="אדום")),
+        scenario(licence(colour=" לבן ")),
+    ),
+    (
+        "identity.ownership_date_mismatch",
+        "red",
+        scenario(licence(ownership_date="2021-03-01")),
+        scenario(licence(ownership_date="2019-04-15")),
+    ),
+    ("identity.no_licence", "yellow", scenario(), scenario(licence())),
+    (
+        "identity.personal_import",
+        "yellow",
+        scenario(facts=registry(lookup_outcome="ok_personal_import")),
+        scenario(),
+    ),
+    (
+        "identity.mismatch_explained",
+        "yellow",
+        scenario(licence(colour="אדום"), facts=registry(**{"flag.colour_changed": True})),
+        scenario(licence(colour="לבן"), facts=registry(**{"flag.colour_changed": True})),
+    ),
+    (
+        "identity.licence_matches",
+        "green",
+        scenario(licence(**MATCHING_LICENCE)),
+        scenario(licence(**{**MATCHING_LICENCE, "validity_date": "2027-05-09"})),
+    ),
+    (
+        "history.mileage_rollback",
+        "red",
+        scenario(facts=[*registry(), seller_mileage(70000)]),
+        scenario(facts=[*registry(), seller_mileage(90000)]),
+    ),
+    (
+        "history.total_loss_or_theft",
+        "red",
+        scenario(claims(claims_count=1, claim__1__damage_type="total_loss")),
+        scenario(claims(claims_count=1, claim__1__damage_type="partial")),
+    ),
+    (
+        "history.active_pledge",
+        "red",
+        scenario(lien(active_pledges=1)),
+        scenario(lien(active_pledges=0)),
+    ),
+    (
+        "history.safety_recall_open",
+        "red",
+        scenario(facts=registry(**{"recall.77": "safety_defect"})),
+        scenario(facts=registry(**{"recall.77": "service_campaign"})),
+    ),
+    (
+        "history.commercial_origin",
+        "yellow",
+        scenario(facts=registry(original_use="driving_school")),
+        scenario(facts=registry(original_use="personal_import_used")),
+    ),
+    (
+        "history.owner_is_business",
+        "yellow",
+        scenario(facts=registry(owner_type="company")),
+        scenario(facts=registry(owner_type="leasing")),
+    ),
+    (
+        "history.structure_or_lpg",
+        "yellow",
+        scenario(facts=registry(**{"flag.lpg_added": True})),
+        scenario(),
+    ),
+    (
+        "history.partial_claims",
+        "yellow",
+        scenario(claims(claims_count=1, claim__1__damage_type="partial")),
+        scenario(claims(claims_count=0)),
+    ),
+    ("history.no_claims_report", "yellow", scenario(), scenario(claims(claims_count=0))),
+    (
+        "history.document_expired",
+        "yellow",
+        scenario(claims(days_old=31, claims_count=0)),
+        scenario(claims(days_old=30, claims_count=0)),
+    ),
+    (
+        "history.clean",
+        "green",
+        scenario(claims(claims_count=0)),
+        scenario(claims()),
+    ),
+    (
+        "history.no_pledge",
+        "info",
+        scenario(lien(active_pledges=0)),
+        scenario(lien(days_old=31, active_pledges=0)),
+    ),
+    (
+        "history.service_recall_open",
+        "info",
+        scenario(facts=registry(**{"recall.78": "service_campaign"})),
+        scenario(),
+    ),
+    (
+        "history.nothing_to_judge",
+        "grey",
+        scenario(facts=registry(first_registration="2015-03")),
+        scenario(invoice(odometer=60000), facts=registry(first_registration="2015-03")),
+    ),
+    (
+        "condition.safety_fault",
+        "red",
+        scenario(inspection(finding__gearbox="fault")),
+        scenario(inspection(finding__gearbox="minor")),
+    ),
+    (
+        "condition.inspection_expired",
+        "yellow",
+        scenario(inspection(days_old=91)),
+        scenario(inspection(days_old=90)),
+    ),
+    (
+        "condition.minor_findings",
+        "yellow",
+        scenario(inspection(finding__brakes="fault")),
+        scenario(inspection()),
+    ),
+    ("condition.invoices_only", "yellow", scenario(invoice(odometer=82000)), scenario()),
+    (
+        "condition.station_not_licensed",
+        "yellow",
+        scenario(inspection(station_licence_number="999")),
+        scenario(inspection()),
+    ),
+    (
+        "condition.inspection_mismatch",
+        "yellow",
+        scenario(inspection(vin="OTHERVIN000000001")),
+        scenario(inspection()),
+    ),
+    (
+        "condition.inspection_ok",
+        "green",
+        scenario(inspection()),
+        scenario(inspection(odometer=None)),
+    ),
+    ("condition.no_evidence", "grey", scenario(), scenario(invoice(odometer=82000))),
+]
+
+
+def test_ac6_every_rule_in_the_spec_table_has_a_case():
+    """AC-6 / NF-40: the cases cover every rule id except the `unconfirmed` fallbacks."""
+    spec_rules = {rule for rule in RULES if not rule.endswith(".unconfirmed")}
+    assert {case[0] for case in RULE_CASES} == spec_rules
+
+
+@pytest.mark.parametrize(
+    ("rule_id", "colour", "with_facts", "without_facts"),
+    RULE_CASES,
+    ids=[case[0] for case in RULE_CASES],
+)
+def test_ac6_rule_fires_on_its_minimal_facts_and_not_without(
+    rule_id, colour, with_facts, without_facts
+):
+    """AC-6 / NF-40: the rule fires with its facts, gives the stated colour, and does not
+    fire without them."""
+    assert RULES[rule_id] == colour
+    assert rule_id in fired(with_facts)
+    assert rule_id not in fired(without_facts)
+
+
+@pytest.mark.parametrize("outcome", ["ok", "ok_personal_import"])
+def test_nf40_both_lookup_outcomes_give_three_badges(outcome):
+    """NF-40: both listable lookup outcomes are evaluated; Identity is never grey."""
+    result = evaluate(scenario(facts=[*registry(lookup_outcome=outcome), seller_mileage()]))
+    assert [b.badge for b in result.badges] == list(BADGES)
+    identity = result.badges[0]
+    assert identity.colour == "yellow"
+    expected = {"identity.no_licence"} | (
+        {"identity.personal_import"} if outcome == "ok_personal_import" else set()
+    )
+    assert {r.rule_id for r in identity.reasons} == expected
+
+
+# ---------- AC-7: red needs a fact (C-6) ----------
+
+RED_CASES = [
+    ("identity.colour_mismatch", scenario(licence(colour="אדום"))),
+    ("identity.ownership_date_mismatch", scenario(licence(ownership_date="2021-03-01"))),
+    ("history.mileage_rollback", scenario(facts=[*registry(), seller_mileage(70000)])),
+    (
+        "history.total_loss_or_theft",
+        scenario(claims(claims_count=1, claim__1__damage_type="theft")),
+    ),
+    ("history.active_pledge", scenario(lien(active_pledges=2))),
+    ("history.safety_recall_open", scenario(facts=registry(**{"recall.77": "safety_defect"}))),
+    ("condition.safety_fault", scenario(inspection(finding__airbags="fault"))),
+]
+
+
+def _red_inputs() -> list[tuple[str, RuleInputs, str]]:
+    """Every red case with each of the facts its reason used removed in turn."""
+    cases = []
+    for rule_id, inputs in RED_CASES:
+        evidence = Evidence(inputs)
+        badge_name = rule_id.split(".")[0]
+        reason = next(r for r in BADGE_RULES[badge_name](evidence) if r.rule_id == rule_id)
+        assert reason.fact_ids, rule_id
+        for fact_id in reason.fact_ids:
+            facts = tuple(f for f in inputs.facts if f.id != fact_id)
+            cases.append((rule_id, replace(inputs, facts=facts), fact_id))
+    return cases
+
+
+@pytest.mark.parametrize(
+    ("rule_id", "inputs", "removed"),
+    _red_inputs(),
+    ids=[f"{rule}-without-{fact}" for rule, _inputs, fact in _red_inputs()],
+)
+def test_ac7_red_rule_without_one_of_its_facts_is_not_red(rule_id, inputs, removed):
+    """AC-7 / C-6 / B-1: with any one input fact missing, the badge is not red."""
+    assert badge(inputs, rule_id.split(".")[0]).colour != "red"
+
+
+def test_ac7_red_rules_all_have_a_case():
+    assert {rule for rule, _ in RED_CASES} == {r for r, c in RULES.items() if c == "red"}
+
+
+# ---------- AC-8: unverified facts fire nothing (E-4) ----------
+
+
+def test_ac8_unverified_fault_is_as_if_absent():
+    """AC-8: an inspection `fault` stored unverified leaves Condition as if it were absent."""
+    doc, verified = inspection()
+    without_engine = [f for f in verified if f.name != "finding.engine"]
+    unverified_fault = fields(doc, "unverified", finding__engine="fault")
+    with_unverified = badge(scenario((doc, without_engine + unverified_fault)), "condition")
+    absent = badge(scenario((doc, without_engine)), "condition")
+    assert with_unverified == absent
+    assert with_unverified.colour != "red"
+
+
+# ---------- AC-9 and AC-10: the mileage timeline (C-7, C-8) ----------
+
+
+def test_ac9_rollback_names_both_readings():
+    """AC-9: registry 80,000 in 2024, invoice 95,000 in 2025, seller 90,000 today."""
+    invoice_doc = Document("invoice", "garage_invoice", date(2025, 6, 1), True)
+    inputs = scenario(
+        (invoice_doc, fields(invoice_doc, odometer=95000)),
+        facts=[*registry(last_test_date="2024-05-10"), seller_mileage(90000)],
+    )
+    reason = next(
+        r for r in badge(inputs, "history").reasons if r.rule_id == "history.mileage_rollback"
+    )
+    assert reason.params["higher"] == {
+        "km": 95000,
+        "date": "2025-06-01",
+        "source": "document",
+        "document_id": "invoice",
+        "document_type": "garage_invoice",
+    }
+    assert reason.params["lower"] == {"km": 90000, "date": TODAY.isoformat(), "source": "seller"}
+    assert set(reason.fact_ids) == {"invoice:odometer", "seller:mileage"}
+
+
+def test_ac9_rising_readings_do_not_fire():
+    """AC-9: readings in rising order do not fire the rollback."""
+    invoice_doc = Document("invoice", "garage_invoice", date(2025, 6, 1), True)
+    inputs = scenario(
+        (invoice_doc, fields(invoice_doc, odometer=85000)),
+        facts=[*registry(last_test_date="2024-05-10"), seller_mileage(90000)],
+    )
+    assert "history.mileage_rollback" not in fired(inputs)
+
+
+def test_ac9_registry_history_row_with_a_higher_reading_fires():
+    """AC-9: an earlier registry reading above the current one is a rollback."""
+    history = (
+        HistoryRow("last_test_km", "120000", date(2024, 5, 20)),
+        HistoryRow("last_test_date", "2024-05-12", date(2024, 5, 20)),
+    )
+    inputs = scenario(history=history)
+    reason = next(
+        r for r in badge(inputs, "history").reasons if r.rule_id == "history.mileage_rollback"
+    )
+    assert reason.params["higher"] == {
+        "km": 120000,
+        "date": "2024-05-12",
+        "source": "registry_history",
+    }
+    assert reason.params["lower"]["source"] == "registry"
+
+
+def test_ac9_same_day_readings_never_fire():
+    """B-3: two readings on the same date are never compared."""
+    invoice_doc = Document("invoice", "garage_invoice", TODAY, True)
+    inputs = scenario((invoice_doc, fields(invoice_doc, odometer=99000)))
+    assert "history.mileage_rollback" not in fired(inputs)
+
+
+def test_ac10_never_tested_car_is_seller_reported_until_an_invoice_confirms_it():
+    """AC-10 / C-8: no registry reading gives `seller_reported`; a dated invoice reading
+    that fits gives `confirmed_by_document`."""
+    facts = [*registry(last_test_km=None, never_tested=True), seller_mileage(30000)]
+    assert evaluate(scenario(facts=facts)).mileage_label == "seller_reported"
+    confirmed = scenario(invoice(days_old=60, odometer=25000), facts=facts)
+    assert evaluate(confirmed).mileage_label == "confirmed_by_document"
+    off_timeline = scenario(invoice(days_old=60, odometer=35000), facts=facts)
+    assert evaluate(off_timeline).mileage_label == "seller_reported"
+
+
+def test_b4_registry_reading_gives_registry_label():
+    assert evaluate(scenario()).mileage_label == "registry"
+
+
+# ---------- AC-11 and AC-12: expiry (C-17, B-2) ----------
+
+
+def test_ac11_claims_report_is_green_on_day_30_and_expired_on_day_31():
+    """AC-11: the date is injected; day 30 still counts, day 31 does not."""
+    doc = Document("claims", "claims_report", date(2026, 11, 1), True)
+    report = (doc, fields(doc, claims_count=0))
+    day_30 = badge(scenario(report, today=date(2026, 12, 1)), "history")
+    day_31 = badge(scenario(report, today=date(2026, 12, 2)), "history")
+    assert (day_30.colour, [r.rule_id for r in day_30.reasons]) == ("green", ["history.clean"])
+    assert day_31.colour == "yellow"
+    assert "history.document_expired" in {r.rule_id for r in day_31.reasons}
+
+
+def test_ac11_inspection_is_green_on_day_90_and_expired_on_day_91():
+    doc_90, facts_90 = inspection(days_old=90)
+    doc_91, facts_91 = inspection(days_old=91)
+    assert badge(scenario((doc_90, facts_90)), "condition").colour == "green"
+    day_91 = badge(scenario((doc_91, facts_91)), "condition")
+    assert day_91.colour == "yellow"
+    assert "condition.inspection_expired" in {r.rule_id for r in day_91.reasons}
+
+
+def test_ac12_claims_report_without_issue_date_never_gives_green():
+    """AC-12 / B-2: a report whose issue date was not found counts as expired from the start."""
+    inputs = scenario(claims(days_old=0, found=False, claims_count=0))
+    history = badge(inputs, "history")
+    assert history.colour == "yellow"
+    assert "history.document_expired" in {r.rule_id for r in history.reasons}
+
+
+def test_b2_adverse_finding_in_an_old_report_is_still_red():
+    """An expired report's total loss is still a fact: red, not hidden by its age."""
+    inputs = scenario(claims(days_old=200, claims_count=1, claim__1__damage_type="total_loss"))
+    assert badge(inputs, "history").colour == "red"
+
+
+# ---------- AC-13: colour precedence ----------
+
+
+def test_ac13_red_wins_and_keeps_only_its_reasons_and_informational_ones():
+    """AC-13: one red, one yellow, the green History rule and an informational one."""
+    fired_reasons = [
+        Reason("history.active_pledge", {}, ("a",)),
+        Reason("history.no_claims_report", {}, ()),
+        Reason("history.clean", {}, ("b",)),
+        Reason("history.service_recall_open", {}, ("c",)),
+    ]
+    colour, reasons = combine("history", fired_reasons)
+    assert colour == "red"
+    assert [r.rule_id for r in reasons] == ["history.active_pledge", "history.service_recall_open"]
+
+
+def test_ac13_identity_red_yellow_and_green_together_is_red():
+    """The same precedence on a real fact set: personal import (yellow), a colour
+    contradiction (red) and a matching licence (green)."""
+    inputs = scenario(
+        licence(**MATCHING_LICENCE, colour="אדום"),
+        facts=[*registry(lookup_outcome="ok_personal_import"), seller_mileage()],
+    )
+    assert {
+        "identity.personal_import",
+        "identity.colour_mismatch",
+        "identity.licence_matches",
+    } <= fired(inputs)
+    identity = badge(inputs, "identity")
+    assert identity.colour == "red"
+    assert [r.rule_id for r in identity.reasons] == ["identity.colour_mismatch"]
+
+
+def test_grey_only_when_nothing_else_fires():
+    """A pre-2017 car with no documents is grey; with a business owner it is yellow."""
+    old = registry(first_registration="2014-01", last_test_km=None, owner_count=0)
+    assert badge(scenario(facts=old), "history").colour == "grey"
+    dealer = registry(first_registration="2014-01", owner_type="dealer")
+    assert badge(scenario(facts=dealer), "history").colour == "yellow"
+
+
+def test_c9_badge_with_no_colour_rule_gets_the_unconfirmed_reason():
+    """C-9: a licence that confirms only the plate leaves Identity yellow with a reason."""
+    identity = badge(scenario(licence(plate=PLATE)), "identity")
+    assert identity.colour == "yellow"
+    assert [r.rule_id for r in identity.reasons] == ["identity.unconfirmed"]
+
+
+def test_c9_every_evaluated_badge_has_a_reason():
+    for _rule, _colour, with_facts, without_facts in RULE_CASES:
+        for inputs in (with_facts, without_facts):
+            assert all(b.reasons for b in evaluate(inputs).badges)
+
+
+# ---------- AC-15: coverage and nudges (C-12, C-13) ----------
+
+
+def test_ac15_history_coverage_two_of_three_without_lien_report():
+    history = badge(scenario(claims(claims_count=0)), "history")
+    assert history.coverage == Coverage(2, 3, ("lien_report",))
+
+
+def test_ac15_nudges_name_the_missing_document_and_green_has_none():
+    """AC-15: a yellow History with no claims report is nudged towards one."""
+    history = badge(scenario(), "history")
+    assert history.colour == "yellow"
+    assert "claims_report" in history.nudges
+    green = badge(scenario(claims(claims_count=0)), "history")
+    assert green.colour == "green"
+    assert green.nudges == ()
+
+
+def test_c13_expired_document_is_nudged_again():
+    condition = badge(scenario(inspection(days_old=120)), "condition")
+    assert condition.nudges == ("inspection_report",)
+
+
+def test_c12_identity_and_condition_coverage():
+    result = evaluate(scenario(licence(**MATCHING_LICENCE), invoice(odometer=82000)))
+    by_name = {b.badge: b for b in result.badges}
+    assert by_name["identity"].coverage == Coverage(2, 2, ())
+    assert by_name["condition"].coverage == Coverage(1, 2, ("inspection_report",))
+
+
+# ---------- AC-16: the rules cannot reach a model, a database or the network (C-10) ----------
+
+
+def test_ac16_rules_module_imports_no_io():
+    """AC-16 / C-10 / B-8: no boto3, httpx, SQLAlchemy or the settings module."""
+    tree = ast.parse(inspect.getsource(badge_rules))
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            imported.add(node.module or "")
+    forbidden = ("boto3", "botocore", "httpx", "sqlalchemy", "listing.settings", "listing.db")
+    assert not [name for name in imported if name.startswith(forbidden)]
+    assert not [name for name in imported if name.startswith("listing.")]
+
+
+# ---------- AC-17: trust rank (C-16) ----------
+
+
+def _badges(*colours: str, present: int = 3) -> list[BadgeResult]:
+    per_badge = [present // 3 + (1 if i < present % 3 else 0) for i in range(3)]
+    return [
+        BadgeResult(name, colour, (Reason(f"{name}.unconfirmed", {}, ()),), Coverage(n, 3, ()), ())
+        for name, colour, n in zip(BADGES, colours, per_badge, strict=True)
+    ]
+
+
+def test_ac17_rank_order():
+    """AC-17: C, D, E, A, B."""
+    keys = {
+        "A": trust_rank.rank_key(_badges("grey", "grey", "grey", present=1), None),
+        "B": trust_rank.rank_key(_badges("green", "yellow", "red", present=7), date(2026, 12, 1)),
+        "C": trust_rank.rank_key(_badges("green", "green", "yellow"), date(2026, 1, 1)),
+        "D": trust_rank.rank_key(_badges("green", "yellow", "yellow"), date(2026, 11, 2)),
+        "E": trust_rank.rank_key(_badges("green", "yellow", "yellow"), date(2026, 11, 1)),
+    }
+    assert sorted(keys, key=keys.get, reverse=True) == ["C", "D", "E", "A", "B"]
+
+
+def test_t1_coverage_breaks_a_tie_in_greens():
+    newer = trust_rank.rank_key(_badges("green", "yellow", "yellow", present=3), date(2026, 12, 1))
+    more_coverage = trust_rank.rank_key(_badges("green", "yellow", "yellow", present=4), None)
+    assert more_coverage > newer
+
+
+def test_t1_rank_key_fits_the_integer_column():
+    best = trust_rank.rank_key(_badges("green", "green", "green", present=7), date(2240, 1, 1))
+    assert best < 2**31
+
+
+# ---------- K-2: every rule and colour has a label in both catalogues ----------
+
+
+@pytest.mark.parametrize("locale", listing_card.LOCALES)
+def test_k2_catalogue_labels_every_rule_and_colour(locale):
+    """K-2: `badge_rules.<rule_id>` and `badge_colours.<colour>` exist, and nothing else."""
+    catalogue = json.loads((listing_card.MESSAGES_DIR / f"{locale}.json").read_text("utf-8"))
+    assert set(catalogue) == {"badge_rules", "badge_colours"}
+    assert set(catalogue["badge_colours"]) == {"green", "yellow", "red", "grey"}
+    labelled = {
+        f"{badge_name}.{rule}"
+        for badge_name, rules in catalogue["badge_rules"].items()
+        for rule in rules
+    }
+    assert labelled == set(RULES)
+    for rule_id in RULES:
+        assert listing_card.label(locale, f"badge_rules.{rule_id}").strip()
+
+
+# ---------- AC-24 and AC-25 (spec 006a review) ----------
+
+LAST_YEAR_REGISTRY = [
+    *registry(last_test_km=90000, last_test_date="2025-11-20"),
+    seller_mileage(95000),
+]
+
+
+def test_ac24_undated_invoice_is_off_the_timeline_and_fires_no_rollback():
+    """AC-24 / B-3 / C-6: an invoice whose issue date was not found, dated by its upload
+    day, would sit after the newer registry reading; it is left out instead."""
+    undated = Document("invoice", "garage_invoice", TODAY, False)
+    inputs = scenario((undated, fields(undated, odometer=60000)), facts=LAST_YEAR_REGISTRY)
+    assert "history.mileage_rollback" not in fired(inputs)
+    assert all(r.document is None for r in Evidence(inputs).readings)
+
+
+def test_ac24_dated_older_invoice_is_on_the_timeline_and_fires_nothing():
+    """AC-24: the same invoice with its date found, before the registry reading."""
+    dated = Document("invoice", "garage_invoice", date(2023, 3, 1), True)
+    inputs = scenario((dated, fields(dated, odometer=60000)), facts=LAST_YEAR_REGISTRY)
+    assert "history.mileage_rollback" not in fired(inputs)
+    assert [r.km for r in Evidence(inputs).readings if r.document is not None] == [60000]
+
+
+def test_ac24_undated_inspection_never_gives_condition_green():
+    """AC-24: an inspection with no issue date found cannot give Condition green."""
+    condition = badge(scenario(inspection(days_old=0, found=False)), "condition")
+    assert condition.colour != "green"
+    assert "condition.inspection_ok" not in {r.rule_id for r in condition.reasons}
+
+
+def test_b3_undated_odometer_photo_stays_on_the_timeline():
+    """B-3: an odometer photo is dated by its upload day."""
+    photo = Document("photo", "odometer_photo", TODAY, False)
+    inputs = scenario((photo, fields(photo, odometer=70000)))
+    assert "history.mileage_rollback" in fired(inputs)
+
+
+def test_ac25_licence_without_model_gives_identity_unconfirmed():
+    """AC-25: a read licence with no model field: Identity yellow, `identity.unconfirmed`."""
+    without_model = {k: v for k, v in MATCHING_LICENCE.items() if k != "model"}
+    identity = badge(scenario(licence(**without_model)), "identity")
+    assert identity.colour == "yellow"
+    assert [r.rule_id for r in identity.reasons] == ["identity.unconfirmed"]
+
+
+def test_ac25_pre_2017_car_without_documents_is_grey_with_nothing_to_judge_alone():
+    """AC-25: History grey with `history.nothing_to_judge` as its only reason."""
+    old = registry(first_registration="2014-01", last_test_km=None, owner_count=0)
+    history = badge(scenario(facts=old), "history")
+    assert history.colour == "grey"
+    assert [r.rule_id for r in history.reasons] == ["history.nothing_to_judge"]

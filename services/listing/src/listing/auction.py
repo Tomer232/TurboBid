@@ -23,14 +23,15 @@ from tb_common.request_id import get_request_id
 from listing.auction_rules import accepts_bids, decide, minimum_bid
 from listing.auth import DB, CurrentUser, OptionalUser
 from listing.clock import Clock
-from listing.gallery import cover_refs, photo_refs
+from listing.gallery import cover_refs
+from listing.listing_evidence import badge_colours
 from listing.listings import (
     PUBLIC_STATUSES,
     add_event,
     load_for_update,
+    load_seller_view,
     public_view,
     record_status,
-    seller_view,
     winner_of,
     winners_of,
 )
@@ -216,7 +217,9 @@ def my_bids(
         .limit(page_size)
     ).all()
     winners = winners_of(db, [row[0] for row in rows])
-    covers = cover_refs(db, [row[0].id for row in rows])
+    ids = [row[0].id for row in rows]
+    covers = cover_refs(db, ids)
+    colours = badge_colours(db, ids)
     now = clock()
     items = []
     for listing, seller, highest, last_at in rows:
@@ -224,7 +227,12 @@ def my_bids(
         items.append(
             MyBidOut(
                 listing=public_view(
-                    listing, seller, now, winners.get(listing.winner_id), photos=covers[listing.id]
+                    listing,
+                    seller,
+                    now,
+                    winners.get(listing.winner_id),
+                    photos=covers[listing.id],
+                    badges=colours.get(listing.id, []),
                 ),
                 my_highest_bid=highest,
                 my_last_bid_at=last_at,
@@ -240,9 +248,7 @@ def my_bids(
 
 def _closed_view(db: Session, listing: Listing, now) -> SellerListingOut:
     seller = db.get(User, listing.seller_id)
-    return seller_view(
-        listing, seller, now, winner_of(db, listing), photos=photo_refs(db, listing.id)
-    )
+    return load_seller_view(db, listing, seller, now, winner_of(db, listing))
 
 
 @internal_router.post(
