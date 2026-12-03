@@ -1,6 +1,77 @@
 {
   "components": {
     "schemas": {
+      "BadgeColourOut": {
+        "properties": {
+          "badge": {
+            "enum": [
+              "identity",
+              "history",
+              "condition"
+            ],
+            "title": "Badge",
+            "type": "string"
+          },
+          "colour": {
+            "enum": [
+              "green",
+              "yellow",
+              "red",
+              "grey"
+            ],
+            "title": "Colour",
+            "type": "string"
+          }
+        },
+        "required": [
+          "badge",
+          "colour"
+        ],
+        "title": "BadgeColourOut",
+        "type": "object"
+      },
+      "BadgeOut": {
+        "properties": {
+          "badge": {
+            "enum": [
+              "identity",
+              "history",
+              "condition"
+            ],
+            "title": "Badge",
+            "type": "string"
+          },
+          "colour": {
+            "enum": [
+              "green",
+              "yellow",
+              "red",
+              "grey"
+            ],
+            "title": "Colour",
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/CoverageOut"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReasonOut"
+            },
+            "minItems": 1,
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "badge",
+          "colour",
+          "reasons",
+          "coverage"
+        ],
+        "title": "BadgeOut",
+        "type": "object"
+      },
       "BidIn": {
         "additionalProperties": false,
         "properties": {
@@ -138,6 +209,22 @@
           "display_name"
         ],
         "title": "BidderRef",
+        "type": "object"
+      },
+      "BlockedOut": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/LicenceMismatchOut"
+            },
+            "title": "Fields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "title": "BlockedOut",
         "type": "object"
       },
       "Body_upload_document_api_v1_listings__listing_id__documents_post": {
@@ -646,6 +733,33 @@
         "title": "ChangeFlags",
         "type": "object"
       },
+      "CoverageOut": {
+        "properties": {
+          "missing": {
+            "description": "`registry` or a document type",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "possible": {
+            "title": "Possible",
+            "type": "integer"
+          },
+          "present": {
+            "title": "Present",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "present",
+          "possible",
+          "missing"
+        ],
+        "title": "CoverageOut",
+        "type": "object"
+      },
       "DatasetResultOut": {
         "additionalProperties": true,
         "properties": {
@@ -792,6 +906,64 @@
         "title": "DatasetStatusOut",
         "type": "object"
       },
+      "DocumentFactOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "value",
+          "quote",
+          "page"
+        ],
+        "title": "DocumentFactOut",
+        "type": "object"
+      },
       "DocumentList": {
         "properties": {
           "items": {
@@ -852,7 +1024,13 @@
             "type": "integer"
           },
           "status": {
-            "const": "uploaded",
+            "description": "`uploaded` until the reading is stored",
+            "enum": [
+              "uploaded",
+              "read",
+              "unreadable",
+              "other_car"
+            ],
             "title": "Status",
             "type": "string"
           }
@@ -867,6 +1045,130 @@
           "created_at"
         ],
         "title": "DocumentOut",
+        "type": "object"
+      },
+      "DocumentReadingIn": {
+        "additionalProperties": false,
+        "description": "What agent-service read from one document (spec 006 overview, section 3).",
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "vehicle_licence",
+                  "claims_report",
+                  "lien_report",
+                  "inspection_report",
+                  "garage_invoice",
+                  "odometer_photo",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when unreadable",
+            "title": "Document Type"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ReadingFieldIn"
+            },
+            "maxItems": 200,
+            "title": "Fields",
+            "type": "array"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          },
+          "outcome": {
+            "enum": [
+              "read",
+              "unreadable",
+              "other_car"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "read_method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "text",
+                  "image"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Method"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for `other`",
+            "title": "Summary"
+          },
+          "unreadable_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "illegible",
+                  "empty",
+                  "extraction_invalid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only when unreadable",
+            "title": "Unreadable Reason"
+          }
+        },
+        "required": [
+          "document_id",
+          "outcome"
+        ],
+        "title": "DocumentReadingIn",
         "type": "object"
       },
       "DueListingsOut": {
@@ -884,6 +1186,55 @@
           "listing_ids"
         ],
         "title": "DueListingsOut",
+        "type": "object"
+      },
+      "EvaluateOut": {
+        "description": "Either `blocked` (C-2, nothing written) or the stored badges and the card text.",
+        "properties": {
+          "badges": {
+            "items": {
+              "$ref": "#/components/schemas/SellerBadgeOut"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BlockedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "card_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Text"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a personal import"
+          }
+        },
+        "required": [
+          "blocked"
+        ],
+        "title": "EvaluateOut",
         "type": "object"
       },
       "FieldError": {
@@ -952,6 +1303,27 @@
             "title": "Created At",
             "type": "string"
           },
+          "document_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "vehicle_licence",
+                  "claims_report",
+                  "lien_report",
+                  "inspection_report",
+                  "garage_invoice",
+                  "odometer_photo",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until read",
+            "title": "Document Type"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -990,7 +1362,13 @@
             "type": "integer"
           },
           "status": {
-            "const": "uploaded",
+            "description": "`uploaded` until the reading is stored",
+            "enum": [
+              "uploaded",
+              "read",
+              "unreadable",
+              "other_car"
+            ],
             "title": "Status",
             "type": "string"
           }
@@ -1003,11 +1381,70 @@
           "page_count",
           "status",
           "created_at",
+          "document_type",
           "sha256",
           "s3_bucket",
           "s3_key"
         ],
         "title": "InternalDocumentOut",
+        "type": "object"
+      },
+      "InternalListingOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "plate": {
+            "title": "Plate",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "checking",
+              "live",
+              "check_failed",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "plate"
+        ],
+        "title": "InternalListingOut",
+        "type": "object"
+      },
+      "LicenceMismatchOut": {
+        "properties": {
+          "licence": {
+            "title": "Licence",
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "plate",
+              "vin"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "registry": {
+            "title": "Registry",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "registry",
+          "licence"
+        ],
+        "title": "LicenceMismatchOut",
         "type": "object"
       },
       "ListPriceOut": {
@@ -1107,9 +1544,330 @@
         "title": "ListingCreateIn",
         "type": "object"
       },
+      "ListingDetailOut": {
+        "description": "One listing as anyone may see it (V-1).",
+        "properties": {
+          "badges": {
+            "description": "Empty until the listing is evaluated (V-3)",
+            "items": {
+              "$ref": "#/components/schemas/BadgeOut"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
+          "bid_count": {
+            "title": "Bid Count",
+            "type": "integer"
+          },
+          "car": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarCard"
+              },
+              {
+                "$ref": "#/components/schemas/PersonalImportCard"
+              }
+            ],
+            "title": "Car"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Highest bid; null with no bids",
+            "title": "Current Price"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/ListingDocumentOut"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "duration": {
+            "enum": [
+              "10m",
+              "1h",
+              "24h",
+              "7d"
+            ],
+            "title": "Duration",
+            "type": "string"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "final_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when outcome is sold",
+            "title": "Final Price"
+          },
+          "has_reserve": {
+            "title": "Has Reserve",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mileage": {
+            "title": "Mileage",
+            "type": "integer"
+          },
+          "mileage_label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "registry",
+                  "confirmed_by_document",
+                  "seller_reported"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "C-8; null until evaluated",
+            "title": "Mileage Label"
+          },
+          "minimum_bid": {
+            "description": "starting_price with no bids, otherwise current_price + 500 (B-2)",
+            "title": "Minimum Bid",
+            "type": "integer"
+          },
+          "needs_odometer_photo": {
+            "description": "L-14.a: the registry holds no mileage for this car (never tested)",
+            "title": "Needs Odometer Photo",
+            "type": "boolean"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sold",
+                  "reserve_not_met",
+                  "no_bids"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set once closed (B-9.a)",
+            "title": "Outcome"
+          },
+          "photos": {
+            "description": "In upload order; the first is the cover. Lists carry the cover only",
+            "items": {
+              "$ref": "#/components/schemas/PhotoRef"
+            },
+            "title": "Photos",
+            "type": "array"
+          },
+          "plate": {
+            "title": "Plate",
+            "type": "string"
+          },
+          "registry_data_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "C-11; set when submitted",
+            "title": "Registry Data Date"
+          },
+          "reserve_met": {
+            "description": "Present only when has_reserve is true (B-12.a)",
+            "title": "Reserve Met",
+            "type": "boolean"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/SellerRef"
+          },
+          "server_time": {
+            "description": "The server clock when the response was built",
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          },
+          "starting_price": {
+            "title": "Starting Price",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "checking",
+              "live",
+              "check_failed",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WinnerRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when outcome is sold"
+          }
+        },
+        "required": [
+          "id",
+          "seller",
+          "plate",
+          "car",
+          "needs_odometer_photo",
+          "mileage",
+          "title",
+          "description",
+          "starting_price",
+          "has_reserve",
+          "duration",
+          "status",
+          "ends_at",
+          "created_at",
+          "current_price",
+          "bid_count",
+          "minimum_bid",
+          "server_time",
+          "outcome",
+          "final_price",
+          "winner",
+          "photos",
+          "badges",
+          "mileage_label",
+          "registry_data_date",
+          "documents"
+        ],
+        "title": "ListingDetailOut",
+        "type": "object"
+      },
+      "ListingDocumentOut": {
+        "description": "V-1: a read document as buyers see it. Never the file, its name or its key (D-12).",
+        "properties": {
+          "document_type": {
+            "enum": [
+              "vehicle_licence",
+              "claims_report",
+              "lien_report",
+              "inspection_report",
+              "garage_invoice",
+              "odometer_photo",
+              "other"
+            ],
+            "title": "Document Type",
+            "type": "string"
+          },
+          "facts": {
+            "description": "Verified facts only",
+            "items": {
+              "$ref": "#/components/schemas/DocumentFactOut"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issue_date": {
+            "format": "date",
+            "title": "Issue Date",
+            "type": "string"
+          },
+          "issue_date_found": {
+            "description": "False: the upload date stands in (D-9)",
+            "title": "Issue Date Found",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "document_type",
+          "issue_date",
+          "issue_date_found",
+          "facts"
+        ],
+        "title": "ListingDocumentOut",
+        "type": "object"
+      },
+      "ListingIdsOut": {
+        "properties": {
+          "listing_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Listing Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "listing_ids"
+        ],
+        "title": "ListingIdsOut",
+        "type": "object"
+      },
       "ListingOut": {
         "description": "A listing as anyone may see it: no reserve price, no email (L-R, U-6.a).\n\n`reserve_met` is present only when `has_reserve` is true (spec 002 B-6.a, AC-10).",
         "properties": {
+          "badges": {
+            "description": "Empty until the listing is evaluated",
+            "items": {
+              "$ref": "#/components/schemas/BadgeColourOut"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
           "bid_count": {
             "title": "Bid Count",
             "type": "integer"
@@ -1193,6 +1951,23 @@
             "title": "Mileage",
             "type": "integer"
           },
+          "mileage_label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "registry",
+                  "confirmed_by_document",
+                  "seller_reported"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "C-8; null until evaluated",
+            "title": "Mileage Label"
+          },
           "minimum_bid": {
             "description": "starting_price with no bids, otherwise current_price + 500 (B-2)",
             "title": "Minimum Bid",
@@ -1231,6 +2006,19 @@
           "plate": {
             "title": "Plate",
             "type": "string"
+          },
+          "registry_data_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "C-11; set when submitted",
+            "title": "Registry Data Date"
           },
           "reserve_met": {
             "description": "Present only when has_reserve is true (B-12.a)",
@@ -1299,7 +2087,10 @@
           "outcome",
           "final_price",
           "winner",
-          "photos"
+          "photos",
+          "badges",
+          "mileage_label",
+          "registry_data_date"
         ],
         "title": "ListingOut",
         "type": "object"
@@ -1566,6 +2357,29 @@
         ],
         "title": "LookupOutcome",
         "type": "string"
+      },
+      "ModelRef": {
+        "properties": {
+          "make_code": {
+            "title": "Make Code",
+            "type": "string"
+          },
+          "model_code": {
+            "title": "Model Code",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "make_code",
+          "model_code",
+          "year"
+        ],
+        "title": "ModelRef",
+        "type": "object"
       },
       "ModelStatsOut": {
         "properties": {
@@ -2028,6 +2842,108 @@
         "title": "Problem",
         "type": "object"
       },
+      "ReadingFieldIn": {
+        "additionalProperties": false,
+        "description": "One extracted field (overview section 3). Dates are YYYY-MM-DD strings.",
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "page": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "quote": {
+            "maxLength": 2000,
+            "title": "Quote",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "verified",
+              "unverified"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "quote",
+          "page",
+          "status"
+        ],
+        "title": "ReadingFieldIn",
+        "type": "object"
+      },
+      "ReadingStoredOut": {
+        "properties": {
+          "status": {
+            "enum": [
+              "uploaded",
+              "read",
+              "unreadable",
+              "other_car"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ReadingStoredOut",
+        "type": "object"
+      },
+      "ReasonOut": {
+        "properties": {
+          "fact_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Fact Ids",
+            "type": "array"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "rule_id": {
+            "description": "Labelled by `badge_rules.<rule_id>` in web/messages",
+            "title": "Rule Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "params",
+          "fact_ids"
+        ],
+        "title": "ReasonOut",
+        "type": "object"
+      },
       "RegistryStatusOut": {
         "properties": {
           "datasets": {
@@ -2050,9 +2966,144 @@
         "title": "RegistryStatusOut",
         "type": "object"
       },
-      "SellerListingOut": {
-        "description": "The seller's view adds the reserve and, for check_failed, the reason.",
+      "SellerBadgeOut": {
         "properties": {
+          "badge": {
+            "enum": [
+              "identity",
+              "history",
+              "condition"
+            ],
+            "title": "Badge",
+            "type": "string"
+          },
+          "colour": {
+            "enum": [
+              "green",
+              "yellow",
+              "red",
+              "grey"
+            ],
+            "title": "Colour",
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/CoverageOut"
+          },
+          "nudges": {
+            "description": "Documents that would improve the badge",
+            "items": {
+              "enum": [
+                "vehicle_licence",
+                "claims_report",
+                "lien_report",
+                "inspection_report",
+                "garage_invoice",
+                "odometer_photo",
+                "other"
+              ],
+              "type": "string"
+            },
+            "title": "Nudges",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReasonOut"
+            },
+            "minItems": 1,
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "badge",
+          "colour",
+          "reasons",
+          "coverage",
+          "nudges"
+        ],
+        "title": "SellerBadgeOut",
+        "type": "object"
+      },
+      "SellerDocumentFactOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "status": {
+            "enum": [
+              "verified",
+              "unverified"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "value",
+          "quote",
+          "page",
+          "status"
+        ],
+        "title": "SellerDocumentFactOut",
+        "type": "object"
+      },
+      "SellerListingDetailOut": {
+        "description": "One listing as its seller sees it (V-2): nudges, every document, unverified facts.",
+        "properties": {
+          "badges": {
+            "description": "Empty until the listing is evaluated",
+            "items": {
+              "$ref": "#/components/schemas/SellerBadgeOut"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
           "bid_count": {
             "title": "Bid Count",
             "type": "integer"
@@ -2088,6 +3139,13 @@
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/SellerListingDocumentOut"
+            },
+            "title": "Documents",
+            "type": "array"
           },
           "duration": {
             "enum": [
@@ -2136,6 +3194,23 @@
             "title": "Mileage",
             "type": "integer"
           },
+          "mileage_label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "registry",
+                  "confirmed_by_document",
+                  "seller_reported"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "C-8; null until evaluated",
+            "title": "Mileage Label"
+          },
           "minimum_bid": {
             "description": "starting_price with no bids, otherwise current_price + 500 (B-2)",
             "title": "Minimum Bid",
@@ -2174,6 +3249,19 @@
           "plate": {
             "title": "Plate",
             "type": "string"
+          },
+          "registry_data_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "C-11; set when submitted",
+            "title": "Registry Data Date"
           },
           "reserve_met": {
             "description": "Present only when has_reserve is true (B-12.a)",
@@ -2264,6 +3352,373 @@
           "final_price",
           "winner",
           "photos",
+          "badges",
+          "mileage_label",
+          "registry_data_date",
+          "reserve_price",
+          "status_reason",
+          "documents"
+        ],
+        "title": "SellerListingDetailOut",
+        "type": "object"
+      },
+      "SellerListingDocumentOut": {
+        "description": "V-2: every document of the seller's listing, with its status and every fact.",
+        "properties": {
+          "document_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "vehicle_licence",
+                  "claims_report",
+                  "lien_report",
+                  "inspection_report",
+                  "garage_invoice",
+                  "odometer_photo",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/SellerDocumentFactOut"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "issue_date_found": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date Found"
+          },
+          "original_filename": {
+            "title": "Original Filename",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "uploaded",
+              "read",
+              "unreadable",
+              "other_car"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unreadable_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "illegible",
+                  "empty",
+                  "extraction_invalid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unreadable Reason"
+          }
+        },
+        "required": [
+          "id",
+          "original_filename",
+          "status",
+          "document_type",
+          "issue_date",
+          "issue_date_found",
+          "unreadable_reason",
+          "facts"
+        ],
+        "title": "SellerListingDocumentOut",
+        "type": "object"
+      },
+      "SellerListingOut": {
+        "description": "The seller's view adds the reserve and, for check_failed, the reason.",
+        "properties": {
+          "badges": {
+            "description": "Empty until the listing is evaluated",
+            "items": {
+              "$ref": "#/components/schemas/BadgeColourOut"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
+          "bid_count": {
+            "title": "Bid Count",
+            "type": "integer"
+          },
+          "car": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarCard"
+              },
+              {
+                "$ref": "#/components/schemas/PersonalImportCard"
+              }
+            ],
+            "title": "Car"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Highest bid; null with no bids",
+            "title": "Current Price"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "duration": {
+            "enum": [
+              "10m",
+              "1h",
+              "24h",
+              "7d"
+            ],
+            "title": "Duration",
+            "type": "string"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "final_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when outcome is sold",
+            "title": "Final Price"
+          },
+          "has_reserve": {
+            "title": "Has Reserve",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mileage": {
+            "title": "Mileage",
+            "type": "integer"
+          },
+          "mileage_label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "registry",
+                  "confirmed_by_document",
+                  "seller_reported"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "C-8; null until evaluated",
+            "title": "Mileage Label"
+          },
+          "minimum_bid": {
+            "description": "starting_price with no bids, otherwise current_price + 500 (B-2)",
+            "title": "Minimum Bid",
+            "type": "integer"
+          },
+          "needs_odometer_photo": {
+            "description": "L-14.a: the registry holds no mileage for this car (never tested)",
+            "title": "Needs Odometer Photo",
+            "type": "boolean"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sold",
+                  "reserve_not_met",
+                  "no_bids"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set once closed (B-9.a)",
+            "title": "Outcome"
+          },
+          "photos": {
+            "description": "In upload order; the first is the cover. Lists carry the cover only",
+            "items": {
+              "$ref": "#/components/schemas/PhotoRef"
+            },
+            "title": "Photos",
+            "type": "array"
+          },
+          "plate": {
+            "title": "Plate",
+            "type": "string"
+          },
+          "registry_data_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "C-11; set when submitted",
+            "title": "Registry Data Date"
+          },
+          "reserve_met": {
+            "description": "Present only when has_reserve is true (B-12.a)",
+            "title": "Reserve Met",
+            "type": "boolean"
+          },
+          "reserve_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Price"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/SellerRef"
+          },
+          "server_time": {
+            "description": "The server clock when the response was built",
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          },
+          "starting_price": {
+            "title": "Starting Price",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "checking",
+              "live",
+              "check_failed",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatusReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WinnerRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when outcome is sold"
+          }
+        },
+        "required": [
+          "id",
+          "seller",
+          "plate",
+          "car",
+          "needs_odometer_photo",
+          "mileage",
+          "title",
+          "description",
+          "starting_price",
+          "has_reserve",
+          "duration",
+          "status",
+          "ends_at",
+          "created_at",
+          "current_price",
+          "bid_count",
+          "minimum_bid",
+          "server_time",
+          "outcome",
+          "final_price",
+          "winner",
+          "photos",
+          "badges",
+          "mileage_label",
+          "registry_data_date",
           "reserve_price",
           "status_reason"
         ],
@@ -2640,7 +4095,7 @@
     }
   },
   "info": {
-    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003).",
+    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a).",
     "title": "TurboBid listing-service",
     "version": "0.1.0"
   },
@@ -2892,10 +4347,10 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/SellerListingOut"
+                      "$ref": "#/components/schemas/SellerListingDetailOut"
                     },
                     {
-                      "$ref": "#/components/schemas/ListingOut"
+                      "$ref": "#/components/schemas/ListingDetailOut"
                     }
                   ],
                   "title": "Response Get Listing Api V1 Listings  Listing Id  Get"
@@ -4249,6 +5704,70 @@
         ]
       }
     },
+    "/internal/v1/documents/{document_id}/reading": {
+      "put": {
+        "description": "F-3: replace the document's facts and its reading columns in one transaction. Safe\nto repeat (NF-6).",
+        "operationId": "store_reading_internal_v1_documents__document_id__reading_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentReadingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingStoredOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "document_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Store Reading",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
     "/internal/v1/listings/due": {
       "get": {
         "description": "The `live` listings whose `ends_at` has passed, soonest first (the worker's sweeper).",
@@ -4266,6 +5785,82 @@
           }
         },
         "summary": "Due Listings",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/listings/live-ids": {
+      "get": {
+        "description": "For the worker's nightly re-evaluation (C-17).",
+        "operationId": "live_listing_ids_internal_v1_listings_live_ids_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingIdsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Live Listing Ids",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/listings/{listing_id}": {
+      "get": {
+        "description": "The listing's status and plate, in any status, for the worker.",
+        "operationId": "internal_listing_internal_v1_listings__listing_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalListingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Internal Listing",
         "tags": [
           "internal"
         ]
@@ -4384,6 +5979,70 @@
           }
         },
         "summary": "List Documents Internal",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/listings/{listing_id}/evaluate": {
+      "post": {
+        "description": "E-1: badges, rank_key and mileage_label in one transaction; the card text back.\nSafe to repeat: the same facts and date give the same result (NF-6).",
+        "operationId": "evaluate_listing_internal_v1_listings__listing_id__evaluate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_evaluable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Evaluate Listing",
         "tags": [
           "internal"
         ]

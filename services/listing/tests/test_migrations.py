@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
+
 from alembic import command
 from listing_testkit import alembic_config, recreate_database
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.engine import make_url
 
 
@@ -70,7 +72,17 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "sha256",
         "status",
         "created_at",
+        # Spec 006a: the stored reading.
+        "document_type",
+        "read_method",
+        "issue_date",
+        "issue_date_found",
+        "issuer",
+        "summary",
+        "unreadable_reason",
     }
+    assert {"facts", "badges"} <= set(insp.get_table_names(schema="listing"))
+    assert {"mileage_label", "registry_data_date"} <= listing_columns
     photo_columns = {c["name"] for c in insp.get_columns("photos", schema="listing")}
     assert photo_columns == {
         "id",
@@ -83,5 +95,72 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
     }
     command.downgrade(cfg, "base")
     assert inspect(engine).get_table_names(schema="registry") == []
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def _scratch_database(database_url: str, suffix: str) -> tuple[str, Engine]:
+    url = make_url(database_url).set(database=make_url(database_url).database + suffix)
+    url_str = url.render_as_string(hide_password=False)
+    recreate_database(url_str)
+    return url_str, create_engine(url)
+
+
+def test_006a_ac23_upgrade_keeps_spec_003_documents_and_downgrades_cleanly(database_url):
+    """Spec 006a AC-23 / NF-32: a database holding `uploaded` documents upgrades, takes a
+    read document, and downgrades back to the spec 003 shape."""
+    url, engine = _scratch_database(database_url, "_mig006a")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0004")
+    user_id, listing_id, document_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'm@example.com', 'Mig', 'x')"
+            ),
+            {"id": user_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.listings (id, seller_id, plate, car, mileage, title, "
+                "starting_price, duration, status) VALUES (:id, :seller, '1234567', '{}', "
+                "1000, 'A car to migrate', 100, '24h', 'draft')"
+            ),
+            {"id": listing_id, "seller": user_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.documents (id, listing_id, s3_key, original_filename, "
+                "content_type, size_bytes, sha256, status) VALUES (:id, :listing, 'k', "
+                "'f.pdf', 'application/pdf', 10, :sha, 'uploaded')"
+            ),
+            {"id": document_id, "listing": listing_id, "sha": "a" * 64},
+        )
+
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("SELECT status, document_type, issue_date FROM listing.documents")
+        ).one()
+        assert tuple(row) == ("uploaded", None, None)
+        conn.execute(text("UPDATE listing.documents SET status = 'read'"))
+        conn.execute(
+            text(
+                "INSERT INTO listing.facts (id, listing_id, source, document_id, name, value, "
+                "status, as_of) VALUES (:id, :listing, 'document', :document, 'odometer', "
+                "'1000', 'verified', '2026-12-01')"
+            ),
+            {"id": uuid.uuid4(), "listing": listing_id, "document": document_id},
+        )
+
+    command.downgrade(cfg, "0004")
+    insp = inspect(engine)
+    assert "facts" not in insp.get_table_names(schema="listing")
+    assert "badges" not in insp.get_table_names(schema="listing")
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT status FROM listing.documents")).scalar_one() == (
+            "uploaded"
+        )
     command.upgrade(cfg, "head")
     engine.dispose()

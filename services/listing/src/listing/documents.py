@@ -240,6 +240,7 @@ def list_documents_internal(
         items=[
             InternalDocumentOut(
                 **_document_out(document).model_dump(),
+                document_type=document.document_type,
                 sha256=document.sha256,
                 s3_bucket=bucket,
                 s3_key=document.s3_key,

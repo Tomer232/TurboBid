@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import (
@@ -12,10 +12,12 @@ from pydantic import (
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
+    StrictBool,
     StrictInt,
     StrictStr,
     field_validator,
     model_serializer,
+    model_validator,
 )
 from pydantic.json_schema import SkipJsonSchema
 
@@ -276,6 +278,53 @@ class ModelStatsOut(BaseModel):
     median_owner_count: float | None
 
 
+# ---------- badges (spec 006a) ----------
+
+DocumentStatusCode = Literal["uploaded", "read", "unreadable", "other_car"]
+DocumentTypeCode = Literal[
+    "vehicle_licence",
+    "claims_report",
+    "lien_report",
+    "inspection_report",
+    "garage_invoice",
+    "odometer_photo",
+    "other",
+]
+
+
+FactValue = StrictBool | StrictInt | StrictStr
+FactStatusCode = Literal["verified", "unverified"]
+BadgeNameCode = Literal["identity", "history", "condition"]
+BadgeColourCode = Literal["green", "yellow", "red", "grey"]
+MileageLabelCode = Literal["registry", "confirmed_by_document", "seller_reported"]
+
+
+class ReasonOut(BaseModel):
+    rule_id: str = Field(description="Labelled by `badge_rules.<rule_id>` in web/messages")
+    params: dict[str, Any]
+    fact_ids: list[uuid.UUID]
+
+
+class CoverageOut(BaseModel):
+    present: int
+    possible: int
+    missing: list[str] = Field(description="`registry` or a document type")
+
+
+class BadgeColourOut(BaseModel):
+    badge: BadgeNameCode
+    colour: BadgeColourCode
+
+
+class BadgeOut(BadgeColourOut):
+    reasons: list[ReasonOut] = Field(min_length=1)
+    coverage: CoverageOut
+
+
+class SellerBadgeOut(BadgeOut):
+    nudges: list[DocumentTypeCode] = Field(description="Documents that would improve the badge")
+
+
 # ---------- listings ----------
 
 
@@ -368,6 +417,10 @@ class ListingOut(BaseModel):
     photos: list[PhotoRef] = Field(
         description="In upload order; the first is the cover. Lists carry the cover only"
     )
+    # Spec 006a V-1: lists carry each badge's colour; one listing carries its reasons too.
+    badges: list[BadgeColourOut] = Field(description="Empty until the listing is evaluated")
+    mileage_label: MileageLabelCode | None = Field(description="C-8; null until evaluated")
+    registry_data_date: date | None = Field(description="C-11; set when submitted")
 
     @model_serializer(mode="wrap")
     def _omit_reserve_met_without_reserve(self, handler: SerializerFunctionWrapHandler):
@@ -475,7 +528,7 @@ class DocumentOut(BaseModel):
     content_type: Literal["application/pdf", "image/jpeg", "image/png"]
     size_bytes: int
     page_count: int | None = Field(description="Null for images")
-    status: Literal["uploaded"]
+    status: DocumentStatusCode = Field(description="`uploaded` until the reading is stored")
     created_at: datetime
 
 
@@ -486,6 +539,7 @@ class DocumentList(BaseModel):
 class InternalDocumentOut(DocumentOut):
     """For the worker and agent-service, which read the object from S3 themselves."""
 
+    document_type: DocumentTypeCode | None = Field(description="Null until read")
     sha256: str
     s3_bucket: str
     s3_key: str
@@ -496,6 +550,135 @@ class InternalDocumentList(BaseModel):
 
 
 class DueListingsOut(BaseModel):
+    listing_ids: list[uuid.UUID]
+
+
+# ---------- facts and badges (spec 006a) ----------
+
+
+class ReadingFieldIn(RequestModel):
+    """One extracted field (overview section 3). Dates are YYYY-MM-DD strings."""
+
+    name: Annotated[StrictStr, Field(min_length=1, max_length=64)]
+    value: FactValue
+    quote: Annotated[StrictStr, Field(max_length=2000)]
+    page: Annotated[StrictInt, Field(ge=1, le=100)]
+    status: FactStatusCode
+
+
+class DocumentReadingIn(RequestModel):
+    """What agent-service read from one document (spec 006 overview, section 3)."""
+
+    document_id: uuid.UUID
+    outcome: Literal["read", "unreadable", "other_car"]
+    document_type: DocumentTypeCode | None = Field(default=None, description="Null when unreadable")
+    read_method: Literal["text", "image"] | None = None
+    issue_date: date | None = None
+    issuer: Annotated[StrictStr, Field(max_length=200)] | None = None
+    summary: Annotated[StrictStr, Field(max_length=2000)] | None = Field(
+        default=None, description="Only for `other`"
+    )
+    unreadable_reason: Literal["illegible", "empty", "extraction_invalid"] | None = Field(
+        default=None, description="Only when unreadable"
+    )
+    fields: list[ReadingFieldIn] = Field(default_factory=list, max_length=200)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> DocumentReadingIn:
+        if self.outcome == "read" and self.document_type is None:
+            raise ValueError("document_type_required")
+        if self.outcome == "unreadable" and self.unreadable_reason is None:
+            raise ValueError("unreadable_reason_required")
+        if self.fields and (self.outcome != "read" or self.document_type == "other"):
+            raise ValueError("fields_not_allowed")
+        return self
+
+
+class ReadingStoredOut(BaseModel):
+    status: DocumentStatusCode
+
+
+class DocumentFactOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    value: FactValue
+    quote: str | None
+    page: int | None
+
+
+class SellerDocumentFactOut(DocumentFactOut):
+    status: FactStatusCode
+
+
+class ListingDocumentOut(BaseModel):
+    """V-1: a read document as buyers see it. Never the file, its name or its key (D-12)."""
+
+    id: uuid.UUID
+    document_type: DocumentTypeCode
+    issue_date: date
+    issue_date_found: bool = Field(description="False: the upload date stands in (D-9)")
+    facts: list[DocumentFactOut] = Field(description="Verified facts only")
+
+
+class SellerListingDocumentOut(BaseModel):
+    """V-2: every document of the seller's listing, with its status and every fact."""
+
+    id: uuid.UUID
+    original_filename: str
+    status: DocumentStatusCode
+    document_type: DocumentTypeCode | None
+    issue_date: date | None
+    issue_date_found: bool | None
+    unreadable_reason: Literal["illegible", "empty", "extraction_invalid"] | None
+    facts: list[SellerDocumentFactOut]
+
+
+class ListingDetailOut(ListingOut):
+    """One listing as anyone may see it (V-1)."""
+
+    badges: list[BadgeOut] = Field(description="Empty until the listing is evaluated (V-3)")
+    documents: list[ListingDocumentOut]
+
+
+class SellerListingDetailOut(SellerListingOut):
+    """One listing as its seller sees it (V-2): nudges, every document, unverified facts."""
+
+    badges: list[SellerBadgeOut] = Field(description="Empty until the listing is evaluated")
+    documents: list[SellerListingDocumentOut]
+
+
+class LicenceMismatchOut(BaseModel):
+    name: Literal["plate", "vin"]
+    registry: str
+    licence: str
+
+
+class BlockedOut(BaseModel):
+    fields: list[LicenceMismatchOut]
+
+
+class ModelRef(BaseModel):
+    make_code: str
+    model_code: str
+    year: int
+
+
+class EvaluateOut(BaseModel):
+    """Either `blocked` (C-2, nothing written) or the stored badges and the card text."""
+
+    blocked: BlockedOut | None
+    badges: list[SellerBadgeOut] = Field(default_factory=list)
+    card_text: str | None = None
+    model: ModelRef | None = Field(default=None, description="Null for a personal import")
+
+
+class InternalListingOut(BaseModel):
+    id: uuid.UUID
+    status: StatusCode
+    plate: str
+
+
+class ListingIdsOut(BaseModel):
     listing_ids: list[uuid.UUID]
 
 

@@ -1,0 +1,195 @@
+"""Facts (C-1, D-6): what the registry, the seller and each document say about a listing.
+
+Submit copies the registry and seller facts (spec 006a F-1, F-2). The worker stores each
+document's reading (F-3, F-5). A document's facts are deleted by the database together
+with the document (F-4).
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from typing import Any
+
+from fastapi import APIRouter
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+from tb_common.errors import ProblemError
+from tb_common.openapi import errors
+
+from listing.auth import DB
+from listing.badge_rules import licence_mismatches
+from listing.clock import Clock
+from listing.models import (
+    Dataset,
+    Document,
+    DocumentStatus,
+    Fact,
+    FactSource,
+    FactStatus,
+    Listing,
+    ListingStatus,
+)
+from listing.schemas import DocumentReadingIn, ReadingStoredOut
+
+internal_router = APIRouter(tags=["internal"])
+
+# Registry fact name -> the car card field it is copied from (F-2). `commercial_name` and
+# the tyre sizes are kept too, so the licence's model and tyres can be compared.
+REGISTRY_FACT_FIELDS = {
+    "vin": "vin",
+    "make": "make_he",
+    "model": "model_he",
+    "commercial_name": "commercial_name",
+    "year": "year",
+    "colour": "colour_he",
+    "owner_type": "owner_type",
+    "owner_count": "owner_count",
+    "first_registration": "first_registration",
+    "last_test_date": "last_test_date",
+    "test_valid_until": "test_valid_until",
+    "last_test_km": "last_test_km",
+    "never_tested": "never_tested",
+    "original_use": "original_use",
+    "tyre_front": "tyre_front",
+    "tyre_rear": "tyre_rear",
+}
+
+
+def registry_fact_values(card: dict[str, Any], plate: str) -> dict[str, Any]:
+    """F-2: the car card as fact names and values. A value the card does not have is
+    absent, never null."""
+    personal_import = card.get("status") == "personal_import"
+    values: dict[str, Any] = {
+        "lookup_outcome": "ok_personal_import" if personal_import else "ok",
+        "plate": plate,
+    }
+    for name, card_field in REGISTRY_FACT_FIELDS.items():
+        if card.get(card_field) is not None:
+            values[name] = card[card_field]
+    owners = card.get("owners") or []
+    if owners:
+        values["last_owner_since"] = owners[-1]["start_month"]
+    for flag, value in (card.get("change_flags") or {}).items():
+        if value is not None:
+            values[f"flag.{flag}"] = value
+    for recall in card.get("recalls") or []:
+        if recall.get("recall_type") is not None:
+            values[f"recall.{recall['recall_id']}"] = recall["recall_type"]
+    return values
+
+
+def _registry_data_date(db: Session, card: dict[str, Any]) -> date | None:
+    """The card's data date; a personal import's card has none, so its list's load date."""
+    if card.get("data_date"):
+        return date.fromisoformat(card["data_date"])
+    return db.scalar(select(Dataset.data_date).where(Dataset.name == "personal_imports"))
+
+
+def replace_submission_facts(db: Session, listing: Listing, now: datetime) -> None:
+    """F-1: called by submit, in its transaction. Document facts are left alone."""
+    db.execute(
+        delete(Fact).where(
+            Fact.listing_id == listing.id,
+            Fact.source.in_([FactSource.registry.value, FactSource.seller.value]),
+        )
+    )
+    data_date = _registry_data_date(db, listing.car)
+    listing.registry_data_date = data_date
+    values = registry_fact_values(listing.car, listing.plate)
+    rows = [
+        (FactSource.registry, name, value, data_date or now.date())
+        for name, value in values.items()
+    ]
+    rows.append((FactSource.seller, "mileage", listing.mileage, now.date()))
+    for source, name, value, as_of in rows:
+        db.add(
+            Fact(
+                id=uuid.uuid4(),
+                listing_id=listing.id,
+                source=source.value,
+                name=name,
+                value=value,
+                status=FactStatus.verified.value,
+                as_of=as_of,
+                created_at=now,
+            )
+        )
+
+
+def _stored_status(listing: Listing, reading: DocumentReadingIn) -> DocumentStatus:
+    """F-5: on a live listing a licence that contradicts the registry is kept as another
+    car's document, because a live listing cannot be blocked (overview, section 4)."""
+    if (
+        listing.status == ListingStatus.live.value
+        and reading.outcome == "read"
+        and reading.document_type == "vehicle_licence"
+    ):
+        licence = {f.name: f.value for f in reading.fields if f.status == "verified"}
+        if licence_mismatches(licence, listing.plate, listing.car.get("vin")):
+            return DocumentStatus.other_car
+    return DocumentStatus(reading.outcome)
+
+
+def _update_document(document: Document, reading: DocumentReadingIn, status: str) -> None:
+    """D-9: without an issue date in the content, the upload date stands in."""
+    document.status = status
+    document.document_type = reading.document_type
+    document.read_method = reading.read_method
+    document.issue_date = reading.issue_date or document.created_at.date()
+    document.issue_date_found = reading.issue_date is not None
+    document.issuer = reading.issuer
+    document.summary = reading.summary
+    document.unreadable_reason = reading.unreadable_reason
+
+
+def _add_document_facts(
+    db: Session, document: Document, reading: DocumentReadingIn, now: datetime
+) -> None:
+    """D-6: each field as a fact, dated by its document (overview, section 3)."""
+    for field in reading.fields:
+        db.add(
+            Fact(
+                id=uuid.uuid4(),
+                listing_id=document.listing_id,
+                source=FactSource.document.value,
+                document_id=document.id,
+                name=field.name,
+                value=field.value,
+                quote=field.quote,
+                page=field.page,
+                status=field.status,
+                as_of=document.issue_date,
+                created_at=now,
+            )
+        )
+
+
+@internal_router.put(
+    "/documents/{document_id}/reading",
+    response_model=ReadingStoredOut,
+    responses=errors((404, "document_not_found"), (422, "validation_error")),
+)
+def store_reading(
+    document_id: uuid.UUID, body: DocumentReadingIn, db: DB, clock: Clock
+) -> ReadingStoredOut:
+    """F-3: replace the document's facts and its reading columns in one transaction. Safe
+    to repeat (NF-6)."""
+    if body.document_id != document_id:
+        raise ProblemError(
+            422,
+            "validation_error",
+            "The body's document_id must match the path.",
+            errors=[{"field": "document_id", "message": "must_match_path"}],
+        )
+    document = db.scalar(select(Document).where(Document.id == document_id).with_for_update())
+    if document is None:
+        raise ProblemError(404, "document_not_found", "No such document.")
+    listing = db.get(Listing, document.listing_id)
+    status = _stored_status(listing, body)
+    db.execute(delete(Fact).where(Fact.document_id == document.id))
+    _update_document(document, body, status.value)
+    if status is DocumentStatus.read:
+        _add_document_facts(db, document, body, clock())
+    db.commit()
+    return ReadingStoredOut(status=status.value)
