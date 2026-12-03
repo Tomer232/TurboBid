@@ -36,4 +36,6 @@ A chunk is embedded again only when its `embedded_text` changes: storing the sam
 
 ## Search latency
 
+There is no approximate vector index (HNSW, IVFFlat) on purpose. Every search is filtered first, to one listing's chunks or to at most 200 cards, and the vector ranking is an exact scan of that small set. An approximate index applies the filter after its own scan and can return fewer candidates than exist, or none, without an error. The full-text column has a GIN index and the filter columns have B-tree indexes.
+
 `services/agent/scripts/measure_search.py` loads 20,000 chunks into the database in `DATABASE_URL`, times listing and card searches in every mode without the embedding call, prints p50 and p95, and deletes its rows. Run it by hand against a scratch database; it is not a CI gate.

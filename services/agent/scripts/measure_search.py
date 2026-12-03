@@ -6,7 +6,9 @@ Point DATABASE_URL at a scratch database migrated to head (`make migrate-agent`)
 adds 1,000 listings of 19 document chunks and one card each, with random vectors, runs
 listing and card searches in every mode, prints p50 and p95, and deletes its rows again.
 The query embedding is a local random vector, so the times are the database's alone; no
-AWS call is made.
+AWS call is made. There is no approximate vector index: the times are those of an exact
+vector ranking over the filtered candidates, with the B-tree filter indexes and the GIN
+full-text index.
 """
 
 from __future__ import annotations
