@@ -1,5 +1,5 @@
 # Developer commands. Requires uv (https://docs.astral.sh/uv/) and Docker.
-.PHONY: install db migrate run run-relay test lint format openapi run-worker test-worker
+.PHONY: install db migrate run run-relay test lint format openapi run-worker test-worker \n	migrate-agent run-agent test-agent reembed
 
 install:
 	uv sync
@@ -29,9 +29,22 @@ format:
 
 openapi:
 	uv run python -m listing.openapi
+	uv run python -m agent.openapi
 
 run-worker:
 	uv run --env-file .env python -m worker.main
 
 test-worker:
 	uv run pytest -q services/worker/tests
+
+migrate-agent:
+	uv run --env-file .env alembic -c services/agent/alembic.ini upgrade head
+
+run-agent: migrate-agent
+	uv run --env-file .env uvicorn agent.main:app --host 0.0.0.0 --port 8002 --reload
+
+test-agent:
+	uv run pytest -q services/agent/tests
+
+reembed:
+	uv run --env-file .env python -m agent.reembed

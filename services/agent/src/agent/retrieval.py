@@ -1,0 +1,231 @@
+"""Retrieval (R-4, Q-7): vector and full-text rankings over a candidate set, fused by
+reciprocal rank fusion in one SQL statement.
+
+The candidate set is the WHERE clause of both rankings, so a chunk outside it is never ranked
+and can never be returned, whatever the query says (Q-7.a).
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from collections.abc import Mapping
+from typing import Any
+
+from fastapi import APIRouter, Request
+from sqlalchemy import ColumnElement, Integer, Row, and_, cast, exists, func, null, or_, select
+from sqlalchemy.orm import Session
+from tb_common.openapi import errors
+
+from agent.bedrock import BedrockClient
+from agent.corpus import check_corpus_model
+from agent.db import DB
+from agent.models import Chunk, ChunkKind
+from agent.problems import EMBEDDING_ERROR_CODES
+from agent.schemas import (
+    CardSearchHit,
+    CardSearchIn,
+    CardSearchResults,
+    ListingSearchHit,
+    ListingSearchIn,
+    ListingSearchResults,
+    ModelKey,
+    SearchMode,
+)
+
+router = APIRouter(tags=["retrieval"])
+
+RANKING_DEPTH = 30
+RRF_CONSTANT = 60
+MAX_QUERY_WORDS = 64
+
+
+@router.post(
+    "/retrieval/search",
+    response_model=ListingSearchResults,
+    responses=errors(*EMBEDDING_ERROR_CODES),
+)
+def search_listing(body: ListingSearchIn, request: Request, db: DB) -> ListingSearchResults:
+    """R-4.a, Q-7.a: this listing's document chunks, plus its model's statistics chunk when a
+    model key is given. Never another listing's chunks, never a listing card."""
+    rows = rank_chunks(
+        db,
+        request.app.state.bedrock,
+        listing_candidates(body.listing_id, body.model),
+        body.query,
+        body.top_k,
+        body.mode,
+        {"listing_id": str(body.listing_id)},
+    )
+    return ListingSearchResults(
+        results=[
+            ListingSearchHit(
+                chunk_id=row.id,
+                kind=row.kind,
+                document_id=row.document_id,
+                page=row.page,
+                text=row.text,
+                embedded_text=row.embedded_text,
+                score=row.score,
+                vector_rank=row.vector_rank,
+                text_rank=row.text_rank,
+            )
+            for row in rows
+        ]
+    )
+
+
+@router.post(
+    "/retrieval/listing-cards",
+    response_model=CardSearchResults,
+    responses=errors(*EMBEDDING_ERROR_CODES),
+)
+def search_listing_cards(body: CardSearchIn, request: Request, db: DB) -> CardSearchResults:
+    """R-4.b: rank the cards of exactly these listings."""
+    rows = rank_chunks(
+        db,
+        request.app.state.bedrock,
+        card_candidates(body.listing_ids),
+        body.query,
+        body.top_k,
+        body.mode,
+        {},
+    )
+    return CardSearchResults(
+        results=[
+            CardSearchHit(
+                listing_id=row.listing_id,
+                score=row.score,
+                vector_rank=row.vector_rank,
+                text_rank=row.text_rank,
+            )
+            for row in rows
+        ]
+    )
+
+
+def listing_candidates(listing_id: uuid.UUID, model: ModelKey | None) -> ColumnElement[bool]:
+    """Q-7.a: the listing's document chunks, and its model's statistics chunk when given."""
+    candidates = and_(Chunk.kind == ChunkKind.document, Chunk.listing_id == listing_id)
+    if model is None:
+        return candidates
+    return or_(
+        candidates,
+        and_(
+            Chunk.kind == ChunkKind.model_stats,
+            Chunk.make_code == model.make_code,
+            Chunk.model_code == model.model_code,
+            Chunk.year == model.year,
+        ),
+    )
+
+
+def card_candidates(listing_ids: list[uuid.UUID]) -> ColumnElement[bool]:
+    """R-4.b: the cards of exactly these listings."""
+    return and_(Chunk.kind == ChunkKind.listing_card, Chunk.listing_id.in_(listing_ids))
+
+
+def rank_chunks(
+    db: Session,
+    bedrock: BedrockClient,
+    candidates: ColumnElement[bool],
+    query: str,
+    top_k: int,
+    mode: SearchMode,
+    trace_metadata: Mapping[str, Any],
+) -> list[Row[Any]]:
+    """The top `top_k` candidates for `query`. No candidates: no embedding call (R-4.e)."""
+    with db.begin():
+        check_corpus_model(db, bedrock.model)
+        if not db.scalar(select(exists().where(candidates))):
+            return []
+        vector_ranking = text_ranking = None
+        if mode != SearchMode.fulltext:
+            query_vector = bedrock.embed(query, trace_metadata).vector
+            vector_ranking = _vector_ranking(candidates, query_vector)
+        if mode != SearchMode.vector:
+            text_ranking = _text_ranking(candidates, query)
+        return list(db.execute(_fused(vector_ranking, text_ranking, top_k)).all())
+
+
+def _vector_ranking(candidates: ColumnElement[bool], query_vector: list[float]) -> Any:
+    distance = Chunk.embedding.cosine_distance(query_vector)
+    return (
+        select(
+            Chunk.id.label("chunk_id"),
+            func.row_number().over(order_by=[distance, Chunk.id]).label("rank"),
+        )
+        .where(candidates)
+        .order_by(distance, Chunk.id)
+        .limit(RANKING_DEPTH)
+        .cte("vector_ranking")
+    )
+
+
+def _text_ranking(candidates: ColumnElement[bool], query: str) -> Any:
+    """Postgres full-text with the `simple` configuration: exact words, no stemming, so
+    Hebrew works (R-4). A chunk matches when it holds any word of the query."""
+    words = list(dict.fromkeys(re.findall(r"\w+", query.lower())))[:MAX_QUERY_WORDS]
+    tsquery = func.to_tsquery("simple", " | ".join(words))
+    relevance = func.ts_rank(Chunk.search_vector, tsquery)
+    return (
+        select(
+            Chunk.id.label("chunk_id"),
+            func.row_number().over(order_by=[relevance.desc(), Chunk.id]).label("rank"),
+        )
+        .where(candidates, Chunk.search_vector.bool_op("@@")(tsquery))
+        .order_by(relevance.desc(), Chunk.id)
+        .limit(RANKING_DEPTH)
+        .cte("text_ranking")
+    )
+
+
+def _fused(vector_ranking: Any, text_ranking: Any, top_k: int) -> Any:
+    """R-4.c: score = sum over the rankings of 1 / (60 + rank). A single ranking (modes
+    `vector` and `fulltext`) is scored the same way, with the other rank null."""
+    no_rank = cast(null(), Integer)
+    if text_ranking is None:
+        ranks = select(
+            vector_ranking.c.chunk_id,
+            vector_ranking.c.rank.label("vector_rank"),
+            no_rank.label("text_rank"),
+        )
+    elif vector_ranking is None:
+        ranks = select(
+            text_ranking.c.chunk_id,
+            no_rank.label("vector_rank"),
+            text_ranking.c.rank.label("text_rank"),
+        )
+    else:
+        ranks = select(
+            func.coalesce(vector_ranking.c.chunk_id, text_ranking.c.chunk_id).label("chunk_id"),
+            vector_ranking.c.rank.label("vector_rank"),
+            text_ranking.c.rank.label("text_rank"),
+        ).select_from(
+            vector_ranking.join(
+                text_ranking, vector_ranking.c.chunk_id == text_ranking.c.chunk_id, full=True
+            )
+        )
+    ranks = ranks.cte("ranks")
+    score = _reciprocal_rank(ranks.c.vector_rank) + _reciprocal_rank(ranks.c.text_rank)
+    return (
+        select(
+            Chunk.id,
+            Chunk.kind,
+            Chunk.listing_id,
+            Chunk.document_id,
+            Chunk.page,
+            Chunk.text,
+            Chunk.embedded_text,
+            ranks.c.vector_rank,
+            ranks.c.text_rank,
+            score.label("score"),
+        )
+        .join(ranks, ranks.c.chunk_id == Chunk.id)
+        .order_by(score.desc(), Chunk.id)
+        .limit(top_k)
+    )
+
+
+def _reciprocal_rank(rank: Any) -> Any:
+    return func.coalesce(1.0 / (RRF_CONSTANT + rank), 0.0)

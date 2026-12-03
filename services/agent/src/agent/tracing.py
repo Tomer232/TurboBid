@@ -1,0 +1,76 @@
+"""Langfuse tracing of model calls (NF-29, NF-20).
+
+Tracing is best effort: when Langfuse is not configured nothing is sent, and when it fails
+the failure is logged and the request goes on.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping
+from typing import Any
+
+from langfuse import Langfuse
+
+from agent.settings import Settings
+
+log = logging.getLogger("agent.tracing")
+
+
+class Tracer:
+    def __init__(self, langfuse: Any | None) -> None:
+        self._langfuse = langfuse
+
+    def start(self, name: str, *, model_id: str, metadata: Mapping[str, Any]) -> Any | None:
+        """Open one observation, which Langfuse shows as its own trace. Returns None when
+        tracing is off or failed."""
+        if self._langfuse is None:
+            return None
+        try:
+            return self._langfuse.start_observation(
+                name=name, as_type="embedding", model=model_id, metadata=dict(metadata)
+            )
+        except Exception:
+            log.warning("tracing failed", exc_info=True)
+            return None
+
+    def end(
+        self,
+        observation: Any | None,
+        *,
+        input_tokens: int | None = None,
+        metadata: Mapping[str, Any] | None = None,
+        error: str | None = None,
+    ) -> None:
+        if observation is None:
+            return
+        try:
+            if input_tokens is not None:
+                observation.update(usage_details={"input": input_tokens})
+            if metadata:
+                observation.update(metadata=dict(metadata))
+            if error:
+                observation.update(level="ERROR", status_message=error)
+            observation.end()
+        except Exception:
+            log.warning("tracing failed", exc_info=True)
+
+    def flush(self) -> None:
+        if self._langfuse is None:
+            return
+        try:
+            self._langfuse.flush()
+        except Exception:
+            log.warning("tracing flush failed", exc_info=True)
+
+
+def tracer_from_settings(settings: Settings) -> Tracer:
+    if not (settings.langfuse_public_key and settings.langfuse_secret_key):
+        return Tracer(None)
+    return Tracer(
+        Langfuse(
+            public_key=settings.langfuse_public_key,
+            secret_key=settings.langfuse_secret_key,
+            host=settings.langfuse_host,
+        )
+    )

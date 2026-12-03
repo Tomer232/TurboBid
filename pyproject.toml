@@ -3,7 +3,7 @@ name = "turbobid"
 version = "0.1.0"
 description = "TurboBid monorepo workspace"
 requires-python = ">=3.12,<3.13"
-dependencies = ["turbobid-common", "turbobid-listing", "turbobid-worker"]
+dependencies = ["turbobid-common", "turbobid-listing", "turbobid-worker", "turbobid-agent"]
 
 [dependency-groups]
 dev = [
@@ -17,12 +17,13 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["libs/common", "services/listing", "services/worker"]
+members = ["libs/common", "services/listing", "services/worker", "services/agent"]
 
 [tool.uv.sources]
 turbobid-common = { workspace = true }
 turbobid-listing = { workspace = true }
 turbobid-worker = { workspace = true }
+turbobid-agent = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -38,6 +39,6 @@ ignore = ["S101", "B008", "RUF001", "RUF002", "RUF003"]
 
 [tool.pytest.ini_options]
 addopts = "-ra --import-mode=importlib"
-testpaths = ["libs/common/tests", "services/listing/tests", "services/worker/tests"]
-pythonpath = ["services/listing/tests", "services/worker/tests"]
+testpaths = ["libs/common/tests", "services/listing/tests", "services/worker/tests", "services/agent/tests"]
+pythonpath = ["services/listing/tests", "services/worker/tests", "services/agent/tests"]
 markers = ["nodb: the test needs no database"]
