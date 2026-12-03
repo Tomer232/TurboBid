@@ -107,6 +107,15 @@
         "title": "ChunkKind",
         "type": "string"
       },
+      "ContentType": {
+        "enum": [
+          "application/pdf",
+          "image/jpeg",
+          "image/png"
+        ],
+        "title": "ContentType",
+        "type": "string"
+      },
       "DocumentIn": {
         "additionalProperties": false,
         "properties": {
@@ -157,6 +166,92 @@
           "pages"
         ],
         "title": "DocumentIn",
+        "type": "object"
+      },
+      "DocumentReading": {
+        "description": "006 overview, section 3.",
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ReadField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ReadOutcome"
+          },
+          "read_method": {
+            "$ref": "#/components/schemas/ReadMethod"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for document_type other",
+            "title": "Summary"
+          },
+          "unreadable_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnreadableReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "document_id",
+          "outcome",
+          "document_type",
+          "read_method"
+        ],
+        "title": "DocumentReading",
         "type": "object"
       },
       "DocumentStored": {
@@ -210,6 +305,14 @@
         ],
         "title": "FieldError",
         "type": "object"
+      },
+      "FieldStatus": {
+        "enum": [
+          "verified",
+          "unverified"
+        ],
+        "title": "FieldStatus",
+        "type": "string"
       },
       "HealthOut": {
         "properties": {
@@ -547,6 +650,111 @@
         "title": "Problem",
         "type": "object"
       },
+      "ReadDocumentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "content_type": {
+            "$ref": "#/components/schemas/ContentType"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "plate": {
+            "description": "Digits only",
+            "pattern": "^[0-9]{1,10}$",
+            "title": "Plate",
+            "type": "string"
+          },
+          "s3_bucket": {
+            "maxLength": 63,
+            "minLength": 3,
+            "title": "S3 Bucket",
+            "type": "string"
+          },
+          "s3_key": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "S3 Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "listing_id",
+          "plate",
+          "s3_bucket",
+          "s3_key",
+          "content_type"
+        ],
+        "title": "ReadDocumentIn",
+        "type": "object"
+      },
+      "ReadField": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FieldStatus"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "quote",
+          "page",
+          "status"
+        ],
+        "title": "ReadField",
+        "type": "object"
+      },
+      "ReadMethod": {
+        "enum": [
+          "text",
+          "image"
+        ],
+        "title": "ReadMethod",
+        "type": "string"
+      },
+      "ReadOutcome": {
+        "enum": [
+          "read",
+          "unreadable",
+          "other_car"
+        ],
+        "title": "ReadOutcome",
+        "type": "string"
+      },
       "SearchMode": {
         "enum": [
           "fused",
@@ -555,11 +763,20 @@
         ],
         "title": "SearchMode",
         "type": "string"
+      },
+      "UnreadableReason": {
+        "enum": [
+          "illegible",
+          "empty",
+          "extraction_invalid"
+        ],
+        "title": "UnreadableReason",
+        "type": "string"
       }
     }
   },
   "info": {
-    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004).",
+    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 006b).",
     "title": "TurboBid agent-service",
     "version": "0.1.0"
   },
@@ -880,6 +1097,78 @@
         "summary": "Refresh All Model Stats",
         "tags": [
           "chunks"
+        ]
+      }
+    },
+    "/internal/v1/documents/read": {
+      "post": {
+        "description": "Read one document and store its chunks. Safe to repeat (CK-2).",
+        "operationId": "read_document_internal_v1_documents_read_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadDocumentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentReading"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "object_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "embedding_model_mismatch"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "ai_unavailable, storage_unavailable, embedding_unavailable"
+          }
+        },
+        "summary": "Read Document",
+        "tags": [
+          "documents"
         ]
       }
     },

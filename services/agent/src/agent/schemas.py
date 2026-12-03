@@ -139,5 +139,67 @@ class CardSearchResults(BaseModel):
     results: list[CardSearchHit]
 
 
+# ---------- document reading (spec 006b) ----------
+
+
+class ContentType(enum.StrEnum):
+    pdf = "application/pdf"
+    jpeg = "image/jpeg"
+    png = "image/png"
+
+
+class ReadOutcome(enum.StrEnum):
+    read = "read"
+    unreadable = "unreadable"
+    other_car = "other_car"
+
+
+class ReadMethod(enum.StrEnum):
+    text = "text"
+    image = "image"
+
+
+class UnreadableReason(enum.StrEnum):
+    illegible = "illegible"
+    empty = "empty"
+    extraction_invalid = "extraction_invalid"
+
+
+class FieldStatus(enum.StrEnum):
+    verified = "verified"
+    unverified = "unverified"
+
+
+class ReadDocumentIn(RequestModel):
+    document_id: uuid.UUID
+    listing_id: uuid.UUID
+    plate: Annotated[StrictStr, Field(pattern=r"^[0-9]{1,10}$", description="Digits only")]
+    s3_bucket: Annotated[StrictStr, Field(min_length=3, max_length=63)]
+    s3_key: Annotated[StrictStr, Field(min_length=1, max_length=1024)]
+    content_type: ContentType
+
+
+class ReadField(BaseModel):
+    name: str
+    value: StrictStr | StrictInt | bool
+    quote: str
+    page: int
+    status: FieldStatus
+
+
+class DocumentReading(BaseModel):
+    """006 overview, section 3."""
+
+    document_id: uuid.UUID
+    outcome: ReadOutcome
+    document_type: DocumentType | None
+    read_method: ReadMethod
+    issue_date: date | None = None
+    issuer: str | None = None
+    summary: str | None = Field(default=None, description="Only for document_type other")
+    unreadable_reason: UnreadableReason | None = None
+    fields: list[ReadField] = Field(default_factory=list)
+
+
 class HealthOut(BaseModel):
     status: str

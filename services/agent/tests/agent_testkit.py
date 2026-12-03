@@ -10,6 +10,7 @@ import math
 import os
 import random
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,9 @@ from agent.settings import DEFAULT_EMBEDDING_MODEL_ID
 from alembic.config import Config
 from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
+from PIL import Image
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
@@ -27,7 +31,9 @@ SERVICE_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_URL = "postgresql+psycopg://turbobid:turbobid@localhost:5432/turbobid_test"
 AWS_REGION = "us-east-1"
 MODEL_ID = DEFAULT_EMBEDDING_MODEL_ID
+DOCUMENT_MODEL_ID = "test.document-model"
 LISTING_SERVICE_URL = "http://listing.test"
+BUCKET = "turbobid-test-files"
 
 
 # ---------- database ----------
@@ -110,12 +116,36 @@ def throttling_error() -> ClientError:
     )
 
 
+@dataclass(frozen=True)
+class FakeMessage:
+    """A whole scripted Messages reply, for replies a plain JSON object cannot express."""
+
+    content: list[dict[str, Any]]
+    stop_reason: str = "end_turn"
+
+
+# A reply whose text is not JSON at all.
+NOT_JSON = FakeMessage([{"type": "text", "text": "I cannot help with that."}])
+REFUSAL = FakeMessage([{"type": "text", "text": "I can't help with that."}], "refusal")
+
+
+def thinking_first(output: dict[str, Any]) -> FakeMessage:
+    """The JSON reply after an (empty) adaptive-thinking block, as Sonnet 5.5 may send it."""
+    return FakeMessage(
+        [
+            {"type": "thinking", "thinking": "", "signature": "sig"},
+            {"type": "text", "text": json.dumps(output)},
+        ]
+    )
+
+
 class FakeBedrockRuntime:
     """Stands in for the boto3 `bedrock-runtime` client (NF-34).
 
     Every text gets a deterministic vector unless a test pins one: a text containing a
     pinned marker gets that marker's vector. `failures` are raised, in order, by the next
-    calls; `fail_always` makes every call raise.
+    embedding calls; `fail_always` makes every embedding call raise. It has no `converse`:
+    the service must not use the Converse API (AC-16).
     """
 
     def __init__(self) -> None:
@@ -125,25 +155,58 @@ class FakeBedrockRuntime:
         self.failures: list[Exception] = []
         self.fail_always: Exception | None = None
 
+        # Messages calls (the document model): each takes the next scripted reply, the JSON
+        # object the model answers (dict), a FakeMessage or an exception to raise.
+        self.message_calls: list[dict[str, Any]] = []
+        self.replies: list[Any] = []
+        self.messages_fail_always: Exception | None = None
+
     def pin(self, marker: str, vector: list[float]) -> None:
         self.pinned[marker] = vector
 
     def invoke_model(self, *, modelId: str, body: str, contentType: str, accept: str) -> Any:
         request = json.loads(body)
+        if "anthropic_version" in request:
+            payload = self._answer_message(modelId, request)
+        else:
+            payload = self._embed(modelId, request)
+        return {"body": io.BytesIO(json.dumps(payload).encode())}
+
+    def reply_schemas(self) -> list[dict[str, Any]]:
+        """The reply schema sent with each Messages call, in call order."""
+        return [call["output_config"]["format"]["schema"] for call in self.message_calls]
+
+    def _answer_message(self, model_id: str, request: dict[str, Any]) -> dict[str, Any]:
+        self.message_calls.append({**request, "modelId": model_id})
+        if self.messages_fail_always is not None:
+            raise self.messages_fail_always
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        if not isinstance(reply, FakeMessage):
+            reply = FakeMessage([{"type": "text", "text": json.dumps(reply)}])
+        return {
+            "type": "message",
+            "role": "assistant",
+            "content": reply.content,
+            "stop_reason": reply.stop_reason,
+            "usage": {"input_tokens": 1200, "output_tokens": 300},
+        }
+
+    def _embed(self, model_id: str, request: dict[str, Any]) -> dict[str, Any]:
         assert request["dimensions"] == VECTOR_DIMENSION and request["normalize"] is True
         input_text = request["inputText"]
         self.calls.append(input_text)
-        self.models.append(modelId)
+        self.models.append(model_id)
         if self.fail_always is not None:
             raise self.fail_always
         if self.failures:
             raise self.failures.pop(0)
         vector = next(
             (v for marker, v in self.pinned.items() if marker in input_text),
-            text_vector(input_text, modelId),
+            text_vector(input_text, model_id),
         )
-        payload = {"embedding": vector, "inputTextTokenCount": len(input_text.split())}
-        return {"body": io.BytesIO(json.dumps(payload).encode())}
+        return {"embedding": vector, "inputTextTokenCount": len(input_text.split())}
 
 
 # ---------- Langfuse ----------
@@ -154,6 +217,12 @@ class FakeObservation:
         self.started = kwargs
         self.updates: list[dict[str, Any]] = []
         self.ended = False
+        self.children: list[FakeObservation] = []
+
+    def start_observation(self, **kwargs: Any) -> FakeObservation:
+        child = FakeObservation(**kwargs)
+        self.children.append(child)
+        return child
 
     def update(self, **kwargs: Any) -> FakeObservation:
         self.updates.append(kwargs)
@@ -235,6 +304,98 @@ class FakeListingService:
         if key not in self.rows:
             return httpx.Response(404, json={"code": "no_stats", "status": 404})
         return httpx.Response(200, json=self.rows[key])
+
+
+# ---------- files ----------
+
+
+def text_pdf(pages: list[str]) -> bytes:
+    """A PDF whose pages carry a text layer, one line of the PDF per line of text."""
+    writer = PdfWriter()
+    font = writer._add_object(
+        DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+    )
+    for page_text in pages:
+        page = writer.add_blank_page(612, 792)
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
+        lines = " ".join(f"({_pdf_escape(line)}) Tj T*" for line in page_text.split("\n"))
+        stream = DecodedStreamObject()
+        stream.set_data(f"BT /F1 10 Tf 72 720 Td 12 TL {lines} ET".encode("latin-1"))
+        page[NameObject("/Contents")] = writer._add_object(stream)
+    return _pdf_bytes(writer)
+
+
+def scanned_pdf(page_count: int) -> bytes:
+    """A PDF whose pages have no text layer, like a scan."""
+    writer = PdfWriter()
+    for _ in range(page_count):
+        writer.add_blank_page(612, 792)
+    return _pdf_bytes(writer)
+
+
+def _pdf_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _pdf_bytes(writer: PdfWriter) -> bytes:
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def jpeg(width: int, height: int, *, noise: bool = False, quality: int = 85) -> bytes:
+    """A JPEG of this size: plain grey, or random noise, which compresses badly and so
+    stands in for a large phone photo."""
+    if noise:
+        image = Image.frombytes("RGB", (width, height), random.randbytes(width * height * 3))
+    else:
+        image = Image.new("RGB", (width, height), (200, 200, 200))
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=quality)
+    return buffer.getvalue()
+
+
+# A small photo, inside every limit, so it is sent as it is (RD-4).
+JPEG_BYTES = jpeg(400, 300)
+
+
+# ---------- model replies ----------
+
+
+def classified(document_type: str, *, blank: bool = False) -> dict[str, Any]:
+    return {"document_type": document_type, "blank": blank}
+
+
+def field(name: str, value: Any, quote: str, page: int = 1) -> dict[str, Any]:
+    return {"name": name, "value": value, "quote": quote, "page": page}
+
+
+def extracted(
+    fields: list[dict[str, Any]] | None = None,
+    *,
+    issue_date: str | None = None,
+    issuer: str | None = None,
+    transcript: list[str] | None = None,
+    summary: str | None = None,
+) -> dict[str, Any]:
+    reply: dict[str, Any] = {"issue_date": issue_date, "issuer": issuer}
+    if summary is None:
+        reply["fields"] = fields or []
+    else:
+        reply["summary"] = summary
+    if transcript is not None:
+        reply["transcript"] = [
+            {"page": number, "text": text} for number, text in enumerate(transcript, start=1)
+        ]
+    return reply
 
 
 # ---------- requests ----------

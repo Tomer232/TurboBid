@@ -14,6 +14,7 @@ from tb_common.openapi import install_problem_openapi
 from agent import (
     INTERNAL_PREFIX,
     SERVICE_NAME,
+    document_reading,
     documents,
     health,
     listing_cards,
@@ -22,6 +23,7 @@ from agent import (
 )
 from agent.bedrock import BedrockClient, EmbeddingModel, bedrock_runtime_client
 from agent.db import make_engine, make_sessionmaker
+from agent.file_store import FileStore, s3_client
 from agent.problems import install_agent_error_handlers
 from agent.registry_client import RegistryClient
 from agent.settings import Settings, required
@@ -39,7 +41,8 @@ DOCUMENT_BODY_LIMIT = PathBodyLimit(
 
 
 def create_app(settings: Settings | None = None, *, configure_logs: bool = True) -> FastAPI:
-    """Build the app. Without AWS_REGION this raises and the service does not start."""
+    """Build the app. Without AWS_REGION or DOCUMENT_MODEL_ID this raises and the service
+    does not start."""
     settings = settings or Settings.from_env()
     if configure_logs:
         configure_logging(SERVICE_NAME, settings.log_level)
@@ -47,15 +50,21 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app = FastAPI(
         title="TurboBid agent-service",
         version="0.1.0",
-        description="Document chunks, listing cards, model statistics and retrieval (spec 004).",
+        description=(
+            "Document chunks, listing cards, model statistics and retrieval (spec 004); "
+            "reading uploaded documents (spec 006b)."
+        ),
     )
     app.state.settings = settings
+    region = required(settings.aws_region, "AWS_REGION")
+    app.state.document_model_id = required(settings.document_model_id, "DOCUMENT_MODEL_ID")
     app.state.bedrock = BedrockClient(
-        bedrock_runtime_client(required(settings.aws_region, "AWS_REGION")),
+        bedrock_runtime_client(region),
         tracer_from_settings(settings),
         EmbeddingModel(settings.embedding_model_id, settings.embedding_dimension),
     )
     app.state.registry = RegistryClient(settings.listing_service_url)
+    app.state.file_store = FileStore(s3_client(region))
     engine = make_engine(settings.database_url)
     app.state.engine = engine
     app.state.sessionmaker = make_sessionmaker(engine)
@@ -70,6 +79,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
 
     app.include_router(health.router)
     app.include_router(documents.router, prefix=INTERNAL_PREFIX)
+    app.include_router(document_reading.router, prefix=INTERNAL_PREFIX)
     app.include_router(listing_cards.router, prefix=INTERNAL_PREFIX)
     app.include_router(model_stats.router, prefix=INTERNAL_PREFIX)
     app.include_router(retrieval.router, prefix=INTERNAL_PREFIX)

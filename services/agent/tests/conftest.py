@@ -9,17 +9,22 @@ create extensions, a superuser creates `vector` in it once (see services/agent/R
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from typing import Any
 
+import boto3
 import httpx
 import pytest
 from agent.app import create_app
 from agent.bedrock import BedrockClient, EmbeddingModel
+from agent.file_store import FileStore
 from agent.models import VECTOR_DIMENSION
 from agent.registry_client import RegistryClient
 from agent.settings import Settings
 from agent.tracing import Tracer
 from agent_testkit import (
     AWS_REGION,
+    BUCKET,
+    DOCUMENT_MODEL_ID,
     LISTING_SERVICE_URL,
     MODEL_ID,
     FakeBedrockRuntime,
@@ -32,6 +37,7 @@ from agent_testkit import (
 from alembic import command
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from moto import mock_aws
 from sqlalchemy import Engine, text
 
 
@@ -61,6 +67,7 @@ def settings(database_url: str, _aws_env) -> Settings:
         database_url=database_url,
         aws_region=AWS_REGION,
         listing_service_url=LISTING_SERVICE_URL,
+        document_model_id=DOCUMENT_MODEL_ID,
     )
 
 
@@ -130,6 +137,18 @@ def _clean(request: pytest.FixtureRequest) -> None:
     eng: Engine = request.getfixturevalue("engine")
     with eng.begin() as conn:
         conn.execute(text("TRUNCATE agent.chunks, agent.corpus_embedding"))
+
+
+@pytest.fixture
+def s3(app: FastAPI) -> Iterator[Any]:
+    """A moto S3 with the test bucket, installed as the app's file store (NF-34)."""
+    with mock_aws():
+        s3_client = boto3.client("s3", region_name=AWS_REGION)
+        s3_client.create_bucket(Bucket=BUCKET)
+        original = app.state.file_store
+        app.state.file_store = FileStore(s3_client)
+        yield s3_client
+        app.state.file_store = original
 
 
 @pytest.fixture

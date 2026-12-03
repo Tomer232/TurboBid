@@ -34,19 +34,61 @@ class Tracer:
             log.warning("tracing failed", exc_info=True)
             return None
 
+    def start_trace(self, name: str, *, metadata: Mapping[str, Any]) -> Any | None:
+        """Open a span that groups several model calls into one trace."""
+        if self._langfuse is None:
+            return None
+        try:
+            return self._langfuse.start_observation(
+                name=name, as_type="span", metadata=dict(metadata)
+            )
+        except Exception:
+            log.warning("tracing failed", exc_info=True)
+            return None
+
+    def start_generation(
+        self,
+        trace: Any | None,
+        name: str,
+        *,
+        model_id: str,
+        prompt: Any,
+        metadata: Mapping[str, Any],
+    ) -> Any | None:
+        """Open one model call inside `trace`. None when the trace is None."""
+        if trace is None:
+            return None
+        try:
+            return trace.start_observation(
+                name=name,
+                as_type="generation",
+                model=model_id,
+                input=prompt,
+                metadata=dict(metadata),
+            )
+        except Exception:
+            log.warning("tracing failed", exc_info=True)
+            return None
+
     def end(
         self,
         observation: Any | None,
         *,
         input_tokens: int | None = None,
+        output_tokens: int | None = None,
+        output: Any | None = None,
         metadata: Mapping[str, Any] | None = None,
         error: str | None = None,
     ) -> None:
         if observation is None:
             return
         try:
-            if input_tokens is not None:
-                observation.update(usage_details={"input": input_tokens})
+            usage = {"input": input_tokens, "output": output_tokens}
+            usage = {kind: count for kind, count in usage.items() if count is not None}
+            if usage:
+                observation.update(usage_details=usage)
+            if output is not None:
+                observation.update(output=output)
             if metadata:
                 observation.update(metadata=dict(metadata))
             if error:

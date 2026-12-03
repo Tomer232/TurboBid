@@ -43,9 +43,13 @@ def put_document_chunks(
 @router.delete("/chunks/documents/{document_id}", status_code=204)
 def delete_document_chunks(document_id: uuid.UUID, db: DB) -> Response:
     """R-2.e: remove every chunk of this document; none stored is not an error."""
+    remove_document(db, document_id)
+    return Response(status_code=204)
+
+
+def remove_document(db: Session, document_id: uuid.UUID) -> None:
     with db.begin():
         db.execute(delete(Chunk).where(Chunk.document_id == document_id))
-    return Response(status_code=204)
 
 
 def store_document(

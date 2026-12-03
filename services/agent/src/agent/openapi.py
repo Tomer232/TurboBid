@@ -20,6 +20,7 @@ CONTRACT_PATH = Path(__file__).resolve().parents[4] / "contracts" / "openapi" / 
 _SCHEMA_ONLY = Settings(
     database_url="postgresql+psycopg://schema:only@localhost:1/none",
     aws_region="us-east-1",
+    document_model_id="schema-only",
 )
 
 
