@@ -26,7 +26,7 @@ flowchart LR
     S8 --> S13[013 evaluation]
 ```
 
-**State on 2 Dec 2026.** Requirements are at version 3 (Israel). "Ready" means the spec matches them and can be built. "Stale" means it still describes the US build and must not be handed to the Builder.
+**State on 3 Dec 2026.** Requirements are at version 3 (Israel). "Ready" means the spec matches them and can be built. "Stale" means it still describes the US build and must not be handed to the Builder.
 
 | # | Spec | Service | Requirements | State | Track |
 |---|---|---|---|---|---|
@@ -34,7 +34,7 @@ flowchart LR
 | 014 | Registry: nightly load, all datasets, six lookup outcomes, history, car card | listing-service | G-1 to G-14, L-3, L-14, NF-5, NF-39 | **built**, PR #21 merged 2 Dec (AC-18 and AC-19 wait for the instance) | A, after 001 |
 | 002 | Bids, reserve, close rules | listing-service | B-1 to B-10, B-12, NF-9 to NF-11, NF-14 | **built**, PR #24 merged 2 Dec | A, after 014 |
 | 003 | Photos and document upload to S3, outbox relay to SQS | listing-service | D-1 to D-3, D-14, D-15, L-11, NF-7 | ready (PR #29, 2 Dec) | A, after 002 |
-| 004 | Chunks, embeddings, fused retrieval | agent-service | R-1 to R-5, R-10, Q-7 | stale | B |
+| 004 | Chunks of three kinds, embeddings, fused retrieval with listing isolation | agent-service | R-1 to R-4, R-5 (storage), Q-7, G-13 (chunks), NF-29 | ready (3 Dec) | B |
 | 005 | Worker: queue consumers, retries, auction close scheduling | worker | B-9, B-10, NF-6, NF-7, NF-10 | **built**, PR #20 merged 2 Dec | C |
 | 006 | Document reading, facts, badge rules, trust rank, nudges | listing-service, agent-service, worker | D-4 to D-14, C-1 to C-19, L-7, NF-2, NF-12, NF-17, NF-40 | stale | after A, B, C |
 | 007 | Price range | pricing-service | P-1 to P-9 | **on hold** | none |
