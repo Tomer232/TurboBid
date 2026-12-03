@@ -17,6 +17,7 @@ from tb_common.request_id import get_request_id
 from listing.auction_rules import minimum_bid, reserve_met
 from listing.auth import DB, CurrentUser, OptionalUser
 from listing.clock import Clock
+from listing.gallery import cover_refs, photo_refs
 from listing.models import (
     PLATE_LOCK_INDEX,
     PLATE_LOCKING_STATUSES,
@@ -32,6 +33,7 @@ from listing.schemas import (
     ListingOut,
     ListingPage,
     ListingPatchIn,
+    PhotoRef,
     SellerListingOut,
     SellerListingPage,
     TransitionIn,
@@ -70,7 +72,12 @@ def utcnow() -> datetime:
 
 
 def public_view(
-    listing: Listing, seller: User, now: datetime, winner: User | None = None
+    listing: Listing,
+    seller: User,
+    now: datetime,
+    winner: User | None = None,
+    *,
+    photos: list[PhotoRef],
 ) -> ListingOut:
     sold_to = winner if winner is not None and winner.id == listing.winner_id else None
     return ListingOut(
@@ -96,14 +103,20 @@ def public_view(
         outcome=listing.outcome,
         final_price=listing.final_price,
         winner=WinnerRef(display_name=sold_to.display_name) if sold_to is not None else None,
+        photos=photos,
     )
 
 
 def seller_view(
-    listing: Listing, seller: User, now: datetime, winner: User | None = None
+    listing: Listing,
+    seller: User,
+    now: datetime,
+    winner: User | None = None,
+    *,
+    photos: list[PhotoRef],
 ) -> SellerListingOut:
     show_reason = listing.status == ListingStatus.check_failed.value
-    public = public_view(listing, seller, now, winner)
+    public = public_view(listing, seller, now, winner, photos=photos)
     return SellerListingOut(
         **{name: getattr(public, name) for name in type(public).model_fields},
         reserve_price=listing.reserve_price,
@@ -112,11 +125,17 @@ def seller_view(
 
 
 def view(
-    listing: Listing, seller: User, viewer: User | None, now: datetime, winner: User | None = None
+    listing: Listing,
+    seller: User,
+    viewer: User | None,
+    now: datetime,
+    winner: User | None = None,
+    *,
+    photos: list[PhotoRef],
 ) -> ListingOut | SellerListingOut:
     if viewer is not None and viewer.id == listing.seller_id:
-        return seller_view(listing, seller, now, winner)
-    return public_view(listing, seller, now, winner)
+        return seller_view(listing, seller, now, winner, photos=photos)
+    return public_view(listing, seller, now, winner, photos=photos)
 
 
 def winners_of(db: Session, listings: list[Listing]) -> dict[uuid.UUID, User]:
@@ -184,15 +203,20 @@ def add_event(db: Session, event_type: str, payload: dict[str, Any], now: dateti
     return event_id
 
 
-def load_for_update(db: Session, listing_id: uuid.UUID) -> Listing:
+def load_for_update(
+    db: Session, listing_id: uuid.UUID, not_found_code: str = "listing_not_found"
+) -> Listing:
     listing = db.scalar(select(Listing).where(Listing.id == listing_id).with_for_update())
     if listing is None:
-        raise ProblemError(404, "listing_not_found", "No such listing.")
+        raise ProblemError(404, not_found_code, "No such listing.")
     return listing
 
 
-def _owned_for_update(db: Session, listing_id: uuid.UUID, user: User) -> Listing:
-    listing = load_for_update(db, listing_id)
+def owned_for_update(
+    db: Session, listing_id: uuid.UUID, user: User, not_found_code: str = "listing_not_found"
+) -> Listing:
+    """The listing, locked for this transaction; 403 not_owner for anyone but the seller."""
+    listing = load_for_update(db, listing_id, not_found_code)
     if listing.seller_id != user.id:
         raise ProblemError(403, "not_owner", "Only the seller may do this.")
     return listing
@@ -268,7 +292,7 @@ def create_listing(
     db.add(listing)
     record_status(db, listing, None, ListingStatus.draft.value, {"code": "created"})
     db.commit()
-    return seller_view(listing, user, clock())
+    return seller_view(listing, user, clock(), photos=[])
 
 
 @router.patch(
@@ -286,7 +310,7 @@ def create_listing(
 def patch_listing(
     listing_id: uuid.UUID, body: ListingPatchIn, user: CurrentUser, db: DB, clock: Clock
 ) -> SellerListingOut:
-    listing = _owned_for_update(db, listing_id, user)
+    listing = owned_for_update(db, listing_id, user)
     if listing.status not in EDITABLE_STATUSES:
         raise ProblemError(
             409, "listing_not_editable", "Only draft and check_failed listings can be edited."
@@ -307,7 +331,7 @@ def patch_listing(
         setattr(listing, field, value)
     listing.updated_at = utcnow()
     db.commit()
-    return seller_view(listing, user, clock())
+    return seller_view(listing, user, clock(), photos=photo_refs(db, listing.id))
 
 
 @router.post(
@@ -319,6 +343,7 @@ def patch_listing(
         (403, "not_owner"),
         (404, "listing_not_found"),
         (409, "invalid_transition"),
+        (409, "photo_required"),
         (409, "plate_already_listed"),
     ),
 )
@@ -330,11 +355,14 @@ def submit_listing(
 
 def submit(db: Session, listing_id: uuid.UUID, user: User, now: datetime) -> SellerListingOut:
     """L-6.a: status, status event and outbox row in one transaction (ADR 001)."""
-    listing = _owned_for_update(db, listing_id, user)
+    listing = owned_for_update(db, listing_id, user)
     if listing.status not in SUBMITTABLE_STATUSES:
         raise ProblemError(
             409, "invalid_transition", f"Cannot submit a listing in {listing.status}."
         )
+    photos = photo_refs(db, listing.id)
+    if not photos:  # L-11.b
+        raise ProblemError(409, "photo_required", "Add at least one photo before submitting.")
     if _plate_taken(db, listing.plate, listing.id):
         raise _plate_taken_error()
     old = listing.status
@@ -364,7 +392,7 @@ def submit(db: Session, listing_id: uuid.UUID, user: User, now: datetime) -> Sel
         if _is_plate_lock_violation(exc):
             raise _plate_taken_error() from exc
         raise
-    return seller_view(listing, user, now)
+    return seller_view(listing, user, now, photos=photos)
 
 
 @router.get(
@@ -386,7 +414,9 @@ def get_listing(
     is_seller = viewer is not None and viewer.id == listing.seller_id
     if listing.status not in PUBLIC_STATUSES and not is_seller:
         raise ProblemError(404, "listing_not_found", "No such listing.")
-    return view(listing, seller, viewer, clock(), winner_of(db, listing))
+    return view(
+        listing, seller, viewer, clock(), winner_of(db, listing), photos=photo_refs(db, listing.id)
+    )
 
 
 def _escape_like(value: str) -> str:
@@ -446,10 +476,13 @@ def browse_listings(
         order = [Listing.rank_key.desc(), Listing.ends_at.asc().nulls_last(), Listing.id]
     rows = db.execute(query.order_by(*order).offset((page - 1) * page_size).limit(page_size)).all()
     winners = winners_of(db, [listing for listing, _seller in rows])
+    covers = cover_refs(db, [listing.id for listing, _seller in rows])
     now = clock()
     return ListingPage(
         items=[
-            public_view(listing, seller, now, winners.get(listing.winner_id))
+            public_view(
+                listing, seller, now, winners.get(listing.winner_id), photos=covers[listing.id]
+            )
             for listing, seller in rows
         ],
         page=page,
@@ -475,9 +508,15 @@ def my_listings(
         .limit(page_size)
     ).all()
     winners = winners_of(db, list(rows))
+    covers = cover_refs(db, [listing.id for listing in rows])
     now = clock()
     return SellerListingPage(
-        items=[seller_view(listing, user, now, winners.get(listing.winner_id)) for listing in rows],
+        items=[
+            seller_view(
+                listing, user, now, winners.get(listing.winner_id), photos=covers[listing.id]
+            )
+            for listing in rows
+        ],
         page=page,
         page_size=page_size,
         total=total,
@@ -505,7 +544,7 @@ def transition(listing_id: uuid.UUID, body: TransitionIn, db: DB, clock: Clock) 
     now = clock()
     if listing.status == body.to:
         db.rollback()
-        return seller_view(listing, seller, now)
+        return seller_view(listing, seller, now, photos=photo_refs(db, listing.id))
     if body.to not in INTERNAL_TRANSITIONS.get(listing.status, set()):
         raise ProblemError(
             409, "invalid_transition", f"Cannot move a listing from {listing.status} to {body.to}."
@@ -531,4 +570,4 @@ def transition(listing_id: uuid.UUID, body: TransitionIn, db: DB, clock: Clock) 
         listing.status_reason = reason
     record_status(db, listing, old, body.to, reason, now)
     db.commit()
-    return seller_view(listing, seller, now)
+    return seller_view(listing, seller, now, photos=photo_refs(db, listing.id))

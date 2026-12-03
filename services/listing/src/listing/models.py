@@ -20,6 +20,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -275,6 +276,58 @@ class Outbox(Base):
     payload: Mapped[dict] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DocumentStatus(enum.StrEnum):
+    """Spec 003 stores files only; spec 006 adds the statuses of reading them."""
+
+    uploaded = "uploaded"
+
+
+class Document(Base):
+    """A file the seller offers as evidence (D-1 to D-3). The object lives in S3 at `s3_key`."""
+
+    __tablename__ = "documents"
+    __table_args__ = (
+        UniqueConstraint("listing_id", "sha256"),
+        CheckConstraint(f"status IN ({_in(DocumentStatus)})", name="status"),
+        CheckConstraint("size_bytes > 0", name="size_bytes"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id")
+    )
+    s3_key: Mapped[str] = mapped_column(Text)
+    original_filename: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    page_count: Mapped[int | None] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Photo(Base):
+    """A listing photo (L-11). Shown in `position` order; the lowest position is the cover."""
+
+    __tablename__ = "photos"
+    __table_args__ = (
+        UniqueConstraint("listing_id", "position"),
+        CheckConstraint("size_bytes > 0", name="size_bytes"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id")
+    )
+    s3_key: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    position: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Vehicle(Base):

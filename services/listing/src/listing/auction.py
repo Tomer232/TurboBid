@@ -23,6 +23,7 @@ from tb_common.request_id import get_request_id
 from listing.auction_rules import accepts_bids, decide, minimum_bid
 from listing.auth import DB, CurrentUser, OptionalUser
 from listing.clock import Clock
+from listing.gallery import cover_refs, photo_refs
 from listing.listings import (
     PUBLIC_STATUSES,
     add_event,
@@ -215,13 +216,16 @@ def my_bids(
         .limit(page_size)
     ).all()
     winners = winners_of(db, [row[0] for row in rows])
+    covers = cover_refs(db, [row[0].id for row in rows])
     now = clock()
     items = []
     for listing, seller, highest, last_at in rows:
         closed = listing.status == ListingStatus.closed.value
         items.append(
             MyBidOut(
-                listing=public_view(listing, seller, now, winners.get(listing.winner_id)),
+                listing=public_view(
+                    listing, seller, now, winners.get(listing.winner_id), photos=covers[listing.id]
+                ),
                 my_highest_bid=highest,
                 my_last_bid_at=last_at,
                 is_highest_bidder=listing.highest_bidder_id == user.id,
@@ -236,7 +240,9 @@ def my_bids(
 
 def _closed_view(db: Session, listing: Listing, now) -> SellerListingOut:
     seller = db.get(User, listing.seller_id)
-    return seller_view(listing, seller, now, winner_of(db, listing))
+    return seller_view(
+        listing, seller, now, winner_of(db, listing), photos=photo_refs(db, listing.id)
+    )
 
 
 @internal_router.post(

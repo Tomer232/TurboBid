@@ -5,13 +5,14 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
 from tb_common.errors import ProblemError, install_error_handlers
 from tb_common.logs import make_handler
-from tb_common.middleware import BodySizeLimitMiddleware, RequestIdMiddleware
+from tb_common.middleware import BodySizeLimitMiddleware, PathBodyLimit, RequestIdMiddleware
 from tb_common.request_id import accept_or_create, get_request_id
 
 
@@ -84,6 +85,37 @@ def test_body_size_limit():
     assert ok.status_code == 200
     assert big.status_code == 413
     assert big.json()["code"] == "payload_too_large"
+
+
+def test_body_size_limit_per_path():
+    """NF-28 (spec 003): a matching path gets its own limit and 413 code; others keep the
+    default. A streamed body is refused as soon as it passes the limit."""
+    app = FastAPI()
+    install_error_handlers(app)
+    upload_limit = PathBodyLimit(re.compile(r"/upload"), max_bytes=300, code="file_too_large")
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=100, path_limits=[upload_limit])
+
+    @app.post("/upload")
+    def upload(body: Body) -> dict:
+        return {"size": len(body.name)}
+
+    @app.post("/echo")
+    def echo(body: Body) -> dict:
+        return {"name": body.name}
+
+    def streamed(size: int):
+        yield json.dumps({"name": "x" * size}).encode()
+
+    hdrs = {"content-type": "application/json"}
+    with TestClient(app) as c:
+        upload_ok = c.post("/upload", content=json.dumps({"name": "x" * 250}), headers=hdrs)
+        upload_big = c.post("/upload", content=streamed(400), headers=hdrs)
+        echo_big = c.post("/echo", content=json.dumps({"name": "x" * 250}), headers=hdrs)
+    assert upload_ok.status_code == 200
+    assert upload_big.status_code == 413
+    assert upload_big.json()["code"] == "file_too_large"
+    assert echo_big.status_code == 413
+    assert echo_big.json()["code"] == "payload_too_large"
 
 
 def test_request_id_accept_or_create():

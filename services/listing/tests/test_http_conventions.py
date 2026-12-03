@@ -10,7 +10,15 @@ import pytest
 from fastapi.testclient import TestClient
 from listing.app import create_app
 from listing.settings import Settings
-from listing_testkit import create_listing, listing_body, make_live, sign_up, transition
+from listing_testkit import (
+    AWS_REGION,
+    FILES_BUCKET,
+    create_listing,
+    listing_body,
+    make_live,
+    sign_up,
+    transition,
+)
 from tb_common.errors import GENERIC_CODES
 from tb_common.logs import make_handler
 from tb_common.session import SESSION_COOKIE
@@ -204,6 +212,8 @@ def test_nf31_healthz_unhealthy_when_db_down():
         Settings(
             database_url="postgresql+psycopg://nobody:x@127.0.0.1:1/none",
             session_secret="z" * 40,
+            files_bucket=FILES_BUCKET,
+            aws_region=AWS_REGION,
         ),
         configure_logs=False,
     )
@@ -226,6 +236,20 @@ def test_nf22_refuses_to_start_without_session_secret(monkeypatch):
         Settings.from_env()
 
 
+@pytest.mark.nodb
+def test_nf22_api_refuses_to_start_without_bucket_or_region(monkeypatch):
+    """NF-22 (spec 003): the API needs FILES_BUCKET and AWS_REGION from settings."""
+    monkeypatch.setenv("SESSION_SECRET", "s" * 40)
+    monkeypatch.setenv("AWS_REGION", AWS_REGION)
+    monkeypatch.delenv("FILES_BUCKET", raising=False)
+    with pytest.raises(SettingsError, match="FILES_BUCKET"):
+        create_app(configure_logs=False)
+    monkeypatch.setenv("FILES_BUCKET", FILES_BUCKET)
+    monkeypatch.delenv("AWS_REGION")
+    with pytest.raises(SettingsError, match="AWS_REGION"):
+        create_app(configure_logs=False)
+
+
 def test_u7c_secure_cookie_behind_https(settings, add_vehicle):
     """U-7.c: Secure is set when COOKIE_SECURE is on."""
     app = create_app(
@@ -233,6 +257,8 @@ def test_u7c_secure_cookie_behind_https(settings, add_vehicle):
             database_url=settings.database_url,
             session_secret=settings.session_secret,
             cookie_secure=True,
+            files_bucket=settings.files_bucket,
+            aws_region=settings.aws_region,
         ),
         configure_logs=False,
     )

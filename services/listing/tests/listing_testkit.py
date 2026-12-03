@@ -2,20 +2,27 @@
 
 from __future__ import annotations
 
+import io
 import os
+import struct
 import threading
 import uuid
+import zlib
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_URL = "postgresql+psycopg://turbobid:turbobid@localhost:5432/turbobid_test"
+AWS_REGION = "us-east-1"
+FILES_BUCKET = "turbobid-files-test"
 
 
 def database_url_from_env() -> str:
@@ -95,10 +102,17 @@ def listing_body(plate: str = "1234567", **overrides: Any) -> dict[str, Any]:
     return body
 
 
-def create_listing(client: TestClient, plate: str = "1234567", **overrides: Any) -> dict:
+def create_listing(
+    client: TestClient, plate: str = "1234567", *, with_photo: bool = True, **overrides: Any
+) -> dict:
+    """A draft listing. It gets one photo unless `with_photo` is false, because submit
+    requires one (spec 003 L-11.b)."""
     resp = client.post("/api/v1/listings", json=listing_body(plate, **overrides))
     assert resp.status_code == 201, resp.text
-    return resp.json()
+    listing = resp.json()
+    if with_photo:
+        assert add_photo(client, listing["id"]).status_code == 201
+    return listing
 
 
 def transition(client: TestClient, listing_id: str, to: str, code: str = "test") -> Any:
@@ -164,3 +178,76 @@ def close_now(client: TestClient, engine: Engine, listing_id: str) -> dict:
     resp = close(client, listing_id)
     assert resp.status_code == 200, resp.text
     return resp.json()
+
+
+# ---------- spec 003: photos, documents, AWS mocks ----------
+
+
+@dataclass(frozen=True)
+class AwsMocks:
+    s3: Any
+    sqs: Any
+    queue_url: str
+
+
+def png_bytes(seed: int = 0) -> bytes:
+    """A valid 1x1 PNG; a different seed gives a different file (and hash)."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    pixel = bytes([0, seed % 256, (seed // 256) % 256, 200])  # filter byte, then RGB
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(pixel))
+        + chunk(b"IEND", b"")
+    )
+
+
+def jpeg_bytes(seed: int = 0) -> bytes:
+    """JPEG framing (SOI, a JFIF APP0 segment, EOI) around seed bytes. The service only
+    sniffs the first bytes, so this is enough to be stored as a JPEG."""
+    header = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    return header + str(seed).encode() + b"\xff\xd9"
+
+
+def pdf_bytes(pages: int = 1, seed: int = 0) -> bytes:
+    writer = PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(width=200, height=200)
+    writer.add_metadata({"/Title": f"test document {seed}"})
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def upload(
+    client: TestClient,
+    listing_id: str,
+    kind: str,
+    data: bytes,
+    filename: str = "file.bin",
+    content_type: str = "application/octet-stream",
+) -> Any:
+    """POST a multipart `file` to /listings/{id}/{kind} (kind: documents or photos)."""
+    return client.post(
+        f"/api/v1/listings/{listing_id}/{kind}",
+        files={"file": (filename, data, content_type)},
+    )
+
+
+def add_photo(client: TestClient, listing_id: str, data: bytes | None = None) -> Any:
+    return upload(client, listing_id, "photos", data or png_bytes(), "car.png", "image/png")
+
+
+def add_document(
+    client: TestClient, listing_id: str, data: bytes, filename: str = "licence.pdf"
+) -> Any:
+    return upload(client, listing_id, "documents", data, filename, "application/pdf")
+
+
+def object_keys(s3: Any, prefix: str = "") -> list[str]:
+    listed = s3.list_objects_v2(Bucket=FILES_BUCKET, Prefix=prefix)
+    return [item["Key"] for item in listed.get("Contents", [])]

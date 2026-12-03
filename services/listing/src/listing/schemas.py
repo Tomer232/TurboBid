@@ -321,6 +321,11 @@ class WinnerRef(BaseModel):
     display_name: str
 
 
+class PhotoRef(BaseModel):
+    id: uuid.UUID
+    url: str = Field(description="The listing-service route that streams the image")
+
+
 class ListingOut(BaseModel):
     """A listing as anyone may see it: no reserve price, no email (L-R, U-6.a).
 
@@ -359,6 +364,10 @@ class ListingOut(BaseModel):
     outcome: OutcomeCode | None = Field(description="Set once closed (B-9.a)")
     final_price: int | None = Field(description="Set when outcome is sold")
     winner: WinnerRef | None = Field(description="Set when outcome is sold")
+    # Spec 003 L-11.c
+    photos: list[PhotoRef] = Field(
+        description="In upload order; the first is the cover. Lists carry the cover only"
+    )
 
     @model_serializer(mode="wrap")
     def _omit_reserve_met_without_reserve(self, handler: SerializerFunctionWrapHandler):
@@ -447,6 +456,43 @@ class MyBidPage(BaseModel):
     page: int
     page_size: int
     total: int
+
+
+# ---------- photos and documents (spec 003) ----------
+
+
+class PhotoOut(PhotoRef):
+    content_type: Literal["image/jpeg", "image/png"]
+    size_bytes: int
+    created_at: datetime
+
+
+class DocumentOut(BaseModel):
+    """D-list: what the seller sees. Never the bucket, the key or a URL (D-3.a)."""
+
+    id: uuid.UUID
+    original_filename: str
+    content_type: Literal["application/pdf", "image/jpeg", "image/png"]
+    size_bytes: int
+    page_count: int | None = Field(description="Null for images")
+    status: Literal["uploaded"]
+    created_at: datetime
+
+
+class DocumentList(BaseModel):
+    items: list[DocumentOut] = Field(description="Oldest first")
+
+
+class InternalDocumentOut(DocumentOut):
+    """For the worker and agent-service, which read the object from S3 themselves."""
+
+    sha256: str
+    s3_bucket: str
+    s3_key: str
+
+
+class InternalDocumentList(BaseModel):
+    items: list[InternalDocumentOut] = Field(description="Oldest first")
 
 
 class DueListingsOut(BaseModel):

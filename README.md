@@ -17,6 +17,7 @@ cp .env.example .env      # then set SESSION_SECRET (32+ characters)
 make install              # uv sync: libs/common and services/listing, editable
 make db                   # Postgres 16 + pgvector in Docker (docker-compose.yml)
 make run                  # migrate, then listing-service on http://localhost:8001
+make run-relay            # the outbox relay: sends listing-service events to SQS (ADR 001)
 make test                 # pytest against real Postgres (TEST_DATABASE_URL; the database is recreated)
 make lint                 # ruff check + ruff format --check
 make openapi              # regenerate contracts/openapi/listing.json after changing a route

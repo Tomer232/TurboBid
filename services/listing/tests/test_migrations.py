@@ -57,6 +57,30 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
     } <= listing_columns
     bid_columns = {c["name"] for c in insp.get_columns("bids", schema="listing")}
     assert bid_columns == {"id", "listing_id", "bidder_id", "amount", "created_at"}
+    # Spec 003: documents and photos.
+    document_columns = {c["name"] for c in insp.get_columns("documents", schema="listing")}
+    assert document_columns == {
+        "id",
+        "listing_id",
+        "s3_key",
+        "original_filename",
+        "content_type",
+        "size_bytes",
+        "page_count",
+        "sha256",
+        "status",
+        "created_at",
+    }
+    photo_columns = {c["name"] for c in insp.get_columns("photos", schema="listing")}
+    assert photo_columns == {
+        "id",
+        "listing_id",
+        "s3_key",
+        "content_type",
+        "size_bytes",
+        "position",
+        "created_at",
+    }
     command.downgrade(cfg, "base")
     assert inspect(engine).get_table_names(schema="registry") == []
     command.upgrade(cfg, "head")
