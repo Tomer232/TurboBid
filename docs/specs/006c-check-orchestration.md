@@ -15,9 +15,9 @@ Requirements: C-2, C-17, D-14, D-15, L-7, NF-2, NF-6, NF-12. Builds on 005; repl
 - **O-1** Load the listing. If its status is not `checking`, do nothing and finish (a redelivered message).
 - **O-2** Load the listing's documents. For each one with status `uploaded`, concurrently: ask agent-service to read it, then store the reading in listing-service. Documents with any other status are not read again.
 - **O-3** A reading with outcome `unreadable` or `other_car` is a normal result and is stored like any other.
-- **O-4** `503 ai_unavailable` from any read, after the service client's own retries: transition to `check_failed` with `ai_unavailable`. Readings already stored stay stored, so a retry reads only what is left.
+- **O-4** Bedrock down (NF-2): `503 ai_unavailable` or `503 embedding_unavailable` from any read, or `503 embedding_unavailable` from storing the listing card, after the service client's own retries: transition to `check_failed` with `ai_unavailable`. Both codes mean Bedrock kept failing, and the seller can only retry later; without this the listing would stay in `checking` with its message in the dead-letter queue. Readings already stored stay stored, so a retry reads only what is left.
 - **O-5** Call "evaluate". If it returns `blocked`: transition to `check_failed` with `licence_mismatch` and the returned fields as `details`.
-- **O-6** Otherwise: send the returned card text to agent-service, then transition the listing to `live`.
+- **O-6** Otherwise: send the returned card text to agent-service, then transition the listing to `live` with reason code `checks_passed`.
 - **O-7** A `4xx` from listing-service or agent-service that this spec does not name (a rejected reading, a rejected card) means a bug on our side: transition to `check_failed` with `internal_error` and log an error with the listing id, the route and the response code.
 - **O-8** Anything else (a timeout that outlives the retries, a `5xx` from listing-service, an unexpected exception) raises, so the message is redelivered and eventually reaches the dead-letter queue (005).
 - **O-9** The message's visibility is extended while the handler works.
@@ -79,6 +79,7 @@ Settings: `AGENT_SERVICE_URL`, beside the existing listing-service URL.
 15. **AC-15** `badges.reevaluate` with three live listings, the second failing on evaluate: the first and third are evaluated and their cards stored, and the handler raises.
 16. **AC-16** The happy-path handler run twice with the same message, the second time against a listing that is now `live`, makes no further writes.
 17. **AC-17** No log line of a full run contains a file name or a field value.
+18. **AC-18** A read returning `503 embedding_unavailable`, and separately the card store returning `503 embedding_unavailable`: each ends in one transition to `check_failed` with `ai_unavailable` and no `live`. On a live listing (`document.added`) the same answers raise and change no status.
 
 ## 6. Out of scope
 
