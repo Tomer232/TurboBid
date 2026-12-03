@@ -1,5 +1,5 @@
 """Fixtures for worker tests (NF-34): SQS and EventBridge Scheduler are moto, listing-service
-is an httpx MockTransport. No database, no network, no real AWS."""
+and agent-service are httpx MockTransports. No database, no network, no real AWS."""
 
 from __future__ import annotations
 
@@ -10,12 +10,22 @@ import boto3
 import httpx
 import pytest
 from moto import mock_aws
+from worker.agent_client import AgentClient
 from worker.consumer import Consumer
 from worker.handlers import HANDLERS, Deps
 from worker.listing_client import ListingClient
 from worker.scheduling import AuctionCloseScheduler
 from worker.service_client import ServiceClient
-from worker_testkit import GROUP, NOW, REGION, ROLE_ARN, FakeListing, Queues, make_queues
+from worker_testkit import (
+    GROUP,
+    NOW,
+    REGION,
+    ROLE_ARN,
+    FakeListing,
+    Queues,
+    make_queues,
+    problem,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -66,9 +76,22 @@ def listing_client(fake_listing: FakeListing) -> ListingClient:
 
 
 @pytest.fixture
-def deps(listing_client, scheduler_client, queues) -> Deps:
+def agent_client() -> AgentClient:
+    """agent-service with no routes: the auction tests never call it. The document check
+    tests replace it with CheckServices (checks_testkit)."""
+    client = ServiceClient(
+        "http://agent.test",
+        transport=httpx.MockTransport(lambda _request: problem(404, "not_found")),
+        sleep=lambda _s: None,
+    )
+    return AgentClient(client)
+
+
+@pytest.fixture
+def deps(listing_client, agent_client, scheduler_client, queues) -> Deps:
     return Deps(
         listing=listing_client,
+        agent=agent_client,
         scheduler=AuctionCloseScheduler(
             scheduler_client=scheduler_client,
             sqs_client=queues.sqs,
