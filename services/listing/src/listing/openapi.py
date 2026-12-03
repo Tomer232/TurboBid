@@ -16,10 +16,12 @@ from listing.settings import Settings
 
 CONTRACT_PATH = Path(__file__).resolve().parents[4] / "contracts" / "openapi" / "listing.json"
 
-# Placeholder values: building the schema touches no database and signs nothing.
+# Placeholder values: building the schema touches no database, no AWS, and signs nothing.
 _SCHEMA_ONLY = Settings(
     database_url="postgresql+psycopg://schema:only@localhost:1/none",
     session_secret="schema-generation-only-" + "x" * 32,
+    files_bucket="schema-only",
+    aws_region="us-east-1",
 )
 
 

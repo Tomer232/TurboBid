@@ -24,6 +24,14 @@ class Settings:
     registry_download_dir: str = DEFAULT_REGISTRY_DOWNLOAD_DIR
     registry_min_free_gb: int = 5
     registry_stale_days: int = 3
+    # Spec 003: the private bucket for photos and documents, and the events queue the relay
+    # sends to. AWS credentials are never settings: boto3 takes them from the environment
+    # or the instance role (NF-22).
+    files_bucket: str | None = None
+    events_queue_url: str | None = None
+    aws_region: str | None = None
+    # Local and test use only, for example a moto server.
+    aws_endpoint_url: str | None = None
 
     def __post_init__(self) -> None:
         if not self.session_secret or len(self.session_secret) < MIN_SECRET_LENGTH:
@@ -45,4 +53,15 @@ class Settings:
             registry_download_dir=env_str("REGISTRY_DOWNLOAD_DIR", DEFAULT_REGISTRY_DOWNLOAD_DIR),
             registry_min_free_gb=env_int("REGISTRY_MIN_FREE_GB", 5),
             registry_stale_days=env_int("REGISTRY_STALE_DAYS", 3),
+            files_bucket=env_str("FILES_BUCKET"),
+            events_queue_url=env_str("EVENTS_QUEUE_URL"),
+            aws_region=env_str("AWS_REGION"),
+            aws_endpoint_url=env_str("AWS_ENDPOINT_URL"),
         )
+
+
+def required(value: str | None, name: str) -> str:
+    """The value of a setting that this entry point cannot run without."""
+    if not value:
+        raise SettingsError(f"{name} is required")
+    return value

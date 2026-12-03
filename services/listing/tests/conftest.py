@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
+import boto3
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
@@ -18,12 +19,16 @@ from listing.app import create_app
 from listing.models import Vehicle
 from listing.settings import Settings
 from listing_testkit import (
+    AWS_REGION,
+    FILES_BUCKET,
+    AwsMocks,
     FakeClock,
     alembic_config,
     database_url_from_env,
     recreate_database,
     vehicle_row,
 )
+from moto import mock_aws
 from registry_testkit import RegistryFiles, load
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
@@ -40,8 +45,38 @@ def database_url() -> str:
 
 
 @pytest.fixture(scope="session")
-def settings(database_url: str) -> Settings:
-    return Settings(database_url=database_url, session_secret=TEST_SECRET)
+def _aws_env() -> Iterator[None]:
+    """Fake credentials, set before the app builds its boto3 clients. Real AWS is never
+    reached: every test runs inside moto (`aws` below)."""
+    with pytest.MonkeyPatch.context() as mp:
+        for name in ("AWS_PROFILE", "AWS_SESSION_TOKEN", "AWS_SECURITY_TOKEN"):
+            mp.delenv(name, raising=False)
+        mp.setenv("AWS_ACCESS_KEY_ID", "testing")
+        mp.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+        mp.setenv("AWS_DEFAULT_REGION", AWS_REGION)
+        yield
+
+
+@pytest.fixture(autouse=True)
+def aws(_aws_env) -> Iterator[AwsMocks]:
+    """NF-34 / spec 003: S3 and SQS are moto, fresh for every test, with the files bucket
+    and the events queue already created."""
+    with mock_aws():
+        s3 = boto3.client("s3", region_name=AWS_REGION)
+        s3.create_bucket(Bucket=FILES_BUCKET)
+        sqs = boto3.client("sqs", region_name=AWS_REGION)
+        queue_url = sqs.create_queue(QueueName="turbobid-events")["QueueUrl"]
+        yield AwsMocks(s3=s3, sqs=sqs, queue_url=queue_url)
+
+
+@pytest.fixture(scope="session")
+def settings(database_url: str, _aws_env) -> Settings:
+    return Settings(
+        database_url=database_url,
+        session_secret=TEST_SECRET,
+        files_bucket=FILES_BUCKET,
+        aws_region=AWS_REGION,
+    )
 
 
 @pytest.fixture(scope="session")

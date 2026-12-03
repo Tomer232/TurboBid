@@ -3,27 +3,54 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from fastapi import FastAPI
 from tb_common.errors import install_error_handlers
 from tb_common.logs import configure_logging
-from tb_common.middleware import BodySizeLimitMiddleware, RequestIdMiddleware
+from tb_common.middleware import BodySizeLimitMiddleware, PathBodyLimit, RequestIdMiddleware
 from tb_common.openapi import install_problem_openapi
 from tb_common.session import SessionCodec
 
-from listing import SERVICE_NAME, auction, health, listings, registry_routes, users
+from listing import (
+    API_PREFIX,
+    INTERNAL_PREFIX,
+    SERVICE_NAME,
+    auction,
+    documents,
+    health,
+    listings,
+    photos,
+    registry_routes,
+    users,
+)
 from listing.clock import system_clock
 from listing.db import make_engine, make_sessionmaker
+from listing.file_store import FileStore, aws_client
 from listing.registry_load import config_from_settings
-from listing.settings import Settings
+from listing.settings import Settings, required
+from listing.uploads import MULTIPART_OVERHEAD_BYTES
 
-API_PREFIX = "/api/v1"
-INTERNAL_PREFIX = "/internal/v1"
 MAX_BODY_BYTES = 64 * 1024
+
+# NF-28: uploads get room for one file plus the multipart framing, and nothing more.
+UPLOAD_BODY_LIMITS = [
+    PathBodyLimit(
+        re.compile(re.escape(API_PREFIX) + r"/listings/[^/]+/documents"),
+        documents.MAX_DOCUMENT_BYTES + MULTIPART_OVERHEAD_BYTES,
+        "file_too_large",
+    ),
+    PathBodyLimit(
+        re.compile(re.escape(API_PREFIX) + r"/listings/[^/]+/photos"),
+        photos.MAX_PHOTO_BYTES + MULTIPART_OVERHEAD_BYTES,
+        "file_too_large",
+    ),
+]
 
 
 def create_app(settings: Settings | None = None, *, configure_logs: bool = True) -> FastAPI:
-    """Build the app. Without SESSION_SECRET this raises and the service does not start."""
+    """Build the app. Without SESSION_SECRET, FILES_BUCKET or AWS_REGION this raises and the
+    service does not start."""
     settings = settings or Settings.from_env()
     if configure_logs:
         configure_logging(SERVICE_NAME, settings.log_level)
@@ -33,12 +60,15 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
         version="0.1.0",
         description=(
             "Users, sessions, listings (spec 001), the registry copy (spec 014), "
-            "bids and auction close (spec 002)."
+            "bids and auction close (spec 002), photos and documents (spec 003)."
         ),
     )
     app.state.settings = settings
     app.state.clock = system_clock  # NF-11: the one clock for the auction rules
     app.state.session_codec = SessionCodec(settings.session_secret)
+    app.state.file_store = FileStore(
+        aws_client("s3", settings), required(settings.files_bucket, "FILES_BUCKET")
+    )
     engine = make_engine(settings.database_url)
     app.state.engine = engine
     app.state.sessionmaker = make_sessionmaker(engine)
@@ -46,7 +76,9 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
 
     install_error_handlers(app)
     install_problem_openapi(app)
-    app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
+    app.add_middleware(
+        BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES, path_limits=UPLOAD_BODY_LIMITS
+    )
     app.add_middleware(RequestIdMiddleware)  # added last, so it runs first
 
     app.include_router(health.router)
@@ -54,8 +86,11 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(registry_routes.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
     app.include_router(auction.router, prefix=API_PREFIX)
+    app.include_router(documents.router, prefix=API_PREFIX)
+    app.include_router(photos.router, prefix=API_PREFIX)
     app.include_router(auction.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(listings.internal_router, prefix=INTERNAL_PREFIX)
+    app.include_router(documents.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(registry_routes.internal_router, prefix=INTERNAL_PREFIX)
 
     logging.getLogger("listing").info("app created")
