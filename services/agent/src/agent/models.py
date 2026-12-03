@@ -64,6 +64,9 @@ class Chunk(Base):
     year: Mapped[int | None] = mapped_column(SmallInteger)
     text: Mapped[str] = mapped_column(Text)
     embedded_text: Mapped[str] = mapped_column(Text)
+    # No vector index on purpose: every search ranks one listing's chunks or at most 200
+    # cards by an exact scan. An approximate index (HNSW, IVFFlat) filters after its scan
+    # and can silently return fewer candidates than exist.
     embedding: Mapped[list[float]] = mapped_column(VECTOR(VECTOR_DIMENSION))
     # The model that produced `embedding`, so an interrupted re-embed resumes where it
     # stopped (R-3.c).
@@ -104,13 +107,6 @@ class Chunk(Base):
         ),
         Index("ix_chunks_listing_id_kind", "listing_id", "kind"),
         Index("ix_chunks_document_id", "document_id"),
-        Index(
-            "ix_chunks_embedding",
-            "embedding",
-            postgresql_using="hnsw",
-            postgresql_with={"m": 16, "ef_construction": 64},
-            postgresql_ops={"embedding": "vector_cosine_ops"},
-        ),
         Index("ix_chunks_search_vector", "search_vector", postgresql_using="gin"),
     )
 

@@ -1,7 +1,8 @@
 """chunks and corpus_embedding (spec 004)
 
-Creates agent.chunks (three kinds, vector and full-text columns and indexes) and
-agent.corpus_embedding. Needs the `vector` extension: where the role running this may not
+Creates agent.chunks (three kinds, a vector column, a full-text column with its GIN index,
+the filter indexes, and no approximate vector index: every search ranks a small filtered set
+exactly) and agent.corpus_embedding. Needs the `vector` extension: where the role running this may not
 create extensions, a superuser creates it once per database first (NF-41, see the README).
 
 Revision ID: 0001
@@ -77,15 +78,6 @@ def upgrade() -> None:
     )
     op.create_index("ix_chunks_listing_id_kind", "chunks", ["listing_id", "kind"], schema="agent")
     op.create_index("ix_chunks_document_id", "chunks", ["document_id"], schema="agent")
-    op.create_index(
-        "ix_chunks_embedding",
-        "chunks",
-        ["embedding"],
-        schema="agent",
-        postgresql_using="hnsw",
-        postgresql_with={"m": 16, "ef_construction": 64},
-        postgresql_ops={"embedding": "vector_cosine_ops"},
-    )
     op.create_index("ix_chunks_search_vector", "chunks", ["search_vector"], schema="agent", postgresql_using="gin")
     op.create_table(
         "corpus_embedding",
