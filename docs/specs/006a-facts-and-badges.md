@@ -26,7 +26,7 @@ flowchart LR
 **Facts (C-1, D-6)**
 
 - **F-1** On submit (first submit and retry), in the same transaction as the status change, the listing's registry facts and seller facts are replaced: the plate lookup's car card is stored as facts with source `registry` and `as_of` the card's data date; the seller's typed mileage is stored as `mileage` with source `seller` and `as_of` the submission time. The lookup outcome (`ok` or `ok_personal_import`) is stored as the registry fact `lookup_outcome`.
-- **F-2** Registry fact names: `lookup_outcome`, `plate`, `vin`, `make`, `model`, `year`, `colour`, `owner_type`, `owner_count`, `last_owner_since`, `first_registration`, `last_test_date`, `test_valid_until`, `last_test_km` (absent when never tested), `never_tested`, `original_use`, each change flag of the card as `flag.<name>`, and one `recall.<recall_id>` per open recall with its type. A value the card does not have is absent, not null.
+- **F-2** Registry fact names: `lookup_outcome`, `plate`, `vin`, `make`, `model`, `commercial_name`, `tyre_front`, `tyre_rear`, `year`, `colour`, `owner_type`, `owner_count`, `last_owner_since`, `first_registration`, `last_test_date`, `test_valid_until`, `last_test_km` (absent when never tested), `never_tested`, `original_use`, each change flag of the card as `flag.<name>`, and one `recall.<recall_id>` per open recall with its type. A value the card does not have is absent, not null.
 - **F-3** Storing a document's reading replaces that document's facts and updates the document row (type, read method, issue date, issuer, summary, status) in one transaction. It is safe to repeat. When the reading has no issue date, the document's `issue_date` is its upload date and `issue_date_found` is false (D-9).
 - **F-4** Document facts are deleted by the database when their document row is deleted (D-15).
 - **F-5** A reading of a `vehicle_licence` with outcome `read`, stored while the listing is `live`, whose plate or VIN differs from the registry after normalisation, is stored as `other_car` with no facts (overview, section 4).
@@ -51,14 +51,14 @@ The colour tables are in `docs/requirements.md` section 6 and are not repeated h
 | `identity.mismatch_explained` | identity | yellow | a licence value differs and a change flag explains it |
 | `identity.licence_matches` | identity | green | plate, VIN, model, year and validity date all match the registry |
 | `history.mileage_rollback` | history | red | a reading is lower than an earlier-dated one (C-7); params name both readings, their dates and sources |
-| `history.total_loss_or_theft` | history | red | a valid claims report has a `total_loss` or `theft` claim |
-| `history.active_pledge` | history | red | a valid lien report has `active_pledges` above 0 |
+| `history.total_loss_or_theft` | history | red | the newest claims report has a `total_loss` or `theft` claim, at any age of the report |
+| `history.active_pledge` | history | red | the newest lien report has `active_pledges` above 0, at any age of the report |
 | `history.safety_recall_open` | history | red | an open recall of type `safety_defect` |
 | `history.commercial_origin` | history | yellow | original use is leasing, rental, driving school, state fleet or tourism |
 | `history.owner_is_business` | history | yellow | current owner type is dealer or company |
 | `history.structure_or_lpg` | history | yellow | a structural-change or LPG flag is set |
-| `history.partial_claims` | history | yellow | a valid claims report has `partial` claims |
-| `history.no_claims_report` | history | yellow | no read claims report |
+| `history.partial_claims` | history | yellow | the newest claims report has `partial` claims, at any age of the report |
+| `history.no_claims_report` | history | yellow | no read claims report. Does not fire when `history.nothing_to_judge` does, so grey can be reached |
 | `history.document_expired` | history | yellow | a claims or lien report is older than 30 days (C-17); params name the document |
 | `history.clean` | history | green | registry mileage and ownership exist, a valid claims report has zero claims, nothing red or yellow fires |
 | `history.no_pledge` | history | info | a valid lien report has zero pledges; added to the reasons, changes no colour |
@@ -72,10 +72,11 @@ The colour tables are in `docs/requirements.md` section 6 and are not repeated h
 | `condition.inspection_mismatch` | condition | yellow | the inspection's VIN differs from the registry, or its odometer does not fit the timeline |
 | `condition.inspection_ok` | condition | green | inspection 90 days old or less, licensed station, plate and VIN matching, odometer fitting the timeline, no fault in the safety sections |
 | `condition.no_evidence` | condition | grey | no inspection and no invoices |
+| `identity.unconfirmed`, `history.unconfirmed`, `condition.unconfirmed` | each | yellow | no colour rule of that badge fires (for example a licence whose model field is missing, or a pre-2017 car with a clean claims report). The fallback, so a badge always has a reason (C-9) |
 
 - **B-1** A red rule can fire only from facts that exist: a missing fact never gives red (C-6). Covered for every red rule (NF-40).
-- **B-2** A claims or lien report is "valid" for 30 days from its issue date. A document whose issue date was not found (F-3) is treated as expired from the start: it can give red or yellow, never green.
-- **B-3** Mileage timeline (C-7): one list of dated readings from `last_test_km` with `last_test_date`, the registry `history` rows of the last-test mileage, every verified `odometer` fact with its document's date, and the seller's mileage dated at submission. Sorted by date; any reading lower than an earlier-dated one fires `history.mileage_rollback`. Two readings on the same date never fire it.
+- **B-2** A claims or lien report is "valid" for 30 days from its issue date. Validity gates only green and `history.no_pledge`: an adverse finding is a fact at any age (C-6), so an expired report can still give red or yellow. A document whose issue date was not found (F-3) is treated as expired from the start.
+- **B-3** Mileage timeline (C-7): one list of dated readings from `last_test_km` with `last_test_date`, the registry `history` rows of the last-test mileage, every verified `odometer` fact with its document's date, and the seller's mileage dated at submission. Sorted by date; any reading lower than an earlier-dated one fires `history.mileage_rollback`. Two readings on the same date never fire it. A reading from an inspection report or a garage invoice whose issue date was not found is left out of the timeline: dated by its upload day it could sit after a newer registry reading and give a red that no fact supports (C-6). An odometer photo is dated by its upload day, which is when it was taken.
 - **B-4** `mileage_label` (C-8): `registry` when the registry has a reading; else `confirmed_by_document` when a dated inspection or invoice reading fits the timeline; else `seller_reported`.
 - **B-5** Every stored badge has at least one reason, and every reason lists the ids of the facts it used. A write with no reason is refused in code and by a database constraint (C-9).
 - **B-6** Coverage (C-12): each badge has a fixed list of possible sources, and reports how many are present and which are missing. Identity: registry, vehicle licence. History: registry mileage and ownership, claims report, lien report. Condition: inspection report, garage invoices.
@@ -93,8 +94,8 @@ The colour tables are in `docs/requirements.md` section 6 and are not repeated h
 
 **What the listing shows (C-11, C-12, D-12)**
 
-- **V-1** The public listing gains `badges` (colour, reasons, coverage; no nudges), `registry_data_date`, `mileage_label`, and `documents`: for each read document its type, issue date, whether the date was found, and its verified facts with quote and page. Never the file, its name, its key or an `unverified` fact.
-- **V-2** The seller's listing adds the nudges, and every document with its status, including `unreadable` with its reason and `other_car`, and its `unverified` facts.
+- **V-1** The public listing (`GET /listings/{id}`, as `ListingDetailOut`) gains `badges` (colour, reasons, coverage; no nudges), `registry_data_date`, `mileage_label`, and `documents`: for each read document its type, issue date, whether the date was found, and its verified facts with quote and page. Never the file, its name, its key or an `unverified` fact.
+- **V-2** The seller's listing (`SellerListingDetailOut`) adds the nudges, and every document with its status, including `unreadable` with its reason and `other_car`, and its `unverified` facts.
 - **V-3** A listing that is not yet evaluated returns `badges: []`.
 
 ## 3. Non-functional requirements
@@ -124,7 +125,7 @@ The internal document list of spec 003 gains `document_type` and `status` values
 
 ### Public, under `/api/v1`
 
-No new route. `ListingOut` and `SellerListingOut` gain the fields of V-1 and V-2. Browse items gain `badges` with colour only.
+No new route. `GET /listings/{id}` returns `ListingDetailOut` or `SellerListingDetailOut` with the fields of V-1 and V-2. `ListingOut` and `SellerListingOut` (browse, my listings, my bids) gain `badges` with colour only, `mileage_label` and `registry_data_date`, so list responses stay small.
 
 ### Tables (schema `listing`)
 
@@ -150,7 +151,7 @@ No new route. `ListingOut` and `SellerListingOut` gain the fields of V-1 and V-2
 10. **AC-10** Never-tested car: `mileage_label` is `seller_reported`; with a dated invoice reading that fits it becomes `confirmed_by_document`.
 11. **AC-11** Expiry: a clean claims report gives History green on day 30 after its issue date and `history.document_expired` yellow on day 31. An inspection gives green on day 90 and `condition.inspection_expired` on day 91. The date is injected.
 12. **AC-12** A claims report with no issue date found never gives green.
-13. **AC-13** Colour precedence: a listing firing one red, one yellow and the green History rule is red, and its reasons are the red one plus any informational ones.
+13. **AC-13** Colour precedence: an Identity fact set that fires a red, a yellow and the green rule together is red, and its reasons are the red one plus any informational ones. (History's green rule cannot fire beside a red one by its own definition.)
 14. **AC-14** Storing a badge with an empty reasons list fails in code and fails at the database when the code check is bypassed.
 15. **AC-15** Coverage: History with registry rows and a claims report but no lien report reports 2 of 3 with `lien_report` missing. Nudges for a yellow History with no claims report include `claims_report`; a green badge has no nudge.
 16. **AC-16** The rules module imports none of boto3, httpx, SQLAlchemy or the settings module.
@@ -161,6 +162,8 @@ No new route. `ListingOut` and `SellerListingOut` gain the fields of V-1 and V-2
 21. **AC-21** Browse order is unchanged in mechanism (spec 001) and now reflects AC-17 once badges exist.
 22. **AC-22** `GET /internal/v1/listings/{id}` returns the status and plate of a listing in any status, and `404 listing_not_found` for an unknown id.
 23. **AC-23** The migration upgrades a database holding spec 003 documents (status `uploaded`) and downgrades cleanly.
+24. **AC-24** Undated readings: a garage invoice with odometer 60,000 and no issue date found, on a car whose registry reading is 90,000 from last year, does not fire `history.mileage_rollback` and its reading is not on the timeline. The same invoice with its date found, dated before the registry reading, is on the timeline and fires nothing. An inspection with no issue date found never gives Condition green.
+25. **AC-25** Fallback: a read licence with no model field gives Identity yellow with `identity.unconfirmed`; a pre-2017 car with no documents gives History grey with `history.nothing_to_judge` alone.
 
 ## 6. Out of scope
 
