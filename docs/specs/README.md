@@ -82,7 +82,7 @@ docs/
 
 **Events:** a service that changes state and must announce it writes the event to its `outbox` table in the same transaction (ADR 001). It never calls SQS inside a request. One SQS queue carries all events; the message body is `{event_type, payload}` and `event_type` is also a message attribute. Delivery is at least once and unordered, so every handler must be safe to run twice.
 
-**Approved libraries:** uvicorn, psycopg 3, hatchling (build only), boto3, moto (tests), httpx, argon2-cffi, pypdf, python-multipart (FastAPI needs it to parse file uploads; approved 3 Dec with spec 003), pgvector, langfuse, langgraph, `fastapi-mcp` (ADR 002; the official MCP Python SDK in tests only), one of LightGBM / CatBoost / XGBoost (when 007 resumes), scikit-learn, pandas. Infrastructure is Terraform. Anything else of similar weight needs the Architect's yes.
+**Approved libraries:** uvicorn, psycopg 3, hatchling (build only), boto3, moto (tests), httpx, argon2-cffi, pypdf, Pillow (agent-service only, to scale images down before a model call; approved 3 Dec with spec 006b), python-multipart (FastAPI needs it to parse file uploads; approved 3 Dec with spec 003), pgvector, langfuse, langgraph, `fastapi-mcp` (ADR 002; the official MCP Python SDK in tests only), one of LightGBM / CatBoost / XGBoost (when 007 resumes), scikit-learn, pandas. Infrastructure is Terraform. Anything else of similar weight needs the Architect's yes.
 
 **Test data:** fixtures in tests may be small made-up rows. The real-data rule is about what the demo shows, not about unit tests.
 
