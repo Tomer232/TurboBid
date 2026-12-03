@@ -1,4 +1,4 @@
-"""Retrieval: R-4, Q-7 (AC-8 to AC-12)."""
+"""Retrieval: R-4, Q-7 (AC-8 to AC-12, AC-19)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import uuid
 import pytest
 from agent.models import Chunk, ChunkKind
 from agent_testkit import (
+    MODEL_ID,
     QUERY_VECTOR,
     WITHOUT_WORKING_LANGFUSE,
     document_body,
@@ -208,6 +209,58 @@ def test_ac12_card_search_only_named_listings(client, bedrock):
     # c matches both words, b one; by vector a is first: fused c (1/63 + 1/61), b, a.
     assert [r["listing_id"] for r in everything] == [str(c), str(b), str(a)]
     assert set(everything[0]) == {"listing_id", "score", "vector_rank", "text_rank"}
+
+
+def add_closer_chunks(engine, kind: ChunkKind, count: int = 300) -> None:
+    """`count` chunks on other listings, each closer to QUERY_VECTOR than any test chunk."""
+    with Session(engine) as s:
+        for axis in range(2, count + 2):
+            s.add(
+                Chunk(
+                    kind=kind,
+                    listing_id=uuid.uuid4(),
+                    document_id=uuid.uuid4() if kind == ChunkKind.document else None,
+                    page=1 if kind == ChunkKind.document else None,
+                    position=0 if kind == ChunkKind.document else None,
+                    text=f"other {axis}",
+                    embedded_text=f"other {axis}",
+                    embedding=vector_with_similarity(0.9, axis),
+                    embedding_model_id=MODEL_ID,
+                )
+            )
+        s.commit()
+
+
+def test_ac19_listing_search_ranks_every_candidate_among_closer_chunks(client, engine, bedrock):
+    """AC-19: 5 chunks on listing A and 300 closer chunks on other listings; a vector search
+    for A at top_k 20 returns all 5 of A's chunks (the ranking is exact, not an
+    approximate index scan filtered afterwards)."""
+    listing_a = uuid.uuid4()
+    pages = [f"[A{n}] page {n}" for n in range(5)]
+    for n in range(len(pages)):
+        bedrock.pin(f"[A{n}]", vector_with_similarity(0.1, 400 + n))
+    bedrock.pin("query", QUERY_VECTOR)
+    put_document(client, uuid.uuid4(), document_body(listing_a, pages))
+    add_closer_chunks(engine, ChunkKind.document)
+
+    results = search(client, query="query", listing_id=listing_a, top_k=20, mode="vector")
+
+    assert {uuid.UUID(r["chunk_id"]) for r in results} == chunk_ids(engine, listing_id=listing_a)
+    assert len(results) == 5
+
+
+def test_ac19_card_search_ranks_every_candidate_among_closer_cards(client, engine, bedrock):
+    """AC-19: card search over 3 ids among 300 closer cards returns all 3."""
+    ids = [uuid.uuid4() for _ in range(3)]
+    for n, listing_id in enumerate(ids):
+        bedrock.pin(f"[C{n}]", vector_with_similarity(0.1, 400 + n))
+        put_card(client, listing_id, f"[C{n}] card {n}")
+    bedrock.pin("query", QUERY_VECTOR)
+    add_closer_chunks(engine, ChunkKind.listing_card)
+
+    results = search_cards(client, query="query", listing_ids=ids, top_k=20, mode="vector")
+
+    assert sorted(r["listing_id"] for r in results) == sorted(str(i) for i in ids)
 
 
 def test_ac12_no_candidates_returns_empty_without_embedding(client, bedrock):
