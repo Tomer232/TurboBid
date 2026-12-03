@@ -304,7 +304,7 @@ def test_ac2_each_type_uses_its_schema_and_field_names(client, s3, bedrock, docu
         assert all(f["status"] == "verified" for f in reading["fields"])
 
 
-def test_cl1_classify_sends_no_file_name_and_temperature_zero(client, s3, bedrock):
+def test_br1_calls_use_the_document_model_at_temperature_zero(client, s3, bedrock):
     """CL-1, BR-1: the model id is DOCUMENT_MODEL_ID, temperature 0, a max-token cap, and the
     reply is forced through the one tool."""
     key = put_file(s3, pdf(INSPECTION_PAGES), "application/pdf")
