@@ -78,7 +78,7 @@ def value_is_valid(kind: FieldKind, value: FieldValue, today: date) -> bool:
         case FieldKind.date:
             parsed = parse_date(str(value))
             return parsed is not None and parsed <= today
-        case FieldKind.expiry_date:
+        case FieldKind.date_may_be_future:
             return parse_date(str(value)) is not None
         case FieldKind.odometer:
             return int(value) > 0

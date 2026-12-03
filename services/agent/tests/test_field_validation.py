@@ -117,6 +117,26 @@ def test_ac6_quote_on_another_page_or_a_missing_page_is_unverified():
     assert [f.status for f in checked] == ["unverified", "unverified"]
 
 
+def test_ac18_validity_date_ahead_is_verified_and_inspection_date_ahead_is_not():
+    """AC-18 / VA-1: `validity_date` and `period_to` only have to parse; other dates must
+    not be in the future."""
+    two_years_ahead = "2028-12-03"
+    licence = check(
+        DocumentType.vehicle_licence, "validity_date", two_years_ahead, "2028-12-03", "2028-12-03"
+    )
+    period_end = check(
+        DocumentType.claims_report, "period_to", two_years_ahead, "2028-12-03", "2028-12-03"
+    )
+    inspection = check(
+        DocumentType.inspection_report, "date", two_years_ahead, "2028-12-03", "2028-12-03"
+    )
+    assert (licence.status, period_end.status, inspection.status) == (
+        "verified",
+        "verified",
+        "unverified",
+    )
+
+
 def test_va4_empty_quote_is_unverified():
     checked = check(DocumentType.garage_invoice, "garage_name", "Garage", "", "Garage")
     assert checked.status == "unverified"

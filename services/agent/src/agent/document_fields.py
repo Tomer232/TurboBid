@@ -13,8 +13,8 @@ class FieldKind(enum.StrEnum):
     plate = "plate"
     vin = "vin"
     date = "date"
-    # A date that is meant to lie ahead, such as the licence's validity date.
-    expiry_date = "expiry_date"
+    # A date that may lie ahead: the licence's validity date, the end of a claims period (VA-1).
+    date_may_be_future = "date_may_be_future"
     odometer = "odometer"
     count = "count"
     year = "year"
@@ -40,7 +40,7 @@ FIELDS: dict[DocumentType, dict[str, FieldKind]] = {
         "year": FieldKind.year,
         "colour": FieldKind.text,
         "ownership_date": FieldKind.date,
-        "validity_date": FieldKind.expiry_date,
+        "validity_date": FieldKind.date_may_be_future,
         "tyre_front": FieldKind.text,
         "tyre_rear": FieldKind.text,
         "lien_remark": FieldKind.flag,
@@ -49,7 +49,7 @@ FIELDS: dict[DocumentType, dict[str, FieldKind]] = {
         "plate": FieldKind.plate,
         "issue_date": FieldKind.date,
         "period_from": FieldKind.date,
-        "period_to": FieldKind.date,
+        "period_to": FieldKind.date_may_be_future,
         "claims_count": FieldKind.count,
     },
     DocumentType.lien_report: {
