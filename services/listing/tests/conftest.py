@@ -66,7 +66,7 @@ def _clean(request: pytest.FixtureRequest) -> None:
         conn.execute(
             text(
                 "TRUNCATE listing.outbox, listing.listing_status_events, listing.bids, "
-                "listing.listings, "
+                "listing.documents, listing.photos, listing.listings, "
                 "listing.users, registry.vehicles, registry.mileage, registry.ownership, "
                 "registry.recalls, registry.recall_campaigns, registry.model_specs, "
                 "registry.list_prices, registry.plate_status, registry.licensed_garages, "
