@@ -5,6 +5,7 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -144,6 +145,14 @@ class RunStatus(enum.StrEnum):
     failed = "failed"
 
 
+class MileageLabel(enum.StrEnum):
+    """C-8: where the listing's mileage is confirmed from."""
+
+    registry = "registry"
+    confirmed_by_document = "confirmed_by_document"
+    seller_reported = "seller_reported"
+
+
 def _in(values: type[enum.StrEnum]) -> str:
     return ", ".join(f"'{v.value}'" for v in values)
 
@@ -189,6 +198,10 @@ class Listing(Base):
         CheckConstraint(f"outcome IS NULL OR outcome IN ({_in(Outcome)})", name="outcome"),
         CheckConstraint("bid_count >= 0", name="bid_count"),
         Index("ix_listings_live_ends_at", "ends_at", postgresql_where=text("status = 'live'")),
+        CheckConstraint(
+            f"mileage_label IS NULL OR mileage_label IN ({_in(MileageLabel)})",
+            name="mileage_label",
+        ),
         {"schema": LISTING_SCHEMA},
     )
 
@@ -225,6 +238,9 @@ class Listing(Base):
     final_price: Mapped[int | None] = mapped_column(BigInteger)
     outcome: Mapped[str | None] = mapped_column(String(16))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Spec 006a: set by submit (registry_data_date) and by evaluate (mileage_label).
+    mileage_label: Mapped[str | None] = mapped_column(String(24))
+    registry_data_date: Mapped[date | None] = mapped_column(Date)
 
 
 class Bid(Base):
@@ -279,19 +295,82 @@ class Outbox(Base):
 
 
 class DocumentStatus(enum.StrEnum):
-    """Spec 003 stores files only; spec 006 adds the statuses of reading them."""
+    """Spec 003 stores files (`uploaded`); spec 006 adds the outcomes of reading them."""
 
     uploaded = "uploaded"
+    read = "read"
+    unreadable = "unreadable"
+    other_car = "other_car"
+
+
+class DocumentType(enum.StrEnum):
+    """D-4: what the model classified the file as."""
+
+    vehicle_licence = "vehicle_licence"
+    claims_report = "claims_report"
+    lien_report = "lien_report"
+    inspection_report = "inspection_report"
+    garage_invoice = "garage_invoice"
+    odometer_photo = "odometer_photo"
+    other = "other"
+
+
+class ReadMethod(enum.StrEnum):
+    text = "text"  # PDF text layer
+    image = "image"  # scan or photo
+
+
+class UnreadableReason(enum.StrEnum):
+    illegible = "illegible"
+    empty = "empty"
+    extraction_invalid = "extraction_invalid"
+
+
+class FactSource(enum.StrEnum):
+    registry = "registry"
+    document = "document"
+    seller = "seller"
+
+
+class FactStatus(enum.StrEnum):
+    verified = "verified"
+    unverified = "unverified"
+
+
+class BadgeName(enum.StrEnum):
+    identity = "identity"
+    history = "history"
+    condition = "condition"
+
+
+class BadgeColour(enum.StrEnum):
+    green = "green"
+    yellow = "yellow"
+    red = "red"
+    grey = "grey"
 
 
 class Document(Base):
-    """A file the seller offers as evidence (D-1 to D-3). The object lives in S3 at `s3_key`."""
+    """A file the seller offers as evidence (D-1 to D-3). The object lives in S3 at `s3_key`.
+
+    The reading columns (spec 006a) stay null until the worker stores a reading."""
 
     __tablename__ = "documents"
     __table_args__ = (
         UniqueConstraint("listing_id", "sha256"),
         CheckConstraint(f"status IN ({_in(DocumentStatus)})", name="status"),
         CheckConstraint("size_bytes > 0", name="size_bytes"),
+        CheckConstraint(
+            f"document_type IS NULL OR document_type IN ({_in(DocumentType)})",
+            name="document_type",
+        ),
+        CheckConstraint(
+            f"read_method IS NULL OR read_method IN ({_in(ReadMethod)})", name="read_method"
+        ),
+        CheckConstraint(
+            f"unreadable_reason IS NULL OR unreadable_reason IN ({_in(UnreadableReason)})",
+            name="unreadable_reason",
+        ),
         {"schema": LISTING_SCHEMA},
     )
 
@@ -307,6 +386,73 @@ class Document(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Spec 006a: the stored reading.
+    document_type: Mapped[str | None] = mapped_column(String(24))
+    read_method: Mapped[str | None] = mapped_column(String(8))
+    issue_date: Mapped[date | None] = mapped_column(Date)
+    issue_date_found: Mapped[bool | None] = mapped_column(Boolean)
+    issuer: Mapped[str | None] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    unreadable_reason: Mapped[str | None] = mapped_column(String(24))
+
+
+class Fact(Base):
+    """One fact about a listing (C-1, D-6): from the registry, a document or the seller.
+
+    A document's facts are deleted by the database with the document (D-15)."""
+
+    __tablename__ = "facts"
+    __table_args__ = (
+        CheckConstraint(f"source IN ({_in(FactSource)})", name="source"),
+        CheckConstraint(f"status IN ({_in(FactStatus)})", name="status"),
+        CheckConstraint("(source = 'document') = (document_id IS NOT NULL)", name="document_id"),
+        Index("ix_facts_listing", "listing_id", "source"),
+        Index("ix_facts_document", "document_id"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id")
+    )
+    source: Mapped[str] = mapped_column(String(16))
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.documents.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(64))
+    value: Mapped[Any] = mapped_column(JSONB)
+    quote: Mapped[str | None] = mapped_column(Text)
+    page: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))
+    as_of: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Badge(Base):
+    """The stored result of the badge rules for one listing and one badge (C-3 to C-13).
+
+    C-9: the database refuses a badge whose reasons list is empty."""
+
+    __tablename__ = "badges"
+    __table_args__ = (
+        CheckConstraint(f"badge IN ({_in(BadgeName)})", name="badge"),
+        CheckConstraint(f"colour IN ({_in(BadgeColour)})", name="colour"),
+        CheckConstraint(
+            "jsonb_typeof(reasons) = 'array' AND jsonb_array_length(reasons) > 0",
+            name="reasons_not_empty",
+        ),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id"), primary_key=True
+    )
+    badge: Mapped[str] = mapped_column(String(16), primary_key=True)
+    colour: Mapped[str] = mapped_column(String(8))
+    reasons: Mapped[list] = mapped_column(JSONB)
+    coverage: Mapped[dict] = mapped_column(JSONB)
+    nudges: Mapped[list] = mapped_column(JSONB)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Photo(Base):
