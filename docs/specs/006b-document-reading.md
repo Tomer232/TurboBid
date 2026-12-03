@@ -27,6 +27,7 @@ flowchart LR
 
 - **RD-1** The route receives the document id, listing id, the listing's plate, the S3 bucket and key, and the content type. agent-service fetches the object itself, read-only.
 - **RD-2** A PDF whose pages carry a text layer is read from that text: `read_method` is `text`, and the model receives the page texts, never the file. A PDF without usable text, a JPG or a PNG is sent to the model as the file: `read_method` is `image`. "Usable" is a fixed threshold on extracted characters per page, a constant in code.
+- **RD-4** File size: an upload may be 10 MB (D-1), more than Bedrock accepts for one image. A JPG or PNG is scaled down in agent-service before it is sent, so that it is inside the documented per-image size and pixel limits and its long edge stays at least 1568 px when the original has that many (small print must stay legible). The stored file is never changed. A PDF is sent whole; 10 MB is inside the request limit of the call in BR-1. Pillow is approved for this.
 - **RD-3** A file with no content to read (a PDF with zero pages, an image the model reports as blank) gives outcome `unreadable`, reason `empty`.
 
 **Classify (D-4)**
@@ -44,7 +45,7 @@ flowchart LR
 
 **Validation, in code (D-7, D-11)**
 
-- **VA-1** Per field, after normalisation: a plate is 7 or 8 digits; a VIN is 17 characters; dates parse and are not in the future; odometer readings and counts are positive integers (zero allowed for counts); enum fields hold one of their values. A field that fails is kept with status `unverified` and its value as returned. Nothing is corrected.
+- **VA-1** Per field, after normalisation: a plate is 7 or 8 digits; a VIN is 17 characters; dates parse and are not in the future, except `validity_date` and `period_to`, which only have to parse (a valid licence expires in the future); odometer readings and counts are positive integers (zero allowed for counts); enum fields hold one of their values. A field that fails is kept with status `unverified` and its value as returned. Nothing is corrected. A verified plate is returned as digits only and a verified VIN normalised (006a E-3).
 - **VA-2** Quote check: a field whose quote does not appear word for word in the text of its page, after whitespace is normalised, is `unverified`.
 - **VA-3** Other car (D-11): when the document's `plate` field is `verified` and differs from the listing's plate, the outcome is `other_car`, with no fields and no chunks. The one exception is `vehicle_licence`: it is returned as `read` with its fields, because listing-service must see both values to block or to mark it (006a E-2, F-5).
 - **VA-4** The validation is one pure function: extracted fields and page texts in, fields with statuses out.
@@ -56,7 +57,7 @@ flowchart LR
 
 **Bedrock client**
 
-- **BR-1** The calls go through the one Bedrock client module of spec 004 (A-2). Model id from the setting `DOCUMENT_MODEL_ID` (Claude Sonnet 5.5; required, no default in code). Temperature 0 and a max-token cap on every call.
+- **BR-1** The calls go through the one Bedrock client module of spec 004 (A-2), using `InvokeModel` with the Anthropic Messages request format, not the Converse API. Reason: the Converse document block gives Claude only a PDF's extracted text unless citations are enabled, so a scanned PDF would arrive empty; `InvokeModel` is the documented path for full PDF reading (page images and text) on Bedrock, and its request limit fits a 10 MB file. A PDF goes in a base64 `document` block, a JPG or PNG in a base64 `image` block, and structured output is forced with `tool_choice`. Model id from the setting `DOCUMENT_MODEL_ID` (Claude Sonnet 5.5; required, no default in code). Temperature 0 and a max-token cap on every call.
 
 ## 3. Non-functional requirements
 
@@ -100,6 +101,9 @@ Bedrock and S3 are mocked in all of these.
 13. **AC-13** With Langfuse mocked, one document read produces one trace holding its model calls, tagged with the document id and listing id, with token counts. With Langfuse raising, AC-2 still passes.
 14. **AC-14** The seller's file name never appears in a model call or a log line.
 15. **AC-15** The validation function imports no Bedrock client and is tested without mocks.
+16. **AC-16** A scanned PDF is sent through `invoke_model` as a base64 `document` block with a forced `tool_choice`; no Converse call is made anywhere in the service.
+17. **AC-17** A 9 MB, 6000 px wide JPG is sent as an image inside the documented size and pixel limits with a long edge of at least 1568 px; the object in S3 is unchanged. A small image is sent as it is.
+18. **AC-18** A licence `validity_date` two years ahead is `verified`; an inspection `date` in the future is `unverified`.
 
 ## 6. Out of scope
 
@@ -107,4 +111,4 @@ Storing facts, badges and anything that judges the car (006a). Deciding when to 
 
 ## 7. Left to the Builder
 
-How structured output is forced on Bedrock (tool use with a JSON schema is expected). How a scanned PDF is given to the model: the Converse document block is expected; confirm against the Bedrock documentation that Claude reads scanned pages that way, and if it needs a library to render pages to images, stop and ask before adding one. The text-layer threshold. The prompt wording. The max-token value.
+The exact target size and encoding of a scaled-down image, inside RD-4. The text-layer threshold. The prompt wording. The max-token value.
