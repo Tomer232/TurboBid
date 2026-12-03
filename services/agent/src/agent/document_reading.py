@@ -21,6 +21,7 @@ from agent.document_model import DocumentModel, Extraction, ExtractionInvalid
 from agent.document_source import DocumentSource, PdfCannotBeOpened, prepare_source
 from agent.documents import remove_document, store_document
 from agent.field_validation import parse_date, validate_fields
+from agent.image_scaling import ImageCannotBeOpened
 from agent.problems import EMBEDDING_ERROR_CODES
 from agent.schemas import (
     ContentType,
@@ -113,7 +114,7 @@ def read_file(
     check is skipped (the smoke script has no listing)."""
     try:
         source = prepare_source(data, content_type)
-    except PdfCannotBeOpened:
+    except (PdfCannotBeOpened, ImageCannotBeOpened):
         return unreadable(document_id, ReadMethod.image, UnreadableReason.illegible)
     if source.page_count == 0:
         return unreadable(document_id, source.read_method, UnreadableReason.empty)

@@ -16,6 +16,7 @@ dependencies = [
     "pgvector>=0.3",
     "langfuse>=3.0",
     "pypdf>=5.1",
+    "pillow>=11",
 ]
 
 [project.scripts]

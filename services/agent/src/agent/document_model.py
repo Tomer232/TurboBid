@@ -244,8 +244,8 @@ def document_content(source: DocumentSource, task: str) -> list[dict[str, Any]]:
     """The user message: the file itself, or the page texts inside a delimited block that the
     system prompt declares to be data (NF-25)."""
     if source.file_block is not None:
-        return [source.file_block, {"text": task}]
+        return [source.file_block, {"type": "text", "text": task}]
     pages = "\n".join(
         f'<page number="{number}">\n{text}\n</page>' for number, text in source.page_texts.items()
     )
-    return [{"text": f"{task}\n\n<document>\n{pages}\n</document>"}]
+    return [{"type": "text", "text": f"{task}\n\n<document>\n{pages}\n</document>"}]

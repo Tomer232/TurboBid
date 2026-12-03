@@ -24,6 +24,8 @@ from agent.tracing import Tracer
 log = logging.getLogger("agent.bedrock")
 
 RETRY_DELAYS_SECONDS = (0.5, 1.0, 2.0)
+# The Messages API version Bedrock's InvokeModel takes for Claude.
+ANTHROPIC_VERSION = "bedrock-2023-05-31"
 RETRYABLE_ERROR_CODES = {
     "ThrottlingException",
     "TooManyRequestsException",
@@ -137,13 +139,13 @@ class BedrockClient:
         return embedding
 
     def call_tool(self, call: ModelCall, trace: Any | None, name: str) -> ToolReply:
-        """One Converse call that must answer by calling `call.tool`, at temperature 0
+        """One Messages call that must answer by calling `call.tool`, at temperature 0
         (BR-1). It is traced as one generation named `name` inside `trace` (NF-29)."""
         generation = self.tracer.start_generation(
             trace, name, model_id=call.model_id, prompt=_traceable_prompt(call)
         )
         try:
-            response = self._with_retries(lambda: self._converse(call), ModelUnavailable)
+            response = self._with_retries(lambda: self._invoke_messages(call), ModelUnavailable)
         except ModelUnavailable:
             self.tracer.end(generation, error="ai_unavailable")
             raise
@@ -172,25 +174,31 @@ class BedrockClient:
                     self._sleep(self._retry_delays[attempt - 1])
         raise unavailable(f"bedrock call failed {attempts} times")
 
-    def _converse(self, call: ModelCall) -> dict[str, Any]:
-        return self._runtime.converse(
+    def _invoke_messages(self, call: ModelCall) -> dict[str, Any]:
+        """The Anthropic Messages request on InvokeModel: unlike the Converse document
+        block, it gives Claude a PDF's page images as well as its text (BR-1)."""
+        body = {
+            "anthropic_version": ANTHROPIC_VERSION,
+            "max_tokens": call.max_tokens,
+            "temperature": 0,
+            "system": call.system,
+            "messages": [{"role": "user", "content": call.content}],
+            "tools": [
+                {
+                    "name": call.tool.name,
+                    "description": call.tool.description,
+                    "input_schema": call.tool.input_schema,
+                }
+            ],
+            "tool_choice": {"type": "tool", "name": call.tool.name},
+        }
+        response = self._runtime.invoke_model(
             modelId=call.model_id,
-            system=[{"text": call.system}],
-            messages=[{"role": "user", "content": call.content}],
-            inferenceConfig={"temperature": 0, "maxTokens": call.max_tokens},
-            toolConfig={
-                "tools": [
-                    {
-                        "toolSpec": {
-                            "name": call.tool.name,
-                            "description": call.tool.description,
-                            "inputSchema": {"json": call.tool.input_schema},
-                        }
-                    }
-                ],
-                "toolChoice": {"tool": {"name": call.tool.name}},
-            },
+            contentType="application/json",
+            accept="application/json",
+            body=json.dumps(body),
         )
+        return json.loads(response["body"].read())
 
     def _invoke(self, text: str) -> Embedding:
         response = self._runtime.invoke_model(
@@ -207,27 +215,30 @@ class BedrockClient:
 
 def _tool_reply(response: Mapping[str, Any], tool_name: str) -> ToolReply:
     usage = response.get("usage", {})
-    arguments = None
-    for block in response.get("output", {}).get("message", {}).get("content", []):
-        tool_use = block.get("toolUse")
-        if tool_use and tool_use.get("name") == tool_name:
-            arguments = tool_use.get("input")
-            break
+    arguments = next(
+        (
+            block.get("input")
+            for block in response.get("content", [])
+            if block.get("type") == "tool_use" and block.get("name") == tool_name
+        ),
+        None,
+    )
     return ToolReply(
         arguments=arguments if isinstance(arguments, dict) else None,
-        input_tokens=usage.get("inputTokens", 0),
-        output_tokens=usage.get("outputTokens", 0),
+        input_tokens=usage.get("input_tokens", 0),
+        output_tokens=usage.get("output_tokens", 0),
     )
 
 
 def _traceable_prompt(call: ModelCall) -> dict[str, Any]:
-    """The prompt as Langfuse shows it: file bytes are replaced by their format and size."""
+    """The prompt as Langfuse shows it: a file's base64 data is replaced by its type and
+    size."""
     content: list[dict[str, Any]] = []
     for block in call.content:
-        kind = next((k for k in ("document", "image") if k in block), None)
-        if kind is None:
+        if block["type"] == "text":
             content.append(block)
             continue
-        size = len(block[kind]["source"]["bytes"])
-        content.append({"text": f"[{kind}: {block[kind]['format']}, {size} bytes]"})
+        source = block["source"]
+        summary = f"[{block['type']}: {source['media_type']}, {len(source['data'])} base64 chars]"
+        content.append({"type": "text", "text": summary})
     return {"system": call.system, "content": content, "tool": call.tool.name}

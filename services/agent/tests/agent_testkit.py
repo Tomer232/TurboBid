@@ -20,6 +20,7 @@ from agent.settings import DEFAULT_EMBEDDING_MODEL_ID
 from alembic.config import Config
 from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
+from PIL import Image
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from sqlalchemy import create_engine, text
@@ -122,7 +123,8 @@ class FakeBedrockRuntime:
 
     Every text gets a deterministic vector unless a test pins one: a text containing a
     pinned marker gets that marker's vector. `failures` are raised, in order, by the next
-    calls; `fail_always` makes every call raise.
+    embedding calls; `fail_always` makes every embedding call raise. It has no `converse`:
+    the service must not use the Converse API (AC-16).
     """
 
     def __init__(self) -> None:
@@ -132,56 +134,61 @@ class FakeBedrockRuntime:
         self.failures: list[Exception] = []
         self.fail_always: Exception | None = None
 
-        # Converse: each call takes the next scripted reply, a tool input (dict), NO_TOOL_CALL
-        # or an exception to raise.
-        self.converse_calls: list[dict[str, Any]] = []
+        # Messages calls (the document model): each takes the next scripted reply, a tool
+        # input (dict), NO_TOOL_CALL or an exception to raise.
+        self.message_calls: list[dict[str, Any]] = []
         self.replies: list[Any] = []
-        self.converse_fail_always: Exception | None = None
+        self.messages_fail_always: Exception | None = None
 
     def pin(self, marker: str, vector: list[float]) -> None:
         self.pinned[marker] = vector
 
-    def converse(self, **request: Any) -> dict[str, Any]:
-        self.converse_calls.append(request)
-        if self.converse_fail_always is not None:
-            raise self.converse_fail_always
+    def invoke_model(self, *, modelId: str, body: str, contentType: str, accept: str) -> Any:
+        request = json.loads(body)
+        if "anthropic_version" in request:
+            payload = self._answer_message(modelId, request)
+        else:
+            payload = self._embed(modelId, request)
+        return {"body": io.BytesIO(json.dumps(payload).encode())}
+
+    def tool_schemas(self) -> list[dict[str, Any]]:
+        """The reply schema sent with each Messages call, in call order."""
+        return [call["tools"][0]["input_schema"] for call in self.message_calls]
+
+    def _answer_message(self, model_id: str, request: dict[str, Any]) -> dict[str, Any]:
+        self.message_calls.append({**request, "modelId": model_id})
+        if self.messages_fail_always is not None:
+            raise self.messages_fail_always
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
         if reply is NO_TOOL_CALL:
-            content = [{"text": "I cannot help with that."}]
+            content = [{"type": "text", "text": "I cannot help with that."}]
         else:
-            tool_name = request["toolConfig"]["tools"][0]["toolSpec"]["name"]
-            content = [{"toolUse": {"toolUseId": "t1", "name": tool_name, "input": reply}}]
+            name = request["tools"][0]["name"]
+            content = [{"type": "tool_use", "id": "toolu_1", "name": name, "input": reply}]
         return {
-            "output": {"message": {"role": "assistant", "content": content}},
-            "stopReason": "tool_use",
-            "usage": {"inputTokens": 1200, "outputTokens": 300, "totalTokens": 1500},
+            "type": "message",
+            "role": "assistant",
+            "content": content,
+            "stop_reason": "tool_use",
+            "usage": {"input_tokens": 1200, "output_tokens": 300},
         }
 
-    def tool_schemas(self) -> list[dict[str, Any]]:
-        """The reply schema sent with each Converse call, in call order."""
-        return [
-            call["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"]["json"]
-            for call in self.converse_calls
-        ]
-
-    def invoke_model(self, *, modelId: str, body: str, contentType: str, accept: str) -> Any:
-        request = json.loads(body)
+    def _embed(self, model_id: str, request: dict[str, Any]) -> dict[str, Any]:
         assert request["dimensions"] == VECTOR_DIMENSION and request["normalize"] is True
         input_text = request["inputText"]
         self.calls.append(input_text)
-        self.models.append(modelId)
+        self.models.append(model_id)
         if self.fail_always is not None:
             raise self.fail_always
         if self.failures:
             raise self.failures.pop(0)
         vector = next(
             (v for marker, v in self.pinned.items() if marker in input_text),
-            text_vector(input_text, modelId),
+            text_vector(input_text, model_id),
         )
-        payload = {"embedding": vector, "inputTextTokenCount": len(input_text.split())}
-        return {"body": io.BytesIO(json.dumps(payload).encode())}
+        return {"embedding": vector, "inputTextTokenCount": len(input_text.split())}
 
 
 # ---------- Langfuse ----------
@@ -326,8 +333,20 @@ def _pdf_bytes(writer: PdfWriter) -> bytes:
     return buffer.getvalue()
 
 
-# A JPEG signature and filler: the service never decodes it, it only passes the bytes on.
-JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"made-up image bytes" * 10
+def jpeg(width: int, height: int, *, noise: bool = False, quality: int = 85) -> bytes:
+    """A JPEG of this size: plain grey, or random noise, which compresses badly and so
+    stands in for a large phone photo."""
+    if noise:
+        image = Image.frombytes("RGB", (width, height), random.randbytes(width * height * 3))
+    else:
+        image = Image.new("RGB", (width, height), (200, 200, 200))
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=quality)
+    return buffer.getvalue()
+
+
+# A small photo, inside every limit, so it is sent as it is (RD-4).
+JPEG_BYTES = jpeg(400, 300)
 
 
 # ---------- model replies ----------

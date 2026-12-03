@@ -82,4 +82,4 @@ def test_smoke_script_reader_uses_the_document_model(tmp_path):
     reading = bedrock_reader(bedrock, settings, None)(JPEG_BYTES, ContentType.jpeg)
 
     assert (reading.outcome, reading.summary) == ("read", "A photo.")
-    assert [c["modelId"] for c in runtime.converse_calls] == [DOCUMENT_MODEL_ID] * 2
+    assert [c["modelId"] for c in runtime.message_calls] == [DOCUMENT_MODEL_ID] * 2
