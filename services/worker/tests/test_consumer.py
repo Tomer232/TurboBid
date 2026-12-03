@@ -146,7 +146,7 @@ def test_ac16_control_without_extension_message_is_visible_again(sqs, deps, make
 
 @pytest.mark.parametrize(
     "event_type",
-    ["listing.created", "bid.placed", "auction.closed", "document.added", "document.removed"],
+    ["bid.placed", "auction.closed"],
 )
 def test_ac17_placeholder_handlers_log_and_delete(queues, make_consumer, caplog, event_type):
     """AC-17 / P-1: placeholders log the event and their message is deleted."""

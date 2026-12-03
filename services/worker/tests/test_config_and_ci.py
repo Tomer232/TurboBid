@@ -31,12 +31,14 @@ def test_nf22_settings_come_from_the_environment(monkeypatch):
     monkeypatch.setenv("SCHEDULER_GROUP_NAME", "turbobid")
     monkeypatch.setenv("SCHEDULER_ROLE_ARN", "arn:aws:iam::123:role/sched")
     monkeypatch.setenv("LISTING_SERVICE_URL", "http://127.0.0.1:9001")
+    monkeypatch.setenv("AGENT_SERVICE_URL", "http://127.0.0.1:9002")
     s = Settings.from_env()
     assert s.events_queue_url.endswith("/events")
     assert s.aws_region == "il-central-1"
     assert s.scheduler_group == "turbobid"
     assert s.scheduler_role_arn.endswith("role/sched")
     assert s.listing_service_url == "http://127.0.0.1:9001"
+    assert s.agent_service_url == "http://127.0.0.1:9002"
     assert (s.max_in_flight, s.sweep_interval_seconds, s.shutdown_grace_seconds) == (5, 30, 30)
     assert (s.http_timeout_seconds, s.http_retries, s.health_port) == (5.0, 2, 8004)
 
@@ -64,7 +66,8 @@ def test_build_wires_the_worker_from_settings(aws):
         assert worker.consumer.stopping
     finally:
         worker.consumer.drain(1)
-        worker.service_client.close()
+        for client in worker.service_clients:
+            client.close()
 
 
 def test_nf22_missing_queue_url_refuses_to_start(monkeypatch):
