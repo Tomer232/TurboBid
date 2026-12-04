@@ -4,10 +4,18 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import date
-from typing import Annotated
+from datetime import date, datetime
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    StrictStr,
+    field_validator,
+)
 
 from agent.models import ChunkKind
 
@@ -199,6 +207,129 @@ class DocumentReading(BaseModel):
     summary: str | None = Field(default=None, description="Only for document_type other")
     unreadable_reason: UnreadableReason | None = None
     fields: list[ReadField] = Field(default_factory=list)
+
+
+# ---------- answering a question on a listing (spec 008b) ----------
+
+
+class Language(enum.StrEnum):
+    he = "he"
+    en = "en"
+
+
+class FactSource(enum.StrEnum):
+    registry = "registry"
+    seller = "seller"
+    document = "document"
+
+
+class BadgeName(enum.StrEnum):
+    identity = "identity"
+    history = "history"
+    condition = "condition"
+
+
+class BadgeColour(enum.StrEnum):
+    green = "green"
+    yellow = "yellow"
+    red = "red"
+    grey = "grey"
+
+
+ShortText = Annotated[StrictStr, Field(min_length=1, max_length=200)]
+LongText = Annotated[StrictStr, Field(max_length=5000)]
+
+
+class ListingContextIn(RequestModel):
+    id: uuid.UUID
+    model_key: ModelKey | None
+
+
+class FactIn(RequestModel):
+    """A fact a buyer may see (008a QA-6): never an unverified one."""
+
+    id: uuid.UUID
+    source: FactSource
+    name: ShortText
+    value: StrictStr | StrictInt | StrictBool
+    as_of: datetime | date
+    document_id: uuid.UUID | None = None
+    document_type: DocumentType | None = None
+    quote: LongText | None = None
+    page: Annotated[StrictInt, Field(ge=1)] | None = None
+
+
+class BadgeReasonIn(RequestModel):
+    rule_id: ShortText
+    params: dict[str, Any]
+
+
+class BadgeIn(RequestModel):
+    badge: BadgeName
+    colour: BadgeColour
+    reasons: Annotated[list[BadgeReasonIn], Field(max_length=50)]
+
+
+class SellerStatementIn(RequestModel):
+    """A seller's published reply to an earlier question on this listing (Q-9)."""
+
+    question_id: uuid.UUID
+    question_text: Annotated[StrictStr, Field(min_length=1, max_length=500)]
+    reply_text: Annotated[StrictStr, Field(min_length=1, max_length=1000)]
+    replied_at: datetime
+
+
+class AnswerIn(RequestModel):
+    question_id: uuid.UUID
+    text: Annotated[StrictStr, Field(min_length=1, max_length=500)]
+    language: Language
+    listing: ListingContextIn
+    facts: Annotated[list[FactIn], Field(max_length=500)]
+    badges: Annotated[list[BadgeIn], Field(max_length=3)]
+    statements: Annotated[list[SellerStatementIn], Field(max_length=200)]
+
+
+class AnswerOutcome(enum.StrEnum):
+    answered = "answered"
+    not_provided = "not_provided"
+    declined = "declined"
+
+
+class CitationKind(enum.StrEnum):
+    fact = "fact"
+    badge = "badge"
+    statement = "statement"
+    document = "document"
+    model_stats = "model_stats"
+
+
+class CitationScope(enum.StrEnum):
+    listing = "listing"
+    model = "model"
+
+
+class Citation(BaseModel):
+    source_id: str = Field(
+        description="fact:<uuid>, badge:<badge>, statement:<uuid> or chunk:<uuid>"
+    )
+    kind: CitationKind
+    scope: CitationScope = Field(description="`model`: about the car's model, not this car (Q-13)")
+    quote: str = Field(description="Found word for word in the source (Q-3)")
+    document_id: uuid.UUID | None = None
+    page: int | None = None
+
+
+class AnswerSentence(BaseModel):
+    text: str
+    citations: list[Citation] = Field(min_length=1)
+
+
+class AnswerOut(BaseModel):
+    outcome: AnswerOutcome
+    sentences: list[AnswerSentence] = Field(description="Empty unless the outcome is answered")
+    suggested_document_type: DocumentType | None = Field(
+        description="Only for not_provided: the document that would answer the question"
+    )
 
 
 class HealthOut(BaseModel):

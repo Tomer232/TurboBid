@@ -21,13 +21,21 @@ class Tracer:
     def __init__(self, langfuse: Any | None) -> None:
         self._langfuse = langfuse
 
-    def start(self, name: str, *, model_id: str, metadata: Mapping[str, Any]) -> Any | None:
-        """Open one observation, which Langfuse shows as its own trace. Returns None when
-        tracing is off or failed."""
+    def start(
+        self,
+        name: str,
+        *,
+        model_id: str,
+        metadata: Mapping[str, Any],
+        parent: Any | None = None,
+    ) -> Any | None:
+        """Open one embedding observation: inside `parent` when one is given, else as its
+        own trace. Returns None when tracing is off or failed."""
         if self._langfuse is None:
             return None
+        opener = parent if parent is not None else self._langfuse
         try:
-            return self._langfuse.start_observation(
+            return opener.start_observation(
                 name=name, as_type="embedding", model=model_id, metadata=dict(metadata)
             )
         except Exception:
@@ -66,6 +74,16 @@ class Tracer:
                 input=prompt,
                 metadata=dict(metadata),
             )
+        except Exception:
+            log.warning("tracing failed", exc_info=True)
+            return None
+
+    def start_span(self, trace: Any | None, name: str, *, input_data: Any) -> Any | None:
+        """Open one step that is not a model call, such as a tool call, inside `trace`."""
+        if trace is None:
+            return None
+        try:
+            return trace.start_observation(name=name, as_type="span", input=input_data)
         except Exception:
             log.warning("tracing failed", exc_info=True)
             return None

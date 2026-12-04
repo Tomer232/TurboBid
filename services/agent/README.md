@@ -11,6 +11,12 @@ make reembed         # re-embed every chunk after EMBEDDING_MODEL_ID changes (R-
 
 Settings: `services/agent/.env.example`.
 
+## Answering a question (spec 008b)
+
+`POST /internal/v1/answers` is called by listing-service with one question and the listing context a buyer may see. A LangGraph graph (`assistant.py`) loops a model node and a tool node: the model may call `get_facts`, `search_chunks` (004's listing search, pinned in code to this listing and its model key) and `ask_seller` for at most 5 steps; after that one more call with `tool_choice` `none` gives the final answer. Every call has the answer JSON schema as structured output and the same Sonnet 5.5 limits as document reading (no sampling parameters, no `thinking` field, no forced tool). Tool output reaches the model inside `<tool_data>`, which the prompt (`prompts/assistant.md`) declares to be data.
+
+Every source a tool returns gets a code-made id (`fact:`, `badge:`, `statement:`, `chunk:`) and the exact text its quotes are checked against (`answer_sources.py`): facts and badge reasons are rendered by a fixed template, a seller statement is the reply itself, a chunk is its text cut to 1,200 characters. `quote_check.py` keeps a citation only when its source was returned in this run and its quote, after NFC and whitespace normalisation and nothing else, is inside that text; a sentence with no citation left is dropped, and an answer with no sentence left becomes `not_provided`. Nothing about the question is stored here.
+
 ## The `vector` extension (NF-41)
 
 The migration runs `CREATE EXTENSION IF NOT EXISTS vector`. In the Docker Postgres and in CI the `turbobid` role is a superuser, so nothing else is needed. Where it is not (a local Postgres, the instance), a superuser creates the extension once per database before the first migration:

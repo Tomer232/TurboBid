@@ -1,0 +1,352 @@
+"""The listing assistant (spec 008b): a LangGraph loop of a model node and a tool node.
+
+The model may take at most MAX_TOOL_STEPS tool-capable steps. If it has not answered by
+then, one more call that may not use tools gives the final answer (QB-2). The run only
+collects the final answer and the sources the tools returned; `answer_of_run` then keeps
+the sentences whose quotes are found in those sources (QB-5).
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Any, Literal, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from pydantic import BaseModel, ValidationError
+from sqlalchemy.orm import Session
+
+from agent.answer_sources import Source, chunk_source, context_sources
+from agent.bedrock import BedrockClient, EmbeddingUnavailable, ModelUnavailable, ToolStep
+from agent.document_model import load_prompt
+from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
+from agent.retrieval import listing_candidates, rank_chunks
+from agent.schemas import AnswerIn, AnswerOut, AnswerOutcome, DocumentType, Language, SearchMode
+
+log = logging.getLogger("agent.assistant")
+
+SYSTEM_PROMPT = load_prompt("assistant.md")
+MAX_TOOL_STEPS = 5
+# NF-18: at most this many chunks per search.
+SEARCH_TOP_K = 8
+MAX_QUERY_CHARACTERS = 500
+LANGUAGE_NAMES = {Language.he: "Hebrew", Language.en: "English"}
+
+TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "get_facts",
+        "description": (
+            "The listing's facts, badges with their reasons, and the seller's published "
+            "replies to earlier questions, each with its source id."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "search_chunks",
+        "description": (
+            "Search the text of this listing's documents and statistics about its car's "
+            "model. Returns at most 8 passages, each with its source id."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"query": {"type": "string", "description": "What to look for"}},
+            "required": ["query"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ask_seller",
+        "description": (
+            "End without an answer: the sources do not answer the question, so it is passed "
+            "to the seller. Name the document type that would answer it, if one would."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "document_type": {
+                    "anyOf": [
+                        {"type": "string", "enum": [t.value for t in DocumentType]},
+                        {"type": "null"},
+                    ]
+                }
+            },
+            "additionalProperties": False,
+        },
+    },
+]
+
+# QB-4. Structured outputs take no numeric bounds; the code checks the rest.
+ANSWER_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "outcome": {"type": "string", "enum": ["answer", "not_provided", "declined"]},
+        "sentences": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "citations": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "source_id": {"type": "string"},
+                                "quote": {"type": "string"},
+                            },
+                            "required": ["source_id", "quote"],
+                            "additionalProperties": False,
+                        },
+                    },
+                },
+                "required": ["text", "citations"],
+                "additionalProperties": False,
+            },
+        },
+        "suggested_document_type": TOOLS[2]["input_schema"]["properties"]["document_type"],
+    },
+    "required": ["outcome", "sentences", "suggested_document_type"],
+    "additionalProperties": False,
+}
+
+
+@dataclass(frozen=True)
+class AnswerModel:
+    """Which model answers and how much it may write (QB-2, NF-18)."""
+
+    model_id: str
+    step_max_tokens: int
+    final_max_tokens: int
+    effort: str
+
+
+class FinalCitation(BaseModel):
+    source_id: str
+    quote: str
+
+
+class FinalSentence(BaseModel):
+    text: str
+    citations: list[FinalCitation]
+
+
+class FinalAnswer(BaseModel):
+    """The final answer as the model must send it (QB-4)."""
+
+    outcome: Literal["answer", "not_provided", "declined"]
+    sentences: list[FinalSentence] = []
+    suggested_document_type: str | None = None
+
+
+class AssistantState(TypedDict):
+    messages: list[dict[str, Any]]
+    # Every source a tool returned in this run, by source id (QB-5).
+    sources: dict[str, Source]
+    model_steps: int
+    done: bool
+    final_reply: dict[str, Any] | None
+    asked_seller: bool
+    asked_document_type: str | None
+
+
+class Assistant:
+    """One question's run. Everything the tools may touch is fixed here, from the request:
+    the model only chooses which tool to call and the search words (QB-3, Q-7)."""
+
+    def __init__(
+        self,
+        question: AnswerIn,
+        db: Session,
+        bedrock: BedrockClient,
+        model: AnswerModel,
+        trace: Any | None,
+    ) -> None:
+        self._question = question
+        self._db = db
+        self._bedrock = bedrock
+        self._model = model
+        self._trace = trace
+
+    def run(self) -> AssistantState:
+        graph = StateGraph(AssistantState)
+        graph.add_node("model", self.model_step)
+        graph.add_node("tools", self.tool_step)
+        graph.add_edge(START, "model")
+        graph.add_conditional_edges("model", self.after_model_step, ["tools", END])
+        graph.add_conditional_edges("tools", self.after_tool_step, ["model", END])
+        start: AssistantState = {
+            "messages": [{"role": "user", "content": self.question_message()}],
+            "sources": {},
+            "model_steps": 0,
+            "done": False,
+            "final_reply": None,
+            "asked_seller": False,
+            "asked_document_type": None,
+        }
+        return graph.compile().invoke(start)
+
+    def question_message(self) -> str:
+        language = LANGUAGE_NAMES[self._question.language]
+        return (
+            f"Answer in {language}. Keep every quote in its source's language.\n\n"
+            f"<question>\n{self._question.text}\n</question>"
+        )
+
+    # ---------- nodes ----------
+
+    def model_step(self, state: AssistantState) -> dict[str, Any]:
+        may_use_tools = state["model_steps"] < MAX_TOOL_STEPS
+        if may_use_tools:
+            name, max_tokens = f"step {state['model_steps'] + 1}", self._model.step_max_tokens
+        else:
+            name, max_tokens = "final answer", self._model.final_max_tokens
+        step = ToolStep(
+            model_id=self._model.model_id,
+            system=SYSTEM_PROMPT,
+            messages=state["messages"],
+            tools=TOOLS,
+            may_use_tools=may_use_tools,
+            reply_schema=ANSWER_SCHEMA,
+            max_tokens=max_tokens,
+            effort=self._model.effort,
+        )
+        reply = self._bedrock.ask_with_tools(step, self._trace, name)
+        calls_tools = may_use_tools and reply.stop_reason == "tool_use"
+        return {
+            "messages": [*state["messages"], {"role": "assistant", "content": reply.content}],
+            "model_steps": state["model_steps"] + 1,
+            "done": not calls_tools,
+            "final_reply": None if calls_tools else reply.output,
+        }
+
+    def tool_step(self, state: AssistantState) -> dict[str, Any]:
+        calls = [b for b in state["messages"][-1]["content"] if b.get("type") == "tool_use"]
+        ask_seller = next((c for c in calls if c["name"] == "ask_seller"), None)
+        if ask_seller is not None:
+            tool_input = ask_seller.get("input") or {}
+            span = self._bedrock.tracer.start_span(self._trace, "ask_seller", input_data=tool_input)
+            self._bedrock.tracer.end(span)
+            return {
+                "done": True,
+                "asked_seller": True,
+                "asked_document_type": tool_input.get("document_type"),
+            }
+        sources = dict(state["sources"])
+        results = []
+        for call in calls:
+            returned = self.traced_tool_call(call)
+            if returned is None:
+                results.append(tool_error(call["id"], f"There is no tool named {call['name']}."))
+                continue
+            sources.update((source.id, source) for source in returned)
+            results.append(tool_result(call["id"], returned))
+        return {
+            "messages": [*state["messages"], {"role": "user", "content": results}],
+            "sources": sources,
+        }
+
+    def after_model_step(self, state: AssistantState) -> str:
+        return END if state["done"] else "tools"
+
+    def after_tool_step(self, state: AssistantState) -> str:
+        return END if state["done"] else "model"
+
+    # ---------- tools ----------
+
+    def traced_tool_call(self, call: dict[str, Any]) -> list[Source] | None:
+        """Run one tool call inside its own span (QB-12). None for a tool that does not
+        exist: it is never run (QB-10)."""
+        tool_input = call.get("input") or {}
+        span = self._bedrock.tracer.start_span(self._trace, call["name"], input_data=tool_input)
+        returned: list[Source] | None = None
+        if call["name"] == "get_facts":
+            returned = context_sources(self._question)
+        elif call["name"] == "search_chunks":
+            returned = self.search_chunks(str(tool_input.get("query", "")), span)
+        self._bedrock.tracer.end(span, output={"source_ids": [s.id for s in returned or []]})
+        return returned
+
+    def search_chunks(self, query: str, span: Any | None) -> list[Source]:
+        """004's listing search, always on this listing and its model (Q-7): any listing or
+        model the model names in its arguments is ignored."""
+        query = query.strip()[:MAX_QUERY_CHARACTERS]
+        if not query:
+            return []
+        listing = self._question.listing
+        try:
+            rows = rank_chunks(
+                self._db,
+                self._bedrock,
+                listing_candidates(listing.id, listing.model_key),
+                query,
+                SEARCH_TOP_K,
+                SearchMode.fused,
+                {"listing_id": str(listing.id), "question_id": str(self._question.question_id)},
+                trace_parent=span,
+            )
+        except EmbeddingUnavailable as exc:
+            raise ModelUnavailable("the search query could not be embedded") from exc  # QB-11
+        return [
+            chunk_source(row.id, row.kind, row.text, row.embedded_text, row.document_id, row.page)
+            for row in rows
+        ]
+
+
+def tool_result(tool_use_id: str, sources: list[Source]) -> dict[str, Any]:
+    """QB-10: tool output reaches the model only inside a marked data block."""
+    body = "\n".join(render_source(source) for source in sources) or "Nothing was found."
+    return {
+        "type": "tool_result",
+        "tool_use_id": tool_use_id,
+        "content": f"<tool_data>\n{body}\n</tool_data>",
+    }
+
+
+def tool_error(tool_use_id: str, message: str) -> dict[str, Any]:
+    return {"type": "tool_result", "tool_use_id": tool_use_id, "content": message, "is_error": True}
+
+
+def render_source(source: Source) -> str:
+    return (
+        f'<source id="{source.id}" kind="{source.kind.value}" scope="{source.scope.value}">\n'
+        f"<note>{source.note}</note>\n"
+        f"<text>\n{source.text}\n</text>\n"
+        "</source>"
+    )
+
+
+def answer_of_run(state: AssistantState) -> AnswerOut:
+    """The outcome the caller gets. Only sentences that pass the quote check are kept; with
+    none left, the outcome is `not_provided` (QB-5). A final answer that does not fit the
+    schema is treated as one with no sentences."""
+    if state["asked_seller"]:
+        return not_provided(state["asked_document_type"])
+    try:
+        final = FinalAnswer.model_validate(state["final_reply"])
+    except ValidationError:
+        log.warning("final answer does not fit the schema")
+        return not_provided(None)
+    if final.outcome == "declined":
+        return AnswerOut(outcome=AnswerOutcome.declined, sentences=[], suggested_document_type=None)
+    if final.outcome == "not_provided":
+        return not_provided(final.suggested_document_type)
+    proposed = [
+        ProposedSentence(s.text, [ProposedCitation(c.source_id, c.quote) for c in s.citations])
+        for s in final.sentences
+    ]
+    sentences = checked_sentences(proposed, state["sources"])
+    if not sentences:
+        return not_provided(None)
+    return AnswerOut(
+        outcome=AnswerOutcome.answered, sentences=sentences, suggested_document_type=None
+    )
+
+
+def not_provided(document_type: Any) -> AnswerOut:
+    """QB-4: a document type that is not one of 006's types becomes null."""
+    known = document_type in {t.value for t in DocumentType}
+    return AnswerOut(
+        outcome=AnswerOutcome.not_provided,
+        sentences=[],
+        suggested_document_type=DocumentType(document_type) if known else None,
+    )

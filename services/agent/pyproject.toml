@@ -17,6 +17,7 @@ dependencies = [
     "langfuse>=3.0",
     "pypdf>=5.1",
     "pillow>=11",
+    "langgraph>=1.2,<2",
 ]
 
 [project.scripts]

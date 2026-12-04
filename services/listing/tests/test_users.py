@@ -140,6 +140,7 @@ def test_ac5_expired_or_tampered_cookie_returns_401(client, app):
     tampered_sig = f"{head}.{payload}.{sig[:-2]}{'AA' if sig[-2:] != 'AA' else 'BB'}"
     forged = SessionCodec("another-secret-" + "o" * 40).issue(uuid.UUID(user["id"]))[0]
     for token in (expired, tampered_sig, forged, "garbage", ""):
+        client.cookies.clear()
         client.cookies.set(SESSION_COOKIE, token)
         for method, path in (
             ("GET", "/api/v1/users/me"),

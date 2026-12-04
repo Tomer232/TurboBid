@@ -12,7 +12,7 @@ import json
 import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 import boto3
@@ -47,7 +47,7 @@ class EmbeddingUnavailable(BedrockUnavailable):
 
 
 class ModelUnavailable(BedrockUnavailable):
-    """A call to the document model kept failing."""
+    """A call to a Claude model kept failing."""
 
 
 @dataclass(frozen=True)
@@ -74,14 +74,34 @@ class ModelCall:
 
 
 @dataclass(frozen=True)
+class ToolStep:
+    """One turn of a conversation in which the model may call tools (spec 008b). Its final
+    reply, when it gives one, follows `reply_schema` (structured outputs)."""
+
+    model_id: str
+    system: str
+    messages: list[dict[str, Any]]
+    tools: list[dict[str, Any]]
+    # False for the forced final call. The tools stay declared, because earlier turns hold
+    # tool calls, and `tool_choice` none keeps the model from calling one. A forced tool
+    # (`any`, `tool`) is what Claude Sonnet 5.5 rejects (BR-2); `none` is not forced.
+    may_use_tools: bool
+    reply_schema: dict[str, Any]
+    max_tokens: int
+    effort: str
+
+
+@dataclass(frozen=True)
 class ModelReply:
     """The parsed JSON reply, or None when the model refused, ran out of tokens or sent
-    something that is not a JSON object."""
+    something that is not a JSON object. `content` is the reply's blocks as sent, so a
+    conversation can hand them back unchanged in its next turn."""
 
     output: dict[str, Any] | None
     stop_reason: str | None
     input_tokens: int
     output_tokens: int
+    content: list[dict[str, Any]] = field(default_factory=list)
 
 
 def bedrock_runtime_client(region: str) -> Any:
@@ -119,11 +139,14 @@ class BedrockClient:
         self._retry_delays = tuple(retry_delays)
         self._sleep = sleep
 
-    def embed(self, text: str, trace_metadata: Mapping[str, Any]) -> Embedding:
+    def embed(
+        self, text: str, trace_metadata: Mapping[str, Any], trace_parent: Any | None = None
+    ) -> Embedding:
         """Embed one text with the configured model (R-3.a): normalised, `dimension` long.
-        `trace_metadata` carries the listing or document id for the trace (NF-29)."""
+        `trace_metadata` carries the listing or document id for the trace (NF-29). With a
+        `trace_parent` the call is traced inside it instead of as its own trace."""
         observation = self.tracer.start(
-            "embedding", model_id=self.model.model_id, metadata=trace_metadata
+            "embedding", model_id=self.model.model_id, metadata=trace_metadata, parent=trace_parent
         )
         try:
             embedding = self._with_retries(lambda: self._invoke(text), EmbeddingUnavailable)
@@ -136,15 +159,49 @@ class BedrockClient:
     def ask_json(self, call: ModelCall, trace: Any | None, name: str) -> ModelReply:
         """One Messages call whose reply follows `call.reply_schema` (BR-1, BR-2). It is
         traced as one generation named `name` inside `trace` (NF-29)."""
+        body = {
+            "max_tokens": call.max_tokens,
+            "system": call.system,
+            "messages": [{"role": "user", "content": call.content}],
+            "output_config": _output_config(call.reply_schema, call.effort),
+        }
+        return self._ask(
+            call.model_id, body, _traceable_prompt(call), {"effort": call.effort}, trace, name
+        )
+
+    def ask_with_tools(self, step: ToolStep, trace: Any | None, name: str) -> ModelReply:
+        """One turn of a tool-using conversation (spec 008b QB-2): the model either calls
+        tools (`stop_reason` `tool_use`) or gives its final reply, which follows
+        `step.reply_schema`. Traced as one generation named `name` inside `trace`."""
+        body: dict[str, Any] = {
+            "max_tokens": step.max_tokens,
+            "system": step.system,
+            "messages": step.messages,
+            "tools": step.tools,
+            "output_config": _output_config(step.reply_schema, step.effort),
+        }
+        if not step.may_use_tools:
+            body["tool_choice"] = {"type": "none"}
+        prompt = {"system": step.system, "messages": step.messages}
+        metadata = {"effort": step.effort, "may_use_tools": step.may_use_tools}
+        return self._ask(step.model_id, body, prompt, metadata, trace, name)
+
+    def _ask(
+        self,
+        model_id: str,
+        body: dict[str, Any],
+        prompt: Any,
+        metadata: Mapping[str, Any],
+        trace: Any | None,
+        name: str,
+    ) -> ModelReply:
         generation = self.tracer.start_generation(
-            trace,
-            name,
-            model_id=call.model_id,
-            prompt=_traceable_prompt(call),
-            metadata={"effort": call.effort},
+            trace, name, model_id=model_id, prompt=prompt, metadata=metadata
         )
         try:
-            response = self._with_retries(lambda: self._invoke_messages(call), ModelUnavailable)
+            response = self._with_retries(
+                lambda: self._invoke_messages(model_id, body), ModelUnavailable
+            )
         except ModelUnavailable:
             self.tracer.end(generation, error="ai_unavailable")
             raise
@@ -153,7 +210,7 @@ class BedrockClient:
             generation,
             input_tokens=reply.input_tokens,
             output_tokens=reply.output_tokens,
-            output=reply.output,
+            output=reply.output if reply.output is not None else reply.content,
             metadata={"stop_reason": reply.stop_reason},
         )
         return reply
@@ -174,26 +231,16 @@ class BedrockClient:
                     self._sleep(self._retry_delays[attempt - 1])
         raise unavailable(f"bedrock call failed {attempts} times")
 
-    def _invoke_messages(self, call: ModelCall) -> dict[str, Any]:
+    def _invoke_messages(self, model_id: str, body: dict[str, Any]) -> dict[str, Any]:
         """The Anthropic Messages request on InvokeModel: unlike the Converse document
         block, it gives Claude a PDF's page images as well as its text (BR-1). What Claude
-        Sonnet 5.5 refuses is left out (BR-2): no sampling parameters, no `thinking` field
-        (adaptive is the default), no forced tool."""
-        body = {
-            "anthropic_version": ANTHROPIC_VERSION,
-            "max_tokens": call.max_tokens,
-            "system": call.system,
-            "messages": [{"role": "user", "content": call.content}],
-            "output_config": {
-                "format": {"type": "json_schema", "schema": call.reply_schema},
-                "effort": call.effort,
-            },
-        }
+        Sonnet 5.5 refuses is left out of every body (BR-2): no sampling parameters, no
+        `thinking` field (adaptive is the default), no forced tool."""
         response = self._runtime.invoke_model(
-            modelId=call.model_id,
+            modelId=model_id,
             contentType="application/json",
             accept="application/json",
-            body=json.dumps(body),
+            body=json.dumps({"anthropic_version": ANTHROPIC_VERSION, **body}),
         )
         return json.loads(response["body"].read())
 
@@ -214,22 +261,25 @@ class BedrockClient:
 UNFINISHED_STOP_REASONS = {"refusal", "max_tokens"}
 
 
+def _output_config(reply_schema: dict[str, Any], effort: str) -> dict[str, Any]:
+    return {"format": {"type": "json_schema", "schema": reply_schema}, "effort": effort}
+
+
 def _model_reply(response: Mapping[str, Any]) -> ModelReply:
     """The JSON is in the text block, read by type: a thinking block can come first."""
     usage = response.get("usage", {})
     stop_reason = response.get("stop_reason")
+    content = response.get("content", [])
     output = None
     if stop_reason not in UNFINISHED_STOP_REASONS:
-        text = next(
-            (b.get("text") for b in response.get("content", []) if b.get("type") == "text"),
-            None,
-        )
+        text = next((b.get("text") for b in content if b.get("type") == "text"), None)
         output = _json_object(text)
     return ModelReply(
         output=output,
         stop_reason=stop_reason,
         input_tokens=usage.get("input_tokens", 0),
         output_tokens=usage.get("output_tokens", 0),
+        content=content,
     )
 
 

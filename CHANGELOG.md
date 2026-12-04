@@ -7,6 +7,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 ### Added
 
 - Questions on a live listing: a signed-in buyer asks (`POST /api/v1/listings/{id}/questions`), listing-service sends the buyer-visible facts, badges and the seller's earlier replies to agent-service and stores the answer; "not provided" questions go to the seller (`question.forwarded`), whose reply (`POST /api/v1/questions/{id}/reply`, `question.answered`) is published and used for later questions. Public Q&A list, the seller's awaiting-reply list, 10 questions an hour per listing, `503 ai_unavailable` when agent-service fails. New settings `AGENT_SERVICE_URL` and `ANSWER_TIMEOUT_SECONDS` (spec 008a)
+- agent-service answers a buyer's question on a listing (`POST /internal/v1/answers`, called by listing-service): a LangGraph assistant on Claude with three tools (`get_facts`, `search_chunks`, `ask_seller`), at most 5 tool steps and a forced final answer, and a quote check in code that keeps only sentences whose quotes are found word for word in a source the tools returned. Outcomes `answered`, `not_provided` (with the document that would answer) and `declined`; one Langfuse trace per question. New optional settings `ANSWER_MODEL_ID` (defaults to `DOCUMENT_MODEL_ID`), `ANSWER_STEP_MAX_TOKENS`, `ANSWER_FINAL_MAX_TOKENS`, `ANSWER_EFFORT`; new dependency `langgraph` (spec 008b)
 
 ## v0.2.0 - 2026-12-03
 

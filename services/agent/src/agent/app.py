@@ -14,6 +14,7 @@ from tb_common.openapi import install_problem_openapi
 from agent import (
     INTERNAL_PREFIX,
     SERVICE_NAME,
+    answers,
     document_reading,
     documents,
     health,
@@ -21,6 +22,7 @@ from agent import (
     model_stats,
     retrieval,
 )
+from agent.assistant import AnswerModel
 from agent.bedrock import BedrockClient, EmbeddingModel, bedrock_runtime_client
 from agent.db import make_engine, make_sessionmaker
 from agent.file_store import FileStore, s3_client
@@ -33,9 +35,17 @@ MAX_BODY_BYTES = 64 * 1024
 # A document's pages arrive as text in one body; a long scanned report is well under this.
 MAX_DOCUMENT_BODY_BYTES = 4 * 1024 * 1024
 
+# A question carries the listing's facts and every published seller reply (spec 008b).
+MAX_ANSWER_BODY_BYTES = 1024 * 1024
+
 DOCUMENT_BODY_LIMIT = PathBodyLimit(
     re.compile(re.escape(INTERNAL_PREFIX) + r"/chunks/documents/[^/]+"),
     MAX_DOCUMENT_BODY_BYTES,
+    "payload_too_large",
+)
+ANSWER_BODY_LIMIT = PathBodyLimit(
+    re.compile(re.escape(INTERNAL_PREFIX) + r"/answers"),
+    MAX_ANSWER_BODY_BYTES,
     "payload_too_large",
 )
 
@@ -52,12 +62,19 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
         version="0.1.0",
         description=(
             "Document chunks, listing cards, model statistics and retrieval (spec 004); "
-            "reading uploaded documents (spec 006b)."
+            "reading uploaded documents (spec 006b); answering questions on a listing "
+            "(spec 008b)."
         ),
     )
     app.state.settings = settings
     region = required(settings.aws_region, "AWS_REGION")
     app.state.document_model_id = required(settings.document_model_id, "DOCUMENT_MODEL_ID")
+    app.state.answer_model = AnswerModel(
+        model_id=settings.answer_model_id or app.state.document_model_id,
+        step_max_tokens=settings.answer_step_max_tokens,
+        final_max_tokens=settings.answer_final_max_tokens,
+        effort=settings.answer_effort,
+    )
     app.state.bedrock = BedrockClient(
         bedrock_runtime_client(region),
         tracer_from_settings(settings),
@@ -73,7 +90,9 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     install_agent_error_handlers(app)
     install_problem_openapi(app)
     app.add_middleware(
-        BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES, path_limits=[DOCUMENT_BODY_LIMIT]
+        BodySizeLimitMiddleware,
+        max_bytes=MAX_BODY_BYTES,
+        path_limits=[DOCUMENT_BODY_LIMIT, ANSWER_BODY_LIMIT],
     )
     app.add_middleware(RequestIdMiddleware)  # added last, so it runs first
 
@@ -83,6 +102,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(listing_cards.router, prefix=INTERNAL_PREFIX)
     app.include_router(model_stats.router, prefix=INTERNAL_PREFIX)
     app.include_router(retrieval.router, prefix=INTERNAL_PREFIX)
+    app.include_router(answers.router, prefix=INTERNAL_PREFIX)
 
     logging.getLogger("agent").info("app created")
     return app

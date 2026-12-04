@@ -1,6 +1,194 @@
 {
   "components": {
     "schemas": {
+      "AnswerIn": {
+        "additionalProperties": false,
+        "properties": {
+          "badges": {
+            "items": {
+              "$ref": "#/components/schemas/BadgeIn"
+            },
+            "maxItems": 3,
+            "title": "Badges",
+            "type": "array"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/FactIn"
+            },
+            "maxItems": 500,
+            "title": "Facts",
+            "type": "array"
+          },
+          "language": {
+            "$ref": "#/components/schemas/Language"
+          },
+          "listing": {
+            "$ref": "#/components/schemas/ListingContextIn"
+          },
+          "question_id": {
+            "format": "uuid",
+            "title": "Question Id",
+            "type": "string"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/SellerStatementIn"
+            },
+            "maxItems": 200,
+            "title": "Statements",
+            "type": "array"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id",
+          "text",
+          "language",
+          "listing",
+          "facts",
+          "badges",
+          "statements"
+        ],
+        "title": "AnswerIn",
+        "type": "object"
+      },
+      "AnswerOut": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/AnswerOutcome"
+          },
+          "sentences": {
+            "description": "Empty unless the outcome is answered",
+            "items": {
+              "$ref": "#/components/schemas/AnswerSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          },
+          "suggested_document_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for not_provided: the document that would answer the question"
+          }
+        },
+        "required": [
+          "outcome",
+          "sentences",
+          "suggested_document_type"
+        ],
+        "title": "AnswerOut",
+        "type": "object"
+      },
+      "AnswerOutcome": {
+        "enum": [
+          "answered",
+          "not_provided",
+          "declined"
+        ],
+        "title": "AnswerOutcome",
+        "type": "string"
+      },
+      "AnswerSentence": {
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "minItems": 1,
+            "title": "Citations",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "citations"
+        ],
+        "title": "AnswerSentence",
+        "type": "object"
+      },
+      "BadgeColour": {
+        "enum": [
+          "green",
+          "yellow",
+          "red",
+          "grey"
+        ],
+        "title": "BadgeColour",
+        "type": "string"
+      },
+      "BadgeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "badge": {
+            "$ref": "#/components/schemas/BadgeName"
+          },
+          "colour": {
+            "$ref": "#/components/schemas/BadgeColour"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/BadgeReasonIn"
+            },
+            "maxItems": 50,
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "badge",
+          "colour",
+          "reasons"
+        ],
+        "title": "BadgeIn",
+        "type": "object"
+      },
+      "BadgeName": {
+        "enum": [
+          "identity",
+          "history",
+          "condition"
+        ],
+        "title": "BadgeName",
+        "type": "string"
+      },
+      "BadgeReasonIn": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "rule_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Rule Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "params"
+        ],
+        "title": "BadgeReasonIn",
+        "type": "object"
+      },
       "CardSearchHit": {
         "properties": {
           "listing_id": {
@@ -105,6 +293,77 @@
           "model_stats"
         ],
         "title": "ChunkKind",
+        "type": "string"
+      },
+      "Citation": {
+        "properties": {
+          "document_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CitationKind"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "quote": {
+            "description": "Found word for word in the source (Q-3)",
+            "title": "Quote",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CitationScope",
+            "description": "`model`: about the car's model, not this car (Q-13)"
+          },
+          "source_id": {
+            "description": "fact:<uuid>, badge:<badge>, statement:<uuid> or chunk:<uuid>",
+            "title": "Source Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "kind",
+          "scope",
+          "quote"
+        ],
+        "title": "Citation",
+        "type": "object"
+      },
+      "CitationKind": {
+        "enum": [
+          "fact",
+          "badge",
+          "statement",
+          "document",
+          "model_stats"
+        ],
+        "title": "CitationKind",
+        "type": "string"
+      },
+      "CitationScope": {
+        "enum": [
+          "listing",
+          "model"
+        ],
+        "title": "CitationScope",
         "type": "string"
       },
       "ContentType": {
@@ -288,6 +547,117 @@
         "title": "DocumentType",
         "type": "string"
       },
+      "FactIn": {
+        "additionalProperties": false,
+        "description": "A fact a buyer may see (008a QA-6): never an unverified one.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "format": "date",
+                "type": "string"
+              }
+            ],
+            "title": "As Of"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FactSource"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "name",
+          "value",
+          "as_of"
+        ],
+        "title": "FactIn",
+        "type": "object"
+      },
+      "FactSource": {
+        "enum": [
+          "registry",
+          "seller",
+          "document"
+        ],
+        "title": "FactSource",
+        "type": "string"
+      },
       "FieldError": {
         "properties": {
           "field": {
@@ -327,6 +697,14 @@
         "title": "HealthOut",
         "type": "object"
       },
+      "Language": {
+        "enum": [
+          "he",
+          "en"
+        ],
+        "title": "Language",
+        "type": "string"
+      },
       "ListingCardIn": {
         "additionalProperties": false,
         "properties": {
@@ -354,6 +732,32 @@
           "embedded"
         ],
         "title": "ListingCardStored",
+        "type": "object"
+      },
+      "ListingContextIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model_key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelKey"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "model_key"
+        ],
+        "title": "ListingContextIn",
         "type": "object"
       },
       "ListingSearchHit": {
@@ -764,6 +1168,42 @@
         "title": "SearchMode",
         "type": "string"
       },
+      "SellerStatementIn": {
+        "additionalProperties": false,
+        "description": "A seller's published reply to an earlier question on this listing (Q-9).",
+        "properties": {
+          "question_id": {
+            "format": "uuid",
+            "title": "Question Id",
+            "type": "string"
+          },
+          "question_text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Question Text",
+            "type": "string"
+          },
+          "replied_at": {
+            "format": "date-time",
+            "title": "Replied At",
+            "type": "string"
+          },
+          "reply_text": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reply Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id",
+          "question_text",
+          "reply_text",
+          "replied_at"
+        ],
+        "title": "SellerStatementIn",
+        "type": "object"
+      },
       "UnreadableReason": {
         "enum": [
           "illegible",
@@ -776,7 +1216,7 @@
     }
   },
   "info": {
-    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 006b).",
+    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 006b); answering questions on a listing (spec 008b).",
     "title": "TurboBid agent-service",
     "version": "0.1.0"
   },
@@ -810,6 +1250,68 @@
         "summary": "Healthz",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/internal/v1/answers": {
+      "post": {
+        "description": "Run the assistant on one question and return its outcome, with only the sentences\nwhose quotes were found in their sources (QB-5).",
+        "operationId": "answer_question_internal_v1_answers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "embedding_model_mismatch"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "ai_unavailable"
+          }
+        },
+        "summary": "Answer Question",
+        "tags": [
+          "answers"
         ]
       }
     },

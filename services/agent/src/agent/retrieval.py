@@ -133,15 +133,17 @@ def rank_chunks(
     top_k: int,
     mode: SearchMode,
     trace_metadata: Mapping[str, Any],
+    trace_parent: Any | None = None,
 ) -> list[Row[Any]]:
-    """The top `top_k` candidates for `query`. No candidates: no embedding call (R-4.e)."""
+    """The top `top_k` candidates for `query`. No candidates: no embedding call (R-4.e).
+    With a `trace_parent` the query's embedding is traced inside it."""
     with db.begin():
         check_corpus_model(db, bedrock.model)
         if not db.scalar(select(exists().where(candidates))):
             return []
         vector_ranking = text_ranking = None
         if mode != SearchMode.fulltext:
-            query_vector = bedrock.embed(query, trace_metadata).vector
+            query_vector = bedrock.embed(query, trace_metadata, trace_parent).vector
             vector_ranking = _vector_ranking(candidates, query_vector)
         if mode != SearchMode.vector:
             text_ranking = _text_ranking(candidates, query)
