@@ -1,0 +1,105 @@
+"""What listing-service sends agent-service with a question (spec 008a QA-6).
+
+Only what a buyer may see (NF-24): registry and seller facts, the verified facts of read
+documents with their type, quote and page, the badges with their reasons, the model key,
+and the seller's published replies on this listing (Q-9). Never an unverified fact, a
+nudge, a file or a storage key.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from listing.evaluation import model_ref
+from listing.listing_evidence import public_badges
+from listing.models import (
+    Document,
+    DocumentStatus,
+    Fact,
+    FactStatus,
+    Listing,
+    Question,
+    QuestionStatus,
+)
+from listing.schemas import (
+    AnswerRequest,
+    ContextBadge,
+    ContextFact,
+    ContextListing,
+    ContextReason,
+    ContextStatement,
+)
+
+
+def answer_request(db: Session, listing: Listing, question: Question) -> AnswerRequest:
+    return AnswerRequest(
+        question_id=question.id,
+        text=question.text,
+        language=question.language,
+        listing=ContextListing(id=listing.id, model_key=model_ref(listing.car)),
+        facts=buyer_visible_facts(db, listing.id),
+        badges=badge_reasons(db, listing.id),
+        statements=seller_statements(db, listing.id),
+    )
+
+
+def buyer_visible_facts(db: Session, listing_id: uuid.UUID) -> list[ContextFact]:
+    rows = db.execute(
+        select(Fact, Document.document_type)
+        .outerjoin(Document, Document.id == Fact.document_id)
+        .where(
+            Fact.listing_id == listing_id,
+            Fact.status == FactStatus.verified.value,
+            or_(Fact.document_id.is_(None), Document.status == DocumentStatus.read.value),
+        )
+        .order_by(Fact.source, Fact.name, Fact.id)
+    )
+    return [
+        ContextFact(
+            id=fact.id,
+            source=fact.source,
+            name=fact.name,
+            value=fact.value,
+            as_of=fact.as_of,
+            document_id=fact.document_id,
+            document_type=document_type,
+            quote=fact.quote,
+            page=fact.page,
+        )
+        for fact, document_type in rows
+    ]
+
+
+def badge_reasons(db: Session, listing_id: uuid.UUID) -> list[ContextBadge]:
+    return [
+        ContextBadge(
+            badge=badge.badge,
+            colour=badge.colour,
+            reasons=[ContextReason(rule_id=r.rule_id, params=r.params) for r in badge.reasons],
+        )
+        for badge in public_badges(db, listing_id)
+    ]
+
+
+def seller_statements(db: Session, listing_id: uuid.UUID) -> list[ContextStatement]:
+    """Q-9: the seller's replies on this listing are used to answer later questions."""
+    replied = db.scalars(
+        select(Question)
+        .where(
+            Question.listing_id == listing_id,
+            Question.status == QuestionStatus.answered_by_seller.value,
+        )
+        .order_by(Question.seller_replied_at, Question.id)
+    )
+    return [
+        ContextStatement(
+            question_id=question.id,
+            question_text=question.text,
+            reply_text=question.seller_reply,
+            replied_at=question.seller_replied_at,
+        )
+        for question in replied
+    ]

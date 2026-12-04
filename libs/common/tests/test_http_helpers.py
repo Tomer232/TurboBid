@@ -31,6 +31,10 @@ def build_app(max_bytes: int = 1024) -> FastAPI:
     def teapot() -> dict:
         raise ProblemError(418, "teapot", "short and stout")
 
+    @app.get("/busy")
+    def busy() -> dict:
+        raise ProblemError(503, "busy", headers={"Retry-After": "10"})
+
     @app.get("/boom")
     def boom() -> dict:
         raise RuntimeError("secret internals")
@@ -53,6 +57,15 @@ def test_problem_json_shape():
     assert body["code"] == "teapot"
     assert body["request_id"] == "rid-1" == resp.headers["x-request-id"]
     assert body["type"] == "urn:turbobid:problem:teapot"
+
+
+def test_problem_error_headers_reach_the_response():
+    """Spec 008 QA-2 and QA-11: a ProblemError can carry headers such as Retry-After."""
+    with TestClient(build_app()) as c:
+        resp = c.get("/busy")
+    assert resp.status_code == 503
+    assert resp.headers["retry-after"] == "10"
+    assert resp.json()["code"] == "busy"
 
 
 def test_unhandled_error_is_500_problem_without_internals():

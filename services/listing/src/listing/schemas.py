@@ -684,3 +684,156 @@ class ListingIdsOut(BaseModel):
 
 class HealthOut(BaseModel):
     status: Literal["ok"]
+
+
+# ---------- questions (spec 008a) ----------
+
+QuestionStatusCode = Literal["answered", "not_provided", "declined", "failed", "answered_by_seller"]
+CitationKind = Literal["fact", "badge", "statement", "document", "model_stats"]
+CitationScope = Literal["listing", "model"]
+
+
+def _trimmed(value: str, minimum: int, maximum: int) -> str:
+    """The text without surrounding whitespace, between `minimum` and `maximum` characters."""
+    trimmed = value.strip()
+    if len(trimmed) < minimum:
+        raise ValueError("too_short")
+    if len(trimmed) > maximum:
+        raise ValueError("too_long")
+    return trimmed
+
+
+class QuestionIn(RequestModel):
+    text: Annotated[StrictStr, Field(description="3 to 500 characters after trimming")]
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        return _trimmed(value, 3, 500)  # QA-1
+
+
+class ReplyIn(RequestModel):
+    text: Annotated[StrictStr, Field(description="1 to 1,000 characters after trimming")]
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        return _trimmed(value, 1, 1000)  # QA-8
+
+
+class CitationOut(BaseModel):
+    source_id: str
+    kind: CitationKind
+    scope: CitationScope = Field(description="`model`: about the car's model, not this car")
+    quote: str = Field(description="Found word for word in the cited source")
+    document_id: uuid.UUID | None = None
+    document_type: DocumentTypeCode | None = None
+    page: int | None = None
+
+
+class SentenceOut(BaseModel):
+    text: str
+    citations: list[CitationOut] = Field(min_length=1)
+
+
+class QuestionOut(BaseModel):
+    """A question as the web app shows it. `pending` is never returned."""
+
+    id: uuid.UUID
+    listing_id: uuid.UUID
+    asker_display_name: str
+    text: str
+    language: Locale
+    created_at: datetime
+    status: QuestionStatusCode
+    sentences: list[SentenceOut] = Field(description="Empty unless the status is `answered`")
+    suggested_document_type: DocumentTypeCode | None
+    seller_reply: str | None
+    seller_replied_at: datetime | None
+
+
+class QuestionPage(BaseModel):
+    items: list[QuestionOut] = Field(description="Newest first")
+    page: int
+    page_size: int
+    total: int
+
+
+class AwaitingReplyOut(QuestionOut):
+    listing_title: str
+
+
+class AwaitingReplyList(BaseModel):
+    items: list[AwaitingReplyOut] = Field(description="Oldest first")
+
+
+# ---------- the call to agent-service (spec 008, section 4) ----------
+
+
+class ContextListing(BaseModel):
+    id: uuid.UUID
+    model_key: ModelRef | None = Field(description="Null for a personal import")
+
+
+class ContextFact(BaseModel):
+    id: uuid.UUID
+    source: Literal["registry", "seller", "document"]
+    name: str
+    value: FactValue
+    as_of: date
+    document_id: uuid.UUID | None = None
+    document_type: DocumentTypeCode | None = None
+    quote: str | None = None
+    page: int | None = None
+
+
+class ContextReason(BaseModel):
+    rule_id: str
+    params: dict[str, Any]
+
+
+class ContextBadge(BaseModel):
+    badge: BadgeNameCode
+    colour: BadgeColourCode
+    reasons: list[ContextReason]
+
+
+class ContextStatement(BaseModel):
+    question_id: uuid.UUID
+    question_text: str
+    reply_text: str
+    replied_at: datetime
+
+
+class AnswerRequest(BaseModel):
+    """QA-6: what a buyer may see of the listing, and nothing else (NF-24)."""
+
+    question_id: uuid.UUID
+    text: str
+    language: Locale
+    listing: ContextListing
+    facts: list[ContextFact]
+    badges: list[ContextBadge]
+    statements: list[ContextStatement]
+
+
+class AnswerCitation(BaseModel):
+    source_id: str
+    kind: CitationKind
+    scope: CitationScope
+    quote: str
+    document_id: uuid.UUID | None = None
+    page: int | None = None
+
+
+class AnswerSentence(BaseModel):
+    text: str
+    citations: list[AnswerCitation] = Field(min_length=1)
+
+
+class AnswerResult(BaseModel):
+    """agent-service's `200` body. listing-service adds each citation's document type."""
+
+    outcome: Literal["answered", "not_provided", "declined"]
+    sentences: list[AnswerSentence] = Field(default_factory=list)
+    suggested_document_type: DocumentTypeCode | None = None

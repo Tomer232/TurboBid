@@ -7,6 +7,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 ### Added
 
 - Web UI (`web/`, Next.js): Hebrew and English with right-to-left layout and a language switch that keeps the page; sign up, sign in and sign out; browse with filters, sort and closed auctions; the listing page with photos, the three badges and their sources, car facts, document facts and the live auction panel with bidding and bid history. New settings `LISTING_API_URL` and `AGENT_API_URL` (spec 010a)
+- Questions on a live listing: a signed-in buyer asks (`POST /api/v1/listings/{id}/questions`), listing-service sends the buyer-visible facts, badges and the seller's earlier replies to agent-service and stores the answer; "not provided" questions go to the seller (`question.forwarded`), whose reply (`POST /api/v1/questions/{id}/reply`, `question.answered`) is published and used for later questions. Public Q&A list, the seller's awaiting-reply list, 10 questions an hour per listing, `503 ai_unavailable` when agent-service fails. New settings `AGENT_SERVICE_URL` and `ANSWER_TIMEOUT_SECONDS` (spec 008a)
 
 ## v0.2.0 - 2026-12-03
 
