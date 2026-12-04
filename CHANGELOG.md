@@ -4,7 +4,9 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- Questions on a live listing: a signed-in buyer asks (`POST /api/v1/listings/{id}/questions`), listing-service sends the buyer-visible facts, badges and the seller's earlier replies to agent-service and stores the answer; "not provided" questions go to the seller (`question.forwarded`), whose reply (`POST /api/v1/questions/{id}/reply`, `question.answered`) is published and used for later questions. Public Q&A list, the seller's awaiting-reply list, 10 questions an hour per listing, `503 ai_unavailable` when agent-service fails. New settings `AGENT_SERVICE_URL` and `ANSWER_TIMEOUT_SECONDS` (spec 008a)
 
 ## v0.2.0 - 2026-12-03
 

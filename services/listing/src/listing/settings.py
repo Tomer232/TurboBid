@@ -11,6 +11,7 @@ from tb_common.settings import SettingsError, env_bool, env_int, env_str
 
 DEFAULT_REGISTRY_BASE_URL = "https://data.gov.il"
 DEFAULT_REGISTRY_DOWNLOAD_DIR = str(Path(tempfile.gettempdir()) / "turbobid-registry")
+DEFAULT_AGENT_SERVICE_URL = "http://127.0.0.1:8002"
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,9 @@ class Settings:
     aws_region: str | None = None
     # Local and test use only, for example a moto server.
     aws_endpoint_url: str | None = None
+    # Spec 008a: agent-service answers questions (QA-11: the call gives up after this long).
+    agent_service_url: str = DEFAULT_AGENT_SERVICE_URL
+    answer_timeout_seconds: int = 25
 
     def __post_init__(self) -> None:
         if not self.session_secret or len(self.session_secret) < MIN_SECRET_LENGTH:
@@ -57,6 +61,9 @@ class Settings:
             events_queue_url=env_str("EVENTS_QUEUE_URL"),
             aws_region=env_str("AWS_REGION"),
             aws_endpoint_url=env_str("AWS_ENDPOINT_URL"),
+            agent_service_url=env_str("AGENT_SERVICE_URL", DEFAULT_AGENT_SERVICE_URL)
+            or DEFAULT_AGENT_SERVICE_URL,
+            answer_timeout_seconds=env_int("ANSWER_TIMEOUT_SECONDS", 25),
         )
 
 

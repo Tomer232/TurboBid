@@ -1,0 +1,355 @@
+"""Questions on a listing (spec 008a): a buyer asks, agent-service answers with quotes, and
+what the sources cannot answer goes to the seller, whose reply is published (Q-1 to Q-9).
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import uuid
+from datetime import datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, Request
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+from tb_common.errors import ProblemError
+from tb_common.openapi import errors
+from tb_common.request_id import get_request_id
+
+from listing.agent_client import AgentClient, AgentUnavailable
+from listing.answer_context import answer_request
+from listing.auth import DB, CurrentUser
+from listing.clock import Clock
+from listing.listings import PUBLIC_STATUSES, PageNo, PageSize, add_event, load_for_update
+from listing.models import Document, Listing, ListingStatus, Question, QuestionStatus, User
+from listing.schemas import (
+    AnswerRequest,
+    AnswerResult,
+    AwaitingReplyList,
+    AwaitingReplyOut,
+    CitationOut,
+    QuestionIn,
+    QuestionOut,
+    QuestionPage,
+    ReplyIn,
+    SentenceOut,
+)
+
+router = APIRouter(tags=["questions"])
+
+QUESTION_FORWARDED = "question.forwarded"
+QUESTION_ANSWERED = "question.answered"
+
+RATE_LIMIT_QUESTIONS = 10  # QA-2: per user, per listing, per window
+RATE_LIMIT_WINDOW = timedelta(minutes=60)
+AI_RETRY_AFTER_SECONDS = 10
+
+HEBREW_LETTER = re.compile("[א-ת]")
+
+# QA-3: the only status changes a question can make.
+NEXT_STATUSES: dict[str, set[str]] = {
+    QuestionStatus.pending.value: {
+        QuestionStatus.answered.value,
+        QuestionStatus.not_provided.value,
+        QuestionStatus.declined.value,
+        QuestionStatus.failed.value,
+    },
+    QuestionStatus.not_provided.value: {QuestionStatus.answered_by_seller.value},
+}
+
+OUTCOME_STATUSES = {
+    "answered": QuestionStatus.answered.value,
+    "not_provided": QuestionStatus.not_provided.value,
+    "declined": QuestionStatus.declined.value,
+}
+
+# QA-9: pending, declined and failed questions are never listed.
+PUBLIC_QUESTION_STATUSES = (
+    QuestionStatus.answered.value,
+    QuestionStatus.not_provided.value,
+    QuestionStatus.answered_by_seller.value,
+)
+
+
+def can_move(current: str, target: str) -> bool:
+    return target in NEXT_STATUSES.get(current, set())
+
+
+def question_language(text: str) -> str:
+    """QA-5: Hebrew if the text holds at least one Hebrew letter, else English."""
+    return "he" if HEBREW_LETTER.search(text) else "en"
+
+
+def question_view(question: Question, asker_display_name: str) -> QuestionOut:
+    return QuestionOut(
+        id=question.id,
+        listing_id=question.listing_id,
+        asker_display_name=asker_display_name,
+        text=question.text,
+        language=question.language,
+        created_at=question.created_at,
+        status=question.status,
+        sentences=question.sentences,
+        suggested_document_type=question.suggested_document_type,
+        seller_reply=question.seller_reply,
+        seller_replied_at=question.seller_replied_at,
+    )
+
+
+def question_event(question: Question, seller_id: uuid.UUID) -> dict[str, Any]:
+    return {
+        "question_id": str(question.id),
+        "listing_id": str(question.listing_id),
+        "seller_id": str(seller_id),
+        "asker_id": str(question.asker_id),
+        "request_id": get_request_id(),
+    }
+
+
+def check_rate_limit(
+    db: Session, listing_id: uuid.UUID, asker_id: uuid.UUID, now: datetime
+) -> None:
+    """QA-2: every question counts, whatever its status. Retry-After is the wait until the
+    oldest of the last ten is an hour old."""
+    recent = db.scalars(
+        select(Question.created_at)
+        .where(
+            Question.listing_id == listing_id,
+            Question.asker_id == asker_id,
+            Question.created_at > now - RATE_LIMIT_WINDOW,
+        )
+        .order_by(Question.created_at.desc())
+        .limit(RATE_LIMIT_QUESTIONS)
+    ).all()
+    if len(recent) < RATE_LIMIT_QUESTIONS:
+        return
+    wait = recent[-1] + RATE_LIMIT_WINDOW - now
+    raise ProblemError(
+        429,
+        "rate_limited",
+        f"At most {RATE_LIMIT_QUESTIONS} questions an hour on one listing.",
+        headers={"Retry-After": str(max(1, math.ceil(wait.total_seconds())))},
+    )
+
+
+def open_question(
+    db: Session, listing_id: uuid.UUID, asker: User, text: str, now: datetime
+) -> tuple[Question, AnswerRequest]:
+    """QA-1, QA-2, QA-5: check, store the question as pending and commit. The listing row
+    lock makes the rate limit exact when one user sends questions in parallel."""
+    listing = load_for_update(db, listing_id)
+    is_seller = listing.seller_id == asker.id
+    if listing.status not in PUBLIC_STATUSES and not is_seller:
+        raise ProblemError(404, "listing_not_found", "No such listing.")
+    if is_seller:
+        raise ProblemError(403, "own_listing", "The seller cannot ask on their own listing.")
+    if listing.status != ListingStatus.live.value:
+        raise ProblemError(409, "listing_not_live", "Questions are taken on live listings only.")
+    check_rate_limit(db, listing.id, asker.id, now)
+    question = Question(
+        id=uuid.uuid4(),
+        listing_id=listing.id,
+        asker_id=asker.id,
+        text=text,
+        language=question_language(text),
+        status=QuestionStatus.pending.value,
+        sentences=[],
+        created_at=now,
+    )
+    db.add(question)
+    request = answer_request(db, listing, question)
+    db.commit()
+    return question, request
+
+
+def locked_question(db: Session, question_id: uuid.UUID) -> Question:
+    question = db.scalar(select(Question).where(Question.id == question_id).with_for_update())
+    if question is None:
+        raise ProblemError(404, "question_not_found", "No such question.")
+    return question
+
+
+def sentences_with_document_types(
+    db: Session, listing_id: uuid.UUID, result: AnswerResult
+) -> list[dict[str, Any]]:
+    """agent-service cites a document by id; the web app also needs its type."""
+    types = dict(
+        db.execute(
+            select(Document.id, Document.document_type).where(Document.listing_id == listing_id)
+        ).all()
+    )
+    sentences = [
+        SentenceOut(
+            text=sentence.text,
+            citations=[
+                CitationOut(**citation.model_dump(), document_type=types.get(citation.document_id))
+                for citation in sentence.citations
+            ],
+        )
+        for sentence in result.sentences
+    ]
+    return [sentence.model_dump(mode="json") for sentence in sentences]
+
+
+def store_answer(
+    db: Session, question_id: uuid.UUID, result: AnswerResult, now: datetime
+) -> Question:
+    """QA-4, QA-7: in a new transaction. A question no longer pending is left as it is."""
+    question = locked_question(db, question_id)
+    status = OUTCOME_STATUSES[result.outcome]
+    if not can_move(question.status, status):
+        db.rollback()
+        return question
+    question.status = status
+    question.answered_at = now
+    if status == QuestionStatus.answered.value:
+        question.sentences = sentences_with_document_types(db, question.listing_id, result)
+    if status == QuestionStatus.not_provided.value:
+        question.suggested_document_type = result.suggested_document_type
+        seller_id = db.scalar(select(Listing.seller_id).where(Listing.id == question.listing_id))
+        add_event(db, QUESTION_FORWARDED, question_event(question, seller_id), now)
+    db.commit()
+    return question
+
+
+def store_failure(db: Session, question_id: uuid.UUID) -> None:
+    """QA-11: the question stays stored, as failed; asking again makes a new one."""
+    question = locked_question(db, question_id)
+    if can_move(question.status, QuestionStatus.failed.value):
+        question.status = QuestionStatus.failed.value
+    db.commit()
+
+
+# ---------- routes ----------
+
+
+@router.post(
+    "/listings/{listing_id}/questions",
+    status_code=201,
+    response_model=QuestionOut,
+    responses=errors(
+        (401, "not_authenticated"),
+        (403, "own_listing"),
+        (404, "listing_not_found"),
+        (409, "listing_not_live"),
+        (422, "validation_error"),
+        (429, "rate_limited"),
+        (503, "ai_unavailable"),
+    ),
+)
+def ask_question(
+    listing_id: uuid.UUID,
+    body: QuestionIn,
+    user: CurrentUser,
+    db: DB,
+    request: Request,
+    clock: Clock,
+) -> QuestionOut:
+    """QA-4: no database transaction is open while agent-service answers."""
+    question, context = open_question(db, listing_id, user, body.text, clock())
+    agent: AgentClient = request.app.state.agent_client
+    try:
+        result = agent.answer(context)
+    except AgentUnavailable as exc:
+        store_failure(db, question.id)
+        raise ProblemError(
+            503,
+            "ai_unavailable",
+            "The assistant is unavailable. Send the question again later.",
+            headers={"Retry-After": str(AI_RETRY_AFTER_SECONDS)},
+        ) from exc
+    return question_view(store_answer(db, question.id, result, clock()), user.display_name)
+
+
+@router.get(
+    "/listings/{listing_id}/questions",
+    response_model=QuestionPage,
+    responses=errors((404, "listing_not_found"), (422, "validation_error")),
+)
+def list_questions(
+    listing_id: uuid.UUID, db: DB, page: PageNo = 1, page_size: PageSize = 20
+) -> QuestionPage:
+    """QA-9: newest first, with display names and never an email. No sign-in needed."""
+    listing = db.get(Listing, listing_id)
+    if listing is None or listing.status not in PUBLIC_STATUSES:
+        raise ProblemError(404, "listing_not_found", "No such listing.")
+    listed = (
+        select(Question, User.display_name)
+        .join(User, User.id == Question.asker_id)
+        .where(
+            Question.listing_id == listing_id,
+            Question.status.in_(PUBLIC_QUESTION_STATUSES),
+        )
+    )
+    total = db.scalar(select(func.count()).select_from(listed.subquery())) or 0
+    rows = db.execute(
+        listed.order_by(Question.created_at.desc(), Question.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    return QuestionPage(
+        items=[question_view(question, name) for question, name in rows],
+        page=page,
+        page_size=page_size,
+        total=total,
+    )
+
+
+@router.post(
+    "/questions/{question_id}/reply",
+    response_model=QuestionOut,
+    responses=errors(
+        (401, "not_authenticated"),
+        (403, "not_owner"),
+        (404, "question_not_found"),
+        (409, "question_not_awaiting_reply"),
+        (422, "validation_error"),
+    ),
+)
+def reply_to_question(
+    question_id: uuid.UUID, body: ReplyIn, user: CurrentUser, db: DB, clock: Clock
+) -> QuestionOut:
+    """QA-8: the listing's seller answers a not_provided question, once."""
+    question = locked_question(db, question_id)
+    seller_id = db.scalar(select(Listing.seller_id).where(Listing.id == question.listing_id))
+    if seller_id != user.id:
+        raise ProblemError(403, "not_owner", "Only the listing's seller may reply.")
+    if not can_move(question.status, QuestionStatus.answered_by_seller.value):
+        raise ProblemError(
+            409, "question_not_awaiting_reply", "This question is not waiting for a reply."
+        )
+    now = clock()
+    question.status = QuestionStatus.answered_by_seller.value
+    question.seller_reply = body.text
+    question.seller_replied_at = now
+    add_event(db, QUESTION_ANSWERED, question_event(question, seller_id), now)
+    db.commit()
+    asker = db.get(User, question.asker_id)
+    return question_view(question, asker.display_name)
+
+
+@router.get(
+    "/users/me/questions/awaiting-reply",
+    response_model=AwaitingReplyList,
+    tags=["users"],
+    responses=errors((401, "not_authenticated")),
+)
+def awaiting_reply(user: CurrentUser, db: DB) -> AwaitingReplyList:
+    """QA-10: the seller's not_provided questions across their listings, oldest first."""
+    rows = db.execute(
+        select(Question, User.display_name, Listing.title)
+        .join(Listing, Listing.id == Question.listing_id)
+        .join(User, User.id == Question.asker_id)
+        .where(
+            Listing.seller_id == user.id,
+            Question.status == QuestionStatus.not_provided.value,
+        )
+        .order_by(Question.created_at, Question.id)
+    ).all()
+    return AwaitingReplyList(
+        items=[
+            AwaitingReplyOut(**question_view(question, name).model_dump(), listing_title=title)
+            for question, name, title in rows
+        ]
+    )
