@@ -1,0 +1,34 @@
+import { render } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
+import { vi } from "vitest";
+import { SessionContext } from "@/components/session/SessionProvider";
+import { TIME_ZONE } from "@/i18n/format";
+import { MESSAGES } from "@/i18n/messages";
+import type { Locale } from "@/i18n/routing";
+import type { UserOut } from "@/lib/api/types";
+
+interface RenderOptions {
+  locale?: Locale;
+  /** Signed out by default. */
+  user?: UserOut | null;
+}
+
+/** Renders a component the way the app does: with a locale's catalogue and a session. */
+export function renderInApp(ui: ReactElement, { locale = "en", user = null }: RenderOptions = {}) {
+  const setUser = vi.fn();
+  const result = render(
+    <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone={TIME_ZONE}>
+      <SessionContext.Provider value={{ user, setUser }}>{ui}</SessionContext.Provider>
+    </NextIntlClientProvider>,
+  );
+  return { ...result, setUser };
+}
+
+/** An API answer for a stubbed fetch: JSON on success, problem+json on an error. */
+export function jsonResponse(status: number, body?: unknown): Response {
+  return new Response(body === undefined ? null : JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json" },
+  });
+}
