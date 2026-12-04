@@ -1,129 +1,140 @@
-# Spec 010: web UI
+# Spec 010: web UI, Hebrew and English
 
 ## 1. Goal
 
-A web app a reviewer can use end to end without instructions: sign up, list a car, watch the checks run, read the brief, ask a question, bid, and see the auction close. It must make the product's point visible at a glance: every claim shows its level and its source.
+A web app a reviewer can use end to end without instructions, in Hebrew or English: browse live cars by trust rank, open a listing and read its three badges down to the quote and page behind each reason, sign up, bid, list a car from its plate, and ask a question. It must make the product's point visible at a glance: every badge says why, and every why has a source.
 
-Design source: `docs/design/README.md` (rules and page layouts) and `docs/design/tokens.json` (colours for light and dark, type, spacing, radius). Both are copies of the TurboBid design system. Follow them; do not invent colours, fonts or spacing values. The look is TurboBid's own: do not copy the visual identity of any existing auction site.
+Requirements: W-1 to W-10, I-1 to I-13, U-1, U-2, U-6, B-6, B-7, L-11, C-9, C-12, C-13, D-12, Q-1, Q-4, Q-5. Matches `docs/requirements.md` version 3, sections 13 and 14.
 
-Requirements: W-1 to W-8, B-6 to B-8, C-8, C-12, C-14, C-15, L-11, Q-4, Q-5.
+**Order (Tomer, 4 Dec 2026):** 010a is built now, in parallel with spec 008. The slices share `web/`, so they are built one after the other.
 
-## 2. Three slices, three PRs
+| Slice | Branch | Needs merged | Contains |
+|---|---|---|---|
+| **010a** | `feat/010a-web-shell-browse-listing` | 001, 002, 003, 006, 014 (all merged) | `web/` app and its CI job, both locales and the switch, sign up and sign in, browse, the listing page with the auction panel and the three badges |
+| **010b** | `feat/010b-web-sell-dashboard` | 010a | Create a listing from the plate, photos and documents, waiting for the check, the seller dashboard, my bids |
+| **010c** | `feat/010c-web-questions` | 010b, 008 | Questions and answers on the listing page, the seller's reply screen |
 
-| Slice | Needs merged | Contains |
+Find me a car (W-1's chat input, Q-11) comes with its own spec later. The notifications list (W-8) comes with 009 if it lands.
+
+Each slice is built against the committed contracts in `contracts/openapi/`. A screen whose backend route is not merged is not built.
+
+## 2. Design source and its version 3 gaps
+
+Follow `docs/design/README.md` and `docs/design/tokens.json`: tokens, type, spacing, radius, states, layouts. Do not invent colour, font or spacing values. The design copy predates requirements version 3 (it describes a US "brief" with three claim levels and NHTSA sources). Where this spec and the design README disagree, this spec wins. Until the Architect refreshes the design copy:
+
+- **Badge colours (W-9) reuse existing tokens.** Each badge colour is always shown with its icon and its word (`badge_colours` in the catalogue), never by colour alone:
+
+  | Badge colour | Text and marker | Fill | Lucide icon |
+  |---|---|---|---|
+  | green | `verified` | `verified-tint` | `circle-check` |
+  | yellow | `seller` | `seller-tint` | `circle-alert` |
+  | red | `flag` | `flag-tint` | `triangle-alert` |
+  | grey | `ink-muted` | `surface-2` | `circle-help` |
+
+- **The three badges replace the brief.** The listing page shows three badge rows (identity, history, condition) where the design README puts the brief; each row opens to its reasons, their sources and its coverage. A seller's published reply (010c) uses `seller` on `seller-tint`, labelled "seller's statement, not verified".
+- **Hebrew type.** Archivo and IBM Plex Sans have no Hebrew letters. In `he` the `display` and `sans` families start with "IBM Plex Sans Hebrew" (700 for display styles, 400 and 600 for text), then fall back to the families in `tokens.json`. `mono` stays IBM Plex Mono for numbers in both locales.
+
+## 3. Stack (approved for this spec)
+
+Next.js (current stable major) with the App Router and TypeScript in strict mode; `next-intl` for locales, messages and formatting; `lucide-react` for icons; Vitest with Testing Library for component tests; Playwright with `@axe-core/playwright` for browser tests. Anything else is a new dependency and goes back to the Architect. No component library, no CSS framework: plain CSS modules on the token variables.
+
+## 4. Functional requirements
+
+### Foundation (010a)
+
+- **UI-1** `web/` holds the app. Its own CI job runs on every PR: lint, type check, unit tests, the catalogue check (I-1), a production build, and the browser tests against the built app with the API mocked.
+- **UI-2** A checked-in script turns `docs/design/tokens.json` into CSS custom properties with the same names, for light and dark (`prefers-color-scheme`). Components use the variables only. A test fails if a hex, `rgb(` or `hsl(` colour appears in component or page code.
+- **UI-3** Fonts load once through `next/font` with `display: swap`.
+- **UI-4** API calls are same-origin: `/api/listing/*` goes to listing-service `/api/v1/*` and `/api/agent/*` to agent-service `/api/v1/*`. In development these are Next.js rewrites to URLs from environment variables; in production the reverse proxy does the same (spec 011, H-3). The session cookie travels on its own; the app never reads or stores it.
+- **UI-5 (I-6, NF-1)** Every API error is shown from its problem `code` through the catalogue (`errors.<code>`). An unknown code shows `errors.unknown` with the `request_id`. A `422` shows each `errors[].field` message next to its field.
+- **UI-6** Pages that only show data are server-rendered from the first response, so the main content needs no client fetch. The auction panel, forms and the language switch are client components.
+
+### Languages (010a, applies to every slice)
+
+- **I-1.a** Two catalogues, `web/messages/he.json` and `web/messages/en.json`. They already hold `badge_colours` and `badge_rules`, which listing-service reads to build listing cards: keep those keys and their meaning, and add new sections beside them. Every string a person reads comes from a catalogue; none is written in a component. A CI test fails when the two catalogues do not have exactly the same keys, or when a value is empty.
+- **I-2.a** Every page is under `/he/...` or `/en/...`. `/` redirects by the `NEXT_LOCALE` cookie, then the browser's `Accept-Language`, else `he`. The switch in the header keeps the same page and its query string, sets the cookie, and for a signed-in user also saves the language on the account (`PATCH /users/me`). On sign-in the account's language wins and the user is moved to it.
+- **I-3.a** `<html lang dir>` follows the locale (`he` with `rtl`, `en` with `ltr`). Styles use logical properties only; a lint rule or test fails on `left`, `right`, `margin-left`, `padding-right`, `text-align: left` and the like in CSS. Arrows and chevrons are mirrored in `rtl`.
+- **I-4.a** Text whose language is unknown (seller title and description, document quotes, seller replies, display names) is rendered in an element with `dir="auto"` and isolated (`<bdi>` or `unicode-bidi: isolate`). Plates, VINs, prices, dates, mileage and bid amounts are wrapped `dir="ltr"` and set in `mono`.
+- **I-5.a** Dates, numbers and prices go through `next-intl` formatters with locale `he-IL` or `en-IL`, currency `ILS`, time zone `Asia/Jerusalem`. No hand-built formatting.
+- **I-7.a, I-8.a** Enum values (fuel, gearbox, body type, colour and the rest) are shown from the catalogue. Make and model show the name for the current locale, falling back to the other.
+
+### Pages (010a)
+
+| ID | Route | Behaviour |
 |---|---|---|
-| 010a | 001, 002 | App shell, sign up and sign in, browse, listing page with the bid panel and bid history, create-listing form, my listings, my bids |
-| 010b | 003, 006a | Document and photo upload, check progress, the brief, the fair-price bar, the failed-check view |
-| 010c | 008 | Questions and answers; the notifications list if 009 has landed |
+| W-5 | `/[locale]/sign-up`, `/[locale]/sign-in` | Sign-up asks for email, display name and password, and sends the current locale as the account's language. Inline field errors from `422`. After success, back to the page the user came from (`?next=`, same-origin paths only) |
+| W-1 | `/[locale]` | Live listings in the order the API returns (trust rank), as listing cards: cover photo or placeholder, make and model with year, mileage, the three badge colours (each with icon and word), current price, bid count, time left. The filter row covers the filters `GET /listings` supports. Empty state when nothing is live. A link to closed listings |
+| W-2 | `/[locale]/listings/[id]` | Photos; title and description; the auction panel; the three badges; the documents' verified facts. Layout as the design README's listing page, badges where it puts the brief. No question box yet (010c) |
 
-Each slice is built against the merged contracts in `contracts/openapi/`. Until a backend route exists, its screen is not built.
+- **U-1.a** Browse, a listing page, its badges and its bid history work signed out.
+- **C-9.a, C-12.a, D-12.a (badges)** Each badge row shows the badge name, its colour (icon, word, colour) and its first reason in one line, and opens (a `<details>` or a button with `aria-expanded`) to: every reason rendered from `badge_rules.<badge>.<rule_id>` with its `params`; each reason's sources, built from its `fact_ids`: a registry fact shows "Ministry of Transport registry" and its `as_of` date, a document fact shows the document type, the quote (I-4.a) and "page N", a seller fact shows "stated by the seller"; and the coverage as "N of M documents" plus the missing document types. A reason with no `fact_ids` still shows its sentence; a badge is never shown without at least one reason (if the API ever sent one, the row is not rendered and the error is logged).
+- **B-6.a** Auction panel: current price (or the starting price when there are no bids), bid count, time left, reserve state when there is a reserve, an amount input pre-filled with the minimum bid, one primary button. Signed out: a "sign in to bid" link that returns here. The seller: "this is your listing" and no input.
+- **B-7.a** While the listing is `live` and the tab is visible, the listing and its bids are re-fetched every 5 seconds. Price, bid count, minimum bid, reserve state and history update in place without losing what the user typed. Polling stops while the tab is hidden and for good once the listing is closed.
+- **B-7.b** The countdown ticks every second from `ends_at` and the server time of the last response (the `server_time` field if the API returns one, else the response's `Date` header), not from the device clock. At zero it shows "closing" until a fetch returns `closed`.
+- **B-6.b** A rejected bid shows the sentence for its code. When the problem carries a new minimum bid, the input takes it.
+- **B-6.c** A closed listing shows its outcome: sold for an amount to a display name, not sold because the reserve was not met, or not sold with no bids.
+- **U-6.a** Bidders appear by display name only.
 
-## 3. Functional requirements
+### Pages (010b)
 
-**Foundation (010a)**
-
-- **UI-1** `web/`: Next.js with the App Router and TypeScript. Its own CI job: lint, type check, unit tests, production build.
-- **UI-2** Tokens: a build step or a checked-in stylesheet turns `docs/design/tokens.json` into CSS custom properties with the same names. Components use the variables only. A test fails if a hex colour appears in component code.
-- **UI-3** The three faces named in the design README are loaded once, with `font-display: swap`.
-- **UI-4** API access is same-origin: `/api/listing/*` is forwarded to listing-service `/api/v1/*` and `/api/agent/*` to agent-service `/api/v1/*` (rewrites in development; the reverse proxy in production, spec 011). The session cookie is sent automatically; the UI never reads or stores it.
-- **UI-5** Every API error is shown from its problem `code`, through one table mapping codes to plain sentences. An unknown code shows a generic sentence plus the `request_id`.
-- **UI-6** Light theme by default; dark when the system asks for it (should).
-
-**Pages (010a)**
-
-| ID | Page | Behaviour |
+| ID | Route | Behaviour |
 |---|---|---|
-| W-1 | `/` Browse | Listing cards as in the design README, soonest-ending first. Filter row: make, model, year range, max price (should, L-10). Empty state when nothing is live. Link to closed auctions |
-| W-2 | `/listings/[id]` | Two-column layout from the design README; sticky bid panel; bottom bar on mobile |
-| W-5 | `/sign-up`, `/sign-in` | Forms with inline field errors. After success, return to the page the user came from |
-| W-3 | `/sell` | Create-listing form with the fields and limits of spec 001. On success go to the listing's seller view |
-| W-4 | `/me/listings` | My listings with status pills; questions waiting for a reply (010c); nudges (010b) |
-| W-6 | `/me/bids` (should) | Listings I bid on, with "Winning", "Outbid", "Won", "Lost" |
+| W-3 | `/[locale]/sell` | Type the plate and see the registry's car card (each of the lookup outcomes from 014 has its sentence; a blocked plate cannot continue). Then mileage, starting price, reserve, duration, title and description, with spec 001's limits checked before sending. Create the draft, then photos (L-11) and documents on the same page with per-file progress, per-file errors from the code, and delete. Then submit |
+| W-3 | `/[locale]/sell/[id]` | After submit: the listing's status, re-fetched every 3 seconds while `checking`. On `live`: the badges as on W-2, plus the nudges (C-13), each naming the document type to add, with an upload action. On `check_failed`: the reason from its code; for `licence_mismatch`, both values of each differing field side by side; then retry |
+| W-4 | `/[locale]/me/listings` | My listings with a status pill and badge colours; each opens its seller view. Questions waiting for a reply are added in 010c |
+| W-6 | `/[locale]/me/bids` | Listings I bid on, each "winning", "outbid", "won" or "lost" |
 
-- **B-6.c** Bid panel: current price, bid count, time left, reserve state when there is a reserve, amount input pre-filled with `minimum_bid`, one primary button. Signed-out users see "Sign in to bid". The seller sees "This is your listing" and no input.
-- **B-7.a** While a listing is `live` and the page is visible, the listing is re-fetched every 5 seconds; price, bid count, minimum bid, reserve state and history update in place without losing what the user typed. Polling stops when the tab is hidden or the listing is closed.
-- **B-7.b** The countdown ticks every second from `ends_at` and the `server_time` of the last response, not from the device clock. At zero it shows "Closing…" until a fetch returns `closed`.
-- **B-6.d** A rejected bid shows the reason from the code. `bid_too_low` also updates the input to the new `minimum_bid`.
-- **B-6.e** A closed listing shows the outcome: "Sold for $X to {display name}", "Not sold: reserve not met" or "Not sold: no bids".
-- **W-7** (should) The create form offers "Use a sample car", which fills the form from a short list of real VINs kept in one file.
+- **NF-24.a** The public listing page never shows document file names, unverified facts or nudges; the seller view shows them.
 
-**The brief and the checks (010b)**
+### Pages (010c)
 
-- **C-8.a** The brief is laid out as the design README says: summary, then claims grouped as flags, about this car, from the seller's documents, about this model. Every claim row shows its level label, its text, and each source as a link (NHTSA) or as "Seller document, page N".
-- **C-8.b** A claim is never rendered without its level label and at least one source. If the API ever returned one without sources, the row is not rendered and an error is logged to the console.
-- **C-12.b** "Missing" and "Not checked" are shown as lists with the same visual weight as claims.
-- **B-8.a** Fair-price bar: the range as a horizontal bar with low and high labelled, a marker for the current price (or starting price with no bids), the words "below", "within" or "above" the range, and a caption with the data period. When there is no estimate, one sentence giving the reason.
-- **C-15.c** Seller view of a listing in `checking`: four rows (identity, model, documents, brief) with their state, refreshed every 3 seconds. When it turns `live`, the page becomes the normal listing page.
-- **L-7.b** `check_failed`: the reason sentence from the code; for `vin_mismatch`, a side-by-side of what was typed and what the VIN decodes to, with a button that applies the decoded values to the form; then "Submit again".
-- **D-up.a** Document upload on the seller view: multi-file picker and drag-and-drop, per-file progress and per-file error from the code, the list of documents with status (uploaded, read, could not be read), delete.
-- **L-11.a** (should) Photo upload with the same pattern; the first photo is the card image.
-- **C-13.b** (should) Nudges on the seller view, each with an "Upload a record" action.
+- **Q-5.a** The listing page's Q&A section lists published questions, newest first. An answer shows each sentence with its citations: the quote (I-4.a), and "page N" of the document type, or the fact's source, or "seller's statement, not verified". A citation with `scope: model` is labelled as about the model, not this car.
+- **Q-1.a** A signed-in user who is not the seller has one question box at the bottom of the listing page. While waiting, the box is disabled and shows progress; the answer appears in the list without a reload. `429` and `503` show their sentences and keep the typed text.
+- **Q-4.a** "Not provided" shows that the question was sent to the seller and, when given, the document type that would answer it. It is rendered from the catalogue in the question's language (QA-5 in 008).
+- **Q-4.b** The seller sees their questions waiting for a reply on `/[locale]/me/listings` and on the listing page, with a reply box. A reply appears labelled as the seller's statement, not verified.
 
-**Questions and answers (010c)**
-
-- **Q-5.a** The Q&A section lists published questions with their answers, newest first. Each answer shows who answered, as the design README says, and its sources.
-- **Q-1.a** A signed-in, non-seller user has one question box. While waiting, the box is disabled and shows progress. "Not provided" answers say the question was sent to the seller.
-- **Q-4.a** The seller sees questions waiting for them on the listing and on `/me/listings`, with a reply box.
-- **W-8** (should) `/me/notifications`.
-
-## 4. Non-functional requirements
+## 5. Non-functional requirements
 
 | ID | In this spec |
 |---|---|
-| Accessibility | Every control reachable and operable by keyboard, with the focus ring from the design README. Form fields have labels. Images have alt text. Level and state are never conveyed by colour alone |
-| Responsive | Usable from 360px wide. Three-column grid on desktop, one column on mobile; bid panel becomes a bottom bar |
-| Performance | The browse and listing pages render their main content from the first response; no layout jump when the price updates (mono digits, fixed-width containers) |
-| NF-28 | Client-side validation mirrors spec 001's limits, and the server's answer always wins |
-| Security | No secret in the client bundle. User-supplied text (titles, descriptions, questions, seller replies, claim text) is rendered as text, never as HTML |
+| Accessibility | Every control works by keyboard with the focus ring from the design README. Fields have labels. Images have alt text. Badge colour is never the only signal (W-9) |
+| Responsive | Usable from 360px wide, in both directions. Three cards across on desktop, one on mobile; the auction panel becomes a bar pinned to the bottom on mobile |
+| Stability | No layout jump when the price or countdown updates: `mono` tabular digits in fixed-width boxes |
+| NF-28 | Client checks mirror the server's limits; the server's answer always wins |
+| Security | No secret in the client bundle. Every user-supplied or document text is rendered as text, never as HTML (no `dangerouslySetInnerHTML` anywhere; a lint rule enforces it) |
 | NF-34 | Tests run with the API mocked; no test needs a running backend |
 
-## 5. Acceptance criteria
+## 6. Acceptance criteria
 
-Component and page tests with the API mocked, plus one browser test per slice.
+Component and page tests with the API mocked, plus browser tests against the built app.
 
 **010a**
 
-1. **AC-1** Browse shows only what the API returns, in the returned order, each card with title, price, bid count and time left.
-2. **AC-2** Sign up, then the header shows the display name; sign out returns to the signed-out header.
-3. **AC-3** A `422` from sign-up shows each field's message next to its field.
-4. **AC-4** `/sell` rejects, before sending, a 16-character VIN and a reserve below the starting price; a server `invalid_vin` is shown on the VIN field.
-5. **AC-5** The bid input is pre-filled with `minimum_bid`. A successful bid updates the price and history without a reload.
-6. **AC-6** A `bid_too_low` response shows its sentence and sets the input to the returned `minimum_bid`.
-7. **AC-7** With fake timers: the listing is re-fetched every 5 seconds while live and visible, not while hidden, and never after `closed`. Text typed in the bid input survives a refresh.
-8. **AC-8** The countdown uses `server_time`: with the device clock set an hour wrong, the displayed time left is still right.
-9. **AC-9** Signed out: "Sign in to bid". As the seller: no bid input.
-10. **AC-10** Each of the three outcomes renders its sentence on a closed listing.
-11. **AC-11** An error with an unknown code shows the generic sentence and the `request_id`.
-12. **AC-12** No component file contains a hex colour; all colours come from the token variables.
-13. **AC-13** Browser test: sign up, create a listing, see it under "My listings" as a draft.
+1. **AC-1** `/` with `Accept-Language: en-US` and no cookie redirects to `/en`; with no header, to `/he`; with `NEXT_LOCALE=en`, to `/en` whatever the header.
+2. **AC-2 (I-13)** A browser test opens every 010a page in both locales and checks `<html lang dir>`, that no raw message key (a string matching the catalogue's key pattern) is visible, and that the Hebrew page contains no text from the English catalogue except numbers, plates and seller text.
+3. **AC-3** The catalogue test fails when a key is removed from one locale, or a value is empty.
+4. **AC-4** The switch on a listing page goes from `/he/listings/x?y=1` to `/en/listings/x?y=1`; signed in, it also sends `PATCH /users/me` with the new language.
+5. **AC-5** Browse shows the listings in the order the API returned them, each with three badge colours, each colour with its icon and word.
+6. **AC-6** A badge with two reasons opens to both sentences, rendered from `badge_rules` with their params in each locale, and a document-fact source shows its quote and page number.
+7. **AC-7** A seller title in Hebrew inside the English page, and an English one inside the Hebrew page, are rendered with `dir="auto"`; a plate and a price inside Hebrew text are `dir="ltr"`.
+8. **AC-8** A price renders as the locale's ILS currency format, and a time renders in Israel time for a UTC timestamp near midnight.
+9. **AC-9** Sign up, then the header shows the display name; sign out returns to the signed-out header. A `422` shows each field's message next to its field.
+10. **AC-10** The bid input is pre-filled with the minimum bid. A successful bid updates the price and history without a reload. A rejection shows its sentence, and takes a new minimum bid when the problem carries one.
+11. **AC-11** With fake timers: re-fetched every 5 s while live and visible, not while hidden, never after `closed`; text typed in the bid input survives a refresh.
+12. **AC-12** With the device clock an hour wrong, the time left shown is still right.
+13. **AC-13** Signed out: a "sign in to bid" link back to this page. As the seller: no bid input.
+14. **AC-14** Each of the three closed outcomes renders its sentence.
+15. **AC-15** An unknown error code shows the generic sentence and the `request_id`.
+16. **AC-16** No component or page file contains a hex, `rgb(` or `hsl(` colour, a physical direction property, or `dangerouslySetInnerHTML`.
+17. **AC-17** Every 010a page passes axe with no serious or critical violations in both locales, and a bid can be placed with the keyboard alone.
+18. **AC-18** At 360px wide no 010a page scrolls sideways, in either direction, and the bid bar is reachable.
 
-**010b**
+**010b** and **010c** acceptance criteria are written when each slice is handed to the Builder, against the contracts merged by then.
 
-14. **AC-14** A brief with claims of all three levels and one flag renders four groups in the specified order, each row with label, text and source link.
-15. **AC-15** A claim with an empty `sources` array is not rendered.
-16. **AC-16** A claim text containing `<script>` or HTML tags is shown as literal text.
-17. **AC-17** The fair-price bar places the marker below, within and above the range for three prices and prints the matching word; with `available: false` it shows the reason sentence.
-18. **AC-18** The progress view shows the four checks and switches to the listing page when the status becomes `live`.
-19. **AC-19** `vin_mismatch` shows typed and decoded values side by side; "Use decoded values" fills the form.
-20. **AC-20** Uploading three files shows three progress rows; a `415` on one shows its sentence on that row only.
-21. **AC-21** The public view of a listing shows no document file names and no nudges.
-22. **AC-22** Browser test: open a live listing with a brief, see the summary, one claim per level, and the price bar.
+## 7. Out of scope
 
-**010c**
+Find me a car (later spec). Notifications list (009). Admin screens, password reset, profile page (U-7). Live updates over a socket: polling is the requirement. Image editing. Analytics. Deploy (011).
 
-23. **AC-23** Asking a question disables the box until the answer arrives, then shows the answer with its sources.
-24. **AC-24** A "not provided" answer shows that the question went to the seller; the seller's later reply appears labelled as the seller's statement.
-25. **AC-25** The seller sees the pending question and can reply; a non-seller sees no reply box.
+## 8. Left to the Builder
 
-**All slices**
-
-26. **AC-26** Every page passes an automated accessibility check with no serious violations, and the listing page can be bid on using the keyboard alone.
-27. **AC-27** At 360px width no page scrolls sideways and the bid bar is reachable.
-
-## 6. Out of scope
-
-Admin screens, password reset, profile editing, live updates over a socket (polling is the requirement), image editing, internationalisation, analytics.
-
-## 7. Left to the Builder
-
-Styling approach (as long as it uses the token variables), component library or none, data-fetching library, test tools, file layout inside `web/`. The page compositions in the design README are the target; where it is silent, choose the simplest thing consistent with its principles and say what you chose in the PR.
+File layout inside `web/`, data-fetching approach, test layout, how tokens become CSS (as long as names match), the exact Hebrew and English wording of new catalogue entries (plain, specific, calm, as the design README's voice section says; Tomer reviews the Hebrew in the PR). Where the design README is silent, choose the simplest thing consistent with its principles and say what you chose in the PR.
