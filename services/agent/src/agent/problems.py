@@ -34,7 +34,7 @@ def install_agent_error_handlers(app: FastAPI) -> None:
         return problem_response(
             503,
             "ai_unavailable",
-            "Bedrock is throttling or unavailable; the document was not read. Try again later.",
+            "Bedrock is throttling or unavailable. Try again later.",
             headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
         )
 
