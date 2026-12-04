@@ -1,0 +1,144 @@
+.aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* The bid panel: right column, sticky (design README, Listing page). */
+.panel {
+  position: sticky;
+  inset-block-start: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+
+.priceBlock {
+  display: flex;
+  flex-direction: column;
+}
+
+.priceBlock > span:first-child,
+.muted {
+  color: var(--ink-muted);
+}
+
+/* Stability NFR: tabular digits in a box that does not change width as bids arrive. */
+.price {
+  min-inline-size: 10ch;
+  color: var(--brand);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.urgent {
+  color: var(--brand);
+}
+
+.reserveMet {
+  color: var(--verified);
+}
+
+.reserveNotMet {
+  color: var(--flag);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.amountRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.amount {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.signIn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.signIn:hover {
+  color: var(--on-brand);
+}
+
+.outcome {
+  font-weight: 600;
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  color: var(--ink-muted);
+  font-weight: 600;
+  text-align: start;
+}
+
+.table th,
+.table td {
+  padding-block: var(--space-1);
+  padding-inline: 0 var(--space-2);
+  border-block-end: 1px solid var(--line);
+}
+
+/* Responsive NFR: on a phone the panel is a bar pinned to the bottom with the price and
+   the bid button. */
+@media (max-width: 900px) {
+  .panel {
+    position: fixed;
+    inset-block-end: 0;
+    inset-block-start: auto;
+    inset-inline: 0;
+    z-index: 1;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    border-width: 0;
+    border-block-start-width: 1px;
+    border-radius: 0;
+  }
+
+  .priceBlock {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+
+  .form label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
