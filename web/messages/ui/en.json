@@ -1,0 +1,254 @@
+{
+  "app": {
+    "name": "TurboBid",
+    "title_template": "%s · TurboBid",
+    "skip_to_content": "Skip to content"
+  },
+  "header": {
+    "nav_label": "Account",
+    "sign_in": "Sign in",
+    "sign_up": "Sign up",
+    "sign_out": "Sign out",
+    "signed_in_as": "Signed in as <foreign>{name}</foreign>"
+  },
+  "language": {
+    "other": "עברית"
+  },
+  "browse": {
+    "title": "Cars on auction",
+    "closed_title": "Closed auctions",
+    "empty": "No live auctions right now.",
+    "closed_empty": "No closed auctions yet.",
+    "show_closed": "See closed auctions",
+    "show_live": "See live auctions",
+    "results": "{count, plural, one {# car} other {# cars}}",
+    "filters": {
+      "legend": "Filter cars",
+      "make": "Make",
+      "model": "Model",
+      "year_min": "Year from",
+      "year_max": "Year to",
+      "max_price": "Highest price (NIS)",
+      "sort": "Order",
+      "sort_rank": "Most checked first",
+      "sort_ending": "Ending soonest",
+      "apply": "Apply",
+      "clear": "Clear"
+    }
+  },
+  "card": {
+    "no_photo": "No photo",
+    "not_checked": "Checks not ready",
+    "current_price": "Current bid",
+    "starting_price": "Starting price",
+    "time_left": "Time left",
+    "outcome": {
+      "sold": "Sold",
+      "reserve_not_met": "Reserve not met",
+      "no_bids": "No bids"
+    }
+  },
+  "units": {
+    "km": "<ltr>{km}</ltr> km"
+  },
+  "time_left": {
+    "days_hours": "{days}d {hours}h",
+    "closing": "Closing"
+  },
+  "bids": {
+    "count": "{count, plural, =0 {No bids} one {# bid} other {# bids}}"
+  },
+  "badges": {
+    "heading": "Checks",
+    "identity": "Identity",
+    "history": "History",
+    "condition": "Condition",
+    "not_evaluated": "The checks have not finished yet.",
+    "reasons_heading": "Why",
+    "source_registry": "Ministry of Transport registry, data as of <ltr>{date}</ltr>",
+    "source_registry_undated": "Ministry of Transport registry",
+    "source_document": "{type}, page <ltr>{page}</ltr>",
+    "coverage": "Based on {present} of {possible} documents",
+    "missing": "Missing: {items}"
+  },
+  "document_types": {
+    "registry": "Ministry of Transport registry",
+    "vehicle_licence": "Vehicle licence",
+    "claims_report": "Insurance claims report",
+    "lien_report": "Lien report",
+    "inspection_report": "Inspection report",
+    "garage_invoice": "Garage invoice",
+    "odometer_photo": "Odometer photo",
+    "other": "Other document"
+  },
+  "listing": {
+    "back": "All cars",
+    "photos_label": "Photos",
+    "photo_alt": "Photo {number} of {count}",
+    "no_photos": "No photos",
+    "description_heading": "From the seller",
+    "seller": "Seller",
+    "car_heading": "The car",
+    "plate": "Plate",
+    "year": "Year",
+    "mileage": "Mileage",
+    "fuel": "Fuel",
+    "gearbox": "Gearbox",
+    "owner_type": "Current owner",
+    "owner_count": "Owners so far",
+    "personal_import": "Personal import: the registry has no model details for this car.",
+    "documents_heading": "Facts verified in documents",
+    "no_documents": "No documents were read for this listing.",
+    "page": "page <ltr>{page}</ltr>",
+    "issued_on": "Issued <ltr>{date}</ltr>",
+    "uploaded_on": "Uploaded <ltr>{date}</ltr>, issue date not found",
+    "mileage_label": {
+      "registry": "from the registry",
+      "confirmed_by_document": "confirmed by a document",
+      "seller_reported": "stated by the seller"
+    }
+  },
+  "auction": {
+    "heading": "Auction",
+    "current_price": "Current bid",
+    "starting_price": "Starting price",
+    "time_left": "Time left",
+    "reserve_met": "Reserve met",
+    "reserve_not_met": "Reserve not met",
+    "amount_label": "Your bid (NIS)",
+    "minimum": "Minimum <ltr>{amount}</ltr>",
+    "submit": "Place bid",
+    "submitting": "Placing bid",
+    "bid_placed": "Your bid of <ltr>{amount}</ltr> is the highest.",
+    "sign_in_to_bid": "Sign in to bid",
+    "your_listing": "This is your listing.",
+    "history_heading": "Bid history",
+    "history_empty": "No bids yet.",
+    "history_bidder": "Bidder",
+    "history_amount": "Amount",
+    "history_time": "Time"
+  },
+  "outcome": {
+    "sold": "Sold for <ltr>{price}</ltr> to <foreign>{name}</foreign>.",
+    "reserve_not_met": "Not sold: the reserve was not met.",
+    "no_bids": "Not sold: there were no bids."
+  },
+  "auth": {
+    "sign_in_title": "Sign in",
+    "sign_up_title": "Create an account",
+    "email": "Email",
+    "password": "Password",
+    "password_hint": "At least 8 characters.",
+    "display_name": "Display name",
+    "display_name_hint": "Other people see only this name.",
+    "sign_in_submit": "Sign in",
+    "sign_up_submit": "Create account",
+    "submitting": "Sending",
+    "no_account": "New here? <link>Create an account</link>",
+    "have_account": "Already have an account? <link>Sign in</link>"
+  },
+  "errors": {
+    "unknown": "Something went wrong.",
+    "reference": "Reference: <ltr>{id}</ltr>",
+    "network_error": "Could not reach TurboBid. Check your connection and try again.",
+    "internal_error": "Something went wrong on our side. Try again in a moment.",
+    "validation_error": "Some fields need a change.",
+    "not_authenticated": "Sign in to continue.",
+    "invalid_credentials": "The email or the password is wrong.",
+    "email_taken": "An account with this email already exists.",
+    "listing_not_found": "This listing does not exist.",
+    "bid_too_low": "The bid is below the minimum.",
+    "already_highest_bidder": "You already hold the highest bid.",
+    "auction_closed": "This auction is no longer taking bids.",
+    "own_listing": "You cannot bid on your own listing."
+  },
+  "field_errors": {
+    "invalid": "This value is not valid.",
+    "missing": "Fill in this field.",
+    "string_too_short": "This is too short.",
+    "string_too_long": "This is too long.",
+    "value_error": "This value is not valid.",
+    "int_parsing": "Enter a whole number.",
+    "greater_than_equal": "This number is too low.",
+    "less_than_equal": "This number is too high."
+  },
+  "not_found": {
+    "title": "Page not found",
+    "body": "There is no page at this address.",
+    "back": "Back to all cars"
+  },
+  "enums": {
+    "fuel": {
+      "petrol": "Petrol",
+      "diesel": "Diesel",
+      "electric": "Electric",
+      "hybrid_petrol": "Hybrid, petrol",
+      "hybrid_diesel": "Hybrid, diesel",
+      "lpg": "LPG"
+    },
+    "gearbox": {
+      "automatic": "Automatic",
+      "manual": "Manual"
+    },
+    "owner_type": {
+      "private": "Private",
+      "leasing": "Leasing company",
+      "company": "Company",
+      "dealer": "Dealer",
+      "rental": "Rental company",
+      "other": "Other"
+    }
+  },
+  "fact_names": {
+    "unknown": "Other detail",
+    "plate": "Plate",
+    "vin": "VIN",
+    "make": "Make",
+    "model": "Model",
+    "year": "Year",
+    "colour": "Colour",
+    "ownership_date": "Ownership date",
+    "validity_date": "Valid until",
+    "tyre_front": "Front tyres",
+    "tyre_rear": "Rear tyres",
+    "lien_remark": "Lien remark",
+    "issue_date": "Issue date",
+    "period_from": "Period from",
+    "period_to": "Period to",
+    "claims_count": "Claims",
+    "active_pledges": "Active liens",
+    "date": "Date",
+    "station_name": "Inspection station",
+    "station_licence_number": "Station licence number",
+    "odometer": "Odometer",
+    "garage_name": "Garage",
+    "work_summary": "Work done",
+    "finding": {
+      "engine": "Engine",
+      "gearbox": "Gearbox",
+      "brakes": "Brakes",
+      "suspension": "Suspension",
+      "chassis_body": "Chassis and body",
+      "airbags": "Airbags"
+    },
+    "claim": {
+      "date": "Claim {number}: date",
+      "damage_type": "Claim {number}: damage",
+      "status": "Claim {number}: status"
+    }
+  },
+  "fact_values": {
+    "yes": "Yes",
+    "no": "No",
+    "finding": {
+      "ok": "No issues",
+      "minor": "Minor issue",
+      "fault": "Fault"
+    },
+    "damage_type": {
+      "partial": "Partial damage",
+      "theft": "Theft",
+      "total_loss": "Total loss"
+    }
+  }
+}
