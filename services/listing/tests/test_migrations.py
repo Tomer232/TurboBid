@@ -93,6 +93,24 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "position",
         "created_at",
     }
+    # Spec 008a: questions.
+    question_columns = {c["name"] for c in insp.get_columns("questions", schema="listing")}
+    assert question_columns == {
+        "id",
+        "listing_id",
+        "asker_id",
+        "text",
+        "language",
+        "status",
+        "sentences",
+        "suggested_document_type",
+        "seller_reply",
+        "seller_replied_at",
+        "created_at",
+        "answered_at",
+    }
+    question_indexes = {i["name"] for i in insp.get_indexes("questions", schema="listing")}
+    assert {"ix_questions_listing", "ix_questions_asker"} <= question_indexes
     command.downgrade(cfg, "base")
     assert inspect(engine).get_table_names(schema="registry") == []
     command.upgrade(cfg, "head")
