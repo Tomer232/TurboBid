@@ -1,0 +1,591 @@
+"""Questions on a listing: spec 008a QA-1 to QA-11, AC-1 to AC-11.
+
+agent-service is mocked at the HTTP boundary (NF-34): an httpx transport that records each
+request and plays a chosen answer. Postgres is real.
+"""
+
+from __future__ import annotations
+
+import json
+import socket
+import uuid
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+import pytest
+from listing.agent_client import AgentClient
+from listing.models import Outbox, Question
+from listing.questions import NEXT_STATUSES, can_move, store_answer
+from listing.schemas import AnswerResult
+from listing_testkit import (
+    add_document,
+    close_now,
+    create_listing,
+    pdf_bytes,
+    sign_up,
+    transition,
+)
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+PLATE = "1234567"
+OTHER_PLATE = "7654321"
+
+ANSWERED = {
+    "outcome": "answered",
+    "sentences": [
+        {
+            "text": "The report lists no claims.",
+            "citations": [
+                {
+                    "source_id": "fact:00000000-0000-0000-0000-000000000001",
+                    "kind": "fact",
+                    "scope": "listing",
+                    "quote": "claims_count: 0",
+                    "document_id": None,
+                    "page": 1,
+                }
+            ],
+        }
+    ],
+    "suggested_document_type": None,
+}
+NOT_PROVIDED = {
+    "outcome": "not_provided",
+    "sentences": [],
+    "suggested_document_type": "lien_report",
+}
+DECLINED = {"outcome": "declined", "sentences": [], "suggested_document_type": None}
+
+
+class FakeAgent:
+    """agent-service's `POST /internal/v1/answers`: records each request body and answers
+    with `status` and `body`. `during_call` runs while the call is held open."""
+
+    def __init__(self) -> None:
+        self.requests: list[dict[str, Any]] = []
+        self.status = 200
+        self.body: dict[str, Any] = ANSWERED
+        self.during_call: Callable[[], None] | None = None
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/internal/v1/answers"
+        self.requests.append(json.loads(request.content))
+        if self.during_call is not None:
+            self.during_call()
+        return httpx.Response(self.status, json=self.body)
+
+
+@pytest.fixture
+def use_agent_client(app) -> Iterator[Callable[[AgentClient], None]]:
+    original = app.state.agent_client
+
+    def _use(agent_client: AgentClient) -> None:
+        app.state.agent_client = agent_client
+
+    yield _use
+    app.state.agent_client = original
+
+
+@pytest.fixture
+def agent(use_agent_client) -> FakeAgent:
+    fake = FakeAgent()
+    use_agent_client(AgentClient("http://agent.test", 5, transport=httpx.MockTransport(fake)))
+    return fake
+
+
+@pytest.fixture
+def seller(client) -> dict:
+    return sign_up(client, display_name="Seller")
+
+
+@pytest.fixture
+def buyer(make_client, seller) -> httpx.Client:
+    """A signed-in buyer in a separate browser. Depends on `seller` so the seller signs up
+    first in the default client."""
+    buyer_client = make_client()
+    sign_up(buyer_client, email="buyer@example.com", display_name="Buyer")
+    return buyer_client
+
+
+def field(name: str, value: Any, status: str = "verified") -> dict:
+    return {"name": name, "value": value, "quote": f"{name}: {value}", "page": 1, "status": status}
+
+
+def live_listing(client, add_vehicle, plate: str = PLATE) -> dict:
+    """A live listing with a read claims report holding one verified and one unverified
+    fact, evaluated into badges (spec 006a)."""
+    add_vehicle(plate)
+    listing_id = create_listing(client, plate)["id"]
+    document = add_document(client, listing_id, pdf_bytes(seed=int(plate)))
+    assert document.status_code == 201, document.text
+    document_id = document.json()["id"]
+    assert client.post(f"/api/v1/listings/{listing_id}/submit").status_code == 202
+    reading = {
+        "document_id": document_id,
+        "outcome": "read",
+        "document_type": "claims_report",
+        "read_method": "text",
+        "issue_date": "2026-11-30",
+        "issuer": "Clearing center",
+        "fields": [field("claims_count", 0), field("period_from", "2020-01-01", "unverified")],
+    }
+    resp = client.put(f"/internal/v1/documents/{document_id}/reading", json=reading)
+    assert resp.status_code == 200, resp.text
+    assert client.post(f"/internal/v1/listings/{listing_id}/evaluate").status_code == 200
+    assert transition(client, listing_id, "live").status_code == 200
+    return {"id": listing_id, "document_id": document_id}
+
+
+def ask(client, listing_id: str, question: str = "How many owners?") -> httpx.Response:
+    return client.post(f"/api/v1/listings/{listing_id}/questions", json={"text": question})
+
+
+def reply(client, question_id: str, answer: str = "Two owners.") -> httpx.Response:
+    return client.post(f"/api/v1/questions/{question_id}/reply", json={"text": answer})
+
+
+def public_list(client, listing_id: str) -> dict:
+    resp = client.get(f"/api/v1/listings/{listing_id}/questions")
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def outbox_rows(db: Session, event_type: str) -> list[Outbox]:
+    return list(db.scalars(select(Outbox).where(Outbox.event_type == event_type)))
+
+
+def stored_question(db: Session, question_id: str) -> Question:
+    return db.get(Question, uuid.UUID(question_id), populate_existing=True)
+
+
+def forwarded_question(agent: FakeAgent, buyer, listing_id: str, text: str) -> str:
+    agent.body = NOT_PROVIDED
+    resp = ask(buyer, listing_id, text)
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
+
+
+def failed_question_id(db: Session) -> str:
+    return str(db.scalar(select(Question.id).where(Question.status == "failed")))
+
+
+# ---------- asking (QA-1, QA-4, QA-5) ----------
+
+
+def test_ac1_buyer_asks_on_a_live_listing_and_gets_the_answer(
+    client, add_vehicle, buyer, agent, db
+):
+    """AC-1 / QA-1 / QA-4: 201 with the mocked outcome stored."""
+    listing = live_listing(client, add_vehicle)
+    resp = ask(buyer, listing["id"], "  Any claims?  ")
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["status"] == "answered"
+    assert body["text"] == "Any claims?"
+    assert body["asker_display_name"] == "Buyer"
+    assert body["sentences"][0]["text"] == "The report lists no claims."
+    assert len(agent.requests) == 1
+    question = stored_question(db, body["id"])
+    assert question.status == "answered"
+    assert question.answered_at is not None
+    assert question.sentences == body["sentences"]
+
+
+def test_ac1_seller_closed_listing_and_no_session_are_refused(
+    client, add_vehicle, buyer, agent, make_client, engine
+):
+    """AC-1: own_listing, listing_not_live and not_authenticated; agent-service is never
+    called."""
+    listing = live_listing(client, add_vehicle)
+    own = ask(client, listing["id"])
+    assert (own.status_code, own.json()["code"]) == (403, "own_listing")
+    anonymous = ask(make_client(), listing["id"])
+    assert (anonymous.status_code, anonymous.json()["code"]) == (401, "not_authenticated")
+    close_now(client, engine, listing["id"])
+    closed = ask(buyer, listing["id"])
+    assert (closed.status_code, closed.json()["code"]) == (409, "listing_not_live")
+    assert agent.requests == []
+
+
+def test_qa1_unknown_or_unpublished_listing_and_bad_text(client, add_vehicle, buyer, agent):
+    """QA-1: 404 for an unknown or draft listing; text is 3 to 500 characters after trimming."""
+    assert ask(buyer, str(uuid.uuid4())).json()["code"] == "listing_not_found"
+    add_vehicle(OTHER_PLATE)
+    draft = create_listing(client, OTHER_PLATE)
+    assert ask(buyer, draft["id"]).status_code == 404
+    listing = live_listing(client, add_vehicle)
+    for bad in ("  ab   ", "x" * 501):
+        resp = ask(buyer, listing["id"], bad)
+        assert (resp.status_code, resp.json()["code"]) == (422, "validation_error")
+    assert ask(buyer, listing["id"], " " + "x" * 500 + " ").status_code == 201
+    assert len(agent.requests) == 1
+
+
+def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer, agent, db):
+    """AC-2 / QA-6 / NF-24: verified document facts with type, quote and page; no
+    unverified fact, no nudge; only this listing's published seller statements."""
+    listing = live_listing(client, add_vehicle)
+    other = live_listing(client, add_vehicle, OTHER_PLATE)
+    other_question = forwarded_question(agent, buyer, other["id"], "Service history?")
+    assert reply(client, other_question, "At the dealer.").status_code == 200
+    agent.body = ANSWERED
+    assert ask(buyer, listing["id"]).status_code == 201
+
+    sent = agent.requests[-1]
+    assert sent["text"] == "How many owners?"
+    assert sent["listing"] == {
+        "id": listing["id"],
+        "model_key": {"make_code": "413", "model_code": "1092", "year": 2019},
+    }
+    document_facts = [f for f in sent["facts"] if f["source"] == "document"]
+    assert document_facts == [
+        {
+            "id": document_facts[0]["id"],
+            "source": "document",
+            "name": "claims_count",
+            "value": 0,
+            "as_of": "2026-11-30",
+            "document_id": listing["document_id"],
+            "document_type": "claims_report",
+            "quote": "claims_count: 0",
+            "page": 1,
+        }
+    ]
+    assert "period_from" not in {f["name"] for f in sent["facts"]}
+    assert {f["source"] for f in sent["facts"]} == {"registry", "seller", "document"}
+    assert [b["badge"] for b in sent["badges"]] == ["identity", "history", "condition"]
+    for badge in sent["badges"]:
+        assert set(badge) == {"badge", "colour", "reasons"}
+        assert all(set(reason) == {"rule_id", "params"} for reason in badge["reasons"])
+    assert sent["statements"] == []
+    flat = json.dumps(sent)
+    assert "s3_key" not in flat
+    assert "nudges" not in flat
+    assert "unverified" not in flat
+
+
+def test_ac3_language_is_set_in_code(client, add_vehicle, buyer, agent, db):
+    """AC-3 / QA-5: Hebrew if the text holds a Hebrew letter, else English; sent along."""
+    listing = live_listing(client, add_vehicle)
+    hebrew = ask(buyer, listing["id"], "מה מספר הבעלים?").json()
+    english = ask(buyer, listing["id"], "How many owners?").json()
+    assert (hebrew["language"], english["language"]) == ("he", "en")
+    assert stored_question(db, hebrew["id"]).language == "he"
+    assert [r["language"] for r in agent.requests] == ["he", "en"]
+
+
+def test_qa4_a_result_for_a_question_no_longer_pending_changes_nothing(
+    client, add_vehicle, buyer, agent, db
+):
+    """QA-4 / QA-3: a late answer for a failed question leaves it failed."""
+    listing = live_listing(client, add_vehicle)
+    agent.status, agent.body = 503, {"code": "ai_unavailable"}
+    assert ask(buyer, listing["id"]).status_code == 503
+    question_id = uuid.UUID(failed_question_id(db))
+    late = AnswerResult.model_validate(NOT_PROVIDED)
+    store_answer(db, question_id, late, datetime.now(UTC))
+    question = stored_question(db, str(question_id))
+    assert (question.status, question.suggested_document_type) == ("failed", None)
+    assert outbox_rows(db, "question.forwarded") == []
+
+
+@pytest.mark.nodb
+def test_qa3_status_machine():
+    """QA-3: pending to one of four outcomes; not_provided to answered_by_seller; nothing else."""
+    assert {
+        "pending": {"answered", "not_provided", "declined", "failed"},
+        "not_provided": {"answered_by_seller"},
+    } == NEXT_STATUSES
+    assert can_move("not_provided", "answered_by_seller")
+    assert not can_move("answered", "answered_by_seller")
+    assert not can_move("answered_by_seller", "answered_by_seller")
+    assert not can_move("failed", "answered")
+
+
+# ---------- the public list (QA-9) ----------
+
+
+def test_ac4_public_list_shows_answered_and_hides_declined_and_failed(
+    client, add_vehicle, buyer, agent, make_client
+):
+    """AC-4 / QA-9: answered with sentences and citations; declined and failed not listed;
+    display names and never an email; no sign-in needed."""
+    listing = live_listing(client, add_vehicle)
+    agent.body = ANSWERED
+    answered = ask(buyer, listing["id"], "Any claims?").json()
+    agent.body = DECLINED
+    declined = ask(buyer, listing["id"], "Should I bid 50,000?")
+    assert declined.json()["status"] == "declined"  # the asker gets their own back
+    agent.status = 503
+    assert ask(buyer, listing["id"], "Is it red?").status_code == 503
+
+    resp = make_client().get(f"/api/v1/listings/{listing['id']}/questions")
+    assert resp.status_code == 200, resp.text
+    page = resp.json()
+    assert [q["id"] for q in page["items"]] == [answered["id"]]
+    assert page["total"] == 1
+    item = page["items"][0]
+    assert item["asker_display_name"] == "Buyer"
+    assert item["sentences"][0]["citations"][0] == {
+        "source_id": "fact:00000000-0000-0000-0000-000000000001",
+        "kind": "fact",
+        "scope": "listing",
+        "quote": "claims_count: 0",
+        "document_id": None,
+        "document_type": None,
+        "page": 1,
+    }
+    assert "@" not in resp.text
+
+
+def test_qa9_newest_first_and_cited_documents_get_their_type(client, add_vehicle, buyer, agent):
+    """QA-9: newest first; a citation of a document carries its type (section 4)."""
+    listing = live_listing(client, add_vehicle)
+    first = ask(buyer, listing["id"], "First question?").json()
+    citation = {
+        "source_id": "chunk:" + str(uuid.uuid4()),
+        "kind": "document",
+        "scope": "listing",
+        "quote": "No claims",
+        "document_id": listing["document_id"],
+        "page": 2,
+    }
+    agent.body = {"outcome": "answered", "sentences": [{"text": "None.", "citations": [citation]}]}
+    second = ask(buyer, listing["id"], "Second question?").json()
+    items = public_list(client, listing["id"])["items"]
+    assert [q["id"] for q in items] == [second["id"], first["id"]]
+    assert items[0]["sentences"][0]["citations"][0]["document_type"] == "claims_report"
+
+
+def test_qa9_unknown_listing(client):
+    """QA-9: 404 listing_not_found."""
+    resp = client.get(f"/api/v1/listings/{uuid.uuid4()}/questions")
+    assert (resp.status_code, resp.json()["code"]) == (404, "listing_not_found")
+
+
+# ---------- not provided and the seller's reply (QA-7, QA-8, Q-9) ----------
+
+
+def test_ac5_not_provided_keeps_the_document_type_and_forwards_once(
+    client, add_vehicle, seller, buyer, agent, db
+):
+    """AC-5 / QA-7: suggested type stored; exactly one question.forwarded row."""
+    listing = live_listing(client, add_vehicle)
+    agent.body = NOT_PROVIDED
+    body = ask(buyer, listing["id"], "Any liens?").json()
+    assert (body["status"], body["suggested_document_type"]) == ("not_provided", "lien_report")
+    assert stored_question(db, body["id"]).suggested_document_type == "lien_report"
+    rows = outbox_rows(db, "question.forwarded")
+    assert len(rows) == 1
+    payload = rows[0].payload
+    assert payload["question_id"] == body["id"]
+    assert payload["listing_id"] == listing["id"]
+    assert payload["seller_id"] == seller["id"]
+    asker_id = str(stored_question(db, body["id"]).asker_id)
+    assert payload["asker_id"] == asker_id
+    assert {"event_id", "request_id", "occurred_at"} <= set(payload)
+    assert public_list(client, listing["id"])["items"][0]["status"] == "not_provided"
+
+
+def test_ac6_only_the_seller_replies_once(client, add_vehicle, buyer, agent, db, make_client):
+    """AC-6 / QA-8: the reply is published and leaves one question.answered row; a second
+    reply is 409; anyone else is 403."""
+    listing = live_listing(client, add_vehicle)
+    question_id = forwarded_question(agent, buyer, listing["id"], "Any liens?")
+
+    stranger = make_client()
+    sign_up(stranger, display_name="Stranger")
+    for other in (buyer, stranger):
+        resp = reply(other, question_id)
+        assert (resp.status_code, resp.json()["code"]) == (403, "not_owner")
+
+    resp = reply(client, question_id, "  No liens.  ")
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert (body["status"], body["seller_reply"]) == ("answered_by_seller", "No liens.")
+    assert body["seller_replied_at"] is not None
+    assert body["asker_display_name"] == "Buyer"
+    assert public_list(client, listing["id"])["items"][0]["seller_reply"] == "No liens."
+    assert len(outbox_rows(db, "question.answered")) == 1
+
+    again = reply(client, question_id, "Still none.")
+    assert (again.status_code, again.json()["code"]) == (409, "question_not_awaiting_reply")
+    assert len(outbox_rows(db, "question.answered")) == 1
+
+
+def test_qa8_reply_rules(client, add_vehicle, buyer, agent, make_client):
+    """QA-8: only a not_provided question takes a reply; 1 to 1,000 characters; 404 and 401."""
+    listing = live_listing(client, add_vehicle)
+    answered = ask(buyer, listing["id"]).json()
+    resp = reply(client, answered["id"])
+    assert (resp.status_code, resp.json()["code"]) == (409, "question_not_awaiting_reply")
+    question_id = forwarded_question(agent, buyer, listing["id"], "Any liens?")
+    for bad in ("   ", "x" * 1001):
+        resp = reply(client, question_id, bad)
+        assert (resp.status_code, resp.json()["code"]) == (422, "validation_error")
+    assert reply(client, str(uuid.uuid4())).json()["code"] == "question_not_found"
+    assert reply(make_client(), question_id).status_code == 401
+
+
+def test_ac7_the_next_question_carries_the_sellers_reply(client, add_vehicle, buyer, agent):
+    """AC-7 / Q-9: after the reply, the next call's statements hold it."""
+    listing = live_listing(client, add_vehicle)
+    question_id = forwarded_question(agent, buyer, listing["id"], "Any liens?")
+    replied = reply(client, question_id, "No liens.").json()
+    agent.body = ANSWERED
+    assert ask(buyer, listing["id"], "Is there a lien?").status_code == 201
+    assert agent.requests[-1]["statements"] == [
+        {
+            "question_id": question_id,
+            "question_text": "Any liens?",
+            "reply_text": "No liens.",
+            "replied_at": agent.requests[-1]["statements"][0]["replied_at"],
+        }
+    ]
+    sent_at = datetime.fromisoformat(agent.requests[-1]["statements"][0]["replied_at"])
+    assert sent_at == datetime.fromisoformat(replied["seller_replied_at"])
+
+
+# ---------- rate limit (QA-2) ----------
+
+
+def test_ac8_eleventh_question_in_an_hour_is_rate_limited(client, add_vehicle, buyer, agent, clock):
+    """AC-8 / QA-2: failed questions count too; Retry-After until the oldest of the ten is
+    an hour old; another listing is not limited."""
+    start = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
+    clock.set(start)
+    listing = live_listing(client, add_vehicle)
+    other = live_listing(client, add_vehicle, OTHER_PLATE)
+    agent.status = 503
+    assert ask(buyer, listing["id"], "Question zero?").status_code == 503  # failed, counts
+    agent.status = 200
+    clock.set(start + timedelta(minutes=10))
+    for number in range(9):
+        assert ask(buyer, listing["id"], f"Question {number}?").status_code == 201
+
+    clock.set(start + timedelta(minutes=20))
+    limited = ask(buyer, listing["id"], "One more?")
+    assert (limited.status_code, limited.json()["code"]) == (429, "rate_limited")
+    assert limited.headers["retry-after"] == str(40 * 60)
+    assert ask(buyer, other["id"], "Elsewhere?").status_code == 201
+
+    clock.set(start + timedelta(minutes=60, seconds=1))
+    assert ask(buyer, listing["id"], "One more?").status_code == 201
+    assert len(agent.requests) == 12  # the refused question never reached agent-service
+
+
+# ---------- agent-service failing (QA-11) ----------
+
+
+def unanswering_server() -> socket.socket:
+    """A socket that accepts connections and never answers: the call times out."""
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(("127.0.0.1", 0))
+    server.listen(5)
+    return server
+
+
+def closed_port() -> int:
+    """A port nothing listens on: the connection is refused."""
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    return port
+
+
+@pytest.mark.parametrize("failure", ["503", "timeout", "refused"])
+def test_ac9_agent_failure_stores_failed_and_answers_503(
+    failure, client, add_vehicle, buyer, agent, use_agent_client, db
+):
+    """AC-9 / QA-11 / NF-3: stored failed; 503 ai_unavailable with Retry-After: 10."""
+    listing = live_listing(client, add_vehicle)
+    server = unanswering_server()
+    try:
+        if failure == "503":
+            agent.status, agent.body = 503, {"code": "ai_unavailable"}
+        elif failure == "timeout":
+            port = server.getsockname()[1]
+            use_agent_client(AgentClient(f"http://127.0.0.1:{port}", 0.3))
+        else:
+            use_agent_client(AgentClient(f"http://127.0.0.1:{closed_port()}", 2))
+        resp = ask(buyer, listing["id"])
+    finally:
+        server.close()
+    assert (resp.status_code, resp.json()["code"]) == (503, "ai_unavailable")
+    assert resp.headers["retry-after"] == "10"
+    statuses = db.scalars(select(Question.status)).all()
+    assert statuses == ["failed"]
+    assert public_list(client, listing["id"])["items"] == []
+
+
+def test_qa11_an_answer_off_the_contract_is_a_failure(client, add_vehicle, buyer, agent, db):
+    """QA-11: a 200 whose body is not the agreed shape is treated like agent-service down."""
+    listing = live_listing(client, add_vehicle)
+    agent.body = {"outcome": "maybe"}
+    assert ask(buyer, listing["id"]).status_code == 503
+    assert db.scalars(select(Question.status)).all() == ["failed"]
+
+
+# ---------- no transaction during the call (QA-4) ----------
+
+
+def test_ac10_no_transaction_is_open_while_agent_service_answers(
+    client, add_vehicle, buyer, agent, engine
+):
+    """AC-10 / QA-4: while the mocked call is held open, another connection can lock the
+    listing row and the question row without waiting."""
+    listing = live_listing(client, add_vehicle)
+    locked: list[str] = []
+
+    def lock_rows_from_another_connection() -> None:
+        with engine.connect() as conn, conn.begin():
+            conn.execute(
+                text("SELECT id FROM listing.listings WHERE id = :id FOR UPDATE NOWAIT"),
+                {"id": listing["id"]},
+            )
+            locked.append("listing")
+            conn.execute(text("SELECT id FROM listing.questions FOR UPDATE NOWAIT"))
+            locked.append("question")
+
+    agent.during_call = lock_rows_from_another_connection
+    assert ask(buyer, listing["id"]).status_code == 201
+    assert locked == ["listing", "question"]
+
+
+# ---------- the seller's list (QA-10) ----------
+
+
+def test_ac11_awaiting_reply_lists_not_provided_questions_oldest_first(
+    client, add_vehicle, buyer, agent, make_client
+):
+    """AC-11 / QA-10: not_provided questions from all the seller's listings, oldest first,
+    and nothing else."""
+    first = live_listing(client, add_vehicle)
+    second = live_listing(client, add_vehicle, OTHER_PLATE)
+    oldest = forwarded_question(agent, buyer, first["id"], "Any liens?")
+    newer = forwarded_question(agent, buyer, second["id"], "Service book?")
+    replied = forwarded_question(agent, buyer, first["id"], "Accidents?")
+    assert reply(client, replied, "None.").status_code == 200
+    agent.body = ANSWERED
+    assert ask(buyer, first["id"], "Colour?").status_code == 201
+
+    other_seller = make_client()
+    sign_up(other_seller, display_name="Other seller")
+    add_vehicle("1111111")
+    third = create_listing(other_seller, "1111111")
+    assert other_seller.post(f"/api/v1/listings/{third['id']}/submit").status_code == 202
+    assert transition(other_seller, third["id"], "live").status_code == 200
+    forwarded_question(agent, buyer, third["id"], "Not for this seller?")
+
+    resp = client.get("/api/v1/users/me/questions/awaiting-reply")
+    assert resp.status_code == 200, resp.text
+    items = resp.json()["items"]
+    assert [q["id"] for q in items] == [oldest, newer]
+    assert items[0]["listing_id"] == first["id"]
+    assert items[0]["listing_title"] == "Family car, one owner"
+    assert all(q["status"] == "not_provided" for q in items)
+    assert make_client().get("/api/v1/users/me/questions/awaiting-reply").status_code == 401
