@@ -476,6 +476,53 @@ class Photo(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class QuestionStatus(enum.StrEnum):
+    """Spec 008 QA-3: `pending` until agent-service answers; `not_provided` until the
+    seller replies."""
+
+    pending = "pending"
+    answered = "answered"
+    not_provided = "not_provided"
+    declined = "declined"
+    failed = "failed"
+    answered_by_seller = "answered_by_seller"
+
+
+class Question(Base):
+    """A buyer's question on a listing and its answer (spec 008a)."""
+
+    __tablename__ = "questions"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_in(QuestionStatus)})", name="status"),
+        CheckConstraint("language IN ('he', 'en')", name="language"),
+        CheckConstraint(
+            f"suggested_document_type IS NULL OR suggested_document_type IN ({_in(DocumentType)})",
+            name="suggested_document_type",
+        ),
+        Index("ix_questions_listing", "listing_id", "created_at"),
+        # QA-2: the rate limit counts one asker's questions on one listing.
+        Index("ix_questions_asker", "asker_id", "listing_id", "created_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id")
+    )
+    asker_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
+    )
+    text: Mapped[str] = mapped_column(Text)
+    language: Mapped[str] = mapped_column(String(2))
+    status: Mapped[str] = mapped_column(String(24))
+    sentences: Mapped[list] = mapped_column(JSONB, default=list)
+    suggested_document_type: Mapped[str | None] = mapped_column(String(24))
+    seller_reply: Mapped[str | None] = mapped_column(Text)
+    seller_replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Vehicle(Base):
     """registry.vehicles: one row per active car (loaded by spec 014)."""
 

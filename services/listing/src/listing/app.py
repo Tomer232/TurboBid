@@ -23,9 +23,11 @@ from listing import (
     health,
     listings,
     photos,
+    questions,
     registry_routes,
     users,
 )
+from listing.agent_client import AgentClient
 from listing.clock import system_clock
 from listing.db import make_engine, make_sessionmaker
 from listing.file_store import FileStore, aws_client
@@ -63,7 +65,8 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
         description=(
             "Users, sessions, listings (spec 001), the registry copy (spec 014), "
             "bids and auction close (spec 002), photos and documents (spec 003), "
-            "facts, badges and the trust rank (spec 006a)."
+            "facts, badges and the trust rank (spec 006a), questions answered with quotes "
+            "(spec 008a)."
         ),
     )
     app.state.settings = settings
@@ -76,6 +79,9 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.state.engine = engine
     app.state.sessionmaker = make_sessionmaker(engine)
     app.state.registry_loader = config_from_settings(settings)
+    app.state.agent_client = AgentClient(
+        settings.agent_service_url, settings.answer_timeout_seconds
+    )
 
     install_error_handlers(app)
     install_problem_openapi(app)
@@ -91,6 +97,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(auction.router, prefix=API_PREFIX)
     app.include_router(documents.router, prefix=API_PREFIX)
     app.include_router(photos.router, prefix=API_PREFIX)
+    app.include_router(questions.router, prefix=API_PREFIX)
     app.include_router(auction.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(listings.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(documents.internal_router, prefix=INTERNAL_PREFIX)

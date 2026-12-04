@@ -43,6 +43,7 @@ class ProblemError(Exception):
         *,
         errors: list[dict[str, str]] | None = None,
         extra: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(detail or code)
         self.status = status
@@ -50,6 +51,7 @@ class ProblemError(Exception):
         self.detail = detail
         self.errors = errors
         self.extra = extra or {}
+        self.headers = headers or {}
 
 
 class ProblemResponse(JSONResponse):
@@ -121,7 +123,12 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ProblemError)
     async def _problem(_: Request, exc: ProblemError) -> ProblemResponse:
         return problem_response(
-            exc.status, exc.code, exc.detail, errors=exc.errors, extra=exc.extra
+            exc.status,
+            exc.code,
+            exc.detail,
+            errors=exc.errors,
+            extra=exc.extra,
+            headers=exc.headers,
         )
 
     @app.exception_handler(RequestValidationError)
