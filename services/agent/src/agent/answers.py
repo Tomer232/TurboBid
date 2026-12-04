@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import logging
 
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Request
 from tb_common.openapi import errors
 
 from agent.assistant import Assistant, answer_of_run
-from agent.bedrock import BedrockClient
+from agent.bedrock import BedrockClient, ModelUnavailable
 from agent.db import DB
 from agent.schemas import AnswerIn, AnswerOut
 
@@ -42,6 +43,10 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
         run = Assistant(body, db, bedrock, state.answer_model, trace).run()
     except Exception as exc:
         bedrock.tracer.end(trace, error=type(exc).__name__)
+        # QB-11: listing-service reads any status but 200 and 503 as a bug, so a Bedrock
+        # error that is not retried (a refused request) is ai_unavailable too.
+        if isinstance(exc, ClientError | BotoCoreError):
+            raise ModelUnavailable(type(exc).__name__) from exc
         raise
     answer = answer_of_run(run)
     bedrock.tracer.end(

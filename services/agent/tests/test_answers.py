@@ -24,6 +24,7 @@ from agent_testkit import (
     stats_row,
     throttling_error,
 )
+from botocore.exceptions import ClientError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -491,6 +492,26 @@ def test_ac23_bedrock_down_gives_ai_unavailable(client, bedrock):
     assert resp.json()["code"] == "ai_unavailable"
     assert resp.headers["Retry-After"] == "10"
     assert len(bedrock.message_calls) == 4
+
+
+def test_ac23_a_refused_bedrock_request_gives_ai_unavailable(client, bedrock):
+    """QB-11: a Bedrock error that is not retried is also 503 ai_unavailable, the only
+    failure status listing-service expects."""
+    bedrock.replies = [
+        ClientError(
+            {
+                "Error": {"Code": "ValidationException", "Message": "bad request"},
+                "ResponseMetadata": {"HTTPStatusCode": 400},
+            },
+            "InvokeModel",
+        )
+    ]
+
+    resp = client.post("/internal/v1/answers", json=question_body(uuid.uuid4()))
+
+    assert resp.status_code == 503
+    assert resp.json()["code"] == "ai_unavailable"
+    assert len(bedrock.message_calls) == 1
 
 
 def test_ac23_search_that_cannot_embed_gives_ai_unavailable(client, bedrock):
