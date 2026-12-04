@@ -4,7 +4,9 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- Web UI (`web/`, Next.js): Hebrew and English with right-to-left layout and a language switch that keeps the page; sign up, sign in and sign out; browse with filters, sort and closed auctions; the listing page with photos, the three badges and their sources, car facts, document facts and the live auction panel with bidding and bid history. New settings `LISTING_API_URL` and `AGENT_API_URL` (spec 010a)
 
 ## v0.2.0 - 2026-12-03
 
