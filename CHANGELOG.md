@@ -4,7 +4,9 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- agent-service answers a buyer's question on a listing (`POST /internal/v1/answers`, called by listing-service): a LangGraph assistant on Claude with three tools (`get_facts`, `search_chunks`, `ask_seller`), at most 5 tool steps and a forced final answer, and a quote check in code that keeps only sentences whose quotes are found word for word in a source the tools returned. Outcomes `answered`, `not_provided` (with the document that would answer) and `declined`; one Langfuse trace per question. New optional settings `ANSWER_MODEL_ID` (defaults to `DOCUMENT_MODEL_ID`), `ANSWER_STEP_MAX_TOKENS`, `ANSWER_FINAL_MAX_TOKENS`, `ANSWER_EFFORT`; new dependency `langgraph` (spec 008b)
 
 ## v0.2.0 - 2026-12-03
 

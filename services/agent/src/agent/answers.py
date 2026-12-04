@@ -1,0 +1,61 @@
+"""Answering one buyer question on a listing (spec 008b): `POST /internal/v1/answers`.
+
+Called by listing-service only, with the listing context a buyer may see. Nothing about the
+question is stored here; the chunk store is only read (QB-1).
+"""
+
+from __future__ import annotations
+
+import logging
+
+from fastapi import APIRouter, Request
+from tb_common.openapi import errors
+
+from agent.assistant import Assistant, answer_of_run
+from agent.bedrock import BedrockClient
+from agent.db import DB
+from agent.schemas import AnswerIn, AnswerOut
+
+log = logging.getLogger("agent.answers")
+
+router = APIRouter(tags=["answers"])
+
+
+@router.post(
+    "/answers",
+    response_model=AnswerOut,
+    responses=errors(
+        (409, "embedding_model_mismatch"), (422, "validation_error"), (503, "ai_unavailable")
+    ),
+)
+def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
+    """Run the assistant on one question and return its outcome, with only the sentences
+    whose quotes were found in their sources (QB-5)."""
+    state = request.app.state
+    bedrock: BedrockClient = state.bedrock
+    # QB-12: one trace per question.
+    trace = bedrock.tracer.start_trace(
+        "answer",
+        metadata={"question_id": str(body.question_id), "listing_id": str(body.listing.id)},
+    )
+    try:
+        run = Assistant(body, db, bedrock, state.answer_model, trace).run()
+    except Exception as exc:
+        bedrock.tracer.end(trace, error=type(exc).__name__)
+        raise
+    answer = answer_of_run(run)
+    bedrock.tracer.end(
+        trace,
+        output={"outcome": answer.outcome, "sentences": len(answer.sentences)},
+        metadata={"model_steps": run["model_steps"], "sources": len(run["sources"])},
+    )
+    log.info(
+        "question answered",
+        extra={
+            "question_id": str(body.question_id),
+            "listing_id": str(body.listing.id),
+            "outcome": answer.outcome,
+            "model_steps": run["model_steps"],
+        },
+    )
+    return answer

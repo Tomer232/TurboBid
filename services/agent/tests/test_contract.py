@@ -52,6 +52,7 @@ def test_ac1_every_route_is_internal():
         "/internal/v1/chunks/model-stats/refresh",
         "/internal/v1/retrieval/search",
         "/internal/v1/retrieval/listing-cards",
+        "/internal/v1/answers",
     }
 
 

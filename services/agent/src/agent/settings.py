@@ -15,6 +15,10 @@ DEFAULT_DOCUMENT_MAX_OUTPUT_TOKENS = 16_000
 # How hard the document model thinks (BR-2); spec 013 measures and tunes it.
 DEFAULT_DOCUMENT_EFFORT = "low"
 DOCUMENT_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# Output caps of the assistant's model calls, thinking included (spec 008b QB-2, NF-18).
+DEFAULT_ANSWER_STEP_MAX_TOKENS = 800
+DEFAULT_ANSWER_FINAL_MAX_TOKENS = 1000
+DEFAULT_ANSWER_EFFORT = "low"
 
 
 @dataclass(frozen=True)
@@ -31,6 +35,12 @@ class Settings:
     document_model_id: str | None = None
     document_max_output_tokens: int = DEFAULT_DOCUMENT_MAX_OUTPUT_TOKENS
     document_effort: str = DEFAULT_DOCUMENT_EFFORT
+    # The model that answers questions on a listing (spec 008b). Unset means the document
+    # model: both are Claude Sonnet 5.5, and spec 013 may tune them apart.
+    answer_model_id: str | None = None
+    answer_step_max_tokens: int = DEFAULT_ANSWER_STEP_MAX_TOKENS
+    answer_final_max_tokens: int = DEFAULT_ANSWER_FINAL_MAX_TOKENS
+    answer_effort: str = DEFAULT_ANSWER_EFFORT
     # Tracing is off unless both keys are set (NF-29).
     langfuse_public_key: str | None = None
     langfuse_secret_key: str | None = None
@@ -45,6 +55,8 @@ class Settings:
             )
         if self.document_effort not in DOCUMENT_EFFORTS:
             raise SettingsError(f"DOCUMENT_EFFORT must be one of {', '.join(DOCUMENT_EFFORTS)}")
+        if self.answer_effort not in DOCUMENT_EFFORTS:
+            raise SettingsError(f"ANSWER_EFFORT must be one of {', '.join(DOCUMENT_EFFORTS)}")
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -62,6 +74,14 @@ class Settings:
                 "DOCUMENT_MAX_OUTPUT_TOKENS", DEFAULT_DOCUMENT_MAX_OUTPUT_TOKENS
             ),
             document_effort=env_str("DOCUMENT_EFFORT", DEFAULT_DOCUMENT_EFFORT),
+            answer_model_id=env_str("ANSWER_MODEL_ID"),
+            answer_step_max_tokens=env_int(
+                "ANSWER_STEP_MAX_TOKENS", DEFAULT_ANSWER_STEP_MAX_TOKENS
+            ),
+            answer_final_max_tokens=env_int(
+                "ANSWER_FINAL_MAX_TOKENS", DEFAULT_ANSWER_FINAL_MAX_TOKENS
+            ),
+            answer_effort=env_str("ANSWER_EFFORT", DEFAULT_ANSWER_EFFORT),
             langfuse_public_key=env_str("LANGFUSE_PUBLIC_KEY"),
             langfuse_secret_key=env_str("LANGFUSE_SECRET_KEY"),
             langfuse_host=env_str("LANGFUSE_HOST"),
