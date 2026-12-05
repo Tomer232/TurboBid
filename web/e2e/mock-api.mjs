@@ -1,6 +1,6 @@
 // A stand-in for listing-service's public routes, so the browser tests need no backend
-// (NF-34). It answers from test/fixtures.mjs and keeps sign-ups, sessions, bids and the
-// seller's listings in memory. Listings are kept in their seller's shape: the seller gets
+// (NF-34). It answers from test/fixtures.mjs and keeps sign-ups, sessions, bids, questions
+// and the seller's listings in memory. Listings are kept in their seller's shape: the seller gets
 // that view, anyone else the public one. POST /__reset restores the fixtures; GET /__calls
 // lists the PATCH /users/me calls.
 import { createServer } from "node:http";
@@ -12,8 +12,11 @@ import {
   draftListing,
   endingSoonListing,
   liveListingBids,
+  liveListingQuestions,
+  mockAnswer,
   myBid,
   plateLookup,
+  question,
   sellerLiveListing,
   soldListing,
   USERS,
@@ -46,6 +49,8 @@ function reset() {
       [live.id]: liveListingBids(now),
       [sold.id]: [{ id: "b-sold", amount: 74000, created_at: new Date(now - 3 * 60 * 60 * 1000).toISOString(), bidder: { display_name: "Avi Buyer" } }],
     },
+    // Every question of every listing, newest first, whatever its status.
+    questions: liveListingQuestions(now),
     users: USERS.map((user) => ({ ...user })),
     languageCalls: [],
     checkingReads: {},
@@ -272,8 +277,69 @@ function myBids(response, user) {
   send(response, 200, { items, page: 1, page_size: 100, total: items.length });
 }
 
+// ---------- questions ----------
+
+const PUBLISHED_QUESTION_STATUSES = new Set(["answered", "not_provided", "answered_by_seller"]);
+
+function listQuestions(response, listing) {
+  const items = state.questions.filter(
+    (candidate) => candidate.listing_id === listing.id && PUBLISHED_QUESTION_STATUSES.has(candidate.status),
+  );
+  send(response, 200, { items, page: 1, page_size: 100, total: items.length });
+}
+
+async function ask(request, response, listing, user) {
+  if (!user) return problem(response, 401, "not_authenticated");
+  if (user.id === listing.seller.id) return problem(response, 403, "own_listing");
+  if (listing.status !== "live") return problem(response, 409, "listing_not_live");
+  const text = String((await readJson(request)).text ?? "").trim();
+  if (text.length < 3 || text.length > 500) {
+    return problem(response, 422, "validation_error", { errors: [{ field: "text", message: "string_too_short" }] });
+  }
+  const answer = mockAnswer(text);
+  const asked = {
+    ...question({
+      id: newId("9e100000"),
+      text,
+      language: /[֐-׿]/.test(text) ? "he" : "en",
+      createdAt: new Date().toISOString(),
+      status: answer.status,
+      sentences: answer.sentences,
+      suggested: answer.suggested,
+    }),
+    listing_id: listing.id,
+    asker_display_name: user.display_name,
+  };
+  state.questions.unshift(asked);
+  send(response, 201, asked);
+}
+
+async function reply(request, response, questionId, user) {
+  if (!user) return problem(response, 401, "not_authenticated");
+  const asked = state.questions.find((candidate) => candidate.id === questionId);
+  if (!asked) return problem(response, 404, "question_not_found");
+  const listing = state.listings.find((candidate) => candidate.id === asked.listing_id);
+  if (listing.seller.id !== user.id) return problem(response, 403, "not_owner");
+  if (asked.status !== "not_provided") return problem(response, 409, "question_not_awaiting_reply");
+  const { text } = await readJson(request);
+  Object.assign(asked, { status: "answered_by_seller", seller_reply: String(text).trim(), seller_replied_at: new Date().toISOString() });
+  send(response, 200, asked);
+}
+
+/** The seller's `not_provided` questions on all their listings, oldest first. */
+function awaitingReply(response, user) {
+  const items = state.questions
+    .filter((candidate) => candidate.status === "not_provided")
+    .flatMap((candidate) => {
+      const listing = state.listings.find((own) => own.id === candidate.listing_id && own.seller.id === user.id);
+      return listing ? [{ ...candidate, listing_title: listing.title }] : [];
+    })
+    .reverse();
+  send(response, 200, { items });
+}
+
 async function listingRoute(request, response, apiPath) {
-  const match = /^\/listings\/([^/]+)(?:\/(bids|submit|photos|documents)(?:\/([^/]+))?)?$/.exec(apiPath);
+  const match = /^\/listings\/([^/]+)(?:\/(bids|questions|submit|photos|documents)(?:\/([^/]+))?)?$/.exec(apiPath);
   const listing = match && state.listings.find((candidate) => candidate.id === match[1]);
   const user = sessionUser(request);
   const isSeller = Boolean(listing && user?.id === listing.seller.id);
@@ -290,6 +356,8 @@ async function listingRoute(request, response, apiPath) {
     const items = state.bids[listing.id] ?? [];
     return send(response, 200, { items, page: 1, page_size: 50, total: items.length });
   }
+  if (part === "questions" && method === "POST") return ask(request, response, listing, user);
+  if (part === "questions") return listQuestions(response, listing);
   if (part) {
     if (!user) return problem(response, 401, "not_authenticated");
     if (!isSeller) return problem(response, 403, "not_owner");
@@ -330,10 +398,13 @@ async function route(request, response) {
     response.writeHead(204, { "Set-Cookie": "tb_session=; Path=/; Max-Age=0" });
     return response.end();
   }
+  const replyMatch = /^\/questions\/([^/]+)\/reply$/.exec(apiPath);
+  if (replyMatch && method === "POST") return reply(request, response, replyMatch[1], user);
   if (apiPath.startsWith("/users/me")) {
     if (!user) return problem(response, 401, "not_authenticated");
     if (apiPath === "/users/me/listings") return myListings(response, user);
     if (apiPath === "/users/me/bids") return myBids(response, user);
+    if (apiPath === "/users/me/questions/awaiting-reply") return awaitingReply(response, user);
     if (method === "PATCH") {
       const { locale } = await readJson(request);
       user.locale = locale;

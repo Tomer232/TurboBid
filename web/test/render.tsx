@@ -2,9 +2,10 @@ import { render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactElement } from "react";
 import { vi } from "vitest";
+import { QuestionLanguageProvider } from "@/components/questions/QuestionLanguage";
 import { SessionContext } from "@/components/session/SessionProvider";
 import { TIME_ZONE } from "@/i18n/format";
-import { MESSAGES } from "@/i18n/messages";
+import { MESSAGES, QUESTION_LANGUAGE_MESSAGES } from "@/i18n/messages";
 import type { Locale } from "@/i18n/routing";
 import type { UserOut } from "@/lib/api/types";
 
@@ -19,7 +20,9 @@ export function renderInApp(ui: ReactElement, { locale = "en", user = null }: Re
   const setUser = vi.fn();
   const result = render(
     <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone={TIME_ZONE}>
-      <SessionContext.Provider value={{ user, setUser }}>{ui}</SessionContext.Provider>
+      <SessionContext.Provider value={{ user, setUser }}>
+        <QuestionLanguageProvider catalogues={QUESTION_LANGUAGE_MESSAGES}>{ui}</QuestionLanguageProvider>
+      </SessionContext.Provider>
     </NextIntlClientProvider>,
   );
   return { ...result, setUser };

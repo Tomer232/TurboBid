@@ -69,7 +69,7 @@ test.describe("AC-17: accessibility", () => {
     }
     await expect(amount).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("status")).toHaveText("Your bid of ₪73,000 is the highest.");
+    await expect(page.locator("aside").getByRole("status")).toHaveText("Your bid of ₪73,000 is the highest.");
     await expect(page.getByTestId("current-price")).toHaveText("₪73,000");
     await expect(page.getByRole("table")).toContainText("₪73,000");
   });

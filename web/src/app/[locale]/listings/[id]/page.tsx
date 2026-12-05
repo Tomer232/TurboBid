@@ -10,9 +10,10 @@ import { DocumentFacts } from "@/components/listing/DocumentFacts";
 import { ListingPhotos } from "@/components/listing/ListingPhotos";
 import styles from "@/components/listing/listing.module.css";
 import type { Locale } from "@/i18n/routing";
-import { fetchBids, fetchListing } from "@/lib/api/listing-server";
+import { QuestionsSection } from "@/components/questions/QuestionsSection";
+import { fetchBids, fetchListing, fetchQuestions } from "@/lib/api/listing-server";
 import { problemOf } from "@/lib/api/request";
-import type { BidOut, ListingDetailOut, Problem } from "@/lib/api/types";
+import type { BidOut, ListingDetailOut, Problem, QuestionOut } from "@/lib/api/types";
 
 interface ListingPageProps {
   params: Promise<{ locale: Locale; id: string }>;
@@ -21,13 +22,13 @@ interface ListingPageProps {
 /** A listing id that is not one answers 404 or 422; both mean there is no such page. */
 const NOT_FOUND_CODES = new Set(["listing_not_found", "validation_error"]);
 
-type Loaded = { listing: ListingDetailOut; bids: BidOut[] } | { problem: Problem };
+type Loaded = { listing: ListingDetailOut; bids: BidOut[]; questions: QuestionOut[] } | { problem: Problem };
 
 // Cached for one request: the metadata and the page read the same answer.
 const loadListing = cache(async (id: string): Promise<Loaded> => {
   try {
-    const [listing, bids] = await Promise.all([fetchListing(id), fetchBids(id)]);
-    return { listing, bids: bids.items };
+    const [listing, bids, questions] = await Promise.all([fetchListing(id), fetchBids(id), fetchQuestions(id)]);
+    return { listing, bids: bids.items, questions: questions.items };
   } catch (error) {
     const problem = problemOf(error);
     if (NOT_FOUND_CODES.has(problem.code)) notFound();
@@ -40,8 +41,8 @@ export async function generateMetadata({ params }: ListingPageProps): Promise<Me
   return "listing" in result ? { title: result.listing.title } : {};
 }
 
-/** W-2, U-1.a: photos, title and description, the auction panel, the three badges and the
- * documents' verified facts, signed out too. */
+/** W-2, U-1.a: photos, title and description, the auction panel, the three badges, the
+ * documents' verified facts and the questions, signed out too. */
 export default async function ListingPage({ params }: ListingPageProps) {
   const { locale, id } = await params;
   setRequestLocale(locale);
@@ -54,7 +55,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
       </div>
     );
   }
-  const { listing, bids } = result;
+  const { listing, bids, questions } = result;
 
   return (
     <div className={`${styles.page} ${styles.layout}`}>
@@ -74,6 +75,14 @@ export default async function ListingPage({ params }: ListingPageProps) {
         <BadgeList badges={listing.badges} documents={listing.documents} facts={listing.facts} />
         <CarFacts listing={listing} />
         <DocumentFacts documents={listing.documents} />
+        <QuestionsSection
+          listingId={listing.id}
+          listingStatus={listing.status}
+          sellerId={listing.seller.id}
+          initialQuestions={questions}
+          documents={listing.documents}
+          facts={listing.facts}
+        />
       </div>
       <AuctionPanel initialListing={listing} initialBids={bids} />
     </div>
