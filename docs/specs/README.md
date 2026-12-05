@@ -40,7 +40,7 @@ flowchart LR
 | 007 | Price range | pricing-service | P-1 to P-9 | **on hold** | none |
 | 008 | Questions with quotes: ask route and Q&A (008a), the LangGraph assistant behind an internal route (008b). Find me a car is split out | listing-service, agent-service | Q-1 to Q-9, Q-13 to Q-15, NF-3, NF-13, NF-18, NF-25, NF-29 | **built**, PRs #45 and #46 merged 4 Dec | done |
 | 009 | Email notifications through SNS, in the recipient's language | listing-service, worker | N-1 to N-8, Q-9, I-9 | needs I-9 added | after 006 |
-| 010 | Web UI in Hebrew and English: 010a shell, browse, listing page; 010b sell flow and dashboards; 010c questions | web | W-1 to W-10, I-1 to I-13, B-6, B-7, L-11 | 010a and 010b **built**, PRs #47 and #52 merged 5 Dec; 010c gets its criteria when handed over | 010c next |
+| 010 | Web UI in Hebrew and English: 010a shell, browse, listing page; 010b sell flow and dashboards; 010c questions | web | W-1 to W-10, I-1 to I-13, B-6, B-7, L-11 | **built**: 010a, 010b and 010c, PRs #47, #52 and #55 merged 5 Dec | done |
 | 011 | AWS resources, Postgres on the instance, deploy, CD to EC2 | all | NF-22, NF-23, NF-27, NF-33, NF-36, NF-41 | ready | starts after 001 |
 | 012 | MCP endpoint mounted on listing-service (ADR 002) | listing-service | M-1 to M-4, I-14 | ready | last |
 | 013 | Labeled sets and evaluation, GPT judge | agent-service | R-6 to R-9, NF-25 | stale | after 008 |

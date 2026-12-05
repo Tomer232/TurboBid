@@ -3,13 +3,13 @@
 | | |
 |---|---|
 | Last session | 2026-12-05 |
-| TurboBid `main` synced to | d79f1d9 (PR #52 merge). Last tag `v0.3.0` on 008087b |
+| TurboBid `main` synced to | 2a0242e (PR #55 merge). Last tag `v0.3.0` on 008087b |
 | Course repo synced to | a695045 (checked 4 Dec, no change; `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## In progress
-- **Built and merged on 4 and 5 Dec, all CI green:** 008a (PR #45), 008b (PR #46), 010a (PR #47), the C-12.a seller-fact fix (PR #49), 010b (PR #52: sell from the plate, uploads, check status, my listings, my bids). Questions with quotes work end to end in code; **not yet run on real Bedrock**
-- **Released `v0.3.0` on 5 Dec** (PR #51, tag on 008087b): 008, 010a, the C-12.a fix. `Unreleased` holds 010b
-- **Next:** 010c (questions on the listing page; write its acceptance criteria first), then 009 (emails), find me a car (its own spec, cut-order item 2), 013, and the 006 follow-up (C-15, C-18, C-19, D-13, NF-8). Spec 011 (deploy) still waits for staff's answer on the instance, and is the course minimum most at risk for 15 Dec
+- **Built and merged on 4 and 5 Dec, all CI green:** 008a (PR #45), 008b (PR #46), 010a (PR #47), the C-12.a seller-fact fix (PR #49), 010b (PR #52: sell from the plate, uploads, check status, my listings, my bids), 010c (PR #55: questions, answers with quotes and seller replies on the web). The web UI slices of spec 010 are all built. Questions with quotes work end to end in code; **not yet run on real Bedrock**
+- **Released `v0.3.0` on 5 Dec** (PR #51, tag on 008087b): 008, 010a, the C-12.a fix. `Unreleased` holds 010b and 010c
+- **Next:** the Hebrew date fix below, then 009 (emails), find me a car (its own spec, cut-order item 2), 013, and the 006 follow-up (C-15, C-18, C-19, D-13, NF-8). Spec 011 (deploy) still waits for staff's answer on the instance, and is the course minimum most at risk for 15 Dec
 
 ### Decisions made on 4 and 5 Dec
 - Tomer: 008 and 010a built in parallel; find me a car (Q-11, Q-12) gets its own later spec; Q-9 is in 008; Claude Sonnet 5.5 answers questions
@@ -41,6 +41,8 @@
 - Spec 011: the listing card reads `web/messages` from the repo root, so the instance needs the repo checkout; it also creates the nightly `badges.reevaluate` schedule, widens the instance role to the Sonnet and judge models, and settles the region (`.env.example` says `us-east-1`, the worker's says `il-central-1`; the account is `us-east-1`)
 - Spec 008 answer model: `ANSWER_MODEL_ID` falls back to `DOCUMENT_MODEL_ID`; the forced final call sends `tool_choice: none`, from documentation, not a real call
 - English listing-card names repeat the make ("Mazda Mazda 3"): listing-service joins make and commercial name. Small `fix/` later
+- **Hebrew dates read jumbled** ("5 17:09 ,2026 בדצמ׳"): every date is wrapped `dir="ltr"` (010 I-4.a), but a Hebrew date carries a Hebrew month name. Fix: in `he`, format dates and times numerically (`5.12.2026 17:09`), which reads right inside an LTR wrapper and keeps I-4; a `fix/` brief
+- Citation `source_id` format (`fact:<uuid>` and the rest) is fixed by spec 008 QB-6 but typed only as a string in the contract; the web app strips the prefix. State it in the contract when 008 is next touched
 - L-14's odometer warning on the sell form is not built (not in 010b's section); add it to 010c or the 006 follow-up
 - Loading states use a line, not the design README's skeleton blocks (010a, 010b)
 - `test_registry_load.py::test_g11a_load_route_defaults_and_validation` failed once in CI and passed on re-run (PR #49): a flaky test, needs a `fix/` brief
@@ -118,4 +120,4 @@ The course account, us-east-1, shared by the whole class. Tomer has two stopped 
 3. A Langfuse project (cloud) and its two keys, set as secrets on the instance: agreed
 5. Demo documents for the real cars: vehicle licence and an insurers' claims report for each, plus any inspection report or garage invoices
 6. About an hour to review the 40 evaluation questions (spec 013)
-7. Review the Hebrew in `web/messages/ui/he.json` (010a and 010b merged before review, by his call)
+7. Review the Hebrew in `web/messages/ui/he.json` (010a, 010b and 010c merged before review, by his call)
