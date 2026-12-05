@@ -414,6 +414,25 @@ def test_ac19_public_listing_shows_verified_evidence_only(client, make_client, a
     assert "s3_key" not in resp.text
 
 
+def test_c12a_public_listing_names_registry_and_seller_facts_by_source(
+    client, make_client, add_vehicle, engine
+):
+    """C-12.a: registry and seller facts with their source and date, no value, no document fact."""
+    sign_up(client)
+    listing_id, _ = live_with_evidence(client, add_vehicle, engine)
+    body = make_client().get(f"/api/v1/listings/{listing_id}").json()
+
+    stored = {str(f.id): f for f in facts_of(engine, listing_id)}
+    by_name = {(f["source"], f["name"]): f for f in body["facts"]}
+    assert by_name[("seller", "mileage")]["as_of"] == NOW.date().isoformat()
+    assert by_name[("registry", "last_test_km")]["as_of"] == "2026-12-01"
+    assert {f["source"] for f in body["facts"]} == {"registry", "seller"}
+    assert {f["id"] for f in body["facts"]} == {
+        fact_id for fact_id, fact in stored.items() if fact.source != "document"
+    }
+    assert all(set(f) == {"id", "source", "name", "as_of"} for f in body["facts"])
+
+
 def test_ac19_seller_sees_nudges_every_document_and_unverified_facts(client, add_vehicle, engine):
     """AC-19 / V-2 / NF-24."""
     sign_up(client)

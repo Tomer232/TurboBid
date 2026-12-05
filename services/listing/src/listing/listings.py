@@ -23,6 +23,7 @@ from listing.listing_evidence import (
     badge_colours,
     public_badges,
     public_documents,
+    public_facts,
     seller_badges,
     seller_documents,
 )
@@ -166,6 +167,7 @@ def detail_view(
     return ListingDetailOut(
         **_fields(summary) | {"badges": public_badges(db, listing.id)},
         documents=public_documents(db, listing.id),
+        facts=public_facts(db, listing.id),
     )
 
 

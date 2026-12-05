@@ -1,8 +1,9 @@
-"""What a listing shows of its evidence: badges and documents (spec 006a V-1 to V-3).
+"""What a listing shows of its evidence: badges, documents and facts (spec 006a V-1 to V-3).
 
-Buyers see badges without nudges and each read document's verified facts with quote and
-page (D-12). The seller also sees the nudges, every document with its status and the
-unverified facts (NF-24). Nobody sees a file, its key or the rank key.
+Buyers see badges without nudges, each read document's verified facts with quote and
+page (D-12), and the registry and seller facts without their values (C-12.a). The seller
+also sees the nudges, every document with its status and the unverified facts (NF-24).
+Nobody sees a file, its key or the rank key.
 """
 
 from __future__ import annotations
@@ -15,12 +16,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from listing.badge_rules import BADGES
-from listing.models import Badge, Document, DocumentStatus, Fact, FactStatus
+from listing.models import Badge, Document, DocumentStatus, Fact, FactSource, FactStatus
 from listing.schemas import (
     BadgeColourOut,
     BadgeOut,
     DocumentFactOut,
     ListingDocumentOut,
+    ListingFactOut,
     SellerBadgeOut,
     SellerDocumentFactOut,
     SellerListingDocumentOut,
@@ -109,3 +111,16 @@ def seller_documents(db: Session, listing_id: uuid.UUID) -> list[SellerListingDo
         )
         for document, facts in _documents_with_facts(db, listing_id)
     ]
+
+
+def public_facts(db: Session, listing_id: uuid.UUID) -> list[ListingFactOut]:
+    """The registry and seller facts, so a reason can name its source (C-12.a)."""
+    facts = db.scalars(
+        select(Fact)
+        .where(
+            Fact.listing_id == listing_id,
+            Fact.source.in_([FactSource.registry.value, FactSource.seller.value]),
+        )
+        .order_by(Fact.source, Fact.name)
+    )
+    return [ListingFactOut.model_validate(f, from_attributes=True) for f in facts]
