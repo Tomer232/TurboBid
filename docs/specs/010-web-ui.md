@@ -142,7 +142,17 @@ Component and page tests with the API mocked, plus browser tests against the bui
 27. **AC-27** `/[locale]/me/bids` shows each listing with exactly one of "winning", "outbid", "won", "lost", from `is_highest_bidder`, `is_winner` and the listing's status.
 28. **AC-28** AC-2, AC-16, AC-17 and AC-18 also hold for every 010b page.
 
-**010c** acceptance criteria are written when the slice is handed to the Builder, against the contracts merged by then.
+**010c** (written 5 Dec, against `contracts/openapi/listing.json` at that date: the question routes of spec 008a)
+
+29. **AC-29** The Q&A section lists the questions `GET /listings/{id}/questions` returns, newest first, with the asker's display name isolated (I-4.a), and works signed out. With no questions, one sentence says so.
+30. **AC-30** An `answered` question shows each sentence with its citations. A document citation shows its quote and "page N" of its document type; a fact citation names its source as C-12.a does; a statement citation says "seller's statement, not verified"; a citation with `scope: model` is labelled as about the model, not this car. Quotes are rendered with `dir="auto"`, as text.
+31. **AC-31** A `not_provided` question shows, in the catalogue of the question's `language` (not the page's), that it was sent to the seller and, when `suggested_document_type` is set, which document would answer it. An `answered_by_seller` question also shows the reply labelled "seller's statement, not verified", on `seller-tint`.
+32. **AC-32** A signed-in non-seller sees one question box at the bottom of a live listing; signed out, a "sign in to ask" link back to the page; the seller and a closed listing show no box. Client checks mirror 3 to 500 characters.
+33. **AC-33** Sending disables the box and shows progress until the response. A `201` puts the question at the top of the list without a reload and clears the box; a `declined` or `failed` result is shown to the asker under the box only, in its sentence. `429` (with its wait from `Retry-After`) and `503` show their sentences and keep the typed text.
+34. **AC-34** On the listing page the seller sees a reply box on each `not_provided` question and on no other; a reply replaces the box with the published reply without a reload; `409 question_not_awaiting_reply` shows its sentence. A non-seller sees no reply box.
+35. **AC-35** `/[locale]/me/listings` shows the seller's questions waiting for a reply (`GET /users/me/questions/awaiting-reply`), oldest first, each with its listing title linking to the listing and the same reply box.
+36. **AC-36** A browser test with the API mocked: a buyer asks and sees a quoted answer; a second question comes back `not_provided`; the seller replies from `/me/listings`; the buyer's listing page shows the reply.
+37. **AC-37** AC-2, AC-16, AC-17 and AC-18 also hold for the listing page with questions and for `/me/listings` with questions waiting.
 
 ## 7. Out of scope
 
