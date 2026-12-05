@@ -1,0 +1,254 @@
+{
+  "app": {
+    "name": "TurboBid",
+    "title_template": "%s · TurboBid",
+    "skip_to_content": "דילוג לתוכן"
+  },
+  "header": {
+    "nav_label": "חשבון",
+    "sign_in": "כניסה",
+    "sign_up": "הרשמה",
+    "sign_out": "יציאה",
+    "signed_in_as": "חשבון: <foreign>{name}</foreign>"
+  },
+  "language": {
+    "other": "English"
+  },
+  "browse": {
+    "title": "רכבים במכירה פומבית",
+    "closed_title": "מכירות שהסתיימו",
+    "empty": "אין כרגע מכירות פעילות.",
+    "closed_empty": "עדיין אין מכירות שהסתיימו.",
+    "show_closed": "למכירות שהסתיימו",
+    "show_live": "למכירות הפעילות",
+    "results": "{count, plural, one {רכב אחד} other {# רכבים}}",
+    "filters": {
+      "legend": "סינון רכבים",
+      "make": "יצרן",
+      "model": "דגם",
+      "year_min": "משנת",
+      "year_max": "עד שנת",
+      "max_price": "מחיר מרבי (ש״ח)",
+      "sort": "סדר",
+      "sort_rank": "הנבדקים ביותר קודם",
+      "sort_ending": "מסתיימים בקרוב",
+      "apply": "סינון",
+      "clear": "ניקוי"
+    }
+  },
+  "card": {
+    "no_photo": "אין תמונה",
+    "not_checked": "הבדיקות עוד לא מוכנות",
+    "current_price": "הצעה נוכחית",
+    "starting_price": "מחיר פתיחה",
+    "time_left": "זמן שנותר",
+    "outcome": {
+      "sold": "נמכר",
+      "reserve_not_met": "לא הגיע למחיר המינימום",
+      "no_bids": "אין הצעות"
+    }
+  },
+  "units": {
+    "km": "<ltr>{km}</ltr> ק״מ"
+  },
+  "time_left": {
+    "days_hours": "{days} ימים ו-{hours} שעות",
+    "closing": "נסגרת"
+  },
+  "bids": {
+    "count": "{count, plural, =0 {אין הצעות} one {הצעה אחת} other {# הצעות}}"
+  },
+  "badges": {
+    "heading": "בדיקות",
+    "identity": "זהות",
+    "history": "היסטוריה",
+    "condition": "מצב",
+    "not_evaluated": "הבדיקות עוד לא הסתיימו.",
+    "reasons_heading": "למה",
+    "source_registry": "מאגר משרד התחבורה, נתונים מתאריך <ltr>{date}</ltr>",
+    "source_registry_undated": "מאגר משרד התחבורה",
+    "source_document": "{type}, עמוד <ltr>{page}</ltr>",
+    "coverage": "מבוסס על {present} מתוך {possible} מסמכים",
+    "missing": "חסרים: {items}"
+  },
+  "document_types": {
+    "registry": "מאגר משרד התחבורה",
+    "vehicle_licence": "רישיון רכב",
+    "claims_report": "דוח תביעות ביטוח",
+    "lien_report": "דוח שעבודים",
+    "inspection_report": "דוח בדיקת רכב",
+    "garage_invoice": "חשבונית מוסך",
+    "odometer_photo": "צילום מד הקילומטראז׳",
+    "other": "מסמך אחר"
+  },
+  "listing": {
+    "back": "כל הרכבים",
+    "photos_label": "תמונות",
+    "photo_alt": "תמונה {number} מתוך {count}",
+    "no_photos": "אין תמונות",
+    "description_heading": "מהמוכר",
+    "seller": "מוכר",
+    "car_heading": "הרכב",
+    "plate": "מספר רכב",
+    "year": "שנה",
+    "mileage": "קילומטראז׳",
+    "fuel": "דלק",
+    "gearbox": "תיבת הילוכים",
+    "owner_type": "בעלות נוכחית",
+    "owner_count": "מספר בעלים עד היום",
+    "personal_import": "יבוא אישי: אין במאגר משרד התחבורה פרטי דגם לרכב הזה.",
+    "documents_heading": "עובדות שאומתו במסמכים",
+    "no_documents": "לא נקראו מסמכים למודעה הזאת.",
+    "page": "עמוד <ltr>{page}</ltr>",
+    "issued_on": "הופק ב-<ltr>{date}</ltr>",
+    "uploaded_on": "הועלה ב-<ltr>{date}</ltr>, תאריך ההפקה לא נמצא",
+    "mileage_label": {
+      "registry": "לפי משרד התחבורה",
+      "confirmed_by_document": "אומת במסמך",
+      "seller_reported": "לפי המוכר"
+    }
+  },
+  "auction": {
+    "heading": "מכירה פומבית",
+    "current_price": "הצעה נוכחית",
+    "starting_price": "מחיר פתיחה",
+    "time_left": "זמן שנותר",
+    "reserve_met": "הגיע למחיר המינימום",
+    "reserve_not_met": "לא הגיע למחיר המינימום",
+    "amount_label": "ההצעה שלך (ש״ח)",
+    "minimum": "מינימום <ltr>{amount}</ltr>",
+    "submit": "הגשת הצעה",
+    "submitting": "שולח הצעה",
+    "bid_placed": "ההצעה שלך, <ltr>{amount}</ltr>, היא הגבוהה ביותר.",
+    "sign_in_to_bid": "כניסה כדי להציע",
+    "your_listing": "זו המודעה שלך.",
+    "history_heading": "היסטוריית הצעות",
+    "history_empty": "עדיין אין הצעות.",
+    "history_bidder": "מציע",
+    "history_amount": "סכום",
+    "history_time": "זמן"
+  },
+  "outcome": {
+    "sold": "נמכר ב-<ltr>{price}</ltr> ל<foreign>{name}</foreign>.",
+    "reserve_not_met": "לא נמכר: ההצעות לא הגיעו למחיר המינימום.",
+    "no_bids": "לא נמכר: לא היו הצעות."
+  },
+  "auth": {
+    "sign_in_title": "כניסה",
+    "sign_up_title": "יצירת חשבון",
+    "email": "אימייל",
+    "password": "סיסמה",
+    "password_hint": "לפחות 8 תווים.",
+    "display_name": "שם לתצוגה",
+    "display_name_hint": "משתמשים אחרים רואים רק את השם הזה.",
+    "sign_in_submit": "כניסה",
+    "sign_up_submit": "יצירת חשבון",
+    "submitting": "שולח",
+    "no_account": "חדשים כאן? <link>יצירת חשבון</link>",
+    "have_account": "כבר יש לך חשבון? <link>כניסה</link>"
+  },
+  "errors": {
+    "unknown": "משהו השתבש.",
+    "reference": "מספר אסמכתה: <ltr>{id}</ltr>",
+    "network_error": "אין חיבור ל-TurboBid. כדאי לבדוק את החיבור ולנסות שוב.",
+    "internal_error": "משהו השתבש אצלנו. אפשר לנסות שוב בעוד רגע.",
+    "validation_error": "יש שדות שצריך לתקן.",
+    "not_authenticated": "צריך להיכנס כדי להמשיך.",
+    "invalid_credentials": "האימייל או הסיסמה שגויים.",
+    "email_taken": "כבר קיים חשבון עם האימייל הזה.",
+    "listing_not_found": "המודעה הזאת לא קיימת.",
+    "bid_too_low": "ההצעה נמוכה מהמינימום.",
+    "already_highest_bidder": "ההצעה הגבוהה ביותר כבר שלך.",
+    "auction_closed": "המכירה הזאת כבר לא מקבלת הצעות.",
+    "own_listing": "אי אפשר להציע על מודעה שלך."
+  },
+  "field_errors": {
+    "invalid": "הערך לא תקין.",
+    "missing": "צריך למלא את השדה הזה.",
+    "string_too_short": "הערך קצר מדי.",
+    "string_too_long": "הערך ארוך מדי.",
+    "value_error": "הערך לא תקין.",
+    "int_parsing": "צריך להזין מספר שלם.",
+    "greater_than_equal": "המספר נמוך מדי.",
+    "less_than_equal": "המספר גבוה מדי."
+  },
+  "not_found": {
+    "title": "הדף לא נמצא",
+    "body": "אין דף בכתובת הזאת.",
+    "back": "חזרה לכל הרכבים"
+  },
+  "enums": {
+    "fuel": {
+      "petrol": "בנזין",
+      "diesel": "דיזל",
+      "electric": "חשמלי",
+      "hybrid_petrol": "היברידי, בנזין",
+      "hybrid_diesel": "היברידי, דיזל",
+      "lpg": "גפ״מ"
+    },
+    "gearbox": {
+      "automatic": "אוטומטית",
+      "manual": "ידנית"
+    },
+    "owner_type": {
+      "private": "פרטית",
+      "leasing": "חברת ליסינג",
+      "company": "חברה",
+      "dealer": "סוחר",
+      "rental": "חברת השכרה",
+      "other": "אחר"
+    }
+  },
+  "fact_names": {
+    "unknown": "פרט נוסף",
+    "plate": "מספר רכב",
+    "vin": "מספר שלדה",
+    "make": "יצרן",
+    "model": "דגם",
+    "year": "שנת ייצור",
+    "colour": "צבע",
+    "ownership_date": "תאריך בעלות",
+    "validity_date": "בתוקף עד",
+    "tyre_front": "צמיגים קדמיים",
+    "tyre_rear": "צמיגים אחוריים",
+    "lien_remark": "הערת שעבוד",
+    "issue_date": "תאריך הפקה",
+    "period_from": "תקופה מ-",
+    "period_to": "תקופה עד",
+    "claims_count": "מספר תביעות",
+    "active_pledges": "שעבודים פעילים",
+    "date": "תאריך",
+    "station_name": "מכון בדיקה",
+    "station_licence_number": "מספר רישיון המכון",
+    "odometer": "קילומטראז׳",
+    "garage_name": "מוסך",
+    "work_summary": "העבודה שבוצעה",
+    "finding": {
+      "engine": "מנוע",
+      "gearbox": "תיבת הילוכים",
+      "brakes": "בלמים",
+      "suspension": "מתלים",
+      "chassis_body": "שלדה ומרכב",
+      "airbags": "כריות אוויר"
+    },
+    "claim": {
+      "date": "תביעה {number}: תאריך",
+      "damage_type": "תביעה {number}: סוג הנזק",
+      "status": "תביעה {number}: סטטוס"
+    }
+  },
+  "fact_values": {
+    "yes": "כן",
+    "no": "לא",
+    "finding": {
+      "ok": "תקין",
+      "minor": "ליקוי קל",
+      "fault": "תקלה"
+    },
+    "damage_type": {
+      "partial": "נזק חלקי",
+      "theft": "גניבה",
+      "total_loss": "אובדן גמור"
+    }
+  }
+}

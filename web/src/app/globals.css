@@ -1,0 +1,104 @@
+@import "../styles/tokens.css";
+
+/* Faces: the loaded font first, then the token's stack. In Hebrew, display and text start
+   with IBM Plex Sans Hebrew (spec 010 section 2); numbers stay in IBM Plex Mono. */
+:root {
+  --face-display: var(--font-archivo), var(--family-display);
+  --face-sans: var(--font-plex-sans), var(--family-sans);
+  --face-mono: var(--font-plex-mono), var(--family-mono);
+  --content-width: 1200px;
+  --reading-width: 720px;
+}
+
+:root:lang(he) {
+  --face-display: var(--font-plex-sans-hebrew), var(--family-display);
+  --face-sans: var(--font-plex-sans-hebrew), var(--font-plex-sans), var(--family-sans);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--surface-0);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+  font-family: var(--face-sans);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ul,
+ol,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+}
+
+a:hover {
+  color: var(--brand);
+}
+
+img {
+  display: block;
+  max-inline-size: 100%;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+/* States: 2px brand focus ring with a 2px offset on every interactive element. */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* I-4.a: numbers that are facts read left to right in mono with tabular digits. */
+.number {
+  font-family: var(--face-mono);
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+}
+
+/* I-4.a: text in an unknown language keeps its own direction. */
+.foreign {
+  unicode-bidi: isolate;
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* I-3.a: icons that point along the reading direction turn around in rtl. */
+[dir="rtl"] .directional {
+  transform: scaleX(-1);
+}

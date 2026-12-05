@@ -1,0 +1,19 @@
+import "@testing-library/jest-dom/vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
+
+// Components use next-intl's navigation, which sits on Next.js's router. Tests have no
+// router, so it is replaced by one that records where it was asked to go.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => "/he/listings/listing-a",
+  useSearchParams: vi.fn(() => new URLSearchParams()),
+  useParams: () => ({}),
+  redirect: vi.fn(),
+  notFound: vi.fn(),
+  permanentRedirect: vi.fn(),
+}));
+
+afterEach(() => {
+  cleanup();
+});

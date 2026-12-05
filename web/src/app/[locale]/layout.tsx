@@ -1,0 +1,47 @@
+import type { Metadata } from "next";
+import { hasLocale, NextIntlClientProvider } from "next-intl";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+import { SiteHeader } from "@/components/header/SiteHeader";
+import { SessionProvider } from "@/components/session/SessionProvider";
+import { DIRECTIONS, routing } from "@/i18n/routing";
+import { FONT_VARIABLES } from "../fonts";
+import "../globals.css";
+import styles from "./layout.module.css";
+
+interface LocaleLayoutProps {
+  children: ReactNode;
+  params: Promise<{ locale: string }>;
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("app");
+  return { title: { template: t("title_template"), default: t("name") } };
+}
+
+/** I-3.a: `<html lang dir>` follows the locale in the URL. */
+export default async function LocaleLayout({ children, params }: LocaleLayoutProps) {
+  const { locale } = await params;
+  if (!hasLocale(routing.locales, locale)) notFound();
+  setRequestLocale(locale);
+  const t = await getTranslations("app");
+
+  return (
+    <html lang={locale} dir={DIRECTIONS[locale]} className={FONT_VARIABLES}>
+      <body>
+        <NextIntlClientProvider>
+          <SessionProvider>
+            <a href="#main" className={styles.skipLink}>
+              {t("skip_to_content")}
+            </a>
+            <SiteHeader />
+            <main id="main" className={styles.main}>
+              {children}
+            </main>
+          </SessionProvider>
+        </NextIntlClientProvider>
+      </body>
+    </html>
+  );
+}

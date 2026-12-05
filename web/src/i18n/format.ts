@@ -1,0 +1,36 @@
+import { createFormatter, useLocale } from "next-intl";
+import type { Locale } from "./routing";
+
+export const TIME_ZONE = "Asia/Jerusalem";
+
+const INTL_LOCALES: Record<Locale, string> = { he: "he-IL", en: "en-IL" };
+
+/** I-5.a: every price, number and date on screen goes through these. */
+export function createFormats(locale: Locale) {
+  // next-intl types `locale` as a routing locale; Intl itself takes the regional tag.
+  const intlLocale = INTL_LOCALES[locale] as Locale;
+  const format = createFormatter({ locale: intlLocale, timeZone: TIME_ZONE });
+  return {
+    price: (shekels: number) =>
+      format.number(shekels, { style: "currency", currency: "ILS", maximumFractionDigits: 0 }),
+    number: (value: number) => format.number(value),
+    twoDigits: (value: number) => format.number(value, { minimumIntegerDigits: 2 }),
+    date: (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium" }),
+    dateTime: (iso: string) =>
+      format.dateTime(new Date(iso), {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }),
+    list: (items: string[]) => format.list(items, { type: "conjunction" }),
+  };
+}
+
+export type Formats = ReturnType<typeof createFormats>;
+
+export function useFormats(): Formats {
+  return createFormats(useLocale());
+}

@@ -1,0 +1,92 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { BadgeOut, ListingDetailOut } from "@/lib/api/types";
+import { liveListing } from "../../../test/fixtures.mjs";
+import { renderInApp } from "../../../test/render";
+import { BadgeList } from "./BadgeList";
+
+const listing: ListingDetailOut = liveListing(Date.parse("2026-12-04T10:00:00Z"));
+
+function renderBadges(locale: "en" | "he", badges: BadgeOut[] = listing.badges) {
+  return renderInApp(
+    <BadgeList
+      badges={badges}
+      documents={listing.documents}
+      registryDataDate={listing.registry_data_date}
+    />,
+    { locale },
+  );
+}
+
+function badgeRow(badge: string): HTMLElement {
+  const row = document.querySelector<HTMLElement>(`details[data-badge="${badge}"]`);
+  if (!row) throw new Error(`no ${badge} row`);
+  return row;
+}
+
+describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
+  it("shows identity, history and condition in that order, whatever the API's order", () => {
+    renderBadges("en");
+    const names = [...document.querySelectorAll("details")].map((row) => row.dataset.badge);
+    expect(names).toEqual(["identity", "history", "condition"]);
+  });
+
+  it("shows the name, the colour and the first reason in the closed row", () => {
+    renderBadges("en");
+    const summary = badgeRow("history").querySelector("summary")!;
+    expect(summary).toHaveTextContent("History");
+    expect(summary).toHaveTextContent("Yellow");
+    expect(summary).toHaveTextContent("First used as leasing, rental, driving school or fleet car");
+  });
+
+  it("AC-6: opens to both reasons in English, with a document source's quote and page", async () => {
+    renderBadges("en");
+    const history = badgeRow("history");
+    await userEvent.click(within(history).getByText("History"));
+    expect(history).toHaveAttribute("open");
+    const reasons = within(history).getAllByRole("listitem").filter((item) => item.querySelector("p"));
+    expect(reasons.map((item) => item.querySelector("p")?.textContent)).toEqual([
+      "First used as leasing, rental, driving school or fleet car",
+      "Partial damage claims",
+    ]);
+    expect(within(history).getByText("Ministry of Transport registry, data as of", { exact: false })).toBeInTheDocument();
+    expect(within(history).getByText("נזק חלקי לפגוש אחורי")).toBeInTheDocument();
+    const damageSource = within(history).getByText("נזק חלקי לפגוש אחורי").closest("li")!;
+    expect(damageSource).toHaveTextContent("Insurance claims report, page 2");
+    expect(within(history).getByText("Based on 2 of 3 documents Missing: Lien report")).toBeInTheDocument();
+  });
+
+  it("AC-6: renders the same reasons from the Hebrew catalogue", async () => {
+    renderBadges("he");
+    const history = badgeRow("history");
+    await userEvent.click(within(history).getByText("היסטוריה"));
+    expect(history).toHaveTextContent("שימוש ראשון בליסינג, השכרה, לימוד נהיגה או צי רכב");
+    expect(history).toHaveTextContent("תביעות על נזק חלקי");
+    expect(within(history).getByText("נזק חלקי לפגוש אחורי").closest("li")).toHaveTextContent(
+      "דוח תביעות ביטוח, עמוד 2",
+    );
+  });
+
+  it("I-4.a: a quote keeps its own direction; a page number reads left to right", async () => {
+    renderBadges("en");
+    const quote = screen.getAllByText("רפידות בלם קדמיות שחוקות")[0];
+    expect(quote).toHaveAttribute("dir", "auto");
+    const page = within(quote.closest("li")!).getByText("3");
+    expect(page).toHaveAttribute("dir", "ltr");
+  });
+
+  it("a reason with no facts still shows its sentence", () => {
+    const [noFacts] = renderBadges("en", [
+      { badge: "condition", colour: "grey", reasons: [{ rule_id: "condition.no_evidence", params: {}, fact_ids: [] }], coverage: { present: 0, possible: 2, missing: [] } },
+    ]).container.querySelectorAll("details");
+    expect(noFacts).toHaveTextContent("No inspection or garage invoices");
+  });
+
+  it("never shows a badge without a reason, and logs it", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    renderBadges("en", [{ ...listing.badges[0], reasons: [] }]);
+    expect(document.querySelectorAll("details")).toHaveLength(0);
+    expect(logged).toHaveBeenCalledOnce();
+  });
+});
