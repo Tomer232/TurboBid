@@ -9,7 +9,10 @@
     "sign_in": "Sign in",
     "sign_up": "Sign up",
     "sign_out": "Sign out",
-    "signed_in_as": "Signed in as <foreign>{name}</foreign>"
+    "signed_in_as": "Signed in as <foreign>{name}</foreign>",
+    "sell": "Sell a car",
+    "my_listings": "My listings",
+    "my_bids": "My bids"
   },
   "language": {
     "other": "עברית"
@@ -160,7 +163,27 @@
     "bid_too_low": "The bid is below the minimum.",
     "already_highest_bidder": "You already hold the highest bid.",
     "auction_closed": "This auction is no longer taking bids.",
-    "own_listing": "You cannot bid on your own listing."
+    "own_listing": "You cannot bid on your own listing.",
+    "invalid_plate": "A plate number has 7 or 8 digits.",
+    "vehicle_class_not_supported": "This plate belongs to a motorcycle, a truck or a public vehicle. TurboBid lists private cars only.",
+    "vehicle_inactive": "The registry lists this car as off the road, so it cannot be listed.",
+    "vehicle_cancelled": "The registry lists this car as permanently cancelled, so it cannot be listed.",
+    "plate_not_found": "This plate is not in the Ministry of Transport registry. Check the number.",
+    "reserve_below_start": "The reserve price must be at least the starting price.",
+    "plate_already_listed": "This car already has a listing that is being checked or is live.",
+    "photo_required": "Add at least one photo first.",
+    "too_many_photos": "A listing has at most 8 photos.",
+    "too_many_documents": "A listing has at most 10 documents.",
+    "duplicate_document": "This file is already on the listing.",
+    "file_too_large": "This file is too large.",
+    "unsupported_file_type": "This file type is not accepted.",
+    "too_many_pages": "A PDF document has at most 5 pages.",
+    "listing_busy": "The listing is being checked. Try again when the check is done.",
+    "listing_not_editable": "This listing can no longer change.",
+    "invalid_transition": "This listing cannot be sent for checks now.",
+    "not_owner": "Only the seller of this listing can see this page.",
+    "photo_not_found": "This photo is no longer on the listing.",
+    "document_not_found": "This document is no longer on the listing."
   },
   "field_errors": {
     "invalid": "This value is not valid.",
@@ -170,7 +193,8 @@
     "value_error": "This value is not valid.",
     "int_parsing": "Enter a whole number.",
     "greater_than_equal": "This number is too low.",
-    "less_than_equal": "This number is too high."
+    "less_than_equal": "This number is too high.",
+    "reserve_below_start": "Must be at least the starting price."
   },
   "not_found": {
     "title": "Page not found",
@@ -249,6 +273,102 @@
       "partial": "Partial damage",
       "theft": "Theft",
       "total_loss": "Total loss"
+    }
+  },
+  "listing_status": {
+    "draft": "Draft",
+    "checking": "Checking",
+    "live": "Live",
+    "check_failed": "Check failed",
+    "closed": "Closed"
+  },
+  "sell": {
+    "title": "Sell a car",
+    "plate_label": "Plate number",
+    "plate_hint": "7 or 8 digits. Dashes and spaces are fine.",
+    "look_up": "Look up",
+    "looking_up": "Looking up the plate",
+    "found": "Found in the Ministry of Transport registry.",
+    "personal_import": "Plate <ltr>{plate}</ltr> is a personal import. The registry has no model details for it, so the listing shows the plate and its status only.",
+    "car_heading": "From the registry",
+    "car_name": "Make and model",
+    "colour": "Colour",
+    "registry_date": "Registry data as of <ltr>{date}</ltr>",
+    "details_heading": "About the listing",
+    "mileage": "Current mileage (km)",
+    "starting_price": "Starting price (NIS)",
+    "reserve_price": "Reserve price (NIS), optional",
+    "reserve_hint": "The car is not sold below this price. Buyers only see whether it was reached.",
+    "duration": "Auction length",
+    "durations": {
+      "10m": "10 minutes",
+      "1h": "1 hour",
+      "24h": "24 hours",
+      "7d": "7 days"
+    },
+    "listing_title": "Title",
+    "listing_title_hint": "5 to 120 characters.",
+    "description": "Description, optional",
+    "create": "Create draft",
+    "creating": "Creating draft"
+  },
+  "seller": {
+    "page_title": "Your listing",
+    "loading": "Loading your listing",
+    "draft_intro": "Add photos and documents, then send the listing for checks.",
+    "checking_intro": "The documents are being checked against the registry. This page updates on its own.",
+    "live_intro": "Your listing is live. Buyers see these checks.",
+    "public_page": "See the public page",
+    "photos_heading": "Photos",
+    "photos_hint": "JPG or PNG, up to 5 MB each, at most 8. The first photo is the cover.",
+    "add_photos": "Add photos",
+    "documents_heading": "Documents",
+    "documents_hint": "Documents can be PDF, JPG or PNG files of up to 10 MB, and a PDF can have up to 5 pages. Only you see file names.",
+    "add_documents": "Add documents",
+    "uploading": "Uploading {name}",
+    "delete": "Delete",
+    "delete_file": "Delete {name}",
+    "photo_alt": "Photo {number}",
+    "document_status": {
+      "uploaded": "Waiting to be read",
+      "read": "Read as: {type}",
+      "unreadable": "Could not be read",
+      "other_car": "This document is about another car"
+    },
+    "fact_verified": "verified",
+    "fact_unverified": "not verified",
+    "photo_needed": "Add at least one photo to send the listing for checks.",
+    "submit": "Send for checks",
+    "submit_again": "Submit again",
+    "submitting": "Sending",
+    "check_failed": {
+      "licence_mismatch": "The vehicle licence does not match the registry. Upload this car's licence, then submit again.",
+      "ai_unavailable": "The document reader is not available right now. Your listing is fine; submit again in a few minutes.",
+      "internal_error": "Something went wrong on our side during the check. Submit again.",
+      "unknown": "The check did not finish. Submit again."
+    },
+    "mismatch_caption": "What differs",
+    "mismatch_field": "Detail",
+    "mismatch_registry": "Registry",
+    "mismatch_licence": "Your licence",
+    "nudges_heading": "Improve your checks",
+    "nudge": "A document of type {type} would improve: {badges}.",
+    "upload_nudge": "Upload: {type}"
+  },
+  "my_listings": {
+    "title": "My listings",
+    "empty": "You have no listings yet.",
+    "sell": "Sell a car"
+  },
+  "my_bids": {
+    "title": "My bids",
+    "empty": "You have not bid on a car yet.",
+    "my_highest": "Your highest bid <ltr>{amount}</ltr>",
+    "standing": {
+      "winning": "Winning",
+      "outbid": "Outbid",
+      "won": "Won",
+      "lost": "Lost"
     }
   }
 }

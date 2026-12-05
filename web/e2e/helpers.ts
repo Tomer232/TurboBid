@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { flatten, readCatalogue } from "../scripts/check-catalogues.mjs";
 import { LISTING_IDS, USERS } from "../test/fixtures.mjs";
 
 export const MOCK_API_PORT = 4010;
@@ -19,6 +20,18 @@ export const PAGES = [
 
 export const [SELLER_ACCOUNT, BUYER_ACCOUNT] = USERS;
 
+type Account = (typeof USERS)[number];
+
+/** Every 010b page, as a path after the locale, with the account that can see it. */
+export const SIGNED_IN_PAGES: { path: string; account: Account }[] = [
+  { path: "/sell", account: SELLER_ACCOUNT },
+  { path: `/sell/${LISTING_IDS.draft}`, account: SELLER_ACCOUNT },
+  { path: `/sell/${LISTING_IDS.checkFailed}`, account: SELLER_ACCOUNT },
+  { path: `/sell/${LISTING_IDS.live}`, account: SELLER_ACCOUNT },
+  { path: "/me/listings", account: SELLER_ACCOUNT },
+  { path: "/me/bids", account: BUYER_ACCOUNT },
+];
+
 export async function resetApi(request: APIRequestContext): Promise<void> {
   await request.post(`${MOCK_API_URL}/__reset`);
 }
@@ -35,6 +48,42 @@ export async function signIn(page: Page, account: { email: string; password: str
   await form.locator('input[name="password"]').fill(account.password);
   await form.locator('button[type="submit"]').click();
   await expect(page.locator("header nav button")).toBeVisible();
+}
+
+/** A signed-in page in a given locale, once its data has arrived. Sign-in moves the user to
+ * the account's language, so the page is opened again in the one asked for. */
+export async function openSignedIn(page: Page, account: Account, locale: string, path: string) {
+  await signIn(page, account, locale);
+  await page.goto(`/${locale}${path}`);
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("main h1")).toBeVisible();
+}
+
+// A message key as it would show if a string were missing: `section.key`.
+export const RAW_KEY = /\b[a-z]+(?:_[a-z]+)*\.[a-z_]+(?:\.[a-z_0-9]+)*\b/;
+
+/** English sentences, cut at their placeholders and tags, long enough to mean something. */
+export function englishFragments(): string[] {
+  const english = new Map<string, string>(flatten(readCatalogue("en")));
+  const hebrew = new Map<string, string>(flatten(readCatalogue("he")));
+  return [...english]
+    .filter(([key, value]) => hebrew.get(key) !== value)
+    .flatMap(([, value]) => value.split(/\{[^}]*\}|<[^>]*>|[#,.:()]/))
+    .map((fragment) => fragment.trim())
+    .filter((fragment) => /[A-Za-z]{3,}/.test(fragment));
+}
+
+/** AC-2: the page's own text shows no raw message key, and in Hebrew no English interface
+ * text. Seller text is left out: a file name such as `front.pdf` looks like a key. */
+export async function expectOnlyItsOwnLanguage(page: Page, locale: string) {
+  await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
+  const text = await interfaceText(page);
+  expect(text).not.toMatch(RAW_KEY);
+  if (locale === "he") {
+    const fragments = englishFragments();
+    expect(fragments.length).toBeGreaterThan(100);
+    expect(fragments.filter((fragment) => text.includes(fragment))).toEqual([]);
+  }
 }
 
 /** The page's own text: without scripts, and without text the catalogue does not own

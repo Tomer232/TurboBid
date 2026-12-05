@@ -1,7 +1,15 @@
 import { expect, test } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
-import { readCatalogue, flatten } from "../scripts/check-catalogues.mjs";
-import { interfaceText, languageCalls, LOCALES, PAGES, resetApi, BUYER_ACCOUNT, SELLER_ACCOUNT, signIn } from "./helpers";
+import {
+  BUYER_ACCOUNT,
+  expectOnlyItsOwnLanguage,
+  languageCalls,
+  LOCALES,
+  PAGES,
+  resetApi,
+  SELLER_ACCOUNT,
+  signIn,
+} from "./helpers";
 
 test.beforeEach(async ({ request }) => {
   await resetApi(request);
@@ -28,20 +36,6 @@ test.describe("AC-1: / goes to a locale", () => {
   });
 });
 
-// A message key as it would show if a string were missing: `section.key`.
-const RAW_KEY = /\b[a-z]+(?:_[a-z]+)*\.[a-z_]+(?:\.[a-z_0-9]+)*\b/;
-
-/** English sentences, cut at their placeholders and tags, long enough to mean something. */
-function englishFragments(): string[] {
-  const english = new Map<string, string>(flatten(readCatalogue("en")));
-  const hebrew = new Map<string, string>(flatten(readCatalogue("he")));
-  return [...english]
-    .filter(([key, value]) => hebrew.get(key) !== value)
-    .flatMap(([, value]) => value.split(/\{[^}]*\}|<[^>]*>|[#,.:()]/))
-    .map((fragment) => fragment.trim())
-    .filter((fragment) => /[A-Za-z]{3,}/.test(fragment));
-}
-
 test.describe("AC-2 (I-13): every 010a page in both locales", () => {
   for (const locale of LOCALES) {
     for (const path of PAGES) {
@@ -49,17 +43,7 @@ test.describe("AC-2 (I-13): every 010a page in both locales", () => {
         await page.goto(`/${locale}${path}`);
         await expect(page.locator("html")).toHaveAttribute("lang", locale);
         await expect(page.locator("html")).toHaveAttribute("dir", locale === "he" ? "rtl" : "ltr");
-        await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
-
-        const visible = await page.locator("body").innerText();
-        expect(visible).not.toMatch(RAW_KEY);
-        if (locale === "he") {
-          const text = await interfaceText(page);
-          const fragments = englishFragments();
-          expect(fragments.length).toBeGreaterThan(100);
-          const leaked = fragments.filter((fragment) => text.includes(fragment));
-          expect(leaked).toEqual([]);
-        }
+        await expectOnlyItsOwnLanguage(page, locale);
       });
     }
   }

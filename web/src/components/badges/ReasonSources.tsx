@@ -9,6 +9,9 @@ import type {
 } from "@/lib/api/types";
 import styles from "./badges.module.css";
 
+/** What a badge needs of a document to name it as a source. */
+export type EvidenceDocument = Pick<ListingDocumentOut, "document_type" | "facts">;
+
 export type FactSource =
   | { kind: "document"; documentType: DocumentType; fact: DocumentFactOut }
   | { kind: "registry"; asOf: string }
@@ -17,7 +20,7 @@ export type FactSource =
 /** Where each fact of a listing comes from, by fact id: its document, the registry or the
  * seller. */
 export function indexFactSources(
-  documents: ListingDocumentOut[],
+  documents: EvidenceDocument[],
   facts: ListingFactOut[],
 ): Map<string, FactSource> {
   const fromDocuments = documents.flatMap((document) =>

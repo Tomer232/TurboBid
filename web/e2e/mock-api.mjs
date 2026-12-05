@@ -1,12 +1,20 @@
 // A stand-in for listing-service's public routes, so the browser tests need no backend
-// (NF-34). It answers from test/fixtures.mjs and keeps sign-ups, sessions and bids in
-// memory. POST /__reset restores the fixtures; GET /__calls lists the PATCH /users/me calls.
+// (NF-34). It answers from test/fixtures.mjs and keeps sign-ups, sessions, bids and the
+// seller's listings in memory. Listings are kept in their seller's shape: the seller gets
+// that view, anyone else the public one. POST /__reset restores the fixtures; GET /__calls
+// lists the PATCH /users/me calls.
 import { createServer } from "node:http";
 import {
   asCard,
+  asPublicView,
+  asSellerView,
+  checkFailedListing,
+  draftListing,
   endingSoonListing,
-  liveListing,
   liveListingBids,
+  myBid,
+  plateLookup,
+  sellerLiveListing,
   soldListing,
   USERS,
 } from "../test/fixtures.mjs";
@@ -14,6 +22,12 @@ import {
 const PORT = Number(process.env.MOCK_API_PORT ?? 4010);
 const PREFIX = "/api/v1";
 const MINIMUM_INCREMENT = 500;
+const PUBLIC_STATUSES = new Set(["live", "closed"]);
+const LISTABLE_OUTCOMES = new Set(["ok", "ok_personal_import"]);
+const MAX_PHOTOS = 8;
+// A submitted listing answers `checking` to this many reads by its seller, then goes live.
+const CHECKING_READS = 1;
+const DAY_MS = 24 * 60 * 60 * 1000;
 // A 1x1 grey PNG for every photo.
 const PHOTO = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==",
@@ -24,12 +38,25 @@ let state;
 
 function reset() {
   const now = Date.now();
+  const live = sellerLiveListing(now);
+  const sold = asSellerView(soldListing(now));
   state = {
-    listings: [liveListing(now), endingSoonListing(now), soldListing(now)],
-    bids: { [liveListing(now).id]: liveListingBids(now) },
+    listings: [live, asSellerView(endingSoonListing(now)), sold, draftListing(now), checkFailedListing(now)],
+    bids: {
+      [live.id]: liveListingBids(now),
+      [sold.id]: [{ id: "b-sold", amount: 74000, created_at: new Date(now - 3 * 60 * 60 * 1000).toISOString(), bidder: { display_name: "Avi Buyer" } }],
+    },
     users: USERS.map((user) => ({ ...user })),
     languageCalls: [],
+    checkingReads: {},
+    idsGiven: 0,
   };
+}
+
+/** A fresh UUID-shaped id for something the tests create, with a recognisable prefix. */
+function newId(prefix) {
+  state.idsGiven += 1;
+  return `${prefix}-0000-4000-8000-${String(state.idsGiven).padStart(12, "0")}`;
 }
 
 /** The fixtures' times move with the clock, so countdowns stay where the tests expect. */
@@ -65,15 +92,31 @@ function signedIn(response, status, user) {
   });
 }
 
+async function readBody(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
 async function readJson(request) {
-  let raw = "";
-  for await (const chunk of request) raw += chunk;
+  const raw = (await readBody(request)).toString("utf-8");
   return raw ? JSON.parse(raw) : {};
+}
+
+/** The name and type of the one file in a multipart upload. */
+async function readUpload(request) {
+  const head = (await readBody(request)).toString("latin1");
+  return {
+    name: /filename="([^"]*)"/.exec(head)?.[1] ?? "file",
+    type: /filename="[^"]*"\r\nContent-Type: ([^\r\n]+)/.exec(head)?.[1] ?? "application/octet-stream",
+  };
 }
 
 function browse(url, response) {
   const status = url.searchParams.get("status") ?? "live";
-  const items = state.listings.filter((listing) => listing.status === status).map((listing) => asCard(withServerTime(listing)));
+  const items = state.listings
+    .filter((listing) => listing.status === status)
+    .map((listing) => asCard(asPublicView(withServerTime(listing))));
   send(response, 200, { items, page: 1, page_size: 20, total: items.length });
 }
 
@@ -110,6 +153,154 @@ async function signUp(request, response) {
   signedIn(response, 201, user);
 }
 
+// ---------- selling ----------
+
+function lookUp(rawPlate, response) {
+  const plate = rawPlate.replace(/[\s-]/g, "");
+  if (!/^\d{7,8}$/.test(plate)) return problem(response, 422, "invalid_plate");
+  send(response, 200, plateLookup(plate));
+}
+
+async function createListing(request, response, user) {
+  const body = await readJson(request);
+  const plate = String(body.plate).replace(/[\s-]/g, "");
+  if (!/^\d{7,8}$/.test(plate)) return problem(response, 422, "invalid_plate");
+  if (body.reserve_price !== null && body.reserve_price < body.starting_price) {
+    return problem(response, 422, "reserve_below_start");
+  }
+  const lookup = plateLookup(plate);
+  if (!LISTABLE_OUTCOMES.has(lookup.outcome)) return problem(response, 422, lookup.outcome);
+  const listing = {
+    ...draftListing(Date.now()),
+    id: newId("0b5e7a10"),
+    seller: { id: user.id, display_name: user.display_name },
+    plate,
+    car: lookup.car,
+    mileage: body.mileage,
+    title: body.title,
+    description: body.description,
+    starting_price: body.starting_price,
+    minimum_bid: body.starting_price,
+    has_reserve: body.reserve_price !== null,
+    reserve_price: body.reserve_price,
+    duration: body.duration,
+    photos: [],
+  };
+  state.listings.push(listing);
+  send(response, 201, withServerTime({ ...listing, documents: undefined, facts: undefined }));
+}
+
+/** The worker's part, faked: after a few reads the check passes and the listing goes live
+ * with the live Mazda's badges and nudges. */
+function advanceCheck(listing) {
+  const reads = (state.checkingReads[listing.id] ?? 0) + 1;
+  state.checkingReads[listing.id] = reads;
+  if (reads <= CHECKING_READS) return;
+  const evaluated = sellerLiveListing(Date.now());
+  Object.assign(listing, {
+    status: "live",
+    ends_at: new Date(Date.now() + 7 * DAY_MS).toISOString(),
+    badges: evaluated.badges,
+    facts: evaluated.facts,
+    mileage_label: "seller_reported",
+    registry_data_date: "2026-12-01",
+  });
+}
+
+function submit(response, listing) {
+  if (!["draft", "check_failed"].includes(listing.status)) return problem(response, 409, "invalid_transition");
+  if (listing.photos.length === 0) return problem(response, 409, "photo_required");
+  Object.assign(listing, { status: "checking", status_reason: null });
+  send(response, 202, withServerTime(listing));
+}
+
+async function addPhoto(request, response, listing) {
+  const file = await readUpload(request);
+  if (listing.photos.length >= MAX_PHOTOS) return problem(response, 409, "too_many_photos");
+  if (!["image/jpeg", "image/png"].includes(file.type)) return problem(response, 415, "unsupported_file_type");
+  const id = newId("a1000000");
+  const photo = { id, url: `${PREFIX}/listings/${listing.id}/photos/${id}` };
+  listing.photos.push(photo);
+  send(response, 201, { ...photo, content_type: file.type, size_bytes: PHOTO.length, created_at: new Date().toISOString() });
+}
+
+async function addDocument(request, response, listing) {
+  const file = await readUpload(request);
+  const document = {
+    id: newId("d1000000"),
+    original_filename: file.name,
+    status: "uploaded",
+    document_type: null,
+    issue_date: null,
+    issue_date_found: null,
+    unreadable_reason: null,
+    facts: [],
+  };
+  listing.documents.push(document);
+  send(response, 201, { id: document.id, original_filename: file.name, content_type: file.type, size_bytes: 1, page_count: null, status: "uploaded", created_at: new Date().toISOString() });
+}
+
+/** `/listings/{id}/photos/{photo}` and `/listings/{id}/documents/{document}`, DELETE. */
+function removeFile(response, listing, kind, fileId) {
+  const files = kind === "photos" ? listing.photos : listing.documents;
+  const index = files.findIndex((file) => file.id === fileId);
+  if (index === -1) return problem(response, 404, kind === "photos" ? "photo_not_found" : "document_not_found");
+  files.splice(index, 1);
+  response.writeHead(204);
+  response.end();
+}
+
+function myListings(response, user) {
+  const items = state.listings.filter((listing) => listing.seller.id === user.id).map((listing) => asCard(withServerTime(listing)));
+  send(response, 200, { items, page: 1, page_size: 100, total: items.length });
+}
+
+function myBids(response, user) {
+  const items = state.listings.flatMap((listing) => {
+    const bids = state.bids[listing.id] ?? [];
+    const mine = bids.filter((bid) => bid.bidder.display_name === user.display_name);
+    if (mine.length === 0) return [];
+    const isWinner = listing.status === "closed" ? listing.winner?.display_name === user.display_name : null;
+    return [
+      myBid(asPublicView(withServerTime(listing)), {
+        isHighestBidder: bids[0].bidder.display_name === user.display_name,
+        isWinner,
+        amount: Math.max(...mine.map((bid) => bid.amount)),
+      }),
+    ];
+  });
+  send(response, 200, { items, page: 1, page_size: 100, total: items.length });
+}
+
+async function listingRoute(request, response, apiPath) {
+  const match = /^\/listings\/([^/]+)(?:\/(bids|submit|photos|documents)(?:\/([^/]+))?)?$/.exec(apiPath);
+  const listing = match && state.listings.find((candidate) => candidate.id === match[1]);
+  const user = sessionUser(request);
+  const isSeller = Boolean(listing && user?.id === listing.seller.id);
+  if (!listing || (!isSeller && !PUBLIC_STATUSES.has(listing.status))) return problem(response, 404, "listing_not_found");
+  const [, , part, fileId] = match;
+  const method = request.method;
+
+  if (part === "photos" && method === "GET") {
+    response.writeHead(200, { "Content-Type": "image/png" });
+    return response.end(PHOTO);
+  }
+  if (part === "bids" && method === "POST") return placeBid(request, response, listing);
+  if (part === "bids") {
+    const items = state.bids[listing.id] ?? [];
+    return send(response, 200, { items, page: 1, page_size: 50, total: items.length });
+  }
+  if (part) {
+    if (!user) return problem(response, 401, "not_authenticated");
+    if (!isSeller) return problem(response, 403, "not_owner");
+    if (part === "submit") return submit(response, listing);
+    if (method === "DELETE") return removeFile(response, listing, part, fileId);
+    return part === "photos" ? addPhoto(request, response, listing) : addDocument(request, response, listing);
+  }
+  if (isSeller && listing.status === "checking") advanceCheck(listing);
+  return send(response, 200, withServerTime(isSeller ? listing : asPublicView(listing)));
+}
+
 async function route(request, response) {
   const url = new URL(request.url, `http://localhost:${PORT}`);
   const path = url.pathname;
@@ -122,21 +313,27 @@ async function route(request, response) {
   if (path === "/__calls") return send(response, 200, state.languageCalls);
   if (!path.startsWith(PREFIX)) return problem(response, 404, "not_found");
   const apiPath = path.slice(PREFIX.length);
+  const user = sessionUser(request);
 
   if (apiPath === "/listings" && method === "GET") return browse(url, response);
+  if (apiPath === "/listings" && method === "POST") {
+    return user ? createListing(request, response, user) : problem(response, 401, "not_authenticated");
+  }
+  if (apiPath.startsWith("/registry/plates/")) return lookUp(decodeURIComponent(apiPath.split("/").pop()), response);
   if (apiPath === "/users" && method === "POST") return signUp(request, response);
   if (apiPath === "/sessions" && method === "POST") {
     const { email, password } = await readJson(request);
-    const user = state.users.find((candidate) => candidate.email === email && candidate.password === password);
-    return user ? signedIn(response, 200, user) : problem(response, 401, "invalid_credentials");
+    const account = state.users.find((candidate) => candidate.email === email && candidate.password === password);
+    return account ? signedIn(response, 200, account) : problem(response, 401, "invalid_credentials");
   }
   if (apiPath === "/sessions/current" && method === "DELETE") {
     response.writeHead(204, { "Set-Cookie": "tb_session=; Path=/; Max-Age=0" });
     return response.end();
   }
-  if (apiPath === "/users/me") {
-    const user = sessionUser(request);
+  if (apiPath.startsWith("/users/me")) {
     if (!user) return problem(response, 401, "not_authenticated");
+    if (apiPath === "/users/me/listings") return myListings(response, user);
+    if (apiPath === "/users/me/bids") return myBids(response, user);
     if (method === "PATCH") {
       const { locale } = await readJson(request);
       user.locale = locale;
@@ -144,20 +341,7 @@ async function route(request, response) {
     }
     return send(response, 200, { ...publicUser(user), email: user.email });
   }
-
-  const match = /^\/listings\/([^/]+)(\/bids|\/photos\/[^/]+)?$/.exec(apiPath);
-  const listing = match && state.listings.find((candidate) => candidate.id === match[1]);
-  if (!listing) return problem(response, 404, "listing_not_found");
-  if (match[2]?.startsWith("/photos/")) {
-    response.writeHead(200, { "Content-Type": "image/png" });
-    return response.end(PHOTO);
-  }
-  if (match[2] === "/bids" && method === "POST") return placeBid(request, response, listing);
-  if (match[2] === "/bids") {
-    const items = state.bids[listing.id] ?? [];
-    return send(response, 200, { items, page: 1, page_size: 50, total: items.length });
-  }
-  return send(response, 200, withServerTime(listing));
+  return listingRoute(request, response, apiPath);
 }
 
 reset();

@@ -10,7 +10,8 @@ import styles from "./header.module.css";
 
 const AUTH_PAGES = new Set(["/sign-in", "/sign-up"]);
 
-/** W-5: sign in and sign up links, or the display name and sign out. */
+/** W-5: sign in and sign up links; signed in, the user's own pages (W-3, W-4, W-6), the
+ * display name and sign out. */
 export function AccountMenu() {
   const t = useTranslations("header");
   const { user, setUser } = useSession();
@@ -42,6 +43,9 @@ export function AccountMenu() {
 
   return (
     <nav aria-label={t("nav_label")} className={styles.account}>
+      <Link href="/sell">{t("sell")}</Link>
+      <Link href="/me/listings">{t("my_listings")}</Link>
+      <Link href="/me/bids">{t("my_bids")}</Link>
       <span>{t.rich("signed_in_as", { name: user.display_name, ...BIDI_TAGS })}</span>
       <button type="button" className={styles.textButton} onClick={onSignOut}>
         {t("sign_out")}

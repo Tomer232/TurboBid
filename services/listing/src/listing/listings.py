@@ -162,6 +162,7 @@ def detail_view(
         return SellerListingDetailOut(
             **_fields(summary) | {"badges": seller_badges(db, listing.id)},
             documents=seller_documents(db, listing.id),
+            facts=public_facts(db, listing.id),
         )
     summary = public_view(listing, seller, now, winner, photos=photos, badges=[])
     return ListingDetailOut(

@@ -1,0 +1,165 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { LISTING_IDS, PLATES } from "../test/fixtures.mjs";
+import {
+  BUYER_ACCOUNT,
+  expectOnlyItsOwnLanguage,
+  LOCALES,
+  openSignedIn,
+  resetApi,
+  SELLER_ACCOUNT,
+  SIGNED_IN_PAGES,
+  signIn,
+} from "./helpers";
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test.beforeEach(async ({ request }) => {
+  await resetApi(request);
+});
+
+/** Picks files through the button that opens the file picker, as a person would. */
+async function chooseFiles(page: Page, buttonName: string, files: { name: string; mimeType: string }[]) {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: buttonName }).click();
+  await (await chooser).setFiles(files.map((file) => ({ ...file, buffer: PNG })));
+}
+
+/** On /sell, a listable plate brings the registry card and the rest of the form. */
+async function revealListingForm(page: Page) {
+  await page.locator('input[name="plate"]').fill(PLATES.ok);
+  await expect(page.locator('input[name="mileage"]')).toBeVisible();
+}
+
+test("AC-22, AC-23: a draft from its plate, three photos, submit, then live", async ({ page }) => {
+  await signIn(page, SELLER_ACCOUNT, "en");
+  await page.goto("/en/sell");
+  await page.getByLabel("Plate number").fill("12-345-678");
+  await expect(page.getByRole("region", { name: "From the registry" })).toContainText("Mazda Mazda 3");
+  await page.getByLabel("Current mileage (km)").fill("86400");
+  await page.getByLabel("Starting price (NIS)").fill("60000");
+  await page.getByLabel("Title").fill("Mazda 3, one careful owner");
+  await page.getByRole("button", { name: "Create draft" }).click();
+
+  await expect(page).toHaveURL(/\/en\/sell\/0b5e7a10-0000-4000-8000-\d{12}$/);
+  await expect(page.locator("[data-status]")).toHaveText("Draft");
+  await chooseFiles(page, "Add photos", [
+    { name: "front.png", mimeType: "image/png" },
+    { name: "notes.txt", mimeType: "text/plain" },
+    { name: "back.png", mimeType: "image/png" },
+  ]);
+  const photos = page.getByRole("region", { name: "Photos" });
+  await expect(photos.getByTestId("upload-row")).toHaveCount(3);
+  await expect(photos.getByRole("progressbar")).toHaveCount(0);
+  await expect(photos.getByRole("img")).toHaveCount(2);
+  await expect(photos.getByRole("alert")).toHaveText("This file type is not accepted.");
+  await photos.getByRole("button", { name: "Delete notes.txt" }).click();
+  await expect(photos.getByTestId("upload-row")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Send for checks" }).click();
+  await expect(page.locator("[data-status]")).toHaveText("Checking");
+  await expect(page.locator("[data-status]")).toHaveText("Live", { timeout: 10_000 });
+  await expect(page.locator("details")).toHaveCount(3);
+});
+
+test("AC-24: the seller sees nudges, file names and unverified facts; the public page none of them", async ({ page }) => {
+  await openSignedIn(page, SELLER_ACCOUNT, "en", `/sell/${LISTING_IDS.live}`);
+  const nudges = page.getByRole("region", { name: "Improve your checks" });
+  await expect(nudges.getByRole("listitem")).toHaveCount(2);
+  await expect(nudges).toContainText("A document of type Lien report would improve: History.");
+  const documents = page.getByRole("region", { name: "Documents" });
+  await expect(documents).toContainText("rishayon-front.pdf");
+  await expect(documents).toContainText("(not verified)");
+
+  await chooseFiles(page, "Upload: Lien report", [{ name: "lien.pdf", mimeType: "application/pdf" }]);
+  await expect(documents.getByTestId("upload-row").filter({ hasText: "lien.pdf" })).toContainText("Waiting to be read");
+
+  await page.goto(`/en/listings/${LISTING_IDS.live}`);
+  await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
+  await expect(page.locator("details")).toHaveCount(3);
+  const publicText = await page.locator("body").innerText();
+  for (const sellerOnly of ["Improve your checks", "Upload:", ".pdf", ".jpg", "not verified", "לבן", "Could not be read"]) {
+    expect(publicText).not.toContain(sellerOnly);
+  }
+});
+
+test("AC-25: a failed check shows what differs and offers to submit again", async ({ page }) => {
+  await openSignedIn(page, SELLER_ACCOUNT, "en", `/sell/${LISTING_IDS.checkFailed}`);
+  const table = page.getByRole("table", { name: "What differs" });
+  await expect(table).toContainText("7712345");
+  await expect(table).toContainText("7712354");
+  await expect(page.getByRole("button", { name: "Submit again" })).toBeEnabled();
+});
+
+test("AC-26: signed out, my listings goes to sign-in and comes back", async ({ page }) => {
+  await page.goto("/en/me/listings");
+  await expect(page).toHaveURL("/en/sign-in?next=%2Fme%2Flistings");
+  const form = page.locator("main form");
+  await form.locator('input[name="email"]').fill(SELLER_ACCOUNT.email);
+  await form.locator('input[name="password"]').fill(SELLER_ACCOUNT.password);
+  await form.locator('button[type="submit"]').click();
+
+  // The seller's account is in Hebrew, and the account's language wins at sign-in.
+  await expect(page).toHaveURL("/he/me/listings");
+  const statuses = page.locator("main [data-status]");
+  await expect(statuses).toHaveCount(5);
+  expect(await statuses.evaluateAll((pills) => pills.map((pill) => pill.getAttribute("data-status")))).toEqual([
+    "live",
+    "live",
+    "closed",
+    "draft",
+    "check_failed",
+  ]);
+  await page.getByRole("link", { name: "קיה פיקנטו 2018, רכב עירוני" }).click();
+  await expect(page).toHaveURL(`/he/sell/${LISTING_IDS.draft}`);
+});
+
+test("AC-27: my bids shows where the bidder stands on each listing", async ({ page }) => {
+  await openSignedIn(page, BUYER_ACCOUNT, "en", "/me/bids");
+  const standings = page.locator("main [data-standing]");
+  await expect(standings).toHaveText(["Winning", "Won"]);
+});
+
+test.describe("AC-28: every 010b page", () => {
+  for (const locale of LOCALES) {
+    for (const { path, account } of SIGNED_IN_PAGES) {
+      test(`AC-2: /${locale}${path} is in its own language`, async ({ page }) => {
+        await openSignedIn(page, account, locale, path);
+        if (path === "/sell") await revealListingForm(page);
+        await expect(page.locator("html")).toHaveAttribute("lang", locale);
+        await expect(page.locator("html")).toHaveAttribute("dir", locale === "he" ? "rtl" : "ltr");
+        await expectOnlyItsOwnLanguage(page, locale);
+      });
+
+      test(`AC-17: axe finds nothing serious on /${locale}${path}`, async ({ page }) => {
+        await openSignedIn(page, account, locale, path);
+        if (path === "/sell") await revealListingForm(page);
+        await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
+        const results = await new AxeBuilder({ page }).analyze();
+        const serious = results.violations.filter((violation) => ["serious", "critical"].includes(violation.impact ?? ""));
+        expect(serious.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target).join(", ")}`)).toEqual([]);
+      });
+    }
+  }
+
+  test.describe("AC-18: 360px wide", () => {
+    test.use({ viewport: { width: 360, height: 740 } });
+
+    for (const locale of LOCALES) {
+      for (const { path, account } of SIGNED_IN_PAGES) {
+        test(`/${locale}${path} does not scroll sideways`, async ({ page }) => {
+          await openSignedIn(page, account, locale, path);
+          if (path === "/sell") await revealListingForm(page);
+          await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          );
+          expect(overflow).toBe(0);
+        });
+      }
+    }
+  });
+});
