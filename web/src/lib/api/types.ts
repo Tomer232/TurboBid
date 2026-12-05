@@ -270,4 +270,58 @@ export interface Problem {
   request_id: string | null;
   errors?: FieldError[] | null;
   minimum_bid?: number;
+  /** Seconds to wait before trying again, from the `Retry-After` header of a `429` or `503`. */
+  retry_after?: number;
+}
+
+// ---------- questions (spec 008a) ----------
+
+export type QuestionLanguage = "he" | "en";
+export type QuestionStatus = "answered" | "not_provided" | "declined" | "failed" | "answered_by_seller";
+export type CitationKind = "fact" | "badge" | "statement" | "document" | "model_stats";
+
+/** Where a sentence of an answer comes from; `quote` is found word for word in that source.
+ * `scope: model` means the source is about the car's model, not this car. */
+export interface CitationOut {
+  source_id: string;
+  kind: CitationKind;
+  scope: "listing" | "model";
+  quote: string;
+  document_id?: string | null;
+  document_type?: DocumentType | null;
+  page?: number | null;
+}
+
+export interface SentenceOut {
+  text: string;
+  citations: CitationOut[];
+}
+
+export interface QuestionOut {
+  id: string;
+  listing_id: string;
+  asker_display_name: string;
+  text: string;
+  language: QuestionLanguage;
+  created_at: string;
+  status: QuestionStatus;
+  sentences: SentenceOut[];
+  suggested_document_type: DocumentType | null;
+  seller_reply: string | null;
+  seller_replied_at: string | null;
+}
+
+export interface QuestionPage {
+  items: QuestionOut[];
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+export interface AwaitingReplyOut extends QuestionOut {
+  listing_title: string;
+}
+
+export interface AwaitingReplyList {
+  items: AwaitingReplyOut[];
 }

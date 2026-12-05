@@ -1,5 +1,6 @@
 import { apiRequest, jsonBody } from "./request";
 import type {
+  AwaitingReplyList,
   BidPage,
   BidPlacedOut,
   DocumentOut,
@@ -8,6 +9,7 @@ import type {
   MyBidPage,
   PhotoOut,
   PlateLookupOut,
+  QuestionOut,
   SellerListingDetailOut,
   SellerListingOut,
   SellerListingPage,
@@ -112,6 +114,23 @@ export function getMyListings(): Promise<SellerListingPage> {
 
 export function getMyBids(): Promise<MyBidPage> {
   return apiRequest(`${BASE}/users/me/bids?${LARGEST_PAGE}`, { cache: "no-store" });
+}
+
+// ---------- questions (Q-1, Q-4) ----------
+
+export function askQuestion(listingId: string, text: string): Promise<QuestionOut> {
+  return apiRequest(`${listingPath(listingId)}/questions`, { method: "POST", ...jsonBody({ text }) });
+}
+
+export function replyToQuestion(questionId: string, text: string): Promise<QuestionOut> {
+  return apiRequest(`${BASE}/questions/${encodeURIComponent(questionId)}/reply`, {
+    method: "POST",
+    ...jsonBody({ text }),
+  });
+}
+
+export function getAwaitingReplies(): Promise<AwaitingReplyList> {
+  return apiRequest(`${BASE}/users/me/questions/awaiting-reply`, { cache: "no-store" });
 }
 
 /** Photo URLs in API answers are listing-service paths; the browser reaches them here. */

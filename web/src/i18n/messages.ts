@@ -11,3 +11,10 @@ export const MESSAGES: Record<Locale, AbstractIntlMessages> = {
   he: { ...sharedHebrew, ...uiHebrew },
   en: { ...sharedEnglish, ...uiEnglish },
 };
+
+/** Q-4.a: the few texts a question shows in its own language, whatever the page's, from
+ * both catalogues: what "not provided" means and the names of document types. */
+export const QUESTION_LANGUAGE_MESSAGES: Record<Locale, AbstractIntlMessages> = {
+  he: { question_language: uiHebrew.question_language, document_types: uiHebrew.document_types },
+  en: { question_language: uiEnglish.question_language, document_types: uiEnglish.document_types },
+};

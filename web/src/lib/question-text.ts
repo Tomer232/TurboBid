@@ -1,0 +1,19 @@
+/** Spec 008a's limits, as `QuestionIn` and `ReplyIn` in the contract state them: counted
+ * after trimming. The client checks them before sending (NF-28); the server checks again. */
+export interface TextLimits {
+  min: number;
+  max: number;
+}
+
+export const QUESTION_LIMITS: TextLimits = { min: 3, max: 500 };
+export const REPLY_LIMITS: TextLimits = { min: 1, max: 1000 };
+
+/** The `field_errors` key of the text's problem, or null when it can be sent. Characters are
+ * counted as code points, as the server counts them, so an emoji is one. */
+export function textProblem(text: string, { min, max }: TextLimits): string | null {
+  const length = [...text.trim()].length;
+  if (length === 0) return "missing";
+  if (length < min) return "string_too_short";
+  if (length > max) return "string_too_long";
+  return null;
+}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { MyListings } from "@/components/me/MyListings";
 import styles from "@/components/me/me.module.css";
+import { AwaitingReplies } from "@/components/questions/AwaitingReplies";
 import type { Locale } from "@/i18n/routing";
 
 interface MyListingsPageProps {
@@ -13,7 +14,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("title") };
 }
 
-/** W-4: the seller's dashboard. Loaded in the browser, with the session (UI-4). */
+/** W-4, Q-4.b: the seller's dashboard, then the questions waiting for a reply. Loaded in the
+ * browser, with the session (UI-4). */
 export default async function MyListingsPage({ params }: MyListingsPageProps) {
   const { locale } = await params;
   setRequestLocale(locale);
@@ -22,6 +24,7 @@ export default async function MyListingsPage({ params }: MyListingsPageProps) {
     <div className={styles.page}>
       <h1 className="type-h1">{t("title")}</h1>
       <MyListings />
+      <AwaitingReplies />
     </div>
   );
 }

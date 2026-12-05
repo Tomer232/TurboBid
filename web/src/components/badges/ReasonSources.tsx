@@ -49,12 +49,35 @@ interface ReasonSourcesProps {
   factSources: Map<string, FactSource>;
 }
 
+/** A document as a source: its type, and the page when it is known. */
+export function DocumentPage({ documentType, page }: { documentType: DocumentType; page: number | null }) {
+  const t = useTranslations();
+  if (page === null) return t(`document_types.${documentType}`);
+  return t.rich("badges.source_document", {
+    type: t(`document_types.${documentType}`),
+    page,
+    ...BIDI_TAGS,
+  });
+}
+
+/** C-12.a: the line naming where a fact comes from: its document and page, the registry and
+ * its data date, or the seller. Answers to questions cite facts with the same line (Q-5.a). */
+export function FactSourceLine({ source }: { source: FactSource }) {
+  const t = useTranslations("badges");
+  const formats = useFormats();
+  if (source.kind === "document") {
+    return <DocumentPage documentType={source.documentType} page={source.fact.page} />;
+  }
+  if (source.kind === "registry") {
+    return t.rich("source_registry", { date: formats.date(source.asOf), ...BIDI_TAGS });
+  }
+  return t("source_seller");
+}
+
 /** C-12.a: where a reason comes from. A document fact shows its document type, quote and
  * page; a registry fact, the registry and its data date; a seller fact, the seller. A fact
  * the listing does not list shows no source. */
 export function ReasonSources({ factIds, factSources }: ReasonSourcesProps) {
-  const t = useTranslations();
-  const formats = useFormats();
   const lines = new Map(
     factIds.flatMap((id) => {
       const source = factSources.get(id);
@@ -67,25 +90,12 @@ export function ReasonSources({ factIds, factSources }: ReasonSourcesProps) {
     <ul className={`${styles.sources} type-body-sm`}>
       {[...lines].map(([key, source]) => (
         <li key={key}>
-          {source.kind === "document" && (
-            <>
-              {source.fact.page === null
-                ? t(`document_types.${source.documentType}`)
-                : t.rich("badges.source_document", {
-                    type: t(`document_types.${source.documentType}`),
-                    page: source.fact.page,
-                    ...BIDI_TAGS,
-                  })}
-              {source.fact.quote && (
-                <q className={styles.quote}>
-                  <Foreign>{source.fact.quote}</Foreign>
-                </q>
-              )}
-            </>
+          <FactSourceLine source={source} />
+          {source.kind === "document" && source.fact.quote && (
+            <q className={styles.quote}>
+              <Foreign>{source.fact.quote}</Foreign>
+            </q>
           )}
-          {source.kind === "registry" &&
-            t.rich("badges.source_registry", { date: formats.date(source.asOf), ...BIDI_TAGS })}
-          {source.kind === "seller" && t("badges.source_seller")}
         </li>
       ))}
     </ul>

@@ -7,6 +7,8 @@
 /** @typedef {import("../src/lib/api/types").SellerListingDetailOut} SellerListingDetailOut */
 /** @typedef {import("../src/lib/api/types").PlateLookupOut} PlateLookupOut */
 /** @typedef {import("../src/lib/api/types").MyBidOut} MyBidOut */
+/** @typedef {import("../src/lib/api/types").QuestionOut} QuestionOut */
+/** @typedef {import("../src/lib/api/types").SentenceOut} SentenceOut */
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -405,4 +407,125 @@ export function myBid(listing, { isHighestBidder, isWinner, amount }) {
     is_highest_bidder: isHighestBidder,
     is_winner: isWinner,
   };
+}
+
+// ---------- questions (spec 010c) ----------
+
+export const QUESTION_IDS = {
+  answered: "9e000000-0000-4000-8000-000000000001",
+  notProvided: "9e000000-0000-4000-8000-000000000002",
+  answeredBySeller: "9e000000-0000-4000-8000-000000000003",
+};
+
+const CLAIMS_DOCUMENT_ID = "d0000000-0000-4000-8000-000000000002";
+
+/** An answer from the live Mazda's claims report: a fact citation and a document citation.
+ * @type {SentenceOut[]} */
+export const CLAIMS_ANSWER = [
+  {
+    text: "The insurance claims report lists one claim.",
+    citations: [
+      {
+        source_id: `fact:${FACTS.claimsCount}`,
+        kind: "fact",
+        scope: "listing",
+        quote: "סה\"כ תביעות: 1",
+        document_id: CLAIMS_DOCUMENT_ID,
+        document_type: "claims_report",
+        page: 1,
+      },
+    ],
+  },
+  {
+    text: "It was partial damage to the rear bumper.",
+    citations: [
+      {
+        source_id: "chunk:c0000000-0000-4000-8000-000000000001",
+        kind: "document",
+        scope: "listing",
+        quote: "נזק חלקי לפגוש אחורי",
+        document_id: CLAIMS_DOCUMENT_ID,
+        document_type: "claims_report",
+        page: 2,
+      },
+    ],
+  },
+];
+
+/** A citation of each other kind: a registry fact, the model's statistics, a seller statement.
+ * @type {SentenceOut[]} */
+const OTHER_CITATIONS = [
+  {
+    text: "The car was first registered for leasing.",
+    citations: [{ source_id: `fact:${FACTS.registryOriginalUse}`, kind: "fact", scope: "listing", quote: "original_use: leasing" }],
+  },
+  {
+    text: "Cars of this model and year were mostly first used privately.",
+    citations: [{ source_id: "chunk:c0000000-0000-4000-8000-000000000002", kind: "model_stats", scope: "model", quote: "first use: private 71%" }],
+  },
+  {
+    text: "The seller says there are two keys.",
+    citations: [{ source_id: `statement:${QUESTION_IDS.answeredBySeller}`, kind: "statement", scope: "listing", quote: "שני מפתחות" }],
+  },
+];
+
+/** A question on the live Mazda, as `GET /listings/{id}/questions` lists it.
+ * @param {{ id: string, text: string, language: QuestionOut["language"], createdAt: string,
+ *   status: QuestionOut["status"], sentences?: SentenceOut[],
+ *   suggested?: QuestionOut["suggested_document_type"], reply?: string | null }} fields
+ * @returns {QuestionOut} */
+export function question({ id, text, language, createdAt, status, sentences = [], suggested = null, reply = null }) {
+  return {
+    id,
+    listing_id: LISTING_IDS.live,
+    asker_display_name: "Avi Buyer",
+    text,
+    language,
+    created_at: createdAt,
+    status,
+    sentences,
+    suggested_document_type: suggested,
+    seller_reply: reply,
+    seller_replied_at: reply ? createdAt : null,
+  };
+}
+
+/** The live Mazda's published questions, newest first: answered, not provided (asked in
+ * Hebrew), and answered by the seller.
+ * @returns {QuestionOut[]} */
+export function liveListingQuestions(nowMs) {
+  const at = (hoursAgo) => new Date(nowMs - hoursAgo * HOUR_MS).toISOString();
+  return [
+    question({
+      id: QUESTION_IDS.answered,
+      text: "Were there any insurance claims?",
+      language: "en",
+      createdAt: at(1),
+      status: "answered",
+      sentences: [...CLAIMS_ANSWER, ...OTHER_CITATIONS],
+    }),
+    question({
+      id: QUESTION_IDS.notProvided,
+      text: "האם יש שעבוד על הרכב?",
+      language: "he",
+      createdAt: at(2),
+      status: "not_provided",
+      suggested: "lien_report",
+    }),
+    question({
+      id: QUESTION_IDS.answeredBySeller,
+      text: "How many keys come with the car?",
+      language: "en",
+      createdAt: at(3),
+      status: "answered_by_seller",
+      reply: "יש שני מפתחות.",
+    }),
+  ];
+}
+
+/** What the mock assistant answers: a question about claims from the claims report; any
+ * other is not provided, and a lien report would answer it. */
+export function mockAnswer(text) {
+  if (/claim|תביע/i.test(text)) return { status: "answered", sentences: CLAIMS_ANSWER, suggested: null };
+  return { status: "not_provided", sentences: [], suggested: "lien_report" };
 }

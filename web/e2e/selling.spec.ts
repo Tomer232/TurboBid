@@ -81,7 +81,9 @@ test("AC-24: the seller sees nudges, file names and unverified facts; the public
   await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
   await expect(page.locator("details")).toHaveCount(3);
   const publicText = await page.locator("body").innerText();
-  for (const sellerOnly of ["Improve your checks", "Upload:", ".pdf", ".jpg", "not verified", "לבן", "Could not be read"]) {
+  // "(not verified)" marks an unverified fact; a seller's published reply is labelled
+  // "Seller's statement, not verified" on purpose (Q-4.b), so the bare words are allowed.
+  for (const sellerOnly of ["Improve your checks", "Upload:", ".pdf", ".jpg", "(not verified)", "לבן", "Could not be read"]) {
     expect(publicText).not.toContain(sellerOnly);
   }
 });

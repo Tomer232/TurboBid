@@ -1,0 +1,124 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { LISTING_IDS } from "../test/fixtures.mjs";
+import {
+  BUYER_ACCOUNT,
+  expectOnlyItsOwnLanguage,
+  LOCALES,
+  openSignedIn,
+  resetApi,
+  SELLER_ACCOUNT,
+  signIn,
+} from "./helpers";
+
+const LIVE_LISTING = `/listings/${LISTING_IDS.live}`;
+
+test.beforeEach(async ({ request }) => {
+  await resetApi(request);
+});
+
+function questionItem(page: Page, text: string) {
+  return page.locator("li[data-question-status]").filter({ hasText: text });
+}
+
+async function ask(page: Page, text: string) {
+  await page.getByLabel("Ask about this car").fill(text);
+  await page.getByRole("button", { name: "Ask" }).click();
+}
+
+test("AC-36: a buyer asks, the seller replies from my listings, the buyer sees the reply", async ({ page }) => {
+  await signIn(page, BUYER_ACCOUNT, "en", LIVE_LISTING);
+  await expect(page).toHaveURL(`/en${LIVE_LISTING}`);
+
+  await ask(page, "Were there any claims on this car?");
+  const answered = page.locator("li[data-question-status]").first();
+  await expect(answered).toContainText("Were there any claims on this car?");
+  await expect(answered).toHaveAttribute("data-question-status", "answered");
+  await expect(answered).toContainText("נזק חלקי לפגוש אחורי");
+  await expect(answered).toContainText("Insurance claims report, page 2");
+  await expect(page.getByLabel("Ask about this car")).toHaveValue("");
+
+  await ask(page, "Is there a lien on the car?");
+  const notProvided = questionItem(page, "Is there a lien on the car?");
+  await expect(notProvided).toHaveAttribute("data-question-status", "not_provided");
+  await expect(notProvided).toContainText("The question was sent to the seller. A document that would answer it: Lien report.");
+
+  await page.context().clearCookies();
+  await signIn(page, SELLER_ACCOUNT, "en", "/me/listings");
+  await expect(page).toHaveURL("/he/me/listings");
+  const waiting = page.getByRole("region", { name: "שאלות שמחכות לתשובה שלך" });
+  await expect(waiting.locator("li[data-question-status]")).toHaveCount(2);
+  const buyerQuestion = questionItem(page, "Is there a lien on the car?");
+  await buyerQuestion.getByLabel("התשובה שלך").fill("אין שעבוד על הרכב.");
+  await buyerQuestion.getByRole("button", { name: "פרסום התשובה" }).click();
+  await expect(buyerQuestion.getByTestId("seller-reply")).toContainText("אין שעבוד על הרכב.");
+
+  await page.context().clearCookies();
+  await signIn(page, BUYER_ACCOUNT, "en", LIVE_LISTING);
+  const replied = questionItem(page, "Is there a lien on the car?");
+  await expect(replied).toHaveAttribute("data-question-status", "answered_by_seller");
+  await expect(replied.getByTestId("seller-reply")).toContainText("Seller's statement, not verified");
+  await expect(replied.getByTestId("seller-reply")).toContainText("אין שעבוד על הרכב.");
+});
+
+/** The 010c pages, each with the account that sees its question or reply boxes. */
+const QUESTION_PAGES = [
+  { name: "the listing page, as a buyer", path: LIVE_LISTING, account: BUYER_ACCOUNT },
+  { name: "the listing page, as its seller", path: LIVE_LISTING, account: SELLER_ACCOUNT },
+  { name: "my listings with questions waiting", path: "/me/listings", account: SELLER_ACCOUNT },
+];
+
+async function openQuestionPage(page: Page, locale: string, path: string, account: typeof BUYER_ACCOUNT) {
+  await openSignedIn(page, account, locale, path);
+  await expect(page.locator("li[data-question-status]").first()).toBeVisible();
+  await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
+}
+
+test.describe("AC-37: the pages with questions", () => {
+  for (const locale of LOCALES) {
+    for (const { name, path, account } of QUESTION_PAGES) {
+      test(`AC-2: ${name} in ${locale} is in its own language`, async ({ page }) => {
+        await openQuestionPage(page, locale, path, account);
+        await expect(page.locator("html")).toHaveAttribute("lang", locale);
+        await expectOnlyItsOwnLanguage(page, locale);
+      });
+
+      test(`AC-17: axe finds nothing serious on ${name} in ${locale}`, async ({ page }) => {
+        await openQuestionPage(page, locale, path, account);
+        const results = await new AxeBuilder({ page }).analyze();
+        const serious = results.violations.filter((violation) => ["serious", "critical"].includes(violation.impact ?? ""));
+        expect(serious.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target).join(", ")}`)).toEqual([]);
+      });
+    }
+  }
+
+  test("AC-17: a question can be asked with the keyboard alone", async ({ page }) => {
+    await openQuestionPage(page, "en", LIVE_LISTING, BUYER_ACCOUNT);
+    const box = page.getByLabel("Ask about this car");
+    for (let presses = 0; presses < 80 && !(await box.evaluate((input) => input === document.activeElement)); presses++) {
+      await page.keyboard.press("Tab");
+    }
+    await expect(box).toBeFocused();
+    await page.keyboard.type("Were there any claims?");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Ask" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("li[data-question-status]").first()).toContainText("Were there any claims?");
+  });
+
+  test.describe("AC-18: 360px wide", () => {
+    test.use({ viewport: { width: 360, height: 740 } });
+
+    for (const locale of LOCALES) {
+      for (const { name, path, account } of QUESTION_PAGES) {
+        test(`${name} in ${locale} does not scroll sideways`, async ({ page }) => {
+          await openQuestionPage(page, locale, path, account);
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          );
+          expect(overflow).toBe(0);
+        });
+      }
+    }
+  });
+});

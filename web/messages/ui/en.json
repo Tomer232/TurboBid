@@ -183,7 +183,12 @@
     "invalid_transition": "This listing cannot be sent for checks now.",
     "not_owner": "Only the seller of this listing can see this page.",
     "photo_not_found": "This photo is no longer on the listing.",
-    "document_not_found": "This document is no longer on the listing."
+    "document_not_found": "This document is no longer on the listing.",
+    "rate_limited": "Too many requests. Try again later.",
+    "ai_unavailable": "The assistant is not available right now. Try again in a moment.",
+    "listing_not_live": "This auction is no longer live.",
+    "question_not_awaiting_reply": "This question already has a reply.",
+    "question_not_found": "This question no longer exists."
   },
   "field_errors": {
     "invalid": "This value is not valid.",
@@ -370,5 +375,34 @@
       "won": "Won",
       "lost": "Lost"
     }
+  },
+  "questions": {
+    "heading": "Questions and answers",
+    "empty": "No questions about this car yet.",
+    "asked_by": "Asked by <foreign>{name}</foreign>, <ltr>{date}</ltr>",
+    "answered_from_sources": "Answered from this listing's sources",
+    "seller_statement": "Seller's statement, not verified",
+    "source_document_unknown": "The seller's document",
+    "source_badge": "TurboBid's checks",
+    "source_model_stats": "Ministry of Transport registry, figures for this model",
+    "about_model": "About this model, not this car",
+    "ask_label": "Ask about this car",
+    "ask_hint": "3 to 500 characters. The answer comes only from this listing's documents and records.",
+    "ask_submit": "Ask",
+    "asking": "Looking for the answer in this listing's sources",
+    "sign_in_to_ask": "Sign in to ask a question",
+    "declined": "This question is not about the car, so it was not answered.",
+    "failed": "The answer could not be prepared. Try again in a moment.",
+    "rate_limited_wait": "You have asked many questions on this listing. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+    "reply_label": "Your reply",
+    "reply_hint": "Buyers see it as your statement, not verified. Up to 1,000 characters.",
+    "reply_submit": "Publish reply",
+    "replying": "Publishing",
+    "awaiting_heading": "Questions waiting for your reply",
+    "awaiting_empty": "No questions are waiting for your reply."
+  },
+  "question_language": {
+    "not_provided": "This listing's documents do not answer this. The question was sent to the seller.",
+    "would_answer": "A document that would answer it: {type}."
   }
 }

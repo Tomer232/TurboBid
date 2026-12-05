@@ -4,7 +4,9 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { SiteHeader } from "@/components/header/SiteHeader";
+import { QuestionLanguageProvider } from "@/components/questions/QuestionLanguage";
 import { SessionProvider } from "@/components/session/SessionProvider";
+import { QUESTION_LANGUAGE_MESSAGES } from "@/i18n/messages";
 import { DIRECTIONS, routing } from "@/i18n/routing";
 import { FONT_VARIABLES } from "../fonts";
 import "../globals.css";
@@ -32,13 +34,15 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
       <body>
         <NextIntlClientProvider>
           <SessionProvider>
-            <a href="#main" className={styles.skipLink}>
-              {t("skip_to_content")}
-            </a>
-            <SiteHeader />
-            <main id="main" className={styles.main}>
-              {children}
-            </main>
+            <QuestionLanguageProvider catalogues={QUESTION_LANGUAGE_MESSAGES}>
+              <a href="#main" className={styles.skipLink}>
+                {t("skip_to_content")}
+              </a>
+              <SiteHeader />
+              <main id="main" className={styles.main}>
+                {children}
+              </main>
+            </QuestionLanguageProvider>
           </SessionProvider>
         </NextIntlClientProvider>
       </body>
