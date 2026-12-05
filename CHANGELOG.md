@@ -7,6 +7,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 ### Added
 
 - Web UI for sellers and bidders: sell a car from its plate (the registry's card and each lookup outcome, the listing form checked against spec 001's limits), photos and documents with per-file progress, errors and delete, submit and a status page that follows the check to `live` (badges, nudges with an upload action, file names and unverified facts) or `check_failed` (the reason, the licence fields that differ, submit again); my listings and my bids. The seller's `GET /api/v1/listings/{id}` now also lists the registry and seller `facts`, so its badge reasons name their sources (spec 010b)
+- Web UI for questions: the listing page lists published questions, newest first, with each answer sentence's quotes and sources (document type and page, registry or seller fact, seller's statement, "about this model"); a signed-in buyer asks from one box at the bottom of a live listing and sees the answer without a reload; "not provided" says the question went to the seller, and which document would answer, in the question's own language; the seller replies from the listing page or from the questions waiting on "My listings", and the reply shows as the seller's statement, not verified (spec 010c)
 
 ## v0.3.0 - 2026-12-05
 
