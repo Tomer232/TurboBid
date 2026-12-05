@@ -633,11 +633,25 @@ class SellerListingDocumentOut(BaseModel):
     facts: list[SellerDocumentFactOut]
 
 
+class ListingFactOut(BaseModel):
+    """A registry or seller fact, so a buyer can see where a reason comes from (C-12.a).
+
+    No value: the listing already shows the values elsewhere."""
+
+    id: uuid.UUID
+    source: Literal["registry", "seller"]
+    name: str
+    as_of: date
+
+
 class ListingDetailOut(ListingOut):
     """One listing as anyone may see it (V-1)."""
 
     badges: list[BadgeOut] = Field(description="Empty until the listing is evaluated (V-3)")
     documents: list[ListingDocumentOut]
+    facts: list[ListingFactOut] = Field(
+        description="Registry and seller facts; document facts are under `documents`"
+    )
 
 
 class SellerListingDetailOut(SellerListingOut):

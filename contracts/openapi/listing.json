@@ -1838,6 +1838,14 @@
             ],
             "title": "Ends At"
           },
+          "facts": {
+            "description": "Registry and seller facts; document facts are under `documents`",
+            "items": {
+              "$ref": "#/components/schemas/ListingFactOut"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
           "final_price": {
             "anyOf": [
               {
@@ -2003,7 +2011,8 @@
           "badges",
           "mileage_label",
           "registry_data_date",
-          "documents"
+          "documents",
+          "facts"
         ],
         "title": "ListingDetailOut",
         "type": "object"
@@ -2056,6 +2065,41 @@
           "facts"
         ],
         "title": "ListingDocumentOut",
+        "type": "object"
+      },
+      "ListingFactOut": {
+        "description": "A registry or seller fact, so a buyer can see where a reason comes from (C-12.a).\n\nNo value: the listing already shows the values elsewhere.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "registry",
+              "seller"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "name",
+          "as_of"
+        ],
+        "title": "ListingFactOut",
         "type": "object"
       },
       "ListingIdsOut": {

@@ -32,12 +32,13 @@ export const LISTING_IDS = {
   sold: "0b5e7a10-0000-4000-8000-00000000000c",
 };
 
-const FACTS = {
+export const FACTS = {
   licencePlate: "f0000000-0000-4000-8000-000000000001",
   claimsCount: "f0000000-0000-4000-8000-000000000002",
   claimDamage: "f0000000-0000-4000-8000-000000000003",
   inspectionBrakes: "f0000000-0000-4000-8000-000000000004",
   registryOriginalUse: "f0000000-0000-4000-8000-000000000005",
+  sellerMileage: "f0000000-0000-4000-8000-000000000006",
 };
 
 const MAZDA = {
@@ -95,6 +96,14 @@ function mazdaDocuments() {
       issue_date_found: true,
       facts: [{ id: FACTS.inspectionBrakes, name: "finding.brakes", value: "fault", quote: "רפידות בלם קדמיות שחוקות", page: 3 }],
     },
+  ];
+}
+
+/** @returns {ListingDetailOut["facts"]} */
+function mazdaFacts() {
+  return [
+    { id: FACTS.registryOriginalUse, source: "registry", name: "original_use", as_of: "2026-12-01" },
+    { id: FACTS.sellerMileage, source: "seller", name: "mileage", as_of: "2026-11-29" },
   ];
 }
 
@@ -157,6 +166,7 @@ export function liveListing(nowMs) {
     needs_odometer_photo: false,
     badges: mazdaBadges(),
     documents: mazdaDocuments(),
+    facts: mazdaFacts(),
   };
 }
 
@@ -221,5 +231,6 @@ export function liveListingBids(nowMs) {
 export function asCard(listing) {
   const card = { ...listing, badges: listing.badges.map(({ badge, colour }) => ({ badge, colour })) };
   delete card.documents;
+  delete card.facts;
   return card;
 }

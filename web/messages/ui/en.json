@@ -66,7 +66,7 @@
     "not_evaluated": "The checks have not finished yet.",
     "reasons_heading": "Why",
     "source_registry": "Ministry of Transport registry, data as of <ltr>{date}</ltr>",
-    "source_registry_undated": "Ministry of Transport registry",
+    "source_seller": "Stated by the seller",
     "source_document": "{type}, page <ltr>{page}</ltr>",
     "coverage": "Based on {present} of {possible} documents",
     "missing": "Missing: {items}"

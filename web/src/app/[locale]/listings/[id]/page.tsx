@@ -71,11 +71,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
             {listing.description}
           </p>
         </section>
-        <BadgeList
-          badges={listing.badges}
-          documents={listing.documents}
-          registryDataDate={listing.registry_data_date}
-        />
+        <BadgeList badges={listing.badges} documents={listing.documents} facts={listing.facts} />
         <CarFacts listing={listing} />
         <DocumentFacts documents={listing.documents} />
       </div>

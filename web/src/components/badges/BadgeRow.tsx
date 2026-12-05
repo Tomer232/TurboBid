@@ -3,7 +3,7 @@ import { useTranslations } from "next-intl";
 import { useFormats } from "@/i18n/format";
 import type { BadgeOut, ReasonOut } from "@/lib/api/types";
 import { BadgeColourPill } from "./BadgeColourPill";
-import { ReasonSources, type DocumentFactSource } from "./ReasonSources";
+import { ReasonSources, type FactSource } from "./ReasonSources";
 import styles from "./badges.module.css";
 
 /** The params a catalogue sentence can use: rules also pass nested details, which no
@@ -19,13 +19,12 @@ function sentenceValues(params: ReasonOut["params"]): Record<string, string | nu
 
 interface BadgeRowProps {
   badge: BadgeOut;
-  documentFacts: Map<string, DocumentFactSource>;
-  registryDataDate: string | null;
+  factSources: Map<string, FactSource>;
 }
 
 /** C-9.a, C-12.a, D-12.a: the badge, its colour and its first reason in one line; open, every
  * reason with its sources, then the coverage and what is missing. */
-export function BadgeRow({ badge, documentFacts, registryDataDate }: BadgeRowProps) {
+export function BadgeRow({ badge, factSources }: BadgeRowProps) {
   const t = useTranslations();
   const formats = useFormats();
   const reasonText = (reason: ReasonOut) =>
@@ -46,11 +45,7 @@ export function BadgeRow({ badge, documentFacts, registryDataDate }: BadgeRowPro
           {badge.reasons.map((reason) => (
             <li key={reason.rule_id}>
               <p>{reasonText(reason)}</p>
-              <ReasonSources
-                factIds={reason.fact_ids}
-                documentFacts={documentFacts}
-                registryDataDate={registryDataDate}
-              />
+              <ReasonSources factIds={reason.fact_ids} factSources={factSources} />
             </li>
           ))}
         </ul>

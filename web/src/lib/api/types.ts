@@ -75,6 +75,14 @@ export interface ListingDocumentOut {
   facts: DocumentFactOut[];
 }
 
+/** A registry or seller fact, without its value: enough to name a reason's source. */
+export interface ListingFactOut {
+  id: string;
+  source: "registry" | "seller";
+  name: string;
+  as_of: string;
+}
+
 interface ListingFields {
   id: string;
   status: ListingStatus;
@@ -107,6 +115,7 @@ export interface ListingOut extends ListingFields {
 export interface ListingDetailOut extends ListingFields {
   badges: BadgeOut[];
   documents: ListingDocumentOut[];
+  facts: ListingFactOut[];
 }
 
 export interface ListingPage {
