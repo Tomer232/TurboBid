@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { BadgeOut, ListingDetailOut } from "@/lib/api/types";
-import { liveListing } from "../../../test/fixtures.mjs";
+import { FACTS, liveListing } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
 import { BadgeList } from "./BadgeList";
 
@@ -13,7 +13,7 @@ function renderBadges(locale: "en" | "he", badges: BadgeOut[] = listing.badges) 
     <BadgeList
       badges={badges}
       documents={listing.documents}
-      registryDataDate={listing.registry_data_date}
+      facts={listing.facts}
     />,
     { locale },
   );
@@ -66,6 +66,35 @@ describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
     expect(within(history).getByText("נזק חלקי לפגוש אחורי").closest("li")).toHaveTextContent(
       "דוח תביעות ביטוח, עמוד 2",
     );
+  });
+
+  it("C-12.a: names each fact's own source: registry with its date, seller, document", async () => {
+    const reason = {
+      rule_id: "history.partial_claims",
+      params: { claims: 1 },
+      fact_ids: [FACTS.registryOriginalUse, FACTS.sellerMileage, FACTS.claimDamage],
+    };
+    const badge: BadgeOut = { badge: "history", colour: "yellow", reasons: [reason], coverage: { present: 2, possible: 3, missing: [] } };
+    const expected = {
+      en: ["Ministry of Transport registry, data as of 1 Dec 2026", "Stated by the seller", "Insurance claims report, page 2"],
+      he: ["מאגר משרד התחבורה, נתונים מתאריך", "לפי המוכר", "דוח תביעות ביטוח, עמוד 2"],
+    } as const;
+    for (const locale of ["en", "he"] as const) {
+      const { unmount } = renderBadges(locale, [badge]);
+      const sources = [...badgeRow("history").querySelectorAll("ul ul > li")].map((line) => line.textContent);
+      expect(sources).toHaveLength(3);
+      expected[locale].forEach((text, index) => expect(sources[index]).toContain(text));
+      unmount();
+    }
+  });
+
+  it("C-12.a: a fact the listing does not list shows no source line", () => {
+    const unknown = { rule_id: "history.clean", params: {}, fact_ids: ["f0000000-0000-4000-8000-0000000000ff"] };
+    renderBadges("en", [{ badge: "history", colour: "green", reasons: [unknown], coverage: { present: 1, possible: 3, missing: [] } }]);
+    const row = badgeRow("history");
+    expect(row.querySelectorAll("ul ul")).toHaveLength(0);
+    expect(row).not.toHaveTextContent("Ministry of Transport registry");
+    expect(row).not.toHaveTextContent("Stated by the seller");
   });
 
   it("I-4.a: a quote keeps its own direction; a page number reads left to right", async () => {

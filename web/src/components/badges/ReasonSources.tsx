@@ -1,67 +1,90 @@
 import { useTranslations } from "next-intl";
 import { BIDI_TAGS, Foreign } from "@/components/text/Bidi";
 import { useFormats } from "@/i18n/format";
-import type { DocumentFactOut, DocumentType, ListingDocumentOut } from "@/lib/api/types";
+import type {
+  DocumentFactOut,
+  DocumentType,
+  ListingDocumentOut,
+  ListingFactOut,
+} from "@/lib/api/types";
 import styles from "./badges.module.css";
 
-export interface DocumentFactSource {
-  documentType: DocumentType;
-  fact: DocumentFactOut;
+export type FactSource =
+  | { kind: "document"; documentType: DocumentType; fact: DocumentFactOut }
+  | { kind: "registry"; asOf: string }
+  | { kind: "seller" };
+
+/** Where each fact of a listing comes from, by fact id: its document, the registry or the
+ * seller. */
+export function indexFactSources(
+  documents: ListingDocumentOut[],
+  facts: ListingFactOut[],
+): Map<string, FactSource> {
+  const fromDocuments = documents.flatMap((document) =>
+    document.facts.map((fact): [string, FactSource] => [
+      fact.id,
+      { kind: "document", documentType: document.document_type, fact },
+    ]),
+  );
+  const fromRegistryOrSeller = facts.map((fact): [string, FactSource] => [
+    fact.id,
+    fact.source === "registry" ? { kind: "registry", asOf: fact.as_of } : { kind: "seller" },
+  ]);
+  return new Map([...fromDocuments, ...fromRegistryOrSeller]);
 }
 
-/** Every verified document fact of a listing by its id, with the type of its document. */
-export function indexDocumentFacts(
-  documents: ListingDocumentOut[],
-): Map<string, DocumentFactSource> {
-  return new Map(
-    documents.flatMap((document) =>
-      document.facts.map((fact) => [fact.id, { documentType: document.document_type, fact }]),
-    ),
-  );
+/** One line per document fact, but one line for the registry facts of one date and one for
+ * the seller, however many of their facts a reason cites. */
+function lineKey(factId: string, source: FactSource): string {
+  if (source.kind === "document") return factId;
+  if (source.kind === "registry") return `registry-${source.asOf}`;
+  return "seller";
 }
 
 interface ReasonSourcesProps {
   factIds: string[];
-  documentFacts: Map<string, DocumentFactSource>;
-  registryDataDate: string | null;
+  factSources: Map<string, FactSource>;
 }
 
 /** C-12.a: where a reason comes from. A document fact shows its document type, quote and
- * page. The public listing lists document facts only, so any other fact is shown as the
- * registry's, dated by the listing's registry data date. */
-export function ReasonSources({ factIds, documentFacts, registryDataDate }: ReasonSourcesProps) {
+ * page; a registry fact, the registry and its data date; a seller fact, the seller. A fact
+ * the listing does not list shows no source. */
+export function ReasonSources({ factIds, factSources }: ReasonSourcesProps) {
   const t = useTranslations();
   const formats = useFormats();
-  if (factIds.length === 0) return null;
-
-  const fromDocuments = factIds.flatMap((id) => documentFacts.get(id) ?? []);
-  const fromRegistry = fromDocuments.length < factIds.length;
+  const lines = new Map(
+    factIds.flatMap((id) => {
+      const source = factSources.get(id);
+      return source ? [[lineKey(id, source), source] as const] : [];
+    }),
+  );
+  if (lines.size === 0) return null;
 
   return (
     <ul className={`${styles.sources} type-body-sm`}>
-      {fromDocuments.map(({ documentType, fact }) => (
-        <li key={fact.id}>
-          {fact.page === null
-            ? t(`document_types.${documentType}`)
-            : t.rich("badges.source_document", {
-                type: t(`document_types.${documentType}`),
-                page: fact.page,
-                ...BIDI_TAGS,
-              })}
-          {fact.quote && (
-            <q className={styles.quote}>
-              <Foreign>{fact.quote}</Foreign>
-            </q>
+      {[...lines].map(([key, source]) => (
+        <li key={key}>
+          {source.kind === "document" && (
+            <>
+              {source.fact.page === null
+                ? t(`document_types.${source.documentType}`)
+                : t.rich("badges.source_document", {
+                    type: t(`document_types.${source.documentType}`),
+                    page: source.fact.page,
+                    ...BIDI_TAGS,
+                  })}
+              {source.fact.quote && (
+                <q className={styles.quote}>
+                  <Foreign>{source.fact.quote}</Foreign>
+                </q>
+              )}
+            </>
           )}
+          {source.kind === "registry" &&
+            t.rich("badges.source_registry", { date: formats.date(source.asOf), ...BIDI_TAGS })}
+          {source.kind === "seller" && t("badges.source_seller")}
         </li>
       ))}
-      {fromRegistry && (
-        <li>
-          {registryDataDate
-            ? t.rich("badges.source_registry", { date: formats.date(registryDataDate), ...BIDI_TAGS })
-            : t("badges.source_registry_undated")}
-        </li>
-      )}
     </ul>
   );
 }
