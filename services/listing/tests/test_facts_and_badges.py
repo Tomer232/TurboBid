@@ -452,6 +452,20 @@ def test_ac19_seller_sees_nudges_every_document_and_unverified_facts(client, add
     assert by_id[documents[0]]["original_filename"] == "licence.pdf"
 
 
+def test_c12a_seller_view_names_registry_and_seller_facts_by_source(client, add_vehicle, engine):
+    """C-12.a in the seller view: the same registry and seller facts as the public view, so
+    the web app can name each reason's source on the seller's page too (spec 010 AC-24)."""
+    sign_up(client)
+    listing_id, _ = live_with_evidence(client, add_vehicle, engine)
+    body = client.get(f"/api/v1/listings/{listing_id}").json()
+
+    assert all("nudges" in b for b in body["badges"])
+    assert {f["id"] for f in body["facts"]} == {
+        str(f.id) for f in facts_of(engine, listing_id) if f.source != "document"
+    }
+    assert all(set(f) == {"id", "source", "name", "as_of"} for f in body["facts"])
+
+
 def test_v3_listing_not_yet_evaluated_has_no_badges(client, add_vehicle, engine):
     sign_up(client)
     listing_id, _ = draft(client, add_vehicle, engine)

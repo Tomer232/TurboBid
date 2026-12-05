@@ -3606,6 +3606,14 @@
             ],
             "title": "Ends At"
           },
+          "facts": {
+            "description": "Registry and seller facts; document facts are under `documents`",
+            "items": {
+              "$ref": "#/components/schemas/ListingFactOut"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
           "final_price": {
             "anyOf": [
               {
@@ -3794,7 +3802,8 @@
           "registry_data_date",
           "reserve_price",
           "status_reason",
-          "documents"
+          "documents",
+          "facts"
         ],
         "title": "SellerListingDetailOut",
         "type": "object"

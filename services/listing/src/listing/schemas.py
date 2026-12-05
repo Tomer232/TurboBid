@@ -659,6 +659,9 @@ class SellerListingDetailOut(SellerListingOut):
 
     badges: list[SellerBadgeOut] = Field(description="Empty until the listing is evaluated")
     documents: list[SellerListingDocumentOut]
+    facts: list[ListingFactOut] = Field(
+        description="Registry and seller facts; document facts are under `documents`"
+    )
 
 
 class LicenceMismatchOut(BaseModel):
