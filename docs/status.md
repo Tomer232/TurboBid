@@ -2,14 +2,24 @@
 
 | | |
 |---|---|
-| Last session | 2026-12-03 |
-| TurboBid `main` synced to | 1910800 (PR #43 merge, tag `v0.2.0`) |
-| Course repo synced to | a695045 (checked 3 Dec, no change since 2 Dec; `tasks/mid_project.md` unchanged since 25 Nov) |
+| Last session | 2026-12-05 |
+| TurboBid `main` synced to | f3e21b5 (PR #47 merge). Last tag `v0.2.0` |
+| Course repo synced to | a695045 (checked 4 Dec, no change; `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## In progress
-- **Built and merged on 3 Dec, all CI green:** spec 003 (PR #31), spec 004 (PR #35), spec 006a (PR #38), spec 006b (PR #40), spec 006c (PR #34). The check flow now exists end to end in code: submit, read documents, facts, badges, live. **None of it has run against real AWS or real documents yet**
-- **Next to specify:** 008 (the assistant), then 009, 010, 013, and a small follow-up spec for the should items left out of 006 (C-15, C-18, C-19, D-13, NF-8). Each needs a short Q&A with Tomer first. Spec 011 (deploy) still waits for staff's answer on the instance
-- **Released `v0.2.0` on 3 Dec** (PR #43, tag on 1910800): specs 003, 004 and 006. `Unreleased` is empty
+- **Built and merged on 4 and 5 Dec, all CI green:** spec 008a (PR #45, questions in listing-service), 008b (PR #46, the LangGraph assistant in agent-service), 010a (PR #47, the web app: both locales, sign-in, browse, listing page with bidding and badges). Questions with quotes now work end to end in code. **Not yet run on real Bedrock**
+- **Running:** `fix/seller-fact-source`. The public listing response gains the non-document facts so the web app can label a seller-typed mileage "stated by the seller" instead of as registry data (C-12.a, the one 010a gap)
+- **Next:** release `v0.3.0` (008, 010a). Then 010b (sell flow, dashboards, my bids) and, after it, 010c (questions on the page); each gets its acceptance criteria when handed over. Then 009 (emails), find me a car (its own spec, cut-order item 2), 013, and the 006 follow-up (C-15, C-18, C-19, D-13, NF-8). Spec 011 (deploy) still waits for staff's answer on the instance
+
+### Decisions made on 4 and 5 Dec
+- Tomer: 008 and 010a built in parallel; find me a car (Q-11, Q-12) gets its own later spec; Q-9 is in 008; Claude Sonnet 5.5 answers questions
+- Tomer: 010a merged before his review of the Hebrew; he reviews `web/messages/ui/he.json` in a follow-up PR
+- Architect: listing-service owns the public ask route and calls agent-service's internal `POST /internal/v1/answers` with the buyer-visible context; agent-service never calls back
+- Architect: the quote check normalises only NFC and whitespace; a citation must name a source a tool returned in the same run
+- Architect: `langgraph` approved. It pulls in `httpx2` through `langsmith`, and Starlette's TestClient then uses `httpx2` in every service's tests; one listing test now clears the cookie jar first (PR #46)
+- Architect: `409 embedding_model_mismatch` from the answers route stays a 409; listing-service stores the question as `failed`
+- Architect: UI strings live in `web/messages/ui/<locale>.json`, apart from the badge catalogue listing-service reads (spec 010 I-1.a)
+- Architect: until the design copy is refreshed, badge colours reuse the verified, seller, flag and muted tokens; Hebrew type is IBM Plex Sans Hebrew (spec 010, section 2)
 
 ### Decisions made on 3 Dec
 - Tomer: Titan Embed v2 at 1024 dimensions; the Titan against Cohere comparison (R-3) moves to spec 013 and uses the `reembed` command
@@ -28,6 +38,9 @@
 
 ### Carried forward for later specs
 - Spec 011: the listing card reads `web/messages` from the repo root, so the instance needs the repo checkout; it also creates the nightly `badges.reevaluate` schedule, widens the instance role to the Sonnet and judge models, and settles the region (`.env.example` says `us-east-1`, the worker's says `il-central-1`; the account is `us-east-1`)
+- Spec 008 answer model: `ANSWER_MODEL_ID` falls back to `DOCUMENT_MODEL_ID`; the forced final call sends `tool_choice: none`, from documentation, not a real call
+- English listing-card names repeat the make ("Mazda Mazda 3"): listing-service joins make and commercial name. Small `fix/` later
+- `docs/design/` is still the US-era copy (three claim levels, no badge colours, no Hebrew face): refresh it from the design system
 - Spec 009: the `auction.closed` event carries no `request_id`, unlike `listing.live` and `bid.placed`
 - Uploads hold the listing row lock during the S3 write, so a bid on a live listing waits for a concurrent upload on that listing. Accepted for the demo; revisit only if NF-14 is missed
 - agent-service embeds inside the document's database transaction, so one connection is held while Bedrock answers. Accepted at demo scale
@@ -101,3 +114,4 @@ The course account, us-east-1, shared by the whole class. Tomer has two stopped 
 3. A Langfuse project (cloud) and its two keys, set as secrets on the instance: agreed
 5. Demo documents for the real cars: vehicle licence and an insurers' claims report for each, plus any inspection report or garage invoices
 6. About an hour to review the 40 evaluation questions (spec 013)
+7. Review the Hebrew in `web/messages/ui/he.json` (merged in PR #47 before review, by his call)
