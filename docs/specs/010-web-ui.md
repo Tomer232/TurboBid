@@ -129,7 +129,20 @@ Component and page tests with the API mocked, plus browser tests against the bui
 17. **AC-17** Every 010a page passes axe with no serious or critical violations in both locales, and a bid can be placed with the keyboard alone.
 18. **AC-18** At 360px wide no 010a page scrolls sideways, in either direction, and the bid bar is reachable.
 
-**010b** and **010c** acceptance criteria are written when each slice is handed to the Builder, against the contracts merged by then.
+**010b** (written 5 Dec, against `contracts/openapi/listing.json` at that date)
+
+19. **AC-19** Typing a plate with dashes or spaces looks it up once the digits are complete; a plate that is not 7 or 8 digits shows `errors.invalid_plate` before any request.
+20. **AC-20** Each of the six lookup outcomes renders its own sentence. `ok` shows the car card (make and model in the page's locale, year, fuel, gearbox, colour, registry data date) and lets the seller continue; `ok_personal_import` shows plate and status only and lets the seller continue; the other four stop the form.
+21. **AC-21** The form rejects, before sending: a mileage outside 0 to 999,999, a title outside 5 to 120 characters, a reserve below the starting price. A server `422 reserve_below_start` is shown on the reserve field; `409 plate_already_listed` shows its sentence.
+22. **AC-22** Creating the draft moves the seller to `/[locale]/sell/[id]`, where photos and documents are added. Uploading three files shows three rows with progress; a `415` or `413` on one shows its sentence on that row only; delete removes the row.
+23. **AC-23** Submit sends `POST /listings/{id}/submit`; the page then shows `checking` and re-fetches every 3 s, with fake timers, and stops when the status is `live` or `check_failed`.
+24. **AC-24** On `live` the seller view shows the three badges as on W-2, plus each nudge with the document type it names and an upload action; the public listing page of the same listing shows no nudges, no file names and no unverified facts.
+25. **AC-25** On `check_failed` with `licence_mismatch`, both values of each differing field are shown side by side, and "submit again" is offered; `ai_unavailable` and `internal_error` show their sentences and the retry.
+26. **AC-26** `/[locale]/me/listings` lists the seller's listings with a status pill in words and the badge colours, each linking to its seller view; signed out, it goes to sign-in and back.
+27. **AC-27** `/[locale]/me/bids` shows each listing with exactly one of "winning", "outbid", "won", "lost", from `is_highest_bidder`, `is_winner` and the listing's status.
+28. **AC-28** AC-2, AC-16, AC-17 and AC-18 also hold for every 010b page.
+
+**010c** acceptance criteria are written when the slice is handed to the Builder, against the contracts merged by then.
 
 ## 7. Out of scope
 
