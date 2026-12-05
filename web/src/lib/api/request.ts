@@ -9,14 +9,23 @@ export class ApiError extends Error {
 
 export const UNREACHABLE: Problem = { status: 0, code: "network_error", request_id: null };
 
+/** `Retry-After` in seconds, when the header holds a number of seconds. */
+function retryAfterSeconds(response: Response): number | undefined {
+  const seconds = Number(response.headers.get("Retry-After") ?? Number.NaN);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+}
+
 export async function problemFrom(response: Response): Promise<Problem> {
+  const retryAfter = retryAfterSeconds(response);
+  const withRetryAfter = (problem: Problem): Problem =>
+    retryAfter === undefined ? problem : { ...problem, retry_after: retryAfter };
   try {
     const body = (await response.json()) as Problem;
-    if (typeof body.code === "string") return body;
+    if (typeof body.code === "string") return withRetryAfter(body);
   } catch {
     // Not a problem+json body (a proxy error page, for example): fall through.
   }
-  return { status: response.status, code: "unknown", request_id: null };
+  return withRetryAfter({ status: response.status, code: "unknown", request_id: null });
 }
 
 /** Calls the API and returns its JSON body, or throws an ApiError with the problem. */

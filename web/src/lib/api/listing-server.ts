@@ -1,5 +1,5 @@
 import { apiRequest } from "./request";
-import type { BidPage, ListingDetailOut, ListingPage } from "./types";
+import type { BidPage, ListingDetailOut, ListingPage, QuestionPage } from "./types";
 
 /** Server-side reads (UI-6): straight to listing-service, without the visitor's cookie, so
  * a server-rendered page always shows the public view. */
@@ -21,4 +21,12 @@ export function fetchListing(listingId: string): Promise<ListingDetailOut> {
 
 export function fetchBids(listingId: string): Promise<BidPage> {
   return apiRequest(listingServiceUrl(`/listings/${encodeURIComponent(listingId)}/bids`), FRESH);
+}
+
+/** The newest questions, one page of the API's largest size. */
+export function fetchQuestions(listingId: string): Promise<QuestionPage> {
+  return apiRequest(
+    listingServiceUrl(`/listings/${encodeURIComponent(listingId)}/questions?page_size=100`),
+    FRESH,
+  );
 }
