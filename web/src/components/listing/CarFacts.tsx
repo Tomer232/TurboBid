@@ -7,7 +7,7 @@ import { Mileage } from "./Mileage";
 import styles from "./listing.module.css";
 
 /** A value from a closed set (I-7.a), or nothing when the registry has none. */
-function useEnumLabel(): (set: string, value: string | null | undefined) => string | null {
+export function useEnumLabel():(set: string, value: string | null | undefined) => string | null {
   const t = useTranslations("enums");
   return (set, value) => (value && t.has(`${set}.${value}`) ? t(`${set}.${value}`) : null);
 }

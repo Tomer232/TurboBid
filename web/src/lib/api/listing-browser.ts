@@ -1,5 +1,19 @@
 import { apiRequest, jsonBody } from "./request";
-import type { BidPage, BidPlacedOut, ListingDetailOut, UserOut } from "./types";
+import type {
+  BidPage,
+  BidPlacedOut,
+  DocumentOut,
+  ListingCreateIn,
+  ListingDetailOut,
+  MyBidPage,
+  PhotoOut,
+  PlateLookupOut,
+  SellerListingDetailOut,
+  SellerListingOut,
+  SellerListingPage,
+  UserOut,
+} from "./types";
+import { uploadFile } from "./upload";
 
 /** Browser-side calls (UI-4): same-origin paths that the rewrite or the reverse proxy sends
  * to listing-service. The session cookie travels with them on its own. */
@@ -46,6 +60,58 @@ export function signIn(fields: { email: string; password: string }): Promise<Use
 
 export function signOut(): Promise<void> {
   return apiRequest(`${BASE}/sessions/current`, { method: "DELETE" });
+}
+
+// ---------- selling (W-3, W-4, W-6) ----------
+
+export function lookUpPlate(plate: string): Promise<PlateLookupOut> {
+  return apiRequest(`${BASE}/registry/plates/${encodeURIComponent(plate)}`, { cache: "no-store" });
+}
+
+export function createListing(fields: ListingCreateIn): Promise<SellerListingOut> {
+  return apiRequest(`${BASE}/listings`, { method: "POST", ...jsonBody(fields) });
+}
+
+/** The seller's own view when the session is the seller's; the public view otherwise. */
+export function getSellerListing(listingId: string): Promise<SellerListingDetailOut | ListingDetailOut> {
+  return apiRequest(listingPath(listingId), { cache: "no-store" });
+}
+
+export function submitListing(listingId: string): Promise<SellerListingOut> {
+  return apiRequest(`${listingPath(listingId)}/submit`, { method: "POST" });
+}
+
+export function uploadPhoto(listingId: string, file: File, onProgress: (fraction: number) => void): Promise<PhotoOut> {
+  return uploadFile(`${listingPath(listingId)}/photos`, file, onProgress);
+}
+
+export function deletePhoto(listingId: string, photoId: string): Promise<void> {
+  return apiRequest(`${listingPath(listingId)}/photos/${encodeURIComponent(photoId)}`, { method: "DELETE" });
+}
+
+export function uploadDocument(
+  listingId: string,
+  file: File,
+  onProgress: (fraction: number) => void,
+): Promise<DocumentOut> {
+  return uploadFile(`${listingPath(listingId)}/documents`, file, onProgress);
+}
+
+export function deleteDocument(listingId: string, documentId: string): Promise<void> {
+  return apiRequest(`${listingPath(listingId)}/documents/${encodeURIComponent(documentId)}`, {
+    method: "DELETE",
+  });
+}
+
+/** One page is enough for a person's own listings and bids: the API's largest. */
+const LARGEST_PAGE = "page_size=100";
+
+export function getMyListings(): Promise<SellerListingPage> {
+  return apiRequest(`${BASE}/users/me/listings?${LARGEST_PAGE}`, { cache: "no-store" });
+}
+
+export function getMyBids(): Promise<MyBidPage> {
+  return apiRequest(`${BASE}/users/me/bids?${LARGEST_PAGE}`, { cache: "no-store" });
 }
 
 /** Photo URLs in API answers are listing-service paths; the browser reaches them here. */

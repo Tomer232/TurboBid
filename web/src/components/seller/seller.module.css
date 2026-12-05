@@ -1,0 +1,159 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-inline-size: var(--reading-width);
+  padding: var(--space-6) var(--space-4) var(--space-12);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.heading h1 {
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--ink-muted);
+}
+
+/* Status pill: label text on a tint (design README). A draft reads like checking: nothing
+   has been judged yet. */
+.pill {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.draft,
+.checking,
+.closed {
+  color: var(--ink-muted);
+  background: var(--surface-2);
+}
+
+.live {
+  color: var(--verified);
+  background: var(--verified-tint);
+}
+
+.check_failed {
+  color: var(--flag);
+  background: var(--flag-tint);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.uploads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.uploadRow {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+
+.uploadBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.progress {
+  inline-size: 100%;
+  max-inline-size: 240px;
+  accent-color: var(--brand);
+}
+
+.thumbnail {
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.readFacts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.verified {
+  color: var(--verified);
+}
+
+.unverified {
+  color: var(--seller);
+}
+
+/* A failed check: its reason in flag on flag-tint (design README, Create a listing). */
+.failed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--flag-tint);
+  color: var(--flag);
+}
+
+/* Fixed columns, so a long VIN wraps instead of widening a phone screen. */
+.table {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+.table caption {
+  text-align: start;
+}
+
+.table th {
+  font-weight: 600;
+  text-align: start;
+}
+
+.table th,
+.table td {
+  padding-block: var(--space-1);
+  padding-inline: 0 var(--space-2);
+  border-block-end: 1px solid var(--line-strong);
+}
+
+.nudges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}

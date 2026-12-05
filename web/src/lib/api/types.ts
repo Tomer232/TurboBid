@@ -14,6 +14,7 @@ export type DocumentType =
   | "other";
 
 export interface CarCard {
+  data_date?: string;
   make_he: string | null;
   make_en?: string | null;
   model_he: string | null;
@@ -21,6 +22,7 @@ export interface CarCard {
   year: number | null;
   vin: string | null;
   fuel: string | null;
+  colour_he?: string | null;
   owner_type: string | null;
   owner_count?: number | null;
   original_use?: string | null;
@@ -30,6 +32,20 @@ export interface CarCard {
 export interface PersonalImportCard {
   plate: string;
   status: "personal_import";
+}
+
+export type LookupOutcome =
+  | "ok"
+  | "ok_personal_import"
+  | "vehicle_class_not_supported"
+  | "vehicle_inactive"
+  | "vehicle_cancelled"
+  | "plate_not_found";
+
+export interface PlateLookupOut {
+  outcome: LookupOutcome;
+  plate: string;
+  car: CarCard | PersonalImportCard | null;
 }
 
 export interface BadgeColourOut {
@@ -116,6 +132,96 @@ export interface ListingDetailOut extends ListingFields {
   badges: BadgeOut[];
   documents: ListingDocumentOut[];
   facts: ListingFactOut[];
+}
+
+export type Duration = "10m" | "1h" | "24h" | "7d";
+
+export interface ListingCreateIn {
+  plate: string;
+  mileage: number;
+  title: string;
+  description: string;
+  starting_price: number;
+  reserve_price: number | null;
+  duration: Duration;
+}
+
+/** A field the registry and the vehicle licence disagree on (C-2). */
+export interface LicenceMismatch {
+  name: "plate" | "vin";
+  registry: string;
+  licence: string;
+}
+
+/** Why a listing is `check_failed`: a code the web app words (I-6), with its details. */
+export interface StatusReason {
+  code: string;
+  message?: string;
+  details?: { fields?: LicenceMismatch[] } & Record<string, unknown>;
+}
+
+export interface SellerListingOut extends ListingOut {
+  duration: Duration;
+  reserve_price: number | null;
+  status_reason: StatusReason | null;
+}
+
+export interface SellerBadgeOut extends BadgeOut {
+  nudges: DocumentType[];
+}
+
+export interface SellerDocumentFactOut extends DocumentFactOut {
+  status: "verified" | "unverified";
+}
+
+export type DocumentStatus = "uploaded" | "read" | "unreadable" | "other_car";
+
+export interface SellerListingDocumentOut {
+  id: string;
+  original_filename: string;
+  status: DocumentStatus;
+  document_type: DocumentType | null;
+  issue_date: string | null;
+  issue_date_found: boolean | null;
+  unreadable_reason: string | null;
+  facts: SellerDocumentFactOut[];
+}
+
+/** One listing as its seller sees it: nudges, every document with its file name, and
+ * unverified facts (V-2, NF-24.a). */
+export interface SellerListingDetailOut extends Omit<SellerListingOut, "badges"> {
+  badges: SellerBadgeOut[];
+  documents: SellerListingDocumentOut[];
+  facts: ListingFactOut[];
+}
+
+export interface PhotoOut extends PhotoRef {
+  content_type: string;
+  size_bytes: number;
+}
+
+export interface DocumentOut {
+  id: string;
+  original_filename: string;
+  status: DocumentStatus;
+}
+
+export interface SellerListingPage {
+  items: SellerListingOut[];
+  total: number;
+}
+
+export interface MyBidOut {
+  listing: ListingOut;
+  my_highest_bid: number;
+  my_last_bid_at: string;
+  is_highest_bidder: boolean;
+  is_winner: boolean | null;
+}
+
+export interface MyBidPage {
+  items: MyBidOut[];
+  total: number;
 }
 
 export interface ListingPage {

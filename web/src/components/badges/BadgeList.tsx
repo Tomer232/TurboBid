@@ -1,13 +1,13 @@
 import { useTranslations } from "next-intl";
-import type { BadgeOut, ListingDocumentOut, ListingFactOut } from "@/lib/api/types";
+import type { BadgeOut, ListingFactOut } from "@/lib/api/types";
 import { BadgeRow } from "./BadgeRow";
-import { indexFactSources } from "./ReasonSources";
+import { indexFactSources, type EvidenceDocument } from "./ReasonSources";
 import { inBadgeOrder } from "./badge-order";
 import styles from "./badges.module.css";
 
 interface BadgeListProps {
   badges: BadgeOut[];
-  documents: ListingDocumentOut[];
+  documents: EvidenceDocument[];
   facts: ListingFactOut[];
 }
 

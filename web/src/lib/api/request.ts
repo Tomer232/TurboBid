@@ -7,9 +7,9 @@ export class ApiError extends Error {
   }
 }
 
-const UNREACHABLE: Problem = { status: 0, code: "network_error", request_id: null };
+export const UNREACHABLE: Problem = { status: 0, code: "network_error", request_id: null };
 
-async function problemFrom(response: Response): Promise<Problem> {
+export async function problemFrom(response: Response): Promise<Problem> {
   try {
     const body = (await response.json()) as Problem;
     if (typeof body.code === "string") return body;

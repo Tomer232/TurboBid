@@ -1,0 +1,310 @@
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/request";
+import type { SellerListingDetailOut, UserOut } from "@/lib/api/types";
+import { uploadFile } from "@/lib/api/upload";
+import {
+  asPublicView,
+  checkFailedListing,
+  draftListing,
+  LISTING_IDS,
+  SELLER,
+  sellerLiveListing,
+} from "../../../test/fixtures.mjs";
+import { jsonResponse, renderInApp } from "../../../test/render";
+import { SellerListingView } from "./SellerListingView";
+import { CHECKING_POLL_INTERVAL_MS } from "./useSellerListing";
+
+vi.mock("@/lib/api/upload", () => ({ uploadFile: vi.fn() }));
+
+const NOW = Date.parse("2026-12-05T10:00:00Z");
+const SELLER_USER: UserOut = { ...SELLER, locale: "en" };
+
+interface ApiState {
+  listing: SellerListingDetailOut;
+  onSubmit?: () => void;
+}
+
+/** Answers the seller page's calls from `state`, which a test can change between calls. */
+function stubApi(state: ApiState) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/submit")) {
+      state.onSubmit?.();
+      return jsonResponse(202, state.listing);
+    }
+    if (init?.method === "DELETE") return jsonResponse(204);
+    return jsonResponse(200, state.listing);
+  });
+}
+
+function listingReads(fetchMock: ReturnType<typeof stubApi>): number {
+  return fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith(`/listings/${LISTING_IDS.draft}`) && !init?.method).length;
+}
+
+/** An upload that waits until the test settles it, and reports progress when asked. */
+interface PendingUpload {
+  url: string;
+  file: File;
+  progress: (fraction: number) => void;
+  resolve: (item: unknown) => void;
+  reject: (error: unknown) => void;
+}
+
+function holdUploads(): PendingUpload[] {
+  const pending: PendingUpload[] = [];
+  vi.mocked(uploadFile).mockImplementation(
+    (url, file, progress) =>
+      new Promise((resolve, reject) => pending.push({ url, file, progress, resolve: resolve as (item: unknown) => void, reject })),
+  );
+  return pending;
+}
+
+function pngFile(name: string): File {
+  return new File(["png"], name, { type: "image/png" });
+}
+
+function chooseFiles(label: string, files: File[]) {
+  const input = document.querySelector<HTMLInputElement>(`input[type=file][aria-label="${label}"]`);
+  if (!input) throw new Error(`no file input "${label}"`);
+  fireEvent.change(input, { target: { files } });
+}
+
+function section(name: string): HTMLElement {
+  return screen.getByRole("region", { name });
+}
+
+/** Lets the stubbed API answer and React render, with the clock held still. */
+const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
+
+function renderSellerPage(listing: SellerListingDetailOut) {
+  return renderInApp(<SellerListingView listingId={listing.id} />, { user: SELLER_USER });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: false });
+  vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("photos and documents (AC-22, L-11)", () => {
+  it("AC-22: three files make three rows with progress; a 413 shows on its row only; delete removes a row", async () => {
+    const fetchMock = stubApi({ listing: draftListing(NOW) });
+    const uploads = holdUploads();
+    renderSellerPage(draftListing(NOW));
+    await settle();
+
+    chooseFiles("Add photos", [pngFile("front.png"), pngFile("huge.png"), pngFile("back.png")]);
+    const photos = section("Photos");
+    expect(within(photos).getAllByTestId("upload-row")).toHaveLength(4);
+    expect(within(photos).getAllByRole("progressbar")).toHaveLength(3);
+    expect(uploads.map((upload) => upload.url)).toEqual(Array(3).fill(`/api/listing/listings/${LISTING_IDS.draft}/photos`));
+
+    act(() => uploads[0].progress(0.5));
+    expect(within(photos).getByRole("progressbar", { name: "Uploading front.png" })).toHaveAttribute("value", "0.5");
+
+    await act(async () => {
+      uploads[0].resolve({ id: "p-front", url: `/api/v1/listings/${LISTING_IDS.draft}/photos/p-front` });
+      uploads[1].reject(new ApiError({ status: 413, code: "file_too_large", request_id: "r-413" }));
+      uploads[2].resolve({ id: "p-back", url: `/api/v1/listings/${LISTING_IDS.draft}/photos/p-back` });
+    });
+    expect(within(photos).queryAllByRole("progressbar")).toHaveLength(0);
+    const [problem] = within(photos).getAllByRole("alert");
+    expect(within(photos).getAllByRole("alert")).toHaveLength(1);
+    expect(problem).toHaveTextContent("This file is too large.");
+    expect(problem.closest("li")).toHaveTextContent("huge.png");
+
+    fireEvent.click(within(photos).getByRole("button", { name: "Delete huge.png" }));
+    await settle();
+    expect(within(photos).getAllByTestId("upload-row")).toHaveLength(3);
+
+    fireEvent.click(within(photos).getByRole("button", { name: "Delete front.png" }));
+    await settle();
+    expect(within(photos).getAllByTestId("upload-row")).toHaveLength(2);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/listing/listings/${LISTING_IDS.draft}/photos/p-front`,
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  it("AC-22, NF-28: a file of a type the server refuses shows its 415 sentence on its row, unsent", async () => {
+    stubApi({ listing: draftListing(NOW) });
+    const uploads = holdUploads();
+    renderSellerPage(draftListing(NOW));
+    await settle();
+
+    chooseFiles("Add documents", [new File(["text"], "notes.txt", { type: "text/plain" }), new File(["%PDF"], "licence.pdf", { type: "application/pdf" })]);
+    const documents = section("Documents");
+    const rows = within(documents).getAllByTestId("upload-row");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByRole("alert")).toHaveTextContent("This file type is not accepted.");
+    expect(within(rows[1]).queryByRole("alert")).not.toBeInTheDocument();
+    expect(uploads.map((upload) => upload.file.name)).toEqual(["licence.pdf"]);
+  });
+
+  it("L-11: without a photo the listing cannot be sent for checks", async () => {
+    const noPhotos = { ...draftListing(NOW), photos: [] };
+    stubApi({ listing: noPhotos });
+    renderSellerPage(noPhotos);
+    await settle();
+    expect(screen.getByText("Add at least one photo to send the listing for checks.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send for checks" })).toBeDisabled();
+  });
+});
+
+describe("submit and the check (AC-23)", () => {
+  it("AC-23: submit sends POST submit, then re-fetches every 3 s while checking and stops when live", async () => {
+    const state: ApiState = { listing: draftListing(NOW) };
+    state.onSubmit = () => {
+      state.listing = { ...draftListing(NOW), status: "checking" };
+    };
+    const fetchMock = stubApi(state);
+    renderSellerPage(state.listing);
+    await settle();
+    expect(listingReads(fetchMock)).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Send for checks" }));
+    await settle();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/listing/listings/${LISTING_IDS.draft}/submit`,
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(screen.getByText("Checking", { selector: "[data-status]" })).toBeInTheDocument();
+    expect(listingReads(fetchMock)).toBe(2);
+
+    await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS));
+    expect(listingReads(fetchMock)).toBe(3);
+    await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS));
+    expect(listingReads(fetchMock)).toBe(4);
+
+    state.listing = { ...sellerLiveListing(NOW), id: LISTING_IDS.draft };
+    await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS));
+    expect(listingReads(fetchMock)).toBe(5);
+    expect(screen.getByText("Live", { selector: "[data-status]" })).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(5 * CHECKING_POLL_INTERVAL_MS));
+    expect(listingReads(fetchMock)).toBe(5);
+  });
+
+  it("AC-23: polling also stops at check_failed", async () => {
+    const state: ApiState = { listing: { ...draftListing(NOW), status: "checking" } };
+    const fetchMock = stubApi(state);
+    renderSellerPage(state.listing);
+    await settle();
+
+    state.listing = { ...checkFailedListing(NOW), id: LISTING_IDS.draft };
+    await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS));
+    expect(screen.getByText("Check failed", { selector: "[data-status]" })).toBeInTheDocument();
+    const reads = listingReads(fetchMock);
+    await act(() => vi.advanceTimersByTimeAsync(5 * CHECKING_POLL_INTERVAL_MS));
+    expect(listingReads(fetchMock)).toBe(reads);
+  });
+
+  it("a refused submit shows its sentence", async () => {
+    const state: ApiState = { listing: draftListing(NOW) };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).endsWith("/submit")
+        ? jsonResponse(409, { status: 409, code: "plate_already_listed", request_id: "r-409" })
+        : jsonResponse(200, state.listing),
+    );
+    renderSellerPage(state.listing);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Send for checks" }));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("This car already has a listing that is being checked or is live.");
+  });
+});
+
+describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () => {
+  it("AC-24: shows the three badges as on the listing page, with each reason's sources", async () => {
+    stubApi({ listing: sellerLiveListing(NOW) });
+    renderSellerPage(sellerLiveListing(NOW));
+    await settle();
+
+    const rows = [...document.querySelectorAll<HTMLElement>("details")];
+    expect(rows.map((row) => row.dataset.badge)).toEqual(["identity", "history", "condition"]);
+    const history = rows[1];
+    fireEvent.click(within(history).getByText("History"));
+    expect(history).toHaveTextContent("Ministry of Transport registry, data as of 1 Dec 2026");
+    expect(history).toHaveTextContent("Insurance claims report, page 2");
+  });
+
+  it("AC-24: each nudge names its document type and has an upload action", async () => {
+    stubApi({ listing: sellerLiveListing(NOW) });
+    const uploads = holdUploads();
+    renderSellerPage(sellerLiveListing(NOW));
+    await settle();
+
+    const nudges = within(section("Improve your checks")).getAllByRole("listitem");
+    expect(nudges.map((nudge) => nudge.querySelector("p")?.textContent)).toEqual([
+      "A document of type Lien report would improve: History.",
+      "A document of type Garage invoice would improve: Condition.",
+    ]);
+    expect(within(nudges[0]).getByRole("button", { name: "Upload: Lien report" })).toBeInTheDocument();
+
+    chooseFiles("Upload: Lien report", [new File(["%PDF"], "lien.pdf", { type: "application/pdf" })]);
+    expect(uploads[0].url).toBe(`/api/listing/listings/${LISTING_IDS.live}/documents`);
+    expect(within(section("Documents")).getByText("lien.pdf")).toBeInTheDocument();
+  });
+
+  it("NF-24.a: the seller sees file names, unreadable files and unverified facts", async () => {
+    stubApi({ listing: sellerLiveListing(NOW) });
+    renderSellerPage(sellerLiveListing(NOW));
+    await settle();
+
+    const documents = section("Documents");
+    expect(within(documents).getByText("rishayon-front.pdf")).toHaveAttribute("dir", "auto");
+    expect(documents).toHaveTextContent("Read as: Vehicle licence");
+    expect(within(documents).getByText("scan-blurry.jpg").closest("li")).toHaveTextContent("Could not be read");
+    expect(within(documents).getByText("לבן").closest("dd")).toHaveTextContent("(not verified)");
+    expect(screen.queryByRole("region", { name: "Photos" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See the public page" })).toHaveAttribute("href", `/en/listings/${LISTING_IDS.live}`);
+  });
+});
+
+describe("a failed check (AC-25)", () => {
+  it("AC-25: licence_mismatch shows both values of each differing field side by side, and submit again", async () => {
+    stubApi({ listing: checkFailedListing(NOW) });
+    renderSellerPage(checkFailedListing(NOW));
+    await settle();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The vehicle licence does not match the registry.");
+    const rows = within(screen.getByRole("table", { name: "What differs" })).getAllByRole("row");
+    expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+      ["Detail", "Registry", "Your licence"],
+      ["Plate", "7712345", "7712354"],
+      ["VIN", "KNAB0000000000003", "KNAB0000000000008"],
+    ]);
+    expect(within(rows[1]).getByText("7712354")).toHaveAttribute("dir", "ltr");
+    expect(screen.getByRole("button", { name: "Submit again" })).toBeEnabled();
+    expect(screen.getByRole("region", { name: "Documents" })).toHaveTextContent("licence-other-car.pdf");
+  });
+
+  it.each([
+    ["ai_unavailable", "The document reader is not available right now."],
+    ["internal_error", "Something went wrong on our side during the check."],
+  ])("AC-25: %s shows its sentence and the retry", async (code, sentence) => {
+    const listing = { ...checkFailedListing(NOW), status_reason: { code, message: "", details: {} } };
+    stubApi({ listing });
+    renderSellerPage(listing);
+    await settle();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(sentence);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit again" })).toBeEnabled();
+  });
+});
+
+describe("who may see the seller page", () => {
+  it("someone other than the seller gets the not-owner sentence", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, asPublicView(sellerLiveListing(NOW))));
+    renderInApp(<SellerListingView listingId={LISTING_IDS.live} />, {
+      user: { id: "someone-else", display_name: "Avi Buyer", locale: "en" },
+    });
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Only the seller of this listing can see this page.");
+  });
+});

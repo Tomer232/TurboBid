@@ -9,7 +9,10 @@
     "sign_in": "כניסה",
     "sign_up": "הרשמה",
     "sign_out": "יציאה",
-    "signed_in_as": "חשבון: <foreign>{name}</foreign>"
+    "signed_in_as": "חשבון: <foreign>{name}</foreign>",
+    "sell": "מכירת רכב",
+    "my_listings": "המודעות שלי",
+    "my_bids": "ההצעות שלי"
   },
   "language": {
     "other": "English"
@@ -160,7 +163,27 @@
     "bid_too_low": "ההצעה נמוכה מהמינימום.",
     "already_highest_bidder": "ההצעה הגבוהה ביותר כבר שלך.",
     "auction_closed": "המכירה הזאת כבר לא מקבלת הצעות.",
-    "own_listing": "אי אפשר להציע על מודעה שלך."
+    "own_listing": "אי אפשר להציע על מודעה שלך.",
+    "invalid_plate": "מספר רכב הוא 7 או 8 ספרות.",
+    "vehicle_class_not_supported": "המספר הזה שייך לאופנוע, למשאית או לרכב ציבורי. ב-TurboBid מוכרים רק רכבים פרטיים.",
+    "vehicle_inactive": "לפי מאגר משרד התחבורה הרכב הזה מושבת, ולכן אי אפשר לפרסם אותו.",
+    "vehicle_cancelled": "לפי מאגר משרד התחבורה הרכב הזה בוטל סופית, ולכן אי אפשר לפרסם אותו.",
+    "plate_not_found": "המספר הזה לא נמצא במאגר משרד התחבורה. כדאי לבדוק אותו.",
+    "reserve_below_start": "מחיר המינימום חייב להיות לפחות מחיר הפתיחה.",
+    "plate_already_listed": "לרכב הזה כבר יש מודעה בבדיקה או במכירה.",
+    "photo_required": "צריך להוסיף קודם לפחות תמונה אחת.",
+    "too_many_photos": "במודעה יכולות להיות עד 8 תמונות.",
+    "too_many_documents": "במודעה יכולים להיות עד 10 מסמכים.",
+    "duplicate_document": "הקובץ הזה כבר נמצא במודעה.",
+    "file_too_large": "הקובץ גדול מדי.",
+    "unsupported_file_type": "אי אפשר להעלות קובץ מהסוג הזה.",
+    "too_many_pages": "במסמך PDF יכולים להיות עד 5 עמודים.",
+    "listing_busy": "המודעה בבדיקה. אפשר לנסות שוב כשהבדיקה תסתיים.",
+    "listing_not_editable": "אי אפשר לשנות יותר את המודעה הזאת.",
+    "invalid_transition": "אי אפשר לשלוח את המודעה לבדיקה עכשיו.",
+    "not_owner": "רק המוכר של המודעה יכול לראות את הדף הזה.",
+    "photo_not_found": "התמונה הזאת כבר לא נמצאת במודעה.",
+    "document_not_found": "המסמך הזה כבר לא נמצא במודעה."
   },
   "field_errors": {
     "invalid": "הערך לא תקין.",
@@ -170,7 +193,8 @@
     "value_error": "הערך לא תקין.",
     "int_parsing": "צריך להזין מספר שלם.",
     "greater_than_equal": "המספר נמוך מדי.",
-    "less_than_equal": "המספר גבוה מדי."
+    "less_than_equal": "המספר גבוה מדי.",
+    "reserve_below_start": "חייב להיות לפחות מחיר הפתיחה."
   },
   "not_found": {
     "title": "הדף לא נמצא",
@@ -249,6 +273,102 @@
       "partial": "נזק חלקי",
       "theft": "גניבה",
       "total_loss": "אובדן גמור"
+    }
+  },
+  "listing_status": {
+    "draft": "טיוטה",
+    "checking": "בבדיקה",
+    "live": "במכירה",
+    "check_failed": "הבדיקה נכשלה",
+    "closed": "הסתיימה"
+  },
+  "sell": {
+    "title": "מכירת רכב",
+    "plate_label": "מספר רכב",
+    "plate_hint": "7 או 8 ספרות. אפשר עם מקפים ורווחים.",
+    "look_up": "חיפוש",
+    "looking_up": "מחפשים את מספר הרכב",
+    "found": "נמצא במאגר משרד התחבורה.",
+    "personal_import": "רכב מספר <ltr>{plate}</ltr> הוא יבוא אישי. אין במאגר פרטי דגם עבורו, ולכן המודעה תציג רק את המספר ואת הסטטוס שלו.",
+    "car_heading": "ממאגר משרד התחבורה",
+    "car_name": "יצרן ודגם",
+    "colour": "צבע",
+    "registry_date": "נתוני המאגר מתאריך <ltr>{date}</ltr>",
+    "details_heading": "פרטי המודעה",
+    "mileage": "קילומטראז׳ נוכחי",
+    "starting_price": "מחיר פתיחה (ש״ח)",
+    "reserve_price": "מחיר מינימום (ש״ח), לא חובה",
+    "reserve_hint": "הרכב לא יימכר מתחת למחיר הזה. הקונים רואים רק אם הגיעו אליו.",
+    "duration": "משך המכירה",
+    "durations": {
+      "10m": "10 דקות",
+      "1h": "שעה",
+      "24h": "24 שעות",
+      "7d": "7 ימים"
+    },
+    "listing_title": "כותרת",
+    "listing_title_hint": "בין 5 ל-120 תווים.",
+    "description": "תיאור, לא חובה",
+    "create": "יצירת טיוטה",
+    "creating": "יוצרים טיוטה"
+  },
+  "seller": {
+    "page_title": "המודעה שלך",
+    "loading": "טוענים את המודעה שלך",
+    "draft_intro": "אפשר להוסיף תמונות ומסמכים, ואז לשלוח את המודעה לבדיקה.",
+    "checking_intro": "המסמכים נבדקים מול מאגר משרד התחבורה. הדף מתעדכן לבד.",
+    "live_intro": "המודעה שלך במכירה. הקונים רואים את הבדיקות האלה.",
+    "public_page": "לדף המודעה כפי שהקונים רואים אותו",
+    "photos_heading": "תמונות",
+    "photos_hint": "JPG או PNG, עד 5 מגה־בייט כל אחת, עד 8 תמונות. התמונה הראשונה היא תמונת השער.",
+    "add_photos": "הוספת תמונות",
+    "documents_heading": "מסמכים",
+    "documents_hint": "PDF, JPG או PNG, עד 10 מגה־בייט כל אחד. במסמך PDF עד 5 עמודים. שמות הקבצים מוצגים רק לך.",
+    "add_documents": "הוספת מסמכים",
+    "uploading": "מעלים את {name}",
+    "delete": "מחיקה",
+    "delete_file": "מחיקה: {name}",
+    "photo_alt": "תמונה {number}",
+    "document_status": {
+      "uploaded": "ממתין לקריאה",
+      "read": "נקרא בתור: {type}",
+      "unreadable": "לא הצלחנו לקרוא את המסמך",
+      "other_car": "המסמך הזה שייך לרכב אחר"
+    },
+    "fact_verified": "אומת",
+    "fact_unverified": "לא אומת",
+    "photo_needed": "צריך להוסיף לפחות תמונה אחת כדי לשלוח את המודעה לבדיקה.",
+    "submit": "שליחה לבדיקה",
+    "submit_again": "שליחה מחדש",
+    "submitting": "שולחים",
+    "check_failed": {
+      "licence_mismatch": "רישיון הרכב לא תואם למאגר משרד התחבורה. צריך להעלות את הרישיון של הרכב הזה ולשלוח שוב.",
+      "ai_unavailable": "קורא המסמכים לא זמין כרגע. אין בעיה במודעה שלך; אפשר לשלוח שוב בעוד כמה דקות.",
+      "internal_error": "משהו השתבש אצלנו בזמן הבדיקה. אפשר לשלוח שוב.",
+      "unknown": "הבדיקה לא הסתיימה. אפשר לשלוח שוב."
+    },
+    "mismatch_caption": "מה לא תואם",
+    "mismatch_field": "פרט",
+    "mismatch_registry": "במאגר",
+    "mismatch_licence": "ברישיון שלך",
+    "nudges_heading": "איך לשפר את הבדיקות",
+    "nudge": "מסמך מסוג {type} ישפר את: {badges}.",
+    "upload_nudge": "העלאה: {type}"
+  },
+  "my_listings": {
+    "title": "המודעות שלי",
+    "empty": "עדיין אין לך מודעות.",
+    "sell": "מכירת רכב"
+  },
+  "my_bids": {
+    "title": "ההצעות שלי",
+    "empty": "עדיין לא הצעת על אף רכב.",
+    "my_highest": "ההצעה הגבוהה שלך <ltr>{amount}</ltr>",
+    "standing": {
+      "winning": "ההצעה שלך מובילה",
+      "outbid": "הצעה גבוהה יותר התקבלה",
+      "won": "זכית",
+      "lost": "לא זכית"
     }
   }
 }
