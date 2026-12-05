@@ -26,7 +26,7 @@ flowchart LR
     S8 --> S13[013 evaluation]
 ```
 
-**State on 4 Dec 2026.** Requirements are at version 3 (Israel). "Ready" means the spec matches them and can be built. "Stale" means it still describes the US build and must not be handed to the Builder.
+**State on 5 Dec 2026.** Requirements are at version 3 (Israel). "Ready" means the spec matches them and can be built. "Stale" means it still describes the US build and must not be handed to the Builder.
 
 | # | Spec | Service | Requirements | State | Track |
 |---|---|---|---|---|---|
@@ -38,9 +38,9 @@ flowchart LR
 | 005 | Worker: queue consumers, retries, auction close scheduling | worker | B-9, B-10, NF-6, NF-7, NF-10 | **built**, PR #20 merged 2 Dec | C |
 | 006 | Document reading, facts, badge rules, trust rank, nudges (three parts: 006a listing-service, 006b agent-service, 006c worker) | listing-service, agent-service, worker | D-4 to D-11, D-14, D-15, C-1 to C-14, C-16, C-17, L-7, R-5, NF-2, NF-12, NF-17, NF-40 (musts only; C-15, C-18, C-19, D-13, NF-8 go to a follow-up) | **built**, PRs #34, #38 and #40 merged 3 Dec | 006a and 006c now; 006b after 004 |
 | 007 | Price range | pricing-service | P-1 to P-9 | **on hold** | none |
-| 008 | Questions with quotes: ask route and Q&A (008a), the LangGraph assistant behind an internal route (008b). Find me a car is split out | listing-service, agent-service | Q-1 to Q-9, Q-13 to Q-15, NF-3, NF-13, NF-18, NF-25, NF-29 | ready (rewritten 4 Dec) | 008a and 008b in parallel, now |
+| 008 | Questions with quotes: ask route and Q&A (008a), the LangGraph assistant behind an internal route (008b). Find me a car is split out | listing-service, agent-service | Q-1 to Q-9, Q-13 to Q-15, NF-3, NF-13, NF-18, NF-25, NF-29 | **built**, PRs #45 and #46 merged 4 Dec | done |
 | 009 | Email notifications through SNS, in the recipient's language | listing-service, worker | N-1 to N-8, Q-9, I-9 | needs I-9 added | after 006 |
-| 010 | Web UI in Hebrew and English: 010a shell, browse, listing page; 010b sell flow and dashboards; 010c questions | web | W-1 to W-10, I-1 to I-13, B-6, B-7, L-11 | 010a ready (rewritten 4 Dec); 010b and 010c get their criteria when handed over | 010a now, in parallel with 008 |
+| 010 | Web UI in Hebrew and English: 010a shell, browse, listing page; 010b sell flow and dashboards; 010c questions | web | W-1 to W-10, I-1 to I-13, B-6, B-7, L-11 | 010a **built**, PR #47 merged 5 Dec; 010b and 010c get their criteria when handed over | 010b next, then 010c |
 | 011 | AWS resources, Postgres on the instance, deploy, CD to EC2 | all | NF-22, NF-23, NF-27, NF-33, NF-36, NF-41 | ready | starts after 001 |
 | 012 | MCP endpoint mounted on listing-service (ADR 002) | listing-service | M-1 to M-4, I-14 | ready | last |
 | 013 | Labeled sets and evaluation, GPT judge | agent-service | R-6 to R-9, NF-25 | stale | after 008 |
