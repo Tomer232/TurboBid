@@ -290,6 +290,7 @@ class ModelStatsOut(BaseModel):
 # ---------- badges (spec 006a) ----------
 
 DocumentStatusCode = Literal["uploaded", "read", "unreadable", "other_car"]
+DocumentCheckStatusCode = Literal["pending", "reading", "done", "failed"]
 DocumentTypeCode = Literal[
     "vehicle_licence",
     "claims_report",
@@ -541,6 +542,16 @@ class DocumentOut(BaseModel):
     created_at: datetime
 
 
+class CheckStatusIn(RequestModel):
+    """C-15: where the document is in the current check."""
+
+    status: DocumentCheckStatusCode
+
+
+class CheckStatusOut(BaseModel):
+    status: DocumentCheckStatusCode
+
+
 class DocumentList(BaseModel):
     items: list[DocumentOut] = Field(description="Oldest first")
 
@@ -640,6 +651,9 @@ class SellerListingDocumentOut(BaseModel):
     issue_date_found: bool | None
     unreadable_reason: Literal["illegible", "empty", "extraction_invalid"] | None
     facts: list[SellerDocumentFactOut]
+    check_status: DocumentCheckStatusCode = Field(
+        description="C-15: `pending` until the current check reads it; the public view has none"
+    )
 
 
 class ListingFactOut(BaseModel):
@@ -653,6 +667,17 @@ class ListingFactOut(BaseModel):
     as_of: date
 
 
+class ListingModelStatsOut(BaseModel):
+    """C-19: statistics about the listing's model in Israel, not about this car."""
+
+    car_count: int
+    recall_campaigns: int
+    median_last_test_km: int | None
+    leasing_or_rental_share: float | None
+    median_owner_count: float | None
+    built_at: datetime = Field(description="When the statistics were built from the registry")
+
+
 class ListingDetailOut(ListingOut):
     """One listing as anyone may see it (V-1)."""
 
@@ -660,6 +685,9 @@ class ListingDetailOut(ListingOut):
     documents: list[ListingDocumentOut]
     facts: list[ListingFactOut] = Field(
         description="Registry and seller facts; document facts are under `documents`"
+    )
+    model_stats: ListingModelStatsOut | None = Field(
+        description="C-19: about the model, not this car; null when there are none"
     )
 
 
@@ -670,6 +698,9 @@ class SellerListingDetailOut(SellerListingOut):
     documents: list[SellerListingDocumentOut]
     facts: list[ListingFactOut] = Field(
         description="Registry and seller facts; document facts are under `documents`"
+    )
+    model_stats: ListingModelStatsOut | None = Field(
+        description="C-19: about the model, not this car; null when there are none"
     )
 
 
@@ -702,6 +733,7 @@ class InternalListingOut(BaseModel):
     id: uuid.UUID
     status: StatusCode
     plate: str
+    model_key: ModelRef | None = Field(description="Null for a personal import")
 
 
 class ListingIdsOut(BaseModel):

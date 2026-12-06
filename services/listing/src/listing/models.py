@@ -318,6 +318,15 @@ class DocumentStatus(enum.StrEnum):
     other_car = "other_car"
 
 
+class DocumentCheckStatus(enum.StrEnum):
+    """C-15: where a document is in the current check, for the seller to watch."""
+
+    pending = "pending"
+    reading = "reading"
+    done = "done"
+    failed = "failed"
+
+
 class DocumentType(enum.StrEnum):
     """D-4: what the model classified the file as."""
 
@@ -374,6 +383,7 @@ class Document(Base):
     __table_args__ = (
         UniqueConstraint("listing_id", "sha256"),
         CheckConstraint(f"status IN ({_in(DocumentStatus)})", name="status"),
+        CheckConstraint(f"check_status IN ({_in(DocumentCheckStatus)})", name="check_status"),
         CheckConstraint("size_bytes > 0", name="size_bytes"),
         CheckConstraint(
             f"document_type IS NULL OR document_type IN ({_in(DocumentType)})",
@@ -409,6 +419,10 @@ class Document(Base):
     issuer: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str | None] = mapped_column(Text)
     unreadable_reason: Mapped[str | None] = mapped_column(String(24))
+    # Spec 016a CP-1. Rows from before it read as finished.
+    check_status: Mapped[str] = mapped_column(
+        String(8), server_default=DocumentCheckStatus.done.value
+    )
 
 
 class Fact(Base):

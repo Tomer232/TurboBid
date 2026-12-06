@@ -26,6 +26,7 @@
       "partial_claims": "Partial damage claims",
       "no_claims_report": "Insurance history not provided",
       "document_expired": "Document expired",
+      "report_not_original": "Report is a scan or photo: upload the original PDF from the issuer",
       "unconfirmed": "History not fully confirmed",
       "clean": "No claims, registry records consistent",
       "no_pledge": "No lien",
