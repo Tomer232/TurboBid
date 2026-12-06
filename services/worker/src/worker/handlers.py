@@ -119,10 +119,14 @@ def handle_listing_created(message: Message, deps: Deps) -> None:
     Twice is harmless (O-16): a second run finds the listing no longer `checking` and stops.
     If the first run died midway, documents it read are no longer `uploaded` and are not
     read again, and storing a reading, evaluating and storing the card are safe to repeat.
+    A message of an earlier submission stops at its first write (spec 017 CA-5).
     """
     listing_id = _listing_id(message)
+    check_attempt = message.payload.get("check_attempt")  # absent before spec 017 (CA-6)
+    if check_attempt is not None and not isinstance(check_attempt, int):
+        raise InvalidPayload("payload.check_attempt is not a number")
     with keep_visible(message, deps.visibility_every_seconds):
-        run_checks(listing_id, deps.listing, deps.agent)
+        run_checks(listing_id, check_attempt, deps.listing, deps.agent)
 
 
 def handle_document_added(message: Message, deps: Deps) -> None:

@@ -30,8 +30,14 @@ Spec 016a (C-15, NF-8):
 - `GET /internal/v1/listings/{id}` gains `model_key`: `{make_code, model_code, year}`, or null
   when the car's model is not known (C-19).
 
+Spec 017 (CA-2, CA-3):
+- `GET /internal/v1/listings/{id}` gains `check_attempt`, the listing's current submission.
+- The reading, check-status, evaluate and transitions routes take an optional `check_attempt`
+  query parameter. A check of an earlier submission, or of a listing no longer `checking`, is
+  answered `409 stale_check` with the listing's current `check_attempt`, and nothing is written.
+
 A transition answered `409 invalid_transition` raises InvalidTransition: the listing already
-left the status the transition starts from (016 SK-3).
+left the status the transition starts from (016 SK-3). A `409 stale_check` raises StaleCheck.
 
 Any other 4xx from the 006a and 009a routes raises RejectedRequest (006c O-7).
 """
@@ -42,6 +48,8 @@ import enum
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+
+import httpx
 
 from worker.service_client import (
     RejectedRequest,
@@ -95,6 +103,8 @@ class ListingRef:
     status: str
     plate: str
     model_key: ModelKey | None = None
+    # Spec 017 CA-2: None only from a listing-service released before it.
+    check_attempt: int | None = None
 
 
 @dataclass(frozen=True)
@@ -138,6 +148,29 @@ class InvalidTransition(RejectedRequest):
     from, for example a check that finished after the sweeper timed it out (016 SK-3)."""
 
 
+class StaleCheck(RuntimeError):
+    """`409 stale_check`: the call came from a check of an earlier submission, or the listing
+    is no longer `checking`. Nothing was written (spec 017 CA-3)."""
+
+    def __init__(self, route: str, check_attempt: int, current_attempt: int | None) -> None:
+        super().__init__(f"{route}: check attempt {check_attempt} is stale")
+        self.check_attempt = check_attempt
+        self.current_attempt = current_attempt
+
+
+def _attempt_params(check_attempt: int | None) -> dict[str, int]:
+    return {} if check_attempt is None else {"check_attempt": check_attempt}
+
+
+def _raise_if_stale(response: httpx.Response, route: str, check_attempt: int | None) -> None:
+    if check_attempt is None or response.status_code != 409:
+        return
+    body = response_json(response)
+    if body.get("code") == "stale_check":
+        current = body.get("check_attempt")
+        raise StaleCheck(route, check_attempt, current if isinstance(current, int) else None)
+
+
 class ListingClient:
     def __init__(self, client: ServiceClient) -> None:
         self._client = client
@@ -179,8 +212,15 @@ class ListingClient:
         status, plate = body.get("status"), body.get("plate")
         if not isinstance(status, str) or not isinstance(plate, str):
             raise UnexpectedResponse("listing response lacks status or plate")
+        check_attempt = body.get("check_attempt")
+        if check_attempt is not None and not isinstance(check_attempt, int):
+            raise UnexpectedResponse("listing response has a check_attempt that is not a number")
         return ListingRef(
-            id=listing_id, status=status, plate=plate, model_key=_model_key(body.get("model_key"))
+            id=listing_id,
+            status=status,
+            plate=plate,
+            model_key=_model_key(body.get("model_key")),
+            check_attempt=check_attempt,
         )
 
     def list_documents(self, listing_id: str) -> list[DocumentRef]:
@@ -191,14 +231,25 @@ class ListingClient:
             raise UnexpectedResponse('documents response is not {"items": [...]}')
         return [_document(item) for item in items]
 
-    def store_reading(self, document_id: str, reading: dict[str, Any]) -> None:
+    def store_reading(
+        self, document_id: str, reading: dict[str, Any], check_attempt: int | None = None
+    ) -> None:
         response = self._client.request(
-            "PUT", READING_PATH.format(document_id=document_id), json=reading
+            "PUT",
+            READING_PATH.format(document_id=document_id),
+            json=reading,
+            params=_attempt_params(check_attempt),
         )
+        _raise_if_stale(response, f"PUT {READING_PATH}", check_attempt)
         require_status(response, 200, f"PUT {READING_PATH}")
 
-    def evaluate(self, listing_id: str) -> Evaluation:
-        response = self._client.request("POST", EVALUATE_PATH.format(listing_id=listing_id))
+    def evaluate(self, listing_id: str, check_attempt: int | None = None) -> Evaluation:
+        response = self._client.request(
+            "POST",
+            EVALUATE_PATH.format(listing_id=listing_id),
+            params=_attempt_params(check_attempt),
+        )
+        _raise_if_stale(response, f"POST {EVALUATE_PATH}", check_attempt)
         require_status(response, 200, f"POST {EVALUATE_PATH}")
         body = response_json(response)
         blocked = body.get("blocked")
@@ -209,12 +260,16 @@ class ListingClient:
             raise UnexpectedResponse("evaluate response is neither blocked nor a card text")
         return Evaluation(blocked_fields=None, card_text=card_text)
 
-    def transition(self, listing_id: str, to: str, reason: dict[str, Any]) -> None:
+    def transition(
+        self, listing_id: str, to: str, reason: dict[str, Any], check_attempt: int | None = None
+    ) -> None:
         response = self._client.request(
             "POST",
             TRANSITIONS_PATH.format(listing_id=listing_id),
             json={"to": to, "reason": reason},
+            params=_attempt_params(check_attempt),
         )
+        _raise_if_stale(response, f"POST {TRANSITIONS_PATH}", check_attempt)
         code = response_json(response).get("code")
         if response.status_code == 409 and code == "invalid_transition":
             raise InvalidTransition(f"POST {TRANSITIONS_PATH}", 409, code)
@@ -230,11 +285,17 @@ class ListingClient:
         require_status(response, 200, f"GET {STUCK_CHECKING_PATH}")
         return _ids(response_json(response))
 
-    def set_check_status(self, document_id: str, status: str) -> None:
+    def set_check_status(
+        self, document_id: str, status: str, check_attempt: int | None = None
+    ) -> None:
         """C-15: the document's progress in the current check. Repeating a value is a no-op."""
         response = self._client.request(
-            "PUT", CHECK_STATUS_PATH.format(document_id=document_id), json={"status": status}
+            "PUT",
+            CHECK_STATUS_PATH.format(document_id=document_id),
+            json={"status": status},
+            params=_attempt_params(check_attempt),
         )
+        _raise_if_stale(response, f"PUT {CHECK_STATUS_PATH}", check_attempt)
         require_status(response, 200, f"PUT {CHECK_STATUS_PATH}")
 
     def user_email(self, user_id: str) -> str | None:

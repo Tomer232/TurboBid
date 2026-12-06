@@ -96,8 +96,10 @@ class CheckServices:
         status: str = "checking",
         documents: dict[str, str] | None = None,
         live_ids: list[str] | None = None,
+        check_attempt: int | None = None,
     ) -> None:
         self.status = status
+        self.check_attempt = check_attempt  # None: a listing-service from before spec 017
         self.documents = dict(documents or {})  # document id -> status, oldest first
         self.live_ids = list(live_ids or [])
         self.overrides: dict[str, Responder] = {}
@@ -147,10 +149,10 @@ class CheckServices:
     # ---------- default behaviour of each route ----------
 
     def get_listing(self, _request: httpx.Request, listing_id: str) -> httpx.Response:
-        return httpx.Response(
-            200,
-            json={"id": listing_id, "status": self.status, "plate": PLATE, "model_key": MODEL_KEY},
-        )
+        body = {"id": listing_id, "status": self.status, "plate": PLATE, "model_key": MODEL_KEY}
+        if self.check_attempt is not None:
+            body["check_attempt"] = self.check_attempt
+        return httpx.Response(200, json=body)
 
     def list_documents(self, _request: httpx.Request, listing_id: str) -> httpx.Response:
         items = [
