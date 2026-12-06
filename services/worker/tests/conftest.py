@@ -12,6 +12,7 @@ import pytest
 from moto import mock_aws
 from worker.agent_client import AgentClient
 from worker.consumer import Consumer
+from worker.email_topic import EmailTopic
 from worker.handlers import HANDLERS, Deps
 from worker.listing_client import ListingClient
 from worker.scheduling import AuctionCloseScheduler
@@ -21,7 +22,9 @@ from worker_testkit import (
     NOW,
     REGION,
     ROLE_ARN,
+    TOPIC_ARN,
     FakeListing,
+    FakeSns,
     Queues,
     make_queues,
     problem,
@@ -88,10 +91,22 @@ def agent_client() -> AgentClient:
 
 
 @pytest.fixture
-def deps(listing_client, agent_client, scheduler_client, queues) -> Deps:
+def fake_sns() -> FakeSns:
+    return FakeSns()
+
+
+@pytest.fixture
+def email_topic(fake_sns: FakeSns) -> EmailTopic:
+    """NF-34: SNS is a fake that records calls; no AWS call is made."""
+    return EmailTopic(fake_sns, TOPIC_ARN, sleep=lambda _s: None)
+
+
+@pytest.fixture
+def deps(listing_client, agent_client, scheduler_client, queues, email_topic) -> Deps:
     return Deps(
         listing=listing_client,
         agent=agent_client,
+        email=email_topic,
         scheduler=AuctionCloseScheduler(
             scheduler_client=scheduler_client,
             sqs_client=queues.sqs,

@@ -1,14 +1,15 @@
 """Event handlers and the registry that maps `event_type` to them (W-2).
 
 Adding a handler (specs 006, 009): write one function `(message, deps) -> None` whose
-docstring says why running it twice is harmless (NF-6.a), and add one entry to HANDLERS.
-Return normally to have the message deleted; raise to have it redelivered (W-3).
+docstring says why running it twice is harmless (NF-6.a), and add it to HANDLER_LISTS.
+An event type can have several handlers; they run in order (spec 009 NB-1). Return
+normally to have the message deleted; raise to have it redelivered (W-3).
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -19,8 +20,18 @@ from worker.checks import (
     reevaluate_live_listings,
     run_checks,
 )
+from worker.email_topic import EmailTopic
 from worker.listing_client import CloseOutcome, ListingClient, UnexpectedResponse
-from worker.messages import Message
+from worker.messages import InvalidPayload, Message, payload_id
+from worker.notifications import (
+    handle_user_created,
+    notify_auction_closed,
+    notify_check_failed,
+    notify_listing_live,
+    notify_outbid,
+    notify_question_answered,
+    notify_question_for_seller,
+)
 from worker.scheduling import AuctionCloseScheduler
 from worker.timeutil import ceil_to_second, parse_utc, utcnow
 from worker.visibility import EXTEND_EVERY_SECONDS, keep_visible
@@ -39,6 +50,7 @@ class Deps:
     listing: ListingClient
     scheduler: AuctionCloseScheduler
     agent: AgentClient
+    email: EmailTopic
     clock: Callable[[], datetime] = field(default=utcnow)
     visibility_every_seconds: float = EXTEND_EVERY_SECONDS
 
@@ -46,20 +58,8 @@ class Deps:
 Handler = Callable[[Message, Deps], None]
 
 
-class InvalidPayload(ValueError):
-    """The payload lacks a field the handler needs. Raised so the message is redelivered
-    and ends in the dead-letter queue instead of disappearing (NF-7)."""
-
-
-def _payload_id(message: Message, name: str) -> str:
-    value = message.payload.get(name)
-    if not isinstance(value, str) or not value:
-        raise InvalidPayload(f"payload.{name} is missing")
-    return value
-
-
 def _listing_id(message: Message) -> str:
-    return _payload_id(message, "listing_id")
+    return payload_id(message, "listing_id")
 
 
 def handle_listing_live(message: Message, deps: Deps) -> None:
@@ -133,7 +133,7 @@ def handle_document_added(message: Message, deps: Deps) -> None:
     storing a reading, evaluating and storing the card are safe to repeat.
     """
     listing_id = _listing_id(message)
-    document_id = _payload_id(message, "document_id")
+    document_id = payload_id(message, "document_id")
     with keep_visible(message, deps.visibility_every_seconds):
         recheck_added_document(listing_id, document_id, deps.listing, deps.agent)
 
@@ -146,7 +146,7 @@ def handle_document_removed(message: Message, deps: Deps) -> None:
     R-2.e), and evaluating and storing the card are safe to repeat.
     """
     listing_id = _listing_id(message)
-    document_id = _payload_id(message, "document_id")
+    document_id = payload_id(message, "document_id")
     with keep_visible(message, deps.visibility_every_seconds):
         recheck_removed_document(listing_id, document_id, deps.listing, deps.agent)
 
@@ -162,28 +162,58 @@ def handle_badges_reevaluate(message: Message, deps: Deps) -> None:
         reevaluate_live_listings(deps.listing, deps.agent)
 
 
-def _placeholder(message: Message, deps: Deps) -> None:
-    """P-1: log the event and return. Spec 009 replaces these.
+def handle_registry_sync(message: Message, deps: Deps) -> None:
+    """Spec 009 RS-1 (014 G-11.b): start the nightly registry load and return without
+    waiting for it.
 
-    Twice is harmless: it only writes a log line.
+    Twice is harmless: a second start while the first load runs is `409 load_in_progress`,
+    which counts as success; a start after it finished loads again, which is safe (G-11).
     """
-    log.info(
-        "event received; no handler work yet",
-        extra={
-            "event_type": message.event_type,
-            "listing_id": message.payload.get("listing_id"),
-            "event_id": message.payload.get("event_id"),
-        },
-    )
+    deps.listing.start_registry_load()
+    log.info("registry load started", extra={"request_id": message.request_id})
 
+
+def in_order(handlers: Sequence[Handler]) -> Handler:
+    """NB-1: run every handler, in order. When one fails the rest still run; then the first
+    error is raised so the message is redelivered, and each handler runs again."""
+
+    def run_all(message: Message, deps: Deps) -> None:
+        errors: list[Exception] = []
+        for handler in handlers:
+            try:
+                handler(message, deps)
+            except Exception as exc:  # noqa: BLE001 - raised below, after the others ran
+                log.warning(
+                    "handler failed; running the rest",
+                    extra={"handler": handler.__name__, "error": type(exc).__name__},
+                )
+                errors.append(exc)
+        if errors:
+            raise errors[0]
+
+    run_all.__name__ = "+".join(handler.__name__ for handler in handlers)
+    run_all.__doc__ = "Twice is harmless: each of these handlers is.\n\n" + "\n\n".join(
+        handler.__doc__ or "" for handler in handlers
+    )
+    return run_all
+
+
+HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
+    "listing.live": (handle_listing_live, notify_listing_live),
+    "auction.close": (handle_auction_close,),
+    "listing.created": (handle_listing_created,),
+    "document.added": (handle_document_added,),
+    "document.removed": (handle_document_removed,),
+    "badges.reevaluate": (handle_badges_reevaluate,),
+    "user.created": (handle_user_created,),
+    "listing.check_failed": (notify_check_failed,),
+    "bid.placed": (notify_outbid,),
+    "question.forwarded": (notify_question_for_seller,),
+    "question.answered": (notify_question_answered,),
+    "auction.closed": (notify_auction_closed,),
+    "registry.sync": (handle_registry_sync,),
+}
 
 HANDLERS: Mapping[str, Handler] = {
-    "listing.live": handle_listing_live,
-    "auction.close": handle_auction_close,
-    "listing.created": handle_listing_created,
-    "document.added": handle_document_added,
-    "document.removed": handle_document_removed,
-    "badges.reevaluate": handle_badges_reevaluate,
-    "bid.placed": _placeholder,
-    "auction.closed": _placeholder,
+    event_type: in_order(handlers) for event_type, handlers in HANDLER_LISTS.items()
 }

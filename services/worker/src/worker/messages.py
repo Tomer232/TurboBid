@@ -35,6 +35,19 @@ class Message:
         self._extend(seconds)
 
 
+class InvalidPayload(ValueError):
+    """The payload lacks a field the handler needs. Raised so the message is redelivered
+    and ends in the dead-letter queue instead of disappearing (NF-7)."""
+
+
+def payload_id(message: Message, name: str) -> str:
+    """A non-empty string field of the payload, for example `listing_id`."""
+    value = message.payload.get(name)
+    if not isinstance(value, str) or not value:
+        raise InvalidPayload(f"payload.{name} is missing")
+    return value
+
+
 def parse_body(body: str) -> tuple[str, dict[str, Any]]:
     """Return (event_type, payload) or raise BadMessage."""
     try:
