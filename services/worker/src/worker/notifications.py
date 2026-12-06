@@ -47,7 +47,7 @@ def send_notification(notice: Notice, deps: Deps) -> None:
     if record.sent:
         log.info("notification already sent", extra=context)
         return
-    deps.email.publish(notice.user_id, record.sns_subject, record.body)
+    deps.email.publish(notice.user_id, record.subject, record.body)
     deps.listing.mark_notification_sent(record.id)
     log.info("notification sent", extra=context)  # NF-30: ids only, never the body
 

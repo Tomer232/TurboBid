@@ -170,6 +170,7 @@ class FakeNotificationService:
 
     emails: dict[str, str] = field(default_factory=dict)
     records: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
+    subject_text: str = "Your listing is live"
     body_text: str = "Your listing is live\n\nSee it: http://site/en/listings/1"
     registry_load: list[httpx.Response] = field(
         default_factory=lambda: [httpx.Response(202, json={"run_id": OTHER_ID})]
@@ -200,9 +201,8 @@ class FakeNotificationService:
         self.records[key] = {
             "id": f"n-{len(self.records) + 1}",
             "sent": False,
-            "subject": "localized subject",
+            "subject": self.subject_text,
             "body": self.body_text,
-            "sns_subject": f"TurboBid: {body['kind']}",
             "params": body["params"],
             "listing_id": body["listing_id"],
         }
