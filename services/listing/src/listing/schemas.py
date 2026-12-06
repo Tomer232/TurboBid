@@ -734,6 +734,7 @@ class InternalListingOut(BaseModel):
     status: StatusCode
     plate: str
     model_key: ModelRef | None = Field(description="Null for a personal import")
+    check_attempt: int = Field(description="The listing's current submission (spec 017 CA-1)")
 
 
 class ListingIdsOut(BaseModel):

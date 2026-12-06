@@ -18,6 +18,7 @@ from tb_common.openapi import errors
 
 from listing import badge_rules
 from listing.auth import DB
+from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
 from listing.listing_card import CardInputs, render_card
 from listing.listings import load_for_update
@@ -193,12 +194,18 @@ def _newest_document_date(documents: Sequence[Document]) -> date | None:
 @internal_router.post(
     "/listings/{listing_id}/evaluate",
     response_model=EvaluateOut,
-    responses=errors((404, "listing_not_found"), (409, "listing_not_evaluable")),
+    responses=errors(
+        (404, "listing_not_found"), (409, "listing_not_evaluable"), (409, "stale_check")
+    ),
 )
-def evaluate_listing(listing_id: uuid.UUID, db: DB, clock: Clock) -> EvaluateOut:
+def evaluate_listing(
+    listing_id: uuid.UUID, db: DB, clock: Clock, check_attempt: CheckAttempt = None
+) -> EvaluateOut:
     """E-1: badges, rank_key and mileage_label in one transaction; the card text back.
-    Safe to repeat: the same facts and date give the same result (NF-6)."""
+    Safe to repeat: the same facts and date give the same result (NF-6). Spec 017 CA-3: a
+    check's evaluate is refused once the listing has left that check."""
     listing = load_for_update(db, listing_id)
+    require_current_attempt(listing, check_attempt)
     if listing.status in NOT_EVALUABLE:
         raise ProblemError(
             409, "listing_not_evaluable", f"A listing in {listing.status} is not evaluated."

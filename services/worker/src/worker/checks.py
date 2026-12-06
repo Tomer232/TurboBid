@@ -5,6 +5,10 @@ A `checking` listing ends in exactly one of two states: `live` with stored badge
 `check_failed` with a reason the seller can act on. Failures this module cannot classify
 (a 5xx or a timeout that outlived the retries, an unexpected answer) are raised, so the
 message is redelivered and eventually reaches the dead-letter queue (O-8).
+
+Spec 017: the `listing.created` check sends its submission's attempt on every call that
+writes. When listing-service answers that the check is stale (the listing was resubmitted
+or timed out meanwhile), the check stops and the message is acked.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from worker.listing_client import (
     InvalidTransition,
     ListingClient,
     ListingRef,
+    StaleCheck,
     UnexpectedResponse,
 )
 from worker.service_client import RejectedRequest, ServiceUnavailable
@@ -104,24 +109,33 @@ def _rejections_logged(listing_id: str) -> Iterator[None]:
 
 
 def _read_and_store(
-    listing: ListingRef, document: DocumentRef, listings: ListingClient, agent: AgentClient
+    listing: ListingRef,
+    document: DocumentRef,
+    listings: ListingClient,
+    agent: AgentClient,
+    check_attempt: int | None = None,
 ) -> None:
     """C-15 (016 CP-2): the seller sees the document `reading`, then `done` when it was read
     or `failed` when it was not (`unreadable`, `other_car`, or an error)."""
-    listings.set_check_status(document.id, READING)
+    listings.set_check_status(document.id, READING, check_attempt)
     try:
-        outcome = _read_and_store_reading(listing, document, listings, agent)
-    except Exception:
-        _mark_failed_after_error(listing.id, document.id, listings)
+        outcome = _read_and_store_reading(listing, document, listings, agent, check_attempt)
+    except StaleCheck:
+        # 017 CA-5: the document belongs to a newer check now; it is left as that check set it.
         raise
-    listings.set_check_status(document.id, DONE if outcome == READ else FAILED)
+    except Exception:
+        _mark_failed_after_error(listing.id, document.id, listings, check_attempt)
+        raise
+    listings.set_check_status(document.id, DONE if outcome == READ else FAILED, check_attempt)
 
 
-def _mark_failed_after_error(listing_id: str, document_id: str, listings: ListingClient) -> None:
+def _mark_failed_after_error(
+    listing_id: str, document_id: str, listings: ListingClient, check_attempt: int | None
+) -> None:
     """The read's own error decides the check (O-4, O-7, O-8), so failing to record
     `failed` is logged rather than raised in its place."""
     try:
-        listings.set_check_status(document_id, FAILED)
+        listings.set_check_status(document_id, FAILED, check_attempt)
     except Exception:
         log.warning(
             "could not mark the document failed",
@@ -131,7 +145,11 @@ def _mark_failed_after_error(listing_id: str, document_id: str, listings: Listin
 
 
 def _read_and_store_reading(
-    listing: ListingRef, document: DocumentRef, listings: ListingClient, agent: AgentClient
+    listing: ListingRef,
+    document: DocumentRef,
+    listings: ListingClient,
+    agent: AgentClient,
+    check_attempt: int | None,
 ) -> Any:
     """O-2, O-3: an `unreadable` or `other_car` reading is stored like any other. Returns the
     reading's outcome."""
@@ -146,12 +164,12 @@ def _read_and_store_reading(
         },
     )
     with logged_step("store_reading", listing.id, document_id=document.id):
-        listings.store_reading(document.id, reading)
+        listings.store_reading(document.id, reading, check_attempt)
     return reading.get("outcome")
 
 
 def _read_uploaded_documents(
-    listing: ListingRef, listings: ListingClient, agent: AgentClient
+    listing: ListingRef, check_attempt: int | None, listings: ListingClient, agent: AgentClient
 ) -> None:
     """O-2: read every `uploaded` document, up to 5 at once. Every read runs to its end
     before the first failure is raised, so the readings that succeeded are stored (O-4)."""
@@ -160,7 +178,13 @@ def _read_uploaded_documents(
         # Each read runs in a copy of this context, so its calls and logs keep the request id.
         futures = [
             pool.submit(
-                contextvars.copy_context().run, _read_and_store, listing, document, listings, agent
+                contextvars.copy_context().run,
+                _read_and_store,
+                listing,
+                document,
+                listings,
+                agent,
+                check_attempt,
             )
             for document in documents
         ]
@@ -168,9 +192,11 @@ def _read_uploaded_documents(
         future.result()
 
 
-def _evaluate(listing_id: str, listings: ListingClient) -> Evaluation:
+def _evaluate(
+    listing_id: str, listings: ListingClient, check_attempt: int | None = None
+) -> Evaluation:
     with logged_step("evaluate", listing_id):
-        return listings.evaluate(listing_id)
+        return listings.evaluate(listing_id, check_attempt)
 
 
 def _store_card(listing_id: str, card_text: str, agent: AgentClient) -> None:
@@ -178,9 +204,15 @@ def _store_card(listing_id: str, card_text: str, agent: AgentClient) -> None:
         agent.store_listing_card(listing_id, card_text)
 
 
-def _transition(listing_id: str, to: str, reason: dict[str, Any], listings: ListingClient) -> None:
+def _transition(
+    listing_id: str,
+    to: str,
+    reason: dict[str, Any],
+    listings: ListingClient,
+    check_attempt: int | None = None,
+) -> None:
     with logged_step("transition", listing_id, to=to):
-        listings.transition(listing_id, to, reason)
+        listings.transition(listing_id, to, reason, check_attempt)
 
 
 def _refresh_badges(listing_id: str, listings: ListingClient, agent: AgentClient) -> None:
@@ -200,8 +232,14 @@ def _refresh_badges(listing_id: str, listings: ListingClient, agent: AgentClient
 # ---------- flows ----------
 
 
-def run_checks(listing_id: str, listings: ListingClient, agent: AgentClient) -> None:
-    """`listing.created`, O-1 to O-8: end a `checking` listing `live` or `check_failed`."""
+def run_checks(
+    listing_id: str, check_attempt: int | None, listings: ListingClient, agent: AgentClient
+) -> None:
+    """`listing.created`, O-1 to O-8: end a `checking` listing `live` or `check_failed`.
+
+    Spec 017 CA-5, CA-6: the check runs for the submission `check_attempt`, or for the
+    listing's current one when the message predates attempts. Once listing-service calls
+    that submission stale, the check stops: never retried, never `check_failed`."""
     listing = listings.get_listing(listing_id)
     if listing is None or listing.status != CHECKING:
         log.info(
@@ -209,13 +247,32 @@ def run_checks(listing_id: str, listings: ListingClient, agent: AgentClient) -> 
             extra={"listing_id": listing_id, "status": listing.status if listing else None},
         )
         return
-    failure = _failure_of_checks(listing, listings, agent)
+    attempt = listing.check_attempt if check_attempt is None else check_attempt
+    try:
+        _finish_check(listing, attempt, listings, agent)
+    except StaleCheck as exc:
+        log.warning(
+            "check belongs to an earlier submission; stopped",
+            extra={
+                "listing_id": listing.id,
+                "check_attempt": exc.check_attempt,
+                "current_attempt": exc.current_attempt,
+            },
+        )
+
+
+def _finish_check(
+    listing: ListingRef, check_attempt: int | None, listings: ListingClient, agent: AgentClient
+) -> None:
+    """Read, evaluate, then move the listing `live` or `check_failed` (O-2 to O-8)."""
+    failure = _failure_of_checks(listing, check_attempt, listings, agent)
     to, reason = (LIVE, _reason("checks_passed")) if failure is None else (CHECK_FAILED, failure)
     try:
-        _transition(listing.id, to, reason, listings)
+        _transition(listing.id, to, reason, listings, check_attempt)
     except InvalidTransition:
         # 016 SK-3: the sweeper timed the check out meanwhile. The seller already has the
-        # outcome, so this result is dropped and the message acked, never retried.
+        # outcome, so this result is dropped and the message acked, never retried. With an
+        # attempt (017 CA-7) listing-service answers stale_check instead.
         log.warning(
             "listing left checking before its check finished; result dropped",
             extra={"listing_id": listing.id, "to": to},
@@ -242,14 +299,14 @@ def fail_timed_out_check(listing_id: str, listings: ListingClient) -> bool:
 
 
 def _failure_of_checks(
-    listing: ListingRef, listings: ListingClient, agent: AgentClient
+    listing: ListingRef, check_attempt: int | None, listings: ListingClient, agent: AgentClient
 ) -> dict[str, Any] | None:
     """Read, evaluate and store the card. Returns the `check_failed` reason, or None when
     the listing may go live: the only way to None is an evaluate that succeeded and did not
     block, followed by a stored card."""
     try:
-        _read_uploaded_documents(listing, listings, agent)
-        evaluation = _evaluate(listing.id, listings)
+        _read_uploaded_documents(listing, check_attempt, listings, agent)
+        evaluation = _evaluate(listing.id, listings, check_attempt)
         if evaluation.blocked_fields is not None:
             # Field names only: the values are the car's identifiers (NF-30).
             log.info(

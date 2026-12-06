@@ -71,7 +71,14 @@ def test_ac10_submit_draft_writes_status_event_and_outbox(client, add_vehicle, d
     event = rows[0]
     assert event.event_type == "listing.created"
     assert event.sent_at is None
-    assert set(event.payload) == {"event_id", "listing_id", "plate", "request_id", "occurred_at"}
+    assert set(event.payload) == {
+        "event_id",
+        "listing_id",
+        "plate",
+        "check_attempt",
+        "request_id",
+        "occurred_at",
+    }
     assert event.payload["event_id"] == str(event.id)
     assert event.payload["plate"] == "1234567"
     assert event.payload["request_id"] == "req-ac10"

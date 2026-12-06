@@ -30,7 +30,7 @@ from worker.agent_client import AgentClient, AiUnavailable
 from worker.checks import ReevaluateFailed
 from worker.handlers import HANDLERS, Deps
 from worker.listing_client import ListingClient
-from worker.messages import Message
+from worker.messages import InvalidPayload, Message
 from worker.service_client import ServiceClient, ServiceUnavailable
 from worker.visibility import EXTEND_TO_SECONDS
 from worker_testkit import LISTING_ID, OTHER_ID, event, poll_and_wait, problem
@@ -761,3 +761,110 @@ def test_016_ac7_late_check_result_409_is_acked_and_logged(
         if r.getMessage() == "listing left checking before its check finished; result dropped"
     ]
     assert [(r.listing_id, r.to) for r in dropped] == [(LISTING_ID, "live")]
+
+
+# ---------- spec 017: a check writes only to its own submission ----------
+
+# The listing-service routes that take the check's attempt (017 CA-3).
+ATTEMPT_ROUTES = {"store_reading", "check_status", "evaluate", "transition"}
+STOPPED = "check belongs to an earlier submission; stopped"
+
+
+def attempts_sent(services: CheckServices) -> list[str | None]:
+    """The `check_attempt` query parameter of every CA-3 call, in order."""
+    return [
+        request.url.params.get("check_attempt")
+        for name, request in zip(services.calls, services.requests, strict=True)
+        if name.split(" ")[0] in ATTEMPT_ROUTES
+    ]
+
+
+def stale(current_attempt: int):
+    return lambda _request: problem(409, "stale_check", check_attempt=current_attempt)
+
+
+def test_017_ca5_every_write_of_the_check_carries_its_attempt(services, check_deps):
+    """CA-5: the message's attempt goes on every progress, reading, evaluate and transition
+    call."""
+    services.check_attempt = 4
+    run("listing.created", check_deps, listing_id=LISTING_ID, check_attempt=4)
+
+    assert services.went_live()
+    sent = attempts_sent(services)
+    assert len(sent) == 8  # per document: reading, store, done; then evaluate and transition
+    assert set(sent) == {"4"}
+
+
+@pytest.mark.parametrize("route", ["store_reading", "evaluate", "transition"])
+def test_017_ac5_stale_check_stops_acks_and_logs(
+    queues, services, check_deps, make_consumer, caplog, route
+):
+    """AC-5 / CA-5: `stale_check` on the first read's store, on evaluate or on the
+    transition ends the flow: the message is deleted, a warning names the listing and both
+    attempts, no call follows, and the listing is never moved to check_failed."""
+    services.documents = {DOC_A: "uploaded"}
+    services.check_attempt = 2
+    services.overrides[route] = stale(2)
+    queues.send(event("listing.created", listing_id=LISTING_ID, check_attempt=1))
+
+    poll_and_wait(make_consumer(deps=check_deps))
+
+    assert queues.count() == 0
+    assert services.calls[-1].split(" ")[0] == route
+    assert services.calls_to(route) == [services.calls[-1]]
+    assert services.transitions == []
+    stopped = [r for r in caplog.records if r.getMessage() == STOPPED]
+    assert [(r.levelname, r.listing_id, r.check_attempt, r.current_attempt) for r in stopped] == [
+        ("WARNING", LISTING_ID, 1, 2)
+    ]
+
+
+def test_017_ca5_stale_progress_update_stops_before_any_model_call(services, check_deps):
+    """CA-5: a check of an earlier submission is refused at its first write, marking the
+    document `reading`, so it never asks agent-service to read."""
+    services.documents = {DOC_A: "uploaded"}
+    services.overrides["check_status"] = stale(2)
+    run("listing.created", check_deps, listing_id=LISTING_ID, check_attempt=1)
+
+    assert services.calls == [
+        f"get_listing {LISTING_ID}",
+        f"list_documents {LISTING_ID}",
+        f"check_status {DOC_A} reading",
+    ]
+
+
+def test_017_ac6_message_without_attempt_uses_the_listings_current_one(services, check_deps):
+    """AC-6 / CA-6: a `listing.created` sent before spec 017 runs the check with the
+    attempt listing-service reports for the listing."""
+    services.check_attempt = 3
+    created(check_deps)
+
+    assert services.went_live()
+    assert set(attempts_sent(services)) == {"3"}
+
+
+def test_017_ca6_old_listing_service_gets_no_attempt(services, check_deps):
+    """CA-6 / compatibility: against a listing-service that reports no attempt, the check
+    sends none, as before spec 017."""
+    created(check_deps)
+
+    assert services.went_live()
+    assert set(attempts_sent(services)) == {None}
+
+
+def test_017_ca4_live_listing_flow_sends_no_attempt(services, check_deps):
+    """CA-4: `document.added` on a live listing reads, stores and evaluates without one."""
+    services.status = "live"
+    services.check_attempt = 2
+    services.documents = {DOC_A: "uploaded"}
+    run("document.added", check_deps, listing_id=LISTING_ID, document_id=DOC_A)
+
+    assert services.calls_to("evaluate") == [f"evaluate {LISTING_ID}"]
+    assert set(attempts_sent(services)) == {None}
+
+
+def test_017_ca5_message_with_a_non_numeric_attempt_is_invalid(services, check_deps):
+    """CA-5: a malformed attempt is a bad payload, not a check without one."""
+    with pytest.raises(InvalidPayload):
+        run("listing.created", check_deps, listing_id=LISTING_ID, check_attempt="1")
+    assert services.calls == []

@@ -18,6 +18,7 @@ from tb_common.openapi import errors
 from tb_common.request_id import get_request_id
 
 from listing.auth import DB, CurrentUser
+from listing.check_attempts import CheckAttempt, lock_document
 from listing.clock import Clock
 from listing.file_store import FileStore, document_key
 from listing.listings import add_event, owned_for_update
@@ -261,14 +262,15 @@ def list_documents_internal(
 @internal_router.put(
     "/documents/{document_id}/check-status",
     response_model=CheckStatusOut,
-    responses=errors((404, "document_not_found"), (422, "validation_error")),
+    responses=errors((404, "document_not_found"), (409, "stale_check"), (422, "validation_error")),
 )
-def set_check_status(document_id: uuid.UUID, body: CheckStatusIn, db: DB) -> CheckStatusOut:
+def set_check_status(
+    document_id: uuid.UUID, body: CheckStatusIn, db: DB, check_attempt: CheckAttempt = None
+) -> CheckStatusOut:
     """C-15 (spec 016 CP-2): the worker reports each document's progress for the seller.
-    Setting the current value again changes nothing (NF-6)."""
-    document = db.get(Document, document_id)
-    if document is None:
-        raise ProblemError(404, "document_not_found", "No such document.")
+    Setting the current value again changes nothing (NF-6). Spec 017 CA-3: refused for a
+    check the listing has left."""
+    document = lock_document(db, document_id, check_attempt)
     document.check_status = body.status
     db.commit()
     return CheckStatusOut(status=document.check_status)
