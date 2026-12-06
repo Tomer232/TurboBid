@@ -107,13 +107,14 @@ test("AC-26: signed out, my listings goes to sign-in and comes back", async ({ p
   // The seller's account is in Hebrew, and the account's language wins at sign-in.
   await expect(page).toHaveURL("/he/me/listings");
   const statuses = page.locator("main [data-status]");
-  await expect(statuses).toHaveCount(5);
+  await expect(statuses).toHaveCount(6);
   expect(await statuses.evaluateAll((pills) => pills.map((pill) => pill.getAttribute("data-status")))).toEqual([
     "live",
     "live",
     "closed",
     "draft",
     "check_failed",
+    "checking",
   ]);
   await page.getByRole("link", { name: "קיה פיקנטו 2018, רכב עירוני" }).click();
   await expect(page).toHaveURL(`/he/sell/${LISTING_IDS.draft}`);
