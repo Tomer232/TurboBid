@@ -3,8 +3,20 @@
 | | |
 |---|---|
 | Last session | 2026-12-06 |
-| TurboBid `main` synced to | d6e14b5 (PR #88 merge). Last tag `v0.5.0` on f043f2c |
+| TurboBid `main` synced to | 3d81cfb (PR #94 merge). Last tag `v0.5.0` on f043f2c |
 | Course repo synced to | bda534a (6 Dec: README links the Langfuse tutorial as lesson 21; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
+
+## Next session, in order
+1. **New instance for TurboBid (Tomer's yes, 6 Dec evening):** create a new t3.xlarge, the same size as `tomer-k-ragflow`, and deploy TurboBid there. The RAGFlow and AgroPilot instances stay untouched, so the staff question about overwriting RAGFlow is dropped. Nothing was created on 6 Dec
+   - Architect: update spec 011 for a new instance instead of taking over RAGFlow (disk size, Elastic IP, instance role allowing Sonnet, Titan and the judge model; no RAGFlow ports to free), then a Builder changes the Terraform
+   - Cost while running: about $0.17 an hour (about $4 a day) plus the disk and the Elastic IP. Stop it when not in use
+   - Then `infra/README.md` start to finish: the two SSM values and the `EC2_HOST` and `EC2_SSH_KEY` secrets ("Needs Tomer" 9 and 10)
+2. Review and merge the open spec PRs: #93 (019 mileage evidence) and #90 (020 web redesign; its branch is still named `docs/018-web-redesign`)
+3. First real Bedrock call from the instance: settle the Sonnet id form (`anthropic.claude-sonnet-5-5`, or the `us.` or `global.` profile)
+4. Still with staff: which OpenAI model may be the judge. Read on 6 Dec: the account has no GPT-4, only `openai.gpt-5.4` to `openai.gpt-6.2-*` and `openai.gpt-oss-*`
+5. Cut `v0.5.1`: `Unreleased` holds 017 and 018 (liens removed, ADR 004, PRs #91, #92, #94)
+
+AWS read on 6 Dec: 21 instances, all stopped. One classmate has a mid-project instance (`wingmate`, t3.small); everyone else has only the AgroPilot and RAGFlow ones. The AWS connector works again
 
 ## In progress
 - **Merged on 6 Dec, all CI green:** 011 deploy built without touching AWS (PR #65). 009 emails (PRs #67, #74). 015 find me a car: filters (#69), find box (#66), listing-service find route with filters on the list route, RRF blend and rate limit (#80). 016 checks follow-up: agent personal-details removal, web progress and model panel (#78), listing-service check status, scan cap, model statistics and stuck-checking route (#85), worker progress calls, model-statistics chunk and timeout sweep (#77). 013a evaluation harness, `eval/` package (#83). 017 check attempts (#88). Fixes: registry load race (#59), car names (#58, #70)
