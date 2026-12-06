@@ -1,0 +1,9 @@
+# The processes the deploy manages (spec 011, H-2, D-3, D-6). One line per systemd unit:
+#   unit  directory  health check  migrations
+# A unit whose directory is not in the release is skipped. "-" means none: a unit without a
+# health route is checked with `systemctl is-active`.
+listing-api    services/listing  http://127.0.0.1:8001/healthz  services/listing/alembic.ini
+listing-relay  services/listing  -                              -
+agent-api      services/agent    http://127.0.0.1:8002/healthz  services/agent/alembic.ini
+worker         services/worker   http://127.0.0.1:8004/healthz  -
+web            web               http://127.0.0.1:3000/         -

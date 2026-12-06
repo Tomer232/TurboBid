@@ -1,0 +1,17 @@
+# Copy to terraform.tfvars (not committed) and fill in. Read the values from the account;
+# never commit them: this repository is public.
+
+instance_id        = "<the RAGFlow instance id>"
+instance_role_name = "<the role attached to that instance>"
+# Open to all: the deploy connects from GitHub's runners; login is key-only (spec 011 U-11).
+ssh_allowed_cidrs = ["0.0.0.0/0"]
+
+# Claude Sonnet 5.5 on Bedrock. With a us. prefix it is called through the cross-region
+# inference profile; check which form the account accepts.
+product_model_id = "us.anthropic.claude-sonnet-5-5"
+
+# Optional.
+# domain_name        = "<your domain>"
+# judge_model_id     = "<the judge model staff approve>"
+# budget_alert_email = "<your email>"
+# monthly_budget_usd = 25

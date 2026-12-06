@@ -1,0 +1,75 @@
+# AC-17 and U-2: the instance policy with and without a judge model. The AWS provider is
+# mocked, so this runs without an account and makes no AWS call.
+
+mock_provider "aws" {
+  # The provider still validates arguments that take an ARN, so those mocked values need
+  # the shape of an ARN.
+  mock_resource "aws_iam_policy" {
+    defaults = { arn = "arn:aws:iam::aws:policy/mocked" }
+  }
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::aws:role/mocked" }
+  }
+  mock_resource "aws_sqs_queue" {
+    defaults = { arn = "arn:aws:sqs:us-east-1::mocked" }
+  }
+}
+
+variables {
+  instance_id        = "instance-under-test"
+  instance_role_name = "role-under-test"
+  ssh_allowed_cidrs  = ["0.0.0.0/0"]
+  product_model_id   = "us.anthropic.claude-sonnet-5-5"
+}
+
+run "without_a_judge_model" {
+  command = apply
+
+  variables {
+    judge_model_id = ""
+  }
+
+  assert {
+    condition = [for statement in jsondecode(aws_iam_policy.instance.policy).Statement : statement.Sid if startswith(statement.Sid, "Invoke")] == [
+      "InvokeEmbeddingModel", "InvokeProductModel",
+    ]
+    error_message = "An empty judge_model_id must add no Bedrock statement."
+  }
+}
+
+run "with_a_judge_model" {
+  command = apply
+
+  variables {
+    judge_model_id = "openai.gpt-oss-120b-1:0"
+  }
+
+  assert {
+    condition = one([for statement in jsondecode(aws_iam_policy.instance.policy).Statement : statement.Resource if statement.Sid == "InvokeJudgeModel"]) == [
+      "arn:aws:bedrock:us-east-1::foundation-model/openai.gpt-oss-120b-1:0",
+    ]
+    error_message = "A plain judge model id must allow that foundation model in this region only."
+  }
+}
+
+run "inference_profile_allows_the_profile_and_its_models" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for resource in one([for statement in jsondecode(aws_iam_policy.instance.policy).Statement : statement.Resource if statement.Sid == "InvokeProductModel"]) :
+      endswith(resource, ":inference-profile/us.anthropic.claude-sonnet-5-5") || resource == "arn:aws:bedrock:us-*::foundation-model/anthropic.claude-sonnet-5-5"
+    ])
+    error_message = "A us. model id must allow its inference profile and the model in the profile's regions only."
+  }
+
+  assert {
+    condition     = aws_sqs_queue.events.visibility_timeout_seconds == 120 && jsondecode(aws_sqs_queue.events.redrive_policy).maxReceiveCount == 3
+    error_message = "The events queue needs a 120 s visibility timeout and a dead-letter queue after 3 receives."
+  }
+
+  assert {
+    condition     = toset(keys(aws_scheduler_schedule.nightly)) == toset(["registry.sync", "badges.reevaluate"])
+    error_message = "Both nightly events must be scheduled (U-3)."
+  }
+}

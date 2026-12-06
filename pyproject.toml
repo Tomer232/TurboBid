@@ -35,10 +35,23 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "SIM", "RUF"]
 ignore = ["S101", "B008", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
-"**/tests/**" = ["S105", "S106", "S311"]
+# Tests start processes with fixed arguments (S603) and check for public bind addresses (S104).
+"**/tests/**" = ["S104", "S105", "S106", "S311", "S603"]
 
 [tool.pytest.ini_options]
 addopts = "-ra --import-mode=importlib"
-testpaths = ["libs/common/tests", "services/listing/tests", "services/worker/tests", "services/agent/tests"]
-pythonpath = ["services/listing/tests", "services/worker/tests", "services/agent/tests"]
+testpaths = [
+    "libs/common/tests",
+    "services/listing/tests",
+    "services/worker/tests",
+    "services/agent/tests",
+    "deploy/tests",
+]
+pythonpath = [
+    "services/listing/tests",
+    "services/worker/tests",
+    "services/agent/tests",
+    "deploy",
+    "deploy/tests",
+]
 markers = ["nodb: the test needs no database"]

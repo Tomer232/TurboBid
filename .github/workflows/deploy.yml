@@ -1,0 +1,66 @@
+name: Deploy
+
+# Spec 011, D-1: every push to main is deployed to the instance once CI passed on that commit.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One deploy at a time, in merge order; a running deploy is never cancelled halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  configuration:
+    name: check the deploy secrets
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      # U-8: until the instance exists the deploy is skipped with a notice, not failed.
+      - id: check
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          if [ -n "$EC2_HOST" ] && [ -n "$EC2_SSH_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Deploy skipped::The EC2_HOST and EC2_SSH_KEY secrets are not set yet (infra/README.md)."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    name: deploy to EC2
+    needs: configuration
+    if: needs.configuration.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Install the SSH key
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+      # The script is piped from this commit, so the deploy logic always matches the code.
+      # On failure it rolls back and prints the failing step and the unit's last log lines.
+      - name: Deploy, check health, roll back on failure
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 \
+            "ubuntu@$EC2_HOST" "sudo TURBOBID_REPO_URL='$REPO_URL' bash -s -- '$COMMIT'" \
+            < deploy/deploy.sh
