@@ -1,7 +1,19 @@
 # AC-17 and U-2: the instance policy with and without a judge model. The AWS provider is
 # mocked, so this runs without an account and makes no AWS call.
 
-mock_provider "aws" {}
+mock_provider "aws" {
+  # The provider still validates arguments that take an ARN, so those mocked values need
+  # the shape of an ARN.
+  mock_resource "aws_iam_policy" {
+    defaults = { arn = "arn:aws:iam::aws:policy/mocked" }
+  }
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::aws:role/mocked" }
+  }
+  mock_resource "aws_sqs_queue" {
+    defaults = { arn = "arn:aws:sqs:us-east-1::mocked" }
+  }
+}
 
 variables {
   instance_id        = "instance-under-test"
