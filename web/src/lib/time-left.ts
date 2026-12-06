@@ -27,3 +27,8 @@ export function timeLeft(endsAt: string, nowMs: number): TimeLeft {
 export function isLastHour(left: TimeLeft): boolean {
   return left.kind === "clock" && left.hours === 0;
 }
+
+/** A `Retry-After` wait in whole minutes, at least one, as the rate-limit sentences say it. */
+export function minutesToWait(retryAfterSeconds: number): number {
+  return Math.max(1, Math.ceil(retryAfterSeconds / SECONDS_PER_MINUTE));
+}
