@@ -22,6 +22,7 @@ _SCHEMA_ONLY = Settings(
     session_secret="schema-generation-only-" + "x" * 32,
     files_bucket="schema-only",
     aws_region="us-east-1",
+    address_hash_salt="schema-only",
 )
 
 

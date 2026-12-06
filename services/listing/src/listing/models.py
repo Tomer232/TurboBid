@@ -579,6 +579,48 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class FindStatus(enum.StrEnum):
+    ok = "ok"
+    failed = "failed"
+
+
+class FindRanking(enum.StrEnum):
+    """Spec 015 FB-8: blended with card similarity, or the trust rank alone."""
+
+    blended = "blended"
+    trust_only = "trust_only"
+
+
+class FindRequest(Base):
+    """One "find me a car" request (spec 015 FB-2), kept for evaluation and the demo and
+    never shown to other users. A signed-out visitor is known only by a salted hash of
+    their address (FB-1)."""
+
+    __tablename__ = "find_requests"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_in(FindStatus)})", name="status"),
+        CheckConstraint(f"ranking IS NULL OR ranking IN ({_in(FindRanking)})", name="ranking"),
+        CheckConstraint("language IS NULL OR language IN ('he', 'en')", name="language"),
+        # FB-1: the rate limit counts one user's, or one address's, requests in the last hour.
+        Index("ix_find_requests_user", "user_id", "created_at"),
+        Index("ix_find_requests_address", "address_hash", "created_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
+    )
+    address_hash: Mapped[str | None] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text)
+    filters: Mapped[dict | None] = mapped_column(JSONB)
+    language: Mapped[str | None] = mapped_column(String(2))
+    result_ids: Mapped[list | None] = mapped_column(JSONB)
+    ranking: Mapped[str | None] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Vehicle(Base):
     """registry.vehicles: one row per active car (loaded by spec 014)."""
 

@@ -39,6 +39,10 @@ class Settings:
     answer_timeout_seconds: int = 25
     # Spec 009 I-9.d: links in emails point to the web site at this address.
     site_base_url: str = DEFAULT_SITE_BASE_URL
+    # Spec 015 FB-1: a signed-out visitor's address is stored only as SHA-256 with this salt,
+    # and each visitor may ask "find me a car" this many times in a rolling hour.
+    address_hash_salt: str | None = None
+    find_rate_limit_per_hour: int = 20
 
     def __post_init__(self) -> None:
         if not self.session_secret or len(self.session_secret) < MIN_SECRET_LENGTH:
@@ -68,6 +72,8 @@ class Settings:
             or DEFAULT_AGENT_SERVICE_URL,
             answer_timeout_seconds=env_int("ANSWER_TIMEOUT_SECONDS", 25),
             site_base_url=env_str("SITE_BASE_URL", DEFAULT_SITE_BASE_URL) or DEFAULT_SITE_BASE_URL,
+            address_hash_salt=env_str("ADDRESS_HASH_SALT"),
+            find_rate_limit_per_hour=env_int("FIND_RATE_LIMIT_PER_HOUR", 20),
         )
 
 

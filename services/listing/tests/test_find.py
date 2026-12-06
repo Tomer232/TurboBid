@@ -1,0 +1,381 @@
+"""Find me a car, the listing-service part: spec 015 FB-1 to FB-8, AC-6 to AC-9.
+
+agent-service is mocked at the HTTP boundary (NF-34): `FakeFindAgent` plays the filters
+call and the card ranking call. Postgres is real.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from collections import namedtuple
+from collections.abc import Iterator
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from find_testkit import FakeFindAgent, live_car
+from listing import find
+from listing.agent_client import AgentClient
+from listing.app import create_app
+from listing.find import blend, client_address
+from listing.find_why import ListingFacts, why_line
+from listing.models import Badge, FindRequest
+from listing.schemas import FindFilters
+from listing_testkit import TEST_ADDRESS_HASH_SALT, close_now, sign_up
+from sqlalchemy import select
+from starlette.requests import Request
+from tb_common.settings import SettingsError
+
+ADDRESS = "203.0.113.9"
+OTHER_ADDRESS = "198.51.100.7"
+
+Candidate = namedtuple("Candidate", "id ends_at")
+
+
+@pytest.fixture
+def agent(app) -> Iterator[FakeFindAgent]:
+    fake = FakeFindAgent()
+    original = app.state.agent_client
+    app.state.agent_client = AgentClient(
+        "http://agent.test", 5, transport=httpx.MockTransport(fake)
+    )
+    yield fake
+    app.state.agent_client = original
+
+
+def find_cars(client, text: str = "family car, automatic", address: str = ADDRESS):
+    return client.post(
+        "/api/v1/listings/find", json={"text": text}, headers={"X-Forwarded-For": address}
+    )
+
+
+def stored_requests(db) -> list[FindRequest]:
+    db.expire_all()
+    return list(db.scalars(select(FindRequest).order_by(FindRequest.created_at)))
+
+
+# ---------- candidates and the blend: AC-6 ----------
+
+
+def test_ac6_candidates_are_live_listings_matching_the_filters(client, engine, add_vehicle, agent):
+    """AC-6 / FB-3: only live listings that pass the filters are sent for card ranking,
+    best trust rank first."""
+    sign_up(client)
+    automatic = live_car(client, engine, add_vehicle, "1000001", badges={"history": "green"})
+    manual = live_car(client, engine, add_vehicle, "1000002", gearbox="manual")
+    better_automatic = live_car(
+        client, engine, add_vehicle, "1000003", badges={"history": "green", "identity": "green"}
+    )
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "UPDATE listing.listings SET rank_key = 2 WHERE id = %(id)s", {"id": better_automatic}
+        )
+        conn.exec_driver_sql(
+            "UPDATE listing.listings SET rank_key = 1 WHERE id = %(id)s", {"id": automatic}
+        )
+    closed = live_car(client, engine, add_vehicle, "1000004")
+    close_now(client, engine, closed)
+    agent.filters = {"gearbox": "automatic"}
+    agent.query = "comfortable"
+
+    resp = find_cars(client)
+
+    assert resp.status_code == 200, resp.text
+    [card_call] = agent.card_requests
+    assert card_call["listing_ids"] == [better_automatic, automatic]
+    assert card_call["query"] == "comfortable"
+    assert card_call["mode"] == "fused"
+    assert manual not in card_call["listing_ids"] and closed not in card_call["listing_ids"]
+
+
+def test_ac6_at_most_200_candidates(client, engine, add_vehicle, agent, monkeypatch):
+    """AC-6 / FB-3: the candidate list is cut at MAX_CANDIDATES (200; 2 here)."""
+    monkeypatch.setattr(find, "MAX_CANDIDATES", 2)
+    sign_up(client)
+    for plate in ("1000001", "1000002", "1000003"):
+        live_car(client, engine, add_vehicle, plate)
+    agent.query = "comfortable"
+
+    assert find_cars(client).status_code == 200
+    assert len(agent.card_requests[0]["listing_ids"]) == 2
+    assert agent.card_requests[0]["top_k"] == 2
+
+
+def test_ac6_blend_prefers_second_in_both_over_first_and_tenth():
+    """AC-6 / FB-5: reciprocal rank fusion, constant 60. Second in both orders beats first
+    in one and tenth in the other; a tie goes to the earlier end time; a listing without a
+    card keeps only its trust-rank term."""
+    start = datetime(2026, 12, 6, tzinfo=UTC)
+    trust_order = [Candidate(uuid.uuid4(), start + timedelta(hours=i)) for i in range(10)]
+    first_in_trust, second_in_both = trust_order[0], trust_order[1]
+    first_in_cards = trust_order[9]
+    middle = trust_order[2:9]
+    card_order = [first_in_cards.id, second_in_both.id, *(c.id for c in middle[:7])]
+    card_order.insert(9, first_in_trust.id)
+
+    ranked = blend(trust_order, card_order)
+
+    assert ranked[0] == second_in_both.id
+    # Same score: first in trust and tenth in cards, or the other way round; the earlier
+    # end time wins.
+    assert ranked.index(first_in_trust.id) < ranked.index(first_in_cards.id)
+    assert blend(trust_order, []) == [c.id for c in trust_order]
+
+
+def test_ac6_empty_query_makes_no_card_call(client, engine, add_vehicle, agent):
+    """AC-6 / FB-4: with `query` empty the order is the trust rank, and no card call."""
+    sign_up(client)
+    first = live_car(client, engine, add_vehicle, "1000001")
+    agent.query = "  "
+
+    body = find_cars(client).json()
+
+    assert agent.card_requests == []
+    assert body["ranking"] == "trust_only"
+    assert [r["listing"]["id"] for r in body["results"]] == [first]
+
+
+def test_fb4_no_candidates_returns_no_results_and_no_card_call(client, agent, db):
+    """FB-4: nothing matches: no results, the filters and language, no card call."""
+    agent.filters = {"max_price": 1000, "no_red": True}
+    agent.query = "anything"
+    agent.language = "he"
+
+    resp = find_cars(client, "עד אלף שקל")
+
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "filters": {"max_price": 1000, "no_red": True},
+        "language": "he",
+        "ranking": "trust_only",
+        "results": [],
+    }
+    assert agent.card_requests == []
+    [stored] = stored_requests(db)
+    assert stored.status == "ok" and stored.result_ids == []
+
+
+def test_fb5_fb7_blended_top_five_with_browse_cards(client, engine, add_vehicle, agent, clock, db):
+    """FB-5, FB-7, FB-2: the top 5 by the blend, each with the browse card object; the
+    request is stored with its filters, language, ranking and result ids in order."""
+    sign_up(client)
+    ids = [live_car(client, engine, add_vehicle, f"100000{i}") for i in range(1, 8)]
+    agent.query = "quiet"
+    agent.filters = {"fuel": ["petrol"]}
+    agent.card_order = list(reversed(ids))
+
+    resp = find_cars(client)
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["ranking"] == "blended"
+    assert body["filters"] == {"fuel": ["petrol"]}
+    result_ids = [r["listing"]["id"] for r in body["results"]]
+    assert len(result_ids) == 5
+    browse = {item["id"]: item for item in client.get("/api/v1/listings").json()["items"]}
+    assert all(r["listing"] == browse[r["listing"]["id"]] for r in body["results"])
+    [stored] = stored_requests(db)
+    assert stored.result_ids == result_ids
+    assert stored.filters == {"fuel": ["petrol"]}
+    assert (stored.language, stored.ranking, stored.status) == ("en", "blended", "ok")
+    assert stored.text == "family car, automatic"
+
+
+# ---------- failures: AC-7 ----------
+
+
+def test_ac7_card_ranking_failure_falls_back_to_trust_rank(client, engine, add_vehicle, agent, db):
+    """AC-7 / FB-8: card ranking failing returns 200, `trust_only`, in trust-rank order."""
+    sign_up(client)
+    lower = live_car(client, engine, add_vehicle, "1000001")
+    higher = live_car(client, engine, add_vehicle, "1000002")
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "UPDATE listing.listings SET rank_key = 9 WHERE id = %(id)s", {"id": higher}
+        )
+    agent.query = "comfortable"
+    agent.cards_status = 503
+
+    resp = find_cars(client)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["ranking"] == "trust_only"
+    assert [r["listing"]["id"] for r in resp.json()["results"]] == [higher, lower]
+    [stored] = stored_requests(db)
+    assert (stored.status, stored.ranking) == ("ok", "trust_only")
+
+
+@pytest.mark.parametrize("agent_status", [503, 502])
+def test_ac7_filters_unavailable_is_503_and_stored_as_failed(client, agent, db, agent_status):
+    """AC-7 / FB-8: agent-service `503 find_unavailable` and `502 find_model_invalid` both
+    become `503 find_unavailable`; the request is stored as failed."""
+    agent.filters_status = agent_status
+
+    resp = find_cars(client)
+
+    assert resp.status_code == 503
+    assert resp.json()["code"] == "find_unavailable"
+    assert int(resp.headers["Retry-After"]) > 0
+    [stored] = stored_requests(db)
+    assert stored.status == "failed"
+    assert stored.filters is None and stored.result_ids is None
+
+
+def test_fb8_a_reply_off_the_contract_is_503(client, agent):
+    """FB-8: a `200` whose filters break F-1 is not passed on."""
+    agent.filters = {"gearbox": "cvt"}
+    resp = find_cars(client)
+    assert resp.status_code == 503
+    assert resp.json()["code"] == "find_unavailable"
+
+
+def test_fb1_text_is_1_to_500_characters(client, agent):
+    for text in ("", "   ", "x" * 501):
+        resp = find_cars(client, text)
+        assert resp.status_code == 422
+        assert resp.json()["code"] == "validation_error"
+    assert agent.filter_requests == []
+
+
+# ---------- rate limit: AC-8 ----------
+
+
+def test_ac8_the_21st_request_in_an_hour_from_one_address_is_429(client, agent, clock, db):
+    """AC-8 / FB-1: 20 requests an hour per address; the 21st is 429 with Retry-After. A
+    client-set left-most X-Forwarded-For entry does not escape the limit."""
+    for _ in range(20):
+        assert find_cars(client).status_code == 200
+    clock.advance(timedelta(minutes=10))
+
+    spoofed = find_cars(client, address=f"10.0.0.1, {ADDRESS}")
+
+    assert spoofed.status_code == 429
+    assert spoofed.json()["code"] == "rate_limited"
+    assert 0 < int(spoofed.headers["Retry-After"]) <= 50 * 60
+    assert find_cars(client, address=OTHER_ADDRESS).status_code == 200
+    clock.advance(timedelta(minutes=51))
+    assert find_cars(client).status_code == 200
+    assert len(agent.filter_requests) == 22
+
+
+def test_ac8_a_signed_in_user_is_counted_by_user(client, make_client, agent, db):
+    """AC-8 / FB-1: a signed-in user is counted by user, not by address, and the stored
+    row carries the user, not an address hash."""
+    anonymous = make_client()
+    for _ in range(20):
+        assert find_cars(anonymous).status_code == 200
+    assert find_cars(anonymous).status_code == 429
+
+    user = sign_up(client)
+    for _ in range(20):
+        assert find_cars(client).status_code == 200
+    assert find_cars(client, address=OTHER_ADDRESS).status_code == 429
+
+    rows = stored_requests(db)
+    by_user = [row for row in rows if row.user_id is not None]
+    assert len(by_user) == 20  # a refused request is not stored, so it never counts
+    assert all(str(row.user_id) == user["id"] and row.address_hash is None for row in by_user)
+
+
+def test_ac8_the_stored_hash_is_not_the_address(client, agent, db):
+    """AC-8 / FB-1: only SHA-256 of the salted address is stored."""
+    assert find_cars(client).status_code == 200
+    [stored] = stored_requests(db)
+    expected = hashlib.sha256(f"{TEST_ADDRESS_HASH_SALT}{ADDRESS}".encode()).hexdigest()
+    assert stored.address_hash == expected
+    assert ADDRESS not in stored.address_hash and stored.user_id is None
+
+
+def test_fb1_api_refuses_to_start_without_address_hash_salt(settings):
+    """FB-1: without the salt a visitor's address could not be stored safely."""
+    with pytest.raises(SettingsError, match="ADDRESS_HASH_SALT"):
+        create_app(replace(settings, address_hash_salt=None), configure_logs=False)
+
+
+@pytest.mark.nodb
+def test_fb1_client_address_is_the_entry_the_proxy_appended():
+    """FB-1: the right-most X-Forwarded-For entry; the peer address without the header."""
+
+    def request(headers: list[tuple[bytes, bytes]]) -> Request:
+        return Request({"type": "http", "headers": headers, "client": ("127.0.0.1", 5000)})
+
+    assert client_address(request([(b"x-forwarded-for", b"1.2.3.4, 5.6.7.8")])) == "5.6.7.8"
+    assert client_address(request([(b"x-forwarded-for", b"5.6.7.8")])) == "5.6.7.8"
+    assert client_address(request([])) == "127.0.0.1"
+
+
+# ---------- the "why" line: AC-9 ----------
+
+
+def badge(name: str, colour: str, rule_id: str) -> Badge:
+    return Badge(badge=name, colour=colour, reasons=[{"rule_id": rule_id, "params": {}}])
+
+
+CAR = {
+    "year": 2019,
+    "fuel": "petrol",
+    "make_he": "טויוטה יפן",
+    "make_en": "Toyota",
+    "specs": {"gearbox": "automatic", "body_type_he": "סדאן"},
+}
+BADGES = [
+    badge("identity", "yellow", "identity.unconfirmed"),
+    badge("history", "green", "history.clean"),
+    badge("condition", "green", "condition.inspection_ok"),
+]
+FACTS = ListingFacts(car=CAR, price=72_000, seats=5, badges=BADGES)
+
+
+@pytest.mark.nodb
+def test_ac9_why_names_the_matched_filter_facts_in_f1_order():
+    """AC-9 / FB-6: one fact per filter that was set, in F-1's order, in the request's
+    language; prices formatted by Babel."""
+    filters = FindFilters(
+        gearbox="automatic", max_price=80_000, min_year=2018, green=["history"], fuel=["petrol"]
+    )
+    assert why_line("en", filters, FACTS) == (
+        "₪72,000 · 2019 · Petrol · Automatic · History: green"
+    )
+    assert why_line("he", filters, FACTS) == "72,000 ₪ · 2019 · בנזין · אוטומטית · היסטוריה: ירוק"
+
+
+@pytest.mark.nodb
+def test_ac9_why_covers_every_filter():
+    filters = FindFilters(
+        body_type=["sedan"], min_seats=5, make="toyota", no_red=True, green=["condition"]
+    )
+    assert why_line("en", filters, FACTS) == (
+        "Sedan · 5 seats · Toyota · no red checks · Condition: green"
+    )
+    assert why_line("he", filters, FACTS) == (
+        "סדאן · 5 מושבים · טויוטה יפן · בלי בדיקה אדומה · מצב: ירוק"
+    )
+
+
+@pytest.mark.nodb
+def test_ac9_without_filters_the_best_badge_reason():
+    """AC-9 / FB-6: no filter, or fewer than two facts: the first green badge's first
+    reason, from the badge catalogue."""
+    assert why_line("en", FindFilters(), FACTS) == "No claims, registry records consistent"
+    assert why_line("en", FindFilters(min_year=2018), FACTS) == (
+        "2019 · No claims, registry records consistent"
+    )
+    no_green = ListingFacts(car=CAR, price=72_000, seats=5, badges=BADGES[:1])
+    assert why_line("en", FindFilters(), no_green) == ""
+
+
+def test_ac9_why_is_in_the_request_language(client, engine, add_vehicle, agent):
+    """AC-9 / FB-6, FC-4: the line follows the request's language, with no model call
+    beyond the filters call."""
+    sign_up(client)
+    live_car(client, engine, add_vehicle, "1000001", badges={"history": "green"})
+    agent.filters = {"gearbox": "automatic", "min_year": 2018}
+    agent.language = "he"
+
+    body = find_cars(client, "אוטומט משנת 2018").json()
+
+    assert body["language"] == "he"
+    assert [r["why"] for r in body["results"]] == ["2019 · אוטומטית"]
+    assert len(agent.filter_requests) == 1 and agent.card_requests == []

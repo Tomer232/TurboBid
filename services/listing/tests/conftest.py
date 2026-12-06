@@ -21,6 +21,7 @@ from listing.settings import Settings
 from listing_testkit import (
     AWS_REGION,
     FILES_BUCKET,
+    TEST_ADDRESS_HASH_SALT,
     AwsMocks,
     FakeClock,
     alembic_config,
@@ -76,6 +77,7 @@ def settings(database_url: str, _aws_env) -> Settings:
         session_secret=TEST_SECRET,
         files_bucket=FILES_BUCKET,
         aws_region=AWS_REGION,
+        address_hash_salt=TEST_ADDRESS_HASH_SALT,
     )
 
 
@@ -105,7 +107,8 @@ def _clean(request: pytest.FixtureRequest) -> None:
                 "listing.users, registry.vehicles, registry.mileage, registry.ownership, "
                 "registry.recalls, registry.recall_campaigns, registry.model_specs, "
                 "registry.list_prices, registry.plate_status, registry.licensed_garages, "
-                "registry.datasets, registry.history, registry.load_runs, registry.model_stats "
+                "registry.datasets, registry.history, registry.load_runs, registry.model_stats, "
+                "listing.find_requests "
                 "CASCADE"
             )
         )

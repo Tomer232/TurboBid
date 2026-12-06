@@ -21,6 +21,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from listing.models import BodyType, Fuel, Gearbox
 from listing.registry import LookupOutcome
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -959,3 +960,79 @@ class MyNotificationPage(BaseModel):
 
 class UnreadCountOut(BaseModel):
     unread_count: int
+
+
+# ---------- find me a car (spec 015b) ----------
+
+
+class FindFilters(RequestModel):
+    """F-1: the typed filter set, shared by find and the public list route. Every field is
+    optional; a list means "any of". Unset fields are left out of the JSON."""
+
+    max_price: Annotated[StrictInt, Field(ge=1, description="NIS")] | None = None
+    min_year: Annotated[StrictInt, Field(ge=1900, le=2100)] | None = None
+    body_type: Annotated[list[BodyType], Field(min_length=1)] | None = None
+    fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
+    gearbox: Gearbox | None = None
+    min_seats: Annotated[StrictInt, Field(ge=2, le=9)] | None = None
+    make: Annotated[StrictStr, Field(min_length=1, max_length=100)] | None = None
+    no_red: StrictBool | None = None
+    green: (
+        Annotated[list[BadgeNameCode], Field(min_length=1, description="Each named badge is green")]
+        | None
+    ) = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_filters(self, handler: SerializerFunctionWrapHandler):
+        return {name: value for name, value in handler(self).items() if value is not None}
+
+
+class FindIn(RequestModel):
+    text: Annotated[StrictStr, Field(description="1 to 500 characters after trimming")]
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        return _trimmed(value, 1, 500)
+
+
+class FindResultOut(BaseModel):
+    listing: ListingOut = Field(description="The same card object the browse list returns")
+    why: str = Field(description="Why it matches, in the request's language (FB-6)")
+
+
+class FindOut(BaseModel):
+    filters: FindFilters = Field(description="The filters that were applied")
+    language: Locale = Field(description="The language the request is written in")
+    ranking: Literal["blended", "trust_only"]
+    results: list[FindResultOut] = Field(description="At most 5, best first")
+
+
+# ---------- the calls to agent-service for find (spec 015, section 4) ----------
+
+
+class FindFiltersRequest(BaseModel):
+    text: str
+
+
+class FindFiltersResult(BaseModel):
+    """agent-service's `200` body; its `dropped` list is not needed here."""
+
+    filters: FindFilters
+    query: str
+    language: Locale
+
+
+class CardRankRequest(BaseModel):
+    query: str
+    listing_ids: list[uuid.UUID]
+    top_k: int
+    mode: Literal["fused"] = "fused"
+
+
+class CardRankHit(BaseModel):
+    listing_id: uuid.UUID
+
+
+class CardRankResults(BaseModel):
+    results: list[CardRankHit] = Field(description="Best match first")

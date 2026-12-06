@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -27,9 +28,14 @@ from listing.listing_evidence import (
     seller_badges,
     seller_documents,
 )
+from listing.listing_filters import contains, filter_conditions
 from listing.models import (
     PLATE_LOCK_INDEX,
     PLATE_LOCKING_STATUSES,
+    BadgeName,
+    BodyType,
+    Fuel,
+    Gearbox,
     Listing,
     ListingStatus,
     ListingStatusEvent,
@@ -39,6 +45,7 @@ from listing.models import (
 from listing.registry import LISTABLE_OUTCOMES, LookupOutcome, lookup_plate, normalize_plate
 from listing.schemas import (
     BadgeColourOut,
+    FindFilters,
     InternalListingOut,
     ListingCreateIn,
     ListingDetailOut,
@@ -471,16 +478,40 @@ def get_listing(
     return detail_view(db, listing, seller, viewer, clock(), winner_of(db, listing))
 
 
-def _escape_like(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
-def _contains(column, value: str):
-    return column.ilike(f"%{_escape_like(value)}%", escape="\\")
-
-
 PageNo = Annotated[int, Query(ge=1, le=10_000)]
 PageSize = Annotated[int, Query(ge=1, le=100)]
+
+# L-9.a, C-16: the browse order of live listings, best trust rank first.
+RANK_ORDER = (Listing.rank_key.desc(), Listing.ends_at.asc().nulls_last(), Listing.id)
+
+
+def listings_with_sellers(status: str, filters: FindFilters) -> Select[Any]:
+    """Listings in `status` that pass the F-1 filters, each with its seller."""
+    return (
+        select(Listing, User)
+        .join(User, User.id == Listing.seller_id)
+        .where(Listing.status == status, *filter_conditions(filters))
+    )
+
+
+def public_cards(db: Session, rows: Sequence[Any], now: datetime) -> list[ListingOut]:
+    """The browse card of each `(listing, seller)` row: cover photo and badge colours."""
+    listings = [listing for listing, _seller in rows]
+    winners = winners_of(db, listings)
+    ids = [listing.id for listing in listings]
+    covers = cover_refs(db, ids)
+    colours = badge_colours(db, ids)
+    return [
+        public_view(
+            listing,
+            seller,
+            now,
+            winners.get(listing.winner_id),
+            photos=covers[listing.id],
+            badges=colours.get(listing.id, []),
+        )
+        for listing, seller in rows
+    ]
 
 
 @router.get("/listings", response_model=ListingPage, responses=errors((422, "validation_error")))
@@ -494,30 +525,37 @@ def browse_listings(
     year_min: Annotated[int | None, Query(ge=1900, le=2100)] = None,
     year_max: Annotated[int | None, Query(ge=1900, le=2100)] = None,
     max_price: Annotated[int | None, Query(ge=1)] = None,
+    min_year: Annotated[int | None, Query(ge=1900, le=2100)] = None,
+    body_type: Annotated[list[BodyType] | None, Query()] = None,
+    fuel: Annotated[list[Fuel] | None, Query()] = None,
+    gearbox: Gearbox | None = None,
+    min_seats: Annotated[int | None, Query(ge=2, le=9)] = None,
+    no_red: bool | None = None,
+    green: Annotated[list[BadgeName] | None, Query()] = None,
     page: PageNo = 1,
     page_size: PageSize = 20,
 ) -> ListingPage:
-    """L-9.a, L-10.a. Live by default, ordered by rank then soonest end."""
-    commercial = Listing.car["commercial_name"].astext
-    make_en = Listing.car["make_en"].astext
-    query: Select[Any] = (
-        select(Listing, User)
-        .join(User, User.id == Listing.seller_id)
-        .where(Listing.status == status)
+    """L-9.a, L-10.a. Live by default, ordered by rank then soonest end. Spec 015 F-3: the
+    F-1 filters too; a list filter repeats its parameter and means "any of"."""
+    filters = FindFilters(
+        max_price=max_price,
+        min_year=min_year,
+        body_type=body_type,
+        fuel=fuel,
+        gearbox=gearbox,
+        min_seats=min_seats,
+        make=make,
+        no_red=no_red,
+        green=green,
     )
-    if make:
-        # I-8.a: make matches the snapshot's Hebrew or English make name.
-        query = query.where(or_(_contains(Listing.car_make, make), _contains(make_en, make)))
+    query = listings_with_sellers(status, filters)
     if model:
-        query = query.where(or_(_contains(Listing.car_model, model), _contains(commercial, model)))
+        commercial = Listing.car["commercial_name"].astext
+        query = query.where(or_(contains(Listing.car_model, model), contains(commercial, model)))
     if year_min is not None:
         query = query.where(Listing.car_year >= year_min)
     if year_max is not None:
         query = query.where(Listing.car_year <= year_max)
-    if max_price is not None:
-        # L-10.b: the current price, or the starting price while there are no bids.
-        price = func.coalesce(Listing.current_price, Listing.starting_price)
-        query = query.where(price <= max_price)
 
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     if status == ListingStatus.closed.value:
@@ -525,28 +563,10 @@ def browse_listings(
     elif sort == "ending":
         order = [Listing.ends_at.asc().nulls_last(), Listing.id]
     else:
-        order = [Listing.rank_key.desc(), Listing.ends_at.asc().nulls_last(), Listing.id]
+        order = list(RANK_ORDER)
     rows = db.execute(query.order_by(*order).offset((page - 1) * page_size).limit(page_size)).all()
-    winners = winners_of(db, [listing for listing, _seller in rows])
-    ids = [listing.id for listing, _seller in rows]
-    covers = cover_refs(db, ids)
-    colours = badge_colours(db, ids)
-    now = clock()
     return ListingPage(
-        items=[
-            public_view(
-                listing,
-                seller,
-                now,
-                winners.get(listing.winner_id),
-                photos=covers[listing.id],
-                badges=colours.get(listing.id, []),
-            )
-            for listing, seller in rows
-        ],
-        page=page,
-        page_size=page_size,
-        total=total,
+        items=public_cards(db, rows, clock()), page=page, page_size=page_size, total=total
     )
 
 

@@ -23,6 +23,7 @@ SERVICE_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_URL = "postgresql+psycopg://turbobid:turbobid@localhost:5432/turbobid_test"
 AWS_REGION = "us-east-1"
 FILES_BUCKET = "turbobid-files-test"
+TEST_ADDRESS_HASH_SALT = "test-salt"
 
 
 def database_url_from_env() -> str:
