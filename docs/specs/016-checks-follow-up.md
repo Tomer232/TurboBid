@@ -84,7 +84,7 @@ Four parts, four PRs: **016a** listing-service, **016b** agent-service, **016c**
 | `GET /listings/stuck-checking` | | `200 {listing_ids}` | |
 | `GET /listings/{id}` (existing) | | `200` gains `model_key`: `{make_code, model_code, year}` or null (decided 6 Dec: the worker reads it for MS-3; 016a already resolves it for MS-1) | |
 
-Public and seller listing views gain `model_stats`; seller documents gain `check_status`. Migration: `documents.check_status` (default `done` for existing rows, so live listings read as finished), backward compatible (011 D-5).
+Public and seller listing views gain `model_stats`, named as the `registry.model_stats` columns: `{car_count, recall_campaigns, median_last_test_km, leasing_or_rental_share, median_owner_count, built_at}` or null (pinned 6 Dec; the web app, PR #78, already reads these names); seller documents gain `check_status`. Migration: `documents.check_status` (default `done` for existing rows, so live listings read as finished), backward compatible (011 D-5).
 
 ### agent-service
 
