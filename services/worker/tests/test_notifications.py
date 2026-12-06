@@ -222,7 +222,6 @@ def test_ac8_unsent_record_is_published_on_the_next_run(deps, service, fake_sns)
         "sent": False,
         "subject": "s",
         "body": "stored body",
-        "sns_subject": "TurboBid: stored",
         "params": {},
         "listing_id": LISTING_ID,
     }
@@ -232,14 +231,16 @@ def test_ac8_unsent_record_is_published_on_the_next_run(deps, service, fake_sns)
     assert service.records[("ev-1", SELLER, "check_failed")]["sent"] is True
 
 
-def test_ac16_publish_uses_the_ascii_sns_subject_and_the_stored_body(deps, service, fake_sns):
-    """AC-16 / I-9.e: SNS gets the stored ASCII `sns_subject`, not the localized subject,
-    and the stored body as is, even when it is Hebrew."""
-    service.body_text = "המודעה שלך עלתה לאוויר\n\nלמודעה: http://site/he/listings/1"
+def test_ac16_publish_uses_the_stored_localized_subject_and_body(deps, service, fake_sns):
+    """AC-16 / I-9.e: SNS gets the stored subject and body as is, even when they are Hebrew;
+    the subject is one line under 100 characters."""
+    service.subject_text = "המודעה שלך לא עברה את הבדיקות"
+    service.body_text = "המודעה שלך לא עברה את הבדיקות\n\nלמודעה: http://site/he/listings/1"
     run("listing.check_failed", deps, listing_id=LISTING_ID, seller_id=SELLER)
     (published,) = fake_sns.published()
-    assert published["Subject"] == "TurboBid: check_failed"
-    assert published["Subject"].isascii()
+    assert published["Subject"] == service.subject_text
+    assert len(published["Subject"]) < 100
+    assert "\n" not in published["Subject"]
     assert published["Message"] == service.body_text
     assert published["TopicArn"].endswith(":turbobid-notifications")
 

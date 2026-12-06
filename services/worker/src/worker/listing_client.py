@@ -18,8 +18,7 @@ Spec 006a (with 001 and 003), used by the document checks of spec 006c:
 
 Spec 009a, for notifications:
 - `GET /internal/v1/users/{id}`: `200 {id, email, display_name}`; `404 user_not_found`.
-- `POST /internal/v1/notifications`: `201` new or `200` existing, `{id, sent, subject, body,
-  sns_subject}`.
+- `POST /internal/v1/notifications`: `201` new or `200` existing, `{id, sent, subject, body}`.
 - `PUT /internal/v1/notifications/{id}/sent`: `200`.
 
 Spec 014 (G-11.b): `POST /internal/v1/registry/load`: `202` started, `409 load_in_progress`.
@@ -103,7 +102,7 @@ class NotificationRecord:
 
     id: str
     sent: bool
-    sns_subject: str
+    subject: str  # localized; SNS takes it as the email subject
     body: str
 
 
@@ -227,7 +226,7 @@ class ListingClient:
             return NotificationRecord(
                 id=str(record["id"]),
                 sent=bool(record["sent"]),
-                sns_subject=str(record["sns_subject"]),
+                subject=str(record["subject"]),
                 body=str(record["body"]),
             )
         except KeyError as exc:
