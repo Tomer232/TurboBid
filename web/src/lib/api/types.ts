@@ -325,3 +325,46 @@ export interface AwaitingReplyOut extends QuestionOut {
 export interface AwaitingReplyList {
   items: AwaitingReplyOut[];
 }
+
+// ---------- find me a car (spec 015) ----------
+
+export type Fuel = "petrol" | "diesel" | "electric" | "hybrid_petrol" | "hybrid_diesel" | "lpg";
+export type BodyType =
+  | "sedan"
+  | "hatchback"
+  | "station"
+  | "suv"
+  | "mpv"
+  | "coupe"
+  | "convertible"
+  | "pickup"
+  | "van"
+  | "other";
+
+/** F-1: the filters the visitor's words were turned into. Every field is optional; a list
+ * means "any of". */
+export interface FindFilters {
+  max_price?: number;
+  min_year?: number;
+  body_type?: BodyType[];
+  fuel?: Fuel[];
+  gearbox?: "automatic" | "manual";
+  min_seats?: number;
+  make?: string;
+  no_red?: boolean;
+  green?: BadgeName[];
+}
+
+export interface FindResultOut {
+  listing: ListingOut;
+  /** Why this listing matches, in the request's language (FB-6). */
+  why: string;
+}
+
+/** FB-7: the answer of `POST /listings/find`. */
+export interface FindOut {
+  filters: FindFilters;
+  language: "he" | "en";
+  ranking: "blended" | "trust_only";
+  results: FindResultOut[];
+}
