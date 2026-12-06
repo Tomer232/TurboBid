@@ -24,6 +24,7 @@ flowchart LR
     S1 --> S11[011 AWS deploy + CD]
     S6 --> S12[012 MCP endpoint]
     S8 --> S13[013 evaluation]
+    S8 --> S15[015 find me a car]
 ```
 
 **State on 5 Dec 2026.** Requirements are at version 3 (Israel). "Ready" means the spec matches them and can be built. "Stale" means it still describes the US build and must not be handed to the Builder.
@@ -44,6 +45,7 @@ flowchart LR
 | 011 | AWS resources, Postgres on the instance, deploy, CD to EC2 | all | NF-22, NF-23, NF-27, NF-33, NF-36, NF-41 | ready | starts after 001 |
 | 012 | MCP endpoint mounted on listing-service (ADR 002) | listing-service | M-1 to M-4, I-14 | ready | last |
 | 013 | Labeled sets and evaluation, GPT judge | agent-service | R-6 to R-9, NF-25 | stale | after 008 |
+| 015 | Find me a car: the model fills the typed filters, card similarity blended with trust rank, top 5 with a "why" line (015a agent, 015b listing, 015c web) | agent-service, listing-service, web | Q-11, Q-12, Q-14, NF-13 | ready (6 Dec) | 015a and 015c now; 015b after 009a |
 
 After 001, three tracks run at the same time because each touches a different service: **A** listing-service (014, then 002, then 003), **B** agent-service (004), **C** worker (005). Two specs on the same service never run in parallel: they would collide on that service's contract file.
 
