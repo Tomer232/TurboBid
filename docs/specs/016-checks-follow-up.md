@@ -49,7 +49,7 @@ Four parts, four PRs: **016a** listing-service, **016b** agent-service, **016c**
 
 - **MS-1** The public and seller views of a listing carry `model_stats` for the listing's model key (make code, model code, year) from `registry.model_stats`, or null when there is none: car count, recall campaigns, median mileage at the last annual test, leasing or rental share, median owner count, and the date they were built.
 - **MS-2** The badge code never reads `model_stats` (a test asserts the rule module does not import or receive it).
-- **MS-3** When a listing goes live, the worker stores its model's statistics chunk through agent-service's existing `PUT /internal/v1/chunks/model-stats` (G-13.b). The nightly `badges.reevaluate` handler also calls `POST /internal/v1/chunks/model-stats/refresh` once, after the listings (G-13.d). Either failing is logged and retried like any handler call; it never changes a listing's status.
+- **MS-3** When a listing goes live, the worker reads the listing's `model_key` from `GET /internal/v1/listings/{id}` and stores its model's statistics chunk through agent-service's existing `PUT /internal/v1/chunks/model-stats` (G-13.b); a null key stores nothing. The nightly `badges.reevaluate` handler also calls `POST /internal/v1/chunks/model-stats/refresh` once, after the listings (G-13.d). Either failing is logged and retried like any handler call; it never changes a listing's status.
 - **MS-4** The listing page shows a panel beside the badges, titled as being about the model, not this car ("About the 2019 Mazda 3 in Israel"), with the MS-1 numbers in the page's language and the data date. It has no colour of its own and is visually apart from the badges. Absent statistics: no panel.
 
 ### D-13: personal details out of chunk text (016b)
@@ -82,6 +82,7 @@ Four parts, four PRs: **016a** listing-service, **016b** agent-service, **016c**
 |---|---|---|---|
 | `PUT /documents/{id}/check-status` | `{status}` | `200` | `404 document_not_found`, `422` |
 | `GET /listings/stuck-checking` | | `200 {listing_ids}` | |
+| `GET /listings/{id}` (existing) | | `200` gains `model_key`: `{make_code, model_code, year}` or null (decided 6 Dec: the worker reads it for MS-3; 016a already resolves it for MS-1) | |
 
 Public and seller listing views gain `model_stats`; seller documents gain `check_status`. Migration: `documents.check_status` (default `done` for existing rows, so live listings read as finished), backward compatible (011 D-5).
 
