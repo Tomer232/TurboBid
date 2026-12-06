@@ -26,6 +26,7 @@ flowchart LR
     S8 --> S13[013 evaluation]
     S8 --> S15[015 find me a car]
     S6 --> S16[016 checks follow-up]
+    S16 --> S17[017 check attempts]
 ```
 
 **State on 5 Dec 2026.** Requirements are at version 3 (Israel). "Ready" means the spec matches them and can be built. "Stale" means it still describes the US build and must not be handed to the Builder.
@@ -48,6 +49,7 @@ flowchart LR
 | 013 | Labelled sets and evaluation, GPT judge: 013a harness now, 013b sets and real run when documents arrive | eval runner (new), agent-service, listing-service | R-3, R-6 to R-9, NF-13, NF-20, NF-25 | 013a ready (6 Dec); 013b waits for documents and the judge id | 013a now |
 | 015 | Find me a car: the model fills the typed filters, card similarity blended with trust rank, top 5 with a "why" line (015a agent, 015b listing, 015c web) | agent-service, listing-service, web | Q-11, Q-12, Q-14, NF-13 | ready (6 Dec) | 015a and 015c now; 015b after 009a |
 | 016 | Checks follow-up: document progress, scan against original, model statistics panel and chunk, personal details out of chunks, stuck-listing timeout (016a listing, 016b agent, 016c worker, 016d web) | all four | C-15, C-18, C-19, D-13, NF-8, G-13 | ready (6 Dec) | each part after 009 and 015 merge on its service |
+| 017 | Check attempts: a stale or timed-out check cannot write to a newer submission (one PR, listing-service and worker) | listing, worker | NF-6, NF-8, C-9, C-15 | ready (6 Dec) | after 016 |
 
 After 001, three tracks run at the same time because each touches a different service: **A** listing-service (014, then 002, then 003), **B** agent-service (004), **C** worker (005). Two specs on the same service never run in parallel: they would collide on that service's contract file.
 
