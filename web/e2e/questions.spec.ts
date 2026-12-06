@@ -41,7 +41,7 @@ test("AC-36: a buyer asks, the seller replies from my listings, the buyer sees t
   await ask(page, "Is there a lien on the car?");
   const notProvided = questionItem(page, "Is there a lien on the car?");
   await expect(notProvided).toHaveAttribute("data-question-status", "not_provided");
-  await expect(notProvided).toContainText("The question was sent to the seller. A document that would answer it: Lien report.");
+  await expect(notProvided).toContainText("The question was sent to the seller. A document that would answer it: Insurance claims report.");
 
   await page.context().clearCookies();
   await signIn(page, SELLER_ACCOUNT, "en", "/me/listings");

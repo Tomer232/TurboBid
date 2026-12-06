@@ -69,13 +69,13 @@ test("AC-24: the seller sees nudges, file names and unverified facts; the public
   await openSignedIn(page, SELLER_ACCOUNT, "en", `/sell/${LISTING_IDS.live}`);
   const nudges = page.getByRole("region", { name: "Improve your checks" });
   await expect(nudges.getByRole("listitem")).toHaveCount(2);
-  await expect(nudges).toContainText("A document of type Lien report would improve: History.");
+  await expect(nudges).toContainText("A document of type Insurance claims report would improve: History.");
   const documents = page.getByRole("region", { name: "Documents" });
   await expect(documents).toContainText("rishayon-front.pdf");
   await expect(documents).toContainText("(not verified)");
 
-  await chooseFiles(page, "Upload: Lien report", [{ name: "lien.pdf", mimeType: "application/pdf" }]);
-  await expect(documents.getByTestId("upload-row").filter({ hasText: "lien.pdf" })).toContainText("Waiting to be read");
+  await chooseFiles(page, "Upload: Insurance claims report", [{ name: "claims.pdf", mimeType: "application/pdf" }]);
+  await expect(documents.getByTestId("upload-row").filter({ hasText: "claims.pdf" })).toContainText("Waiting to be read");
 
   await page.goto(`/en/listings/${LISTING_IDS.live}`);
   await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));

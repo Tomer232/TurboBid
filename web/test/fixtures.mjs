@@ -137,7 +137,7 @@ function mazdaBadges() {
         { rule_id: "history.commercial_origin", params: { original_use: "leasing" }, fact_ids: [FACTS.registryOriginalUse] },
         { rule_id: "history.partial_claims", params: { claims: 1 }, fact_ids: [FACTS.claimsCount, FACTS.claimDamage] },
       ],
-      coverage: { present: 2, possible: 3, missing: ["lien_report"] },
+      coverage: { present: 2, possible: 2, missing: [] },
     },
     {
       badge: "identity",
@@ -214,7 +214,7 @@ export function endingSoonListing(nowMs) {
     photos: [],
     badges: [
       { badge: "identity", colour: "grey", reasons: [{ rule_id: "identity.no_licence", params: {}, fact_ids: [] }], coverage: { present: 1, possible: 2, missing: ["vehicle_licence"] } },
-      { badge: "history", colour: "green", reasons: [{ rule_id: "history.clean", params: {}, fact_ids: [] }], coverage: { present: 1, possible: 3, missing: ["claims_report", "lien_report"] } },
+      { badge: "history", colour: "green", reasons: [{ rule_id: "history.clean", params: {}, fact_ids: [] }], coverage: { present: 1, possible: 2, missing: ["claims_report"] } },
       { badge: "condition", colour: "grey", reasons: [{ rule_id: "condition.no_evidence", params: {}, fact_ids: [] }], coverage: { present: 0, possible: 2, missing: ["inspection_report", "garage_invoice"] } },
     ],
     documents: [],
@@ -267,7 +267,7 @@ const FILE_NAMES = {
   inspection_report: "bdika-november.pdf",
 };
 
-const NUDGES = { identity: [], history: ["lien_report"], condition: ["garage_invoice"] };
+const NUDGES = { identity: [], history: ["claims_report"], condition: ["garage_invoice"] };
 
 /** A document the reader could not read: only its seller ever sees it. */
 const UNREADABLE_DOCUMENT = {
@@ -563,7 +563,7 @@ export function liveListingQuestions(nowMs) {
       language: "he",
       createdAt: at(2),
       status: "not_provided",
-      suggested: "lien_report",
+      suggested: "claims_report",
     }),
     question({
       id: QUESTION_IDS.answeredBySeller,
@@ -577,10 +577,10 @@ export function liveListingQuestions(nowMs) {
 }
 
 /** What the mock assistant answers: a question about claims from the claims report; any
- * other is not provided, and a lien report would answer it. */
+ * other is not provided, and a claims report would answer it. */
 export function mockAnswer(text) {
   if (/claim|תביע/i.test(text)) return { status: "answered", sentences: CLAIMS_ANSWER, suggested: null };
-  return { status: "not_provided", sentences: [], suggested: "lien_report" };
+  return { status: "not_provided", sentences: [], suggested: "claims_report" };
 }
 
 // ---------- find me a car (spec 015c) ----------

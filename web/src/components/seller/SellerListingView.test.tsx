@@ -241,14 +241,14 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
 
     const nudges = within(section("Improve your checks")).getAllByRole("listitem");
     expect(nudges.map((nudge) => nudge.querySelector("p")?.textContent)).toEqual([
-      "A document of type Lien report would improve: History.",
+      "A document of type Insurance claims report would improve: History.",
       "A document of type Garage invoice would improve: Condition.",
     ]);
-    expect(within(nudges[0]).getByRole("button", { name: "Upload: Lien report" })).toBeInTheDocument();
+    expect(within(nudges[0]).getByRole("button", { name: "Upload: Insurance claims report" })).toBeInTheDocument();
 
-    chooseFiles("Upload: Lien report", [new File(["%PDF"], "lien.pdf", { type: "application/pdf" })]);
+    chooseFiles("Upload: Insurance claims report", [new File(["%PDF"], "claims.pdf", { type: "application/pdf" })]);
     expect(uploads[0].url).toBe(`/api/listing/listings/${LISTING_IDS.live}/documents`);
-    expect(within(section("Documents")).getByText("lien.pdf")).toBeInTheDocument();
+    expect(within(section("Documents")).getByText("claims.pdf")).toBeInTheDocument();
   });
 
   it("NF-24.a: the seller sees file names, unreadable files and unverified facts", async () => {

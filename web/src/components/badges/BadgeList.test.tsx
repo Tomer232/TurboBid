@@ -54,7 +54,7 @@ describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
     expect(within(history).getByText("נזק חלקי לפגוש אחורי")).toBeInTheDocument();
     const damageSource = within(history).getByText("נזק חלקי לפגוש אחורי").closest("li")!;
     expect(damageSource).toHaveTextContent("Insurance claims report, page 2");
-    expect(within(history).getByText("Based on 2 of 3 documents Missing: Lien report")).toBeInTheDocument();
+    expect(within(history).getByText("Based on 2 of 2 documents")).toBeInTheDocument();
   });
 
   it("AC-6: renders the same reasons from the Hebrew catalogue", async () => {
@@ -74,7 +74,7 @@ describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
       params: { claims: 1 },
       fact_ids: [FACTS.registryOriginalUse, FACTS.sellerMileage, FACTS.claimDamage],
     };
-    const badge: BadgeOut = { badge: "history", colour: "yellow", reasons: [reason], coverage: { present: 2, possible: 3, missing: [] } };
+    const badge: BadgeOut = { badge: "history", colour: "yellow", reasons: [reason], coverage: { present: 2, possible: 2, missing: [] } };
     const expected = {
       en: ["Ministry of Transport registry, data as of 01/12/2026", "Stated by the seller", "Insurance claims report, page 2"],
       he: ["מאגר משרד התחבורה, נתונים מתאריך", "לפי המוכר", "דוח תביעות ביטוח, עמוד 2"],
@@ -88,9 +88,15 @@ describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
     }
   });
 
+  it("C-12.c: coverage names the document types that are missing", () => {
+    const clean = { rule_id: "history.clean", params: {}, fact_ids: [] };
+    renderBadges("en", [{ badge: "history", colour: "green", reasons: [clean], coverage: { present: 1, possible: 2, missing: ["claims_report"] } }]);
+    expect(badgeRow("history")).toHaveTextContent("Based on 1 of 2 documents Missing: Insurance claims report");
+  });
+
   it("C-12.a: a fact the listing does not list shows no source line", () => {
     const unknown = { rule_id: "history.clean", params: {}, fact_ids: ["f0000000-0000-4000-8000-0000000000ff"] };
-    renderBadges("en", [{ badge: "history", colour: "green", reasons: [unknown], coverage: { present: 1, possible: 3, missing: [] } }]);
+    renderBadges("en", [{ badge: "history", colour: "green", reasons: [unknown], coverage: { present: 1, possible: 2, missing: [] } }]);
     const row = badgeRow("history");
     expect(row.querySelectorAll("ul ul")).toHaveLength(0);
     expect(row).not.toHaveTextContent("Ministry of Transport registry");
