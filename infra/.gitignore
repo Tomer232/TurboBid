@@ -1,0 +1,7 @@
+# State and variable values hold account ids, addresses and, after a refresh, secret values (I-2).
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+crash.log

@@ -1,0 +1,52 @@
+# SSM parameters under /turbobid/ (I-1, H-4). Each deploy reads every parameter under the
+# prefix into the services' environment file (deploy/write_environment.py), next to the
+# non-secret settings in deploy/settings.env. deploy/tests check that together they cover every
+# setting the services read (U-9).
+
+locals {
+  ssm_prefix = "/turbobid/"
+
+  # Settings only the account knows, written here so the services and this configuration
+  # always agree.
+  account_settings = {
+    AWS_REGION           = var.region
+    FILES_BUCKET         = aws_s3_bucket.files.bucket
+    EVENTS_QUEUE_URL     = aws_sqs_queue.events.url
+    SCHEDULER_GROUP_NAME = aws_scheduler_schedule_group.turbobid.name
+    SCHEDULER_ROLE_ARN   = aws_iam_role.scheduler.arn
+    EMBEDDING_MODEL_ID   = var.embedding_model_id
+    DOCUMENT_MODEL_ID    = var.product_model_id
+    SITE_ADDRESS         = var.domain_name == "" ? ":80" : var.domain_name
+  }
+
+  # Secrets: Terraform creates each one with a placeholder and never changes it again. The
+  # values are set by hand (infra/README.md), so they are never in a Terraform file.
+  secret_settings = [
+    "SESSION_SECRET",
+    "LISTING_DATABASE_PASSWORD",
+    "AGENT_DATABASE_PASSWORD",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+  ]
+  secret_placeholder = "set-by-hand"
+}
+
+resource "aws_ssm_parameter" "account_setting" {
+  for_each = local.account_settings
+
+  name  = "${local.ssm_prefix}${each.key}"
+  type  = "String"
+  value = each.value
+}
+
+resource "aws_ssm_parameter" "secret" {
+  for_each = toset(local.secret_settings)
+
+  name  = "${local.ssm_prefix}${each.key}"
+  type  = "SecureString"
+  value = local.secret_placeholder
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
