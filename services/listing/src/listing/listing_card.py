@@ -51,24 +51,24 @@ def _sentence(parts: list[tuple[str, Any]]) -> str | None:
     return ". ".join(known) + "." if known else None
 
 
-def _english_car_name(make: str | None, commercial_name: str | None) -> str:
-    """The registry's commercial name often starts with the make ("MAZDA 3"), so repeating the
-    make would read "Mazda MAZDA 3"."""
+def _car_name(make: str | None, model: str | None) -> str:
+    """The registry's model name often starts with the make ("MAZDA 3", "מאזדה 3"), so
+    repeating the make would read "Mazda MAZDA 3"."""
     make = (make or "").strip()
-    commercial_name = (commercial_name or "").strip()
-    if not make or not commercial_name:
-        return make or commercial_name
+    model = (model or "").strip()
+    if not make or not model:
+        return make or model
     make_words = make.casefold().split()
-    commercial_words = commercial_name.casefold().split()
-    if commercial_words[: len(make_words)] == make_words:
-        return commercial_name
-    return f"{make} {commercial_name}"
+    model_words = model.casefold().split()
+    if model_words[: len(make_words)] == make_words:
+        return model
+    return f"{make} {model}"
 
 
 def _car_lines(car: dict[str, Any], seats: int | None) -> list[str | None]:
     specs = car.get("specs") or {}
-    english = _english_car_name(car.get("make_en"), car.get("commercial_name"))
-    hebrew = " ".join(str(v) for v in (car.get("make_he"), car.get("model_he")) if v)
+    english = _car_name(car.get("make_en"), car.get("commercial_name"))
+    hebrew = _car_name(car.get("make_he"), car.get("model_he"))
     fuel = car.get("fuel")
     return [
         " | ".join(name for name in (english, hebrew) if name) or None,
