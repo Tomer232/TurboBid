@@ -3,8 +3,8 @@
 
 instance_id        = "<the RAGFlow instance id>"
 instance_role_name = "<the role attached to that instance>"
-# Your own address, and whatever the deploy connects from (infra/README.md, "SSH").
-ssh_allowed_cidrs = ["<your address>/32"]
+# Open to all: the deploy connects from GitHub's runners; login is key-only (spec 011 U-11).
+ssh_allowed_cidrs = ["0.0.0.0/0"]
 
 # Claude Sonnet 5.5 on Bedrock. With a us. prefix it is called through the cross-region
 # inference profile; check which form the account accepts.

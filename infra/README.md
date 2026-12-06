@@ -32,7 +32,7 @@ Fill in `terraform.tfvars`, reading the values from the account:
 |---|---|
 | `instance_id` | EC2 console, the RAGFlow instance |
 | `instance_role_name` | The IAM role on that instance (instance details, "IAM Role") |
-| `ssh_allowed_cidrs` | Your address as `a.b.c.d/32`, plus whatever the deploy connects from (see "SSH from the deploy" below) |
+| `ssh_allowed_cidrs` | `["0.0.0.0/0"]`, so the deploy can connect (see "SSH from the deploy" below) |
 | `product_model_id` | The Claude Sonnet 5.5 id the account accepts: with a `us.` prefix when it must go through the cross-region inference profile |
 | `judge_model_id`, `domain_name`, `budget_alert_email` | Optional; leave out until known |
 
@@ -50,7 +50,7 @@ The state file stays on your machine (`terraform.tfstate`, ignored by git). Afte
 
 ### SSH from the deploy
 
-The deploy workflow connects over SSH from GitHub's hosted runners, which have no fixed address. Port 22 must accept them, so `ssh_allowed_cidrs` has to include `0.0.0.0/0` for the workflow to reach the instance; login stays key-only (Ubuntu images refuse passwords). This choice is open with the Architect (PR for spec 011); change only the variable when it is settled.
+The deploy workflow connects over SSH from GitHub's hosted runners, which have no fixed address, so port 22 is open to all: set `ssh_allowed_cidrs = ["0.0.0.0/0"]` (decided, spec 011 U-11). That is safe only with key-only login. Password login must stay off on the instance (`PasswordAuthentication no`, Ubuntu's EC2 default); the bootstrap checks it and stops if it is on.
 
 ## 2. Set the secrets
 
@@ -78,7 +78,7 @@ Until they are set, tracing is off and everything else works. A Langfuse project
 
 ## 3. Bootstrap the instance
 
-SSH in with the instance's own key, from an allowed address, as `ubuntu`. Anything still listening on ports 80 or 443 (the RAGFlow containers) must be stopped first; the bootstrap refuses to start otherwise. It also refuses with less than 40 GB free on `/`.
+SSH in with the instance's own key, from an allowed address, as `ubuntu`. Anything still listening on ports 80 or 443 (the RAGFlow containers) must be stopped first; the bootstrap refuses to start otherwise. It also refuses with less than 40 GB free on `/`, or while SSH accepts passwords.
 
 ```bash
 git clone https://github.com/<owner>/TurboBid.git ~/turbobid

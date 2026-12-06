@@ -40,6 +40,14 @@ check_web_ports_free() {
   fi
 }
 
+check_password_login_off() {
+  # Port 22 is open to all for the deploy (spec 011 U-11), so only keys may log in.
+  if ! sshd -T 2> /dev/null | grep -qx 'passwordauthentication no'; then
+    log "SSH password login is on; set 'PasswordAuthentication no' for sshd, then run again."
+    exit 1
+  fi
+}
+
 install_packages() {
   apt-get update
   apt-get install -y ca-certificates curl gnupg git python3 postgresql-common \
@@ -96,6 +104,7 @@ install_units_and_proxy() {
 
 check_free_disk
 check_web_ports_free
+check_password_login_off
 log "installing packages"
 install_packages
 log "creating the service user and directories"
