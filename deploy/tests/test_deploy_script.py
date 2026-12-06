@@ -35,6 +35,7 @@ pricing-api    services/pricing  http://127.0.0.1:8003/healthz  -
 
 SSM_RESPONSE = """{"Parameters": [
   {"Name": "/turbobid/SESSION_SECRET", "Value": "session-secret-for-tests"},
+  {"Name": "/turbobid/ADDRESS_HASH_SALT", "Value": "address-hash-salt-for-tests"},
   {"Name": "/turbobid/LISTING_DATABASE_PASSWORD", "Value": "listing-password"},
   {"Name": "/turbobid/AGENT_DATABASE_PASSWORD", "Value": "agent-password"},
   {"Name": "/turbobid/LANGFUSE_PUBLIC_KEY", "Value": "set-by-hand"},
