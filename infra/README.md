@@ -58,7 +58,7 @@ Terraform created each secret parameter with the placeholder `set-by-hand`. A de
 
 ```bash
 new_secret() { python3 -c "import secrets; print(secrets.token_urlsafe(48))"; }
-for name in SESSION_SECRET ADDRESS_HASH_SALT LISTING_DATABASE_PASSWORD AGENT_DATABASE_PASSWORD; do
+for name in SESSION_SECRET ADDRESS_HASH_SALT LISTING_DATABASE_PASSWORD AGENT_DATABASE_PASSWORD EVAL_USER_PASSWORD; do
   aws ssm put-parameter --region us-east-1 --name "/turbobid/$name" \
     --type SecureString --overwrite --value "$(new_secret)" > /dev/null
 done
@@ -156,6 +156,14 @@ sudo -u turbobid /opt/turbobid/current/deploy/with_environment.sh agent \
 ```
 
 **J-4, the seed listings.** There is no seed script yet; its command goes here when it exists.
+
+**J-5, the evaluation run** (spec 013). Runs the labelled sets in `eval/sets/` against the services on this instance and writes `eval/results/` and, for a full run with the judge, `docs/evaluation.md`. Without `--yes` it only prints the number of model calls and the estimated cost; with it, it costs Bedrock calls: Tomer's yes first. Name the sets to run (default all three), `--partial` while the sets are still being filled, `--label` for the results file name. The judge runs once `judge_model_id` is set in `terraform.tfvars` and applied; the runner signs up its user (`EVAL_USER_EMAIL`, password `EVAL_USER_PASSWORD` from step 2) on its first run:
+
+```bash
+sudo -u turbobid bash -c 'cd /opt/turbobid/current && deploy/with_environment.sh eval .venv/bin/python -m eval run --label first'
+```
+
+Copy the results file (and the report) back to a checkout and commit them in a PR.
 
 ## Backups and restore
 
