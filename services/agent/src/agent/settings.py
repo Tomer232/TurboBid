@@ -41,6 +41,9 @@ class Settings:
     answer_step_max_tokens: int = DEFAULT_ANSWER_STEP_MAX_TOKENS
     answer_final_max_tokens: int = DEFAULT_ANSWER_FINAL_MAX_TOKENS
     answer_effort: str = DEFAULT_ANSWER_EFFORT
+    # The model that turns a visitor's words into search filters (spec 015a). Unset means
+    # the answer model.
+    find_model_id: str | None = None
     # Tracing is off unless both keys are set (NF-29).
     langfuse_public_key: str | None = None
     langfuse_secret_key: str | None = None
@@ -82,6 +85,7 @@ class Settings:
                 "ANSWER_FINAL_MAX_TOKENS", DEFAULT_ANSWER_FINAL_MAX_TOKENS
             ),
             answer_effort=env_str("ANSWER_EFFORT", DEFAULT_ANSWER_EFFORT),
+            find_model_id=env_str("FIND_MODEL_ID"),
             langfuse_public_key=env_str("LANGFUSE_PUBLIC_KEY"),
             langfuse_secret_key=env_str("LANGFUSE_SECRET_KEY"),
             langfuse_host=env_str("LANGFUSE_HOST"),
