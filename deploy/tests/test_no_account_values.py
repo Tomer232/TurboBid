@@ -16,7 +16,11 @@ CHECKED_FILES = sorted(
         *INFRA.rglob("*.tf"),
         *INFRA.rglob("*.tftest.hcl"),
         *INFRA.glob("*.example"),
-        *(path for path in DEPLOY.rglob("*") if path.is_file() and "tests" not in path.parts),
+        *(
+            path
+            for path in DEPLOY.rglob("*")
+            if path.is_file() and not {"tests", "__pycache__"} & set(path.parts)
+        ),
         REPO / ".github" / "workflows" / "deploy.yml",
     ]
 )
