@@ -189,6 +189,22 @@
         "title": "BadgeReasonIn",
         "type": "object"
       },
+      "BodyType": {
+        "enum": [
+          "sedan",
+          "hatchback",
+          "station",
+          "suv",
+          "mpv",
+          "coupe",
+          "convertible",
+          "pickup",
+          "van",
+          "other"
+        ],
+        "title": "BodyType",
+        "type": "string"
+      },
       "CardSearchHit": {
         "properties": {
           "listing_id": {
@@ -547,6 +563,24 @@
         "title": "DocumentType",
         "type": "string"
       },
+      "DroppedFilter": {
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value the model gave, as it gave it",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "field",
+          "value"
+        ],
+        "title": "DroppedFilter",
+        "type": "object"
+      },
       "FactIn": {
         "additionalProperties": false,
         "description": "A fact a buyer may see (008a QA-6): never an unverified one.",
@@ -682,6 +716,199 @@
           "unverified"
         ],
         "title": "FieldStatus",
+        "type": "string"
+      },
+      "FindFilters": {
+        "additionalProperties": false,
+        "description": "F-1: the filter set of `search_listings`. Every field is optional; a list means\n\"any of\". Absent fields are left out of the response.",
+        "properties": {
+          "body_type": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyType"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Type"
+          },
+          "fuel": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Fuel"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel"
+          },
+          "gearbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gearbox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "green": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BadgeName"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Green"
+          },
+          "make": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Make"
+          },
+          "max_price": {
+            "anyOf": [
+              {
+                "description": "NIS",
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Price"
+          },
+          "min_seats": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Seats"
+          },
+          "min_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Year"
+          },
+          "no_red": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Red"
+          }
+        },
+        "title": "FindFilters",
+        "type": "object"
+      },
+      "FindFiltersIn": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "FindFiltersIn",
+        "type": "object"
+      },
+      "FindFiltersOut": {
+        "properties": {
+          "dropped": {
+            "description": "Fields the model filled with a bad value",
+            "items": {
+              "$ref": "#/components/schemas/DroppedFilter"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/FindFilters"
+          },
+          "language": {
+            "$ref": "#/components/schemas/Language",
+            "description": "The language the request is written in"
+          },
+          "query": {
+            "description": "The words that are not a filter; may be empty",
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filters",
+          "query",
+          "language",
+          "dropped"
+        ],
+        "title": "FindFiltersOut",
+        "type": "object"
+      },
+      "Fuel": {
+        "description": "The same values as listing-service's `Fuel`.",
+        "enum": [
+          "petrol",
+          "diesel",
+          "electric",
+          "hybrid_petrol",
+          "hybrid_diesel",
+          "lpg"
+        ],
+        "title": "Fuel",
+        "type": "string"
+      },
+      "Gearbox": {
+        "enum": [
+          "automatic",
+          "manual"
+        ],
+        "title": "Gearbox",
         "type": "string"
       },
       "HealthOut": {
@@ -1216,7 +1443,7 @@
     }
   },
   "info": {
-    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 006b); answering questions on a listing (spec 008b).",
+    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 006b); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a).",
     "title": "TurboBid agent-service",
     "version": "0.1.0"
   },
@@ -1671,6 +1898,68 @@
         "summary": "Read Document",
         "tags": [
           "documents"
+        ]
+      }
+    },
+    "/internal/v1/find/filters": {
+      "post": {
+        "description": "Fill the F-1 filters from the visitor's words with one model call (FA-1 to FA-5).",
+        "operationId": "fill_find_filters_internal_v1_find_filters_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindFiltersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindFiltersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "find_model_invalid"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "find_unavailable"
+          }
+        },
+        "summary": "Fill Find Filters",
+        "tags": [
+          "find"
         ]
       }
     },

@@ -17,6 +17,7 @@ from agent import (
     answers,
     document_reading,
     documents,
+    find_filters,
     health,
     listing_cards,
     model_stats,
@@ -63,7 +64,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
         description=(
             "Document chunks, listing cards, model statistics and retrieval (spec 004); "
             "reading uploaded documents (spec 006b); answering questions on a listing "
-            "(spec 008b)."
+            "(spec 008b); turning a visitor's words into search filters (spec 015a)."
         ),
     )
     app.state.settings = settings
@@ -75,6 +76,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
         final_max_tokens=settings.answer_final_max_tokens,
         effort=settings.answer_effort,
     )
+    app.state.find_model_id = settings.find_model_id or app.state.answer_model.model_id
     app.state.bedrock = BedrockClient(
         bedrock_runtime_client(region),
         tracer_from_settings(settings),
@@ -103,6 +105,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(model_stats.router, prefix=INTERNAL_PREFIX)
     app.include_router(retrieval.router, prefix=INTERNAL_PREFIX)
     app.include_router(answers.router, prefix=INTERNAL_PREFIX)
+    app.include_router(find_filters.router, prefix=INTERNAL_PREFIX)
 
     logging.getLogger("agent").info("app created")
     return app

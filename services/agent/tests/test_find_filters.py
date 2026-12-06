@@ -1,0 +1,323 @@
+"""Find me a car, the filters route: spec 015a, AC-3 to AC-5 (FA-1 to FA-5).
+
+Bedrock and Langfuse are fakes (NF-34); nothing is stored, so no table is read.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+
+import pytest
+from agent.app import create_app
+from agent.tracing import Tracer
+from agent_testkit import (
+    DOCUMENT_MODEL_ID,
+    NOT_JSON,
+    REFUSAL,
+    BrokenLangfuse,
+    FakeLangfuse,
+    throttling_error,
+)
+from botocore.exceptions import ClientError
+
+URL = "/internal/v1/find/filters"
+F1_FIELDS = {
+    "max_price",
+    "min_year",
+    "body_type",
+    "fuel",
+    "gearbox",
+    "min_seats",
+    "make",
+    "no_red",
+    "green",
+}
+
+
+def model_reply(query: str = "", language: str = "en", **filters: Any) -> dict[str, Any]:
+    return {**filters, "query": query, "language": language}
+
+
+def find(client, text: str = "family car, automatic, up to 80 thousand") -> dict[str, Any]:
+    resp = client.post(URL, json={"text": text})
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
+    """AC-3 / FA-1: one InvokeModel Messages call whose structured output schema is F-1
+    plus `query` and `language`, with no `tool_choice` and no sampling parameters."""
+    bedrock.replies = [model_reply(gearbox="automatic")]
+
+    find(client)
+
+    (call,) = bedrock.message_calls
+    (schema,) = bedrock.reply_schemas()
+    assert set(schema["properties"]) == F1_FIELDS | {"query", "language"}
+    assert schema["required"] == ["query", "language"]
+    assert schema["additionalProperties"] is False
+    assert "tool_choice" not in call and "tools" not in call
+    assert "temperature" not in call and "top_p" not in call and "thinking" not in call
+    assert call["max_tokens"] == 400
+
+
+def test_ac3_enums_in_the_schema_are_f1s_value_sets(client, bedrock):
+    """AC-3 / F-1: the list and enum fields offer exactly F-1's values."""
+    bedrock.replies = [model_reply()]
+
+    find(client)
+
+    properties = bedrock.reply_schemas()[0]["properties"]
+    assert properties["body_type"]["items"]["enum"] == [
+        "sedan", "hatchback", "station", "suv", "mpv",
+        "coupe", "convertible", "pickup", "van", "other",
+    ]  # fmt: skip
+    assert properties["fuel"]["items"]["enum"] == [
+        "petrol", "diesel", "electric", "hybrid_petrol", "hybrid_diesel", "lpg",
+    ]  # fmt: skip
+    assert properties["gearbox"]["enum"] == ["automatic", "manual"]
+    assert properties["green"]["items"]["enum"] == ["identity", "history", "condition"]
+    assert sorted(properties["language"]["enum"]) == ["en", "he"]
+
+
+def test_fa2_model_sees_only_the_visitors_text(client, bedrock):
+    """FA-2 / NF-24: the prompt states the rules, and the only user content is the text."""
+    bedrock.replies = [model_reply(language="he")]
+    text = "רכב משפחתי אוטומטי עד 80 אלף"
+
+    find(client, text)
+
+    (call,) = bedrock.message_calls
+    assert call["messages"] == [
+        {"role": "user", "content": [{"type": "text", "text": f"<request>{text}</request>"}]}
+    ]
+    assert "80 אלף" in call["system"] and "80000" in call["system"]
+
+
+def test_fa1_find_model_falls_back_to_answer_then_document_model(settings):
+    """FA-1: FIND_MODEL_ID, else ANSWER_MODEL_ID, else DOCUMENT_MODEL_ID."""
+    apps = [
+        create_app(replace(settings, **overrides), configure_logs=False)
+        for overrides in (
+            {},
+            {"answer_model_id": "test.answer-model"},
+            {"answer_model_id": "test.answer-model", "find_model_id": "test.find-model"},
+        )
+    ]
+    try:
+        model_ids = [app.state.find_model_id for app in apps]
+    finally:
+        for app in apps:
+            app.state.engine.dispose()
+
+    assert model_ids == [DOCUMENT_MODEL_ID, "test.answer-model", "test.find-model"]
+
+
+def test_fa1_call_goes_to_the_find_model(client, bedrock, app):
+    """FA-1: the call uses the app's find model id."""
+    original = app.state.find_model_id
+    app.state.find_model_id = "test.find-model"
+    bedrock.replies = [model_reply()]
+    try:
+        find(client)
+    finally:
+        app.state.find_model_id = original
+
+    assert bedrock.message_calls[0]["modelId"] == "test.find-model"
+
+
+def test_fa3_valid_filters_are_returned_as_given(client, bedrock):
+    """FA-3 / F-1: every valid field passes through; absent fields stay absent."""
+    filters = {
+        "max_price": 80000,
+        "min_year": 2018,
+        "body_type": ["suv", "mpv"],
+        "fuel": ["hybrid_petrol"],
+        "gearbox": "automatic",
+        "min_seats": 7,
+        "make": "טויוטה",
+        "no_red": True,
+        "green": ["history"],
+    }
+    bedrock.replies = [model_reply("שקט ונוח", "he", **filters)]
+
+    result = find(client)
+
+    assert result == {"filters": filters, "query": "שקט ונוח", "language": "he", "dropped": []}
+
+
+def test_fa3_no_filter_gives_empty_filters(client, bedrock):
+    """FA-3: a request with nothing to filter returns empty filters, not nulls; a null
+    filter counts as absent."""
+    bedrock.replies = [model_reply("a reliable car", gearbox=None)]
+
+    result = find(client, "a reliable car")
+
+    assert result == {"filters": {}, "query": "a reliable car", "language": "en", "dropped": []}
+
+
+def test_ac4_invalid_field_is_dropped_and_named(client, bedrock, caplog):
+    """AC-4 / FA-3: `gearbox: "cvt"` is dropped and named; the valid `max_price` stays."""
+    bedrock.replies = [model_reply(max_price=80000, gearbox="cvt")]
+
+    with caplog.at_level("WARNING", logger="agent.find_filters"):
+        result = find(client)
+
+    assert result["filters"] == {"max_price": 80000}
+    assert result["dropped"] == [{"field": "gearbox", "value": "cvt"}]
+    (record,) = [r for r in caplog.records if r.message == "find filter dropped"]
+    assert (record.field, record.value) == ("gearbox", "cvt")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("max_price", 0),
+        ("max_price", "80000"),
+        ("min_year", 2018.5),
+        ("min_seats", 1),
+        ("min_seats", 10),
+        ("body_type", ["limousine"]),
+        ("body_type", "suv"),
+        ("body_type", []),
+        ("fuel", ["hydrogen"]),
+        ("make", ""),
+        ("no_red", "yes"),
+        ("green", ["price"]),
+        ("colour", "blue"),
+    ],
+)
+def test_ac4_each_f1_bound_is_checked(client, bedrock, field, value):
+    """FA-3 / NF-25: a value outside F-1, or a field F-1 does not have, never passes on."""
+    bedrock.replies = [model_reply(**{"min_year": 2015, field: value})]
+
+    result = find(client)
+
+    expected_filters = {} if field == "min_year" else {"min_year": 2015}
+    assert result["filters"] == expected_filters
+    assert result["dropped"] == [{"field": field, "value": value}]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        NOT_JSON,
+        REFUSAL,
+        ["not", "an", "object"],
+        {"max_price": 80000, "language": "en"},
+        {"max_price": 80000, "query": "", "language": "fr"},
+    ],
+    ids=["not_json", "refusal", "not_an_object", "no_query", "unknown_language"],
+)
+def test_ac4_reply_outside_the_schema_is_find_model_invalid(client, bedrock, reply):
+    """AC-4 / FA-3: a reply that is not JSON for the schema at all is 502
+    find_model_invalid, with no second call."""
+    bedrock.replies = [reply]
+
+    resp = client.post(URL, json={"text": "family car"})
+
+    assert resp.status_code == 502
+    assert resp.headers["content-type"].startswith("application/problem+json")
+    assert resp.json()["code"] == "find_model_invalid"
+    assert len(bedrock.message_calls) == 1
+
+
+def test_fa5_bedrock_down_gives_find_unavailable(client, bedrock):
+    """FA-5: after the client's retries, 503 find_unavailable with Retry-After."""
+    bedrock.messages_fail_always = throttling_error()
+
+    resp = client.post(URL, json={"text": "family car"})
+
+    assert resp.status_code == 503
+    assert resp.json()["code"] == "find_unavailable"
+    assert resp.headers["Retry-After"] == "10"
+    assert len(bedrock.message_calls) == 4
+
+
+def test_fa5_a_refused_bedrock_request_gives_find_unavailable(client, bedrock):
+    """FA-5: a Bedrock error that is not retried is also 503 find_unavailable."""
+    bedrock.replies = [
+        ClientError(
+            {
+                "Error": {"Code": "ValidationException", "Message": "bad request"},
+                "ResponseMetadata": {"HTTPStatusCode": 400},
+            },
+            "InvokeModel",
+        )
+    ]
+
+    resp = client.post(URL, json={"text": "family car"})
+
+    assert resp.status_code == 503
+    assert resp.json()["code"] == "find_unavailable"
+    assert len(bedrock.message_calls) == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"text": ""}, {"text": "x" * 501}, {"text": 5}, {"text": "car", "user_id": "u1"}],
+    ids=["missing", "empty", "too_long", "not_a_string", "extra_field"],
+)
+def test_fa1_request_validation(client, bedrock, body):
+    """FA-1: text is 1 to 500 characters and nothing else is accepted; no model call."""
+    resp = client.post(URL, json=body)
+
+    assert resp.status_code == 422
+    assert resp.json()["code"] == "validation_error"
+    assert bedrock.message_calls == []
+
+
+def test_fa1_500_characters_are_accepted(client, bedrock):
+    """FA-1: the upper bound itself is valid."""
+    bedrock.replies = [model_reply()]
+
+    find(client, "x" * 500)
+
+
+def test_ac5_one_find_filters_trace(client, bedrock, install_bedrock):
+    """AC-5 / FA-4, NF-13: one trace `find_filters` with the request text as input, the
+    filters and dropped fields as output, and the model call inside it with its tokens."""
+    langfuse = FakeLangfuse()
+    install_bedrock(bedrock, Tracer(langfuse))
+    bedrock.replies = [model_reply("quiet", max_price=80000, gearbox="cvt")]
+
+    find(client, "quiet, up to 80 thousand, cvt")
+
+    (trace,) = langfuse.observations
+    assert trace.started["name"] == "find_filters"
+    assert trace.started["input"] == "quiet, up to 80 thousand, cvt"
+    assert trace.started["metadata"] == {}
+    (output_update,) = [u for u in trace.updates if "output" in u]
+    assert output_update["output"] == {
+        "filters": {"max_price": 80000},
+        "query": "quiet",
+        "language": "en",
+        "dropped": [{"field": "gearbox", "value": "cvt"}],
+    }
+    (generation,) = trace.children
+    assert generation.started["as_type"] == "generation"
+    assert generation.started["model"] == DOCUMENT_MODEL_ID
+    assert {"usage_details": {"input": 1200, "output": 300}} in generation.updates
+    assert generation.ended and trace.ended
+
+
+def test_ac5_invalid_reply_is_traced_as_an_error(client, bedrock, install_bedrock):
+    """AC-5 / FA-4: a reply outside the schema ends the trace with an error."""
+    langfuse = FakeLangfuse()
+    install_bedrock(bedrock, Tracer(langfuse))
+    bedrock.replies = [NOT_JSON]
+
+    client.post(URL, json={"text": "family car"})
+
+    (trace,) = langfuse.observations
+    assert {"level": "ERROR", "status_message": "find_model_invalid"} in trace.updates
+    assert trace.ended
+
+
+@pytest.mark.parametrize("bedrock", [BrokenLangfuse()], indirect=True, ids=["raising"])
+def test_ac5_a_failing_tracer_does_not_change_the_result(client, bedrock):
+    """NF-20: a tracer that raises on every call does not change the filters."""
+    bedrock.replies = [model_reply(max_price=80000)]
+
+    assert find(client)["filters"] == {"max_price": 80000}

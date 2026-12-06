@@ -53,6 +53,7 @@ def test_ac1_every_route_is_internal():
         "/internal/v1/retrieval/search",
         "/internal/v1/retrieval/listing-cards",
         "/internal/v1/answers",
+        "/internal/v1/find/filters",
     }
 
 
