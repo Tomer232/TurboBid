@@ -332,5 +332,68 @@ class AnswerOut(BaseModel):
     )
 
 
+# ---------- find me a car (spec 015a) ----------
+
+
+class BodyType(enum.StrEnum):
+    sedan = "sedan"
+    hatchback = "hatchback"
+    station = "station"
+    suv = "suv"
+    mpv = "mpv"
+    coupe = "coupe"
+    convertible = "convertible"
+    pickup = "pickup"
+    van = "van"
+    other = "other"
+
+
+class Fuel(enum.StrEnum):
+    """The same values as listing-service's `Fuel`."""
+
+    petrol = "petrol"
+    diesel = "diesel"
+    electric = "electric"
+    hybrid_petrol = "hybrid_petrol"
+    hybrid_diesel = "hybrid_diesel"
+    lpg = "lpg"
+
+
+class Gearbox(enum.StrEnum):
+    automatic = "automatic"
+    manual = "manual"
+
+
+class FindFiltersIn(RequestModel):
+    text: Annotated[StrictStr, Field(min_length=1, max_length=500)]
+
+
+class FindFilters(RequestModel):
+    """F-1: the filter set of `search_listings`. Every field is optional; a list means
+    "any of". Absent fields are left out of the response."""
+
+    max_price: Annotated[StrictInt, Field(ge=1, description="NIS")] | None = None
+    min_year: StrictInt | None = None
+    body_type: Annotated[list[BodyType], Field(min_length=1)] | None = None
+    fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
+    gearbox: Gearbox | None = None
+    min_seats: Annotated[StrictInt, Field(ge=2, le=9)] | None = None
+    make: Annotated[StrictStr, Field(min_length=1, max_length=100)] | None = None
+    no_red: StrictBool | None = None
+    green: Annotated[list[BadgeName], Field(min_length=1)] | None = None
+
+
+class DroppedFilter(BaseModel):
+    field: str
+    value: Any = Field(description="The value the model gave, as it gave it")
+
+
+class FindFiltersOut(BaseModel):
+    filters: FindFilters
+    query: str = Field(description="The words that are not a filter; may be empty")
+    language: Language = Field(description="The language the request is written in")
+    dropped: list[DroppedFilter] = Field(description="Fields the model filled with a bad value")
+
+
 class HealthOut(BaseModel):
     status: str

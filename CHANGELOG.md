@@ -7,6 +7,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 ### Added
 
 - Web UI for "find me a car": on the live browse page, above the filters, a visitor describes the car in their own words (Hebrew or English) and gets the filters that were applied as chips in the page's language, then up to 5 live cards, each with its "why" line in the request's language. No match, `429` (the wait in minutes) and `503` each have their sentence. Calls `POST /api/v1/listings/find`, which spec 015b adds (spec 015c)
+- agent-service `POST /internal/v1/find/filters`: one Claude call turns a visitor's description of the car they want, in Hebrew or English, into the typed search filters (price cap, year, body type, fuel, gearbox, seats, make, badges), the free-text part and the request's language; every value is checked against the filter set and a bad one is dropped and reported, never passed on. Traced in Langfuse as `find_filters`; `FIND_MODEL_ID` picks the model (spec 015a)
 
 ### Fixed
 

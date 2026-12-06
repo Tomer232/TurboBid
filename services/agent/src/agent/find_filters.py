@@ -1,0 +1,151 @@
+"""Find me a car (spec 015a): `POST /internal/v1/find/filters`.
+
+One model call turns a visitor's words into the F-1 filter set, a free-text `query` and the
+request's `language`. The model sees only the visitor's text (NF-24), and its reply can
+only ever become F-1 values, each validated here (NF-25). Nothing is stored.
+"""
+
+from __future__ import annotations
+
+import logging
+from enum import StrEnum
+from typing import Any
+
+from botocore.exceptions import BotoCoreError, ClientError
+from fastapi import APIRouter, Request
+from pydantic import ValidationError
+from tb_common.errors import ProblemError
+from tb_common.openapi import errors
+
+from agent.bedrock import BedrockClient, ModelCall, ModelUnavailable
+from agent.document_model import load_prompt
+from agent.problems import RETRY_AFTER_SECONDS
+from agent.schemas import (
+    BadgeName,
+    BodyType,
+    DroppedFilter,
+    FindFilters,
+    FindFiltersIn,
+    FindFiltersOut,
+    Fuel,
+    Gearbox,
+    Language,
+)
+
+log = logging.getLogger("agent.find_filters")
+
+router = APIRouter(tags=["find"])
+
+SYSTEM_PROMPT = load_prompt("find_filters.md")
+# Spec 015 cost line: capped at 1000 tokens, thinking included, about $0.02 a request.
+MAX_OUTPUT_TOKENS = 1000
+EFFORT = "low"
+LANGUAGES = {language.value for language in Language}
+
+
+def _any_of(values: type[StrEnum]) -> dict[str, Any]:
+    return {"type": "array", "items": {"type": "string", "enum": [v.value for v in values]}}
+
+
+# FA-1: F-1 plus `query` and `language`. Structured outputs take no numeric bounds, so
+# `FindFilters` checks them; the filters are optional, `query` and `language` are not.
+REPLY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "max_price": {"type": "integer"},
+        "min_year": {"type": "integer"},
+        "body_type": _any_of(BodyType),
+        "fuel": _any_of(Fuel),
+        "gearbox": {"type": "string", "enum": [g.value for g in Gearbox]},
+        "min_seats": {"type": "integer"},
+        "make": {"type": "string"},
+        "no_red": {"type": "boolean"},
+        "green": _any_of(BadgeName),
+        "query": {"type": "string"},
+        "language": {"type": "string", "enum": sorted(LANGUAGES)},
+    },
+    "required": ["query", "language"],
+    "additionalProperties": False,
+}
+
+
+@router.post(
+    "/find/filters",
+    response_model=FindFiltersOut,
+    response_model_exclude_unset=True,
+    responses=errors(
+        (422, "validation_error"), (502, "find_model_invalid"), (503, "find_unavailable")
+    ),
+)
+def fill_find_filters(body: FindFiltersIn, request: Request) -> FindFiltersOut:
+    """Fill the F-1 filters from the visitor's words with one model call (FA-1 to FA-5)."""
+    state = request.app.state
+    bedrock: BedrockClient = state.bedrock
+    # FA-4: one trace per request; no user id reaches Langfuse.
+    trace = bedrock.tracer.start_trace("find_filters", input_data=body.text)
+    call = ModelCall(
+        model_id=state.find_model_id,
+        system=SYSTEM_PROMPT,
+        content=[{"type": "text", "text": f"<request>{body.text}</request>"}],
+        reply_schema=REPLY_SCHEMA,
+        max_tokens=MAX_OUTPUT_TOKENS,
+        effort=EFFORT,
+    )
+    try:
+        reply = bedrock.ask_json(call, trace, "fill filters")
+    except (ModelUnavailable, ClientError, BotoCoreError) as exc:
+        # FA-5: a Bedrock error that is not retried (a refused request) is unavailable too.
+        bedrock.tracer.end(trace, error=type(exc).__name__)
+        raise ProblemError(
+            503,
+            "find_unavailable",
+            "Bedrock is throttling or unavailable. Try again later.",
+            headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
+        ) from exc
+
+    result = find_filters_of_reply(reply.output)
+    if result is None:
+        bedrock.tracer.end(trace, output=reply.output, error="find_model_invalid")
+        raise ProblemError(
+            502, "find_model_invalid", "The model's reply did not follow the filter schema."
+        )
+    bedrock.tracer.end(trace, output=result.model_dump(mode="json", exclude_unset=True))
+    return result
+
+
+def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | None:
+    """FA-3: the reply's filters, without any whose value fails F-1. None when the reply is
+    not a JSON object with a string `query` and a known `language`."""
+    if output is None:
+        return None
+    query = output.get("query")
+    language = output.get("language")
+    if not isinstance(query, str) or language not in LANGUAGES:
+        return None
+    # A null filter is the same as an absent one.
+    filter_values = {
+        k: v for k, v in output.items() if k not in ("query", "language") and v is not None
+    }
+    kept: dict[str, Any] = {}
+    dropped: list[DroppedFilter] = []
+    for name, value in filter_values.items():
+        if _is_valid_filter(name, value):
+            kept[name] = value
+        else:
+            log.warning("find filter dropped", extra={"field": name, "value": value})
+            dropped.append(DroppedFilter(field=name, value=value))
+    return FindFiltersOut(
+        filters=FindFilters.model_validate(kept),
+        query=query,
+        language=Language(language),
+        dropped=dropped,
+    )
+
+
+def _is_valid_filter(name: str, value: Any) -> bool:
+    """A field unknown to F-1 fails too: `FindFilters` forbids extra fields."""
+    try:
+        FindFilters.model_validate({name: value})
+    except ValidationError:
+        return False
+    return True
