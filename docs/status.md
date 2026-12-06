@@ -2,14 +2,22 @@
 
 | | |
 |---|---|
-| Last session | 2026-12-05 |
-| TurboBid `main` synced to | 2a0242e (PR #55 merge). Last tag `v0.3.0` on 008087b |
-| Course repo synced to | a695045 (checked 4 Dec, no change; `tasks/mid_project.md` unchanged since 25 Nov) |
+| Last session | 2026-12-06 |
+| TurboBid `main` synced to | b119f04 (PR #74 merge). Last tag `v0.4.0` on 6bc43a7 |
+| Course repo synced to | 8715c06 (6 Dec: adds `tutorials/ai_langfuse.md`, a self-hosting guide; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## In progress
-- **Built and merged on 4 and 5 Dec, all CI green:** 008a (PR #45), 008b (PR #46), 010a (PR #47), the C-12.a seller-fact fix (PR #49), 010b (PR #52: sell from the plate, uploads, check status, my listings, my bids), 010c (PR #55: questions, answers with quotes and seller replies on the web). The web UI slices of spec 010 are all built. Questions with quotes work end to end in code; **not yet run on real Bedrock**
-- **Released `v0.3.0` on 5 Dec** (PR #51, tag on 008087b): 008, 010a, the C-12.a fix. `Unreleased` holds 010b and 010c
-- **Next:** the Hebrew date fix below, then 009 (emails), find me a car (its own spec, cut-order item 2), 013, and the 006 follow-up (C-15, C-18, C-19, D-13, NF-8). Spec 011 (deploy) still waits for staff's answer on the instance, and is the course minimum most at risk for 15 Dec
+- **Merged on 6 Dec, all CI green:** spec 011 built without touching AWS (PR #65: Terraform, Caddy, systemd units, deploy with health check and rollback, backups; AC-1 to AC-5 and AC-15 to AC-17 in CI; the deploy workflow ends skipped with a notice until `EC2_HOST` and `EC2_SSH_KEY` exist, confirmed on `main`). 009 emails (PRs #67, #74: rendered by listing-service in the recipient's language, localized SNS subject, in-app list, the worker's `registry.sync`). 015a find filters (PR #69) and 015c find box (PR #66). Fixes: registry load race (PR #59), car names repeating the make in English (PR #58) and Hebrew (PR #70)
+- **Released `v0.4.0` on 6 Dec** (PR #61, tag on 6bc43a7): 010b, 010c and three fixes. `Unreleased` holds 011, 009, 015a, 015c and the Hebrew name fix
+- **Building now:** 015b (listing-service find route, filters on the list route, blend, rate limit), 016b (agent: personal details out of chunks), 016c (worker: check progress calls, model-statistics chunk, stuck-listing sweep), 016d (web: progress and model panel). 016a (listing-service) starts after 015b merges
+- **Next:** 016a; cut `v0.5.0`; spec 013 once Tomer answers on documents and the judge model. Then the real deploy as soon as staff release the RAGFlow instance
+
+### Decisions made on 6 Dec
+- Tomer: build 011 now without AWS and apply once staff answer; build 009, 013, find me a car (spec 015) and the 006 follow-up (spec 016) this week; keep Langfuse cloud, not the course tutorial's self-hosted stack
+- Architect: 011 U-11, port 22 open to any address with key-only login (GitHub-hosted runners have no fixed address); U-12, one database password per service role; Caddy is the proxy; `/api/<service>/healthz` maps to each service's root `/healthz`
+- Architect: 009 emails are rendered by listing-service, not the worker, from `web/messages/email/{he,en}.json`, with Babel. SNS takes a UTF-8 subject under 100 characters (AWS API reference), so the localized subject is sent; the ASCII-subject rule was wrong and is withdrawn. Q-9.a dropped: 008 already sends seller replies to the assistant
+- Architect: 015 find me a car: one Sonnet call fills the typed filter set (the model sees only the visitor's text), listing-service filters, ranks cards through 004 and blends with trust rank by RRF; the "why" line is a template from facts. Output cap 1000 tokens, because thinking counts against it. Public, 20 requests an hour per user or hashed address
+- Architect: 016 adds the missing model-statistics chunk (nothing stored it, so the assistant never saw "about this model")
 
 ### Decisions made on 4 and 5 Dec
 - Tomer: 008 and 010a built in parallel; find me a car (Q-11, Q-12) gets its own later spec; Q-9 is in 008; Claude Sonnet 5.5 answers questions
@@ -38,16 +46,15 @@
 - The seat count on the listing card reads a spec-sheet column (`mispar_moshavim`) that was not verified against the full dataset; it is left out when absent
 
 ### Carried forward for later specs
+- Registry load test: a run writes `ok` a moment before it unlocks, so a test that starts a new load the instant the previous one reads `ok` could get `409 load_in_progress` (correct behaviour). Not seen in CI; act only if it fails (PR #59 note)
+- 011 real run: the RAGFlow containers may hold ports 80 and 443; the bootstrap refuses to start until they are free. Staff's yes must include stopping RAGFlow
+- 015 AC-12 and 009 real emails can only be checked after the deploy
 - Spec 011: the listing card reads `web/messages` from the repo root, so the instance needs the repo checkout; it also creates the nightly `badges.reevaluate` schedule, widens the instance role to the Sonnet and judge models, and settles the region (`.env.example` says `us-east-1`, the worker's says `il-central-1`; the account is `us-east-1`)
 - Spec 008 answer model: `ANSWER_MODEL_ID` falls back to `DOCUMENT_MODEL_ID`; the forced final call sends `tool_choice: none`, from documentation, not a real call
-- English listing-card names repeat the make ("Mazda Mazda 3"): listing-service joins make and commercial name. Small `fix/` later
-- **Hebrew dates read jumbled** ("5 17:09 ,2026 בדצמ׳"): every date is wrapped `dir="ltr"` (010 I-4.a), but a Hebrew date carries a Hebrew month name. Fix: in `he`, format dates and times numerically (`5.12.2026 17:09`), which reads right inside an LTR wrapper and keeps I-4; a `fix/` brief
 - Citation `source_id` format (`fact:<uuid>` and the rest) is fixed by spec 008 QB-6 but typed only as a string in the contract; the web app strips the prefix. State it in the contract when 008 is next touched
 - L-14's odometer warning on the sell form is not built (not in 010b's section); add it to 010c or the 006 follow-up
 - Loading states use a line, not the design README's skeleton blocks (010a, 010b)
-- `test_registry_load.py::test_g11a_load_route_defaults_and_validation` failed once in CI and passed on re-run (PR #49): a flaky test, needs a `fix/` brief
 - `docs/design/` is still the US-era copy (three claim levels, no badge colours, no Hebrew face): refresh it from the design system
-- Spec 009: the `auction.closed` event carries no `request_id`, unlike `listing.live` and `bid.placed`
 - Uploads hold the listing row lock during the S3 write, so a bid on a live listing waits for a concurrent upload on that listing. Accepted for the demo; revisit only if NF-14 is missed
 - agent-service embeds inside the document's database transaction, so one connection is held while Bedrock answers. Accepted at demo scale
 - Full-text search is exact-word: a Hebrew word with a prefix letter does not match its bare form. The vector ranking covers it; trigram matching (R-10) is decided in spec 013
@@ -95,7 +102,7 @@ The course account, us-east-1, shared by the whole class. Tomer has two stopped 
 
 ## To do, in order
 1. [x] Realign `docs/requirements.md` to spec v3: done 2 Dec, version 3. Hebrew and English are both first-class (section 14, decided 2 Dec). Tomer approved the Architect's choices. Open items O-1 to O-4 are in its section 17
-2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: 001, 002, 003, 004, 006 (a to c), 011, 012, 014 (registry, new). Still stale: 008, 010, 013. 009 needs the email-language rule (I-9). 007 is on hold. `docs/specs/README.md` has the state of each
+2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: everything except 013 (waits for Tomer: documents and the judge model). 007 is on hold. `docs/specs/README.md` has the state of each
 3. [x] Spec 001 built and merged (PR #17, 2 Dec): 96 tests, CI green, all 27 acceptance criteria met
    - Spec 002 (bids and close) built and merged (PR #24, 2 Dec): all 18 acceptance criteria met
    - Spec 005 (worker) built and merged (PR #20, 2 Dec): all 18 acceptance criteria met
@@ -103,7 +110,7 @@ The course account, us-east-1, shared by the whole class. Tomer has two stopped 
    - Spec 004 (chunks and retrieval) built and merged (PR #35, 3 Dec): all 19 acceptance criteria met
    - Spec 006a (facts and badges, PR #38), 006b (document reading, PR #40) and 006c (check orchestration, PR #34) built and merged on 3 Dec: every acceptance criterion met with Bedrock, S3 and the other services mocked
    - Spec 014 (registry) built and merged (PR #21, 2 Dec): 20 of 22 acceptance criteria met. data.gov.il refuses the bulk files to our client, so the load pages through the datastore API (ADR 003); the mileage dataset, 2.5 million rows, downloaded in 101 s. AC-18 and AC-19 (a real full load and a real plate lookup under 300 ms, both on the instance) are open until the instance is released
-4. [ ] Spec 011: Postgres on the instance, deploy and CD. Waits for staff's answer on the RAGFlow instance; spec 011 needs the facts in "AWS account" above written into it first
+4. [ ] Spec 011: built and merged (PR #65). Applying it waits for staff's answer on the RAGFlow instance; then `infra/README.md` start to finish
 5. [ ] Day one on the instance: test data.gov.il file downloads from us-east-1, and check free disk (40 GB needed)
 6. [ ] Confirm with staff which GPT model id on Bedrock is within their limit
 7. [ ] Then the parallel tracks: bids, documents, registry load, price model
@@ -120,4 +127,5 @@ The course account, us-east-1, shared by the whole class. Tomer has two stopped 
 3. A Langfuse project (cloud) and its two keys, set as secrets on the instance: agreed
 5. Demo documents for the real cars: vehicle licence and an insurers' claims report for each, plus any inspection report or garage invoices
 6. About an hour to review the 40 evaluation questions (spec 013)
-7. Review the Hebrew in `web/messages/ui/he.json` (010a, 010b and 010c merged before review, by his call)
+7. Review the Hebrew in `web/messages/ui/he.json` (010a to 010c, and now the 015c chips: SUV is רכב פנאי-שטח, MPV is מיניוואן) and `web/messages/email/he.json` (009)
+8. For spec 013: when the real cars' documents arrive and how many cars; which GPT model id staff allow as judge
