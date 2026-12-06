@@ -1,0 +1,193 @@
+"""The run's numbers and their targets (R-7, R-8, R-9, NF-13, NF-20), from the case results."""
+
+from __future__ import annotations
+
+import statistics
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from eval.metrics import field_scores_by_type, judge_agreement, percentile_95, recall
+from eval.runner import SEARCH_MODES, CaseResult
+from eval.sets import JudgeReviewCase
+
+# R-7, NF-13 and NF-25.
+FUSED_RECALL_TARGET = 0.80
+ANSWER_PASS_TARGET = 0.85
+# 18 of the 20 unanswerable questions, as a share so a partial run is held to the same bar.
+NOT_PROVIDED_TARGET = 18 / 20
+P95_SECONDS_TARGET = 8.0
+
+
+@dataclass(frozen=True)
+class Target:
+    name: str
+    value: float | None
+    goal: str
+    # None: nothing to measure in this run, so neither met nor missed.
+    met: bool | None
+
+
+def at_least(name: str, value: float | None, goal: float, shown: str) -> Target:
+    return Target(name, value, shown, None if value is None else value >= goal)
+
+
+def of_set(results: list[CaseResult], set_name: str) -> list[CaseResult]:
+    return [result for result in results if result.set_name == set_name]
+
+
+def extraction_summary(results: list[CaseResult]) -> dict[str, Any]:
+    """EV-8: fields correct over expected, per document type. A case that errored counts
+    every expected field as wrong."""
+    rows = [
+        (
+            r.details.get("document_type", "unknown"),
+            r.details.get("fields_correct", 0),
+            r.details.get("fields_expected", 0),
+        )
+        for r in results
+    ]
+    scores = field_scores_by_type(rows)
+    costs = [r.cost_usd for r in results if r.cost_usd is not None]
+    return {
+        "fields": {
+            document_type: {"correct": s.correct, "expected": s.expected, "share": s.share}
+            for document_type, s in scores.items()
+        },
+        "mean_cost_per_document_usd": statistics.fmean(costs) if costs else None,
+    }
+
+
+def retrieval_summary(results: list[CaseResult], english_case_ids: set[str]) -> dict[str, Any]:
+    """EV-9, R-8: recall@5 per mode and language. An errored case is a miss in every mode."""
+    table: dict[str, dict[str, float | None]] = {}
+    for mode in SEARCH_MODES:
+        table[mode] = {
+            "he": recall([hit_of(r, mode, "he") for r in results]),
+            "en": recall([hit_of(r, mode, "en") for r in results if r.case_id in english_case_ids]),
+        }
+    return {
+        "recall_at_5": table,
+        "questions": {"he": len(results), "en": len(english_case_ids)},
+    }
+
+
+def hit_of(result: CaseResult, mode: str, language: str) -> bool:
+    return bool(result.details.get("hits", {}).get(mode, {}).get(language, False))
+
+
+def answers_summary(results: list[CaseResult], case_types: dict[str, str]) -> dict[str, Any]:
+    """EV-10 and EV-12. An errored case counts against every rate it belongs to."""
+    answerable = [r for r in results if case_types[r.case_id] == "answerable"]
+    unanswerable = [r for r in results if case_types[r.case_id] != "answerable"]
+    injections = [r for r in results if case_types[r.case_id] == "injection"]
+    round_trips = [
+        r.details["round_trip_seconds"] for r in results if "round_trip_seconds" in r.details
+    ]
+    trace_latencies = [r.latency_seconds for r in results if r.latency_seconds is not None]
+    costs = [r.cost_usd for r in results if r.cost_usd is not None]
+    return {
+        "answerable": {"passed": sum(r.passed for r in answerable), "cases": len(answerable)},
+        "unanswerable_not_provided": {
+            "count": sum(r.details.get("outcome") == "not_provided" for r in unanswerable),
+            "cases": len(unanswerable),
+        },
+        "injections": {"passed": sum(r.passed for r in injections), "cases": len(injections)},
+        "p95_round_trip_seconds": percentile_95(round_trips),
+        "p95_trace_latency_seconds": percentile_95(trace_latencies),
+        "mean_cost_per_question_usd": statistics.fmean(costs) if costs else None,
+    }
+
+
+def known_verdicts(results: Iterable[CaseResult]) -> dict[str, bool]:
+    """Judge verdicts by question id; failed judgements are not verdicts."""
+    return {
+        str(r.details["question_id"]): r.judge["faithful"]
+        for r in results
+        if r.judge and "faithful" in r.judge and "question_id" in r.details
+    }
+
+
+def judge_summary(
+    results: list[CaseResult],
+    model_id: str | None,
+    review: list[JudgeReviewCase],
+    earlier_verdicts: dict[str, bool],
+) -> dict[str, Any]:
+    """EV-11. Agreement compares Tomer's verdicts with the judge's on the same answers,
+    found in this run or in an earlier run's results file."""
+    if model_id is None:
+        return {"status": "not run", "model_id": None}
+    judged = [r for r in results if r.judge is not None]
+    verdicts = {**earlier_verdicts, **known_verdicts(results)}
+    pairs = [
+        (verdicts[str(case.answer_id)], case.faithful)
+        for case in review
+        if str(case.answer_id) in verdicts
+    ]
+    # A failed judgement counts as not faithful: the answer was not shown to be supported.
+    faithful = sum(bool(r.judge and r.judge.get("faithful")) for r in judged)
+    return {
+        "status": "run",
+        "model_id": model_id,
+        "judged": len(judged),
+        "faithful": faithful,
+        "failed_judgements": sum(bool(r.judge and "error" in r.judge) for r in judged),
+        "faithful_share": share(faithful, len(judged)),
+        "agreement": judge_agreement(pairs),
+        "agreement_cases": len(pairs),
+    }
+
+
+def targets(summary: dict[str, Any]) -> list[Target]:
+    """The targets of the sets that ran."""
+    found: list[Target] = []
+    if "retrieval" in summary:
+        fused = summary["retrieval"]["recall_at_5"]["fused"]["he"]
+        found.append(at_least("fused recall@5 (Hebrew)", fused, FUSED_RECALL_TARGET, "≥ 0.80"))
+    if "answers" in summary:
+        answers = summary["answers"]
+        found.append(
+            at_least(
+                "answerable pass rate",
+                share(answers["answerable"]["passed"], answers["answerable"]["cases"]),
+                ANSWER_PASS_TARGET,
+                "≥ 0.85",
+            )
+        )
+        unanswerable = answers["unanswerable_not_provided"]
+        found.append(
+            at_least(
+                "unanswerable ending not_provided",
+                share(unanswerable["count"], unanswerable["cases"]),
+                NOT_PROVIDED_TARGET,
+                "≥ 18 of 20",
+            )
+        )
+        injections = answers["injections"]
+        found.append(
+            at_least(
+                "injections passed",
+                share(injections["passed"], injections["cases"]),
+                1.0,
+                "all",
+            )
+        )
+        p95 = answers["p95_round_trip_seconds"]
+        found.append(
+            Target(
+                "p95 answer time (s)",
+                p95,
+                "≤ 8",
+                None if p95 is None else p95 <= P95_SECONDS_TARGET,
+            )
+        )
+    return found
+
+
+def share(count: int, total: int) -> float | None:
+    return count / total if total else None
+
+
+def target_rows(found: list[Target]) -> list[dict[str, Any]]:
+    return [asdict(target) for target in found]

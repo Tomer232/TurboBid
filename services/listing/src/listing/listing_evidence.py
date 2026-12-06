@@ -29,7 +29,7 @@ from listing.schemas import (
 )
 
 
-def _badges_of(db: Session, listing_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[Badge]]:
+def badges_of(db: Session, listing_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[Badge]]:
     rows = db.scalars(select(Badge).where(Badge.listing_id.in_(list(listing_ids))))
     by_listing: dict[uuid.UUID, list[Badge]] = defaultdict(list)
     for badge in sorted(rows, key=lambda b: BADGES.index(b.badge)):
@@ -43,14 +43,14 @@ def badge_colours(
     """For lists: each listing's badge colours, in one query."""
     return {
         listing_id: [BadgeColourOut(badge=b.badge, colour=b.colour) for b in badges]
-        for listing_id, badges in _badges_of(db, listing_ids).items()
+        for listing_id, badges in badges_of(db, listing_ids).items()
     }
 
 
 def public_badges(db: Session, listing_id: uuid.UUID) -> list[BadgeOut]:
     return [
         BadgeOut(badge=b.badge, colour=b.colour, reasons=b.reasons, coverage=b.coverage)
-        for b in _badges_of(db, [listing_id])[listing_id]
+        for b in badges_of(db, [listing_id])[listing_id]
     ]
 
 
@@ -59,7 +59,7 @@ def seller_badges(db: Session, listing_id: uuid.UUID) -> list[SellerBadgeOut]:
         SellerBadgeOut(
             badge=b.badge, colour=b.colour, reasons=b.reasons, coverage=b.coverage, nudges=b.nudges
         )
-        for b in _badges_of(db, [listing_id])[listing_id]
+        for b in badges_of(db, [listing_id])[listing_id]
     ]
 
 
@@ -108,6 +108,7 @@ def seller_documents(db: Session, listing_id: uuid.UUID) -> list[SellerListingDo
             issue_date_found=document.issue_date_found,
             unreadable_reason=document.unreadable_reason,
             facts=[SellerDocumentFactOut.model_validate(f, from_attributes=True) for f in facts],
+            check_status=document.check_status,
         )
         for document, facts in _documents_with_facts(db, listing_id)
     ]

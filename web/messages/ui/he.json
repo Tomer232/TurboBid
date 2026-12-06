@@ -56,6 +56,12 @@
       "make": "יצרן: <foreign>{make}</foreign>",
       "no_red": "בלי בדיקה אדומה",
       "green": "ירוק: {badges}"
+    },
+    "why": {
+      "separator": " · ",
+      "seats": "{count} מושבים",
+      "no_red": "בלי בדיקה אדומה",
+      "green": "{badge}: ירוק"
     }
   },
   "card": {
@@ -129,6 +135,17 @@
       "confirmed_by_document": "אומת במסמך",
       "seller_reported": "לפי המוכר"
     }
+  },
+  "model_stats": {
+    "heading": "על <foreign>{name}</foreign> מודל <ltr>{year}</ltr> בישראל",
+    "not_this_car": "נתונים על כל הרכבים מהדגם ומשנת הייצור האלה במאגר משרד התחבורה. הם מתארים את הדגם, לא את הרכב הזה.",
+    "car_count": "רכבים במאגר",
+    "recall_campaigns": "קריאות ריקול",
+    "median_last_test_km": "קילומטראז׳ חציוני בטסט השנתי האחרון",
+    "leasing_or_rental_share": "התחילו כליסינג או השכרה",
+    "median_owner_count": "מספר בעלים חציוני",
+    "no_figure": "אין נתון",
+    "source": "מאגר משרד התחבורה, נתונים מתאריך <ltr>{date}</ltr>"
   },
   "auction": {
     "heading": "מכירה פומבית",
@@ -382,6 +399,7 @@
       "licence_mismatch": "רישיון הרכב לא תואם למאגר משרד התחבורה. צריך להעלות את הרישיון של הרכב הזה ולשלוח שוב.",
       "ai_unavailable": "קורא המסמכים לא זמין כרגע. אין בעיה במודעה שלך; אפשר לשלוח שוב בעוד כמה דקות.",
       "internal_error": "משהו השתבש אצלנו בזמן הבדיקה. אפשר לשלוח שוב.",
+      "check_timeout": "הבדיקה נמשכה יותר מדי זמן. אין בעיה במודעה שלך; אפשר לשלוח שוב.",
       "unknown": "הבדיקה לא הסתיימה. אפשר לשלוח שוב."
     },
     "mismatch_caption": "מה לא תואם",
@@ -390,7 +408,14 @@
     "mismatch_licence": "ברישיון שלך",
     "nudges_heading": "איך לשפר את הבדיקות",
     "nudge": "מסמך מסוג {type} ישפר את: {badges}.",
-    "upload_nudge": "העלאה: {type}"
+    "upload_nudge": "העלאה: {type}",
+    "check_progress": {
+      "heading": "המסמכים בבדיקה הזו",
+      "pending": "ממתין לקריאה",
+      "reading": "נקרא עכשיו",
+      "done": "נקרא",
+      "failed": "לא ניתן היה לקרוא"
+    }
   },
   "my_listings": {
     "title": "המודעות שלי",

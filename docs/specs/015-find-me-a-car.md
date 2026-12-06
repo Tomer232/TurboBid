@@ -44,7 +44,7 @@ listing-service orchestrates, as in 008: agent-service never calls listing-servi
   | `no_red` | boolean | true: no badge is red |
   | `green` | list of `identity`, `history`, `condition` | each named badge is green |
 
-  A list means "any of". Absent means no condition.
+  A list means "any of", except `green`, where each named badge must be green (decided 6 Dec). Absent means no condition.
 - **F-2** The registry gives body type as Hebrew text only (`merkav`). A static map in listing-service, next to the make map of 014, turns each `merkav` value into one `body_type`. Build it from the distinct values in a loaded registry; a value missing from the map is `other` and is logged once per load with its count (like G-7 and I-8.a). `docs/data/israel-vehicle-data.md` gets the value table.
 - **F-3** The public list route `GET /api/v1/listings` gains these filters as query parameters (lists repeat the parameter). Same results, same order rules as today when none is given. This is the route spec 012's `search_listings` exposes (M-1.a), so 012 needs no filter work of its own.
 
@@ -60,8 +60,8 @@ listing-service orchestrates, as in 008: agent-service never calls listing-servi
 
 - **FB-1** `POST /api/v1/listings/find` with `{text}`. No sign-in needed: browse is public. Rate limit: 20 requests per rolling hour per signed-in user, or per client address when signed out (the address from the proxy's forwarded header; store only its SHA-256 with a server-side salt from settings). Over the limit: `429 rate_limited` with `Retry-After`, as QA-2.
 - **FB-2** Each request is stored in `find_requests`: id, user id (nullable), address hash, text, the filters and language returned, the ids returned in order, status (`ok`, `failed`), created at. Kept for evaluation and the demo; never shown to other users.
-- **FB-3** Candidates: live listings matching the filters, ordered by trust rank (the browse order), at most 200 (spec 004's limit for card ranking).
-- **FB-4** If there are no candidates, return no results with the filters and language (no card call). If `query` is empty, the order is the trust-rank order. Otherwise call card ranking with `query` and the candidate ids, mode `fused`, top 200.
+- **FB-3** Candidates: live listings matching the filters, ordered by trust rank (the browse order), at most 200 (the most candidate ids spec 004's card ranking takes).
+- **FB-4** If there are no candidates, return no results with the filters and language (no card call). If `query` is empty, the order is the trust-rank order. Otherwise call card ranking with `query` and the candidate ids, mode `fused`, top 20 (004's `top_k` cap, decided 6 Dec). A candidate outside the card top 20 keeps only its trust-rank term in FB-5.
 - **FB-5** The blend: reciprocal rank fusion of the card-similarity rank and the trust-rank order, constant 60, the same formula as 004's R-4. A candidate missing from the card ranking (no card yet) gets only its trust-rank term. Ties go to the earlier end time. The top 5 are returned.
 - **FB-6** The "why" line, per result, in `language`, from the UI catalogue: the facts that satisfy each filter that was set, in F-1's order (for example "Automatic · 2019 · ₪72,000 · history green"), then, when no filter was set or fewer than two facts were named, the listing's best badge reason (its green badge's first reason, from the badge catalogue). No model call. Prices and numbers formatted for the language (Babel, as in 009).
 - **FB-7** Response `200 {filters, language, results: [{listing, why}]}` where `listing` is the same card object the browse list returns. `filters` is what was applied, so the page can show it.

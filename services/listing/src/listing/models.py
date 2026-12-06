@@ -122,6 +122,21 @@ class Gearbox(enum.StrEnum):
     manual = "manual"
 
 
+class BodyType(enum.StrEnum):
+    """Spec 015 F-2: the registry's body type (`merkav`) through registry_body_types."""
+
+    sedan = "sedan"
+    hatchback = "hatchback"
+    station = "station"
+    suv = "suv"
+    mpv = "mpv"
+    coupe = "coupe"
+    convertible = "convertible"
+    pickup = "pickup"
+    van = "van"
+    other = "other"
+
+
 class PlateStatus(enum.StrEnum):
     """G-2: the status lists the plate lookup needs, plate and status only."""
 
@@ -303,6 +318,15 @@ class DocumentStatus(enum.StrEnum):
     other_car = "other_car"
 
 
+class DocumentCheckStatus(enum.StrEnum):
+    """C-15: where a document is in the current check, for the seller to watch."""
+
+    pending = "pending"
+    reading = "reading"
+    done = "done"
+    failed = "failed"
+
+
 class DocumentType(enum.StrEnum):
     """D-4: what the model classified the file as."""
 
@@ -359,6 +383,7 @@ class Document(Base):
     __table_args__ = (
         UniqueConstraint("listing_id", "sha256"),
         CheckConstraint(f"status IN ({_in(DocumentStatus)})", name="status"),
+        CheckConstraint(f"check_status IN ({_in(DocumentCheckStatus)})", name="check_status"),
         CheckConstraint("size_bytes > 0", name="size_bytes"),
         CheckConstraint(
             f"document_type IS NULL OR document_type IN ({_in(DocumentType)})",
@@ -394,6 +419,10 @@ class Document(Base):
     issuer: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str | None] = mapped_column(Text)
     unreadable_reason: Mapped[str | None] = mapped_column(String(24))
+    # Spec 016a CP-1. Rows from before it read as finished.
+    check_status: Mapped[str] = mapped_column(
+        String(8), server_default=DocumentCheckStatus.done.value
+    )
 
 
 class Fact(Base):
@@ -562,6 +591,48 @@ class Notification(Base):
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FindStatus(enum.StrEnum):
+    ok = "ok"
+    failed = "failed"
+
+
+class FindRanking(enum.StrEnum):
+    """Spec 015 FB-8: blended with card similarity, or the trust rank alone."""
+
+    blended = "blended"
+    trust_only = "trust_only"
+
+
+class FindRequest(Base):
+    """One "find me a car" request (spec 015 FB-2), kept for evaluation and the demo and
+    never shown to other users. A signed-out visitor is known only by a salted hash of
+    their address (FB-1)."""
+
+    __tablename__ = "find_requests"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_in(FindStatus)})", name="status"),
+        CheckConstraint(f"ranking IS NULL OR ranking IN ({_in(FindRanking)})", name="ranking"),
+        CheckConstraint("language IS NULL OR language IN ('he', 'en')", name="language"),
+        # FB-1: the rate limit counts one user's, or one address's, requests in the last hour.
+        Index("ix_find_requests_user", "user_id", "created_at"),
+        Index("ix_find_requests_address", "address_hash", "created_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
+    )
+    address_hash: Mapped[str | None] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text)
+    filters: Mapped[dict | None] = mapped_column(JSONB)
+    language: Mapped[str | None] = mapped_column(String(2))
+    result_ids: Mapped[list | None] = mapped_column(JSONB)
+    ranking: Mapped[str | None] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Vehicle(Base):

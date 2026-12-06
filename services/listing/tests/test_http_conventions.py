@@ -214,6 +214,7 @@ def test_nf31_healthz_unhealthy_when_db_down():
             session_secret="z" * 40,
             files_bucket=FILES_BUCKET,
             aws_region=AWS_REGION,
+            address_hash_salt="test-salt",
         ),
         configure_logs=False,
     )
@@ -259,6 +260,7 @@ def test_u7c_secure_cookie_behind_https(settings, add_vehicle):
             cookie_secure=True,
             files_bucket=settings.files_bucket,
             aws_region=settings.aws_region,
+            address_hash_salt=settings.address_hash_salt,
         ),
         configure_logs=False,
     )

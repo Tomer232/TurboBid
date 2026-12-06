@@ -19,6 +19,8 @@ export function createFormats(locale: Locale) {
     price: (shekels: number) =>
       format.number(shekels, { style: "currency", currency: "ILS", maximumFractionDigits: 0 }),
     number: (value: number) => format.number(value),
+    /** A share from 0 to 1, as a whole percentage. */
+    percent: (share: number) => format.number(share, { style: "percent", maximumFractionDigits: 0 }),
     twoDigits: (value: number) => format.number(value, { minimumIntegerDigits: 2 }),
     date: (iso: string) => format.dateTime(new Date(iso), NUMERIC_DATE),
     dateTime: (iso: string) => format.dateTime(new Date(iso), NUMERIC_DATE_TIME),

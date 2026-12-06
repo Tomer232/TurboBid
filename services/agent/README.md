@@ -50,6 +50,8 @@ A chunk is embedded again only when its `embedded_text` changes: storing the sam
 
 Validation is code (`field_validation.py`): plate, VIN, dates, counts, enums and the quote check. A field that fails stays with its value as returned and status `unverified`. A read document's page texts are stored as its chunks; any other outcome removes them.
 
+Before they are stored, the owner's personal details are removed (spec 016 D-13, `personal_details.py`): every occurrence of each string the extract call listed in `personal_details` (names, ID numbers, addresses, phone numbers), then any Israeli ID number (nine digits that pass the check digit) and Israeli phone number the model missed. Each becomes `[הוסר]` on a mostly Hebrew page and `[removed]` otherwise. The listing's plate and the plate and VIN read from the document are never removed. The fields of the reading are not changed, and the list is neither stored nor returned. Chunks stored before this change are cleaned by reading their documents again.
+
 Smoke test on real documents, by hand only and with Tomer's yes, because it costs model calls:
 
 ```sh

@@ -80,6 +80,8 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "issuer",
         "summary",
         "unreadable_reason",
+        # Spec 016a CP-1: progress in the current check.
+        "check_status",
     }
     assert {"facts", "badges"} <= set(insp.get_table_names(schema="listing"))
     assert {"mileage_label", "registry_data_date"} <= listing_columns
@@ -196,5 +198,48 @@ def test_006a_ac23_upgrade_keeps_spec_003_documents_and_downgrades_cleanly(datab
         assert conn.execute(text("SELECT status FROM listing.documents")).scalar_one() == (
             "uploaded"
         )
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def test_016a_cp1_existing_documents_read_as_done_and_downgrade_cleanly(database_url):
+    """Spec 016a CP-1 / 011 D-5: documents stored before 0009 get `done`, so a live listing
+    reads as finished; the previous release's insert, which names no check_status, works."""
+    url, engine = _scratch_database(database_url, "_mig016a")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0008")
+    user_id, listing_id = uuid.uuid4(), uuid.uuid4()
+    insert_document = text(
+        "INSERT INTO listing.documents (id, listing_id, s3_key, original_filename, "
+        "content_type, size_bytes, sha256, status) VALUES (:id, :listing, 'k', 'f.pdf', "
+        "'application/pdf', 10, :sha, 'read')"
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'm@example.com', 'Mig', 'x')"
+            ),
+            {"id": user_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.listings (id, seller_id, plate, car, mileage, title, "
+                "starting_price, duration, status) VALUES (:id, :seller, '1234567', '{}', "
+                "1000, 'A car to migrate', 100, '24h', 'live')"
+            ),
+            {"id": listing_id, "seller": user_id},
+        )
+        conn.execute(insert_document, {"id": uuid.uuid4(), "listing": listing_id, "sha": "a" * 64})
+
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        conn.execute(insert_document, {"id": uuid.uuid4(), "listing": listing_id, "sha": "b" * 64})
+        statuses = conn.execute(text("SELECT check_status FROM listing.documents")).scalars()
+        assert list(statuses) == ["done", "done"]
+
+    command.downgrade(cfg, "0008")
+    columns = {c["name"] for c in inspect(engine).get_columns("documents", schema="listing")}
+    assert "check_status" not in columns
     command.upgrade(cfg, "head")
     engine.dispose()

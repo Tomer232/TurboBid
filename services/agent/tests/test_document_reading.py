@@ -707,6 +707,66 @@ def test_ck2_embedding_failure_fails_the_read(client, s3, bedrock, engine):
     assert chunks_of(engine, document_id) == []
 
 
+# ---------- personal details (016 D-13, PD-1 to PD-3) ----------
+
+OWNER_PAGE = (
+    "Testing station Ramat Gan\n"
+    "Owner: Dana Levi, ID 123456782\n"
+    "Address: 12 Herzl St, Haifa\n"
+    "Phones: 052-1234567, +972521234567, 03-6123456\n"
+    "Plate: 12-345-67\n"
+    "VIN: WVWZZZ1KZAW123456\n"
+    "Station file 123456789"
+)
+
+
+def test_ac6_stored_chunk_has_personal_details_removed(client, s3, bedrock, engine):
+    """016 AC-6 / PD-1, PD-2: the listed name and address, the ID the model missed and every
+    phone are removed from the chunk; the plate, the VIN and a number failing the ID check
+    digit stay. PD-3: the reading itself is untouched and carries no personal details."""
+    document_id = uuid.uuid4()
+    key = put_file(s3, pdf([OWNER_PAGE]), "application/pdf")
+    reply = extracted(
+        [
+            field("plate", "12-345-67", "Plate: 12-345-67"),
+            field("vin", "WVWZZZ1KZAW123456", "VIN: WVWZZZ1KZAW123456"),
+        ]
+    )
+    reply["personal_details"] = ["Dana Levi", "12 Herzl St, Haifa", "12-345-67"]
+    bedrock.replies = [classified("inspection_report"), reply]
+
+    reading = read(client, key, document_id=document_id)
+
+    (chunk,) = chunks_of(engine, document_id)
+    assert chunk.text.startswith(
+        "Testing station Ramat Gan\n"
+        "Owner: [removed], ID [removed]\n"
+        "Address: [removed]\n"
+        "Phones: [removed], [removed], [removed]\n"
+        "Plate: 12-345-67\n"
+        "VIN: WVWZZZ1KZAW123456\n"
+        "Station file 123456789"
+    )
+    assert "Dana" not in chunk.embedded_text
+    assert "personal_details" not in reading
+    assert [f["status"] for f in reading["fields"]] == ["verified", "verified"]
+
+
+def test_pd2_extract_schema_asks_for_personal_details(client, s3, bedrock):
+    """PD-2: the reading call asks for the details (no extra call), as a required list of
+    strings that Sonnet 5.5's structured outputs accept."""
+    key = put_file(s3, pdf(INSPECTION_PAGES), "application/pdf")
+    bedrock.replies = [classified("inspection_report"), inspection_reply()]
+
+    read(client, key)
+
+    assert len(bedrock.message_calls) == 2
+    extract_schema = bedrock.reply_schemas()[1]
+    assert "personal_details" in extract_schema["required"]
+    assert extract_schema["properties"]["personal_details"]["items"] == {"type": "string"}
+    assert_sonnet_5_5_request(bedrock.message_calls[1])
+
+
 # ---------- Bedrock failing (NF-2) ----------
 
 

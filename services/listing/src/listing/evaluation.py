@@ -21,6 +21,7 @@ from listing.auth import DB
 from listing.clock import Clock
 from listing.listing_card import CardInputs, render_card
 from listing.listings import load_for_update
+from listing.model_stats import model_ref
 from listing.models import (
     Badge,
     Document,
@@ -31,13 +32,13 @@ from listing.models import (
     Listing,
     ListingStatus,
     ModelSpec,
+    ReadMethod,
 )
 from listing.schemas import (
     BlockedOut,
     CoverageOut,
     EvaluateOut,
     LicenceMismatchOut,
-    ModelRef,
     ReasonOut,
     SellerBadgeOut,
 )
@@ -66,6 +67,7 @@ def _rule_document(document: Document) -> badge_rules.Document:
         document_type=document.document_type,
         issue_date=document.issue_date,
         issue_date_found=bool(document.issue_date_found),
+        read_method=document.read_method or ReadMethod.text.value,
     )
 
 
@@ -165,12 +167,6 @@ def _seats(db: Session, car: dict) -> int | None:
     spec = db.get(ModelSpec, key)
     seats = (spec.extra or {}).get("mispar_moshavim") if spec else None
     return badge_rules.as_int(seats)
-
-
-def model_ref(car: dict) -> ModelRef | None:
-    if car.get("make_code") is None or car.get("model_code") is None or car.get("year") is None:
-        return None
-    return ModelRef(make_code=car["make_code"], model_code=car["model_code"], year=car["year"])
 
 
 def badge_out(badge: badge_rules.BadgeResult) -> SellerBadgeOut:

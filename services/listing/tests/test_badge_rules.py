@@ -7,6 +7,7 @@ colours are combined; `evaluate` gives the stored result.
 from __future__ import annotations
 
 import ast
+import dataclasses
 import inspect
 import json
 from dataclasses import replace
@@ -119,6 +120,12 @@ def claims(days_old: int = 5, found: bool = True, **values: object) -> tuple[Doc
 def lien(days_old: int = 5, **values: object) -> tuple[Document, list[Fact]]:
     doc = document("lien_report", days_old)
     return doc, fields(doc, **values)
+
+
+def scanned(evidence: tuple[Document, list[Fact]]) -> tuple[Document, list[Fact]]:
+    """The same document, read from a scan or photo (spec 006b RD-2)."""
+    doc, doc_facts = evidence
+    return replace(doc, read_method="image"), doc_facts
 
 
 GOOD_INSPECTION = {
@@ -265,6 +272,12 @@ RULE_CASES = [
         "yellow",
         scenario(claims(days_old=31, claims_count=0)),
         scenario(claims(days_old=30, claims_count=0)),
+    ),
+    (
+        "history.report_not_original",
+        "yellow",
+        scenario(scanned(claims(claims_count=0))),
+        scenario(claims(claims_count=0)),
     ),
     (
         "history.clean",
@@ -741,3 +754,94 @@ def test_ac25_pre_2017_car_without_documents_is_grey_with_nothing_to_judge_alone
     history = badge(scenario(facts=old), "history")
     assert history.colour == "grey"
     assert [r.rule_id for r in history.reasons] == ["history.nothing_to_judge"]
+
+
+# ---------- spec 016a AC-3: a scanned claims or lien report gives at most yellow (C-18) ----------
+
+CLEAN_CLAIMS = {"claims_count": 0}
+NO_PLEDGE = {"active_pledges": 0}
+
+
+def _as_read(
+    evidence: tuple[Document, list[Fact]], read_method: str
+) -> tuple[Document, list[Fact]]:
+    return scanned(evidence) if read_method == "image" else evidence
+
+
+def _rule_ids(result: BadgeResult) -> list[str]:
+    return [reason.rule_id for reason in result.reasons]
+
+
+@pytest.mark.parametrize("read_method", ["text", "image"])
+def test_016_ac3_clean_claims_report_is_green_only_as_the_original(read_method):
+    """AC-3 / OR-1 / OR-2: read as `text`, green; read as `image`, yellow with
+    `history.report_not_original` naming the document type, and a nudge for the report."""
+    history = badge(scenario(_as_read(claims(**CLEAN_CLAIMS), read_method)), "history")
+    if read_method == "text":
+        assert (history.colour, _rule_ids(history)) == ("green", ["history.clean"])
+        assert history.nudges == ()
+        return
+    assert (history.colour, _rule_ids(history)) == ("yellow", ["history.report_not_original"])
+    assert history.reasons[0].params["document_type"] == "claims_report"
+    assert "claims_report" in history.nudges
+
+
+@pytest.mark.parametrize("read_method", ["text", "image"])
+def test_016_ac3_clean_lien_report_is_green_only_as_the_original(read_method):
+    """AC-3 / OR-1 / OR-2: the same for a lien report beside an original claims report."""
+    inputs = scenario(claims(**CLEAN_CLAIMS), _as_read(lien(**NO_PLEDGE), read_method))
+    history = badge(inputs, "history")
+    if read_method == "text":
+        assert history.colour == "green"
+        assert _rule_ids(history) == ["history.no_pledge", "history.clean"]
+        return
+    not_original = [r for r in history.reasons if r.rule_id == "history.report_not_original"]
+    assert history.colour == "yellow"
+    assert [r.params["document_type"] for r in not_original] == ["lien_report"]
+    assert history.nudges == ("lien_report",)
+
+
+@pytest.mark.parametrize(
+    ("report", "red_rule"),
+    [
+        (claims(claims_count=1, claim__1__damage_type="total_loss"), "history.total_loss_or_theft"),
+        (lien(active_pledges=1), "history.active_pledge"),
+    ],
+)
+@pytest.mark.parametrize("read_method", ["text", "image"])
+def test_016_ac3_a_report_showing_a_problem_stays_red_scanned_or_not(report, red_rule, read_method):
+    """AC-3 / OR-1: red stays red; a scan can still show a problem."""
+    history = badge(scenario(_as_read(report, read_method)), "history")
+    assert history.colour == "red"
+    assert red_rule in _rule_ids(history)
+    assert "history.report_not_original" not in _rule_ids(history)
+
+
+def test_016_or1_two_scanned_reports_give_one_reason_each():
+    """OR-1: each scanned report is named, so the seller knows which originals to upload."""
+    inputs = scenario(scanned(claims(**CLEAN_CLAIMS)), scanned(lien(**NO_PLEDGE)))
+    history = badge(inputs, "history")
+    not_original = [r for r in history.reasons if r.rule_id == "history.report_not_original"]
+    assert history.colour == "yellow"
+    assert {r.params["document_type"] for r in not_original} == {"claims_report", "lien_report"}
+    assert history.nudges == ("claims_report", "lien_report")
+
+
+@pytest.mark.parametrize("read_method", ["text", "image"])
+def test_016_or2_a_scanned_inspection_report_is_not_capped(read_method):
+    """OR-2: the cap is for claims and lien reports only; a scanned inspection still gives
+    Condition green."""
+    condition = badge(scenario(_as_read(inspection(), read_method)), "condition")
+    assert condition.colour == "green"
+
+
+# ---------- spec 016a AC-4 / MS-2: the rules never see the model statistics ----------
+
+
+def test_016_ms2_rules_neither_import_nor_receive_model_stats():
+    """MS-2 / C-19: statistics about the model never change a colour."""
+    source = inspect.getsource(badge_rules).lower()
+    assert "model_stats" not in source
+    assert "modelstats" not in source
+    received = {field.name for field in dataclasses.fields(RuleInputs)}
+    assert received == {"facts", "documents", "history", "licensed_stations", "today"}

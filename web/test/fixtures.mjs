@@ -37,6 +37,7 @@ export const LISTING_IDS = {
   sold: "0b5e7a10-0000-4000-8000-00000000000c",
   draft: "0b5e7a10-0000-4000-8000-00000000000d",
   checkFailed: "0b5e7a10-0000-4000-8000-00000000000e",
+  checking: "0b5e7a10-0000-4000-8000-00000000000f",
 };
 
 export const FACTS = {
@@ -75,6 +76,17 @@ const TOYOTA = {
   owner_count: 1,
   original_use: null,
   specs: { gearbox: "automatic" },
+};
+
+/** The registry's figures for every 2019 Mazda 3 (spec 016 MS-1).
+ * @type {import("../src/lib/api/types").ModelStatsOut} */
+export const MAZDA_MODEL_STATS = {
+  car_count: 4821,
+  recall_campaigns: 3,
+  median_last_test_km: 87250,
+  leasing_or_rental_share: 0.37,
+  median_owner_count: 2.5,
+  built_at: "2026-12-01T02:15:00Z",
 };
 
 /** @returns {ListingDetailOut["documents"]} */
@@ -175,6 +187,7 @@ export function liveListing(nowMs) {
     badges: mazdaBadges(),
     documents: mazdaDocuments(),
     facts: mazdaFacts(),
+    model_stats: MAZDA_MODEL_STATS,
   };
 }
 
@@ -205,6 +218,8 @@ export function endingSoonListing(nowMs) {
       { badge: "condition", colour: "grey", reasons: [{ rule_id: "condition.no_evidence", params: {}, fact_ids: [] }], coverage: { present: 0, possible: 2, missing: ["inspection_report", "garage_invoice"] } },
     ],
     documents: [],
+    // Too few of this model on the road for statistics (MS-1).
+    model_stats: null,
   };
 }
 
@@ -264,6 +279,7 @@ const UNREADABLE_DOCUMENT = {
   issue_date_found: null,
   unreadable_reason: "illegible",
   facts: [],
+  check_status: "failed",
 };
 
 /** A listing as its seller sees it: the reserve, the status reason, nudges, every document
@@ -282,6 +298,7 @@ export function asSellerView(listing) {
       status: "read",
       unreadable_reason: null,
       facts: document.facts.map((fact) => ({ ...fact, status: "verified" })),
+      check_status: "done",
     })),
   };
 }
@@ -369,7 +386,43 @@ export function checkFailedListing(nowMs) {
         issue_date_found: true,
         unreadable_reason: null,
         facts: [{ id: "f0000000-0000-4000-8000-000000000010", name: "plate", value: "7712354", quote: "מספר רכב 7712354", page: 1, status: "unverified" }],
+        check_status: "done",
       },
+    ],
+  };
+}
+
+/** A document of the listing being checked, at one step of the check (spec 016 CP-1). */
+function documentInCheck(suffix, fileName, checkStatus, fields = {}) {
+  return {
+    id: `d0000000-0000-4000-8000-0000000001${suffix}`,
+    original_filename: fileName,
+    status: "uploaded",
+    document_type: null,
+    issue_date: null,
+    issue_date_found: null,
+    unreadable_reason: null,
+    facts: [],
+    check_status: checkStatus,
+    ...fields,
+  };
+}
+
+/** A listing in the middle of its check: one document at each check status. It stays
+ * `checking` in the mock API, so its page can be looked at.
+ * @returns {SellerListingDetailOut} */
+export function checkingListing(nowMs) {
+  return {
+    ...draftListing(nowMs),
+    id: LISTING_IDS.checking,
+    status: "checking",
+    title: "Kia Picanto, being checked",
+    photos: [{ id: "a0000000-0000-4000-8000-000000000004", url: `/api/v1/listings/${LISTING_IDS.checking}/photos/a0000000-0000-4000-8000-000000000004` }],
+    documents: [
+      documentInCheck("01", "rishayon.pdf", "done", { status: "read", document_type: "vehicle_licence", issue_date: "2026-09-01", issue_date_found: true }),
+      documentInCheck("02", "bituach.pdf", "reading"),
+      documentInCheck("03", "shiabud.pdf", "pending"),
+      documentInCheck("04", "photo-dark.jpg", "failed", { status: "unreadable", unreadable_reason: "illegible" }),
     ],
   };
 }

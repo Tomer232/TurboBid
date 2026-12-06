@@ -13,8 +13,8 @@ import uuid
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from listing.evaluation import model_ref
 from listing.listing_evidence import public_badges
+from listing.model_stats import model_ref
 from listing.models import (
     Document,
     DocumentStatus,

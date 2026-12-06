@@ -104,3 +104,22 @@
   display: block;
   color: var(--ink-muted);
 }
+
+/* MS-4: a neutral card under its own heading, apart from the badge rows; no level colour,
+   so it never reads as a finding about this car. */
+.modelStats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-inline-size: var(--reading-width);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+
+.modelStatsHeading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

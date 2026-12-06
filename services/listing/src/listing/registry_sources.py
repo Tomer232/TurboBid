@@ -25,6 +25,7 @@ from listing.models import (
     RecallCategory,
     RecallType,
 )
+from listing.registry_body_types import BODY_TYPE_FROM_HE
 from listing.registry_makes import MAKE_EN
 
 Row = Mapping[str, str]
@@ -285,6 +286,15 @@ def make_en(make_code: str | None, stats: LoadStats) -> str | None:
     return name
 
 
+def body_type_he(value: str | None, stats: LoadStats) -> str | None:
+    """Spec 015 F-2: stored as the registry gives it; a value the body type map does not
+    know reads as `other` and is counted, so the load logs it."""
+    value = text(value)
+    if value is not None and value not in BODY_TYPE_FROM_HE:
+        stats.unmapped["body_type"][value] += 1
+    return value
+
+
 def _value(e: Any) -> Any:
     return e.value if e is not None else None
 
@@ -514,7 +524,7 @@ def model_specs_row(r: Row, s: LoadStats, today: date) -> tuple | None:
         parse_int(r.get("koah_sus"), "horsepower", s),
         parse_int(r.get("nefah_manoa"), "engine_cc", s),
         _value(gearbox),
-        text(r.get("merkav")),
+        body_type_he(r.get("merkav"), s),
         parse_int(r.get("mispar_kariot_avir"), "airbags", s),
         json.dumps(safety),
         parse_int(r.get("mishkal_kolel"), "weight_kg", s),

@@ -164,6 +164,15 @@
         "title": "BadgeColourOut",
         "type": "object"
       },
+      "BadgeName": {
+        "enum": [
+          "identity",
+          "history",
+          "condition"
+        ],
+        "title": "BadgeName",
+        "type": "string"
+      },
       "BadgeOut": {
         "properties": {
           "badge": {
@@ -360,6 +369,23 @@
         ],
         "title": "BlockedOut",
         "type": "object"
+      },
+      "BodyType": {
+        "description": "Spec 015 F-2: the registry's body type (`merkav`) through registry_body_types.",
+        "enum": [
+          "sedan",
+          "hatchback",
+          "station",
+          "suv",
+          "mpv",
+          "coupe",
+          "convertible",
+          "pickup",
+          "van",
+          "other"
+        ],
+        "title": "BodyType",
+        "type": "string"
       },
       "Body_upload_document_api_v1_listings__listing_id__documents_post": {
         "properties": {
@@ -865,6 +891,46 @@
           "tyre_changed"
         ],
         "title": "ChangeFlags",
+        "type": "object"
+      },
+      "CheckStatusIn": {
+        "additionalProperties": false,
+        "description": "C-15: where the document is in the current check.",
+        "properties": {
+          "status": {
+            "enum": [
+              "pending",
+              "reading",
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "CheckStatusIn",
+        "type": "object"
+      },
+      "CheckStatusOut": {
+        "properties": {
+          "status": {
+            "enum": [
+              "pending",
+              "reading",
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "CheckStatusOut",
         "type": "object"
       },
       "CitationOut": {
@@ -1473,6 +1539,233 @@
         "title": "FieldError",
         "type": "object"
       },
+      "FindFilters": {
+        "additionalProperties": false,
+        "description": "F-1: the typed filter set, shared by find and the public list route. Every field is\noptional; a list means \"any of\". Unset fields are left out of the JSON.",
+        "properties": {
+          "body_type": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyType"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Type"
+          },
+          "fuel": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Fuel"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel"
+          },
+          "gearbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gearbox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "green": {
+            "anyOf": [
+              {
+                "description": "Each named badge is green",
+                "items": {
+                  "enum": [
+                    "identity",
+                    "history",
+                    "condition"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Green"
+          },
+          "make": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Make"
+          },
+          "max_price": {
+            "anyOf": [
+              {
+                "description": "NIS",
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Price"
+          },
+          "min_seats": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Seats"
+          },
+          "min_year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Year"
+          },
+          "no_red": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Red"
+          }
+        },
+        "title": "FindFilters",
+        "type": "object"
+      },
+      "FindIn": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "1 to 500 characters after trimming",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "FindIn",
+        "type": "object"
+      },
+      "FindOut": {
+        "properties": {
+          "filters": {
+            "$ref": "#/components/schemas/FindFilters",
+            "description": "The filters that were applied"
+          },
+          "language": {
+            "description": "The language the request is written in",
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "ranking": {
+            "enum": [
+              "blended",
+              "trust_only"
+            ],
+            "title": "Ranking",
+            "type": "string"
+          },
+          "results": {
+            "description": "At most 5, best first",
+            "items": {
+              "$ref": "#/components/schemas/FindResultOut"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "filters",
+          "language",
+          "ranking",
+          "results"
+        ],
+        "title": "FindOut",
+        "type": "object"
+      },
+      "FindResultOut": {
+        "properties": {
+          "listing": {
+            "$ref": "#/components/schemas/ListingOut",
+            "description": "The same card object the browse list returns"
+          },
+          "why": {
+            "description": "Why it matches, in the request's language (FB-6)",
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "listing",
+          "why"
+        ],
+        "title": "FindResultOut",
+        "type": "object"
+      },
+      "Fuel": {
+        "enum": [
+          "petrol",
+          "diesel",
+          "electric",
+          "hybrid_petrol",
+          "hybrid_diesel",
+          "lpg"
+        ],
+        "title": "Fuel",
+        "type": "string"
+      },
+      "Gearbox": {
+        "enum": [
+          "automatic",
+          "manual"
+        ],
+        "title": "Gearbox",
+        "type": "string"
+      },
       "HealthOut": {
         "properties": {
           "status": {
@@ -1614,6 +1907,17 @@
             "title": "Id",
             "type": "string"
           },
+          "model_key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a personal import"
+          },
           "plate": {
             "title": "Plate",
             "type": "string"
@@ -1633,7 +1937,8 @@
         "required": [
           "id",
           "status",
-          "plate"
+          "plate",
+          "model_key"
         ],
         "title": "InternalListingOut",
         "type": "object"
@@ -1893,6 +2198,17 @@
             "title": "Minimum Bid",
             "type": "integer"
           },
+          "model_stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListingModelStatsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "C-19: about the model, not this car; null when there are none"
+          },
           "needs_odometer_photo": {
             "description": "L-14.a: the registry holds no mileage for this car (never tested)",
             "title": "Needs Odometer Photo",
@@ -2012,7 +2328,8 @@
           "mileage_label",
           "registry_data_date",
           "documents",
-          "facts"
+          "facts",
+          "model_stats"
         ],
         "title": "ListingDetailOut",
         "type": "object"
@@ -2117,6 +2434,68 @@
           "listing_ids"
         ],
         "title": "ListingIdsOut",
+        "type": "object"
+      },
+      "ListingModelStatsOut": {
+        "description": "C-19: statistics about the listing's model in Israel, not about this car.",
+        "properties": {
+          "built_at": {
+            "description": "When the statistics were built from the registry",
+            "format": "date-time",
+            "title": "Built At",
+            "type": "string"
+          },
+          "car_count": {
+            "title": "Car Count",
+            "type": "integer"
+          },
+          "leasing_or_rental_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leasing Or Rental Share"
+          },
+          "median_last_test_km": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Last Test Km"
+          },
+          "median_owner_count": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Owner Count"
+          },
+          "recall_campaigns": {
+            "title": "Recall Campaigns",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "car_count",
+          "recall_campaigns",
+          "median_last_test_km",
+          "leasing_or_rental_share",
+          "median_owner_count",
+          "built_at"
+        ],
+        "title": "ListingModelStatsOut",
         "type": "object"
       },
       "ListingOut": {
@@ -3833,6 +4212,17 @@
             "title": "Minimum Bid",
             "type": "integer"
           },
+          "model_stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListingModelStatsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "C-19: about the model, not this car; null when there are none"
+          },
           "needs_odometer_photo": {
             "description": "L-14.a: the registry holds no mileage for this car (never tested)",
             "title": "Needs Odometer Photo",
@@ -3975,7 +4365,8 @@
           "reserve_price",
           "status_reason",
           "documents",
-          "facts"
+          "facts",
+          "model_stats"
         ],
         "title": "SellerListingDetailOut",
         "type": "object"
@@ -3983,6 +4374,17 @@
       "SellerListingDocumentOut": {
         "description": "V-2: every document of the seller's listing, with its status and every fact.",
         "properties": {
+          "check_status": {
+            "description": "C-15: `pending` until the current check reads it; the public view has none",
+            "enum": [
+              "pending",
+              "reading",
+              "done",
+              "failed"
+            ],
+            "title": "Check Status",
+            "type": "string"
+          },
           "document_type": {
             "anyOf": [
               {
@@ -4077,7 +4479,8 @@
           "issue_date",
           "issue_date_found",
           "unreadable_reason",
-          "facts"
+          "facts",
+          "check_status"
         ],
         "title": "SellerListingDocumentOut",
         "type": "object"
@@ -4773,7 +5176,7 @@
     }
   },
   "info": {
-    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a).",
+    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a), find me a car (spec 015b).",
     "title": "TurboBid listing-service",
     "version": "0.1.0"
   },
@@ -4781,7 +5184,7 @@
   "paths": {
     "/api/v1/listings": {
       "get": {
-        "description": "L-9.a, L-10.a. Live by default, ordered by rank then soonest end.",
+        "description": "L-9.a, L-10.a. Live by default, ordered by rank then soonest end. Spec 015 F-3: the\nF-1 filters too; a list filter repeats its parameter and means \"any of\".",
         "operationId": "browse_listings_api_v1_listings_get",
         "parameters": [
           {
@@ -4903,6 +5306,131 @@
           },
           {
             "in": "query",
+            "name": "min_year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 1900,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "body_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/BodyType"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Body Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fuel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/Fuel"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fuel"
+            }
+          },
+          {
+            "in": "query",
+            "name": "gearbox",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Gearbox"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gearbox"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_seats",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9,
+                  "minimum": 2,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Seats"
+            }
+          },
+          {
+            "in": "query",
+            "name": "no_red",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "No Red"
+            }
+          },
+          {
+            "in": "query",
+            "name": "green",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/BadgeName"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Green"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -5000,6 +5528,68 @@
         "summary": "Create Listing",
         "tags": [
           "listings"
+        ]
+      }
+    },
+    "/api/v1/listings/find": {
+      "post": {
+        "description": "FB-1 to FB-8. No sign-in needed. No transaction is open while agent-service works.",
+        "operationId": "find_cars_api_v1_listings_find_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "rate_limited"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "find_unavailable"
+          }
+        },
+        "summary": "Find Cars",
+        "tags": [
+          "find"
         ]
       }
     },
@@ -6799,6 +7389,70 @@
         ]
       }
     },
+    "/internal/v1/documents/{document_id}/check-status": {
+      "put": {
+        "description": "C-15 (spec 016 CP-2): the worker reports each document's progress for the seller.\nSetting the current value again changes nothing (NF-6).",
+        "operationId": "set_check_status_internal_v1_documents__document_id__check_status_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckStatusIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "document_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Set Check Status",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
     "/internal/v1/documents/{document_id}/reading": {
       "put": {
         "description": "F-3: replace the document's facts and its reading columns in one transaction. Safe\nto repeat (NF-6).",
@@ -6907,9 +7561,31 @@
         ]
       }
     },
+    "/internal/v1/listings/stuck-checking": {
+      "get": {
+        "description": "NF-8 (spec 016 SK-1): listings in `checking` whose last status change is older than\nCHECK_TIMEOUT_MINUTES, for the worker's sweeper to fail with `check_timeout`.",
+        "operationId": "stuck_checking_listing_ids_internal_v1_listings_stuck_checking_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingIdsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stuck Checking Listing Ids",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
     "/internal/v1/listings/{listing_id}": {
       "get": {
-        "description": "The listing's status and plate, in any status, for the worker.",
+        "description": "The listing's status, plate and model key, in any status, for the worker.",
         "operationId": "internal_listing_internal_v1_listings__listing_id__get",
         "parameters": [
           {

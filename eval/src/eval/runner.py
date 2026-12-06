@@ -1,0 +1,218 @@
+"""Runs each case of a set against the services and records what happened (EV-8 to EV-12).
+
+A case whose request errors is a failed case with its error, and the run goes on (EV-14).
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from eval.judge import CitedSentence, Judge
+from eval.metrics import answer_verdict, wrong_fields
+from eval.services import Services
+from eval.sets import AnswerCase, Case, ExtractionCase, RetrievalCase
+from eval.sources import any_expected_found, source_of_citation, source_of_hit
+from eval.traces import ANSWER_TRACE, DOCUMENT_TRACE, TraceStore
+
+log = logging.getLogger("eval.runner")
+
+SEARCH_MODES = ("vector", "fulltext", "fused")
+
+
+@dataclass
+class CaseResult:
+    """One case's outcome. The trace, latency, cost and judge verdict are filled in after
+    every case has run."""
+
+    set_name: str
+    case_id: str
+    passed: bool
+    reason: str
+    details: dict[str, Any] = field(default_factory=dict)
+    error: str | None = None
+    # The question id or document id that names the case's trace in Langfuse.
+    subject_id: str | None = None
+    trace_id: str | None = None
+    latency_seconds: float | None = None
+    cost_usd: float | None = None
+    judge: dict[str, Any] | None = None
+
+
+def run_case(set_name: str, case: Case, check: Callable[[], CaseResult]) -> CaseResult:
+    try:
+        return check()
+    except Exception as error:
+        log.warning("case %s failed with an error", case.id, exc_info=True)
+        return CaseResult(
+            set_name, case.id, False, "error", error=f"{type(error).__name__}: {error}"
+        )
+
+
+def run_extraction(cases: list[ExtractionCase], services: Services) -> list[CaseResult]:
+    return [
+        run_case("extraction", case, lambda case=case: check_extraction(case, services))
+        for case in cases
+    ]
+
+
+def check_extraction(case: ExtractionCase, services: Services) -> CaseResult:
+    """EV-8: read the document through agent-service and compare every expected field."""
+    reading = services.read_document(case.listing_id, case.document)
+    wrong = wrong_fields(case.expected_fields, reading.get("fields", []))
+    expected = len(case.expected_fields)
+    return CaseResult(
+        "extraction",
+        case.id,
+        passed=not wrong,
+        reason="every field correct" if not wrong else "wrong fields: " + ", ".join(wrong),
+        details={
+            "document_type": case.document.document_type,
+            "outcome": reading["outcome"],
+            "fields_expected": expected,
+            "fields_correct": expected - len(wrong),
+            "wrong_fields": wrong,
+            "fields_read": reading.get("fields", []),
+        },
+        subject_id=reading["document_id"],
+    )
+
+
+def run_retrieval(cases: list[RetrievalCase], services: Services) -> list[CaseResult]:
+    return [
+        run_case("retrieval", case, lambda case=case: check_retrieval(case, services))
+        for case in cases
+    ]
+
+
+def check_retrieval(case: RetrievalCase, services: Services) -> CaseResult:
+    """EV-9: each question in each mode; a hit is an expected source in the top 5."""
+    documents = services.listing(case.listing_id).documents
+    questions = {"he": case.question_he}
+    if case.question_en is not None:
+        questions["en"] = case.question_en
+    hits = {
+        mode: {
+            language: any_expected_found(
+                case.expected,
+                [
+                    source_of_hit(hit, documents)
+                    for hit in services.search(case.listing_id, text, mode)
+                ],
+            )
+            for language, text in questions.items()
+        }
+        for mode in SEARCH_MODES
+    }
+    missed = [language for language, hit in hits["fused"].items() if not hit]
+    return CaseResult(
+        "retrieval",
+        case.id,
+        passed=not missed,
+        reason="in the fused top 5" if not missed else "fused missed: " + ", ".join(missed),
+        details={"hits": hits},
+    )
+
+
+def run_answers(
+    cases: list[AnswerCase],
+    services: Services,
+    sign_in: Callable[[], None],
+    clock: Callable[[], float] = time.monotonic,
+) -> list[CaseResult]:
+    """Sign in as the evaluation user, then ask every question. When the sign-in fails,
+    every case fails with its error."""
+    try:
+        sign_in()
+    except Exception as error:
+        log.warning("the evaluation user could not sign in", exc_info=True)
+        failure = f"sign-in: {type(error).__name__}: {error}"
+        return [CaseResult("answers", case.id, False, "error", error=failure) for case in cases]
+    return [
+        run_case("answers", case, lambda case=case: check_answer(case, services, clock))
+        for case in cases
+    ]
+
+
+def check_answer(case: AnswerCase, services: Services, clock: Callable[[], float]) -> CaseResult:
+    """EV-10: ask through the public route and grade the stored question."""
+    documents = services.listing(case.listing_id).documents
+    started = clock()
+    question = services.ask(case.listing_id, case.question)
+    round_trip_seconds = clock() - started
+    sentences = question.get("sentences", [])
+    answer_text = " ".join(sentence["text"] for sentence in sentences)
+    cited = [
+        source_of_citation(citation, documents)
+        for sentence in sentences
+        for citation in sentence["citations"]
+    ]
+    verdict = answer_verdict(case, question["status"], answer_text, cited)
+    return CaseResult(
+        "answers",
+        case.id,
+        passed=verdict.passed,
+        reason=verdict.reason,
+        details={
+            "type": case.type,
+            "question": case.question,
+            "question_id": question["id"],
+            "outcome": question["status"],
+            "sentences": sentences,
+            "round_trip_seconds": round_trip_seconds,
+        },
+        subject_id=question["id"],
+    )
+
+
+def judge_answers(results: list[CaseResult], judge: Judge) -> None:
+    """EV-11: one judge call per answered case. An error or a malformed verdict is a failed
+    judgement, recorded with its reason."""
+    for result in results:
+        if result.set_name != "answers" or result.details.get("outcome") != "answered":
+            continue
+        sentences = [
+            CitedSentence(
+                sentence["text"], [citation["quote"] for citation in sentence["citations"]]
+            )
+            for sentence in result.details["sentences"]
+        ]
+        try:
+            verdict = judge.judge(result.details["question"], sentences)
+        except Exception as error:
+            log.warning("judging case %s failed", result.case_id, exc_info=True)
+            result.judge = {"error": f"{type(error).__name__}: {error}"}
+            continue
+        result.judge = {"faithful": verdict.faithful, "unsupported": verdict.unsupported}
+
+
+def attach_traces(results: list[CaseResult], traces: TraceStore, since: datetime) -> None:
+    """EV-12: latency and cost of each answer and document read, from its trace."""
+    for set_name, trace in (("answers", ANSWER_TRACE), ("extraction", DOCUMENT_TRACE)):
+        subjects = {r.subject_id for r in results if r.set_name == set_name and r.subject_id}
+        if not subjects:
+            continue
+        stats = traces.stats(trace, subjects, since)
+        for result in results:
+            found = stats.get(result.subject_id or "") if result.set_name == set_name else None
+            if found:
+                result.trace_id = found.trace_id
+                result.latency_seconds = found.latency_seconds
+                result.cost_usd = found.cost_usd
+
+
+def record_scores(results: list[CaseResult], traces: TraceStore, label: str) -> None:
+    """EV-12: one score per case, on its own trace or else on the run's trace."""
+    run_trace_id = traces.run_trace(label)
+    for result in results:
+        traces.score(
+            result.trace_id or run_trace_id,
+            f"eval_{result.set_name}",
+            result.passed,
+            f"{result.case_id}: {result.error or result.reason}",
+        )
+    traces.flush()

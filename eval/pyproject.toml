@@ -1,0 +1,19 @@
+[project]
+name = "turbobid-eval"
+version = "0.1.0"
+description = "TurboBid evaluation runner: the labelled sets, run by hand against the deployed services (spec 013)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "turbobid-common",
+    "pydantic>=2.9,<3",
+    "httpx>=0.27",
+    "boto3>=1.35",
+    "langfuse>=3.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/eval"]

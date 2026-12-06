@@ -9,6 +9,7 @@ import {
   asPublicView,
   asSellerView,
   checkFailedListing,
+  checkingListing,
   draftListing,
   endingSoonListing,
   findAnswer,
@@ -45,7 +46,14 @@ function reset() {
   const live = sellerLiveListing(now);
   const sold = asSellerView(soldListing(now));
   state = {
-    listings: [live, asSellerView(endingSoonListing(now)), sold, draftListing(now), checkFailedListing(now)],
+    listings: [
+      live,
+      asSellerView(endingSoonListing(now)),
+      sold,
+      draftListing(now),
+      checkFailedListing(now),
+      checkingListing(now),
+    ],
     bids: {
       [live.id]: liveListingBids(now),
       [sold.id]: [{ id: "b-sold", amount: 74000, created_at: new Date(now - 3 * 60 * 60 * 1000).toISOString(), bidder: { display_name: "Avi Buyer" } }],
@@ -197,9 +205,11 @@ async function createListing(request, response, user) {
 }
 
 /** The worker's part, faked: after a few reads the check passes and the listing goes live
- * with the live Mazda's badges and nudges. */
+ * with the live Mazda's badges and nudges. Only a listing submitted here moves; the
+ * fixture that is being checked stays `checking`. */
 function advanceCheck(listing) {
-  const reads = (state.checkingReads[listing.id] ?? 0) + 1;
+  if (state.checkingReads[listing.id] === undefined) return;
+  const reads = state.checkingReads[listing.id] + 1;
   state.checkingReads[listing.id] = reads;
   if (reads <= CHECKING_READS) return;
   const evaluated = sellerLiveListing(Date.now());
@@ -210,13 +220,19 @@ function advanceCheck(listing) {
     facts: evaluated.facts,
     mileage_label: "seller_reported",
     registry_data_date: "2026-12-01",
+    documents: listing.documents.map((document) => ({ ...document, check_status: "done" })),
   });
 }
 
 function submit(response, listing) {
   if (!["draft", "check_failed"].includes(listing.status)) return problem(response, 409, "invalid_transition");
   if (listing.photos.length === 0) return problem(response, 409, "photo_required");
-  Object.assign(listing, { status: "checking", status_reason: null });
+  Object.assign(listing, {
+    status: "checking",
+    status_reason: null,
+    documents: listing.documents.map((document) => ({ ...document, check_status: "pending" })),
+  });
+  state.checkingReads[listing.id] = 0;
   send(response, 202, withServerTime(listing));
 }
 
@@ -241,6 +257,7 @@ async function addDocument(request, response, listing) {
     issue_date_found: null,
     unreadable_reason: null,
     facts: [],
+    check_status: "pending",
   };
   listing.documents.push(document);
   send(response, 201, { id: document.id, original_filename: file.name, content_type: file.type, size_bytes: 1, page_count: null, status: "uploaded", created_at: new Date().toISOString() });

@@ -56,6 +56,12 @@
       "make": "Make: <foreign>{make}</foreign>",
       "no_red": "No red checks",
       "green": "Green: {badges}"
+    },
+    "why": {
+      "separator": " · ",
+      "seats": "{count} seats",
+      "no_red": "no red checks",
+      "green": "{badge}: green"
     }
   },
   "card": {
@@ -129,6 +135,17 @@
       "confirmed_by_document": "confirmed by a document",
       "seller_reported": "stated by the seller"
     }
+  },
+  "model_stats": {
+    "heading": "About the <ltr>{year}</ltr> <foreign>{name}</foreign> in Israel",
+    "not_this_car": "Figures for every car of this model and year in the Ministry of Transport registry. They describe the model, not this car.",
+    "car_count": "Cars in the registry",
+    "recall_campaigns": "Recall campaigns",
+    "median_last_test_km": "Median mileage at the last annual test",
+    "leasing_or_rental_share": "Started as leasing or rental",
+    "median_owner_count": "Median number of owners",
+    "no_figure": "No figure",
+    "source": "Ministry of Transport registry, figures as of <ltr>{date}</ltr>"
   },
   "auction": {
     "heading": "Auction",
@@ -382,6 +399,7 @@
       "licence_mismatch": "The vehicle licence does not match the registry. Upload this car's licence, then submit again.",
       "ai_unavailable": "The document reader is not available right now. Your listing is fine; submit again in a few minutes.",
       "internal_error": "Something went wrong on our side during the check. Submit again.",
+      "check_timeout": "The check took too long. Your listing is fine; submit again.",
       "unknown": "The check did not finish. Submit again."
     },
     "mismatch_caption": "What differs",
@@ -390,7 +408,14 @@
     "mismatch_licence": "Your licence",
     "nudges_heading": "Improve your checks",
     "nudge": "A document of type {type} would improve: {badges}.",
-    "upload_nudge": "Upload: {type}"
+    "upload_nudge": "Upload: {type}",
+    "check_progress": {
+      "heading": "Documents in this check",
+      "pending": "Waiting to be read",
+      "reading": "Being read now",
+      "done": "Read",
+      "failed": "Could not be read"
+    }
   },
   "my_listings": {
     "title": "My listings",

@@ -128,10 +128,22 @@ export interface ListingOut extends ListingFields {
   badges: BadgeColourOut[];
 }
 
+/** MS-1 (spec 016): registry figures for every car of the listing's model and year, never
+ * about this car. Optional until listing-service sends it (016a). */
+export interface ModelStatsOut {
+  car_count: number;
+  recall_campaigns: number;
+  median_last_test_km: number | null;
+  leasing_or_rental_share: number | null;
+  median_owner_count: number | null;
+  built_at: string;
+}
+
 export interface ListingDetailOut extends ListingFields {
   badges: BadgeOut[];
   documents: ListingDocumentOut[];
   facts: ListingFactOut[];
+  model_stats?: ModelStatsOut | null;
 }
 
 export type Duration = "10m" | "1h" | "24h" | "7d";
@@ -176,6 +188,9 @@ export interface SellerDocumentFactOut extends DocumentFactOut {
 
 export type DocumentStatus = "uploaded" | "read" | "unreadable" | "other_car";
 
+/** CP-1 (spec 016): where a document is in the current check. */
+export type DocumentCheckStatus = "pending" | "reading" | "done" | "failed";
+
 export interface SellerListingDocumentOut {
   id: string;
   original_filename: string;
@@ -185,6 +200,8 @@ export interface SellerListingDocumentOut {
   issue_date_found: boolean | null;
   unreadable_reason: string | null;
   facts: SellerDocumentFactOut[];
+  /** Optional until listing-service sends it (016a). */
+  check_status?: DocumentCheckStatus;
 }
 
 /** One listing as its seller sees it: nudges, every document with its file name, and
@@ -193,6 +210,7 @@ export interface SellerListingDetailOut extends Omit<SellerListingOut, "badges">
   badges: SellerBadgeOut[];
   documents: SellerListingDocumentOut[];
   facts: ListingFactOut[];
+  model_stats?: ModelStatsOut | null;
 }
 
 export interface PhotoOut extends PhotoRef {

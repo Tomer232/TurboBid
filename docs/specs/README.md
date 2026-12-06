@@ -45,7 +45,7 @@ flowchart LR
 | 010 | Web UI in Hebrew and English: 010a shell, browse, listing page; 010b sell flow and dashboards; 010c questions | web | W-1 to W-10, I-1 to I-13, B-6, B-7, L-11 | **built**: 010a, 010b and 010c, PRs #47, #52 and #55 merged 5 Dec | done |
 | 011 | AWS resources, Postgres on the instance, deploy, CD to EC2 | all | NF-22, NF-23, NF-27, NF-33, NF-36, NF-41 | ready | starts after 001 |
 | 012 | MCP endpoint mounted on listing-service (ADR 002) | listing-service | M-1 to M-4, I-14 | ready | last |
-| 013 | Labeled sets and evaluation, GPT judge | agent-service | R-6 to R-9, NF-25 | stale | after 008 |
+| 013 | Labelled sets and evaluation, GPT judge: 013a harness now, 013b sets and real run when documents arrive | eval runner (new), agent-service, listing-service | R-3, R-6 to R-9, NF-13, NF-20, NF-25 | 013a ready (6 Dec); 013b waits for documents and the judge id | 013a now |
 | 015 | Find me a car: the model fills the typed filters, card similarity blended with trust rank, top 5 with a "why" line (015a agent, 015b listing, 015c web) | agent-service, listing-service, web | Q-11, Q-12, Q-14, NF-13 | ready (6 Dec) | 015a and 015c now; 015b after 009a |
 | 016 | Checks follow-up: document progress, scan against original, model statistics panel and chunk, personal details out of chunks, stuck-listing timeout (016a listing, 016b agent, 016c worker, 016d web) | all four | C-15, C-18, C-19, D-13, NF-8, G-13 | ready (6 Dec) | each part after 009 and 015 merge on its service |
 
