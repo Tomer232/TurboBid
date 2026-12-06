@@ -1,0 +1,43 @@
+# TurboBid reverse proxy (spec 011, H-3, NF-23.a, U-10): the only public listener.
+#
+# SITE_ADDRESS comes from /etc/turbobid/proxy.env. Unset, the site is plain HTTP on port 80 of
+# the Elastic IP; a domain name turns on HTTPS with an automatically renewed certificate.
+
+{$SITE_ADDRESS::80} {
+	# Any path with an `internal` segment, in any case or encoding, and before any rewrite.
+	@internal path_regexp (?i)(^|/)internal(/|$)
+	@mcp path /mcp /mcp/*
+
+	# `route` keeps the order written here: the internal block always comes first.
+	route {
+		respond @internal 404
+
+		# The health routes sit at each service's root, outside /api/v1 (AC-7).
+		handle /api/listing/healthz {
+			rewrite * /healthz
+			reverse_proxy 127.0.0.1:8001
+		}
+		handle /api/agent/healthz {
+			rewrite * /healthz
+			reverse_proxy 127.0.0.1:8002
+		}
+
+		handle_path /api/listing/* {
+			rewrite * /api/v1{path}
+			reverse_proxy 127.0.0.1:8001
+		}
+		handle_path /api/agent/* {
+			rewrite * /api/v1{path}
+			reverse_proxy 127.0.0.1:8002
+		}
+
+		# The MCP endpoint mounted on listing-service (ADR 002).
+		handle @mcp {
+			reverse_proxy 127.0.0.1:8001
+		}
+
+		handle {
+			reverse_proxy 127.0.0.1:3000
+		}
+	}
+}

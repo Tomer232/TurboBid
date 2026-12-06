@@ -1,0 +1,20 @@
+[Unit]
+Description=TurboBid agent-service API (spec 011, H-2)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=turbobid
+Group=turbobid
+WorkingDirectory=/opt/turbobid/current
+ExecStart=/opt/turbobid/current/deploy/with_environment.sh agent /opt/turbobid/current/.venv/bin/uvicorn agent.main:app --host 127.0.0.1 --port 8002
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

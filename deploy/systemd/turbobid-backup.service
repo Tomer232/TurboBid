@@ -1,0 +1,11 @@
+[Unit]
+Description=TurboBid database dump to S3 (spec 011, H-6)
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Runs as root: it reads the environment file for the bucket, and dumps as the postgres user.
+ExecStart=/opt/turbobid/current/deploy/with_environment.sh backup /opt/turbobid/current/deploy/backup.sh
+StandardOutput=journal
+StandardError=journal

@@ -1,0 +1,22 @@
+[Unit]
+Description=TurboBid queue worker (spec 011, H-2); health route on WORKER_HEALTH_HOST:WORKER_HEALTH_PORT
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=turbobid
+Group=turbobid
+WorkingDirectory=/opt/turbobid/current
+ExecStart=/opt/turbobid/current/deploy/with_environment.sh worker /opt/turbobid/current/.venv/bin/python -m worker.main
+# Running handlers get 30 s to finish after SIGTERM (spec 005, W-7).
+TimeoutStopSec=45
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

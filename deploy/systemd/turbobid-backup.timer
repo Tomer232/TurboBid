@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly TurboBid database dump (spec 011, H-6)
+
+[Timer]
+# After the 02:00 registry sync and the 04:00 badge re-evaluation.
+OnCalendar=*-*-* 05:00:00 Asia/Jerusalem
+# A night missed while the instance was stopped runs at the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
