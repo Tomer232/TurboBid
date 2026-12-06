@@ -53,11 +53,11 @@ One PR covering listing-service and the worker; they deploy together (011), and 
 | Table | `listings.check_attempt integer not null default 0` |
 | Event | `listing.created` payload: `+ check_attempt: int` |
 | `GET /internal/v1/listings/{id}` | `+ check_attempt: int` |
-| `POST /internal/v1/listings/{id}/evaluate` | optional `check_attempt` (body or query, the Builder's call; one way for all four routes) |
-| `POST /internal/v1/listings/{id}/transitions` | `TransitionIn + check_attempt: int \| null` |
-| `PUT /internal/v1/documents/{id}/check-status` | `+ check_attempt: int \| null` |
-| `PUT /internal/v1/documents/{id}/reading` (006c) | `+ check_attempt: int \| null` |
-| New error | `409 stale_check` on the four routes, in `contracts/openapi/listing.json` |
+| `POST /internal/v1/listings/{id}/evaluate` | optional query parameter `?check_attempt=` (integer ≥ 0; built as a query parameter on all four routes, PR #88) |
+| `POST /internal/v1/listings/{id}/transitions` | `?check_attempt=` |
+| `PUT /internal/v1/documents/{id}/check-status` | `?check_attempt=` |
+| `PUT /internal/v1/documents/{id}/reading` (006c) | `?check_attempt=` |
+| New error | `409 stale_check` on the four routes, in `contracts/openapi/listing.json`; its body carries the listing's current `check_attempt` |
 
 agent-service is unchanged. Chunks a stale check stores while reading are the same documents re-cut, which is safe to repeat (CK-2); its listing card is never stored, because the card is stored only after an evaluate that would now be refused.
 

@@ -3,14 +3,20 @@
 | | |
 |---|---|
 | Last session | 2026-12-06 |
-| TurboBid `main` synced to | b119f04 (PR #74 merge). Last tag `v0.4.0` on 6bc43a7 |
-| Course repo synced to | 8715c06 (6 Dec: adds `tutorials/ai_langfuse.md`, a self-hosting guide; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
+| TurboBid `main` synced to | d6e14b5 (PR #88 merge). Last tag `v0.5.0` on f043f2c |
+| Course repo synced to | bda534a (6 Dec: README links the Langfuse tutorial as lesson 21; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## In progress
-- **Merged on 6 Dec, all CI green:** spec 011 built without touching AWS (PR #65: Terraform, Caddy, systemd units, deploy with health check and rollback, backups; AC-1 to AC-5 and AC-15 to AC-17 in CI; the deploy workflow ends skipped with a notice until `EC2_HOST` and `EC2_SSH_KEY` exist, confirmed on `main`). 009 emails (PRs #67, #74: rendered by listing-service in the recipient's language, localized SNS subject, in-app list, the worker's `registry.sync`). 015a find filters (PR #69) and 015c find box (PR #66). Fixes: registry load race (PR #59), car names repeating the make in English (PR #58) and Hebrew (PR #70)
-- **Released `v0.4.0` on 6 Dec** (PR #61, tag on 6bc43a7): 010b, 010c and three fixes. `Unreleased` holds 011, 009, 015a, 015c and the Hebrew name fix
-- **Building now:** 015b (listing-service find route, filters on the list route, blend, rate limit), 016b (agent: personal details out of chunks), 016c (worker: check progress calls, model-statistics chunk, stuck-listing sweep), 016d (web: progress and model panel). 016a (listing-service) starts after 015b merges
-- **Next:** 016a; cut `v0.5.0`; spec 013 once Tomer answers on documents and the judge model. Then the real deploy as soon as staff release the RAGFlow instance
+- **Merged on 6 Dec, all CI green:** 011 deploy built without touching AWS (PR #65). 009 emails (PRs #67, #74). 015 find me a car: filters (#69), find box (#66), listing-service find route with filters on the list route, RRF blend and rate limit (#80). 016 checks follow-up: agent personal-details removal, web progress and model panel (#78), listing-service check status, scan cap, model statistics and stuck-checking route (#85), worker progress calls, model-statistics chunk and timeout sweep (#77). 013a evaluation harness, `eval/` package (#83). 017 check attempts (#88). Fixes: registry load race (#59), car names (#58, #70)
+- **Released `v0.5.0` on 6 Dec** (PR #86, tag on f043f2c): 009, 013a, 015, 016. `Unreleased` holds 017
+- **`main` is protected (6 Dec, Tomer's yes):** all 8 CI jobs required, admins included; no force-push or deletion; no required review (one account). After a check finished before merge on PR #84, merges are never chained to a CI wait again
+- **Next:** the real deploy once staff release the RAGFlow instance; 013b once documents and the judge id arrive; v0.5.1 with 017 when a release is due
+
+### Decisions made later on 6 Dec
+- Architect, 015b review: `green` filter means each named badge is green; card ranking returns top 20 (004's `top_k` cap) of up to 200 candidates, the rest keep only their trust term (spec 015 updated, PR #82). Client address is the right-most `X-Forwarded-For` entry (Caddy appends it); only its salted hash is stored; `ADDRESS_HASH_SALT` is required at start-up
+- Architect, 013a review (spec 013 section "Decided in 013a review", PR #84): cases name listings by `listing_id` until seed ids exist; modes are `vector`, `fulltext`, `fused`; the judge reads each sentence's cited quotes, not whole sources; answer cases spread so no listing gets more than 10 (the ask limit); the judge is called through Converse with a JSON-schema output; `cleanup` and EV-16 drafting not built
+- Architect, 016a review: a scanned claims or lien report caps History at yellow, including a scanned lien report beside an original clean claims report; the "original PDF" wording lives in the reason label, the nudge stays a document type
+- Architect: spec 017 (PR #87): each submission has a `check_attempt`; every write a check makes carries it as a query parameter; any other attempt, or a listing not `checking`, gets `409 stale_check` and the worker acks and stops. Found in the 016a review: a timed-out or still-running check could write onto a newer submission
 
 ### Decisions made on 6 Dec
 - Tomer: build 011 now without AWS and apply once staff answer; build 009, 013, find me a car (spec 015) and the 006 follow-up (spec 016) this week; keep Langfuse cloud, not the course tutorial's self-hosted stack
@@ -58,6 +64,9 @@
 - Uploads hold the listing row lock during the S3 write, so a bid on a live listing waits for a concurrent upload on that listing. Accepted for the demo; revisit only if NF-14 is missed
 - agent-service embeds inside the document's database transaction, so one connection is held while Bedrock answers. Accepted at demo scale
 - Full-text search is exact-word: a Hebrew word with a prefix letter does not match its bare form. The vector ranking covers it; trigram matching (R-10) is decided in spec 013
+
+- 013b needs: price constants in `eval/src/eval/estimate.py` checked against Bedrock pricing before the first paid run; `JUDGE_MODEL_ID` becomes an SSM parameter only once set; an extraction run re-embeds the documents it reads. 011's settings scan (`deploy/tests`) does not cover `eval/`
+- 015c: pressing Enter in the find box before the page hydrates does a GET with `?text=` (Builder note); harmless, fix when 015 is next touched
 
 ### Housekeeping
 - The AWS connector was disconnected all of 3 Dec ("connection was invalidated"). Tomer must reconnect it in the connector settings before any AWS read; nothing was read from AWS this session
@@ -129,3 +138,5 @@ The course account, us-east-1, shared by the whole class. Tomer has two stopped 
 6. About an hour to review the 40 evaluation questions (spec 013)
 7. Review the Hebrew in `web/messages/ui/he.json` (010a to 010c, and now the 015c chips: SUV is רכב פנאי-שטח, MPV is מיניוואן) and `web/messages/email/he.json` (009)
 8. For spec 013: when the real cars' documents arrive and how many cars; which GPT model id staff allow as judge
+9. Before the next deploy, set by hand once Terraform creates them: `/turbobid/ADDRESS_HASH_SALT` (without it the deploy stops before switching releases) and `/turbobid/EVAL_USER_PASSWORD` (`infra/README.md`, section 2)
+10. The `EC2_HOST` and `EC2_SSH_KEY` GitHub secrets, after staff's answer on the instance
