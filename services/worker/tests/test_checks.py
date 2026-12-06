@@ -433,14 +433,16 @@ def test_o4_storage_unavailable_keeps_raising(services, check_deps):
 
 def test_ac12_document_added_to_live_listing(services, check_deps):
     """AC-12 / O-11, O-12: one read, one stored reading, one evaluate, one card; the listing's
-    status is never touched."""
+    status is never touched. 016 CP-2: the added document shows `reading`, then `done`."""
     services.status = "live"
     services.documents = {DOC_A: "read", DOC_B: "uploaded"}
     run("document.added", check_deps, listing_id=LISTING_ID, document_id=DOC_B)
 
     assert services.writes() == [
+        f"check_status {DOC_B} reading",
         f"read_document {DOC_B}",
         f"store_reading {DOC_B}",
+        f"check_status {DOC_B} done",
         f"evaluate {LISTING_ID}",
         f"store_card {LISTING_ID}",
     ]
@@ -540,7 +542,8 @@ def test_o14_reevaluate_continues_past_embedding_unavailable(services, check_dep
 
 
 def test_o14_reevaluate_with_every_listing_fine_returns(services, check_deps):
-    """O-14: evaluate and card for each live listing, no read, no transition."""
+    """O-14: evaluate and card for each live listing, no read, no transition. 016 AC-5 / MS-3:
+    then one refresh of the model statistics chunks."""
     services.live_ids = [LISTING_ID, OTHER_ID]
     run("badges.reevaluate", check_deps)
     assert services.writes() == [
@@ -548,6 +551,7 @@ def test_o14_reevaluate_with_every_listing_fine_returns(services, check_deps):
         f"store_card {LISTING_ID}",
         f"evaluate {OTHER_ID}",
         f"store_card {OTHER_ID}",
+        "refresh_model_stats",
     ]
 
 
@@ -619,3 +623,141 @@ def test_nf30_each_step_logs_start_and_end_with_duration_and_outcome(services, c
     assert len(started) == len(finished)
     assert all(r.outcome == "ok" and r.duration_ms >= 0 for r in finished)
     assert all(r.listing_id == LISTING_ID for r in finished)
+
+
+# ---------- spec 016: document progress (C-15) ----------
+
+
+def test_016_ac2_each_document_reading_before_its_read_then_done_or_failed(services, check_deps):
+    """016 AC-2 / CP-2: two documents; each is `reading` before its read and `done` or
+    `failed` after its reading is stored; the one read `unreadable` ends `failed`."""
+
+    def first_unreadable(request: httpx.Request) -> httpx.Response:
+        if DOC_A in request.content.decode():
+            return httpx.Response(200, json=reading(DOC_A, outcome="unreadable"))
+        return httpx.Response(200, json=reading(DOC_B))
+
+    services.overrides["read_document"] = first_unreadable
+    created(check_deps)
+
+    assert services.check_statuses(DOC_A) == ["reading", "failed"]
+    assert services.check_statuses(DOC_B) == ["reading", "done"]
+    for document_id, ended in ((DOC_A, "failed"), (DOC_B, "done")):
+        reading_at = services.index(f"check_status {document_id} reading")
+        assert reading_at < services.index(f"read_document {document_id}")
+        assert services.index(f"store_reading {document_id}") < services.index(
+            f"check_status {document_id} {ended}"
+        )
+    assert services.went_live()
+
+
+def test_016_cp2_other_car_reading_ends_failed(services, check_deps):
+    """CP-2: `done` means the read ended `read`; any other outcome is `failed`."""
+    services.documents = {DOC_A: "uploaded"}
+    services.overrides["read_document"] = lambda _r: httpx.Response(
+        200, json=reading(DOC_A, outcome="other_car")
+    )
+    created(check_deps)
+    assert services.check_statuses(DOC_A) == ["reading", "failed"]
+
+
+def test_016_cp2_errored_read_ends_failed_and_the_check_fails_as_before(services, check_deps):
+    """CP-2: a read that errored (ai_unavailable) is `failed`; the listing still fails with
+    ai_unavailable (006c O-4)."""
+    services.overrides["read_document"] = ai_unavailable_for(DOC_A)
+    created(check_deps)
+
+    assert services.check_statuses(DOC_A) == ["reading", "failed"]
+    assert services.check_statuses(DOC_B) == ["reading", "done"]
+    assert [t["reason"]["code"] for t in services.transitions] == ["ai_unavailable"]
+
+
+def test_016_cp2_status_route_failing_after_an_error_keeps_the_original_failure(
+    services, check_deps, caplog
+):
+    """CP-2: when `failed` cannot be recorded, the read's own error still decides the check,
+    and the lost status is logged."""
+    services.documents = {DOC_A: "uploaded"}
+    services.overrides["read_document"] = ai_unavailable_for(DOC_A)
+
+    def failed_status_down(request: httpx.Request) -> httpx.Response:
+        if json.loads(request.content)["status"] == "failed":
+            return problem(503, "unhealthy")
+        return httpx.Response(200, json={})
+
+    services.overrides["check_status"] = failed_status_down
+    created(check_deps)
+
+    assert [t["reason"]["code"] for t in services.transitions] == ["ai_unavailable"]
+    assert [
+        r.document_id
+        for r in caplog.records
+        if r.getMessage() == "could not mark the document failed"
+    ] == [DOC_A]
+
+
+def test_016_cp2_status_rejected_fails_the_check_with_internal_error(services, check_deps):
+    """CP-2 with 006c O-7: a 4xx from the status route is our bug, like any other route's."""
+    services.overrides["check_status"] = lambda _r: problem(404, "document_not_found")
+    created(check_deps)
+    assert [t["reason"]["code"] for t in services.transitions] == ["internal_error"]
+    assert services.calls_to("read_document") == []
+
+
+# ---------- spec 016: model statistics (C-19) ----------
+
+
+def test_016_ac5_reevaluate_refreshes_model_stats_once_after_the_listings(services, check_deps):
+    """016 AC-5 / MS-3: one refresh, after every live listing was re-evaluated."""
+    services.live_ids = [LISTING_ID, OTHER_ID, THIRD_ID]
+    run("badges.reevaluate", check_deps)
+    assert services.calls_to("refresh_model_stats") == ["refresh_model_stats"]
+    assert services.calls[-1] == "refresh_model_stats"
+
+
+def test_016_ac5_failing_refresh_raises_after_the_listings_and_moves_nothing(services, check_deps):
+    """016 AC-5 / MS-3: the refresh failing raises (so the message is retried), after every
+    listing's card was stored, and no listing changes status."""
+    services.live_ids = [LISTING_ID, OTHER_ID]
+    services.overrides["refresh_model_stats"] = lambda _r: problem(503, "registry_unavailable")
+
+    with pytest.raises(ServiceUnavailable):
+        run("badges.reevaluate", check_deps)
+
+    assert set(services.cards) == {LISTING_ID, OTHER_ID}
+    assert services.calls_to("transition") == []
+
+
+def test_016_ac5_failing_listing_still_refreshes_then_raises(services, check_deps):
+    """016 AC-5 / MS-3: a listing failing to re-evaluate does not skip the refresh."""
+    services.live_ids = [LISTING_ID]
+    services.overrides["evaluate"] = lambda _r: problem(500, "internal_error")
+
+    with pytest.raises(ReevaluateFailed):
+        run("badges.reevaluate", check_deps)
+
+    assert services.calls_to("refresh_model_stats") == ["refresh_model_stats"]
+
+
+# ---------- spec 016: a check that finishes after it timed out (NF-8) ----------
+
+
+def test_016_ac7_late_check_result_409_is_acked_and_logged(
+    queues, services, check_deps, make_consumer, caplog
+):
+    """016 AC-7 / SK-3: the sweeper already moved the listing to check_failed, so the
+    transition answers 409 invalid_transition; the message is deleted, not retried, and
+    the drop is logged."""
+    services.overrides["transition"] = lambda _r: problem(409, "invalid_transition")
+    queues.send(event("listing.created", listing_id=LISTING_ID, request_id="req-late"))
+
+    poll_and_wait(make_consumer(deps=check_deps))
+
+    assert queues.count() == 0
+    assert len(services.calls_to("transition")) == 1
+    dropped = [
+        r
+        for r in caplog.records
+        if r.getMessage() == "listing left checking before its check finished; result dropped"
+    ]
+    assert [(r.listing_id, r.to) for r in dropped] == [(LISTING_ID, "live")]

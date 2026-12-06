@@ -103,12 +103,19 @@ def ok_closed() -> httpx.Response:
 
 @dataclass
 class FakeListing:
-    """listing-service's close and due routes. Each answers from a list of responses
-    (the last one repeats) or from a callable. Every other route goes to `notifications`."""
+    """listing-service's close, due, stuck-checking and transition routes. Each answers from
+    a list of responses (the last one repeats) or from a callable. Every other route goes to
+    `notifications`."""
 
     close: list[httpx.Response] | Responder = field(default_factory=lambda: [ok_closed()])
     due: list[httpx.Response] | Responder = field(
         default_factory=lambda: [httpx.Response(200, json={"listing_ids": []})]
+    )
+    stuck: list[httpx.Response] | Responder = field(
+        default_factory=lambda: [httpx.Response(200, json={"listing_ids": []})]
+    )
+    transition: list[httpx.Response] | Responder = field(
+        default_factory=lambda: [httpx.Response(200, json={"id": LISTING_ID})]
     )
     notifications: FakeNotificationService = field(
         default_factory=lambda: FakeNotificationService()
@@ -124,6 +131,12 @@ class FakeListing:
         elif request.method == "GET" and path == "/internal/v1/listings/due":
             route = self.due
             seen = len(self.calls("/due"))
+        elif request.method == "GET" and path == "/internal/v1/listings/stuck-checking":
+            route = self.stuck
+            seen = len(self.calls("/stuck-checking"))
+        elif request.method == "POST" and path.endswith("/transitions"):
+            route = self.transition
+            seen = len(self.calls("/transitions"))
         else:
             return self.notifications(request)
         if callable(route):

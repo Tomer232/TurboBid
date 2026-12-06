@@ -8,6 +8,8 @@ Spec 006b:
 Spec 004:
 - `PUT /internal/v1/chunks/listing-cards/{listing_id}` body `{text}`: `200 {embedded}`.
 - `DELETE /internal/v1/chunks/documents/{document_id}`: `204`, also when there were none.
+- `POST /internal/v1/chunks/model-stats/refresh`: `200 {refreshed, removed}` (G-13.d, spec 016
+  MS-3); `409 embedding_model_mismatch`, `503 registry_unavailable`.
 
 `503 ai_unavailable` or `503 embedding_unavailable` after the retries, from the read or the
 card store, raises AiUnavailable (006c O-4). Any other 4xx raises RejectedRequest (O-7).
@@ -25,6 +27,7 @@ from worker.service_client import ServiceClient, ServiceUnavailable, require_sta
 READ_PATH = "/internal/v1/documents/read"
 LISTING_CARD_PATH = "/internal/v1/chunks/listing-cards/{listing_id}"
 DOCUMENT_CHUNKS_PATH = "/internal/v1/chunks/documents/{document_id}"
+MODEL_STATS_REFRESH_PATH = "/internal/v1/chunks/model-stats/refresh"
 
 # Reading one document makes two or three model calls; 006b allows 60 s at p95.
 READ_TIMEOUT_SECONDS = 90.0
@@ -83,3 +86,8 @@ class AgentClient:
             "DELETE", DOCUMENT_CHUNKS_PATH.format(document_id=document_id)
         )
         require_status(response, 204, f"DELETE {DOCUMENT_CHUNKS_PATH}")
+
+    def refresh_model_stats(self) -> None:
+        """G-13.d: re-render every stored model statistics chunk from the latest registry."""
+        response = self._request("POST", MODEL_STATS_REFRESH_PATH)
+        require_status(response, 200, f"POST {MODEL_STATS_REFRESH_PATH}")

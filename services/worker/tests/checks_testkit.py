@@ -31,14 +31,18 @@ _ROUTES: list[tuple[str, str, re.Pattern[str]]] = [
     ("POST", "transition", re.compile(r"^/internal/v1/listings/([^/]+)/transitions$")),
     ("GET", "get_listing", re.compile(r"^/internal/v1/listings/([^/]+)$")),
     ("PUT", "store_reading", re.compile(r"^/internal/v1/documents/([^/]+)/reading$")),
+    ("PUT", "check_status", re.compile(r"^/internal/v1/documents/([^/]+)/check-status$")),
     ("POST", "read_document", re.compile(r"^/internal/v1/documents/read$")),
     ("PUT", "store_card", re.compile(r"^/internal/v1/chunks/listing-cards/([^/]+)$")),
     ("DELETE", "delete_chunks", re.compile(r"^/internal/v1/chunks/documents/([^/]+)$")),
+    ("POST", "refresh_model_stats", re.compile(r"^/internal/v1/chunks/model-stats/refresh$")),
 ]
 
 WRITE_ROUTES = {
     "read_document",
     "store_reading",
+    "check_status",
+    "refresh_model_stats",
     "evaluate",
     "transition",
     "store_card",
@@ -113,6 +117,8 @@ class CheckServices:
                 target = match.group(1) if match.groups() else ""
                 if name == "read_document":
                     target = json.loads(request.content)["document_id"]
+                if name == "check_status":
+                    target = f"{target} {json.loads(request.content)['status']}"
                 with self._lock:
                     self.calls.append(f"{name} {target}".strip())
                     self.requests.append(request)
@@ -200,3 +206,13 @@ class CheckServices:
 
     def delete_chunks(self, _request: httpx.Request, _document_id: str) -> httpx.Response:
         return httpx.Response(204)
+
+    def check_status(self, _request: httpx.Request, _target: str) -> httpx.Response:
+        return httpx.Response(200, json={})
+
+    def refresh_model_stats(self, _request: httpx.Request, _target: str) -> httpx.Response:
+        return httpx.Response(200, json={"refreshed": 1, "removed": 0})
+
+    def check_statuses(self, document_id: str) -> list[str]:
+        """The statuses the worker set on one document, in order (016 CP-2)."""
+        return [c.split(" ")[2] for c in self.calls_to("check_status") if document_id in c]

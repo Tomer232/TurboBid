@@ -22,6 +22,7 @@ from worker.listing_client import (
     EVALUATE_PATH,
     DocumentRef,
     Evaluation,
+    InvalidTransition,
     ListingClient,
     ListingRef,
     UnexpectedResponse,
@@ -34,6 +35,14 @@ CHECKING = "checking"
 LIVE = "live"
 CHECK_FAILED = "check_failed"
 UPLOADED = "uploaded"
+READ = "read"  # the reading outcome of a document that was read
+
+# A document's progress in the current check (016 CP-1).
+READING = "reading"
+DONE = "done"
+FAILED = "failed"
+
+CHECK_TIMEOUT_MESSAGE = "The check took too long. Submit the listing again to retry."
 
 MAX_CONCURRENT_READS = 5  # NF-12
 
@@ -97,7 +106,35 @@ def _rejections_logged(listing_id: str) -> Iterator[None]:
 def _read_and_store(
     listing: ListingRef, document: DocumentRef, listings: ListingClient, agent: AgentClient
 ) -> None:
-    """O-2, O-3: an `unreadable` or `other_car` reading is stored like any other."""
+    """C-15 (016 CP-2): the seller sees the document `reading`, then `done` when it was read
+    or `failed` when it was not (`unreadable`, `other_car`, or an error)."""
+    listings.set_check_status(document.id, READING)
+    try:
+        outcome = _read_and_store_reading(listing, document, listings, agent)
+    except Exception:
+        _mark_failed_after_error(listing.id, document.id, listings)
+        raise
+    listings.set_check_status(document.id, DONE if outcome == READ else FAILED)
+
+
+def _mark_failed_after_error(listing_id: str, document_id: str, listings: ListingClient) -> None:
+    """The read's own error decides the check (O-4, O-7, O-8), so failing to record
+    `failed` is logged rather than raised in its place."""
+    try:
+        listings.set_check_status(document_id, FAILED)
+    except Exception:
+        log.warning(
+            "could not mark the document failed",
+            extra={"listing_id": listing_id, "document_id": document_id},
+            exc_info=True,
+        )
+
+
+def _read_and_store_reading(
+    listing: ListingRef, document: DocumentRef, listings: ListingClient, agent: AgentClient
+) -> Any:
+    """O-2, O-3: an `unreadable` or `other_car` reading is stored like any other. Returns the
+    reading's outcome."""
     with logged_step("read_document", listing.id, document_id=document.id):
         reading = agent.read_document(listing, document)
     log.info(
@@ -110,6 +147,7 @@ def _read_and_store(
     )
     with logged_step("store_reading", listing.id, document_id=document.id):
         listings.store_reading(document.id, reading)
+    return reading.get("outcome")
 
 
 def _read_uploaded_documents(
@@ -172,14 +210,35 @@ def run_checks(listing_id: str, listings: ListingClient, agent: AgentClient) -> 
         )
         return
     failure = _failure_of_checks(listing, listings, agent)
-    if failure is None:
-        _transition(listing.id, LIVE, _reason("checks_passed"), listings)
-    else:
-        _transition(listing.id, CHECK_FAILED, failure, listings)
+    to, reason = (LIVE, _reason("checks_passed")) if failure is None else (CHECK_FAILED, failure)
+    try:
+        _transition(listing.id, to, reason, listings)
+    except InvalidTransition:
+        # 016 SK-3: the sweeper timed the check out meanwhile. The seller already has the
+        # outcome, so this result is dropped and the message acked, never retried.
+        log.warning(
+            "listing left checking before its check finished; result dropped",
+            extra={"listing_id": listing.id, "to": to},
+        )
+        return
     log.info(
         "checks finished",
         extra={"listing_id": listing.id, "result": failure["code"] if failure else LIVE},
     )
+
+
+def fail_timed_out_check(listing_id: str, listings: ListingClient) -> bool:
+    """NF-8 (016 SK-2): move a listing stuck in `checking` to `check_failed`. Returns False
+    when it had already left `checking`, because its check finished in the meantime.
+
+    Twice is harmless: moving a listing to the status it has is a no-op (spec 006a)."""
+    reason = {"code": "check_timeout", "message": CHECK_TIMEOUT_MESSAGE, "details": {}}
+    try:
+        _transition(listing_id, CHECK_FAILED, reason, listings)
+    except InvalidTransition:
+        log.info("listing left checking before it timed out", extra={"listing_id": listing_id})
+        return False
+    return True
 
 
 def _failure_of_checks(

@@ -162,6 +162,16 @@ def handle_badges_reevaluate(message: Message, deps: Deps) -> None:
         reevaluate_live_listings(deps.listing, deps.agent)
 
 
+def refresh_model_stats_chunks(message: Message, deps: Deps) -> None:
+    """Spec 016 MS-3 (G-13.d): after the nightly re-evaluation, re-render every model
+    statistics chunk from the latest registry statistics. Never changes a listing.
+
+    Twice is harmless: agent-service re-embeds a chunk only when its text changed (NF-6).
+    """
+    deps.agent.refresh_model_stats()
+    log.info("model statistics chunks refreshed", extra={"request_id": message.request_id})
+
+
 def handle_registry_sync(message: Message, deps: Deps) -> None:
     """Spec 009 RS-1 (014 G-11.b): start the nightly registry load and return without
     waiting for it.
@@ -204,7 +214,7 @@ HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
     "listing.created": (handle_listing_created,),
     "document.added": (handle_document_added,),
     "document.removed": (handle_document_removed,),
-    "badges.reevaluate": (handle_badges_reevaluate,),
+    "badges.reevaluate": (handle_badges_reevaluate, refresh_model_stats_chunks),
     "user.created": (handle_user_created,),
     "listing.check_failed": (notify_check_failed,),
     "bid.placed": (notify_outbid,),
