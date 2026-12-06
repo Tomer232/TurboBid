@@ -106,6 +106,30 @@ Five more values turned up in a full read on 2 Dec 2026, 2,836 rows together (0.
 
 Plus a small LPG group. Hybrids are not always marked here (a 2018 hybrid can show as petrol); plug-in status is in the spec sheet field `technologiat_hanaa_nm` ("PLUG IN" or "הנעה רגילה").
 
+**Body type** (`merkav`, model spec sheet). Every value in a full read of the 102,848 rows through the datastore API on 6 Dec 2026, mapped to the `body_type` filter of spec 015 (F-2, `listing.registry_body_types`). A value not in this table maps to `other` and is logged once per load with its count; a blank one is no body type.
+
+| Value | Body type | Rows |
+|---|---|---|
+| פנאי-שטח | suv | 35,888 |
+| סדאן | sedan | 21,888 |
+| הצ'בק | hatchback | 18,189 |
+| קופה | coupe | 5,379 |
+| קומבי | van | 3,900 |
+| קבריולט | convertible | 3,249 |
+| MPV | mpv | 3,176 |
+| (blank) | none | 2,888 |
+| סטיישן | station | 2,633 |
+| תא כפול | pickup | 1,604 |
+| משא אחוד | van | 1,418 |
+| סגור/משלוח | van | 1,113 |
+| ואן/נוסעים | van | 1,048 |
+| תא בודד | pickup | 287 |
+| שדה | suv | 188 |
+
+Hatchback is spelled הצ'בק in the data, not האצ'בק. קומבי is the windowed version of a panel van (Caddy, Berlingo), and משא אחוד, סגור/משלוח and ואן/נוסעים are cargo or passenger vans, so all four are `van`. תא כפול and תא בודד are double- and single-cab pickups. שדה is an off-roader.
+
+**Seat count** (`mispar_moshavim`, model spec sheet, kept in `model_specs.extra`). 5 seats in 72,694 rows; 0 in 2,840 rows, which reads as unknown.
+
 **Change flags** (mileage dataset, 2.52M cars)
 
 | Flag | Meaning | Cars with 1 |

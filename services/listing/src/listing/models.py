@@ -122,6 +122,21 @@ class Gearbox(enum.StrEnum):
     manual = "manual"
 
 
+class BodyType(enum.StrEnum):
+    """Spec 015 F-2: the registry's body type (`merkav`) through registry_body_types."""
+
+    sedan = "sedan"
+    hatchback = "hatchback"
+    station = "station"
+    suv = "suv"
+    mpv = "mpv"
+    coupe = "coupe"
+    convertible = "convertible"
+    pickup = "pickup"
+    van = "van"
+    other = "other"
+
+
 class PlateStatus(enum.StrEnum):
     """G-2: the status lists the plate lookup needs, plate and status only."""
 
