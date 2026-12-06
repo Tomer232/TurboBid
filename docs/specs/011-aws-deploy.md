@@ -81,7 +81,7 @@ flowchart TB
 
 **One-off jobs, documented, run by hand**
 
-- **J-1** Pre-load the NHTSA corpus (004). **J-2** Train the price model and upload the artifact (007). **J-3** The Bedrock smoke script (006b). **J-4** Load the seed listings. Each has one command in `infra/README.md` and can be re-run safely.
+- **J-1** The first full registry load (014: `POST /internal/v1/registry/load`, then poll the run until it ends), with 014's AC-18 and AC-19 checked right after. **J-3** The Bedrock smoke script (006b, `python -m agent.read_folder <folder>`). **J-4** Load the seed listings, once a seed script exists. Each has one command in `infra/README.md` and can be re-run safely. (J-2, the price model, is dropped while 007 is on hold.)
 
 ## 3. Non-functional requirements
 
@@ -127,3 +127,36 @@ Applying Terraform, setting secret values and adding GitHub secrets need Tomer's
 ## 8. Left to the Builder
 
 Which reverse proxy, the bootstrap details, how the environment file is assembled, Terraform file layout.
+
+## 9. Update, 6 Dec 2026: build it now, apply it later
+
+Staff have not yet said whether the RAGFlow instance may be overwritten (`docs/status.md`, "Needs Tomer"). Tomer decided (6 Dec) to **build everything in this spec now, without touching AWS**, so that deploying is one run once staff answer. This section adds what is known since the spec was written; where it conflicts with sections 1 to 8, this section wins.
+
+**Build now, verify now:** everything under `infra/` and `deploy/`, the deploy workflow, `infra/README.md`, and AC-1 to AC-5 green in CI. **Wait for the instance:** AC-6 to AC-14. The Builder makes no AWS call of any kind (no `terraform plan` or `apply`, no CLI), and every account-specific value (instance id, role name, account id, addresses) is a Terraform variable or a GitHub secret, never written in the repo, which is public.
+
+**The target, as read on 2 Dec (replaces I-0's "gets from Tomer")**
+
+| | |
+|---|---|
+| Instance | The course's RAGFlow instance: Ubuntu, `t3.xlarge`, 50 GB disk, us-east-1. Passed in as `instance_id` |
+| Instance role | Already attached, with its own Bedrock-only policy. Terraform takes `instance_role_name` and **attaches one new TurboBid policy** to it. It never edits, replaces or detaches what is there |
+| Elastic IP | None today: Terraform allocates one and associates it |
+| Security groups | Terraform creates a TurboBid group (I-1's rules) and adds it to the instance. It does not modify the instance's existing groups |
+| Other projects | The AgroPilot instance, its Elastic IP, bucket and role are never referenced, not even as data sources |
+
+- **U-1 Region.** us-east-1 everywhere. `services/worker/.env.example` still says `il-central-1` in `AWS_REGION` and in the example queue URL: correct it in this PR.
+- **U-2 Models in the role policy.** Three model variables: `embedding_model_id` (default `amazon.titan-embed-text-v2:0`), `product_model_id` (Claude Sonnet 5.5; used for documents and answers) and `judge_model_id` (empty until staff name it; an empty value adds no statement). Whether Sonnet 5.5 must be called through a cross-region inference profile (`us.` prefix) is not yet known: when an id starts with a geography prefix, the policy allows the inference profile and the foundation model it routes to, in that profile's regions, each commented.
+- **U-3 Schedules.** Terraform creates two EventBridge Scheduler schedules in the group, both sending to the events queue in the worker's message envelope (read it from `services/worker`): `registry.sync` daily at 02:00 Asia/Jerusalem (014 G-11.b) and `badges.reevaluate` daily at 04:00 Asia/Jerusalem, after the load (006c O-15). The worker's `registry.sync` handler is built in spec 009, not here.
+- **U-4 Processes.** pricing-service is on hold and does not exist: there is no `pricing-api` unit in this build (D-6 already skips it; port 8003 stays reserved). The other five units stand.
+- **U-5 Web app.** A Next.js production build served by `next start` on 127.0.0.1:3000, reaching the services through the URLs in `web/.env.example`. The release directory is a full checkout of the commit: listing-service reads `web/messages` from the repository root, so that path must exist in every release.
+- **U-6 Postgres extensions.** The service roles are not superusers. The bootstrap script creates `vector` and `pg_trgm` as the `postgres` superuser in the one database; migrations must not need to create them. Agent-service's migrations may only assume they exist.
+- **U-7 Langfuse.** Langfuse cloud (Tomer, 6 Dec), not the self-hosted stack in the course tutorial. `LANGFUSE_HOST` is a non-secret value in the repo; the two keys are SSM parameters under `/turbobid/`.
+- **U-8 Not configured yet.** Until `EC2_HOST` and `EC2_SSH_KEY` exist, the deploy workflow ends **skipped, with a notice**, not failed: `main` must not show a red run on every merge while we wait. Once they exist, every D-step applies.
+- **U-9 Settings.** The environment file (H-4) carries every variable the services read today: take the list from each service's settings module and `.env.example`, not from this spec. A CI test fails if a setting a service requires has no source in the deploy (repo value or SSM parameter).
+- **U-10 HTTPS.** No domain yet, so plain HTTP on the Elastic IP. The proxy configuration takes an optional domain; setting one turns on HTTPS with automatic renewal (NF-27.a), with no other change.
+
+**Added acceptance criteria (CI)**
+
+15. **AC-15** With no `EC2_HOST` secret, the deploy workflow's run is skipped with a notice and shows as not failed.
+16. **AC-16** The U-9 test: every required setting of every service has a source in the deploy.
+17. **AC-17** `terraform validate` passes with `judge_model_id` empty and with it set; no Terraform file contains an account id, instance id or IP address.
