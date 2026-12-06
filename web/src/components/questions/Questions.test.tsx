@@ -104,7 +104,7 @@ describe("the Q&A list (Q-5.a)", () => {
     expect(documentChunk).toHaveTextContent("Insurance claims report, page 2");
     expect(within(documentChunk).getByText("נזק חלקי לפגוש אחורי")).toHaveAttribute("dir", "auto");
     expect(factFromDocument).toHaveTextContent("Insurance claims report, page 1");
-    expect(registryFact).toHaveTextContent("Ministry of Transport registry, data as of 1 Dec 2026");
+    expect(registryFact).toHaveTextContent("Ministry of Transport registry, data as of 01/12/2026");
     expect(statement).toHaveTextContent("Seller's statement, not verified");
     expect(modelStats).toHaveTextContent("About this model, not this car");
     expect(citations.filter((citation) => citation.querySelector("[data-scope=model]"))).toEqual([modelStats]);

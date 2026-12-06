@@ -228,7 +228,7 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
     expect(rows.map((row) => row.dataset.badge)).toEqual(["identity", "history", "condition"]);
     const history = rows[1];
     fireEvent.click(within(history).getByText("History"));
-    expect(history).toHaveTextContent("Ministry of Transport registry, data as of 1 Dec 2026");
+    expect(history).toHaveTextContent("Ministry of Transport registry, data as of 01/12/2026");
     expect(history).toHaveTextContent("Insurance claims report, page 2");
   });
 

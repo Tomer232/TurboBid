@@ -5,6 +5,11 @@ export const TIME_ZONE = "Asia/Jerusalem";
 
 const INTL_LOCALES: Record<Locale, string> = { he: "he-IL", en: "en-IL" };
 
+// Numeric fields only: a Hebrew month name or RTL punctuation would scramble inside
+// the dir="ltr" wrapper every date sits in (I-4.a).
+const NUMERIC_DATE = { day: "numeric", month: "numeric", year: "numeric" } as const;
+const NUMERIC_DATE_TIME = { ...NUMERIC_DATE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+
 /** I-5.a: every price, number and date on screen goes through these. */
 export function createFormats(locale: Locale) {
   // next-intl types `locale` as a routing locale; Intl itself takes the regional tag.
@@ -15,16 +20,8 @@ export function createFormats(locale: Locale) {
       format.number(shekels, { style: "currency", currency: "ILS", maximumFractionDigits: 0 }),
     number: (value: number) => format.number(value),
     twoDigits: (value: number) => format.number(value, { minimumIntegerDigits: 2 }),
-    date: (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium" }),
-    dateTime: (iso: string) =>
-      format.dateTime(new Date(iso), {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-      }),
+    date: (iso: string) => format.dateTime(new Date(iso), NUMERIC_DATE),
+    dateTime: (iso: string) => format.dateTime(new Date(iso), NUMERIC_DATE_TIME),
     list: (items: string[]) => format.list(items, { type: "conjunction" }),
   };
 }
