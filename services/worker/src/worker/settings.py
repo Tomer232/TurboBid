@@ -18,6 +18,9 @@ class Settings:
     agent_service_url: str = "http://127.0.0.1:8002"
     # Optional: derived from the queue URL when empty (saves a GetQueueAttributes call).
     events_queue_arn: str | None = None
+    # Spec 009 NS-1: the SNS topic emails go out through. Until it is set, every
+    # notification handler raises and its message goes to the dead-letter queue.
+    notifications_topic_arn: str | None = None
     max_in_flight: int = 5
     poll_wait_seconds: int = 10
     http_timeout_seconds: float = 5.0
@@ -51,6 +54,7 @@ class Settings:
             listing_service_url=env_str("LISTING_SERVICE_URL", "http://127.0.0.1:8001") or "",
             agent_service_url=env_str("AGENT_SERVICE_URL", "http://127.0.0.1:8002") or "",
             events_queue_arn=env_str("EVENTS_QUEUE_ARN"),
+            notifications_topic_arn=env_str("NOTIFICATIONS_TOPIC_ARN"),
             max_in_flight=env_int("WORKER_MAX_IN_FLIGHT", 5),
             poll_wait_seconds=env_int("WORKER_POLL_WAIT_SECONDS", 10),
             http_timeout_seconds=float(env_int("HTTP_TIMEOUT_SECONDS", 5)),

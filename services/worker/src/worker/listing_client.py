@@ -16,7 +16,15 @@ Spec 006a (with 001 and 003), used by the document checks of spec 006c:
 - `POST /internal/v1/listings/{id}/transitions`: `200` listing.
 - `GET /internal/v1/listings/live-ids`: `200 {listing_ids}`.
 
-Any other 4xx from the 006a routes raises RejectedRequest (006c O-7).
+Spec 009a, for notifications:
+- `GET /internal/v1/users/{id}`: `200 {id, email, display_name}`; `404 user_not_found`.
+- `POST /internal/v1/notifications`: `201` new or `200` existing, `{id, sent, subject, body,
+  sns_subject}`.
+- `PUT /internal/v1/notifications/{id}/sent`: `200`.
+
+Spec 014 (G-11.b): `POST /internal/v1/registry/load`: `202` started, `409 load_in_progress`.
+
+Any other 4xx from the 006a and 009a routes raises RejectedRequest (006c O-7).
 """
 
 from __future__ import annotations
@@ -26,7 +34,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from worker.service_client import ServiceClient, require_status, response_json
+from worker.service_client import (
+    RejectedRequest,
+    ServiceClient,
+    require_status,
+    response_json,
+)
 from worker.timeutil import parse_utc
 
 CLOSE_PATH = "/internal/v1/listings/{listing_id}/close"
@@ -37,6 +50,10 @@ READING_PATH = "/internal/v1/documents/{document_id}/reading"
 EVALUATE_PATH = "/internal/v1/listings/{listing_id}/evaluate"
 TRANSITIONS_PATH = "/internal/v1/listings/{listing_id}/transitions"
 LIVE_IDS_PATH = "/internal/v1/listings/live-ids"
+USER_PATH = "/internal/v1/users/{user_id}"
+NOTIFICATIONS_PATH = "/internal/v1/notifications"
+NOTIFICATION_SENT_PATH = "/internal/v1/notifications/{notification_id}/sent"
+REGISTRY_LOAD_PATH = "/internal/v1/registry/load"
 
 
 class CloseOutcome(enum.StrEnum):
@@ -78,6 +95,16 @@ class Evaluation:
 
     blocked_fields: list[dict[str, Any]] | None
     card_text: str
+
+
+@dataclass(frozen=True)
+class NotificationRecord:
+    """A stored notification as listing-service rendered it (spec 009 I-9.b)."""
+
+    id: str
+    sent: bool
+    sns_subject: str
+    body: str
 
 
 class UnexpectedResponse(RuntimeError):
@@ -165,6 +192,60 @@ class ListingClient:
         response = self._client.request("GET", LIVE_IDS_PATH)
         require_status(response, 200, f"GET {LIVE_IDS_PATH}")
         return _ids(response_json(response))
+
+    def user_email(self, user_id: str) -> str | None:
+        """The user's email, or None when listing-service does not know the user."""
+        response = self._client.request("GET", USER_PATH.format(user_id=user_id))
+        if response.status_code == 404 and response_json(response).get("code") == "user_not_found":
+            return None
+        require_status(response, 200, f"GET {USER_PATH}")
+        email = response_json(response).get("email")
+        if not isinstance(email, str) or not email:
+            raise UnexpectedResponse("user response lacks an email")
+        return email
+
+    def create_notification(
+        self, event_id: str, user_id: str, kind: str, listing_id: str, params: dict[str, Any]
+    ) -> NotificationRecord:
+        """Create the record, or get the existing one with whether it was sent (N-8.a)."""
+        body = {
+            "event_id": event_id,
+            "user_id": user_id,
+            "kind": kind,
+            "listing_id": listing_id,
+            "params": params,
+        }
+        response = self._client.request("POST", NOTIFICATIONS_PATH, json=body)
+        if response.status_code not in (200, 201):
+            raise RejectedRequest(
+                f"POST {NOTIFICATIONS_PATH}",
+                response.status_code,
+                response_json(response).get("code"),
+            )
+        record = response_json(response)
+        try:
+            return NotificationRecord(
+                id=str(record["id"]),
+                sent=bool(record["sent"]),
+                sns_subject=str(record["sns_subject"]),
+                body=str(record["body"]),
+            )
+        except KeyError as exc:
+            raise UnexpectedResponse("notification response lacks a field") from exc
+
+    def mark_notification_sent(self, notification_id: str) -> None:
+        path = NOTIFICATION_SENT_PATH.format(notification_id=notification_id)
+        response = self._client.request("PUT", path)
+        require_status(response, 200, f"PUT {NOTIFICATION_SENT_PATH}")
+
+    def start_registry_load(self) -> None:
+        """RS-1: `202` started and `409 load_in_progress` both mean a load is running."""
+        response = self._client.request("POST", REGISTRY_LOAD_PATH)
+        if response.status_code == 409 and response_json(response).get("code") == (
+            "load_in_progress"
+        ):
+            return
+        require_status(response, 202, f"POST {REGISTRY_LOAD_PATH}")
 
 
 def _ids(data: Any) -> list[str]:
