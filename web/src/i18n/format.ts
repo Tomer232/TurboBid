@@ -23,6 +23,8 @@ export function createFormats(locale: Locale) {
     date: (iso: string) => format.dateTime(new Date(iso), NUMERIC_DATE),
     dateTime: (iso: string) => format.dateTime(new Date(iso), NUMERIC_DATE_TIME),
     list: (items: string[]) => format.list(items, { type: "conjunction" }),
+    /** "petrol or diesel": a list of which any one will do. */
+    alternatives: (items: string[]) => format.list(items, { type: "disjunction" }),
   };
 }
 

@@ -11,6 +11,7 @@ import {
   checkFailedListing,
   draftListing,
   endingSoonListing,
+  findAnswer,
   liveListingBids,
   liveListingQuestions,
   mockAnswer,
@@ -78,8 +79,8 @@ function send(response, status, body, headers = {}) {
   response.end(body === undefined ? undefined : JSON.stringify(body));
 }
 
-function problem(response, status, code, extra = {}) {
-  send(response, status, { type: "about:blank", title: code, status, detail: code, code, request_id: "mock-request", ...extra });
+function problem(response, status, code, extra = {}, headers = {}) {
+  send(response, status, { type: "about:blank", title: code, status, detail: code, code, request_id: "mock-request", ...extra }, headers);
 }
 
 function sessionUser(request) {
@@ -338,6 +339,21 @@ function awaitingReply(response, user) {
   send(response, 200, { items });
 }
 
+// ---------- find me a car ----------
+
+const HEBREW_LETTER = /[֐-׿]/;
+
+/** `POST /listings/find`, faked from the words: "nothing" finds no live car, "limit" is over
+ * the rate limit, "down" is agent-service failing; anything else finds the two live cars. */
+async function find(request, response) {
+  const text = String((await readJson(request)).text ?? "");
+  const language = HEBREW_LETTER.test(text) ? "he" : "en";
+  if (text.includes("limit")) return problem(response, 429, "rate_limited", {}, { "Retry-After": "1500" });
+  if (text.includes("down")) return problem(response, 503, "find_unavailable");
+  const answer = findAnswer(Date.now(), language);
+  send(response, 200, text.includes("nothing") ? { ...answer, results: [] } : answer);
+}
+
 async function listingRoute(request, response, apiPath) {
   const match = /^\/listings\/([^/]+)(?:\/(bids|questions|submit|photos|documents)(?:\/([^/]+))?)?$/.exec(apiPath);
   const listing = match && state.listings.find((candidate) => candidate.id === match[1]);
@@ -384,6 +400,7 @@ async function route(request, response) {
   const user = sessionUser(request);
 
   if (apiPath === "/listings" && method === "GET") return browse(url, response);
+  if (apiPath === "/listings/find" && method === "POST") return find(request, response);
   if (apiPath === "/listings" && method === "POST") {
     return user ? createListing(request, response, user) : problem(response, 401, "not_authenticated");
   }

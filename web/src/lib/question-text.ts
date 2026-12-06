@@ -7,6 +7,8 @@ export interface TextLimits {
 
 export const QUESTION_LIMITS: TextLimits = { min: 3, max: 500 };
 export const REPLY_LIMITS: TextLimits = { min: 1, max: 1000 };
+/** Spec 015, FA-1: what a visitor may type into "find me a car". */
+export const FIND_LIMITS: TextLimits = { min: 1, max: 500 };
 
 /** The `field_errors` key of the text's problem, or null when it can be sent. Characters are
  * counted as code points, as the server counts them, so an emoji is one. */

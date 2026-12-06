@@ -529,3 +529,32 @@ export function mockAnswer(text) {
   if (/claim|תביע/i.test(text)) return { status: "answered", sentences: CLAIMS_ANSWER, suggested: null };
   return { status: "not_provided", sentences: [], suggested: "lien_report" };
 }
+
+// ---------- find me a car (spec 015c) ----------
+
+/** @typedef {import("../src/lib/api/types").FindOut} FindOut */
+
+/** The filters of "family car, automatic, up to 100 thousand, nothing red", as agent-service
+ * fills them (F-1). */
+export const FIND_FILTERS = { max_price: 100000, body_type: ["sedan", "hatchback"], gearbox: "automatic", no_red: true };
+
+/** Each live listing's "why" line, in each request language (FB-6). */
+const FIND_WHY = {
+  en: ["₪72,500 · Hatchback · Automatic · No red check", "₪95,000 · Sedan · Automatic · No red check"],
+  he: ["72,500 ₪ · האצ'בק · אוטומטית · בלי בדיקה אדומה", "95,000 ₪ · סדאן · אוטומטית · בלי בדיקה אדומה"],
+};
+
+/** `POST /listings/find`'s answer: the two live listings as browse cards, best first, with
+ * their "why" lines in the request's language.
+ * @param {number} nowMs
+ * @param {"he" | "en"} language
+ * @returns {FindOut} */
+export function findAnswer(nowMs, language) {
+  const listings = [liveListing(nowMs), endingSoonListing(nowMs)];
+  return {
+    filters: FIND_FILTERS,
+    language,
+    ranking: "blended",
+    results: listings.map((listing, index) => ({ listing: asCard(listing), why: FIND_WHY[language][index] })),
+  };
+}

@@ -39,6 +39,25 @@
       "clear": "ניקוי"
     }
   },
+  "find": {
+    "label": "תיאור הרכב שמחפשים",
+    "hint": "במילים שלך, בעברית או באנגלית. נהפוך את התיאור לסינון ונציג עד 5 רכבים במכירה.",
+    "placeholder": "רכב משפחתי, אוטומט, עד 80 אלף, בלי אדום",
+    "submit": "חיפוש",
+    "finding": "מחפשים רכבים מתאימים",
+    "searched_for": "לפי מה חיפשנו",
+    "results_label": "ההתאמות הטובות ביותר",
+    "no_results": "כרגע אין רכב במכירה שמתאים לזה.",
+    "rate_limited_wait": "היו הרבה חיפושים בשעה האחרונה. אפשר לחפש שוב בעוד {minutes, plural, one {דקה} other {# דקות}}.",
+    "chips": {
+      "max_price": "עד <ltr>{price}</ltr>",
+      "min_year": "משנת <ltr>{year}</ltr> ומעלה",
+      "min_seats": "לפחות {count} מושבים",
+      "make": "יצרן: <foreign>{make}</foreign>",
+      "no_red": "בלי בדיקה אדומה",
+      "green": "ירוק: {badges}"
+    }
+  },
   "card": {
     "no_photo": "אין תמונה",
     "not_checked": "הבדיקות עוד לא מוכנות",
@@ -188,7 +207,8 @@
     "ai_unavailable": "העוזר לא זמין כרגע. אפשר לנסות שוב בעוד רגע.",
     "listing_not_live": "המכרז הזה כבר לא פעיל.",
     "question_not_awaiting_reply": "לשאלה הזו כבר יש תשובה.",
-    "question_not_found": "השאלה הזו כבר לא קיימת."
+    "question_not_found": "השאלה הזו כבר לא קיימת.",
+    "find_unavailable": "החיפוש לפי תיאור לא זמין כרגע. אפשר לנסות שוב מאוחר יותר."
   },
   "field_errors": {
     "invalid": "הערך לא תקין.",
@@ -226,6 +246,18 @@
       "dealer": "סוחר",
       "rental": "חברת השכרה",
       "other": "אחר"
+    },
+    "body_type": {
+      "sedan": "סדאן",
+      "hatchback": "האצ'בק",
+      "station": "סטיישן",
+      "suv": "רכב פנאי-שטח",
+      "mpv": "מיניוואן",
+      "coupe": "קופה",
+      "convertible": "קבריולט",
+      "pickup": "טנדר",
+      "van": "מסחרית",
+      "other": "מרכב אחר"
     }
   },
   "fact_names": {

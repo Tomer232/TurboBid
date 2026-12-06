@@ -4,6 +4,7 @@ import type {
   BidPage,
   BidPlacedOut,
   DocumentOut,
+  FindOut,
   ListingCreateIn,
   ListingDetailOut,
   MyBidPage,
@@ -131,6 +132,12 @@ export function replyToQuestion(questionId: string, text: string): Promise<Quest
 
 export function getAwaitingReplies(): Promise<AwaitingReplyList> {
   return apiRequest(`${BASE}/users/me/questions/awaiting-reply`, { cache: "no-store" });
+}
+
+// ---------- find me a car (FC-1) ----------
+
+export function findCars(text: string): Promise<FindOut> {
+  return apiRequest(`${BASE}/listings/find`, { method: "POST", ...jsonBody({ text }) });
 }
 
 /** Photo URLs in API answers are listing-service paths; the browser reaches them here. */
