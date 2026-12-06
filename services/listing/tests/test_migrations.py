@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
 from alembic import command
 from listing_testkit import alembic_config, recreate_database
 from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
 
 
 def test_ac22_migrations_from_empty_to_head_and_back(database_url):
@@ -276,5 +278,66 @@ def test_017_ca1_existing_listings_start_at_attempt_zero_and_downgrade_cleanly(d
     command.downgrade(cfg, "0009")
     columns = {c["name"] for c in inspect(engine).get_columns("listings", schema="listing")}
     assert "check_attempt" not in columns
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def test_018_ac3_lien_reports_become_other_and_the_type_is_refused(database_url):
+    """Spec 018 AC-3 / NL-4: a stored lien report becomes `other` without its facts, a
+    question that suggested one suggests nothing, and `lien_report` no longer fits."""
+    url, engine = _scratch_database(database_url, "_mig018")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0010")
+    user_id, listing_id, document_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    insert_document = text(
+        "INSERT INTO listing.documents (id, listing_id, s3_key, original_filename, "
+        "content_type, size_bytes, sha256, status, document_type) VALUES (:id, :listing, "
+        "'k', 'f.pdf', 'application/pdf', 10, :sha, 'read', 'lien_report')"
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'm@example.com', 'Mig', 'x')"
+            ),
+            {"id": user_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.listings (id, seller_id, plate, car, mileage, title, "
+                "starting_price, duration, status) VALUES (:id, :seller, '1234567', '{}', "
+                "1000, 'A car to migrate', 100, '24h', 'live')"
+            ),
+            {"id": listing_id, "seller": user_id},
+        )
+        conn.execute(insert_document, {"id": document_id, "listing": listing_id, "sha": "a" * 64})
+        conn.execute(
+            text(
+                "INSERT INTO listing.facts (id, listing_id, source, document_id, name, value, "
+                "status, as_of) VALUES (:id, :listing, 'document', :document, "
+                "'active_pledges', '0', 'verified', '2026-12-01')"
+            ),
+            {"id": uuid.uuid4(), "listing": listing_id, "document": document_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.questions (id, listing_id, asker_id, text, language, "
+                "status, suggested_document_type) VALUES (:id, :listing, :asker, 'Any liens?', "
+                "'en', 'not_provided', 'lien_report')"
+            ),
+            {"id": uuid.uuid4(), "listing": listing_id, "asker": user_id},
+        )
+
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        document_type = conn.execute(text("SELECT document_type FROM listing.documents"))
+        assert document_type.scalar_one() == "other"
+        assert conn.execute(text("SELECT count(*) FROM listing.facts")).scalar_one() == 0
+        suggested = conn.execute(text("SELECT suggested_document_type FROM listing.questions"))
+        assert suggested.scalar_one() is None
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(insert_document, {"id": uuid.uuid4(), "listing": listing_id, "sha": "b" * 64})
+
+    command.downgrade(cfg, "0010")
     command.upgrade(cfg, "head")
     engine.dispose()

@@ -99,7 +99,6 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
-                  "lien_report",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -953,7 +952,6 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
-                  "lien_report",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -1346,7 +1344,6 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
-                  "lien_report",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -1820,7 +1817,6 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
-                  "lien_report",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -2347,7 +2343,6 @@
             "enum": [
               "vehicle_licence",
               "claims_report",
-              "lien_report",
               "inspection_report",
               "garage_invoice",
               "odometer_photo",
@@ -3754,7 +3749,6 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
-                  "lien_report",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -3990,7 +3984,6 @@
               "enum": [
                 "vehicle_licence",
                 "claims_report",
-                "lien_report",
                 "inspection_report",
                 "garage_invoice",
                 "odometer_photo",
@@ -4397,7 +4390,6 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
-                  "lien_report",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",

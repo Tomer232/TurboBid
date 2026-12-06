@@ -334,7 +334,6 @@ class DocumentType(enum.StrEnum):
 
     vehicle_licence = "vehicle_licence"
     claims_report = "claims_report"
-    lien_report = "lien_report"
     inspection_report = "inspection_report"
     garage_invoice = "garage_invoice"
     odometer_photo = "odometer_photo"
