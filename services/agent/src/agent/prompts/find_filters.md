@@ -10,7 +10,7 @@ Fill a filter only when the words state it or clearly imply it. Leave every othe
 - `min_seats`: the fewest seats the visitor needs, 2 to 9. "7 seats" or "7 מקומות" is 7.
 - `make`: the car's make as the visitor wrote it, for example "Toyota" or "טויוטה". Only one make.
 - `no_red`: true when the visitor asks for no red badge, nothing red, no warnings or no problems flagged.
-- `green`: the badges the visitor wants green: `identity` (the car is who it says it is), `history` (no claims, liens or troubling past), `condition` (a checked, sound car).
+- `green`: the badges the visitor wants green: `identity` (the car is who it says it is), `history` (no claims or troubling past), `condition` (a checked, sound car).
 
 `query` is the part of the description that is not a filter: what the car is for, comfort, condition and the like ("for long drives with kids", "quiet", "well kept"). Write it in the description's own language, using its own words. When everything was a filter, `query` is an empty string.
 

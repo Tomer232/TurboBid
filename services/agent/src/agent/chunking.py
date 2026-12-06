@@ -24,7 +24,6 @@ _BREAKS = (re.compile(r"\n[ \t]*\n\s*"), re.compile(r"\n\s*"), re.compile(r"\s+"
 # Both languages, so a query in either one finds the document type (R-2.b).
 DOCUMENT_TYPE_NAMES = {
     DocumentType.claims_report: "Insurance claims report / דוח תביעות ביטוח",
-    DocumentType.lien_report: "Lien report / דוח שעבודים",
     DocumentType.inspection_report: "Vehicle inspection report / דוח בדיקת רכב",
     DocumentType.garage_invoice: "Garage invoice / חשבונית מוסך",
     DocumentType.odometer_photo: "Odometer photo / צילום מונה קילומטרים",

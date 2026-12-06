@@ -18,7 +18,6 @@
     "history": {
       "mileage_rollback": "Mileage went down between readings",
       "total_loss_or_theft": "Total loss or theft claim",
-      "active_pledge": "Active lien on the car",
       "safety_recall_open": "Open safety recall",
       "commercial_origin": "First used as leasing, rental, driving school or fleet car",
       "owner_is_business": "Now owned by a dealer or a company",
@@ -29,7 +28,6 @@
       "report_not_original": "Report is a scan or photo: upload the original PDF from the issuer",
       "unconfirmed": "History not fully confirmed",
       "clean": "No claims, registry records consistent",
-      "no_pledge": "No lien",
       "service_recall_open": "Open service campaign",
       "nothing_to_judge": "Registered before 2017: no history to check"
     },

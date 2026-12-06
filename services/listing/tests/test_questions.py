@@ -55,7 +55,7 @@ ANSWERED = {
 NOT_PROVIDED = {
     "outcome": "not_provided",
     "sentences": [],
-    "suggested_document_type": "lien_report",
+    "suggested_document_type": "claims_report",
 }
 DECLINED = {"outcome": "declined", "sentences": [], "suggested_document_type": None}
 
@@ -375,9 +375,9 @@ def test_ac5_not_provided_keeps_the_document_type_and_forwards_once(
     """AC-5 / QA-7: suggested type stored; exactly one question.forwarded row."""
     listing = live_listing(client, add_vehicle)
     agent.body = NOT_PROVIDED
-    body = ask(buyer, listing["id"], "Any liens?").json()
-    assert (body["status"], body["suggested_document_type"]) == ("not_provided", "lien_report")
-    assert stored_question(db, body["id"]).suggested_document_type == "lien_report"
+    body = ask(buyer, listing["id"], "Was it ever in an accident?").json()
+    assert (body["status"], body["suggested_document_type"]) == ("not_provided", "claims_report")
+    assert stored_question(db, body["id"]).suggested_document_type == "claims_report"
     rows = outbox_rows(db, "question.forwarded")
     assert len(rows) == 1
     payload = rows[0].payload

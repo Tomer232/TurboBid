@@ -553,7 +553,6 @@
         "description": "D-4. `vehicle_licence` is accepted by the schema and refused by the route (R-2.c).",
         "enum": [
           "claims_report",
-          "lien_report",
           "inspection_report",
           "garage_invoice",
           "odometer_photo",

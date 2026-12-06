@@ -4,7 +4,6 @@ Decide which one of these types the document is:
 
 - `vehicle_licence`: the car's registration licence, רישיון רכב, issued by the Ministry of Transport (משרד התחבורה).
 - `claims_report`: an insurance claims history report for the car, דוח תביעות, from the insurers' claims clearing database (מאגר התביעות / המסלקה).
-- `lien_report`: a report of pledges and liens on the car, דוח שעבודים / דוח משכונות, from the Registrar of Pledges (רשם המשכונות).
 - `inspection_report`: a pre-purchase inspection report from a licensed testing station, דוח בדיקת רכב / בדיקה לפני קנייה (מכון בדיקה).
 - `garage_invoice`: a garage invoice or receipt for work on the car, חשבונית מוסך / חשבונית מס.
 - `odometer_photo`: a photo of the car's odometer, מונה קילומטרים / מד מרחק, showing the distance travelled.
