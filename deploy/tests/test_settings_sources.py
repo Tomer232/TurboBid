@@ -95,6 +95,7 @@ def ssm_response(**values: str) -> dict:
 
 SECRETS = {
     "SESSION_SECRET": "s" * 40,
+    "ADDRESS_HASH_SALT": "a" * 40,
     "LISTING_DATABASE_PASSWORD": "listing/pass word",
     "AGENT_DATABASE_PASSWORD": "agent-pass",
 }

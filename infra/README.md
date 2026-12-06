@@ -54,11 +54,11 @@ The deploy workflow connects over SSH from GitHub's hosted runners, which have n
 
 ## 2. Set the secrets
 
-Terraform created each secret parameter with the placeholder `set-by-hand`. A deploy stops while `SESSION_SECRET` or a database password still holds it. Generate the values on your machine, so they never appear in a file:
+Terraform created each secret parameter with the placeholder `set-by-hand`. A deploy stops while `SESSION_SECRET`, `ADDRESS_HASH_SALT` or a database password still holds it. Generate the values on your machine, so they never appear in a file:
 
 ```bash
 new_secret() { python3 -c "import secrets; print(secrets.token_urlsafe(48))"; }
-for name in SESSION_SECRET LISTING_DATABASE_PASSWORD AGENT_DATABASE_PASSWORD; do
+for name in SESSION_SECRET ADDRESS_HASH_SALT LISTING_DATABASE_PASSWORD AGENT_DATABASE_PASSWORD; do
   aws ssm put-parameter --region us-east-1 --name "/turbobid/$name" \
     --type SecureString --overwrite --value "$(new_secret)" > /dev/null
 done
