@@ -76,6 +76,7 @@ INTERNAL_TRANSITIONS: dict[str, set[str]] = {
 
 LISTING_CREATED = "listing.created"
 LISTING_LIVE = "listing.live"
+LISTING_CHECK_FAILED = "listing.check_failed"
 
 
 def utcnow() -> datetime:
@@ -602,7 +603,8 @@ def transition(listing_id: uuid.UUID, body: TransitionIn, db: DB, clock: Clock) 
     """Worker-driven transitions. Repeating the current status is a no-op (idempotent).
 
     Spec 002 L-live: going live also writes a `listing.live` outbox row, in the same
-    transaction, so the worker can schedule the close at `ends_at`.
+    transaction, so the worker can schedule the close at `ends_at`. Spec 009 NA-2: failing
+    the checks writes a `listing.check_failed` row the same way.
     """
     listing = load_for_update(db, listing_id)
     seller = db.get(User, listing.seller_id)
@@ -633,6 +635,18 @@ def transition(listing_id: uuid.UUID, body: TransitionIn, db: DB, clock: Clock) 
         )
     if body.to == ListingStatus.check_failed.value:
         listing.status_reason = reason
+        # Spec 009 NA-2: the seller is told why, by email.
+        add_event(
+            db,
+            LISTING_CHECK_FAILED,
+            {
+                "listing_id": str(listing.id),
+                "seller_id": str(listing.seller_id),
+                "reason": {"code": reason["code"], "message": reason["message"]},
+                "request_id": get_request_id(),
+            },
+            now,
+        )
     record_status(db, listing, old, body.to, reason, now)
     db.commit()
     return load_seller_view(db, listing, seller, now)
