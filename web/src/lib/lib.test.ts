@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { browseQuery } from "./browse-query";
+import { englishCarName } from "./car";
 import { safeNextPath } from "./next-path";
 import { timeLeft } from "./time-left";
 
@@ -41,5 +42,29 @@ describe("browseQuery (W-1)", () => {
   it("keeps the API's filters and drops empty fields and anything else", () => {
     const query = browseQuery({ make: " Mazda ", model: "", year_min: "2018", page: "3", other: "x" });
     expect(query.toString()).toBe("make=Mazda&year_min=2018");
+  });
+});
+
+describe("englishCarName", () => {
+  it("does not repeat the make when the commercial name starts with it", () => {
+    expect(englishCarName("Mazda", "MAZDA 3")).toBe("MAZDA 3");
+  });
+
+  it("does not repeat a make of two words", () => {
+    expect(englishCarName("Alfa Romeo", "ALFA ROMEO GIULIA")).toBe("ALFA ROMEO GIULIA");
+  });
+
+  it("joins the make and a commercial name that does not start with it", () => {
+    expect(englishCarName("Mazda", "CX-5")).toBe("Mazda CX-5");
+  });
+
+  it("joins when the make is only the start of a longer word", () => {
+    expect(englishCarName("Mini", "MINICOOPER")).toBe("Mini MINICOOPER");
+  });
+
+  it("skips a missing part", () => {
+    expect(englishCarName(null, "CX-5")).toBe("CX-5");
+    expect(englishCarName("Mazda", null)).toBe("Mazda");
+    expect(englishCarName(null, null)).toBe("");
   });
 });

@@ -11,6 +11,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Fixed
 
+- English car names no longer repeat the make ("Mazda MAZDA 3") when the registry's commercial name already starts with it, in the web UI and in the listing card used for retrieval
 - Dates and times in the Hebrew web UI read in a scrambled order (for example in bid history, questions and "data as of"): the Hebrew month name and punctuation were forced left to right. Dates now use numeric fields only in both locales, `5.12.2026, 17:09` in Hebrew and `05/12/2026, 17:09` in English (I-5.a)
 - `GET /internal/v1/registry/load/{run_id}` could report a run that was just finishing as `failed` with error `interrupted`: it read the run row, and by the time it checked the run's lock the run had committed its result and released the lock. It now checks the lock first, then reads the row (G-11.a)
 

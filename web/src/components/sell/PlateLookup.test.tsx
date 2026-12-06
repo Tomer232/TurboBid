@@ -70,7 +70,7 @@ describe("plate lookup (W-3, L-2)", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent("Found in the Ministry of Transport registry.");
     const card = screen.getByRole("region", { name: "From the registry" });
-    for (const text of ["Mazda Mazda 3", "2019", "Petrol", "Automatic", "לבן", "Registry data as of 01/12/2026"]) {
+    for (const text of ["Mazda 3", "2019", "Petrol", "Automatic", "לבן", "Registry data as of 01/12/2026"]) {
       expect(card).toHaveTextContent(text);
     }
     expect(screen.getByText("לבן")).toHaveAttribute("dir", "auto");

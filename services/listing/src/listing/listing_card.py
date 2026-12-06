@@ -51,9 +51,23 @@ def _sentence(parts: list[tuple[str, Any]]) -> str | None:
     return ". ".join(known) + "." if known else None
 
 
+def _english_car_name(make: str | None, commercial_name: str | None) -> str:
+    """The registry's commercial name often starts with the make ("MAZDA 3"), so repeating the
+    make would read "Mazda MAZDA 3"."""
+    make = (make or "").strip()
+    commercial_name = (commercial_name or "").strip()
+    if not make or not commercial_name:
+        return make or commercial_name
+    make_words = make.casefold().split()
+    commercial_words = commercial_name.casefold().split()
+    if commercial_words[: len(make_words)] == make_words:
+        return commercial_name
+    return f"{make} {commercial_name}"
+
+
 def _car_lines(car: dict[str, Any], seats: int | None) -> list[str | None]:
     specs = car.get("specs") or {}
-    english = " ".join(str(v) for v in (car.get("make_en"), car.get("commercial_name")) if v)
+    english = _english_car_name(car.get("make_en"), car.get("commercial_name"))
     hebrew = " ".join(str(v) for v in (car.get("make_he"), car.get("model_he")) if v)
     fuel = car.get("fuel")
     return [

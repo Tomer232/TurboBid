@@ -38,7 +38,7 @@ test("AC-22, AC-23: a draft from its plate, three photos, submit, then live", as
   await signIn(page, SELLER_ACCOUNT, "en");
   await page.goto("/en/sell");
   await page.getByLabel("Plate number").fill("12-345-678");
-  await expect(page.getByRole("region", { name: "From the registry" })).toContainText("Mazda Mazda 3");
+  await expect(page.getByRole("region", { name: "From the registry" })).toContainText("Mazda 3");
   await page.getByLabel("Current mileage (km)").fill("86400");
   await page.getByLabel("Starting price (NIS)").fill("60000");
   await page.getByLabel("Title").fill("Mazda 3, one careful owner");
