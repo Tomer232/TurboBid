@@ -6,6 +6,7 @@ import { uploadFile } from "@/lib/api/upload";
 import {
   asPublicView,
   checkFailedListing,
+  checkingListing,
   draftListing,
   LISTING_IDS,
   SELLER,
@@ -295,6 +296,79 @@ describe("a failed check (AC-25)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(sentence);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Submit again" })).toBeEnabled();
+  });
+});
+
+describe("check progress (AC-8, CP-4, C-15)", () => {
+  /** Each document row of the progress list: its check status and its text. */
+  function progressRows() {
+    return within(section("Documents in this check"))
+      .getAllByRole("listitem")
+      .map((row) => [row.getAttribute("data-check-status"), row.textContent]);
+  }
+
+  it("AC-8: while checking, each document shows its file name, its type once known, and its status in words", async () => {
+    stubApi({ listing: checkingListing(NOW) });
+    renderSellerPage(checkingListing(NOW));
+    await settle();
+
+    expect(progressRows()).toEqual([
+      ["done", "rishayon.pdf (Vehicle licence)Read"],
+      ["reading", "bituach.pdfBeing read now"],
+      ["pending", "shiabud.pdfWaiting to be read"],
+      ["failed", "photo-dark.jpgCould not be read"],
+    ]);
+    // An icon supports each status word; it never replaces it.
+    for (const row of within(section("Documents in this check")).getAllByRole("listitem")) {
+      expect(row.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    }
+  });
+
+  it("AC-8: in Hebrew, the same statuses in Hebrew words", async () => {
+    stubApi({ listing: checkingListing(NOW) });
+    renderInApp(<SellerListingView listingId={LISTING_IDS.checking} />, { user: SELLER_USER, locale: "he" });
+    await settle();
+
+    const rows = within(screen.getByRole("region", { name: "המסמכים בבדיקה הזו" })).getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "rishayon.pdf (רישיון רכב)נקרא",
+      "bituach.pdfנקרא עכשיו",
+      "shiabud.pdfממתין לקריאה",
+      "photo-dark.jpgלא ניתן היה לקרוא",
+    ]);
+  });
+
+  it("CP-4: the page's poll moves each status along, then the badges replace the list once live", async () => {
+    const state: ApiState = { listing: checkingListing(NOW) };
+    stubApi(state);
+    renderSellerPage(state.listing);
+    await settle();
+
+    state.listing = {
+      ...state.listing,
+      documents: state.listing.documents.map((document) => ({ ...document, check_status: "done" as const })),
+    };
+    await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS));
+    expect(progressRows().map(([status]) => status)).toEqual(["done", "done", "done", "done"]);
+
+    state.listing = { ...sellerLiveListing(NOW), id: LISTING_IDS.checking };
+    await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS));
+    expect(screen.queryByRole("region", { name: "Documents in this check" })).not.toBeInTheDocument();
+    expect(section("Checks")).toBeInTheDocument();
+  });
+
+  it("CP-4: documents without a check status (listing-service before 016a) add nothing to the page", async () => {
+    const listing = checkingListing(NOW);
+    const withoutStatus = {
+      ...listing,
+      documents: listing.documents.map((document) => ({ ...document, check_status: undefined })),
+    };
+    stubApi({ listing: withoutStatus });
+    renderSellerPage(withoutStatus);
+    await settle();
+
+    expect(screen.getByRole("status")).toHaveTextContent("The documents are being checked");
+    expect(screen.queryByRole("region", { name: "Documents in this check" })).not.toBeInTheDocument();
   });
 });
 
