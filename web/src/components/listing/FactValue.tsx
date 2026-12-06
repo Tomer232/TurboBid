@@ -7,7 +7,7 @@ import { Mileage } from "./Mileage";
 // The field names a document reading can produce (agent-service, spec 006b), by how each
 // value is shown.
 const DATE_FIELDS = new Set(["ownership_date", "validity_date", "issue_date", "period_from", "period_to", "date"]);
-const COUNT_FIELDS = new Set(["claims_count", "active_pledges"]);
+const COUNT_FIELDS = new Set(["claims_count"]);
 const LEFT_TO_RIGHT_FIELDS = new Set(["plate", "vin", "year", "station_licence_number"]);
 const CLAIM_FIELD = /^claim\.(\d+)\.(date|damage_type|status)$/;
 const FINDING_FIELD = /^finding\./;
