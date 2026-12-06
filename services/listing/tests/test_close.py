@@ -83,6 +83,7 @@ def test_ac11_close_with_no_bids(seller, clock, db):
         "outcome": "no_bids",
         "winner_id": None,
         "final_price": None,
+        "request_id": event.payload["request_id"],  # spec 009 E-1
         "occurred_at": ends_at.isoformat(),
     }
     (status_event,) = _closed_events(db, lid)

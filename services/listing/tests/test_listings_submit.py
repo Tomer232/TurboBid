@@ -222,4 +222,6 @@ def test_ac16_resubmit_from_check_failed(client, add_vehicle, db):
     assert resp.status_code == 202
     assert resp.json()["status"] == "checking"
     assert resp.json()["status_reason"] is None
-    assert len(_outbox(db, listing["id"])) == 2
+    # Two submits, and the failed check between them (spec 009 NA-2).
+    event_types = sorted(row.event_type for row in _outbox(db, listing["id"]))
+    assert event_types == ["listing.check_failed", "listing.created", "listing.created"]
