@@ -30,7 +30,7 @@
 | Badge | Evidence | Red, only from a fact | Green |
 |---|---|---|---|
 | Identity: is this the car? | Registry; vehicle licence | A licence field contradicts the registry | Licence matches the registry on plate, VIN, model, year and validity date |
-| History: what happened to it? | Registry owners, mileage and recalls; insurers' claims report; lien report | Mileage lower than an earlier reading; total loss or theft claim; active lien; open safety recall | Clean registry rows and a claims report under 30 days old with no claims |
+| History: what happened to it? | Registry owners, mileage and recalls; insurers' claims report | Mileage lower than an earlier reading; total loss or theft claim; open safety recall | Clean registry rows and a claims report under 30 days old with no claims |
 | Condition: what state is it in? | Pre-purchase inspection report; garage invoices | Structural, engine, gearbox or airbag fault in the inspection | Inspection under 90 days old from a licensed station, no safety finding |
 
 - **Yellow:** partial evidence or a caution (ex-leasing or rental car, no claims report, expired document). **Grey:** nothing to judge. Missing evidence is never red.
@@ -136,7 +136,7 @@ Beyond the course: Bedrock, SQS with a DLQ, SNS, EventBridge Scheduler. No RDS (
 | 4 | Evaluation judge | GPT | answer and sources → faithful or not | A different model family from the one it grades; 20 verdicts checked by hand |
 
 - **Models:** Claude Sonnet and GPT on Bedrock, within the staff's limit. **Badges use no LLM:** the model only reads documents; fixed rules in code set the colours.
-- **Document types, all in Hebrew:** vehicle licence, insurers' claims report, lien report, inspection report, garage invoice; plus the odometer photo.
+- **Document types, all in Hebrew:** vehicle licence, insurers' claims report, inspection report, garage invoice; plus the odometer photo.
 - **RAG, built by us.** Corpus: each listing's document chunks, one generated card per listing for cross-listing search, and per-model statistics computed from the registry (recall campaigns, median mileage by age), shown as context only. Buyers see facts and quotes, not files, and one listing's documents are never retrievable from another. Query: vector similarity fused with Postgres full-text by reciprocal rank, in SQL. The embedding model, Titan Embed v2 or Cohere Embed v4, is chosen by recall@5 on our Hebrew questions.
 - **Evaluation.** Extraction: 25 real documents, exact match per field. Retrieval: 40 Hebrew questions, recall@5 for vector, full-text and fused; target ≥ 0.80. Answers: 40 answerable and 20 unanswerable questions, 3 with injected instructions; targets: pass rate ≥ 0.85, 18 of 20 refused.
 - **Price range, on hold** until a source of asking prices is chosen (Yad2 has no open API); nothing else depends on it. Not an LLM: gradient-boosted quantile models (10%, 50%, 90%) on asking price divided by the importer's list price when new, from age, mileage, owners and original use. Trained on a one-time sample of public asking prices and labelled as such. No range for models outside the training data.

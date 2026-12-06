@@ -95,7 +95,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | D-1 | Up to 10 files per listing: PDF, JPG or PNG, 10 MB each, at most 5 pages per PDF | M |
 | D-2 | File type is checked by content, not by extension. Wrong type or size is rejected with a specific code | M |
 | D-3 | Files go to a private S3 bucket. No file is reachable by a public URL | M |
-| D-4 | Each file is classified by the model as one of: `vehicle_licence`, `claims_report` (insurers' clearing-center report), `lien_report`, `inspection_report` (pre-purchase inspection), `garage_invoice`, `odometer_photo`, `other`. The seller does not pick the type | M |
+| D-4 | Each file is classified by the model as one of: `vehicle_licence`, `claims_report` (insurers' clearing-center report), `inspection_report` (pre-purchase inspection), `garage_invoice`, `odometer_photo`, `other`. The seller does not pick the type | M |
 | D-5 | Each type has a fixed field schema (table below). The model fills it as structured output. `other` gets a one-paragraph summary and no fields | M |
 | D-6 | Every extracted field is stored as a fact with its value, the exact text it was read from, the page, and a status: `verified` (passed validation), `unverified` (failed validation) or absent. A file that cannot be read is listed as unreadable, with no guessed content | M |
 | D-7 | Validation in code, never in the prompt: plate is 7 or 8 digits; VIN is 17 characters after normalisation; dates parse and are not in the future; odometer readings are positive integers. A failing field is stored as `unverified` and never corrected | M |
@@ -112,9 +112,8 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 
 | Type | Fields |
 |---|---|
-| `vehicle_licence` | plate, VIN, make, model, year, colour, ownership date, validity date, tyre sizes, lien remark (yes or no) |
+| `vehicle_licence` | plate, VIN, make, model, year, colour, ownership date, validity date, tyre sizes |
 | `claims_report` | plate, issue date, period covered; per claim: date, damage type (partial, theft, total loss), status |
-| `lien_report` | plate, issue date, active pledges (count) |
 | `inspection_report` | plate, VIN, date, station name and licence number, odometer; findings per section: engine, gearbox, brakes, suspension, chassis and body, airbags, each as ok, minor or fault |
 | `garage_invoice` | plate, date, garage name, odometer, work summary (one line) |
 | `odometer_photo` | odometer reading |
@@ -141,8 +140,8 @@ The model reads documents. Code decides everything in this section.
 | C-14 | The listing carries a fixed notice of what is not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim | M |
 | C-15 | A seller sees check progress while the listing is in `checking`: each document as pending, running, done or failed, then the badges | S |
 | C-16 | **Trust rank.** A sort key stored on the listing: no red badge first; then more green badges; then higher coverage; then the newest document date. A listing with only grey badges ranks above any listing with a red one. The number is never shown | M |
-| C-17 | **Expiry.** A claims report or lien report counts for 30 days from its issue date; an inspection report gives green for 90 days. After that the document still shows, and its badge drops to yellow with the reason "document expired". A nightly job re-evaluates | M |
-| C-18 | Only an original PDF with a text layer can give green from a claims report or a lien report. A photo or scan of one gives at most yellow, with the reason stated | S |
+| C-17 | **Expiry.** A claims report counts for 30 days from its issue date; an inspection report gives green for 90 days. After that the document still shows, and its badge drops to yellow with the reason "document expired". A nightly job re-evaluates | M |
+| C-18 | Only an original PDF with a text layer can give green from a claims report. A photo or scan of one gives at most yellow, with the reason stated | S |
 | C-19 | Per-model statistics (G-13) appear beside the badges as context, labelled as about the model. They never change a colour | S |
 
 **Identity: is this the car?**
@@ -159,9 +158,9 @@ The model reads documents. Code decides everything in this section.
 
 | Colour | Rule |
 |---|---|
-| Red | A mileage reading lower than an earlier one (C-7); claims report shows a total loss or a theft claim; lien report shows an active pledge; an open recall of type "serial safety defect" |
-| Yellow | Original use is leasing, rental, driving school, state fleet or tourism; the current owner type is dealer or company; a structural-change or LPG flag is set; claims report shows partial-damage claims; no claims report ("insurance history not provided"); an expired claims or lien report (C-17) |
-| Green | Registry mileage and ownership rows exist, a valid claims report shows no claims, and no red or yellow rule fires. "No pledge" is added to the reasons when a valid lien report is present |
+| Red | A mileage reading lower than an earlier one (C-7); claims report shows a total loss or a theft claim; an open recall of type "serial safety defect" |
+| Yellow | Original use is leasing, rental, driving school, state fleet or tourism; the current owner type is dealer or company; a structural-change or LPG flag is set; claims report shows partial-damage claims; no claims report ("insurance history not provided"); an expired claims report (C-17) |
+| Green | Registry mileage and ownership rows exist, a valid claims report shows no claims, and no red or yellow rule fires |
 | Grey | First registered before 2017 and no documents: there is nothing to judge |
 
 An open recall of type "technical service campaign" is shown as a reason and does not change the colour.
@@ -432,8 +431,9 @@ First every should and could item above. Then: 1. the MCP endpoint 2. find me a 
 | Is the vehicle licence required to list? | No. Without it Identity is yellow (C-3). Follows "anyone can list" |
 | Does the seller type the owner count? | No. Owners come from the registry, so there is nothing to contradict |
 | Minimum bid increment | 500 NIS (B-2) |
-| A scan or photo of a claims or lien report | At most yellow; only the original PDF can give green (C-18, a should) |
+| A scan or photo of a claims report | At most yellow; only the original PDF can give green (C-18, a should) |
 | Is the licensed-garage list a must? | Yes, because the Condition green rule needs it (G-12), with an ADR if the dataset cannot be loaded |
+| Liens and pledges | **Not checked at all** (Tomer, 6 Dec, ADR 004): no lien report, no lien field, no lien rule. A lien report a seller uploads is read as `other` |
 | Price range | **On hold** (section 10). Not built until Tomer picks a source of asking prices |
 
 **Open items**

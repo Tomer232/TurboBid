@@ -1,5 +1,7 @@
 # Spec 003: photos, documents and the outbox relay
 
+> **Superseded in part (6 Dec 2026):** liens are no longer checked (ADR 004, spec 018). Every mention of `lien_report`, `lien_remark`, `active_pledges`, `history.active_pledge` or `history.no_pledge` below is void.
+
 ## 1. Goal
 
 Let a seller add photos and car documents to a listing, stored privately in S3, and make listing-service's events actually leave the building: a relay process that sends `outbox` rows to SQS. Listing-service only.
