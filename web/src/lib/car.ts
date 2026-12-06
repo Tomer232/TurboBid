@@ -7,10 +7,16 @@ export function isPersonalImport(car: CarCard | PersonalImportCard): car is Pers
 
 /** The registry's commercial name often starts with the make ("MAZDA 3"); repeating the make
  * would read "Mazda MAZDA 3". */
-export function englishCarName(make: string | null | undefined, commercialName: string | null | undefined): string {
-  if (!make || !commercialName) return make || commercialName || "";
-  const firstWord = commercialName.trim().split(/\s+/)[0];
-  const startsWithMake = firstWord.toLowerCase() === make.trim().toLowerCase();
+export function englishCarName(
+  rawMake: string | null | undefined,
+  rawCommercialName: string | null | undefined,
+): string {
+  const make = (rawMake ?? "").trim();
+  const commercialName = (rawCommercialName ?? "").trim();
+  if (!make || !commercialName) return make || commercialName;
+  const makeWords = make.toLowerCase().split(/\s+/).filter(Boolean);
+  const commercialWords = commercialName.toLowerCase().split(/\s+/).filter(Boolean);
+  const startsWithMake = makeWords.every((word, index) => commercialWords[index] === word);
   return startsWithMake ? commercialName : `${make} ${commercialName}`;
 }
 

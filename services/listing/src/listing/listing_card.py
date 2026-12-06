@@ -54,10 +54,13 @@ def _sentence(parts: list[tuple[str, Any]]) -> str | None:
 def _english_car_name(make: str | None, commercial_name: str | None) -> str:
     """The registry's commercial name often starts with the make ("MAZDA 3"), so repeating the
     make would read "Mazda MAZDA 3"."""
+    make = (make or "").strip()
+    commercial_name = (commercial_name or "").strip()
     if not make or not commercial_name:
-        return make or commercial_name or ""
-    first_word = commercial_name.split(maxsplit=1)[0]
-    if first_word.casefold() == make.strip().casefold():
+        return make or commercial_name
+    make_words = make.casefold().split()
+    commercial_words = commercial_name.casefold().split()
+    if commercial_words[: len(make_words)] == make_words:
         return commercial_name
     return f"{make} {commercial_name}"
 

@@ -50,6 +50,10 @@ describe("englishCarName", () => {
     expect(englishCarName("Mazda", "MAZDA 3")).toBe("MAZDA 3");
   });
 
+  it("does not repeat a make of two words", () => {
+    expect(englishCarName("Alfa Romeo", "ALFA ROMEO GIULIA")).toBe("ALFA ROMEO GIULIA");
+  });
+
   it("joins the make and a commercial name that does not start with it", () => {
     expect(englishCarName("Mazda", "CX-5")).toBe("Mazda CX-5");
   });

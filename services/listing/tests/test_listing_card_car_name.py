@@ -14,6 +14,15 @@ def test_commercial_name_starting_with_the_make_is_not_repeated() -> None:
     assert _name_line({"make_en": "Mazda", "commercial_name": "MAZDA 3"}) == "MAZDA 3"
 
 
+def test_make_of_two_words_is_not_repeated() -> None:
+    car = {"make_en": "Land Rover", "commercial_name": "LAND ROVER DEFENDER"}
+    assert _name_line(car) == "LAND ROVER DEFENDER"
+
+
+def test_whitespace_only_commercial_name_is_skipped() -> None:
+    assert _name_line({"make_en": "Mazda", "commercial_name": "  "}) == "Mazda"
+
+
 def test_commercial_name_without_the_make_is_joined_to_it() -> None:
     assert _name_line({"make_en": "Mazda", "commercial_name": "CX-5"}) == "Mazda CX-5"
 
