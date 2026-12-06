@@ -12,6 +12,7 @@ from tb_common.settings import SettingsError, env_bool, env_int, env_str
 DEFAULT_REGISTRY_BASE_URL = "https://data.gov.il"
 DEFAULT_REGISTRY_DOWNLOAD_DIR = str(Path(tempfile.gettempdir()) / "turbobid-registry")
 DEFAULT_AGENT_SERVICE_URL = "http://127.0.0.1:8002"
+DEFAULT_SITE_BASE_URL = "http://localhost:3000"
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,8 @@ class Settings:
     # Spec 008a: agent-service answers questions (QA-11: the call gives up after this long).
     agent_service_url: str = DEFAULT_AGENT_SERVICE_URL
     answer_timeout_seconds: int = 25
+    # Spec 009 I-9.d: links in emails point to the web site at this address.
+    site_base_url: str = DEFAULT_SITE_BASE_URL
 
     def __post_init__(self) -> None:
         if not self.session_secret or len(self.session_secret) < MIN_SECRET_LENGTH:
@@ -64,6 +67,7 @@ class Settings:
             agent_service_url=env_str("AGENT_SERVICE_URL", DEFAULT_AGENT_SERVICE_URL)
             or DEFAULT_AGENT_SERVICE_URL,
             answer_timeout_seconds=env_int("ANSWER_TIMEOUT_SECONDS", 25),
+            site_base_url=env_str("SITE_BASE_URL", DEFAULT_SITE_BASE_URL) or DEFAULT_SITE_BASE_URL,
         )
 
 

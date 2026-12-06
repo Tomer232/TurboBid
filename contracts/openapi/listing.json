@@ -2787,6 +2787,184 @@
         "title": "MyBidPage",
         "type": "object"
       },
+      "MyNotificationOut": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "listing_live",
+              "check_failed",
+              "outbid",
+              "question_for_seller",
+              "question_answered",
+              "auction_won",
+              "auction_sold",
+              "auction_unsold"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "read": {
+            "title": "Read",
+            "type": "boolean"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "listing_id",
+          "subject",
+          "body",
+          "read",
+          "created_at"
+        ],
+        "title": "MyNotificationOut",
+        "type": "object"
+      },
+      "MyNotificationPage": {
+        "properties": {
+          "items": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/MyNotificationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unread_count": {
+            "title": "Unread Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total",
+          "unread_count"
+        ],
+        "title": "MyNotificationPage",
+        "type": "object"
+      },
+      "NotificationIn": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "listing_live",
+              "check_failed",
+              "outbid",
+              "question_for_seller",
+              "question_answered",
+              "auction_won",
+              "auction_sold",
+              "auction_unsold"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "outbid: {amount}; question_for_seller: {question_id}; auction_unsold: {outcome}; every other kind: {}",
+            "title": "Params",
+            "type": "object"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "user_id",
+          "kind",
+          "listing_id"
+        ],
+        "title": "NotificationIn",
+        "type": "object"
+      },
+      "NotificationOut": {
+        "properties": {
+          "body": {
+            "description": "Plain text; starts with the subject line",
+            "title": "Body",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "boolean"
+          },
+          "sns_subject": {
+            "description": "ASCII, under 100 characters, for SNS Publish",
+            "title": "Sns Subject",
+            "type": "string"
+          },
+          "subject": {
+            "description": "In the recipient's language",
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sent",
+          "subject",
+          "body",
+          "sns_subject"
+        ],
+        "title": "NotificationOut",
+        "type": "object"
+      },
       "OpenRecall": {
         "properties": {
           "category": {
@@ -4456,6 +4634,44 @@
         "title": "TransitionIn",
         "type": "object"
       },
+      "UnreadCountOut": {
+        "properties": {
+          "unread_count": {
+            "title": "Unread Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unread_count"
+        ],
+        "title": "UnreadCountOut",
+        "type": "object"
+      },
+      "UserContactOut": {
+        "description": "Spec 009 NA-4: internal only, so the worker can subscribe and address a user.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name"
+        ],
+        "title": "UserContactOut",
+        "type": "object"
+      },
       "UserMeOut": {
         "properties": {
           "created_at": {
@@ -4563,7 +4779,7 @@
     }
   },
   "info": {
-    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a).",
+    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a).",
     "title": "TurboBid listing-service",
     "version": "0.1.0"
   },
@@ -6425,6 +6641,106 @@
         ]
       }
     },
+    "/api/v1/users/me/notifications": {
+      "get": {
+        "description": "N-7.a: the signed-in user's own records, newest first, with the unread count.",
+        "operationId": "my_notifications_api_v1_users_me_notifications_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyNotificationPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "My Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/users/me/notifications/read": {
+      "post": {
+        "description": "N-7.a: mark every one of the user's records read.",
+        "operationId": "mark_my_notifications_read_api_v1_users_me_notifications_read_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          }
+        },
+        "summary": "Mark My Notifications Read",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
     "/api/v1/users/me/questions/awaiting-reply": {
       "get": {
         "description": "QA-10: the seller's not_provided questions across their listings, oldest first.",
@@ -6835,7 +7151,7 @@
     },
     "/internal/v1/listings/{listing_id}/transitions": {
       "post": {
-        "description": "Worker-driven transitions. Repeating the current status is a no-op (idempotent).\n\nSpec 002 L-live: going live also writes a `listing.live` outbox row, in the same\ntransaction, so the worker can schedule the close at `ends_at`.",
+        "description": "Worker-driven transitions. Repeating the current status is a no-op (idempotent).\n\nSpec 002 L-live: going live also writes a `listing.live` outbox row, in the same\ntransaction, so the worker can schedule the close at `ends_at`. Spec 009 NA-2: failing\nthe checks writes a `listing.check_failed` row the same way.",
         "operationId": "transition_internal_v1_listings__listing_id__transitions_post",
         "parameters": [
           {
@@ -6902,6 +7218,125 @@
           }
         },
         "summary": "Transition",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/notifications": {
+      "post": {
+        "description": "N-8.a: create the record, or return the existing one with whether it was sent.\n\nTwo simultaneous creates both insert with ON CONFLICT DO NOTHING on the unique key, so\none row is left and both callers get it.",
+        "operationId": "create_notification_internal_v1_notifications_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The record already existed; returned as stored"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "user_not_found, listing_not_found, question_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_sold"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "wrong_recipient, validation_error"
+          }
+        },
+        "summary": "Create Notification",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/notifications/{notification_id}/sent": {
+      "put": {
+        "description": "NA-3: marking twice keeps the first time.",
+        "operationId": "mark_sent_internal_v1_notifications__notification_id__sent_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "notification_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Mark Sent",
         "tags": [
           "internal"
         ]
@@ -7091,6 +7526,60 @@
           }
         },
         "summary": "Model Stats",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/users/{user_id}": {
+      "get": {
+        "description": "NA-4: the only route besides GET /users/me that returns an email (AC-3).",
+        "operationId": "user_contact_internal_v1_users__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserContactOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "user_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "User Contact",
         "tags": [
           "internal"
         ]

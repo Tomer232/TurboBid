@@ -1,0 +1,442 @@
+"""Spec 009a: notification records, their text in the recipient's language, the events the
+worker needs, and the user's own list (NA-1 to NA-4, N-8.a, N-7.a, I-9; AC-1 to AC-3,
+AC-13 to AC-15, AC-18)."""
+
+from __future__ import annotations
+
+import re
+import threading
+import uuid
+from datetime import UTC, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+from listing import openapi
+from listing.models import Badge, Listing, Notification, Outbox, Question
+from listing_testkit import (
+    bid,
+    close_now,
+    create_listing,
+    end_now,
+    make_live,
+    sign_up,
+    transition,
+)
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+NOTIFICATIONS = "/internal/v1/notifications"
+SITE = "http://localhost:3000"
+KINDS = (
+    "listing_live",
+    "check_failed",
+    "outbid",
+    "question_for_seller",
+    "question_answered",
+    "auction_won",
+    "auction_sold",
+    "auction_unsold",
+)
+
+
+def outbox(db: Session, event_type: str) -> list[Outbox]:
+    db.expire_all()
+    return db.scalars(select(Outbox).where(Outbox.event_type == event_type)).all()
+
+
+def create(client: TestClient, user_id: str, kind: str, listing_id: str, **extra) -> dict:
+    body = {
+        "event_id": extra.pop("event_id", str(uuid.uuid4())),
+        "user_id": user_id,
+        "kind": kind,
+        "listing_id": listing_id,
+        "params": extra.pop("params", {}),
+    }
+    return client.post(NOTIFICATIONS, json=body)
+
+
+def add_badges(db: Session, listing_id: str) -> None:
+    for badge, colour in (("identity", "green"), ("history", "yellow"), ("condition", "grey")):
+        db.add(
+            Badge(
+                listing_id=listing_id,
+                badge=badge,
+                colour=colour,
+                reasons=[{"rule_id": "x"}],
+                coverage={},
+                nudges=[],
+                evaluated_at=datetime.now(UTC),
+            )
+        )
+    db.commit()
+
+
+def add_question(db: Session, listing_id: str, asker_id: str, text: str) -> str:
+    question = Question(
+        id=uuid.uuid4(),
+        listing_id=listing_id,
+        asker_id=asker_id,
+        text=text,
+        language="en",
+        status="not_provided",
+        sentences=[],
+    )
+    db.add(question)
+    db.commit()
+    return str(question.id)
+
+
+@pytest.fixture
+def sold(client, make_client, add_vehicle, db, engine):
+    """A seller and a buyer in the given locales, and a listing the buyer won for 65,000."""
+
+    def _make(seller_locale: str = "en", buyer_locale: str = "en") -> dict:
+        add_vehicle()
+        seller = sign_up(client, email="seller@example.com", locale=seller_locale)
+        listing = make_live(client)
+        add_badges(db, listing["id"])
+        buyer_client = make_client()
+        buyer = sign_up(buyer_client, email="buyer@example.com", locale=buyer_locale)
+        assert bid(buyer_client, listing["id"], 65000).status_code == 201
+        return {"seller": seller, "buyer": buyer, "listing": listing}
+
+    return _make
+
+
+# ---------- events (AC-1, AC-18) ----------
+
+
+def test_ac1_sign_up_writes_one_user_created_row(client, db):
+    """AC-1 / NA-1: sign-up leaves one `user.created` outbox row with the user's id."""
+    user = sign_up(client)
+    rows = outbox(db, "user.created")
+    assert len(rows) == 1
+    assert rows[0].payload["user_id"] == user["id"]
+    assert set(rows[0].payload) >= {"event_id", "user_id", "occurred_at"}
+
+
+def test_ac1_check_failed_transition_writes_one_row(client, add_vehicle, db):
+    """AC-1 / NA-2: the move to `check_failed` leaves one `listing.check_failed` row with
+    the reason; repeating the transition adds none."""
+    add_vehicle()
+    seller = sign_up(client)
+    listing_id = create_listing(client)["id"]
+    assert client.post(f"/api/v1/listings/{listing_id}/submit").status_code == 202
+    assert transition(client, listing_id, "check_failed", "licence_mismatch").status_code == 200
+    assert transition(client, listing_id, "check_failed", "licence_mismatch").status_code == 200
+    rows = outbox(db, "listing.check_failed")
+    assert len(rows) == 1
+    payload = rows[0].payload
+    assert payload["listing_id"] == listing_id
+    assert payload["seller_id"] == seller["id"]
+    assert payload["reason"] == {"code": "licence_mismatch", "message": ""}
+    assert set(payload) >= {"event_id", "occurred_at"}
+
+
+def test_ac18_auction_closed_rows_carry_request_id(client, sold, engine, db):
+    """AC-18 / E-1: `auction.closed` carries the request id of the close call."""
+    world = sold()
+    listing_id = world["listing"]["id"]
+    end_now(engine, listing_id)
+    resp = client.post(
+        f"/internal/v1/listings/{listing_id}/close", headers={"X-Request-Id": "req-close-1"}
+    )
+    assert resp.status_code == 200
+    rows = outbox(db, "auction.closed")
+    assert [r.payload["request_id"] for r in rows] == ["req-close-1"]
+
+
+# ---------- the record (AC-2, NA-3) ----------
+
+
+def test_ac2_creating_twice_returns_the_same_record(client, sold, db):
+    """AC-2 / N-8.a: 201 then 200 with the same id; `sent` stays false until marked."""
+    world = sold()
+    event_id = str(uuid.uuid4())
+    args = (client, world["buyer"]["id"], "auction_won", world["listing"]["id"])
+    close_now(client, db.get_bind(), world["listing"]["id"])
+    first = create(*args, event_id=event_id)
+    second = create(*args, event_id=event_id)
+    assert first.status_code == 201, first.text
+    assert second.status_code == 200
+    assert first.json() == second.json()
+    assert first.json()["sent"] is False
+
+
+def test_ac2_simultaneous_creates_leave_one_row(app, sold, db):
+    """AC-2: two creates at the same moment leave one row and both get it."""
+    world = sold()
+    event_id = str(uuid.uuid4())
+    results: list[dict] = []
+    barrier = threading.Barrier(2)
+
+    def worker() -> None:
+        with TestClient(app) as c:
+            barrier.wait()
+            resp = create(
+                c, world["seller"]["id"], "listing_live", world["listing"]["id"], event_id=event_id
+            )
+            results.append({"status": resp.status_code, **resp.json()})
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(r["status"] for r in results) == [200, 201]
+    assert results[0]["id"] == results[1]["id"]
+    assert db.scalar(select(func.count()).select_from(Notification)) == 1
+
+
+def test_na3_mark_sent_twice_is_harmless(client, sold):
+    """NA-3: marking sent returns `sent: true`; a second mark keeps it; the next create
+    returns the record as sent."""
+    world = sold()
+    event_id = str(uuid.uuid4())
+    created = create(
+        client, world["seller"]["id"], "listing_live", world["listing"]["id"], event_id=event_id
+    ).json()
+    for _ in range(2):
+        resp = client.put(f"{NOTIFICATIONS}/{created['id']}/sent")
+        assert resp.status_code == 200
+        assert resp.json()["sent"] is True
+    again = create(
+        client, world["seller"]["id"], "listing_live", world["listing"]["id"], event_id=event_id
+    )
+    assert again.status_code == 200
+    assert again.json()["sent"] is True
+    assert client.put(f"{NOTIFICATIONS}/{uuid.uuid4()}/sent").status_code == 404
+
+
+def test_n8a_unknown_user_listing_and_params_that_do_not_fit_the_kind(client, sold):
+    """N-8.a: unknown user or listing is 404; params must fit the kind (I-9.b)."""
+    world = sold()
+    seller_id, listing_id = world["seller"]["id"], world["listing"]["id"]
+    assert create(client, str(uuid.uuid4()), "listing_live", listing_id).json()["code"] == (
+        "user_not_found"
+    )
+    assert create(client, seller_id, "listing_live", str(uuid.uuid4())).json()["code"] == (
+        "listing_not_found"
+    )
+    for kind, params in (
+        ("outbid", {}),
+        ("outbid", {"amount": "a lot"}),
+        ("listing_live", {"amount": 5}),
+        ("auction_unsold", {"outcome": "sold"}),
+        ("question_for_seller", {"question_id": "nope"}),
+    ):
+        resp = create(client, seller_id, kind, listing_id, params=params)
+        assert resp.status_code == 422, (kind, params)
+        assert resp.json()["code"] == "validation_error"
+
+
+def test_nb4_other_party_email_only_to_the_two_parties(client, sold, db, make_client):
+    """NB-4: `auction_won` goes to the winner and `auction_sold` to the seller, and only for
+    a sold listing; any other recipient is refused."""
+    world = sold()
+    listing_id = world["listing"]["id"]
+    seller_id, buyer_id = world["seller"]["id"], world["buyer"]["id"]
+    assert create(client, buyer_id, "auction_won", listing_id).json()["code"] == (
+        "listing_not_sold"
+    )
+    close_now(client, db.get_bind(), listing_id)
+    stranger = sign_up(make_client())
+    for user_id, kind in (
+        (seller_id, "auction_won"),
+        (buyer_id, "auction_sold"),
+        (stranger["id"], "auction_won"),
+    ):
+        resp = create(client, user_id, kind, listing_id)
+        assert resp.status_code == 422
+        assert resp.json()["code"] == "wrong_recipient"
+
+
+# ---------- the text (AC-14, AC-15) ----------
+
+
+def render_every_kind(client, db, world) -> dict[str, dict]:
+    """One record of every kind, each to its natural recipient."""
+    listing_id = world["listing"]["id"]
+    seller_id, buyer_id = world["seller"]["id"], world["buyer"]["id"]
+    question_id = add_question(db, listing_id, buyer_id, "Was the timing belt changed?")
+    before_close = {
+        "listing_live": create(client, seller_id, "listing_live", listing_id),
+        "outbid": create(client, buyer_id, "outbid", listing_id, params={"amount": 1234567}),
+        "question_for_seller": create(
+            client,
+            seller_id,
+            "question_for_seller",
+            listing_id,
+            params={"question_id": question_id},
+        ),
+        "question_answered": create(client, buyer_id, "question_answered", listing_id),
+        "auction_unsold": create(
+            client, seller_id, "auction_unsold", listing_id, params={"outcome": "no_bids"}
+        ),
+    }
+    db.execute(
+        update(Listing)
+        .where(Listing.id == listing_id)
+        .values(status_reason={"code": "licence_mismatch", "message": "", "details": {}})
+    )
+    db.commit()
+    before_close["check_failed"] = create(client, seller_id, "check_failed", listing_id)
+    close_now(client, db.get_bind(), listing_id)
+    after_close = {
+        "auction_won": create(client, buyer_id, "auction_won", listing_id),
+        "auction_sold": create(client, seller_id, "auction_sold", listing_id),
+    }
+    texts = {}
+    for kind, resp in {**before_close, **after_close}.items():
+        assert resp.status_code == 201, (kind, resp.text)
+        texts[kind] = resp.json()
+    return texts
+
+
+@pytest.mark.parametrize("locale", ["he", "en"])
+def test_ac15_every_kind_renders_in_both_locales(client, sold, db, locale):
+    """AC-15 / I-9.a: every kind renders from the catalogue with no raw key and no unfilled
+    placeholder; the body starts with the subject; the SNS subject is short ASCII."""
+    world = sold(seller_locale=locale, buyer_locale=locale)
+    texts = render_every_kind(client, db, world)
+    assert set(texts) == set(KINDS)
+    for kind, text in texts.items():
+        for value in (text["subject"], text["body"]):
+            assert not re.search(r"\{\w+\}", value), (kind, value)
+            assert f"{kind}." not in value
+        assert text["body"].startswith(text["subject"] + "\n\n")
+        assert text["sns_subject"].isascii() and len(text["sns_subject"]) < 100
+        link_prefix = f"{SITE}/{locale}/"
+        assert link_prefix in text["body"], kind
+
+
+def test_ac15_dates_prices_and_links_follow_the_locale(client, sold, db):
+    """AC-15 / I-9.c / I-9.d: Israel time with numeric fields only, NIS with the locale's
+    grouping, and links to pages that exist in the recipient's language."""
+    world = sold(seller_locale="he", buyer_locale="en")
+    texts = render_every_kind(client, db, world)
+    listing_id = world["listing"]["id"]
+    assert re.search(r"\d{1,2}\.\d{1,2}\.\d{4}, \d{2}:\d{2}", texts["listing_live"]["body"])
+    assert "1,234,567" in texts["outbid"]["body"] and "₪" in texts["outbid"]["body"]
+    assert f"{SITE}/en/listings/{listing_id}" in texts["outbid"]["body"]
+    assert f"{SITE}/he/sell/{listing_id}" in texts["check_failed"]["body"]
+    assert (
+        f"{SITE}/he/listings/{listing_id}#questions-heading"
+        in (texts["question_for_seller"]["body"])
+    )
+    assert "Was the timing belt changed?" in texts["question_for_seller"]["body"]
+
+
+def test_ac15_english_date_pattern(client, sold, db):
+    """I-9.c: English dates read `05/12/2026, 17:09`."""
+    world = sold(seller_locale="en")
+    text = create(client, world["seller"]["id"], "listing_live", world["listing"]["id"]).json()
+    assert re.search(r"\d{2}/\d{2}/\d{4}, \d{2}:\d{2}", text["body"])
+
+
+def test_n1a_listing_live_lists_the_badges_in_the_recipients_language(client, sold):
+    """N-1.a: each badge as its name and colour word, in the recipient's language."""
+    world = sold(seller_locale="he")
+    text = create(client, world["seller"]["id"], "listing_live", world["listing"]["id"]).json()
+    assert "זהות: ירוק" in text["body"]
+    assert "היסטוריה: צהוב" in text["body"]
+
+
+def test_nb4_sold_emails_carry_the_other_partys_email(client, sold, db):
+    """NB-4: the winner gets the seller's email and the seller the winner's; no other kind
+    carries an email address."""
+    world = sold()
+    texts = render_every_kind(client, db, world)
+    assert "seller@example.com" in texts["auction_won"]["body"]
+    assert "buyer@example.com" in texts["auction_sold"]["body"]
+    for kind in set(KINDS) - {"auction_won", "auction_sold"}:
+        assert "@" not in texts[kind]["body"], kind
+
+
+def test_ac14_language_follows_the_recipient_and_is_stored(client, sold):
+    """AC-14: `he` gets Hebrew and `en` English; once created, the record keeps its text even
+    after the user changes language."""
+    world = sold(seller_locale="he", buyer_locale="en")
+    listing_id = world["listing"]["id"]
+    event_id = str(uuid.uuid4())
+    hebrew = create(client, world["seller"]["id"], "listing_live", listing_id, event_id=event_id)
+    english = create(client, world["buyer"]["id"], "outbid", listing_id, params={"amount": 70000})
+    assert re.search("[א-ת]", hebrew.json()["subject"])
+    assert english.json()["subject"].startswith("You were outbid")
+    assert client.patch("/api/v1/users/me", json={"locale": "en"}).status_code == 200
+    again = create(client, world["seller"]["id"], "listing_live", listing_id, event_id=event_id)
+    assert again.status_code == 200
+    assert again.json()["subject"] == hebrew.json()["subject"]
+
+
+# ---------- contact details (AC-3, NA-4) ----------
+
+
+def test_ac3_internal_user_route_returns_the_email(client):
+    """AC-3 / NA-4: the internal route returns email and display name; unknown is 404."""
+    user = sign_up(client, email="dana@example.com", display_name="Dana")
+    resp = client.get(f"/internal/v1/users/{user['id']}")
+    assert resp.status_code == 200
+    assert resp.json() == {"id": user["id"], "email": "dana@example.com", "display_name": "Dana"}
+    missing = client.get(f"/internal/v1/users/{uuid.uuid4()}")
+    assert missing.status_code == 404
+    assert missing.json()["code"] == "user_not_found"
+
+
+def _schemas_with_email(spec: dict, ref: str, seen: set[str]) -> bool:
+    name = ref.rsplit("/", 1)[-1]
+    if name in seen:
+        return False
+    seen.add(name)
+    schema = spec["components"]["schemas"][name]
+    if "email" in schema.get("properties", {}):
+        return True
+    nested = re.findall(r'"\$ref": "([^"]+)"', str(schema).replace("'", '"'))
+    return any(_schemas_with_email(spec, child, seen) for child in nested)
+
+
+@pytest.mark.nodb
+def test_ac3_no_public_route_returns_an_email_except_users_me():
+    """AC-3: of the public routes, only GET /users/me has an email in its response."""
+    spec = openapi.generate()
+    with_email = set()
+    for path, operations in spec["paths"].items():
+        if not path.startswith("/api/v1"):
+            continue
+        for method, operation in operations.items():
+            content = operation.get("responses", {}).get("200", {}).get("content", {})
+            refs = re.findall(r"#/components/schemas/\w+", str(content))
+            if any(_schemas_with_email(spec, r, set()) for r in refs):
+                with_email.add(f"{method.upper()} {path}")
+    assert with_email == {"GET /api/v1/users/me"}
+
+
+# ---------- the user's own list (AC-13, N-7.a) ----------
+
+
+def test_ac13_list_shows_only_my_records_newest_first_with_unread_count(client, sold, make_client):
+    """AC-13 / N-7.a: a user sees only their own records, newest first, with a correct
+    unread count; marking read sets it to zero."""
+    world = sold()
+    listing_id = world["listing"]["id"]
+    seller_id, buyer_id = world["seller"]["id"], world["buyer"]["id"]
+    first = create(client, seller_id, "listing_live", listing_id).json()
+    second = create(
+        client, seller_id, "auction_unsold", listing_id, params={"outcome": "no_bids"}
+    ).json()
+    create(client, buyer_id, "outbid", listing_id, params={"amount": 70000})
+
+    resp = client.get("/api/v1/users/me/notifications")  # the seller's session
+    assert resp.status_code == 200
+    page = resp.json()
+    assert [item["id"] for item in page["items"]] == [second["id"], first["id"]]
+    assert page["unread_count"] == 2 and page["total"] == 2
+    assert all(item["read"] is False for item in page["items"])
+
+    marked = client.post("/api/v1/users/me/notifications/read")
+    assert marked.status_code == 200
+    assert marked.json() == {"unread_count": 0}
+    assert client.get("/api/v1/users/me/notifications").json()["unread_count"] == 0
+
+    anonymous = make_client()
+    assert anonymous.get("/api/v1/users/me/notifications").status_code == 401
