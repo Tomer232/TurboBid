@@ -17,6 +17,10 @@ Settings: `services/agent/.env.example`.
 
 Every source a tool returns gets a code-made id (`fact:`, `badge:`, `statement:`, `chunk:`) and the exact text its quotes are checked against (`answer_sources.py`): facts and badge reasons are rendered by a fixed template, a seller statement is the reply itself, a chunk is its text cut to 1,200 characters. `quote_check.py` keeps a citation only when its source was returned in this run and its quote, after NFC and whitespace normalisation and nothing else, is inside that text; a sentence with no citation left is dropped, and an answer with no sentence left becomes `not_provided`. Nothing about the question is stored here.
 
+## Find me a car (spec 015a)
+
+`POST /internal/v1/find/filters` takes a visitor's words and makes one model call on `FIND_MODEL_ID` (else the answer model) whose structured output is the F-1 filter set plus `query` and `language`. The model sees only the text, inside `<request>`, which the prompt (`prompts/find_filters.md`) declares to be data. Structured outputs cannot hold numeric bounds, so `find_filters.py` checks every field against `FindFilters`: a bad value is dropped, logged and returned in `dropped`; a reply with no usable `query` or `language` is `502 find_model_invalid`. listing-service runs the filters; nothing is stored here.
+
 ## The `vector` extension (NF-41)
 
 The migration runs `CREATE EXTENSION IF NOT EXISTS vector`. In the Docker Postgres and in CI the `turbobid` role is a superuser, so nothing else is needed. Where it is not (a local Postgres, the instance), a superuser creates the extension once per database before the first migration:
