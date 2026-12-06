@@ -32,7 +32,9 @@ def test_nf22_settings_come_from_the_environment(monkeypatch):
     monkeypatch.setenv("SCHEDULER_ROLE_ARN", "arn:aws:iam::123:role/sched")
     monkeypatch.setenv("LISTING_SERVICE_URL", "http://127.0.0.1:9001")
     monkeypatch.setenv("AGENT_SERVICE_URL", "http://127.0.0.1:9002")
+    monkeypatch.setenv("NOTIFICATIONS_TOPIC_ARN", "arn:aws:sns:il-central-1:123:notifications")
     s = Settings.from_env()
+    assert s.notifications_topic_arn == "arn:aws:sns:il-central-1:123:notifications"  # NF-22
     assert s.events_queue_url.endswith("/events")
     assert s.aws_region == "il-central-1"
     assert s.scheduler_group == "turbobid"
