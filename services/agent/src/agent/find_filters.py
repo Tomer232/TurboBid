@@ -37,8 +37,8 @@ log = logging.getLogger("agent.find_filters")
 router = APIRouter(tags=["find"])
 
 SYSTEM_PROMPT = load_prompt("find_filters.md")
-# Spec 015 NFR: about $0.01 a request.
-MAX_OUTPUT_TOKENS = 400
+# Spec 015 cost line: capped at 1000 tokens, thinking included, about $0.02 a request.
+MAX_OUTPUT_TOKENS = 1000
 EFFORT = "low"
 LANGUAGES = {language.value for language in Language}
 

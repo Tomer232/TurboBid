@@ -59,7 +59,7 @@ def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
     assert schema["additionalProperties"] is False
     assert "tool_choice" not in call and "tools" not in call
     assert "temperature" not in call and "top_p" not in call and "thinking" not in call
-    assert call["max_tokens"] == 400
+    assert call["max_tokens"] == 1000
 
 
 def test_ac3_enums_in_the_schema_are_f1s_value_sets(client, bedrock):
