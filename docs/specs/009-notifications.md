@@ -110,3 +110,36 @@ HTML email, unsubscribe management, SMS, push. Creating the topic (011). The UI'
 ## 7. Left to the Builder
 
 Email wording within the "Says" column, the exact filter-policy shape, how handler lists are registered.
+
+## 8. Update, 6 Dec 2026: language, what changed since, and the registry sync
+
+Written after 008, 010 and 014 were built. Where this section conflicts with sections 1 to 7, it wins.
+
+**Who writes the email (I-9).** listing-service renders every notification, not the worker. It already reads `web/messages`, it holds the recipient's `locale` (`users.locale`, `he` or `en`), the listing, the badges and both parties' emails. The worker only decides who gets which kind, then publishes what listing-service returns.
+
+- **I-9.a** Email text lives in `web/messages/email/he.json` and `web/messages/email/en.json`, one subject and one body template per kind. The two files have the same keys; the existing catalogue key-parity check in CI covers them (extend it if it does not).
+- **I-9.b** `POST /internal/v1/notifications` takes `{event_id, user_id, kind, listing_id, params}` instead of `{..., subject, body}`. `params` holds only what the event carries and the database does not (for `outbid`, the new amount; for `auction_unsold`, the outcome). listing-service renders `subject` and `body` in the recipient's locale **when it creates the record**, stores them, and returns `{id, sent, subject, body}`. A record that already exists is returned as stored, never re-rendered.
+- **I-9.c** Dates and times in Israel time, numeric fields only, as on the web (spec 010 I-5.a: `5.12.2026, 17:09` in Hebrew, `05/12/2026, 17:09` in English). Prices in NIS with the locale's grouping. Use Babel for number and date formatting (approved for listing-service, 6 Dec); do not format by hand.
+- **I-9.d** Links point to the site in the recipient's locale: `{SITE_BASE_URL}/{locale}/...`, to pages that exist today (listing page; the seller's listing status page for `check_failed`; the listing page's questions for `question_for_seller`). Read the routes from `web/src/app/[locale]`.
+- **I-9.e SNS subject.** SNS `Publish` accepts only an ASCII `Subject` of under 100 characters (verify this against the AWS documentation; if it is wrong, stop and tell the Architect). So the stored `subject` is the localized one (shown first in the body and in the in-app list), and the SNS `Subject` is a short ASCII line from the catalogue key `<kind>.sns_subject`, in English in both files (for example `TurboBid: your listing is live`). The body starts with the localized subject line.
+- **N-1.a** `listing_live` also lists the listing's badges, each as its colour word and badge name in the recipient's language, from the badge catalogue listing-service already uses.
+
+**Events, as built.** Use what the code emits today; change only what is listed here.
+
+- **E-1** `auction.closed` gains `request_id`, like `bid.placed` and `listing.live`. Backward compatible: an added field.
+- **E-2** `listing.check_failed` is not emitted yet: NA-2 stands. `question.forwarded` and `question.answered` already exist with `{question_id, listing_id, seller_id, asker_id, request_id}`; use them as they are.
+- **E-3** Q-9.a and AC-12 are **dropped**: 008 already sends a listing's published seller replies to the assistant in its context (008 QA-6, AC-7), so seller replies are retrievable without a chunk route.
+
+**Registry sync (014 G-11.b), added here because it lives in the same worker handler table.**
+
+- **RS-1** The worker handles `registry.sync` by calling listing-service's `POST /internal/v1/registry/load` with no body. `202` and `409 load_in_progress` are both success (a load is running either way). Other failures retry like any handler call (005). It does not wait for the load to finish. The schedule that sends the message is spec 011's (section 9, U-3).
+
+**Parts.** Unchanged: 009a (listing-service) then 009b (worker), two PRs. 009b branches from 009a's branch if 009a is not merged yet. RS-1 goes in 009b.
+
+**Added acceptance criteria**
+
+14. **AC-14** (009a) A user with locale `he` gets a Hebrew subject and body; with `en`, English; the same notification created twice returns the stored text even if the user's locale changed in between.
+15. **AC-15** (009a) Every kind renders in both locales from the catalogue, with no raw key and no unfilled placeholder in the result; dates follow I-9.c.
+16. **AC-16** (009b) Every SNS publish uses the ASCII `sns_subject` and the stored body; a Hebrew notification's SNS subject is ASCII.
+17. **AC-17** (009b) `registry.sync` calls the load route once; `409 load_in_progress` acks the message; a `500` makes it retry.
+18. **AC-18** (009a) `auction.closed` outbox rows carry `request_id`.

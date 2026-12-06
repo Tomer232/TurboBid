@@ -39,7 +39,7 @@ flowchart LR
 | 006 | Document reading, facts, badge rules, trust rank, nudges (three parts: 006a listing-service, 006b agent-service, 006c worker) | listing-service, agent-service, worker | D-4 to D-11, D-14, D-15, C-1 to C-14, C-16, C-17, L-7, R-5, NF-2, NF-12, NF-17, NF-40 (musts only; C-15, C-18, C-19, D-13, NF-8 go to a follow-up) | **built**, PRs #34, #38 and #40 merged 3 Dec | 006a and 006c now; 006b after 004 |
 | 007 | Price range | pricing-service | P-1 to P-9 | **on hold** | none |
 | 008 | Questions with quotes: ask route and Q&A (008a), the LangGraph assistant behind an internal route (008b). Find me a car is split out | listing-service, agent-service | Q-1 to Q-9, Q-13 to Q-15, NF-3, NF-13, NF-18, NF-25, NF-29 | **built**, PRs #45 and #46 merged 4 Dec | done |
-| 009 | Email notifications through SNS, in the recipient's language | listing-service, worker | N-1 to N-8, Q-9, I-9 | needs I-9 added | after 006 |
+| 009 | Email notifications through SNS, in the recipient's language; the worker's `registry.sync` handler | listing-service, worker | N-1 to N-8, I-9, G-11.b | ready (section 8, 6 Dec) | now |
 | 010 | Web UI in Hebrew and English: 010a shell, browse, listing page; 010b sell flow and dashboards; 010c questions | web | W-1 to W-10, I-1 to I-13, B-6, B-7, L-11 | **built**: 010a, 010b and 010c, PRs #47, #52 and #55 merged 5 Dec | done |
 | 011 | AWS resources, Postgres on the instance, deploy, CD to EC2 | all | NF-22, NF-23, NF-27, NF-33, NF-36, NF-41 | ready | starts after 001 |
 | 012 | MCP endpoint mounted on listing-service (ADR 002) | listing-service | M-1 to M-4, I-14 | ready | last |
