@@ -25,6 +25,7 @@ flowchart LR
     S6 --> S12[012 MCP endpoint]
     S8 --> S13[013 evaluation]
     S8 --> S15[015 find me a car]
+    S6 --> S16[016 checks follow-up]
 ```
 
 **State on 5 Dec 2026.** Requirements are at version 3 (Israel). "Ready" means the spec matches them and can be built. "Stale" means it still describes the US build and must not be handed to the Builder.
@@ -37,7 +38,7 @@ flowchart LR
 | 003 | Photos and document upload to S3, outbox relay to SQS | listing-service | D-1 to D-3, D-14, D-15, L-11, NF-7 | **built**, PR #31 merged 3 Dec | A, after 002 |
 | 004 | Chunks of three kinds, embeddings, fused retrieval with listing isolation | agent-service | R-1 to R-4, R-5 (storage), Q-7, G-13 (chunks), NF-29 | **built**, PRs #35 and #37 merged 3 Dec | B |
 | 005 | Worker: queue consumers, retries, auction close scheduling | worker | B-9, B-10, NF-6, NF-7, NF-10 | **built**, PR #20 merged 2 Dec | C |
-| 006 | Document reading, facts, badge rules, trust rank, nudges (three parts: 006a listing-service, 006b agent-service, 006c worker) | listing-service, agent-service, worker | D-4 to D-11, D-14, D-15, C-1 to C-14, C-16, C-17, L-7, R-5, NF-2, NF-12, NF-17, NF-40 (musts only; C-15, C-18, C-19, D-13, NF-8 go to a follow-up) | **built**, PRs #34, #38 and #40 merged 3 Dec | 006a and 006c now; 006b after 004 |
+| 006 | Document reading, facts, badge rules, trust rank, nudges (three parts: 006a listing-service, 006b agent-service, 006c worker) | listing-service, agent-service, worker | D-4 to D-11, D-14, D-15, C-1 to C-14, C-16, C-17, L-7, R-5, NF-2, NF-12, NF-17, NF-40 (musts only; C-15, C-18, C-19, D-13, NF-8 are spec 016) | **built**, PRs #34, #38 and #40 merged 3 Dec | 006a and 006c now; 006b after 004 |
 | 007 | Price range | pricing-service | P-1 to P-9 | **on hold** | none |
 | 008 | Questions with quotes: ask route and Q&A (008a), the LangGraph assistant behind an internal route (008b). Find me a car is split out | listing-service, agent-service | Q-1 to Q-9, Q-13 to Q-15, NF-3, NF-13, NF-18, NF-25, NF-29 | **built**, PRs #45 and #46 merged 4 Dec | done |
 | 009 | Email notifications through SNS, in the recipient's language; the worker's `registry.sync` handler | listing-service, worker | N-1 to N-8, I-9, G-11.b | ready (section 8, 6 Dec) | now |
@@ -46,6 +47,7 @@ flowchart LR
 | 012 | MCP endpoint mounted on listing-service (ADR 002) | listing-service | M-1 to M-4, I-14 | ready | last |
 | 013 | Labeled sets and evaluation, GPT judge | agent-service | R-6 to R-9, NF-25 | stale | after 008 |
 | 015 | Find me a car: the model fills the typed filters, card similarity blended with trust rank, top 5 with a "why" line (015a agent, 015b listing, 015c web) | agent-service, listing-service, web | Q-11, Q-12, Q-14, NF-13 | ready (6 Dec) | 015a and 015c now; 015b after 009a |
+| 016 | Checks follow-up: document progress, scan against original, model statistics panel and chunk, personal details out of chunks, stuck-listing timeout (016a listing, 016b agent, 016c worker, 016d web) | all four | C-15, C-18, C-19, D-13, NF-8, G-13 | ready (6 Dec) | each part after 009 and 015 merge on its service |
 
 After 001, three tracks run at the same time because each touches a different service: **A** listing-service (014, then 002, then 003), **B** agent-service (004), **C** worker (005). Two specs on the same service never run in parallel: they would collide on that service's contract file.
 
