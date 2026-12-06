@@ -80,7 +80,7 @@ listing-service orchestrates, as in 008: agent-service never calls listing-servi
 | ID | In this spec |
 |---|---|
 | Latency | `POST /listings/find` p95 under 6 s on the instance with 200 live listings (one model call, one embedding, two queries). Logged per request |
-| Cost | One Sonnet call per request, output capped at 400 tokens. About $0.01 a request; the rate limit bounds a visitor at 20 an hour |
+| Cost | One Sonnet call per request, output capped at 1000 tokens (adaptive thinking counts against the cap, so a lower one risks cut-off replies). About $0.02 a request; the rate limit bounds a visitor at 20 an hour |
 | NF-24 | The model sees only the visitor's text. No listing, user or seller data goes to it |
 | NF-25 | The text is data. Whatever it says, the only effect it can have is the F-1 values, each validated; it cannot change the route, the limit or the output format |
 | NF-13 | One Langfuse trace per request (FA-4) |
