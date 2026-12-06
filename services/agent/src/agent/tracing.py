@@ -42,13 +42,19 @@ class Tracer:
             log.warning("tracing failed", exc_info=True)
             return None
 
-    def start_trace(self, name: str, *, metadata: Mapping[str, Any]) -> Any | None:
+    def start_trace(
+        self,
+        name: str,
+        *,
+        metadata: Mapping[str, Any] | None = None,
+        input_data: Any | None = None,
+    ) -> Any | None:
         """Open a span that groups several model calls into one trace."""
         if self._langfuse is None:
             return None
         try:
             return self._langfuse.start_observation(
-                name=name, as_type="span", metadata=dict(metadata)
+                name=name, as_type="span", metadata=dict(metadata or {}), input=input_data
             )
         except Exception:
             log.warning("tracing failed", exc_info=True)
