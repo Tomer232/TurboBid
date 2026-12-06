@@ -22,6 +22,7 @@ from agent.document_source import DocumentSource, PdfCannotBeOpened, prepare_sou
 from agent.documents import remove_document, store_document
 from agent.field_validation import parse_date, validate_fields
 from agent.image_scaling import ImageCannotBeOpened
+from agent.personal_details import remove_personal_details
 from agent.problems import EMBEDDING_ERROR_CODES
 from agent.schemas import (
     ContentType,
@@ -51,6 +52,8 @@ class ReadResult:
     reading: DocumentReading
     # The text the quotes were checked against, which also becomes the chunks.
     page_texts: dict[int, str]
+    # D-13: what the model listed as personal details, removed from the chunks only.
+    personal_details: tuple[str, ...] = ()
 
 
 @router.post(
@@ -164,7 +167,7 @@ def checked_reading(
         summary=extraction.summary,
         fields=fields,
     )
-    return ReadResult(reading, page_texts)
+    return ReadResult(reading, page_texts, tuple(extraction.personal_details))
 
 
 def read_odometer(
@@ -219,16 +222,28 @@ def unreadable(
 def store_chunks(
     db: Session, bedrock: BedrockClient, request: ReadDocumentIn, result: ReadResult
 ) -> None:
-    """CK-1: a read document's pages become its chunks; any other outcome leaves none."""
+    """CK-1: a read document's pages become its chunks, without the owner's personal details
+    (D-13); any other outcome leaves none."""
     reading = result.reading
     if reading.outcome != ReadOutcome.read or reading.document_type in NOT_CHUNKED:
         remove_document(db, request.document_id)
         return
+    kept = car_identifiers(request.plate, reading.fields)
     document = DocumentIn(
         listing_id=request.listing_id,
         document_type=reading.document_type,
         issue_date=reading.issue_date,
         issuer=reading.issuer,
-        pages=[PageIn(page=number, text=text) for number, text in result.page_texts.items()],
+        pages=[
+            PageIn(page=number, text=remove_personal_details(text, result.personal_details, kept))
+            for number, text in result.page_texts.items()
+        ],
     )
     store_document(db, bedrock, request.document_id, document)
+
+
+def car_identifiers(listing_plate: str, fields: list[ReadField]) -> list[str]:
+    """PD-2: the listing's plate and the plate and VIN read from the document are facts of
+    the car, never personal details."""
+    read = [str(f.value) for f in fields if f.name in ("plate", "vin")]
+    return [listing_plate, *read]
