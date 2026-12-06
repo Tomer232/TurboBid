@@ -58,6 +58,18 @@ flowchart LR
 
 - **EV-16** `python -m eval draft retrieval|answers --listing <seed id>` proposes candidate cases from that listing's real chunks with one Sonnet call per listing, written to `eval/drafts/` (not committed). Drafts are never cases: Tomer edits, checks and moves them into the set with `reviewed: true`.
 
+### Decided in 013a review (6 Dec 2026)
+
+- **D-1** A case names its listing by `listing_id` until J-4 defines seed ids; then the field switches (EV-1).
+- **D-2** Retrieval modes are 004's enum: `vector`, `fulltext`, `fused` (EV-9 says `text`).
+- **D-3** `listing_card` is not a retrieval source (004's listing search never returns one); in `answers.jsonl` it matches a fact, badge or seller-reply citation with no document id.
+- **D-4** The judge sees each answer sentence with the quotes it cites, not whole sources: no route returns a chunk's full text, and the quotes are already checked word for word (008 QB-5). A full-text route is added only if 013b shows the quotes are too thin.
+- **D-5** The ask route allows 10 questions per listing per hour, so `answers.jsonl` spreads its 60 cases so no listing has more than 10; the runner warns before any call. No rate-limit exemption.
+- **D-6** The fused ≥ 0.80 target applies to the Hebrew questions; the English row is reported. NF-13's p95 is the round trip the runner measures; the Langfuse p95 is shown beside it.
+- **D-7** A malformed judgement counts as not faithful and is left out of judge agreement.
+- **D-8** An extraction run re-reads documents, which re-stores and re-embeds their chunks (safe, CK-2; counted in the cost estimate). The price constants in `eval/src/eval/estimate.py` are checked against Bedrock pricing before the first paid run.
+- Not built in 013a: EV-16 drafting and `eval cleanup` (the evaluation user's questions stay ordinary questions until 013b decides).
+
 ## 3. Non-functional requirements
 
 | ID | In this spec |
