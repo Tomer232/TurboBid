@@ -88,7 +88,7 @@ describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
     }
   });
 
-  it("C-12.c: coverage names the document types that are missing", () => {
+  it("C-12: coverage names the document types that are missing", () => {
     const clean = { rule_id: "history.clean", params: {}, fact_ids: [] };
     renderBadges("en", [{ badge: "history", colour: "green", reasons: [clean], coverage: { present: 1, possible: 2, missing: ["claims_report"] } }]);
     expect(badgeRow("history")).toHaveTextContent("Based on 1 of 2 documents Missing: Insurance claims report");

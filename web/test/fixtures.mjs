@@ -267,8 +267,6 @@ const FILE_NAMES = {
   inspection_report: "bdika-november.pdf",
 };
 
-const NUDGES = { identity: [], history: ["claims_report"], condition: ["garage_invoice"] };
-
 /** A document the reader could not read: only its seller ever sees it. */
 const UNREADABLE_DOCUMENT = {
   id: "d0000000-0000-4000-8000-000000000009",
@@ -282,7 +280,8 @@ const UNREADABLE_DOCUMENT = {
   check_status: "failed",
 };
 
-/** A listing as its seller sees it: the reserve, the status reason, nudges, every document
+/** A listing as its seller sees it: the reserve, the status reason, a nudge for each
+ * missing document type, every document
  * with its file name, and the facts that were not verified (V-2, NF-24.a).
  * @param {ListingDetailOut} listing
  * @returns {SellerListingDetailOut} */
@@ -291,7 +290,7 @@ export function asSellerView(listing) {
     ...listing,
     reserve_price: listing.has_reserve ? 70000 : null,
     status_reason: null,
-    badges: listing.badges.map((badge) => ({ ...badge, nudges: NUDGES[badge.badge] })),
+    badges: listing.badges.map((badge) => ({ ...badge, nudges: badge.coverage.missing })),
     documents: listing.documents.map((document) => ({
       ...document,
       original_filename: FILE_NAMES[document.document_type] ?? "document.pdf",

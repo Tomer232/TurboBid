@@ -5,9 +5,11 @@ import type { SellerListingDetailOut, UserOut } from "@/lib/api/types";
 import { uploadFile } from "@/lib/api/upload";
 import {
   asPublicView,
+  asSellerView,
   checkFailedListing,
   checkingListing,
   draftListing,
+  endingSoonListing,
   LISTING_IDS,
   SELLER,
   sellerLiveListing,
@@ -241,14 +243,25 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
 
     const nudges = within(section("Improve your checks")).getAllByRole("listitem");
     expect(nudges.map((nudge) => nudge.querySelector("p")?.textContent)).toEqual([
-      "A document of type Insurance claims report would improve: History.",
       "A document of type Garage invoice would improve: Condition.",
     ]);
-    expect(within(nudges[0]).getByRole("button", { name: "Upload: Insurance claims report" })).toBeInTheDocument();
+    expect(within(nudges[0]).getByRole("button", { name: "Upload: Garage invoice" })).toBeInTheDocument();
 
-    chooseFiles("Upload: Insurance claims report", [new File(["%PDF"], "claims.pdf", { type: "application/pdf" })]);
+    chooseFiles("Upload: Garage invoice", [new File(["%PDF"], "invoice.pdf", { type: "application/pdf" })]);
     expect(uploads[0].url).toBe(`/api/listing/listings/${LISTING_IDS.live}/documents`);
-    expect(within(section("Documents")).getByText("claims.pdf")).toBeInTheDocument();
+    expect(within(section("Documents")).getByText("invoice.pdf")).toBeInTheDocument();
+  });
+
+  it("AC-24: a History badge without a claims report nudges for one", async () => {
+    const withoutClaims = asSellerView(endingSoonListing(NOW));
+    stubApi({ listing: withoutClaims });
+    renderSellerPage(withoutClaims);
+    await settle();
+
+    const nudges = within(section("Improve your checks")).getAllByRole("listitem");
+    expect(nudges.map((nudge) => nudge.querySelector("p")?.textContent)).toContain(
+      "A document of type Insurance claims report would improve: History.",
+    );
   });
 
   it("NF-24.a: the seller sees file names, unreadable files and unverified facts", async () => {
