@@ -7,6 +7,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 ### Removed
 
 - Liens leave the web app (spec 018b, ADR 004): no `lien_report` document type, `lien_remark` or `active_pledges` label, and the tests and mock API use the insurance claims report where they used a lien report
+- Liens (spec 018a, ADR 004): the `lien_report` document type, the `lien_remark` licence field and the History rules `history.active_pledge` and `history.no_pledge` are gone from agent-service, listing-service, the eval sets' schema, both OpenAPI contracts and the badge catalogue. History's coverage is now out of 2 (registry and claims report), and only the claims report must be the original PDF (C-18). A lien report is classified `other`: kept, summarised, no fields. Migration 0011 turns stored lien reports into `other`, deletes their facts, clears a question's lien-report suggestion and narrows both document-type check constraints.
 
 ### Fixed
 
