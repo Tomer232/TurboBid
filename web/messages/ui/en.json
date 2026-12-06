@@ -39,6 +39,25 @@
       "clear": "Clear"
     }
   },
+  "find": {
+    "label": "Describe the car you need",
+    "hint": "In your own words, in Hebrew or English. We turn them into filters and show up to 5 live cars.",
+    "placeholder": "Family car, automatic, up to 80 thousand, nothing red",
+    "submit": "Find",
+    "finding": "Looking for cars that match",
+    "searched_for": "What we searched for",
+    "results_label": "Best matches",
+    "no_results": "No live car matches this right now.",
+    "rate_limited_wait": "You have searched many times in the last hour. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+    "chips": {
+      "max_price": "Up to <ltr>{price}</ltr>",
+      "min_year": "<ltr>{year}</ltr> or newer",
+      "min_seats": "At least {count} seats",
+      "make": "Make: <foreign>{make}</foreign>",
+      "no_red": "No red checks",
+      "green": "Green: {badges}"
+    }
+  },
   "card": {
     "no_photo": "No photo",
     "not_checked": "Checks not ready",
@@ -188,7 +207,8 @@
     "ai_unavailable": "The assistant is not available right now. Try again in a moment.",
     "listing_not_live": "This auction is no longer live.",
     "question_not_awaiting_reply": "This question already has a reply.",
-    "question_not_found": "This question no longer exists."
+    "question_not_found": "This question no longer exists.",
+    "find_unavailable": "Finding cars by description is not available right now. Try again later."
   },
   "field_errors": {
     "invalid": "This value is not valid.",
@@ -226,6 +246,18 @@
       "dealer": "Dealer",
       "rental": "Rental company",
       "other": "Other"
+    },
+    "body_type": {
+      "sedan": "Sedan",
+      "hatchback": "Hatchback",
+      "station": "Station wagon",
+      "suv": "SUV",
+      "mpv": "Minivan",
+      "coupe": "Coupe",
+      "convertible": "Convertible",
+      "pickup": "Pickup",
+      "van": "Van",
+      "other": "Other body type"
     }
   },
   "fact_names": {

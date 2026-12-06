@@ -4,6 +4,7 @@ import { BrowseFilters } from "@/components/browse/BrowseFilters";
 import { ListingGrid } from "@/components/browse/ListingGrid";
 import styles from "@/components/browse/browse.module.css";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
+import { FindCar } from "@/components/find/FindCar";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import { fetchListings } from "@/lib/api/listing-server";
@@ -29,7 +30,9 @@ async function loadListings(query: URLSearchParams): Promise<ListingPage | Probl
   }
 }
 
-/** W-1, U-1.a: live listings in the order the API returns them (trust rank), signed out too. */
+/** W-1, U-1.a: live listings in the order the API returns them (trust rank), signed out too.
+ * Above the filters, "find me a car" (FC-1); it finds live cars only, so closed auctions
+ * do not show it. */
 export default async function BrowsePage({ params, searchParams }: BrowsePageProps) {
   const { locale } = await params;
   setRequestLocale(locale);
@@ -46,6 +49,7 @@ export default async function BrowsePage({ params, searchParams }: BrowsePagePro
           {closed ? t("show_live") : t("show_closed")}
         </Link>
       </div>
+      {!closed && <FindCar />}
       <BrowseFilters query={query} />
       {"code" in result ? (
         <ProblemMessage problem={result} />
