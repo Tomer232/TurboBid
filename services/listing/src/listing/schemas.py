@@ -933,9 +933,10 @@ class NotificationIn(RequestModel):
 class NotificationOut(BaseModel):
     id: uuid.UUID
     sent: bool
-    subject: str = Field(description="In the recipient's language")
+    subject: str = Field(
+        description="In the recipient's language; one line, under 100 characters (SNS Subject)"
+    )
     body: str = Field(description="Plain text; starts with the subject line")
-    sns_subject: str = Field(description="ASCII, under 100 characters, for SNS Publish")
 
 
 class MyNotificationOut(BaseModel):

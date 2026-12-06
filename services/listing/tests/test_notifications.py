@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 from listing import openapi
+from listing.email_text import render
 from listing.models import Badge, Listing, Notification, Outbox, Question
 from listing_testkit import (
     bid,
@@ -296,7 +297,8 @@ def render_every_kind(client, db, world) -> dict[str, dict]:
 @pytest.mark.parametrize("locale", ["he", "en"])
 def test_ac15_every_kind_renders_in_both_locales(client, sold, db, locale):
     """AC-15 / I-9.a: every kind renders from the catalogue with no raw key and no unfilled
-    placeholder; the body starts with the subject; the SNS subject is short ASCII."""
+    placeholder; the body starts with the subject; the subject is one line under 100
+    characters, as SNS requires (I-9.e)."""
     world = sold(seller_locale=locale, buyer_locale=locale)
     texts = render_every_kind(client, db, world)
     assert set(texts) == set(KINDS)
@@ -305,7 +307,7 @@ def test_ac15_every_kind_renders_in_both_locales(client, sold, db, locale):
             assert not re.search(r"\{\w+\}", value), (kind, value)
             assert f"{kind}." not in value
         assert text["body"].startswith(text["subject"] + "\n\n")
-        assert text["sns_subject"].isascii() and len(text["sns_subject"]) < 100
+        assert len(text["subject"]) < 100 and "\n" not in text["subject"]
         link_prefix = f"{SITE}/{locale}/"
         assert link_prefix in text["body"], kind
 
@@ -440,3 +442,23 @@ def test_ac13_list_shows_only_my_records_newest_first_with_unread_count(client, 
 
     anonymous = make_client()
     assert anonymous.get("/api/v1/users/me/notifications").status_code == 401
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize("locale", ["he", "en"])
+def test_i9e_a_long_subject_is_cut_to_one_line_under_100_characters(locale):
+    """I-9.e: a 120-character title with a line break still gives an SNS-valid subject, cut
+    with an ellipsis, and the body starts with that same subject."""
+    title = "Family car\n" + "x" * 109
+    text = render("check_failed", locale, {"title": title, "reason": "r", "link": "l"})
+    assert len(text.subject) == 99
+    assert text.subject.endswith("…")
+    assert "\n" not in text.subject
+    assert text.body.startswith(text.subject + "\n\n")
+
+
+@pytest.mark.nodb
+def test_i9e_a_short_subject_is_kept_whole():
+    """I-9.e: a subject that fits is not cut."""
+    text = render("check_failed", "en", {"title": "Mazda 3", "reason": "r", "link": "l"})
+    assert text.subject == 'Your listing "Mazda 3" did not pass its checks'

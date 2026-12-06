@@ -121,7 +121,6 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "listing_id",
         "subject",
         "body",
-        "sns_subject",
         "sent_at",
         "read_at",
         "created_at",

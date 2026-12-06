@@ -42,7 +42,6 @@ def _out(notification: Notification) -> NotificationOut:
         sent=notification.sent_at is not None,
         subject=notification.subject,
         body=notification.body,
-        sns_subject=notification.sns_subject,
     )
 
 
@@ -78,7 +77,6 @@ def _new_record(db: Session, body: NotificationIn, site_base_url: str) -> dict[s
         "listing_id": body.listing_id,
         "subject": text.subject,
         "body": text.body,
-        "sns_subject": text.sns_subject,
     }
 
 

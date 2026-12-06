@@ -2944,13 +2944,8 @@
             "title": "Sent",
             "type": "boolean"
           },
-          "sns_subject": {
-            "description": "ASCII, under 100 characters, for SNS Publish",
-            "title": "Sns Subject",
-            "type": "string"
-          },
           "subject": {
-            "description": "In the recipient's language",
+            "description": "In the recipient's language; one line, under 100 characters (SNS Subject)",
             "title": "Subject",
             "type": "string"
           }
@@ -2959,8 +2954,7 @@
           "id",
           "sent",
           "subject",
-          "body",
-          "sns_subject"
+          "body"
         ],
         "title": "NotificationOut",
         "type": "object"

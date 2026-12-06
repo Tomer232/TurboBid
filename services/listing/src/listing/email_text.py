@@ -23,13 +23,15 @@ TIME_ZONE = get_timezone("Asia/Jerusalem")
 BABEL_LOCALES = {"he": "he_IL", "en": "en_IL"}
 # Spec 010 I-5.a: numeric fields only, the same dates the web shows.
 DATE_TIME_PATTERNS = {"he": "d.M.yyyy, HH:mm", "en": "dd/MM/yyyy, HH:mm"}
+# I-9.e: SNS refuses a Subject of 100 characters or more, or one with a line break.
+MAX_SUBJECT_LENGTH = 99
+ELLIPSIS = "…"
 
 
 @dataclass(frozen=True)
 class EmailText:
-    subject: str  # in the recipient's language
-    body: str  # starts with the subject line (I-9.e)
-    sns_subject: str  # ASCII, for SNS (I-9.e)
+    subject: str  # in the recipient's language, and the SNS Subject (I-9.e)
+    body: str  # starts with the subject line
 
 
 @cache
@@ -66,12 +68,19 @@ def phrase(locale: str, group: str, key: str) -> str:
     return email_catalogue(locale)[group][key]
 
 
+def fit_subject(subject: str) -> str:
+    """One line under 100 characters, so SNS accepts it. A long listing title can push the
+    subject over, so it is cut with an ellipsis."""
+    one_line = " ".join(subject.split())
+    if len(one_line) <= MAX_SUBJECT_LENGTH:
+        return one_line
+    return one_line[: MAX_SUBJECT_LENGTH - len(ELLIPSIS)].rstrip() + ELLIPSIS
+
+
 def render(kind: str, locale: str, values: Mapping[str, str]) -> EmailText:
     """Fill the kind's templates. A placeholder without a value raises KeyError: a catalogue
     bug, which must not reach a user as a raw `{placeholder}`."""
     templates = email_catalogue(locale)[kind]
-    subject = templates["subject"].format_map(values)
+    subject = fit_subject(templates["subject"].format_map(values))
     body = templates["body"].format_map(values)
-    return EmailText(
-        subject=subject, body=f"{subject}\n\n{body}", sns_subject=templates["sns_subject"]
-    )
+    return EmailText(subject=subject, body=f"{subject}\n\n{body}")

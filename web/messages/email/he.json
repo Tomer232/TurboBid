@@ -1,41 +1,33 @@
 {
   "listing_live": {
-    "sns_subject": "TurboBid: your listing is live",
     "subject": "המודעה שלך \"{title}\" עלתה לאוויר",
     "body": "אפשר להציע מחירים עד {ends_at} (שעון ישראל).\n\nבדיקות:\n{badges}\n\nלמודעה שלך: {link}"
   },
   "check_failed": {
-    "sns_subject": "TurboBid: your listing did not pass its checks",
     "subject": "המודעה שלך \"{title}\" לא עברה את הבדיקות",
     "body": "{reason}\n\nלתיקון המודעה: {link}"
   },
   "outbid": {
-    "sns_subject": "TurboBid: you were outbid",
     "subject": "מישהו הציע יותר ממך על \"{title}\"",
     "body": "המחיר עכשיו {price}.\n\nלהצעה חדשה: {link}"
   },
   "question_for_seller": {
-    "sns_subject": "TurboBid: a buyer asked you a question",
     "subject": "קונה שאל על \"{title}\"",
     "body": "השאלה:\n{question}\n\nלתשובה במודעה שלך: {link}"
   },
   "question_answered": {
-    "sns_subject": "TurboBid: the seller replied to your question",
     "subject": "המוכר ענה על השאלה שלך על \"{title}\"",
     "body": "לקריאת התשובה: {link}"
   },
   "auction_won": {
-    "sns_subject": "TurboBid: you won the auction",
     "subject": "זכית במכרז על \"{title}\"",
     "body": "המחיר הסופי: {price}.\nהמייל של המוכר: {other_email}\n\nכדאי לכתוב למוכר כדי לתאם את המכירה.\n\nלמודעה: {link}"
   },
   "auction_sold": {
-    "sns_subject": "TurboBid: your car sold",
     "subject": "\"{title}\" נמכר",
     "body": "המחיר הסופי: {price}.\nהמייל של הקונה: {other_email}\n\nכדאי לכתוב לקונה כדי לתאם את המכירה.\n\nלמודעה: {link}"
   },
   "auction_unsold": {
-    "sns_subject": "TurboBid: your auction ended without a sale",
     "subject": "המכרז על \"{title}\" הסתיים בלי מכירה",
     "body": "{outcome}\n\nלמודעה: {link}"
   },

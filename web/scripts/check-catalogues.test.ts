@@ -32,13 +32,18 @@ describe("catalogue check (I-1.a)", () => {
     expect(catalogueProblems(email)).toEqual([]);
   });
 
-  it("spec 009 I-9.e: every email kind's SNS subject is ASCII and under 100 characters", () => {
+  // SNS takes the subject as is: one line under 100 characters. listing-service cuts a long
+  // fill; the fixed words leave room for a listing title.
+  it("spec 009 I-9.e: every subject template is one line, under 80 characters before its fill", () => {
     for (const locale of ["he", "en"]) {
       const subjects = Object.values(readEmailCatalogue(locale))
-        .map((entry) => (entry as { sns_subject?: unknown }).sns_subject)
-        .filter((subject) => subject !== undefined);
+        .map((entry) => (entry as { subject?: unknown }).subject)
+        .filter((subject): subject is string => typeof subject === "string");
       expect(subjects).toHaveLength(8);
-      for (const subject of subjects) expect(subject).toMatch(/^[\x20-\x7e]{1,99}$/);
+      for (const subject of subjects) {
+        expect(subject).not.toContain("\n");
+        expect(subject.replace(/\{\w+\}/g, "").length).toBeLessThan(80);
+      }
     }
   });
 });
