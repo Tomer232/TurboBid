@@ -76,7 +76,7 @@ describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
     };
     const badge: BadgeOut = { badge: "history", colour: "yellow", reasons: [reason], coverage: { present: 2, possible: 3, missing: [] } };
     const expected = {
-      en: ["Ministry of Transport registry, data as of 1 Dec 2026", "Stated by the seller", "Insurance claims report, page 2"],
+      en: ["Ministry of Transport registry, data as of 01/12/2026", "Stated by the seller", "Insurance claims report, page 2"],
       he: ["מאגר משרד התחבורה, נתונים מתאריך", "לפי המוכר", "דוח תביעות ביטוח, עמוד 2"],
     } as const;
     for (const locale of ["en", "he"] as const) {

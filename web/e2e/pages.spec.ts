@@ -45,6 +45,18 @@ test("U-1.a: browse and a listing with its badges and bid history work signed ou
   await expect(page.getByRole("link", { name: "Sign in to bid" })).toBeVisible();
 });
 
+test("I-4.a, I-5.a: on the Hebrew listing page no left-to-right date holds a Hebrew letter", async ({ page }) => {
+  await page.goto(`/he/listings/${LISTING_IDS.live}`);
+  await expect(page.getByRole("table")).toBeVisible();
+  // Any text with a year is a date here; the scrambled form also carried the year.
+  const dates = await page
+    .locator('[dir="ltr"]')
+    .filter({ hasText: /\b20\d{2}\b/ })
+    .allTextContents();
+  expect(dates.length).toBeGreaterThan(0);
+  for (const date of dates) expect(date).not.toMatch(/[֐-׿]/);
+});
+
 test.describe("AC-17: accessibility", () => {
   for (const locale of LOCALES) {
     for (const path of PAGES) {
