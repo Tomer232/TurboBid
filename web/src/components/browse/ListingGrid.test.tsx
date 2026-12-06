@@ -12,7 +12,7 @@ describe("browse cards (W-1)", () => {
   it("AC-5: keeps the order the API returned", () => {
     renderInApp(<ListingGrid listings={cards} />);
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(["Toyota Corolla 2021", "Mazda Mazda 3 2019"]);
+    expect(headings).toEqual(["Toyota Corolla 2021", "Mazda 3 2019"]);
   });
 
   it("AC-5: shows three badge colours on each card, each with its icon and word", () => {
