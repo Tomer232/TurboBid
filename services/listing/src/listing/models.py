@@ -256,6 +256,8 @@ class Listing(Base):
     # Spec 006a: set by submit (registry_data_date) and by evaluate (mileage_label).
     mileage_label: Mapped[str | None] = mapped_column(String(24))
     registry_data_date: Mapped[date | None] = mapped_column(Date)
+    # Spec 017 CA-1: which submission the running check belongs to; submit adds one.
+    check_attempt: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
 
 
 class Bid(Base):

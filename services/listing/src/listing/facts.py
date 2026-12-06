@@ -19,6 +19,7 @@ from tb_common.openapi import errors
 
 from listing.auth import DB
 from listing.badge_rules import licence_mismatches
+from listing.check_attempts import CheckAttempt, lock_document
 from listing.clock import Clock
 from listing.models import (
     Dataset,
@@ -168,13 +169,17 @@ def _add_document_facts(
 @internal_router.put(
     "/documents/{document_id}/reading",
     response_model=ReadingStoredOut,
-    responses=errors((404, "document_not_found"), (422, "validation_error")),
+    responses=errors((404, "document_not_found"), (409, "stale_check"), (422, "validation_error")),
 )
 def store_reading(
-    document_id: uuid.UUID, body: DocumentReadingIn, db: DB, clock: Clock
+    document_id: uuid.UUID,
+    body: DocumentReadingIn,
+    db: DB,
+    clock: Clock,
+    check_attempt: CheckAttempt = None,
 ) -> ReadingStoredOut:
     """F-3: replace the document's facts and its reading columns in one transaction. Safe
-    to repeat (NF-6)."""
+    to repeat (NF-6). Spec 017 CA-3: refused for a check the listing has left."""
     if body.document_id != document_id:
         raise ProblemError(
             422,
@@ -182,9 +187,7 @@ def store_reading(
             "The body's document_id must match the path.",
             errors=[{"field": "document_id", "message": "must_match_path"}],
         )
-    document = db.scalar(select(Document).where(Document.id == document_id).with_for_update())
-    if document is None:
-        raise ProblemError(404, "document_not_found", "No such document.")
+    document = lock_document(db, document_id, check_attempt)
     listing = db.get(Listing, document.listing_id)
     status = _stored_status(listing, body)
     db.execute(delete(Fact).where(Fact.document_id == document.id))

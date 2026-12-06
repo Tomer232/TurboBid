@@ -499,7 +499,8 @@ def test_ac21_browse_follows_the_trust_rank(client, add_vehicle, engine):
 
 
 def test_ac22_internal_listing_in_any_status(client, add_vehicle, engine):
-    """AC-22: status, plate and (spec 016a) model key of a draft; 404 for an unknown id."""
+    """AC-22: status, plate, (spec 016a) model key and (spec 017 CA-2) check attempt of a
+    draft; 404 for an unknown id."""
     sign_up(client)
     listing_id, _ = draft(client, add_vehicle, engine)
     resp = client.get(f"/internal/v1/listings/{listing_id}")
@@ -508,6 +509,7 @@ def test_ac22_internal_listing_in_any_status(client, add_vehicle, engine):
         "status": "draft",
         "plate": PLATE,
         "model_key": {"make_code": "413", "model_code": "1092", "year": 2019},
+        "check_attempt": 0,
     }
     resp = client.get(f"/internal/v1/listings/{uuid.uuid4()}")
     assert (resp.status_code, resp.json()["code"]) == (404, "listing_not_found")

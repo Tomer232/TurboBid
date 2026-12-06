@@ -243,3 +243,38 @@ def test_016a_cp1_existing_documents_read_as_done_and_downgrade_cleanly(database
     assert "check_status" not in columns
     command.upgrade(cfg, "head")
     engine.dispose()
+
+
+def test_017_ca1_existing_listings_start_at_attempt_zero_and_downgrade_cleanly(database_url):
+    """Spec 017 CA-1 / 011 D-5: listings stored before 0010 get attempt 0; the previous
+    release's insert, which names no check_attempt, works."""
+    url, engine = _scratch_database(database_url, "_mig017")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0009")
+    user_id = uuid.uuid4()
+    insert_listing = text(
+        "INSERT INTO listing.listings (id, seller_id, plate, car, mileage, title, "
+        "starting_price, duration, status) VALUES (:id, :seller, :plate, '{}', "
+        "1000, 'A car to migrate', 100, '24h', 'checking')"
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'm@example.com', 'Mig', 'x')"
+            ),
+            {"id": user_id},
+        )
+        conn.execute(insert_listing, {"id": uuid.uuid4(), "seller": user_id, "plate": "1234567"})
+
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        conn.execute(insert_listing, {"id": uuid.uuid4(), "seller": user_id, "plate": "7654321"})
+        attempts = conn.execute(text("SELECT check_attempt FROM listing.listings")).scalars()
+        assert list(attempts) == [0, 0]
+
+    command.downgrade(cfg, "0009")
+    columns = {c["name"] for c in inspect(engine).get_columns("listings", schema="listing")}
+    assert "check_attempt" not in columns
+    command.upgrade(cfg, "head")
+    engine.dispose()

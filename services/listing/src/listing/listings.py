@@ -17,6 +17,7 @@ from tb_common.request_id import get_request_id
 
 from listing.auction_rules import minimum_bid, reserve_met
 from listing.auth import DB, CurrentUser, OptionalUser
+from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
 from listing.facts import replace_submission_facts
 from listing.gallery import cover_refs, photo_refs
@@ -434,6 +435,7 @@ def submit(db: Session, listing_id: uuid.UUID, user: User, now: datetime) -> Sel
     old = listing.status
     listing.status = ListingStatus.checking.value
     listing.status_reason = None
+    listing.check_attempt += 1  # Spec 017 CA-1: a check of an earlier submission is refused.
     listing.updated_at = now
     record_status(db, listing, old, listing.status, {"code": "submitted"}, now)
     replace_submission_facts(db, listing, now)
@@ -452,6 +454,7 @@ def submit(db: Session, listing_id: uuid.UUID, user: User, now: datetime) -> Sel
                 "event_id": str(event_id),
                 "listing_id": str(listing.id),
                 "plate": listing.plate,
+                "check_attempt": listing.check_attempt,
                 "request_id": get_request_id(),
                 "occurred_at": now.isoformat(),
             },
@@ -628,17 +631,28 @@ def my_listings(
     "/listings/{listing_id}/transitions",
     response_model=SellerListingOut,
     responses=errors(
-        (404, "listing_not_found"), (409, "invalid_transition"), (422, "validation_error")
+        (404, "listing_not_found"),
+        (409, "invalid_transition"),
+        (409, "stale_check"),
+        (422, "validation_error"),
     ),
 )
-def transition(listing_id: uuid.UUID, body: TransitionIn, db: DB, clock: Clock) -> SellerListingOut:
+def transition(
+    listing_id: uuid.UUID,
+    body: TransitionIn,
+    db: DB,
+    clock: Clock,
+    check_attempt: CheckAttempt = None,
+) -> SellerListingOut:
     """Worker-driven transitions. Repeating the current status is a no-op (idempotent).
 
     Spec 002 L-live: going live also writes a `listing.live` outbox row, in the same
     transaction, so the worker can schedule the close at `ends_at`. Spec 009 NA-2: failing
-    the checks writes a `listing.check_failed` row the same way.
+    the checks writes a `listing.check_failed` row the same way. Spec 017 CA-3: a check's
+    transition is refused once the listing has left that check.
     """
     listing = load_for_update(db, listing_id)
+    require_current_attempt(listing, check_attempt)
     seller = db.get(User, listing.seller_id)
     now = clock()
     if listing.status == body.to:
@@ -717,7 +731,8 @@ def stuck_checking_listing_ids(db: DB, clock: Clock, request: Request) -> Listin
     responses=errors((404, "listing_not_found")),
 )
 def internal_listing(listing_id: uuid.UUID, db: DB) -> InternalListingOut:
-    """The listing's status, plate and model key, in any status, for the worker."""
+    """The listing's status, plate, model key and check attempt, in any status, for the
+    worker."""
     listing = db.get(Listing, listing_id)
     if listing is None:
         raise ProblemError(404, "listing_not_found", "No such listing.")
@@ -726,4 +741,5 @@ def internal_listing(listing_id: uuid.UUID, db: DB) -> InternalListingOut:
         status=listing.status,
         plate=listing.plate,
         model_key=model_ref(listing.car),
+        check_attempt=listing.check_attempt,
     )
