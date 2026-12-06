@@ -79,6 +79,18 @@
   overflow-wrap: anywhere;
 }
 
+/* CP-4: a document's place in the check, icon and words together. */
+.checkStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ink-muted);
+}
+
+.checkFailed {
+  color: var(--flag);
+}
+
 .progress {
   inline-size: 100%;
   max-inline-size: 240px;

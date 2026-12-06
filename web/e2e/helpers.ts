@@ -27,6 +27,7 @@ export const SIGNED_IN_PAGES: { path: string; account: Account }[] = [
   { path: "/sell", account: SELLER_ACCOUNT },
   { path: `/sell/${LISTING_IDS.draft}`, account: SELLER_ACCOUNT },
   { path: `/sell/${LISTING_IDS.checkFailed}`, account: SELLER_ACCOUNT },
+  { path: `/sell/${LISTING_IDS.checking}`, account: SELLER_ACCOUNT },
   { path: `/sell/${LISTING_IDS.live}`, account: SELLER_ACCOUNT },
   { path: "/me/listings", account: SELLER_ACCOUNT },
   { path: "/me/bids", account: BUYER_ACCOUNT },

@@ -130,6 +130,17 @@
       "seller_reported": "לפי המוכר"
     }
   },
+  "model_stats": {
+    "heading": "על <foreign>{name}</foreign> מודל <ltr>{year}</ltr> בישראל",
+    "not_this_car": "נתונים על כל הרכבים מהדגם ומשנת הייצור האלה במאגר משרד התחבורה. הם מתארים את הדגם, לא את הרכב הזה.",
+    "car_count": "רכבים במאגר",
+    "recall_campaigns": "קריאות ריקול",
+    "median_last_test_km": "קילומטראז׳ חציוני בטסט השנתי האחרון",
+    "leasing_or_rental_share": "התחילו כליסינג או השכרה",
+    "median_owner_count": "מספר בעלים חציוני",
+    "no_figure": "אין נתון",
+    "source": "מאגר משרד התחבורה, נתונים מתאריך <ltr>{date}</ltr>"
+  },
   "auction": {
     "heading": "מכירה פומבית",
     "current_price": "הצעה נוכחית",
@@ -390,7 +401,14 @@
     "mismatch_licence": "ברישיון שלך",
     "nudges_heading": "איך לשפר את הבדיקות",
     "nudge": "מסמך מסוג {type} ישפר את: {badges}.",
-    "upload_nudge": "העלאה: {type}"
+    "upload_nudge": "העלאה: {type}",
+    "check_progress": {
+      "heading": "המסמכים בבדיקה הזו",
+      "pending": "ממתין לקריאה",
+      "reading": "נקרא עכשיו",
+      "done": "נקרא",
+      "failed": "לא ניתן היה לקרוא"
+    }
   },
   "my_listings": {
     "title": "המודעות שלי",

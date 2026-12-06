@@ -8,6 +8,7 @@ import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { CarFacts } from "@/components/listing/CarFacts";
 import { DocumentFacts } from "@/components/listing/DocumentFacts";
 import { ListingPhotos } from "@/components/listing/ListingPhotos";
+import { ModelStatsPanel } from "@/components/listing/ModelStatsPanel";
 import styles from "@/components/listing/listing.module.css";
 import type { Locale } from "@/i18n/routing";
 import { QuestionsSection } from "@/components/questions/QuestionsSection";
@@ -41,8 +42,9 @@ export async function generateMetadata({ params }: ListingPageProps): Promise<Me
   return "listing" in result ? { title: result.listing.title } : {};
 }
 
-/** W-2, U-1.a: photos, title and description, the auction panel, the three badges, the
- * documents' verified facts and the questions, signed out too. */
+/** W-2, U-1.a: photos, title and description, the auction panel, the three badges with the
+ * model's statistics beside them, the documents' verified facts and the questions, signed out
+ * too. */
 export default async function ListingPage({ params }: ListingPageProps) {
   const { locale, id } = await params;
   setRequestLocale(locale);
@@ -73,6 +75,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
           </p>
         </section>
         <BadgeList badges={listing.badges} documents={listing.documents} facts={listing.facts} />
+        <ModelStatsPanel car={listing.car} stats={listing.model_stats} />
         <CarFacts listing={listing} />
         <DocumentFacts documents={listing.documents} />
         <QuestionsSection
