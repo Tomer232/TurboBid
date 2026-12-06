@@ -162,6 +162,31 @@ def handle_badges_reevaluate(message: Message, deps: Deps) -> None:
         reevaluate_live_listings(deps.listing, deps.agent)
 
 
+def store_model_stats_chunk(message: Message, deps: Deps) -> None:
+    """Spec 016 MS-3 (G-13.b): store the statistics chunk of a newly live listing's model, so
+    the assistant can quote it. Never changes a listing.
+
+    Twice is harmless: agent-service re-embeds a chunk only when its text changed (NF-6).
+    """
+    listing_id = _listing_id(message)
+    listing = deps.listing.get_listing(listing_id)
+    if listing is None or listing.model_key is None:
+        log.info("listing has no model key; no statistics chunk", extra={"listing_id": listing_id})
+        return
+    deps.agent.store_model_stats(listing.model_key)
+    log.info("model statistics chunk stored", extra={"listing_id": listing_id})
+
+
+def refresh_model_stats_chunks(message: Message, deps: Deps) -> None:
+    """Spec 016 MS-3 (G-13.d): after the nightly re-evaluation, re-render every model
+    statistics chunk from the latest registry statistics. Never changes a listing.
+
+    Twice is harmless: agent-service re-embeds a chunk only when its text changed (NF-6).
+    """
+    deps.agent.refresh_model_stats()
+    log.info("model statistics chunks refreshed", extra={"request_id": message.request_id})
+
+
 def handle_registry_sync(message: Message, deps: Deps) -> None:
     """Spec 009 RS-1 (014 G-11.b): start the nightly registry load and return without
     waiting for it.
@@ -199,12 +224,12 @@ def in_order(handlers: Sequence[Handler]) -> Handler:
 
 
 HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
-    "listing.live": (handle_listing_live, notify_listing_live),
+    "listing.live": (handle_listing_live, notify_listing_live, store_model_stats_chunk),
     "auction.close": (handle_auction_close,),
     "listing.created": (handle_listing_created,),
     "document.added": (handle_document_added,),
     "document.removed": (handle_document_removed,),
-    "badges.reevaluate": (handle_badges_reevaluate,),
+    "badges.reevaluate": (handle_badges_reevaluate, refresh_model_stats_chunks),
     "user.created": (handle_user_created,),
     "listing.check_failed": (notify_check_failed,),
     "bid.placed": (notify_outbid,),

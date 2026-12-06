@@ -23,6 +23,16 @@ Spec 009a, for notifications:
 
 Spec 014 (G-11.b): `POST /internal/v1/registry/load`: `202` started, `409 load_in_progress`.
 
+Spec 016a (C-15, NF-8):
+- `PUT /internal/v1/documents/{id}/check-status` body `{status}`: `200`; `404 document_not_found`.
+- `GET /internal/v1/listings/stuck-checking`: `200 {listing_ids}`, the `checking` listings whose
+  last status change is older than listing-service's `CHECK_TIMEOUT_MINUTES`.
+- `GET /internal/v1/listings/{id}` gains `model_key`: `{make_code, model_code, year}`, or null
+  when the car's model is not known (C-19).
+
+A transition answered `409 invalid_transition` raises InvalidTransition: the listing already
+left the status the transition starts from (016 SK-3).
+
 Any other 4xx from the 006a and 009a routes raises RejectedRequest (006c O-7).
 """
 
@@ -53,6 +63,8 @@ USER_PATH = "/internal/v1/users/{user_id}"
 NOTIFICATIONS_PATH = "/internal/v1/notifications"
 NOTIFICATION_SENT_PATH = "/internal/v1/notifications/{notification_id}/sent"
 REGISTRY_LOAD_PATH = "/internal/v1/registry/load"
+CHECK_STATUS_PATH = "/internal/v1/documents/{document_id}/check-status"
+STUCK_CHECKING_PATH = "/internal/v1/listings/stuck-checking"
 
 
 class CloseOutcome(enum.StrEnum):
@@ -69,10 +81,20 @@ class CloseResult:
 
 
 @dataclass(frozen=True)
+class ModelKey:
+    """The registry key of the car's model (G-13)."""
+
+    make_code: str
+    model_code: str
+    year: int
+
+
+@dataclass(frozen=True)
 class ListingRef:
     id: str
     status: str
     plate: str
+    model_key: ModelKey | None = None
 
 
 @dataclass(frozen=True)
@@ -111,6 +133,11 @@ class UnexpectedResponse(RuntimeError):
     message is redelivered and, if it keeps happening, ends in the dead-letter queue."""
 
 
+class InvalidTransition(RejectedRequest):
+    """`409 invalid_transition`: the listing is no longer in a status the transition starts
+    from, for example a check that finished after the sweeper timed it out (016 SK-3)."""
+
+
 class ListingClient:
     def __init__(self, client: ServiceClient) -> None:
         self._client = client
@@ -141,7 +168,8 @@ class ListingClient:
         return _ids(response.json())
 
     def get_listing(self, listing_id: str) -> ListingRef | None:
-        """The listing's status and plate, or None when listing-service does not know it."""
+        """The listing's status, plate and model key, or None when listing-service does not
+        know it."""
         response = self._client.request("GET", LISTING_PATH.format(listing_id=listing_id))
         code = response_json(response).get("code")
         if response.status_code == 404 and code == "listing_not_found":
@@ -151,7 +179,9 @@ class ListingClient:
         status, plate = body.get("status"), body.get("plate")
         if not isinstance(status, str) or not isinstance(plate, str):
             raise UnexpectedResponse("listing response lacks status or plate")
-        return ListingRef(id=listing_id, status=status, plate=plate)
+        return ListingRef(
+            id=listing_id, status=status, plate=plate, model_key=_model_key(body.get("model_key"))
+        )
 
     def list_documents(self, listing_id: str) -> list[DocumentRef]:
         response = self._client.request("GET", DOCUMENTS_PATH.format(listing_id=listing_id))
@@ -185,12 +215,27 @@ class ListingClient:
             TRANSITIONS_PATH.format(listing_id=listing_id),
             json={"to": to, "reason": reason},
         )
+        code = response_json(response).get("code")
+        if response.status_code == 409 and code == "invalid_transition":
+            raise InvalidTransition(f"POST {TRANSITIONS_PATH}", 409, code)
         require_status(response, 200, f"POST {TRANSITIONS_PATH}")
 
     def live_listing_ids(self) -> list[str]:
         response = self._client.request("GET", LIVE_IDS_PATH)
         require_status(response, 200, f"GET {LIVE_IDS_PATH}")
         return _ids(response_json(response))
+
+    def stuck_checking_ids(self) -> list[str]:
+        response = self._client.request("GET", STUCK_CHECKING_PATH)
+        require_status(response, 200, f"GET {STUCK_CHECKING_PATH}")
+        return _ids(response_json(response))
+
+    def set_check_status(self, document_id: str, status: str) -> None:
+        """C-15: the document's progress in the current check. Repeating a value is a no-op."""
+        response = self._client.request(
+            "PUT", CHECK_STATUS_PATH.format(document_id=document_id), json={"status": status}
+        )
+        require_status(response, 200, f"PUT {CHECK_STATUS_PATH}")
 
     def user_email(self, user_id: str) -> str | None:
         """The user's email, or None when listing-service does not know the user."""
@@ -248,12 +293,32 @@ class ListingClient:
 
 
 def _ids(data: Any) -> list[str]:
-    """`{"listing_ids": ["<uuid>", ...]}`, possibly empty (the due and live-ids routes).
+    """`{"listing_ids": ["<uuid>", ...]}`, possibly empty (the due, live-ids and
+    stuck-checking routes).
     Anything else raises UnexpectedResponse."""
     ids = data.get("listing_ids") if isinstance(data, dict) else None
     if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
         raise UnexpectedResponse('response is not {"listing_ids": [string, ...]}')
     return ids
+
+
+def _model_key(data: Any) -> ModelKey | None:
+    """`{make_code, model_code, year}` or null. Anything else raises UnexpectedResponse."""
+    if data is None:
+        return None
+    try:
+        key = ModelKey(
+            make_code=data["make_code"], model_code=data["model_code"], year=data["year"]
+        )
+    except (KeyError, TypeError) as exc:
+        raise UnexpectedResponse("model_key lacks a field") from exc
+    if not (
+        isinstance(key.make_code, str)
+        and isinstance(key.model_code, str)
+        and isinstance(key.year, int)
+    ):
+        raise UnexpectedResponse("model_key has a field of the wrong type")
+    return key
 
 
 def _document(item: Any) -> DocumentRef:

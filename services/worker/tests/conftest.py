@@ -23,11 +23,11 @@ from worker_testkit import (
     REGION,
     ROLE_ARN,
     TOPIC_ARN,
+    FakeAgent,
     FakeListing,
     FakeSns,
     Queues,
     make_queues,
-    problem,
 )
 
 
@@ -79,12 +79,17 @@ def listing_client(fake_listing: FakeListing) -> ListingClient:
 
 
 @pytest.fixture
-def agent_client() -> AgentClient:
-    """agent-service with no routes: the auction tests never call it. The document check
-    tests replace it with CheckServices (checks_testkit)."""
+def fake_agent() -> FakeAgent:
+    return FakeAgent()
+
+
+@pytest.fixture
+def agent_client(fake_agent: FakeAgent) -> AgentClient:
+    """agent-service with only the model statistics route `listing.live` calls. The document
+    check tests replace it with CheckServices (checks_testkit)."""
     client = ServiceClient(
         "http://agent.test",
-        transport=httpx.MockTransport(lambda _request: problem(404, "not_found")),
+        transport=httpx.MockTransport(fake_agent),
         sleep=lambda _s: None,
     )
     return AgentClient(client)
