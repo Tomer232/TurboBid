@@ -35,7 +35,7 @@ from registry_testkit import (
     PLATE_UNMAPPED_MAKE,
     load,
 )
-from sqlalchemy import select, text
+from sqlalchemy import Engine, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -450,6 +450,34 @@ def test_g11_interrupted_run_reads_as_failed(engine, client):
     body = client.get(f"/internal/v1/registry/load/{run_id}").json()
     assert body["status"] == "failed"
     assert body["error"] == "interrupted"
+
+
+def test_g11_run_finishing_while_polled_is_not_interrupted(
+    engine, client, registry_files, monkeypatch
+):
+    """A poll that lands as the run finishes reads the run's real outcome. Here the run
+    commits its result and drops its lock between the poll's two reads, the moment that
+    made a successful run read as failed/interrupted."""
+    entered, release = threading.Event(), threading.Event()
+
+    def hold(name: str) -> None:
+        entered.set()
+        release.wait(30)
+
+    cfg = registry_files.config(hooks=Hooks(hold))
+    run_id, thread = registry_load.start_background_run(engine, cfg, ["recall_campaigns"])
+    assert entered.wait(30)
+    real_lock_held = registry_load.lock_held
+
+    def lock_held_after_the_run_finishes(checked_engine: Engine) -> bool:
+        release.set()
+        thread.join(30)
+        return real_lock_held(checked_engine)
+
+    monkeypatch.setattr(registry_load, "lock_held", lock_held_after_the_run_finishes)
+    body = client.get(f"/internal/v1/registry/load/{run_id}").json()
+    assert body["status"] == "ok", body
+    assert body["error"] is None
 
 
 @pytest.mark.nodb
