@@ -5,7 +5,7 @@ network or Bedrock: the caller loads the facts, the registry history rows and th
 station lookup, and passes today's date. The colour tables are in `docs/requirements.md`
 section 6; each row is one rule id in `RULES`.
 
-Three readings of those tables are fixed here, so the rules can always give a badge:
+Four readings of those tables are fixed here, so the rules can always give a badge:
 
 - A badge on which no colour rule fires gets `<badge>.unconfirmed` (yellow), because a
   badge is never stored without a reason (C-9). This happens, for example, when a licence
@@ -14,6 +14,10 @@ Three readings of those tables are fixed here, so the rules can always give a ba
   grey History badge of a pre-2017 car with no documents can be reached.
 - An adverse finding in a claims or lien report is red at any age; only green and "no
   pledge" need a report that is still valid (C-6, C-17, spec 006a B-2).
+- A claims or lien report that is a scan or photo cannot back a green History badge
+  (C-18): where `history.clean` would fire, `history.report_not_original` fires instead,
+  once for each scanned report, and the nudge asks for that report again. A scan still
+  counts as evidence of a problem, so its red rules fire as usual.
 """
 
 from __future__ import annotations
@@ -52,6 +56,7 @@ RULES: dict[str, str] = {
     "history.partial_claims": YELLOW,
     "history.no_claims_report": YELLOW,
     "history.document_expired": YELLOW,
+    "history.report_not_original": YELLOW,
     "history.unconfirmed": YELLOW,
     "history.clean": GREEN,
     "history.no_pledge": INFO,
@@ -93,6 +98,9 @@ BUSINESS_OWNERS = {"dealer", "company"}
 SAFETY_SECTIONS = ("chassis_body", "engine", "gearbox", "airbags")
 OTHER_SECTIONS = ("brakes", "suspension")
 FIRST_YEAR_WITH_HISTORY = 2017
+# C-18: reports that give green on History only as the issuer's original PDF.
+ORIGINAL_REQUIRED = ("claims_report", "lien_report")
+SCANNED = "image"  # the read_method of a scan or photo (spec 006b RD-2)
 _DAMAGE_TYPE = re.compile(r"^claim\.\d+\.damage_type$")
 
 
@@ -118,6 +126,7 @@ class Document:
     document_type: str
     issue_date: date
     issue_date_found: bool
+    read_method: str = "text"  # text | image (a scan or photo)
 
 
 @dataclass(frozen=True)
@@ -245,6 +254,9 @@ class DocumentEvidence:
     def is_current(self, today: date, days: int) -> bool:
         """B-2: a document whose issue date was not found is never current."""
         return self.document.issue_date_found and (today - self.document.issue_date).days <= days
+
+    def is_scan(self) -> bool:
+        return self.document.read_method == SCANNED
 
     def describe(self) -> dict[str, Any]:
         return {
@@ -578,8 +590,17 @@ def _clean(evidence: Evidence, reasons: list[Reason]) -> list[Reason]:
     zero_claims = count is not None and as_int(count.value) == 0 and not has_claims
     if not zero_claims or not report.is_current(evidence.today, REPORT_VALID_DAYS):
         return []
+    scans = _scanned_reports(evidence)
+    if scans:
+        return [_reason("history.report_not_original", [], **scan.describe()) for scan in scans]
     used = [count, evidence.registry.get("owner_count"), evidence.registry.get("last_test_km")]
     return [_reason("history.clean", used, **report.describe())]
+
+
+def _scanned_reports(evidence: Evidence) -> list[DocumentEvidence]:
+    """C-18: the newest claims and lien reports that are a scan or photo."""
+    newest = [evidence.newest(document_type) for document_type in ORIGINAL_REQUIRED]
+    return [report for report in newest if report is not None and report.is_scan()]
 
 
 def history_reasons(evidence: Evidence) -> list[Reason]:
@@ -724,6 +745,8 @@ def nudges(evidence: Evidence, badge: str, colour: str) -> tuple[str, ...]:
         document = evidence.newest(document_type)
         if document is None:
             return True
+        if document_type in ORIGINAL_REQUIRED and document.is_scan():
+            return True  # C-18: the original PDF from the issuer
         return valid_days is not None and not document.is_current(evidence.today, valid_days)
 
     return tuple(name for name, valid_days in NUDGES[badge] if wanted(name, valid_days))

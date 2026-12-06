@@ -31,6 +31,7 @@ from listing.models import (
     Listing,
     ListingStatus,
     ModelSpec,
+    ReadMethod,
 )
 from listing.schemas import (
     BlockedOut,
@@ -66,6 +67,7 @@ def _rule_document(document: Document) -> badge_rules.Document:
         document_type=document.document_type,
         issue_date=document.issue_date,
         issue_date_found=bool(document.issue_date_found),
+        read_method=document.read_method or ReadMethod.text.value,
     )
 
 
