@@ -21,8 +21,15 @@ from listing.auth import DB, CurrentUser
 from listing.clock import Clock
 from listing.file_store import FileStore, document_key
 from listing.listings import add_event, owned_for_update
-from listing.models import Document, DocumentStatus, Listing, ListingStatus
-from listing.schemas import DocumentList, DocumentOut, InternalDocumentList, InternalDocumentOut
+from listing.models import Document, DocumentCheckStatus, DocumentStatus, Listing, ListingStatus
+from listing.schemas import (
+    CheckStatusIn,
+    CheckStatusOut,
+    DocumentList,
+    DocumentOut,
+    InternalDocumentList,
+    InternalDocumentOut,
+)
 from listing.uploads import (
     JPEG,
     MIB,
@@ -160,6 +167,7 @@ def upload_document(
         page_count=page_count,
         sha256=upload.sha256,
         status=DocumentStatus.uploaded.value,
+        check_status=DocumentCheckStatus.pending.value,
         created_at=now,
     )
     store: FileStore = request.app.state.file_store
@@ -248,3 +256,19 @@ def list_documents_internal(
             for document in _documents_of(db, listing_id)
         ]
     )
+
+
+@internal_router.put(
+    "/documents/{document_id}/check-status",
+    response_model=CheckStatusOut,
+    responses=errors((404, "document_not_found"), (422, "validation_error")),
+)
+def set_check_status(document_id: uuid.UUID, body: CheckStatusIn, db: DB) -> CheckStatusOut:
+    """C-15 (spec 016 CP-2): the worker reports each document's progress for the seller.
+    Setting the current value again changes nothing (NF-6)."""
+    document = db.get(Document, document_id)
+    if document is None:
+        raise ProblemError(404, "document_not_found", "No such document.")
+    document.check_status = body.status
+    db.commit()
+    return CheckStatusOut(status=document.check_status)

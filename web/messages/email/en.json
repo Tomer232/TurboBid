@@ -42,6 +42,7 @@
     "licence_mismatch": "The vehicle licence does not match the registry. Upload this car's licence, then submit again.",
     "ai_unavailable": "The document reader was not available. Your listing is fine; submit again in a few minutes.",
     "internal_error": "Something went wrong on our side during the check. Submit again.",
+    "check_timeout": "The check took too long. Your listing is fine; submit again.",
     "unknown": "The check did not finish. Submit again."
   },
   "unsold_outcomes": {

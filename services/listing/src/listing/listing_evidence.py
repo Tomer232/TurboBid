@@ -108,6 +108,7 @@ def seller_documents(db: Session, listing_id: uuid.UUID) -> list[SellerListingDo
             issue_date_found=document.issue_date_found,
             unreadable_reason=document.unreadable_reason,
             facts=[SellerDocumentFactOut.model_validate(f, from_attributes=True) for f in facts],
+            check_status=document.check_status,
         )
         for document, facts in _documents_with_facts(db, listing_id)
     ]

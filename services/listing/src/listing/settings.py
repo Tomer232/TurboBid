@@ -43,6 +43,8 @@ class Settings:
     # and each visitor may ask "find me a car" this many times in a rolling hour.
     address_hash_salt: str | None = None
     find_rate_limit_per_hour: int = 20
+    # Spec 016 NF-8: a listing in `checking` this long after its last status change is stuck.
+    check_timeout_minutes: int = 10
 
     def __post_init__(self) -> None:
         if not self.session_secret or len(self.session_secret) < MIN_SECRET_LENGTH:
@@ -74,6 +76,7 @@ class Settings:
             site_base_url=env_str("SITE_BASE_URL", DEFAULT_SITE_BASE_URL) or DEFAULT_SITE_BASE_URL,
             address_hash_salt=env_str("ADDRESS_HASH_SALT"),
             find_rate_limit_per_hour=env_int("FIND_RATE_LIMIT_PER_HOUR", 20),
+            check_timeout_minutes=env_int("CHECK_TIMEOUT_MINUTES", 10),
         )
 
 

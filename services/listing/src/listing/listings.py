@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
@@ -29,11 +29,14 @@ from listing.listing_evidence import (
     seller_documents,
 )
 from listing.listing_filters import contains, filter_conditions
+from listing.model_stats import listing_model_stats, model_ref
 from listing.models import (
     PLATE_LOCK_INDEX,
     PLATE_LOCKING_STATUSES,
     BadgeName,
     BodyType,
+    Document,
+    DocumentCheckStatus,
     Fuel,
     Gearbox,
     Listing,
@@ -165,18 +168,21 @@ def detail_view(
 ) -> ListingDetailOut | SellerListingDetailOut:
     """One listing with its evidence: the seller's view for the seller (spec 006a V-1, V-2)."""
     photos = photo_refs(db, listing.id)
+    model_stats = listing_model_stats(db, listing.car)
     if viewer is not None and viewer.id == listing.seller_id:
         summary = seller_view(listing, seller, now, winner, photos=photos, badges=[])
         return SellerListingDetailOut(
             **_fields(summary) | {"badges": seller_badges(db, listing.id)},
             documents=seller_documents(db, listing.id),
             facts=public_facts(db, listing.id),
+            model_stats=model_stats,
         )
     summary = public_view(listing, seller, now, winner, photos=photos, badges=[])
     return ListingDetailOut(
         **_fields(summary) | {"badges": public_badges(db, listing.id)},
         documents=public_documents(db, listing.id),
         facts=public_facts(db, listing.id),
+        model_stats=model_stats,
     )
 
 
@@ -431,6 +437,12 @@ def submit(db: Session, listing_id: uuid.UUID, user: User, now: datetime) -> Sel
     listing.updated_at = now
     record_status(db, listing, old, listing.status, {"code": "submitted"}, now)
     replace_submission_facts(db, listing, now)
+    # C-15: every document waits to be read in this check, retries included.
+    db.execute(
+        update(Document)
+        .where(Document.listing_id == listing.id)
+        .values(check_status=DocumentCheckStatus.pending.value)
+    )
     event_id = uuid.uuid4()
     db.add(
         Outbox(
@@ -681,14 +693,37 @@ def live_listing_ids(db: DB) -> ListingIdsOut:
     return ListingIdsOut(listing_ids=list(ids))
 
 
+@internal_router.get("/listings/stuck-checking", response_model=ListingIdsOut)
+def stuck_checking_listing_ids(db: DB, clock: Clock, request: Request) -> ListingIdsOut:
+    """NF-8 (spec 016 SK-1): listings in `checking` whose last status change is older than
+    CHECK_TIMEOUT_MINUTES, for the worker's sweeper to fail with `check_timeout`."""
+    timeout = timedelta(minutes=request.app.state.settings.check_timeout_minutes)
+    last_change = (
+        select(func.max(ListingStatusEvent.created_at))
+        .where(ListingStatusEvent.listing_id == Listing.id)
+        .scalar_subquery()
+    )
+    ids = db.scalars(
+        select(Listing.id)
+        .where(Listing.status == ListingStatus.checking.value, last_change < clock() - timeout)
+        .order_by(Listing.id)
+    )
+    return ListingIdsOut(listing_ids=list(ids))
+
+
 @internal_router.get(
     "/listings/{listing_id}",
     response_model=InternalListingOut,
     responses=errors((404, "listing_not_found")),
 )
 def internal_listing(listing_id: uuid.UUID, db: DB) -> InternalListingOut:
-    """The listing's status and plate, in any status, for the worker."""
+    """The listing's status, plate and model key, in any status, for the worker."""
     listing = db.get(Listing, listing_id)
     if listing is None:
         raise ProblemError(404, "listing_not_found", "No such listing.")
-    return InternalListingOut(id=listing.id, status=listing.status, plate=listing.plate)
+    return InternalListingOut(
+        id=listing.id,
+        status=listing.status,
+        plate=listing.plate,
+        model_key=model_ref(listing.car),
+    )
