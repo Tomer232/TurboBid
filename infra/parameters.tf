@@ -31,6 +31,8 @@ locals {
     "AGENT_DATABASE_PASSWORD",
     "LANGFUSE_PUBLIC_KEY",
     "LANGFUSE_SECRET_KEY",
+    # The evaluation runner's user (spec 013); left at the placeholder, it is written empty.
+    "EVAL_USER_PASSWORD",
   ]
   secret_placeholder = "set-by-hand"
 }
@@ -41,6 +43,16 @@ resource "aws_ssm_parameter" "account_setting" {
   name  = "${local.ssm_prefix}${each.key}"
   type  = "String"
   value = each.value
+}
+
+# The evaluation judge's model (spec 013, EV-11), only once staff name it: SSM refuses an empty
+# value, and without the parameter the runner reports the judge as not run.
+resource "aws_ssm_parameter" "judge_model" {
+  count = var.judge_model_id == "" ? 0 : 1
+
+  name  = "${local.ssm_prefix}JUDGE_MODEL_ID"
+  type  = "String"
+  value = var.judge_model_id
 }
 
 resource "aws_ssm_parameter" "secret" {

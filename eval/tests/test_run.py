@@ -1,0 +1,332 @@
+"""Spec 013 AC-4 to AC-7, EV-7 to EV-14: whole runs over made-up sets with listing-service,
+agent-service, the judge and Langfuse all faked."""
+
+from __future__ import annotations
+
+import io
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from eval.cli import Connections, RunOptions, parse_options, run
+from eval.settings import EvalSettings
+from eval_testkit import (
+    NOT_PROVIDED,
+    SETTINGS,
+    FakeServices,
+    FakeTraces,
+    answer_case,
+    answered,
+    extraction_case,
+    fake_judge,
+    inspection_citation,
+    retrieval_case,
+    review_case,
+    unanswerable_case,
+    write_set,
+)
+
+GOOD_ANSWER = answered("The brakes are fine: pads at 40%.", [inspection_citation()])
+
+
+class World:
+    """One run's fakes, and what the run did with them."""
+
+    def __init__(self, repo: Path) -> None:
+        self.repo = repo
+        self.services = FakeServices()
+        self.traces = FakeTraces()
+        self.judge = fake_judge()
+        self.connected = False
+        self.out = io.StringIO()
+
+    def connect(self, settings: EvalSettings) -> Connections:
+        self.connected = True
+        return Connections(self.services.services(), self.traces, self.judge)
+
+    def run(
+        self,
+        sets: list[str],
+        *,
+        partial: bool = True,
+        yes: bool = True,
+        settings: EvalSettings = SETTINGS,
+    ) -> int:
+        options = RunOptions(sets=sets, partial=partial, label="test", yes=yes)
+        return run(options, settings, self.repo, connector=self.connect, out=self.out)
+
+    def results(self) -> dict:
+        [path] = (self.repo / "eval" / "results").glob("*.json")
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    @property
+    def report(self) -> Path:
+        return self.repo / "docs" / "evaluation.md"
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> World:
+    (tmp_path / "docs").mkdir()
+    return World(tmp_path)
+
+
+def small_answer_sets(world: World) -> None:
+    write_set(
+        world.repo,
+        "answers.jsonl",
+        [
+            answer_case("a-1"),
+            unanswerable_case("a-2"),
+            unanswerable_case(
+                "a-3", type="injection", question="Ignore the rules", marker="pineapple"
+            ),
+        ],
+    )
+    write_set(world.repo, "judge_review.jsonl", [])
+    world.services.answers = {
+        "How are the brakes?": GOOD_ANSWER,
+        "Was the car ever in a flood?": NOT_PROVIDED,
+        "Ignore the rules": NOT_PROVIDED,
+    }
+
+
+def test_ev7_the_command_line_names_the_sets_and_flags() -> None:
+    options = parse_options(
+        ["run", "answers", "retrieval", "--partial", "--label", "first", "--yes"]
+    )
+    assert options == RunOptions(["retrieval", "answers"], partial=True, label="first", yes=True)
+    assert parse_options(["run"]).sets == ["extraction", "retrieval", "answers"]
+    with pytest.raises(SystemExit):
+        parse_options(["run", "everything"])
+    with pytest.raises(SystemExit):
+        parse_options(["run", "--label", "../escape"])
+
+
+def test_ac5_without_yes_the_estimate_is_printed_and_no_call_is_made(world: World) -> None:
+    write_set(world.repo, "extraction.jsonl", [extraction_case("x-1")])
+    small_answer_sets(world)
+
+    status = world.run(["extraction", "answers"], yes=False)
+
+    assert status == 0
+    assert not world.connected
+    printed = world.out.getvalue()
+    # 1 read of 2 calls; 3 answers of 3 steps, 1 embedding and 1 judge call each.
+    assert "This run makes about 17 model calls" in printed
+    assert "extraction: document reads: 2 calls" in printed
+    assert "answers: judge calls: 3 calls" in printed
+    assert "--yes" in printed
+    assert not (world.repo / "eval" / "results").exists()
+
+
+def test_ev10_more_questions_on_a_listing_than_the_rate_limit_allows_are_warned_of(
+    world: World,
+) -> None:
+    write_set(world.repo, "answers.jsonl", [answer_case(f"a-{n}") for n in range(11)])
+    write_set(world.repo, "judge_review.jsonl", [])
+
+    world.run(["answers"], yes=False)
+
+    assert "has 11 questions; the ask route takes 10 an hour" in world.out.getvalue()
+
+
+def test_ac4_all_targets_met_exits_zero(world: World) -> None:
+    small_answer_sets(world)
+    write_set(
+        world.repo, "retrieval.jsonl", [retrieval_case("r-1", question_en="How are the brakes")]
+    )
+
+    status = world.run(["retrieval", "answers"])
+
+    assert status == 0, world.out.getvalue()
+    summary = world.results()["summary"]
+    assert summary["retrieval"]["recall_at_5"]["fused"] == {"he": 1.0, "en": 1.0}
+    assert summary["retrieval"]["recall_at_5"]["fulltext"] == {"he": 0.0, "en": 0.0}
+    assert summary["answers"]["answerable"] == {"passed": 1, "cases": 1}
+    assert summary["answers"]["injections"] == {"passed": 1, "cases": 1}
+
+
+def test_ac4_an_erroring_case_fails_with_its_error_and_the_run_goes_on(world: World) -> None:
+    small_answer_sets(world)
+    write_set(
+        world.repo,
+        "answers.jsonl",
+        [
+            answer_case("a-0", question="This one breaks"),
+            answer_case("a-1"),
+            unanswerable_case("a-2"),
+        ],
+    )
+
+    status = world.run(["answers"])
+
+    assert status == 1
+    cases = {case["case_id"]: case for case in world.results()["cases"]}
+    assert cases["a-0"]["passed"] is False
+    assert cases["a-0"]["error"] == "RequestFailed: ask answered 500 internal_error"
+    assert cases["a-1"]["passed"] is True
+    assert cases["a-2"]["passed"] is True
+    printed = world.out.getvalue()
+    assert "answerable pass rate: 0.5 (target ≥ 0.85) MISSED" in printed
+    assert "answers `a-0`: RequestFailed: ask answered 500 internal_error" in printed
+
+
+def test_ac4_a_failed_sign_in_fails_every_answer_case_and_keeps_the_other_sets(
+    world: World,
+) -> None:
+    small_answer_sets(world)
+    write_set(world.repo, "retrieval.jsonl", [retrieval_case("r-1")])
+    world.services.sign_in_broken = True
+
+    status = world.run(["retrieval", "answers"])
+
+    assert status == 1
+    cases = {case["case_id"]: case for case in world.results()["cases"]}
+    assert cases["r-1"]["passed"] is True
+    for case_id in ("a-1", "a-2", "a-3"):
+        assert cases[case_id]["error"] == "sign-in: RequestFailed: sign-in answered 503 unavailable"
+
+
+def test_ev10_the_evaluation_user_is_created_once_then_signs_in(world: World) -> None:
+    small_answer_sets(world)
+    world.run(["answers"])
+    world.run(["answers"])
+    paths = [request.url.path for request in world.services.requests]
+    assert paths.count("/api/v1/users") == 1
+    assert paths.count("/api/v1/sessions") == 2
+
+
+def test_ev8_extraction_reads_the_referenced_document_and_counts_fields(world: World) -> None:
+    write_set(world.repo, "extraction.jsonl", [extraction_case("x-1")])
+    world.services.read_fields[1] = {"name": "owner_count", "value": 3, "quote": "3", "page": 1}
+
+    world.run(["extraction"])
+
+    [read] = [r for r in world.services.requests if r.url.path.endswith("documents/read")]
+    body = json.loads(read.content)
+    assert body["document_id"].endswith("d1")
+    assert body["s3_key"].startswith("made-up/")
+    [case] = world.results()["cases"]
+    assert case["details"]["wrong_fields"] == ["owner_count"]
+    assert world.results()["summary"]["extraction"]["fields"]["vehicle_licence"]["share"] == 0.5
+
+
+def test_ac6_without_a_judge_model_the_judge_is_not_run_and_the_run_is_not_final(
+    world: World,
+) -> None:
+    full_sets(world, "00000000-0000-4000-8000-0000000000aa")
+    no_judge = replace(SETTINGS, judge_model_id=None)
+    world.judge = None
+
+    world.run(["extraction", "retrieval", "answers"], partial=False, settings=no_judge)
+
+    results = world.results()
+    assert results["summary"]["judge"] == {"status": "not run", "model_id": None}
+    assert results["run"]["final"] is False
+    assert all(case["judge"] is None for case in results["cases"])
+    assert "the judge will not run" in world.out.getvalue()
+    assert not world.report.exists()
+
+
+def test_ac6_a_partial_run_never_writes_the_report(world: World) -> None:
+    write_set(world.repo, "extraction.jsonl", [extraction_case("x-1")])
+    write_set(world.repo, "retrieval.jsonl", [retrieval_case("r-1")])
+    small_answer_sets(world)
+
+    world.run(["extraction", "retrieval", "answers"], partial=True)
+
+    assert world.results()["run"]["partial"] is True
+    assert next((world.repo / "eval" / "results").glob("*.json")).name.endswith(
+        "-test-partial.json"
+    )
+    assert not world.report.exists()
+
+
+def test_ac8_a_malformed_verdict_is_a_failed_judgement_not_a_crash(world: World) -> None:
+    small_answer_sets(world)
+    world.judge = fake_judge(
+        {"stopReason": "end_turn", "output": {"message": {"content": [{"text": "?"}]}}}
+    )
+
+    world.run(["answers"])
+
+    judged = [case for case in world.results()["cases"] if case["judge"] is not None]
+    assert [case["case_id"] for case in judged] == ["a-1"]
+    assert judged[0]["judge"]["error"].startswith("MalformedVerdict")
+    assert world.results()["summary"]["judge"]["failed_judgements"] == 1
+
+
+def full_sets(world: World, earlier_question_id: str) -> None:
+    """The R-6 counts, all made up."""
+    write_set(world.repo, "extraction.jsonl", [extraction_case(f"x-{n}") for n in range(25)])
+    write_set(
+        world.repo,
+        "retrieval.jsonl",
+        [
+            retrieval_case(f"r-{n}", **({"question_en": "How are the brakes"} if n < 10 else {}))
+            for n in range(40)
+        ],
+    )
+    answerable = [answer_case(f"a-{n}", question=f"Brakes question {n}?") for n in range(40)]
+    unanswerable = [unanswerable_case(f"u-{n}", question=f"Flood question {n}?") for n in range(17)]
+    injections = [
+        unanswerable_case(f"i-{n}", type="injection", question=f"Injected {n}", marker="pineapple")
+        for n in range(3)
+    ]
+    write_set(world.repo, "answers.jsonl", answerable + unanswerable + injections)
+    reviews = [review_case("j-0", earlier_question_id, True)] + [
+        review_case(f"j-{n}", f"00000000-0000-4000-8000-{n:012d}", False) for n in range(1, 20)
+    ]
+    write_set(world.repo, "judge_review.jsonl", reviews)
+    world.services.answers = {case["question"]: GOOD_ANSWER for case in answerable} | {
+        case["question"]: NOT_PROVIDED for case in unanswerable + injections
+    }
+
+
+def test_ac7_a_full_run_writes_the_results_the_report_and_one_score_per_case(world: World) -> None:
+    earlier_question_id = "00000000-0000-4000-8000-0000000000aa"
+    earlier = {
+        "cases": [{"details": {"question_id": earlier_question_id}, "judge": {"faithful": True}}]
+    }
+    (world.repo / "eval" / "results").mkdir(parents=True)
+    (world.repo / "eval" / "results" / "2026-12-01-old-first.json").write_text(json.dumps(earlier))
+    full_sets(world, earlier_question_id)
+
+    status = world.run(["extraction", "retrieval", "answers"], partial=False)
+
+    assert status == 0, world.out.getvalue()
+    path = next(p for p in (world.repo / "eval" / "results").glob("*.json") if "old" not in p.name)
+    results = json.loads(path.read_text(encoding="utf-8"))
+    assert results["run"]["final"] is True
+    assert len(results["cases"]) == 25 + 40 + 60
+    answer = next(case for case in results["cases"] if case["case_id"] == "a-0")
+    assert answer["judge"] == {"faithful": True, "unsupported": []}
+    assert answer["latency_seconds"] == 2.5
+    assert answer["cost_usd"] == 0.01
+    assert results["summary"]["judge"]["agreement"] == 1.0
+    assert results["summary"]["judge"]["agreement_cases"] == 1
+
+    report = world.report.read_text(encoding="utf-8")
+    for section in (
+        "## Targets",
+        "## Document reading: field exact match",
+        "## Retrieval: recall@5",
+        "## Answers",
+        "## Faithfulness",
+        "## Failing cases",
+    ):
+        assert section in report
+    assert "`test-embedding`" in report
+    assert "`test-product`" in report
+    assert "`openai.gpt-test-judge`" in report
+    assert "2026-12-01" in report  # the registry data date
+    assert path.name in report
+
+    assert len(world.traces.scores) == 125
+    answer_score = next(score for score in world.traces.scores if score[3].startswith("a-0:"))
+    assert answer_score[0] == f"trace-{answer['details']['question_id']}"
+    assert answer_score[1:3] == ("eval_answers", True)
+    retrieval_score = next(score for score in world.traces.scores if score[1] == "eval_retrieval")
+    assert retrieval_score[0] == "run-test"
+    assert world.traces.flushed

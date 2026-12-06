@@ -3,7 +3,13 @@ name = "turbobid"
 version = "0.1.0"
 description = "TurboBid monorepo workspace"
 requires-python = ">=3.12,<3.13"
-dependencies = ["turbobid-common", "turbobid-listing", "turbobid-worker", "turbobid-agent"]
+dependencies = [
+    "turbobid-common",
+    "turbobid-listing",
+    "turbobid-worker",
+    "turbobid-agent",
+    "turbobid-eval",
+]
 
 [dependency-groups]
 dev = [
@@ -17,13 +23,14 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["libs/common", "services/listing", "services/worker", "services/agent"]
+members = ["libs/common", "services/listing", "services/worker", "services/agent", "eval"]
 
 [tool.uv.sources]
 turbobid-common = { workspace = true }
 turbobid-listing = { workspace = true }
 turbobid-worker = { workspace = true }
 turbobid-agent = { workspace = true }
+turbobid-eval = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -45,12 +52,14 @@ testpaths = [
     "services/listing/tests",
     "services/worker/tests",
     "services/agent/tests",
+    "eval/tests",
     "deploy/tests",
 ]
 pythonpath = [
     "services/listing/tests",
     "services/worker/tests",
     "services/agent/tests",
+    "eval/tests",
     "deploy",
     "deploy/tests",
 ]
