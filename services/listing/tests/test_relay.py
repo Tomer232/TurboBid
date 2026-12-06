@@ -210,10 +210,12 @@ def test_ac21_relays_the_listing_created_row_from_submit_unchanged(client, add_v
     sign_up(client)
     listing = create_listing(client)
     assert client.post(f"/api/v1/listings/{listing['id']}/submit").status_code == 202
-    (row,) = db.scalars(select(Outbox)).all()
+    (row,) = db.scalars(select(Outbox).where(Outbox.event_type == "listing.created")).all()
     relay = _relay(client.app.state.engine, aws.sqs, aws.queue_url)
-    assert relay.relay_once().sent == 1
-    (message,) = _receive_all(aws)
+    assert relay.relay_once().sent == 2  # sign-up's user.created (spec 009 NA-1), then submit's
+    (message,) = [
+        m for m in _receive_all(aws) if json.loads(m["Body"])["event_type"] == "listing.created"
+    ]
     assert json.loads(message["Body"]) == {"event_type": "listing.created", "payload": row.payload}
     assert message["MessageAttributes"]["event_type"]["StringValue"] == "listing.created"
 

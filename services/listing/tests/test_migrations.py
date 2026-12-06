@@ -111,6 +111,22 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
     }
     question_indexes = {i["name"] for i in insp.get_indexes("questions", schema="listing")}
     assert {"ix_questions_listing", "ix_questions_asker"} <= question_indexes
+    # Spec 009a: notifications, one per (event, user, kind).
+    notification_columns = {c["name"] for c in insp.get_columns("notifications", schema="listing")}
+    assert notification_columns == {
+        "id",
+        "event_id",
+        "user_id",
+        "kind",
+        "listing_id",
+        "subject",
+        "body",
+        "sent_at",
+        "read_at",
+        "created_at",
+    }
+    notification_unique = insp.get_unique_constraints("notifications", schema="listing")
+    assert [c["column_names"] for c in notification_unique] == [["event_id", "user_id", "kind"]]
     command.downgrade(cfg, "base")
     assert inspect(engine).get_table_names(schema="registry") == []
     command.upgrade(cfg, "head")

@@ -1,0 +1,51 @@
+{
+  "listing_live": {
+    "subject": "המודעה שלך \"{title}\" עלתה לאוויר",
+    "body": "אפשר להציע מחירים עד {ends_at} (שעון ישראל).\n\nבדיקות:\n{badges}\n\nלמודעה שלך: {link}"
+  },
+  "check_failed": {
+    "subject": "המודעה שלך \"{title}\" לא עברה את הבדיקות",
+    "body": "{reason}\n\nלתיקון המודעה: {link}"
+  },
+  "outbid": {
+    "subject": "מישהו הציע יותר ממך על \"{title}\"",
+    "body": "המחיר עכשיו {price}.\n\nלהצעה חדשה: {link}"
+  },
+  "question_for_seller": {
+    "subject": "קונה שאל על \"{title}\"",
+    "body": "השאלה:\n{question}\n\nלתשובה במודעה שלך: {link}"
+  },
+  "question_answered": {
+    "subject": "המוכר ענה על השאלה שלך על \"{title}\"",
+    "body": "לקריאת התשובה: {link}"
+  },
+  "auction_won": {
+    "subject": "זכית במכרז על \"{title}\"",
+    "body": "המחיר הסופי: {price}.\nהמייל של המוכר: {other_email}\n\nכדאי לכתוב למוכר כדי לתאם את המכירה.\n\nלמודעה: {link}"
+  },
+  "auction_sold": {
+    "subject": "\"{title}\" נמכר",
+    "body": "המחיר הסופי: {price}.\nהמייל של הקונה: {other_email}\n\nכדאי לכתוב לקונה כדי לתאם את המכירה.\n\nלמודעה: {link}"
+  },
+  "auction_unsold": {
+    "subject": "המכרז על \"{title}\" הסתיים בלי מכירה",
+    "body": "{outcome}\n\nלמודעה: {link}"
+  },
+  "price": "{amount} ₪",
+  "badge_line": "{badge}: {colour}",
+  "badge_names": {
+    "identity": "זהות",
+    "history": "היסטוריה",
+    "condition": "מצב"
+  },
+  "check_failed_reasons": {
+    "licence_mismatch": "רישיון הרכב לא תואם למאגר משרד התחבורה. צריך להעלות את הרישיון של הרכב הזה ולשלוח שוב.",
+    "ai_unavailable": "קורא המסמכים לא היה זמין. אין בעיה במודעה שלך; אפשר לשלוח שוב בעוד כמה דקות.",
+    "internal_error": "משהו השתבש אצלנו בזמן הבדיקה. אפשר לשלוח שוב.",
+    "unknown": "הבדיקה לא הסתיימה. אפשר לשלוח שוב."
+  },
+  "unsold_outcomes": {
+    "no_bids": "לא היו הצעות.",
+    "reserve_not_met": "ההצעה הגבוהה ביותר לא הגיעה למחיר המינימום שקבעת."
+  }
+}

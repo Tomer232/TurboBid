@@ -16,6 +16,7 @@ dependencies = [
     "pypdf>=5.1",
     "python-multipart>=0.0.18",
     "httpx>=0.27",
+    "babel>=2.16",
 ]
 
 [build-system]

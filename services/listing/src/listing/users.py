@@ -1,4 +1,5 @@
-"""Users and sessions: sign-up, sign-in, sign-out, me (U-1 to U-7, I-2)."""
+"""Users and sessions: sign-up, sign-in, sign-out, me (U-1 to U-7, I-2), and a user's
+contact details for the worker (spec 009 NA-4)."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
+from tb_common.request_id import get_request_id
 
 from listing.auth import (
     DB,
@@ -18,10 +20,21 @@ from listing.auth import (
     set_session_cookie,
     verify_password,
 )
+from listing.listings import add_event, utcnow
 from listing.models import User
-from listing.schemas import SignInIn, SignUpIn, UserMeOut, UserOut, UserPatchIn
+from listing.schemas import (
+    SignInIn,
+    SignUpIn,
+    UserContactOut,
+    UserMeOut,
+    UserOut,
+    UserPatchIn,
+)
 
 router = APIRouter(tags=["users"])
+internal_router = APIRouter(tags=["internal"])
+
+USER_CREATED = "user.created"
 
 
 def _out(user: User) -> UserOut:
@@ -47,6 +60,8 @@ def sign_up(body: SignUpIn, request: Request, response: Response, db: DB) -> Use
         locale=body.locale,
     )
     db.add(user)
+    # Spec 009 NA-1: the worker subscribes the new address to email notifications.
+    add_event(db, USER_CREATED, {"user_id": str(user.id), "request_id": get_request_id()}, utcnow())
     try:
         db.commit()
     except IntegrityError as exc:
@@ -92,3 +107,14 @@ def patch_me(body: UserPatchIn, user: CurrentUser, db: DB) -> UserOut:
     user.locale = body.locale
     db.commit()
     return _out(user)
+
+
+@internal_router.get(
+    "/users/{user_id}", response_model=UserContactOut, responses=errors((404, "user_not_found"))
+)
+def user_contact(user_id: uuid.UUID, db: DB) -> UserContactOut:
+    """NA-4: the only route besides GET /users/me that returns an email (AC-3)."""
+    user = db.get(User, user_id)
+    if user is None:
+        raise ProblemError(404, "user_not_found", "No such user.")
+    return UserContactOut(id=user.id, email=user.email, display_name=user.display_name)

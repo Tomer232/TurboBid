@@ -85,6 +85,14 @@ class UserMeOut(UserOut):
     email: str
 
 
+class UserContactOut(BaseModel):
+    """Spec 009 NA-4: internal only, so the worker can subscribe and address a user."""
+
+    id: uuid.UUID
+    email: str
+    display_name: str
+
+
 # ---------- registry ----------
 
 
@@ -854,3 +862,100 @@ class AnswerResult(BaseModel):
     outcome: Literal["answered", "not_provided", "declined"]
     sentences: list[AnswerSentence] = Field(default_factory=list)
     suggested_document_type: DocumentTypeCode | None = None
+
+
+# ---------- notifications (spec 009a) ----------
+
+NotificationKindCode = Literal[
+    "listing_live",
+    "check_failed",
+    "outbid",
+    "question_for_seller",
+    "question_answered",
+    "auction_won",
+    "auction_sold",
+    "auction_unsold",
+]
+
+
+class OutbidParams(RequestModel):
+    amount: BidAmount
+
+
+class QuestionParams(RequestModel):
+    question_id: uuid.UUID
+
+
+class UnsoldParams(RequestModel):
+    outcome: Literal["no_bids", "reserve_not_met"]
+
+
+class NoParams(RequestModel):
+    pass
+
+
+# I-9.b: only what the event carries and the database does not.
+NOTIFICATION_PARAMS: dict[str, type[RequestModel]] = {
+    "listing_live": NoParams,
+    "check_failed": NoParams,
+    "outbid": OutbidParams,
+    "question_for_seller": QuestionParams,
+    "question_answered": NoParams,
+    "auction_won": NoParams,
+    "auction_sold": NoParams,
+    "auction_unsold": UnsoldParams,
+}
+
+
+class NotificationIn(RequestModel):
+    event_id: uuid.UUID
+    user_id: uuid.UUID
+    kind: NotificationKindCode
+    listing_id: uuid.UUID
+    params: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "outbid: {amount}; question_for_seller: {question_id}; "
+            "auction_unsold: {outcome}; every other kind: {}"
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _params_fit_kind(self) -> NotificationIn:
+        model = NOTIFICATION_PARAMS[self.kind]
+        try:
+            self.params = model.model_validate(self.params).model_dump(mode="json")
+        except ValueError as exc:
+            raise ValueError(f"params do not fit kind {self.kind}") from exc
+        return self
+
+
+class NotificationOut(BaseModel):
+    id: uuid.UUID
+    sent: bool
+    subject: str = Field(
+        description="In the recipient's language; one line, under 100 characters (SNS Subject)"
+    )
+    body: str = Field(description="Plain text; starts with the subject line")
+
+
+class MyNotificationOut(BaseModel):
+    id: uuid.UUID
+    kind: NotificationKindCode
+    listing_id: uuid.UUID
+    subject: str
+    body: str
+    read: bool
+    created_at: datetime
+
+
+class MyNotificationPage(BaseModel):
+    items: list[MyNotificationOut] = Field(description="Newest first")
+    page: int
+    page_size: int
+    total: int
+    unread_count: int
+
+
+class UnreadCountOut(BaseModel):
+    unread_count: int

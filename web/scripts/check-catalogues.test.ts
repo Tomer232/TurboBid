@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogueProblems, readCatalogue } from "./check-catalogues.mjs";
+import { catalogueProblems, readCatalogue, readEmailCatalogue } from "./check-catalogues.mjs";
 
 describe("catalogue check (I-1.a)", () => {
   it("passes on the committed Hebrew and English catalogues", () => {
@@ -25,5 +25,25 @@ describe("catalogue check (I-1.a)", () => {
     const en = readCatalogue("en");
     expect(Object.keys(en.badge_colours)).toEqual(["green", "yellow", "red", "grey"]);
     expect(Object.keys(en.badge_rules)).toEqual(["identity", "history", "condition"]);
+  });
+
+  it("spec 009 I-9.a: the email catalogues have the same keys and no empty value", () => {
+    const email = { he: readEmailCatalogue("he"), en: readEmailCatalogue("en") };
+    expect(catalogueProblems(email)).toEqual([]);
+  });
+
+  // SNS takes the subject as is: one line under 100 characters. listing-service cuts a long
+  // fill; the fixed words leave room for a listing title.
+  it("spec 009 I-9.e: every subject template is one line, under 80 characters before its fill", () => {
+    for (const locale of ["he", "en"]) {
+      const subjects = Object.values(readEmailCatalogue(locale))
+        .map((entry) => (entry as { subject?: unknown }).subject)
+        .filter((subject): subject is string => typeof subject === "string");
+      expect(subjects).toHaveLength(8);
+      for (const subject of subjects) {
+        expect(subject).not.toContain("\n");
+        expect(subject.replace(/\{\w+\}/g, "").length).toBeLessThan(80);
+      }
+    }
   });
 });

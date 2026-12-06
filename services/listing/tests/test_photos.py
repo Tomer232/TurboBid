@@ -94,7 +94,8 @@ def test_ac17_submit_needs_a_photo(client, add_vehicle, db):
     assert refused.json()["code"] == "photo_required"
     db.expire_all()
     assert db.get(Listing, uuid.UUID(lid)).status == "draft"
-    assert db.scalars(select(Outbox)).all() == []
+    # Only sign-up's user.created (spec 009 NA-1): nothing from the refused submit.
+    assert db.scalars(select(Outbox).where(Outbox.event_type != "user.created")).all() == []
 
     photo_id = add_photo(client, lid).json()["id"]
     assert client.post(f"/api/v1/listings/{lid}/submit").status_code == 202
@@ -106,7 +107,8 @@ def test_ac17_submit_needs_a_photo(client, add_vehicle, db):
     assert retry.json()["code"] == "photo_required"
     db.expire_all()
     assert db.get(Listing, uuid.UUID(lid)).status == "check_failed"
-    assert len(db.scalars(select(Outbox)).all()) == 1  # only the first submit's row
+    created = select(Outbox).where(Outbox.event_type == "listing.created")
+    assert len(db.scalars(created).all()) == 1  # only the first submit's row
     add_photo(client, lid, png_bytes(seed=2))
     assert client.post(f"/api/v1/listings/{lid}/submit").status_code == 202
 

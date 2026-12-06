@@ -308,6 +308,7 @@ def close_listing(listing_id: uuid.UUID, db: DB, clock: Clock) -> SellerListingO
             "outcome": result.outcome.value,
             "winner_id": str(result.winner_id) if result.winner_id else None,
             "final_price": result.final_price,
+            "request_id": get_request_id(),
         },
         now,
     )
