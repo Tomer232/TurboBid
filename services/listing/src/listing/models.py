@@ -523,6 +523,49 @@ class Question(Base):
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class NotificationKind(enum.StrEnum):
+    """Spec 009 NB-3: what an email is about."""
+
+    listing_live = "listing_live"
+    check_failed = "check_failed"
+    outbid = "outbid"
+    question_for_seller = "question_for_seller"
+    question_answered = "question_answered"
+    auction_won = "auction_won"
+    auction_sold = "auction_sold"
+    auction_unsold = "auction_unsold"
+
+
+class Notification(Base):
+    """One email to one user about one event (spec 009 N-8.a), rendered in the user's
+    language when the record is created and never re-rendered (I-9.b)."""
+
+    __tablename__ = "notifications"
+    __table_args__ = (
+        UniqueConstraint("event_id", "user_id", "kind"),
+        CheckConstraint(f"kind IN ({_in(NotificationKind)})", name="kind"),
+        Index("ix_notifications_user", "user_id", "created_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
+    )
+    kind: Mapped[str] = mapped_column(String(24))
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id")
+    )
+    subject: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)
+    # I-9.e: SNS accepts only an ASCII subject, so the email's subject line is this one.
+    sns_subject: Mapped[str] = mapped_column(String(100))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Vehicle(Base):
     """registry.vehicles: one row per active car (loaded by spec 014)."""
 
