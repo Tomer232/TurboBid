@@ -549,6 +549,10 @@ def run_in_foreground(
 
 
 def get_run(engine: Engine, run_id: uuid.UUID) -> dict[str, Any] | None:
+    # Check the lock before reading the row. A run commits its outcome and only then drops
+    # its lock, so a row still `running` after a lock check that found no lock was truly
+    # abandoned. In the other order, a run finishing between the two reads looks interrupted.
+    run_lock_held = lock_held(engine)
     with engine.connect() as conn:
         row = (
             conn.execute(text("SELECT * FROM registry.load_runs WHERE id = :id"), {"id": run_id})
@@ -558,7 +562,7 @@ def get_run(engine: Engine, run_id: uuid.UUID) -> dict[str, Any] | None:
     if row is None:
         return None
     run = dict(row)
-    if run["status"] == RunStatus.running.value and not lock_held(engine):
+    if run["status"] == RunStatus.running.value and not run_lock_held:
         # The process that ran it is gone (restart or crash).
         run["status"] = RunStatus.failed.value
         run["error"] = run["error"] or "interrupted"
