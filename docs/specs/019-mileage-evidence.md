@@ -2,9 +2,9 @@
 
 ## 1. Goal
 
-A car in its first three years has no mileage in the registry: the ministry records a reading only at the annual test. 30% of the registry's mileage rows are in this state. Today such a car can go live with nothing behind its mileage but a typed number, and the seller is never told. After this spec the seller is warned at the plate step, the listing goes live only with an odometer reading from a document, and the seller is told which document confirms it.
+A car in its first three years has no mileage in the registry: the ministry records a reading only at the annual test. 30% of the registry's mileage rows are in this state. Today such a car can go live with nothing behind its mileage but a typed number, and the seller is never told. After this spec the seller is warned at the plate step, the listing goes live only with an odometer reading from a document, and the seller is told which document confirms it. For every car, a dashboard photo that disagrees with the typed mileage keeps the History badge from green.
 
-Implements `docs/spec.md` section 3 (step 1, step 3, "Never-tested cars"). Requirements: L-14 (changed by this spec), C-8, C-13, D-10, W-3, I-6, NF-24. Needs 017 built.
+Implements `docs/spec.md` section 3 (step 1, step 3, "Never-tested cars"). Requirements: L-14 (changed by this spec), C-7, C-8, C-9, C-13, D-10, W-3, I-6, NF-24. Needs 017 built.
 
 ```mermaid
 flowchart TD
@@ -51,6 +51,17 @@ Submit cannot enforce this itself: the seller does not pick document types (D-4)
 - **ME-5** `ok_personal_import` listings and cars with no registry mileage row at all (first registered before 2017) are not covered: `never_tested` is not true for them.
 - **ME-6** The seller's listing (`SellerListingDetailOut`) gains `mileage_nudges`: `["garage_invoice", "inspection_report"]` when `mileage_label` is `seller_reported`, otherwise an empty list. Computed on read from `mileage_label`, not stored. Seller only (NF-24): the public listing does not carry the field.
 - **ME-7** `mileage_label` rules (006a B-4) are unchanged.
+
+**019a: typed mileage against the dashboard photo (decided by Tomer, 6 Dec)**
+
+A seller can type one number and photograph another. That does not fail the check; it keeps History from green.
+
+- **MM-1** New rule `history.mileage_photo_mismatch`, badge History, colour yellow: a verified `odometer` fact from an `odometer_photo` differs from the seller's typed mileage by more than 1,000 km, in either direction. Params: the typed mileage and the photo's reading. With several photos, the newest uploaded one is compared.
+- **MM-2** While it fires, `history.clean` does not: History is yellow at best. Red rules still win, as for every yellow rule.
+- **MM-3** It applies to every car with an odometer photo, tested or not, in every status evaluate runs in. It never blocks and never changes the listing's status or its displayed mileage.
+- **MM-4** The History nudge for this reason is `odometer_photo`: a new photo that agrees clears it. The seller of a draft or a `check_failed` listing can also correct the typed mileage (001 L-8.a).
+- **MM-5** The reason has its sentence in the badge catalogue in Hebrew and English, with both numbers (I-6). The web app needs no other change for it: reasons and nudges already render from the catalogue.
+- **MM-6** Only the photo is compared. An invoice or inspection reading is older than the listing and is expected to be lower; the timeline rule (C-7) already covers it.
 
 **019a: worker**
 
@@ -104,6 +115,11 @@ Submit cannot enforce this itself: the seller does not pick document types (D-4)
 7. **AC-7** A `live` never-tested listing whose odometer photo is removed: evaluate is not blocked, the listing stays `live`, `mileage_label` is `seller_reported`.
 8. **AC-8** Seller view: `mileage_nudges` is `["garage_invoice", "inspection_report"]` for `seller_reported` and `[]` for `registry` and `confirmed_by_document`. The public view of the same listing has no `mileage_nudges` key.
 9. **AC-9** The contract test passes against the regenerated `contracts/openapi/listing.json`.
+17. **AC-17** Typed 20,000 and a photo read as 80,000: evaluate is not blocked, History is yellow with `history.mileage_photo_mismatch` carrying both numbers, and the nudges include `odometer_photo`. With a clean, valid claims report on the same listing History is still yellow.
+18. **AC-18** Typed 31,000 and a photo read as 31,900: the rule does not fire. Typed 31,000 and 32,001: it fires. Typed 31,000 and 29,999: it fires.
+19. **AC-19** Two photos, the older reading 80,000 and the newer 31,200, typed 31,000: the rule does not fire.
+20. **AC-20** A red History reason and the mismatch together: History is red and both reasons are stored.
+21. **AC-21** The catalogue has the reason's sentence in both languages (the existing catalogue completeness test covers the new rule id).
 
 019a, worker:
 
@@ -120,7 +136,6 @@ Submit cannot enforce this itself: the seller does not pick document types (D-4)
 
 ## 7. Out of scope
 
-- Comparing the typed mileage with the photo's reading. The timeline (C-7) already turns a lower later reading red; a mismatch rule is a product decision not taken here.
 - Cars first registered before 2017 and personal imports, which also have no registry reading (ME-5).
 - A manufacturer-app screenshot as a document type: no stronger than the dashboard photo.
 - Any change to how the odometer photo is read (006b EX-4).
