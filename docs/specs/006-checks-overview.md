@@ -1,5 +1,7 @@
 # Spec 006: reading documents, facts and the three badges (overview)
 
+> **Superseded in part (6 Dec 2026):** liens are no longer checked (ADR 004, spec 018). Every mention of `lien_report`, `lien_remark`, `active_pledges`, `history.active_pledge` or `history.no_pledge` below is void.
+
 This is the core of the product: the model reads the seller's documents into facts, and code turns facts into three badges. It is built as three specs, one per service, that share the flow and the shapes defined here. Read this file first, then your part.
 
 | Part | Service | File | Can start |

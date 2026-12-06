@@ -1,5 +1,7 @@
 # Spec 006b: reading a document (agent-service)
 
+> **Superseded in part (6 Dec 2026):** liens are no longer checked (ADR 004, spec 018). Every mention of `lien_report`, `lien_remark`, `active_pledges`, `history.active_pledge` or `history.no_pledge` below is void.
+
 Read `006-checks-overview.md` first: it has the flow and the shared shapes. Needs spec 004 merged.
 
 ## 1. Goal

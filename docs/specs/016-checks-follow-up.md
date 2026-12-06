@@ -1,5 +1,7 @@
 # Spec 016: checks follow-up (the 006 should items)
 
+> **Superseded in part (6 Dec 2026):** liens are no longer checked (ADR 004, spec 018). Every mention of `lien_report`, `lien_remark`, `active_pledges`, `history.active_pledge` or `history.no_pledge` below is void.
+
 ## 1. Goal
 
 Finish the checks with the five should items 006 left out (Tomer, 3 Dec): the seller watches each document being read (C-15); a scan or photo of a claims or lien report can give at most yellow (C-18); per-model statistics show beside the badges and reach the assistant (C-19, and the missing model-statistics chunk); owner names, ID numbers, addresses and phone numbers never reach the chunk store (D-13); a listing stuck in `checking` fails after 10 minutes instead of hanging (NF-8).
