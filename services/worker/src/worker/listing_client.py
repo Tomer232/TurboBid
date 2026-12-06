@@ -27,6 +27,8 @@ Spec 016a (C-15, NF-8):
 - `PUT /internal/v1/documents/{id}/check-status` body `{status}`: `200`; `404 document_not_found`.
 - `GET /internal/v1/listings/stuck-checking`: `200 {listing_ids}`, the `checking` listings whose
   last status change is older than listing-service's `CHECK_TIMEOUT_MINUTES`.
+- `GET /internal/v1/listings/{id}` gains `model_key`: `{make_code, model_code, year}`, or null
+  when the car's model is not known (C-19).
 
 A transition answered `409 invalid_transition` raises InvalidTransition: the listing already
 left the status the transition starts from (016 SK-3).
@@ -79,10 +81,20 @@ class CloseResult:
 
 
 @dataclass(frozen=True)
+class ModelKey:
+    """The registry key of the car's model (G-13)."""
+
+    make_code: str
+    model_code: str
+    year: int
+
+
+@dataclass(frozen=True)
 class ListingRef:
     id: str
     status: str
     plate: str
+    model_key: ModelKey | None = None
 
 
 @dataclass(frozen=True)
@@ -156,7 +168,8 @@ class ListingClient:
         return _ids(response.json())
 
     def get_listing(self, listing_id: str) -> ListingRef | None:
-        """The listing's status and plate, or None when listing-service does not know it."""
+        """The listing's status, plate and model key, or None when listing-service does not
+        know it."""
         response = self._client.request("GET", LISTING_PATH.format(listing_id=listing_id))
         code = response_json(response).get("code")
         if response.status_code == 404 and code == "listing_not_found":
@@ -166,7 +179,9 @@ class ListingClient:
         status, plate = body.get("status"), body.get("plate")
         if not isinstance(status, str) or not isinstance(plate, str):
             raise UnexpectedResponse("listing response lacks status or plate")
-        return ListingRef(id=listing_id, status=status, plate=plate)
+        return ListingRef(
+            id=listing_id, status=status, plate=plate, model_key=_model_key(body.get("model_key"))
+        )
 
     def list_documents(self, listing_id: str) -> list[DocumentRef]:
         response = self._client.request("GET", DOCUMENTS_PATH.format(listing_id=listing_id))
@@ -285,6 +300,25 @@ def _ids(data: Any) -> list[str]:
     if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
         raise UnexpectedResponse('response is not {"listing_ids": [string, ...]}')
     return ids
+
+
+def _model_key(data: Any) -> ModelKey | None:
+    """`{make_code, model_code, year}` or null. Anything else raises UnexpectedResponse."""
+    if data is None:
+        return None
+    try:
+        key = ModelKey(
+            make_code=data["make_code"], model_code=data["model_code"], year=data["year"]
+        )
+    except (KeyError, TypeError) as exc:
+        raise UnexpectedResponse("model_key lacks a field") from exc
+    if not (
+        isinstance(key.make_code, str)
+        and isinstance(key.model_code, str)
+        and isinstance(key.year, int)
+    ):
+        raise UnexpectedResponse("model_key has a field of the wrong type")
+    return key
 
 
 def _document(item: Any) -> DocumentRef:

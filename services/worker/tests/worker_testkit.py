@@ -101,6 +101,36 @@ def ok_closed() -> httpx.Response:
     return httpx.Response(200, json={"id": LISTING_ID, "status": "closed", "outcome": "sold"})
 
 
+MODEL_KEY = {"make_code": "0123", "model_code": "0456", "year": 2019}
+
+
+def live_listing(model_key: dict[str, Any] | None = MODEL_KEY) -> httpx.Response:
+    """`GET /internal/v1/listings/{id}` with spec 016a's `model_key`."""
+    return httpx.Response(
+        200,
+        json={"id": LISTING_ID, "status": "live", "plate": "12345678", "model_key": model_key},
+    )
+
+
+def model_stats_stored() -> httpx.Response:
+    return httpx.Response(200, json={"stored": True, "embedded": True})
+
+
+@dataclass
+class FakeAgent:
+    """agent-service's `PUT /internal/v1/chunks/model-stats` (spec 016 MS-3); every other
+    route is unknown, as the auction and notification tests never call it."""
+
+    model_stats: Responder = field(default=lambda _request: model_stats_stored())
+    requests: list[httpx.Request] = field(default_factory=list)
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if request.method != "PUT" or request.url.path != "/internal/v1/chunks/model-stats":
+            return problem(404, "not_found")
+        return self.model_stats(request)
+
+
 @dataclass
 class FakeListing:
     """listing-service's close, due, stuck-checking and transition routes. Each answers from
@@ -117,6 +147,7 @@ class FakeListing:
     transition: list[httpx.Response] | Responder = field(
         default_factory=lambda: [httpx.Response(200, json={"id": LISTING_ID})]
     )
+    listing: list[httpx.Response] | Responder = field(default_factory=lambda: [live_listing()])
     notifications: FakeNotificationService = field(
         default_factory=lambda: FakeNotificationService()
     )
@@ -137,6 +168,9 @@ class FakeListing:
         elif request.method == "POST" and path.endswith("/transitions"):
             route = self.transition
             seen = len(self.calls("/transitions"))
+        elif request.method == "GET" and path == f"/internal/v1/listings/{LISTING_ID}":
+            route = self.listing
+            seen = len(self.calls(f"/listings/{LISTING_ID}"))
         else:
             return self.notifications(request)
         if callable(route):

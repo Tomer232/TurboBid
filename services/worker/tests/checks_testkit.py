@@ -12,7 +12,7 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
-from worker_testkit import LISTING_ID, problem
+from worker_testkit import LISTING_ID, MODEL_KEY, problem
 
 PLATE = "12345678"
 BUCKET = "turbobid-files"
@@ -147,7 +147,10 @@ class CheckServices:
     # ---------- default behaviour of each route ----------
 
     def get_listing(self, _request: httpx.Request, listing_id: str) -> httpx.Response:
-        return httpx.Response(200, json={"id": listing_id, "status": self.status, "plate": PLATE})
+        return httpx.Response(
+            200,
+            json={"id": listing_id, "status": self.status, "plate": PLATE, "model_key": MODEL_KEY},
+        )
 
     def list_documents(self, _request: httpx.Request, listing_id: str) -> httpx.Response:
         items = [

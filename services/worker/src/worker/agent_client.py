@@ -8,6 +8,8 @@ Spec 006b:
 Spec 004:
 - `PUT /internal/v1/chunks/listing-cards/{listing_id}` body `{text}`: `200 {embedded}`.
 - `DELETE /internal/v1/chunks/documents/{document_id}`: `204`, also when there were none.
+- `PUT /internal/v1/chunks/model-stats` body `{make_code, model_code, year}`: `200 {stored,
+  embedded}` (G-13.b, spec 016 MS-3).
 - `POST /internal/v1/chunks/model-stats/refresh`: `200 {refreshed, removed}` (G-13.d, spec 016
   MS-3); `409 embedding_model_mismatch`, `503 registry_unavailable`.
 
@@ -17,16 +19,18 @@ card store, raises AiUnavailable (006c O-4). Any other 4xx raises RejectedReques
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 import httpx
 
-from worker.listing_client import DocumentRef, ListingRef, UnexpectedResponse
+from worker.listing_client import DocumentRef, ListingRef, ModelKey, UnexpectedResponse
 from worker.service_client import ServiceClient, ServiceUnavailable, require_status
 
 READ_PATH = "/internal/v1/documents/read"
 LISTING_CARD_PATH = "/internal/v1/chunks/listing-cards/{listing_id}"
 DOCUMENT_CHUNKS_PATH = "/internal/v1/chunks/documents/{document_id}"
+MODEL_STATS_PATH = "/internal/v1/chunks/model-stats"
 MODEL_STATS_REFRESH_PATH = "/internal/v1/chunks/model-stats/refresh"
 
 # Reading one document makes two or three model calls; 006b allows 60 s at p95.
@@ -86,6 +90,11 @@ class AgentClient:
             "DELETE", DOCUMENT_CHUNKS_PATH.format(document_id=document_id)
         )
         require_status(response, 204, f"DELETE {DOCUMENT_CHUNKS_PATH}")
+
+    def store_model_stats(self, key: ModelKey) -> None:
+        """G-13.b: store the model's statistics chunk, or remove it when there are none."""
+        response = self._request("PUT", MODEL_STATS_PATH, json=asdict(key))
+        require_status(response, 200, f"PUT {MODEL_STATS_PATH}")
 
     def refresh_model_stats(self) -> None:
         """G-13.d: re-render every stored model statistics chunk from the latest registry."""
