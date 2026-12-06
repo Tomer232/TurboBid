@@ -4,6 +4,8 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+## v0.5.0 - 2026-12-06
+
 ### Added
 
 - Evaluation runner (spec 013a), a new workspace package in `eval/`: `python -m eval run [extraction] [retrieval] [answers] [--partial] [--label] [--yes]` checks the labelled sets in `eval/sets/` before any call (schema, unique ids, `reviewed: true`, the R-6 counts unless `--partial`), prints the model calls and estimated cost and stops without `--yes`, then grades document reading (field exact match per type), retrieval (recall@5 for vector, full-text and fused, Hebrew and English) and answers through the public ask route as an evaluation user (outcome, facts, cited sources, injection marker), judges each answer's faithfulness with a GPT model on Bedrock's Converse API (`JUDGE_MODEL_ID`; empty means not run), reads latency and cost from Langfuse and scores every case there, and writes `eval/results/<date>-<commit>-<label>.json` and, for a full run with the judge, `docs/evaluation.md`. A failing case never stops the run; a missed target exits non-zero. New settings `EVAL_USER_EMAIL` and the SSM secret `EVAL_USER_PASSWORD`; `JUDGE_MODEL_ID` becomes an SSM parameter once set. The sets themselves come with spec 013b
