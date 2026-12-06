@@ -126,7 +126,7 @@ describe("the Q&A list (Q-5.a)", () => {
     expect(notProvided).toHaveAttribute("lang", "he");
     expect(notProvided).toHaveAttribute("dir", "rtl");
     expect(notProvided).toHaveTextContent("המסמכים של המודעה לא עונים על זה. השאלה נשלחה למוכר.");
-    expect(notProvided).toHaveTextContent("מסמך שיענה על השאלה: דוח שעבודים.");
+    expect(notProvided).toHaveTextContent("מסמך שיענה על השאלה: דוח תביעות ביטוח.");
   });
 
   it("AC-31: an English question on the Hebrew page is worded in English", () => {

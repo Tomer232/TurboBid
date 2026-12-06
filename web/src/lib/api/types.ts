@@ -7,7 +7,6 @@ export type Outcome = "sold" | "reserve_not_met" | "no_bids";
 export type DocumentType =
   | "vehicle_licence"
   | "claims_report"
-  | "lien_report"
   | "inspection_report"
   | "garage_invoice"
   | "odometer_photo"
