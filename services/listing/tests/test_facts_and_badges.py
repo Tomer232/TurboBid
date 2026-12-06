@@ -177,21 +177,21 @@ def test_ac2_second_reading_replaces_the_first(client, add_vehicle, engine, db):
     assert put_reading(client, first).json() == {"status": "read"}
     second = reading(
         document_id,
-        "lien_report",
-        [field("active_pledges", 1)],
+        "claims_report",
+        [field("claims_count", 1)],
         issue_date="2026-11-20",
-        issuer="Pledges registrar",
+        issuer="Claims clearing house",
         read_method="image",
     )
     assert put_reading(client, second).json() == {"status": "read"}
     assert [(f.name, f.value) for f in facts_of(engine, listing_id) if f.source == "document"] == [
-        ("active_pledges", 1)
+        ("claims_count", 1)
     ]
     row = db.get(Document, uuid.UUID(document_id))
     assert (row.document_type, row.read_method, row.issuer) == (
-        "lien_report",
+        "claims_report",
         "image",
-        "Pledges registrar",
+        "Claims clearing house",
     )
     assert (row.issue_date, row.issue_date_found, row.status) == (date(2026, 11, 20), True, "read")
 
@@ -479,11 +479,12 @@ def test_ac21_browse_follows_the_trust_rank(client, add_vehicle, engine):
     """AC-21 / C-16: same mechanism (rank_key, then ends_at); a red listing that ends
     sooner now comes after a listing without red."""
     sign_up(client)
-    red_id, [lien_id] = draft(client, add_vehicle, engine, documents=1, duration="1h")
+    red_id, [claims_id] = draft(client, add_vehicle, engine, documents=1, duration="1h")
     yellow_id, _ = draft(client, add_vehicle, engine, plate="7654321", duration="24h")
     submit(client, red_id)
     submit(client, yellow_id)
-    put_reading(client, reading(lien_id, "lien_report", [field("active_pledges", 1)]))
+    total_loss = [field("claims_count", 1), field("claim.1.damage_type", "total_loss")]
+    put_reading(client, reading(claims_id, "claims_report", total_loss))
     for listing_id in (red_id, yellow_id):
         assert transition(client, listing_id, "live").status_code == 200
     items = client.get("/api/v1/listings").json()["items"]
@@ -527,9 +528,9 @@ def test_live_ids_lists_live_listings_only(client, add_vehicle, engine):
 def test_internal_document_list_carries_type_and_status(client, add_vehicle, engine):
     sign_up(client)
     listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
-    put_reading(client, reading(document_id, "lien_report", [field("active_pledges", 0)]))
+    put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
     [item] = client.get(f"/internal/v1/listings/{listing_id}/documents").json()["items"]
-    assert (item["document_type"], item["status"]) == ("lien_report", "read")
+    assert (item["document_type"], item["status"]) == ("claims_report", "read")
 
 
 def test_nf_evaluate_one_listing_under_200_ms(client, add_vehicle, engine):

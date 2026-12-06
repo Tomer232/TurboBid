@@ -19,7 +19,6 @@ class FieldKind(enum.StrEnum):
     count = "count"
     year = "year"
     text = "text"
-    flag = "flag"
     damage_type = "damage_type"
     finding = "finding"
 
@@ -43,7 +42,6 @@ FIELDS: dict[DocumentType, dict[str, FieldKind]] = {
         "validity_date": FieldKind.date_may_be_future,
         "tyre_front": FieldKind.text,
         "tyre_rear": FieldKind.text,
-        "lien_remark": FieldKind.flag,
     },
     DocumentType.claims_report: {
         "plate": FieldKind.plate,
@@ -51,11 +49,6 @@ FIELDS: dict[DocumentType, dict[str, FieldKind]] = {
         "period_from": FieldKind.date,
         "period_to": FieldKind.date_may_be_future,
         "claims_count": FieldKind.count,
-    },
-    DocumentType.lien_report: {
-        "plate": FieldKind.plate,
-        "issue_date": FieldKind.date,
-        "active_pledges": FieldKind.count,
     },
     DocumentType.inspection_report: {
         "plate": FieldKind.plate,

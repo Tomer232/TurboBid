@@ -137,7 +137,7 @@ function mazdaBadges() {
         { rule_id: "history.commercial_origin", params: { original_use: "leasing" }, fact_ids: [FACTS.registryOriginalUse] },
         { rule_id: "history.partial_claims", params: { claims: 1 }, fact_ids: [FACTS.claimsCount, FACTS.claimDamage] },
       ],
-      coverage: { present: 2, possible: 3, missing: ["lien_report"] },
+      coverage: { present: 2, possible: 2, missing: [] },
     },
     {
       badge: "identity",
@@ -214,7 +214,7 @@ export function endingSoonListing(nowMs) {
     photos: [],
     badges: [
       { badge: "identity", colour: "grey", reasons: [{ rule_id: "identity.no_licence", params: {}, fact_ids: [] }], coverage: { present: 1, possible: 2, missing: ["vehicle_licence"] } },
-      { badge: "history", colour: "green", reasons: [{ rule_id: "history.clean", params: {}, fact_ids: [] }], coverage: { present: 1, possible: 3, missing: ["claims_report", "lien_report"] } },
+      { badge: "history", colour: "green", reasons: [{ rule_id: "history.clean", params: {}, fact_ids: [] }], coverage: { present: 1, possible: 2, missing: ["claims_report"] } },
       { badge: "condition", colour: "grey", reasons: [{ rule_id: "condition.no_evidence", params: {}, fact_ids: [] }], coverage: { present: 0, possible: 2, missing: ["inspection_report", "garage_invoice"] } },
     ],
     documents: [],
@@ -267,8 +267,6 @@ const FILE_NAMES = {
   inspection_report: "bdika-november.pdf",
 };
 
-const NUDGES = { identity: [], history: ["lien_report"], condition: ["garage_invoice"] };
-
 /** A document the reader could not read: only its seller ever sees it. */
 const UNREADABLE_DOCUMENT = {
   id: "d0000000-0000-4000-8000-000000000009",
@@ -282,7 +280,8 @@ const UNREADABLE_DOCUMENT = {
   check_status: "failed",
 };
 
-/** A listing as its seller sees it: the reserve, the status reason, nudges, every document
+/** A listing as its seller sees it: the reserve, the status reason, a nudge for each
+ * missing document type, every document
  * with its file name, and the facts that were not verified (V-2, NF-24.a).
  * @param {ListingDetailOut} listing
  * @returns {SellerListingDetailOut} */
@@ -291,7 +290,7 @@ export function asSellerView(listing) {
     ...listing,
     reserve_price: listing.has_reserve ? 70000 : null,
     status_reason: null,
-    badges: listing.badges.map((badge) => ({ ...badge, nudges: NUDGES[badge.badge] })),
+    badges: listing.badges.map((badge) => ({ ...badge, nudges: badge.coverage.missing })),
     documents: listing.documents.map((document) => ({
       ...document,
       original_filename: FILE_NAMES[document.document_type] ?? "document.pdf",
@@ -563,7 +562,7 @@ export function liveListingQuestions(nowMs) {
       language: "he",
       createdAt: at(2),
       status: "not_provided",
-      suggested: "lien_report",
+      suggested: "claims_report",
     }),
     question({
       id: QUESTION_IDS.answeredBySeller,
@@ -577,10 +576,10 @@ export function liveListingQuestions(nowMs) {
 }
 
 /** What the mock assistant answers: a question about claims from the claims report; any
- * other is not provided, and a lien report would answer it. */
+ * other is not provided, and a claims report would answer it. */
 export function mockAnswer(text) {
   if (/claim|תביע/i.test(text)) return { status: "answered", sentences: CLAIMS_ANSWER, suggested: null };
-  return { status: "not_provided", sentences: [], suggested: "lien_report" };
+  return { status: "not_provided", sentences: [], suggested: "claims_report" };
 }
 
 // ---------- find me a car (spec 015c) ----------

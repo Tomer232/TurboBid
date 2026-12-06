@@ -1,5 +1,7 @@
 # Spec 004: chunks and retrieval
 
+> **Superseded in part (6 Dec 2026):** liens are no longer checked (ADR 004, spec 018). Every mention of `lien_report`, `lien_remark`, `active_pledges`, `history.active_pledge` or `history.no_pledge` below is void.
+
 ## 1. Goal
 
 Stand up agent-service with the data layer every AI feature reads: one `chunks` table holding document text, listing cards and per-model statistics, embedded with Titan Embed v2, and searched by a fused vector and full-text query that can never return one listing's documents to another. No text generation and no document reading here; those are 006 and 008.

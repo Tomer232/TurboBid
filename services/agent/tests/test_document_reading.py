@@ -223,10 +223,10 @@ def test_ac16_scanned_pdf_is_sent_as_a_base64_document_with_structured_output(cl
     data = scanned_pdf(2)
     key = put_file(s3, data, "application/pdf")
     bedrock.replies = [
-        classified("lien_report"),
+        classified("claims_report"),
         extracted(
-            [field("active_pledges", 0, "No active pledges", page=2)],
-            transcript=["Registrar of Pledges", "Plate 1234567\nNo active pledges"],
+            [field("claims_count", 0, "No claims", page=2)],
+            transcript=["Claims clearing house", "Plate 1234567\nNo claims"],
         ),
     ]
 
@@ -323,7 +323,6 @@ FIELDS_BY_TYPE: dict[str, list[dict[str, Any]]] = {
         field("plate", "1234567", "1234567"),
         field("vin", "WVWZZZ1KZAW123456", "WVWZZZ1KZAW123456"),
         field("make", "Volkswagen", "Volkswagen"),
-        field("lien_remark", False, "No lien"),
     ],
     "claims_report": [
         field("plate", "1234567", "1234567"),
@@ -332,7 +331,6 @@ FIELDS_BY_TYPE: dict[str, list[dict[str, Any]]] = {
         field("claim.1.damage_type", "partial", "Partial damage"),
         field("claim.1.status", "closed", "closed"),
     ],
-    "lien_report": [field("active_pledges", 0, "No active pledges")],
     "inspection_report": [
         field("odometer", 123456, "123456"),
         field("finding.engine", "ok", "Engine OK"),
@@ -344,8 +342,8 @@ FIELDS_BY_TYPE: dict[str, list[dict[str, Any]]] = {
     "odometer_photo": [field("odometer", 123456, "123456")],
 }
 PAGE_TEXT = (
-    "1234567 WVWZZZ1KZAW123456 Volkswagen No lien Claims: 1 2024-05-02 Partial damage closed "
-    "No active pledges 123456 Engine OK Garage Cohen Clutch replaced"
+    "1234567 WVWZZZ1KZAW123456 Volkswagen Claims: 1 2024-05-02 Partial damage closed "
+    "123456 Engine OK Garage Cohen Clutch replaced"
 )
 
 
@@ -371,7 +369,6 @@ def test_ac2_each_type_uses_its_schema_and_field_names(client, s3, bedrock, docu
     classify_schema, extract_schema = bedrock.reply_schemas()[:2]
     assert classify_schema["properties"]["document_type"]["enum"] == [
         "claims_report",
-        "lien_report",
         "inspection_report",
         "garage_invoice",
         "odometer_photo",
@@ -389,6 +386,20 @@ def test_ac2_each_type_uses_its_schema_and_field_names(client, s3, bedrock, docu
             f["name"] for f in FIELDS_BY_TYPE[document_type]
         ]
         assert all(f["status"] == "verified" for f in reading["fields"])
+
+
+def test_018_ac1_a_lien_report_is_read_as_other_with_no_fields(client, s3, bedrock):
+    """Spec 018 AC-1 / ADR 004: the classify prompt names no lien report, so the model
+    classifies one as `other`, which is kept with a summary and no fields."""
+    page = "Registrar of Pledges\nPlate 1234567\nNo active pledges"
+    key = put_file(s3, pdf([page]), "application/pdf")
+    bedrock.replies = [classified("other"), extracted(summary="A report of pledges on the car.")]
+
+    reading = read(client, key)
+
+    assert (reading["outcome"], reading["document_type"]) == ("read", "other")
+    assert reading["fields"] == []
+    assert "lien" not in bedrock.message_calls[0]["system"].lower()
 
 
 def test_ac16_every_call_uses_structured_output_and_the_document_model(client, s3, bedrock):

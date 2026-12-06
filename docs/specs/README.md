@@ -27,8 +27,9 @@ flowchart LR
     S8 --> S15[015 find me a car]
     S6 --> S16[016 checks follow-up]
     S16 --> S17[017 check attempts]
-    S10 --> S18[018 web redesign]
-    S15 --> S18
+    S16 --> S18[018 remove liens]
+    S10 --> S20[020 web redesign]
+    S15 --> S20
 ```
 
 **State on 5 Dec 2026.** Requirements are at version 3 (Israel). "Ready" means the spec matches them and can be built. "Stale" means it still describes the US build and must not be handed to the Builder.
@@ -52,7 +53,8 @@ flowchart LR
 | 015 | Find me a car: the model fills the typed filters, card similarity blended with trust rank, top 5 with a "why" line (015a agent, 015b listing, 015c web) | agent-service, listing-service, web | Q-11, Q-12, Q-14, NF-13 | ready (6 Dec) | 015a and 015c now; 015b after 009a |
 | 016 | Checks follow-up: document progress, scan against original, model statistics panel and chunk, personal details out of chunks, stuck-listing timeout (016a listing, 016b agent, 016c worker, 016d web) | all four | C-15, C-18, C-19, D-13, NF-8, G-13 | ready (6 Dec) | each part after 009 and 015 merge on its service |
 | 017 | Check attempts: a stale or timed-out check cannot write to a newer submission (one PR, listing-service and worker) | listing, worker | NF-6, NF-8, C-9, C-15 | ready (6 Dec) | after 016 |
-| 018 | Web redesign: dark theme, floating chat bar, auction home with a featured car and the full list, car page with shield badges, price bar and specs table (018a shell, card, chat bar and home; 018b car page). Web only, no contract change | web | W-1, W-2, W-9, W-10, I-1 to I-5, I-13, Q-1, Q-11, B-6, B-7, L-11 | ready (6 Dec) | 018a now; 018b after 018a |
+| 018 | Remove liens: no lien report, field or rule (ADR 004). 018a services, 018b web | listing, agent, web | D-4, D-5, C-17, C-18 | ready (6 Dec) | none |
+| 020 | Web redesign: dark theme, floating chat bar, auction home with a featured car and the full list, car page with shield badges, price bar and specs table (020a shell, card, chat bar and home; 020b car page). Web only, no contract change | web | W-1, W-2, W-9, W-10, I-1 to I-5, I-13, Q-1, Q-11, B-6, B-7, L-11 | ready (6 Dec) | 020a first; 020b after 020a |
 
 After 001, three tracks run at the same time because each touches a different service: **A** listing-service (014, then 002, then 003), **B** agent-service (004), **C** worker (005). Two specs on the same service never run in parallel: they would collide on that service's contract file.
 

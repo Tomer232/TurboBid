@@ -45,12 +45,10 @@ VALUE_CASES = [
     (DocumentType.claims_report, "claim.1.damage_type", "flood", False),
     (DocumentType.inspection_report, "finding.brakes", "minor", True),
     (DocumentType.inspection_report, "finding.brakes", "worn", False),
-    (DocumentType.vehicle_licence, "lien_remark", True, True),
-    (DocumentType.vehicle_licence, "lien_remark", "yes", False),
     (DocumentType.vehicle_licence, "year", 2019, True),
     (DocumentType.vehicle_licence, "year", 1850, False),
     (DocumentType.vehicle_licence, "validity_date", "2027-05-01", True),
-    (DocumentType.lien_report, "active_pledges", True, False),
+    (DocumentType.claims_report, "claims_count", True, False),
 ]
 
 
@@ -82,7 +80,9 @@ def test_ac5_vin_with_spaces_and_dashes_normalises_to_17_characters():
 
 def test_ac5_plate_with_dashes_is_verified_as_digits():
     """VA-1: a plate is 7 or 8 digits after normalisation; plates are kept as digits."""
-    checked = check(DocumentType.lien_report, "plate", "12-345-67", "12-345-67", "Plate 12-345-67")
+    checked = check(
+        DocumentType.claims_report, "plate", "12-345-67", "12-345-67", "Plate 12-345-67"
+    )
     assert (checked.status, checked.value) == ("verified", "1234567")
 
 

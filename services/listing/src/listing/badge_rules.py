@@ -12,12 +12,12 @@ Four readings of those tables are fixed here, so the rules can always give a bad
   was read but its model field is missing.
 - `history.no_claims_report` does not fire when `history.nothing_to_judge` does, so the
   grey History badge of a pre-2017 car with no documents can be reached.
-- An adverse finding in a claims or lien report is red at any age; only green and "no
-  pledge" need a report that is still valid (C-6, C-17, spec 006a B-2).
-- A claims or lien report that is a scan or photo cannot back a green History badge
-  (C-18): where `history.clean` would fire, `history.report_not_original` fires instead,
-  once for each scanned report, and the nudge asks for that report again. A scan still
-  counts as evidence of a problem, so its red rules fire as usual.
+- An adverse finding in a claims report is red at any age; only green needs a report that
+  is still valid (C-6, C-17, spec 006a B-2).
+- A claims report that is a scan or photo cannot back a green History badge (C-18): where
+  `history.clean` would fire, `history.report_not_original` fires instead, and the nudge
+  asks for that report again. A scan still counts as evidence of a problem, so its red
+  rules fire as usual.
 """
 
 from __future__ import annotations
@@ -48,7 +48,6 @@ RULES: dict[str, str] = {
     "identity.licence_matches": GREEN,
     "history.mileage_rollback": RED,
     "history.total_loss_or_theft": RED,
-    "history.active_pledge": RED,
     "history.safety_recall_open": RED,
     "history.commercial_origin": YELLOW,
     "history.owner_is_business": YELLOW,
@@ -59,7 +58,6 @@ RULES: dict[str, str] = {
     "history.report_not_original": YELLOW,
     "history.unconfirmed": YELLOW,
     "history.clean": GREEN,
-    "history.no_pledge": INFO,
     "history.service_recall_open": INFO,
     "history.nothing_to_judge": GREY,
     "condition.safety_fault": RED,
@@ -82,14 +80,14 @@ INSPECTION_GREEN_DAYS = 90
 # C-12: the possible sources of each badge.
 COVERAGE_SOURCES: dict[str, tuple[str, ...]] = {
     "identity": ("registry", "vehicle_licence"),
-    "history": ("registry", "claims_report", "lien_report"),
+    "history": ("registry", "claims_report"),
     "condition": ("inspection_report", "garage_invoice"),
 }
 
 # C-13: the documents that let a better rule fire, and how long each one stays current.
 NUDGES: dict[str, tuple[tuple[str, int | None], ...]] = {
     "identity": (("vehicle_licence", None),),
-    "history": (("claims_report", REPORT_VALID_DAYS), ("lien_report", REPORT_VALID_DAYS)),
+    "history": (("claims_report", REPORT_VALID_DAYS),),
     "condition": (("inspection_report", INSPECTION_GREEN_DAYS),),
 }
 
@@ -99,7 +97,7 @@ SAFETY_SECTIONS = ("chassis_body", "engine", "gearbox", "airbags")
 OTHER_SECTIONS = ("brakes", "suspension")
 FIRST_YEAR_WITH_HISTORY = 2017
 # C-18: reports that give green on History only as the issuer's original PDF.
-ORIGINAL_REQUIRED = ("claims_report", "lien_report")
+ORIGINAL_REQUIRED = ("claims_report",)
 SCANNED = "image"  # the read_method of a scan or photo (spec 006b RD-2)
 _DAMAGE_TYPE = re.compile(r"^claim\.\d+\.damage_type$")
 
@@ -564,20 +562,6 @@ def _claims_reasons(evidence: Evidence) -> list[Reason]:
     return reasons + _expired(report, evidence.today, REPORT_VALID_DAYS)
 
 
-def _lien_reasons(evidence: Evidence) -> list[Reason]:
-    report = evidence.newest("lien_report")
-    if report is None:
-        return []
-    pledges_fact = report.field("active_pledges")
-    pledges = as_int(pledges_fact.value) if pledges_fact else None
-    reasons = []
-    if pledges is not None and pledges > 0:
-        reasons.append(_reason("history.active_pledge", [pledges_fact], active_pledges=pledges))
-    if pledges == 0 and report.is_current(evidence.today, REPORT_VALID_DAYS):
-        reasons.append(_reason("history.no_pledge", [pledges_fact], **report.describe()))
-    return reasons + _expired(report, evidence.today, REPORT_VALID_DAYS)
-
-
 def _clean(evidence: Evidence, reasons: list[Reason]) -> list[Reason]:
     """Green: registry history, a valid claims report with zero claims, nothing adverse."""
     if any(RULES[r.rule_id] in (RED, YELLOW) for r in reasons):
@@ -598,7 +582,7 @@ def _clean(evidence: Evidence, reasons: list[Reason]) -> list[Reason]:
 
 
 def _scanned_reports(evidence: Evidence) -> list[DocumentEvidence]:
-    """C-18: the newest claims and lien reports that are a scan or photo."""
+    """C-18: the newest reports of the types in ORIGINAL_REQUIRED that are a scan or photo."""
     newest = [evidence.newest(document_type) for document_type in ORIGINAL_REQUIRED]
     return [report for report in newest if report is not None and report.is_scan()]
 
@@ -617,7 +601,6 @@ def history_reasons(evidence: Evidence) -> list[Reason]:
         )
     reasons += _registry_history_reasons(evidence)
     reasons += _claims_reasons(evidence)
-    reasons += _lien_reasons(evidence)
     if _nothing_to_judge(evidence):
         reasons.append(
             _reason("history.nothing_to_judge", [evidence.registry.get("first_registration")])

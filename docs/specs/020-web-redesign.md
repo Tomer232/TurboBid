@@ -1,4 +1,4 @@
-# 018 Web redesign: chat bar, auction home, car page
+# 020 Web redesign: chat bar, auction home, car page
 
 ## 1. Goal
 
@@ -12,8 +12,8 @@ Tomer approved the look on 6 Dec 2026 from a mock (home, home in Hebrew, car pag
 
 | Part | Scope | Order |
 |---|---|---|
-| 018a | Theme, header, the shared card, the chat bar, the home page | first |
-| 018b | The car page | after 018a merges (both touch the shell and the card) |
+| 020a | Theme, header, the shared card, the chat bar, the home page | first |
+| 020b | The car page | after 020a merges (both touch the shell and the card) |
 
 ## 2. Pages
 
@@ -36,13 +36,13 @@ The Architect updates `docs/design/README.md` in the PR that adds this spec. The
 
 ## 4. Functional requirements
 
-### 4.1 Shell (018a)
+### 4.1 Shell (020a)
 
 - **SH-1** Header, one row, content width 1,200px: the wordmark (links home), then `Auctions` (`/`), `Sell a car` (`/sell`), `Closed auctions` (`/?status=closed`), then at the inline end the language switch and the account menu or `Sign in`. The current page's link is marked with `aria-current`.
 - **SH-2** Under 700px the three links move into a menu button. The wordmark, the language switch and the account control stay visible.
 - **SH-3** Every page keeps a bottom padding of at least 140px on pages that show the chat bar, so the last content can scroll clear of it.
 
-### 4.2 Listing card (018a)
+### 4.2 Listing card (020a)
 
 One component, used by every row and list on both pages.
 
@@ -66,7 +66,7 @@ Toyota Corolla Hybrid 2021     15px, weight 600
 - **CD-5** Result variant (HM-9): `surface-1`, 1px `line`, radius-md, 10px padding, and the "why" line under a hairline at the bottom.
 - **CD-6** Compact variant (CP-12): photo 96x72 at the inline start; name, time left and price stacked beside it; `surface-1`, 1px `line`.
 
-### 4.3 Chat bar (018a, extended on the car page by 018b)
+### 4.3 Chat bar (020a, extended on the car page by 020b)
 
 ```
         page content scrolls underneath, softened by the haze
@@ -87,7 +87,7 @@ Toyota Corolla Hybrid 2021     15px, weight 600
 - **CB-7** The thin card sits 10px above the bar: `surface-1`, 1px `line`, radius-lg, the same shadow, 14px text, a close button. It holds one thing at a time: a loading line, a refusal (`429` with the minutes to wait, `503`, a text problem), or on a car page the answer (CP-14).
 - **CB-8** The bar is part of the page's tab order after the main content and has a skip link target. It never takes focus on load.
 
-### 4.4 Home, browsing (018a)
+### 4.4 Home, browsing (020a)
 
 ```
 ┌ header ────────────────────────────────────────────────────────────┐
@@ -123,7 +123,7 @@ Toyota Corolla Hybrid 2021     15px, weight 600
 - **HM-11** The page title and the "show closed" link of today's heading are removed; `Closed auctions` in the header replaces the link.
 - **HM-12 Closed auctions** (`?status=closed`): the heading "Closed auctions", the Filter button and the list. No Featured, no rows, no Sort, no chat bar.
 
-### 4.5 Home, after a search (018a)
+### 4.5 Home, after a search (020a)
 
 ```
 WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auctions
@@ -139,7 +139,7 @@ WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auc
 - **HM-17** No match: the chips and one sentence saying nothing live matches, so the visitor sees what to remove.
 - **HM-18** The search state lives in the page only. A reload returns to the browsing view.
 
-### 4.6 Car page (018b)
+### 4.6 Car page (020b)
 
 ```
 ┌ header ────────────────────────────────────────────────────────────┐
@@ -216,7 +216,7 @@ No contract changes. Routes used, all existing:
 
 API mocked in every test, as in 010. "Both locales" means the test runs in `he` and `en`.
 
-**018a**
+**020a**
 
 1. **AC-1 (DR-1)** With the browser set to a light colour scheme, `:root` still carries the dark token values and `color-scheme` is `dark`.
 2. **AC-2 (SH-1, SH-2)** The header shows the three links at 1,280px and a menu button holding them at 390px; the current page's link has `aria-current`.
@@ -237,7 +237,7 @@ API mocked in every test, as in 010. "Both locales" means the test runs in `he` 
 17. **AC-17 (I-13, LG-1 to LG-3)** The I-13 page test covers home in its three states (browsing, results, closed) in both locales. In Hebrew the cover is at the right of the mosaic and a price inside the pill reads left to right.
 18. **AC-18 (NFR)** axe finds no serious or critical violation on home, browsing and results, both locales.
 
-**018b**
+**020b**
 
 19. **AC-19 (CP-2, CP-3)** The gallery follows the photo-count rules; "All photos" opens the viewer; arrow keys move between photos; Escape closes it and focus returns to the opener.
 20. **AC-20 (CP-4, CP-5)** Three tiles appear above the price bar, each with the shield mark of its colour and the headline of its badge and colour, both locales; a listing with no badges shows three grey tiles.

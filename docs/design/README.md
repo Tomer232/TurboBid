@@ -36,7 +36,7 @@ Plain, specific, calm. Write what was found and where.
 
 All values are in `tokens.json`, for a light and a dark theme. Use the token, never the hex.
 
-**The site is dark only** (spec 018): every visitor gets the dark values, whatever their system setting. The light values stay in `tokens.json` for later.
+**The site is dark only** (spec 020): every visitor gets the dark values, whatever their system setting. The light values stay in `tokens.json` for later.
 
 | Role | Tokens | Rule |
 |---|---|---|
@@ -82,7 +82,7 @@ There is no logo mark. The wordmark is "TurboBid" set in `display` at weight 800
 
 ## Layouts
 
-Spec 018 (`docs/specs/018-web-redesign.md`) has the details of the home page, the car page and the chat bar.
+Spec 020 (`docs/specs/020-web-redesign.md`) has the details of the home page, the car page and the chat bar.
 
 **Home.** A featured car as a photo mosaic, two short rows (ending soon, best documented), then the full list, four across on desktop, with a Filter and a Sort button. A search in the chat bar replaces all three with the matching cars.
 

@@ -65,17 +65,24 @@ test("AC-22, AC-23: a draft from its plate, three photos, submit, then live", as
   await expect(page.locator("details")).toHaveCount(3);
 });
 
+test("AC-24: a listing with no claims report nudges its seller for one", async ({ page }) => {
+  await openSignedIn(page, SELLER_ACCOUNT, "en", `/sell/${LISTING_IDS.endingSoon}`);
+  await expect(page.getByRole("region", { name: "Improve your checks" })).toContainText(
+    "A document of type Insurance claims report would improve: History.",
+  );
+});
+
 test("AC-24: the seller sees nudges, file names and unverified facts; the public page none of them", async ({ page }) => {
   await openSignedIn(page, SELLER_ACCOUNT, "en", `/sell/${LISTING_IDS.live}`);
   const nudges = page.getByRole("region", { name: "Improve your checks" });
-  await expect(nudges.getByRole("listitem")).toHaveCount(2);
-  await expect(nudges).toContainText("A document of type Lien report would improve: History.");
+  await expect(nudges.getByRole("listitem")).toHaveCount(1);
+  await expect(nudges).toContainText("A document of type Garage invoice would improve: Condition.");
   const documents = page.getByRole("region", { name: "Documents" });
   await expect(documents).toContainText("rishayon-front.pdf");
   await expect(documents).toContainText("(not verified)");
 
-  await chooseFiles(page, "Upload: Lien report", [{ name: "lien.pdf", mimeType: "application/pdf" }]);
-  await expect(documents.getByTestId("upload-row").filter({ hasText: "lien.pdf" })).toContainText("Waiting to be read");
+  await chooseFiles(page, "Upload: Garage invoice", [{ name: "invoice.pdf", mimeType: "application/pdf" }]);
+  await expect(documents.getByTestId("upload-row").filter({ hasText: "invoice.pdf" })).toContainText("Waiting to be read");
 
   await page.goto(`/en/listings/${LISTING_IDS.live}`);
   await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));

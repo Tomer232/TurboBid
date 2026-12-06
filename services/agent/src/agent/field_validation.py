@@ -58,8 +58,6 @@ def normalise(kind: FieldKind, value: FieldValue) -> FieldValue | None:
     digits (006a E-3). None when the value is of the wrong JSON type for its kind."""
     if kind in (FieldKind.odometer, FieldKind.count, FieldKind.year):
         return value if isinstance(value, int) and not isinstance(value, bool) else None
-    if kind == FieldKind.flag:
-        return value if isinstance(value, bool) else None
     if not isinstance(value, str):
         return None
     if kind == FieldKind.plate:
@@ -88,8 +86,6 @@ def value_is_valid(kind: FieldKind, value: FieldValue, today: date) -> bool:
             return 1900 <= int(value) <= today.year + 1
         case FieldKind.damage_type | FieldKind.finding:
             return value in ENUM_VALUES[kind]
-        case FieldKind.flag:
-            return True
         case FieldKind.text:
             return value != ""
 
