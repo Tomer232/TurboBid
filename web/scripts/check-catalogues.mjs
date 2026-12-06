@@ -1,5 +1,6 @@
 // I-1.a: the Hebrew and English catalogues must have exactly the same keys, and no value may
 // be empty. Each locale is the shared file (also read by listing-service) plus the UI file.
+// The email catalogue (spec 009 I-9.a, read by listing-service only) is checked the same way.
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,9 +47,19 @@ export function readCatalogue(locale) {
   return Object.assign({}, ...parts);
 }
 
+/** One locale's email catalogue (spec 009 I-9.a). */
+export function readEmailCatalogue(locale) {
+  return JSON.parse(readFileSync(resolve(MESSAGES_DIR, `email/${locale}.json`), "utf-8"));
+}
+
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const problems = catalogueProblems({ he: readCatalogue("he"), en: readCatalogue("en") });
+  const problems = [
+    ...catalogueProblems({ he: readCatalogue("he"), en: readCatalogue("en") }),
+    ...catalogueProblems({ he: readEmailCatalogue("he"), en: readEmailCatalogue("en") }).map(
+      (problem) => `email: ${problem}`,
+    ),
+  ];
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);
   console.log("Catalogues agree.");

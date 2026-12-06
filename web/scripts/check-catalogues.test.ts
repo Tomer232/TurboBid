@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogueProblems, readCatalogue } from "./check-catalogues.mjs";
+import { catalogueProblems, readCatalogue, readEmailCatalogue } from "./check-catalogues.mjs";
 
 describe("catalogue check (I-1.a)", () => {
   it("passes on the committed Hebrew and English catalogues", () => {
@@ -25,5 +25,20 @@ describe("catalogue check (I-1.a)", () => {
     const en = readCatalogue("en");
     expect(Object.keys(en.badge_colours)).toEqual(["green", "yellow", "red", "grey"]);
     expect(Object.keys(en.badge_rules)).toEqual(["identity", "history", "condition"]);
+  });
+
+  it("spec 009 I-9.a: the email catalogues have the same keys and no empty value", () => {
+    const email = { he: readEmailCatalogue("he"), en: readEmailCatalogue("en") };
+    expect(catalogueProblems(email)).toEqual([]);
+  });
+
+  it("spec 009 I-9.e: every email kind's SNS subject is ASCII and under 100 characters", () => {
+    for (const locale of ["he", "en"]) {
+      const subjects = Object.values(readEmailCatalogue(locale))
+        .map((entry) => (entry as { sns_subject?: unknown }).sns_subject)
+        .filter((subject) => subject !== undefined);
+      expect(subjects).toHaveLength(8);
+      for (const subject of subjects) expect(subject).toMatch(/^[\x20-\x7e]{1,99}$/);
+    }
   });
 });

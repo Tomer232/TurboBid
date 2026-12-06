@@ -1,0 +1,59 @@
+{
+  "listing_live": {
+    "sns_subject": "TurboBid: your listing is live",
+    "subject": "Your listing \"{title}\" is live",
+    "body": "Bidding is open until {ends_at} (Israel time).\n\nChecks:\n{badges}\n\nSee your listing: {link}"
+  },
+  "check_failed": {
+    "sns_subject": "TurboBid: your listing did not pass its checks",
+    "subject": "Your listing \"{title}\" did not pass its checks",
+    "body": "{reason}\n\nFix your listing: {link}"
+  },
+  "outbid": {
+    "sns_subject": "TurboBid: you were outbid",
+    "subject": "You were outbid on \"{title}\"",
+    "body": "The price is now {price}.\n\nBid again: {link}"
+  },
+  "question_for_seller": {
+    "sns_subject": "TurboBid: a buyer asked you a question",
+    "subject": "A buyer asked about \"{title}\"",
+    "body": "The question:\n{question}\n\nReply on your listing: {link}"
+  },
+  "question_answered": {
+    "sns_subject": "TurboBid: the seller replied to your question",
+    "subject": "The seller replied to your question on \"{title}\"",
+    "body": "Read the reply: {link}"
+  },
+  "auction_won": {
+    "sns_subject": "TurboBid: you won the auction",
+    "subject": "You won \"{title}\"",
+    "body": "Final price: {price}.\nThe seller's email: {other_email}\n\nWrite to the seller to arrange the sale.\n\nThe listing: {link}"
+  },
+  "auction_sold": {
+    "sns_subject": "TurboBid: your car sold",
+    "subject": "\"{title}\" sold",
+    "body": "Final price: {price}.\nThe buyer's email: {other_email}\n\nWrite to the buyer to arrange the sale.\n\nThe listing: {link}"
+  },
+  "auction_unsold": {
+    "sns_subject": "TurboBid: your auction ended without a sale",
+    "subject": "\"{title}\" ended without a sale",
+    "body": "{outcome}\n\nThe listing: {link}"
+  },
+  "price": "₪{amount}",
+  "badge_line": "{badge}: {colour}",
+  "badge_names": {
+    "identity": "Identity",
+    "history": "History",
+    "condition": "Condition"
+  },
+  "check_failed_reasons": {
+    "licence_mismatch": "The vehicle licence does not match the registry. Upload this car's licence, then submit again.",
+    "ai_unavailable": "The document reader was not available. Your listing is fine; submit again in a few minutes.",
+    "internal_error": "Something went wrong on our side during the check. Submit again.",
+    "unknown": "The check did not finish. Submit again."
+  },
+  "unsold_outcomes": {
+    "no_bids": "There were no bids.",
+    "reserve_not_met": "The highest bid did not reach your reserve price."
+  }
+}
