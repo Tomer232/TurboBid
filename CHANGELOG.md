@@ -8,6 +8,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 - Web UI for "find me a car": on the live browse page, above the filters, a visitor describes the car in their own words (Hebrew or English) and gets the filters that were applied as chips in the page's language, then up to 5 live cards, each with its "why" line in the request's language. No match, `429` (the wait in minutes) and `503` each have their sentence. Calls `POST /api/v1/listings/find`, which spec 015b adds (spec 015c)
 
+### Fixed
+
+- Hebrew car names no longer repeat the make ("מאזדה מאזדה 3") when the registry's Hebrew model name already starts with it, in the web UI and in the listing card used for retrieval
+
 ## v0.4.0 - 2026-12-06
 
 ### Added

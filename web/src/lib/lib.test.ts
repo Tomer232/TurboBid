@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { browseQuery } from "./browse-query";
-import { englishCarName } from "./car";
+import { joinMakeAndModel } from "./car";
 import { safeNextPath } from "./next-path";
 import { timeLeft } from "./time-left";
 
@@ -45,26 +45,38 @@ describe("browseQuery (W-1)", () => {
   });
 });
 
-describe("englishCarName", () => {
+describe("joinMakeAndModel", () => {
   it("does not repeat the make when the commercial name starts with it", () => {
-    expect(englishCarName("Mazda", "MAZDA 3")).toBe("MAZDA 3");
+    expect(joinMakeAndModel("Mazda", "MAZDA 3")).toBe("MAZDA 3");
   });
 
   it("does not repeat a make of two words", () => {
-    expect(englishCarName("Alfa Romeo", "ALFA ROMEO GIULIA")).toBe("ALFA ROMEO GIULIA");
+    expect(joinMakeAndModel("Alfa Romeo", "ALFA ROMEO GIULIA")).toBe("ALFA ROMEO GIULIA");
   });
 
   it("joins the make and a commercial name that does not start with it", () => {
-    expect(englishCarName("Mazda", "CX-5")).toBe("Mazda CX-5");
+    expect(joinMakeAndModel("Mazda", "CX-5")).toBe("Mazda CX-5");
   });
 
   it("joins when the make is only the start of a longer word", () => {
-    expect(englishCarName("Mini", "MINICOOPER")).toBe("Mini MINICOOPER");
+    expect(joinMakeAndModel("Mini", "MINICOOPER")).toBe("Mini MINICOOPER");
+  });
+
+  it("does not repeat a Hebrew make when the model starts with it", () => {
+    expect(joinMakeAndModel("מאזדה", "מאזדה 3")).toBe("מאזדה 3");
+  });
+
+  it("does not repeat a Hebrew make of two words", () => {
+    expect(joinMakeAndModel("אלפא רומיאו", "אלפא רומיאו ג'וליה")).toBe("אלפא רומיאו ג'וליה");
+  });
+
+  it("joins a Hebrew make and a model that does not start with it", () => {
+    expect(joinMakeAndModel("טויוטה יפן", "ZRE211L")).toBe("טויוטה יפן ZRE211L");
   });
 
   it("skips a missing part", () => {
-    expect(englishCarName(null, "CX-5")).toBe("CX-5");
-    expect(englishCarName("Mazda", null)).toBe("Mazda");
-    expect(englishCarName(null, null)).toBe("");
+    expect(joinMakeAndModel(null, "CX-5")).toBe("CX-5");
+    expect(joinMakeAndModel("Mazda", null)).toBe("Mazda");
+    expect(joinMakeAndModel(null, null)).toBe("");
   });
 });

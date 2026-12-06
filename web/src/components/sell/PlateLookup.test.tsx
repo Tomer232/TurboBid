@@ -82,7 +82,7 @@ describe("plate lookup (W-3, L-2)", () => {
     renderLookup("he");
     typePlate(PLATES.ok);
     await pauseTyping();
-    expect(screen.getByRole("region", { name: "ממאגר משרד התחבורה" })).toHaveTextContent("מאזדה מאזדה 3");
+    expect(screen.getByRole("region", { name: "ממאגר משרד התחבורה" })).toHaveTextContent("מאזדה 3");
   });
 
   it("AC-20: ok_personal_import shows the plate and status only, and lets the seller go on", async () => {
