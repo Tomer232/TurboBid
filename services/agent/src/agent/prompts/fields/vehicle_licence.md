@@ -10,4 +10,3 @@ The document is a vehicle licence (רישיון רכב). Fields:
 - `validity_date` (date): the date the licence is valid until, תוקף רישיון / בתוקף עד.
 - `tyre_front` (string): the front tyre size, צמיג קדמי.
 - `tyre_rear` (string): the rear tyre size, צמיג אחורי.
-- `lien_remark` (boolean): true when the licence carries a lien or pledge remark (שעבוד / משכון / עיקול), false when the remarks area states there is none. Leave it out when the licence says nothing about it.

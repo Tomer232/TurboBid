@@ -30,7 +30,6 @@ class DocumentType(enum.StrEnum):
     """D-4. `vehicle_licence` is accepted by the schema and refused by the route (R-2.c)."""
 
     claims_report = "claims_report"
-    lien_report = "lien_report"
     inspection_report = "inspection_report"
     garage_invoice = "garage_invoice"
     odometer_photo = "odometer_photo"
