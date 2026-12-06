@@ -26,7 +26,12 @@ SSM_PREFIX = "/turbobid/"
 # The value Terraform gives a secret parameter until someone sets it (infra/parameters.tf).
 NOT_SET_YET = "set-by-hand"
 # Without these the services cannot start, so a placeholder stops the deploy.
-REQUIRED_SECRETS = ("SESSION_SECRET", "LISTING_DATABASE_PASSWORD", "AGENT_DATABASE_PASSWORD")
+REQUIRED_SECRETS = (
+    "SESSION_SECRET",
+    "ADDRESS_HASH_SALT",
+    "LISTING_DATABASE_PASSWORD",
+    "AGENT_DATABASE_PASSWORD",
+)
 # One Postgres role per service (H-5), all in one database on this machine.
 DATABASE_ROLES = {"LISTING": "turbobid_listing", "AGENT": "turbobid_agent"}
 DATABASE_ADDRESS = "127.0.0.1:5432/turbobid"

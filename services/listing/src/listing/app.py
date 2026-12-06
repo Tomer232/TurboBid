@@ -20,6 +20,7 @@ from listing import (
     documents,
     evaluation,
     facts,
+    find,
     health,
     listings,
     notifications,
@@ -54,8 +55,8 @@ UPLOAD_BODY_LIMITS = [
 
 
 def create_app(settings: Settings | None = None, *, configure_logs: bool = True) -> FastAPI:
-    """Build the app. Without SESSION_SECRET, FILES_BUCKET or AWS_REGION this raises and the
-    service does not start."""
+    """Build the app. Without SESSION_SECRET, FILES_BUCKET, AWS_REGION or ADDRESS_HASH_SALT
+    this raises and the service does not start."""
     settings = settings or Settings.from_env()
     if configure_logs:
         configure_logging(SERVICE_NAME, settings.log_level)
@@ -67,7 +68,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
             "Users, sessions, listings (spec 001), the registry copy (spec 014), "
             "bids and auction close (spec 002), photos and documents (spec 003), "
             "facts, badges and the trust rank (spec 006a), questions answered with quotes "
-            "(spec 008a), email notification records (spec 009a)."
+            "(spec 008a), email notification records (spec 009a), find me a car (spec 015b)."
         ),
     )
     app.state.settings = settings
@@ -83,6 +84,8 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.state.agent_client = AgentClient(
         settings.agent_service_url, settings.answer_timeout_seconds
     )
+    # Spec 015 FB-1: without it a visitor's address could not be stored safely.
+    required(settings.address_hash_salt, "ADDRESS_HASH_SALT")
 
     install_error_handlers(app)
     install_problem_openapi(app)
@@ -94,6 +97,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(health.router)
     app.include_router(users.router, prefix=API_PREFIX)
     app.include_router(registry_routes.router, prefix=API_PREFIX)
+    app.include_router(find.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
     app.include_router(auction.router, prefix=API_PREFIX)
     app.include_router(documents.router, prefix=API_PREFIX)

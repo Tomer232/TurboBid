@@ -26,6 +26,7 @@ locals {
   # values are set by hand (infra/README.md), so they are never in a Terraform file.
   secret_settings = [
     "SESSION_SECRET",
+    "ADDRESS_HASH_SALT",
     "LISTING_DATABASE_PASSWORD",
     "AGENT_DATABASE_PASSWORD",
     "LANGFUSE_PUBLIC_KEY",

@@ -56,6 +56,12 @@
       "make": "יצרן: <foreign>{make}</foreign>",
       "no_red": "בלי בדיקה אדומה",
       "green": "ירוק: {badges}"
+    },
+    "why": {
+      "separator": " · ",
+      "seats": "{count} מושבים",
+      "no_red": "בלי בדיקה אדומה",
+      "green": "{badge}: ירוק"
     }
   },
   "card": {

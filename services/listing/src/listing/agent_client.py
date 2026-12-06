@@ -1,20 +1,36 @@
-"""The call to agent-service that answers one question (spec 008, section 4).
+"""The calls to agent-service (spec 008 and spec 015, section 4).
 
-`POST /internal/v1/answers` with the listing context; `200` the outcome. No retries: a
-failed question is stored as such and the buyer can send it again (QA-11).
+- `POST /internal/v1/answers`: answer one question with the listing context.
+- `POST /internal/v1/find/filters`: turn a visitor's words into the F-1 filters.
+- `POST /internal/v1/retrieval/listing-cards`: rank listing cards by a query (spec 004).
+
+No retries: a failed question is stored as such and the buyer can send it again (QA-11),
+and a failed find is the visitor's to retry (FB-8).
 """
 
 from __future__ import annotations
 
 import logging
+import uuid
 
 import httpx
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from tb_common.request_id import REQUEST_ID_HEADER, get_request_id, new_request_id
 
-from listing.schemas import AnswerRequest, AnswerResult
+from listing.schemas import (
+    AnswerRequest,
+    AnswerResult,
+    CardRankRequest,
+    CardRankResults,
+    FindFiltersRequest,
+    FindFiltersResult,
+)
 
 ANSWERS_PATH = "/internal/v1/answers"
+FIND_FILTERS_PATH = "/internal/v1/find/filters"
+LISTING_CARDS_PATH = "/internal/v1/retrieval/listing-cards"
+# Spec 004 caps card ranking at 20 results a call.
+CARD_RANK_MAX_RESULTS = 20
 
 log = logging.getLogger("listing.agent_client")
 
@@ -37,24 +53,47 @@ class AgentClient:
         self._client.close()
 
     def answer(self, request: AnswerRequest) -> AnswerResult:
+        return self._post(ANSWERS_PATH, request, AnswerResult)
+
+    def find_filters(self, text: str) -> FindFiltersResult:
+        """FB-8: `503 find_unavailable` and `502 find_model_invalid` both raise
+        AgentUnavailable; the visitor can only retry either way."""
+        return self._post(FIND_FILTERS_PATH, FindFiltersRequest(text=text), FindFiltersResult)
+
+    def rank_listing_cards(self, query: str, listing_ids: list[uuid.UUID]) -> list[uuid.UUID]:
+        """The listings whose cards match `query` best, best first, at most
+        CARD_RANK_MAX_RESULTS of them."""
+        request = CardRankRequest(
+            query=query,
+            listing_ids=listing_ids,
+            top_k=min(len(listing_ids), CARD_RANK_MAX_RESULTS),
+        )
+        ranked = self._post(LISTING_CARDS_PATH, request, CardRankResults)
+        return [hit.listing_id for hit in ranked.results]
+
+    def _post[Result: BaseModel](
+        self, path: str, body: BaseModel, result_type: type[Result]
+    ) -> Result:
         headers = {
             REQUEST_ID_HEADER: get_request_id() or new_request_id(),
             "Content-Type": "application/json",
         }
         try:
-            response = self._client.post(
-                ANSWERS_PATH, content=request.model_dump_json(), headers=headers
-            )
+            response = self._client.post(path, content=body.model_dump_json(), headers=headers)
         except httpx.HTTPError as exc:
-            log.warning("agent-service call failed", extra={"error": type(exc).__name__})
+            log.warning(
+                "agent-service call failed", extra={"path": path, "error": type(exc).__name__}
+            )
             raise AgentUnavailable(type(exc).__name__) from exc
         if response.status_code != 200:
-            # 503 ai_unavailable is expected when Bedrock is down; anything else is a bug.
+            # 503 is expected when Bedrock is down; anything else is a bug.
             level = logging.WARNING if response.status_code == 503 else logging.ERROR
-            log.log(level, "agent-service refused", extra={"status": response.status_code})
+            log.log(
+                level, "agent-service refused", extra={"path": path, "status": response.status_code}
+            )
             raise AgentUnavailable(f"HTTP {response.status_code}")
         try:
-            return AnswerResult.model_validate_json(response.content)
+            return result_type.model_validate_json(response.content)
         except ValidationError as exc:
-            log.error("agent-service answer does not match the contract")
+            log.error("agent-service answer does not match the contract", extra={"path": path})
             raise AgentUnavailable("invalid answer") from exc
