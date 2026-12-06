@@ -86,7 +86,7 @@ flowchart LR
 - **G-9.c** For `ok_personal_import` the card has the plate and the status only.
 - **G-10.a** `has_registry_history` is false when the car has no `mileage` row and no `ownership` rows (in practice, first registered before 2017). It is a field, not an error.
 - **L-3.a** `POST /listings` (001) now accepts `ok` and `ok_personal_import`, and rejects the other four with their own codes.
-- **L-14.a** The car card and the listing response carry `needs_odometer_photo: true` when `never_tested` is true. Nothing is enforced; the web app shows the warning.
+- **L-14.a** The car card and the listing response carry `needs_odometer_photo: true` when `never_tested` is true. Nothing is enforced here; the web app shows the warning. Spec 019 adds the check that needs a document reading before the listing goes live.
 - **I-7.a** Every closed value set is returned as an enum code together with the original Hebrew value. No translated sentence is returned.
 
 **Stale data (NF-5)**

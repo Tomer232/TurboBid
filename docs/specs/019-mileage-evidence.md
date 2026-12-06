@@ -1,0 +1,130 @@
+# Spec 019: mileage evidence for a never-tested car
+
+## 1. Goal
+
+A car in its first three years has no mileage in the registry: the ministry records a reading only at the annual test. 30% of the registry's mileage rows are in this state. Today such a car can go live with nothing behind its mileage but a typed number, and the seller is never told. After this spec the seller is warned at the plate step, the listing goes live only with an odometer reading from a document, and the seller is told which document confirms it.
+
+Implements `docs/spec.md` section 3 (step 1, step 3, "Never-tested cars"). Requirements: L-14 (changed by this spec), C-8, C-13, D-10, W-3, I-6, NF-24. Needs 017 built.
+
+```mermaid
+flowchart TD
+    P([seller types the plate]) --> NT{never_tested?}
+    NT -->|no| NORMAL[normal flow]
+    NT -->|yes| WARN[warning on the car card:<br/>registry holds no mileage,<br/>add a dashboard photo]
+    WARN --> SUB[submit]
+    SUB --> EV{a verified odometer reading<br/>from any document?}
+    EV -->|no| CF[check_failed:<br/>mileage_evidence_missing<br/>seller uploads and submits again]
+    EV -->|yes| LIVE[live]
+    LIVE --> LB{mileage_label}
+    LB -->|seller_reported| NUDGE[mileage nudge:<br/>garage invoice or inspection report]
+    LB -->|confirmed_by_document| DONE[no nudge]
+```
+
+Two parts, one PR each. **019a** listing-service and worker (they deploy together). **019b** web, after 019a.
+
+## 2. Why these sources
+
+Every open source was queried on 6 Dec 2026 for a real never-tested 2024 car: all 17 data.gov.il resources that carry a plate column, and the model-level ones. None holds a mileage reading before the first test. The commercial history reports add readings only from past sale adverts. So for these cars a reading can come only from the seller's documents, and the three document types we already read are the complete list:
+
+| Document | Who wrote the number | Result |
+|---|---|---|
+| Odometer photo | the seller | `seller_reported` |
+| Garage invoice, dated | a garage | `confirmed_by_document` |
+| Inspection report, dated | a licensed station | `confirmed_by_document` |
+
+No new document type is added.
+
+## 3. Functional requirements
+
+**Requirement change**
+
+- **L-14 (new text)** For a never-tested car (G-7) the create form warns the seller that the registry holds no mileage and asks for an odometer photo. The listing can be submitted without one, but it goes live only when at least one document gives a verified odometer reading; otherwise the check fails with `mileage_evidence_missing`.
+
+Submit cannot enforce this itself: the seller does not pick document types (D-4), so the service learns what a file is only when the check reads it.
+
+**019a: listing-service**
+
+- **ME-1** In "evaluate" (006a E-1), while the listing is `checking`: if the registry fact `never_tested` is true and no document of this listing has a verified `odometer` fact, evaluate writes nothing and returns `blocked` with code `mileage_evidence_missing`. Any document type counts: odometer photo, garage invoice, inspection report. An `unverified` reading, an `unreadable` document and an `other_car` document do not count.
+- **ME-2** The licence block (006a E-2) is checked first. When both apply, the licence block is returned.
+- **ME-3** A `live` listing is never blocked by ME-1. If its only odometer document is removed, it stays live and its `mileage_label` is `seller_reported`.
+- **ME-4** The rule reads the `never_tested` fact stored at submit, not the registry at evaluate time. A car whose first test lands between submit and evaluate is judged as submitted.
+- **ME-5** `ok_personal_import` listings and cars with no registry mileage row at all (first registered before 2017) are not covered: `never_tested` is not true for them.
+- **ME-6** The seller's listing (`SellerListingDetailOut`) gains `mileage_nudges`: `["garage_invoice", "inspection_report"]` when `mileage_label` is `seller_reported`, otherwise an empty list. Computed on read from `mileage_label`, not stored. Seller only (NF-24): the public listing does not carry the field.
+- **ME-7** `mileage_label` rules (006a B-4) are unchanged.
+
+**019a: worker**
+
+- **ME-8** When evaluate returns `blocked`, the worker transitions to `check_failed` with the block's `code` as the reason code and the block's remaining content as `details` (006c O-5, generalised). A `blocked` answer without a `code` is treated as `licence_mismatch`, so a worker deployed a moment before listing-service still works.
+- **ME-9** Nothing else in the flow changes: documents are read and stored before evaluate, so a seller who uploads a dashboard photo and submits again passes.
+
+**019b: web**
+
+- **ME-10** `/[locale]/sell`, plate step: when the car card has `needs_odometer_photo`, a warning under the card says the registry has no mileage for this car because it has not had its first annual test, that a photo of the dashboard showing the odometer is needed to publish, and that a garage invoice or an inspection report confirms the mileage. It does not stop the form.
+- **ME-11** `/[locale]/sell/[id]`, before submit: the same warning stays above the documents area for a listing with `needs_odometer_photo`.
+- **ME-12** `check_failed` with `mileage_evidence_missing`: its own sentence, the upload area open, and "submit again" (as 010b does for the other codes). If a document of the listing is `unreadable`, its row already shows why (006a V-2); the sentence does not repeat it.
+- **ME-13** Seller view of a `live` listing: each entry of `mileage_nudges` is shown with the other nudges, under a "Mileage" heading, naming the document type with an upload action (as AC-24 of spec 010).
+- **ME-14** Every new sentence exists in `web/messages/ui/he.json` and `en.json` (I-6). Mileage figures are wrapped left to right (I-4.a).
+
+## 4. Non-functional requirements
+
+| ID | In this spec |
+|---|---|
+| NF-17 | No model call is added. ME-1 and ME-6 are plain code |
+| NF-24 | `mileage_nudges` is never in a public response |
+| NF-6 | Evaluate stays safe to repeat: the same facts give the same block |
+| Performance | Evaluate stays under 200 ms for one listing (006a) |
+| Failure | `mileage_evidence_missing` is a seller-fixable failure: no retry by the worker, no dead-letter message, no error log |
+| Compatibility | Old worker with new listing-service, and the reverse, both end in a `check_failed` the seller can act on (ME-8) |
+
+## 5. Interfaces
+
+**`POST /internal/v1/listings/{id}/evaluate`** (006a). The `blocked` object gains `code`:
+
+```
+200 {blocked: {code: "licence_mismatch", fields: [{name, registry, licence}]}}
+200 {blocked: {code: "mileage_evidence_missing"}}
+```
+
+**`POST /internal/v1/listings/{id}/transitions`** (001): `reason.code` gains the value `mileage_evidence_missing`.
+
+**`GET /api/v1/listings/{id}`** as the seller: `mileage_nudges: list[DocumentType]`.
+
+`contracts/openapi/listing.json` is regenerated in 019a. No table change, no new event, no new setting.
+
+## 6. Acceptance criteria
+
+019a, listing-service:
+
+1. **AC-1** A `checking` listing with `never_tested` true and no documents: evaluate returns `blocked` with `mileage_evidence_missing` and writes no badge.
+2. **AC-2** The same listing with an odometer photo read as 31,200: evaluate is not blocked and `mileage_label` is `seller_reported`.
+3. **AC-3** The same listing with no photo but a dated garage invoice carrying a verified odometer: not blocked, `mileage_label` is `confirmed_by_document`.
+4. **AC-4** Table test, each one blocked: the only odometer document is `unreadable`; its reading is `unverified`; it is `other_car`.
+5. **AC-5** A listing whose car has a registry reading and no documents is not blocked (the rule does not touch tested cars).
+6. **AC-6** A never-tested listing with no odometer reading and a licence whose VIN differs: the block is `licence_mismatch` with its fields.
+7. **AC-7** A `live` never-tested listing whose odometer photo is removed: evaluate is not blocked, the listing stays `live`, `mileage_label` is `seller_reported`.
+8. **AC-8** Seller view: `mileage_nudges` is `["garage_invoice", "inspection_report"]` for `seller_reported` and `[]` for `registry` and `confirmed_by_document`. The public view of the same listing has no `mileage_nudges` key.
+9. **AC-9** The contract test passes against the regenerated `contracts/openapi/listing.json`.
+
+019a, worker:
+
+10. **AC-10** Evaluate returning `blocked` with `mileage_evidence_missing`: one transition to `check_failed` with that code, no card stored, no `live`, the message acked.
+11. **AC-11** Evaluate returning `blocked` with `fields` and no `code`: one transition to `check_failed` with `licence_mismatch` and the fields in `details`.
+12. **AC-12** After AC-10, a new submission whose documents include a readable odometer photo ends `live`.
+
+019b, web:
+
+13. **AC-13** A car card with `needs_odometer_photo` shows the warning in both locales and the form continues; a card without it shows no warning.
+14. **AC-14** `/sell/[id]` of such a draft shows the warning above the documents area.
+15. **AC-15** `check_failed` with `mileage_evidence_missing` shows its sentence, the upload area and "submit again".
+16. **AC-16** A live seller view with `mileage_nudges` shows both document types under "Mileage" with an upload action; the public page of the same listing shows none.
+
+## 7. Out of scope
+
+- Comparing the typed mileage with the photo's reading. The timeline (C-7) already turns a lower later reading red; a mismatch rule is a product decision not taken here.
+- Cars first registered before 2017 and personal imports, which also have no registry reading (ME-5).
+- A manufacturer-app screenshot as a document type: no stronger than the dashboard photo.
+- Any change to how the odometer photo is read (006b EX-4).
+
+## 8. Left to the Builder
+
+How evaluate finds the verified `odometer` facts, where the block check sits beside E-2, the wording of the Hebrew and English sentences (Tomer reviews the Hebrew), the component used for the warning.

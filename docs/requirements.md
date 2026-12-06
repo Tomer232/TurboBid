@@ -86,7 +86,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | L-11 | A listing needs at least 1 photo to be submitted and can have up to 8. Photos are displayed and never analysed. The odometer photo is a document (D-4), not one of these | M |
 | L-12 | A seller can withdraw a listing that has no bids | C |
 | L-13 | A plate that already has a listing in `checking` or `live` cannot be submitted again (`plate_already_listed`). Enforced by the database, so two simultaneous submits cannot both succeed | M |
-| L-14 | For a never-tested car (G-7) the create form warns the seller that the registry holds no mileage and asks for an odometer photo. The listing can still be submitted without it | M |
+| L-14 | For a never-tested car (G-7) the create form warns the seller that the registry holds no mileage and asks for an odometer photo. The listing can be submitted without one, but it goes live only when at least one document gives a verified odometer reading; otherwise the check fails with `mileage_evidence_missing` (spec 019) | M |
 
 ## 5. Documents (D)
 
