@@ -123,6 +123,51 @@ jobs:
           name: pytest-worker-report
           path: pytest-worker-report.xml
 
+  infra:
+    name: infra (terraform fmt, validate, test with AWS mocked)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: terraform fmt (AC-1)
+        run: terraform fmt -check -recursive -diff
+      - name: terraform init, no backend and no AWS call
+        run: terraform init -backend=false -input=false
+      - name: terraform validate (AC-1)
+        run: terraform validate
+      - name: terraform test, judge model empty and set (AC-17)
+        run: terraform test
+
+  deploy-files:
+    name: deploy files (proxy routes, units, deploy script, settings sources)
+    needs: lint
+    runs-on: ubuntu-latest
+    env:
+      CADDY_VERSION: "2.10.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Install Caddy, the instance's reverse proxy (AC-2)
+        run: |
+          curl -fsSL "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin caddy
+          caddy version
+      - name: pytest (deploy/tests, AC-2 to AC-5, AC-15 to AC-17)
+        run: uv run pytest -q deploy/tests --junitxml=pytest-deploy-report.xml
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-deploy-report
+          path: pytest-deploy-report.xml
+
   web:
     name: web (lint, types, Vitest, build, Playwright with the API mocked)
     runs-on: ubuntu-latest
