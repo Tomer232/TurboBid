@@ -155,6 +155,9 @@ Staff have not yet said whether the RAGFlow instance may be overwritten (`docs/s
 - **U-9 Settings.** The environment file (H-4) carries every variable the services read today: take the list from each service's settings module and `.env.example`, not from this spec. A CI test fails if a setting a service requires has no source in the deploy (repo value or SSM parameter).
 - **U-10 HTTPS.** No domain yet, so plain HTTP on the Elastic IP. The proxy configuration takes an optional domain; setting one turns on HTTPS with automatic renewal (NF-27.a), with no other change.
 
+- **U-11 SSH (decided 6 Dec).** The deploy runs from GitHub's hosted runners, which have no fixed address, so I-1's "22 from one configured address" cannot hold. Port 22 is open to any address (`ssh_allowed_cidrs = ["0.0.0.0/0"]`), key-only, password login off, as in the course tutorial. Rejected: OIDC with SSM Run Command (a new role and a different D-1) and a self-hosted runner on the instance. Revisit if the instance is ever exposed longer than the course.
+- **U-12 Database roles.** One Postgres role per service (H-5) means one password per role: `LISTING_DATABASE_PASSWORD` and `AGENT_DATABASE_PASSWORD` in SSM, replacing I-1's single database password placeholder.
+
 **Added acceptance criteria (CI)**
 
 15. **AC-15** With no `EC2_HOST` secret, the deploy workflow's run is skipped with a notice and shows as not failed.
