@@ -10,15 +10,16 @@ locals {
   # always agree. SITE_BASE_URL is where links in emails point (spec 009 I-9.d): HTTPS once a
   # domain name is set (U-10).
   account_settings = {
-    AWS_REGION           = var.region
-    FILES_BUCKET         = aws_s3_bucket.files.bucket
-    EVENTS_QUEUE_URL     = aws_sqs_queue.events.url
-    SCHEDULER_GROUP_NAME = aws_scheduler_schedule_group.turbobid.name
-    SCHEDULER_ROLE_ARN   = aws_iam_role.scheduler.arn
-    EMBEDDING_MODEL_ID   = var.embedding_model_id
-    DOCUMENT_MODEL_ID    = var.product_model_id
-    SITE_ADDRESS         = var.domain_name == "" ? ":80" : var.domain_name
-    SITE_BASE_URL        = var.domain_name == "" ? "http://${aws_eip.site.public_ip}" : "https://${var.domain_name}"
+    AWS_REGION              = var.region
+    FILES_BUCKET            = aws_s3_bucket.files.bucket
+    EVENTS_QUEUE_URL        = aws_sqs_queue.events.url
+    SCHEDULER_GROUP_NAME    = aws_scheduler_schedule_group.turbobid.name
+    SCHEDULER_ROLE_ARN      = aws_iam_role.scheduler.arn
+    EMBEDDING_MODEL_ID      = var.embedding_model_id
+    DOCUMENT_MODEL_ID       = var.product_model_id
+    SITE_ADDRESS            = var.domain_name == "" ? ":80" : var.domain_name
+    SITE_BASE_URL           = var.domain_name == "" ? "http://${aws_eip.site.public_ip}" : "https://${var.domain_name}"
+    NOTIFICATIONS_TOPIC_ARN = aws_sns_topic.notifications.arn
   }
 
   # Secrets: Terraform creates each one with a placeholder and never changes it again. The

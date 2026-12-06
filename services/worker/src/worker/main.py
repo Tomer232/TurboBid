@@ -20,6 +20,7 @@ from tb_common.logs import configure_logging
 
 from worker.agent_client import AgentClient
 from worker.consumer import Consumer
+from worker.email_topic import EmailTopic
 from worker.handlers import HANDLERS, Deps
 from worker.health import make_server, serve_in_background
 from worker.listing_client import ListingClient
@@ -61,6 +62,10 @@ def build(settings: Settings) -> Worker:
     deps = Deps(
         listing=listing,
         agent=AgentClient(agent_service),
+        email=EmailTopic(
+            boto3.client("sns", region_name=settings.aws_region),
+            settings.notifications_topic_arn,
+        ),
         scheduler=AuctionCloseScheduler(
             scheduler_client=scheduler,
             sqs_client=sqs,

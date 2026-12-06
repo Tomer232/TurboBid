@@ -6,7 +6,7 @@ import logging
 import threading
 
 import pytest
-from worker.handlers import HANDLERS
+from worker.handlers import HANDLER_LISTS
 from worker.messages import Message
 from worker_testkit import LISTING_ID, event, make_queues, poll_and_wait
 
@@ -144,23 +144,6 @@ def test_ac16_control_without_extension_message_is_visible_again(sqs, deps, make
     assert len(q.receive_all()) == 1
 
 
-@pytest.mark.parametrize(
-    "event_type",
-    ["bid.placed", "auction.closed"],
-)
-def test_ac17_placeholder_handlers_log_and_delete(queues, make_consumer, caplog, event_type):
-    """AC-17 / P-1: placeholders log the event and their message is deleted."""
-    caplog.set_level(logging.INFO)
-    consumer = make_consumer()
-    queues.send(event(event_type, listing_id=LISTING_ID, event_id="e-1"))
-
-    poll_and_wait(consumer)
-
-    assert queues.count() == 0
-    logged = [r for r in caplog.records if r.getMessage() == "event received; no handler work yet"]
-    assert len(logged) == 1 and logged[0].event_type == event_type
-
-
 def test_w1_at_most_five_messages_at_a_time(queues, make_consumer):
     """W-1: up to 5 handlers run at once; the loop takes no more until a slot frees."""
     release = threading.Event()
@@ -195,9 +178,10 @@ def test_w1_at_most_five_messages_at_a_time(queues, make_consumer):
 
 def test_nf6a_every_handler_says_why_running_twice_is_harmless():
     """NF-6.a: each registered handler's docstring explains why a second run is harmless."""
-    for event_type, handler in HANDLERS.items():
-        doc = (handler.__doc__ or "").lower()
-        assert "twice is harmless" in doc, event_type
+    for event_type, handlers in HANDLER_LISTS.items():
+        for handler in handlers:
+            doc = (handler.__doc__ or "").lower()
+            assert "twice is harmless" in doc, (event_type, handler.__name__)
 
 
 def test_receive_failure_does_not_kill_the_loop(make_consumer, caplog):

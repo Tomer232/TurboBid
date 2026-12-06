@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+from botocore.exceptions import ClientError
 from worker.consumer import Consumer
 
 REGION = "eu-west-1"
@@ -102,12 +103,15 @@ def ok_closed() -> httpx.Response:
 
 @dataclass
 class FakeListing:
-    """listing-service's two internal routes. Each answers from a list of responses
-    (the last one repeats) or from a callable."""
+    """listing-service's close and due routes. Each answers from a list of responses
+    (the last one repeats) or from a callable. Every other route goes to `notifications`."""
 
     close: list[httpx.Response] | Responder = field(default_factory=lambda: [ok_closed()])
     due: list[httpx.Response] | Responder = field(
         default_factory=lambda: [httpx.Response(200, json={"listing_ids": []})]
+    )
+    notifications: FakeNotificationService = field(
+        default_factory=lambda: FakeNotificationService()
     )
     requests: list[httpx.Request] = field(default_factory=list)
 
@@ -121,10 +125,95 @@ class FakeListing:
             route = self.due
             seen = len(self.calls("/due"))
         else:
-            return problem(404, "not_found")
+            return self.notifications(request)
         if callable(route):
             return route(request)
         return route[min(seen - 1, len(route) - 1)]
+
+    def calls(self, suffix: str) -> list[httpx.Request]:
+        return [r for r in self.requests if r.url.path.endswith(suffix)]
+
+
+# ---------- spec 009b: SNS and listing-service's notification routes ----------
+
+TOPIC_ARN = "arn:aws:sns:eu-west-1:123456789012:turbobid-notifications"
+
+
+@dataclass
+class FakeSns:
+    """The two SNS calls the worker makes. `failures` makes the next calls raise."""
+
+    failures: int = 0
+    calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+
+    def _record(self, operation: str, kwargs: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append((operation, kwargs))
+        if self.failures > 0:
+            self.failures -= 1
+            raise ClientError({"Error": {"Code": "InternalError", "Message": "down"}}, operation)
+        return {}
+
+    def subscribe(self, **kwargs: Any) -> dict[str, Any]:
+        return self._record("subscribe", kwargs)
+
+    def publish(self, **kwargs: Any) -> dict[str, Any]:
+        return self._record("publish", kwargs)
+
+    def published(self) -> list[dict[str, Any]]:
+        return [kwargs for operation, kwargs in self.calls if operation == "publish"]
+
+
+@dataclass
+class FakeNotificationService:
+    """listing-service's spec 009a routes and the registry load route. Records are unique
+    on (event_id, user_id, kind), as N-8.a requires."""
+
+    emails: dict[str, str] = field(default_factory=dict)
+    records: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
+    subject_text: str = "Your listing is live"
+    body_text: str = "Your listing is live\n\nSee it: http://site/en/listings/1"
+    registry_load: list[httpx.Response] = field(
+        default_factory=lambda: [httpx.Response(202, json={"run_id": OTHER_ID})]
+    )
+    requests: list[httpx.Request] = field(default_factory=list)
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        path = request.url.path
+        if request.method == "GET" and path.startswith("/internal/v1/users/"):
+            email = self.emails.get(path.rsplit("/", 1)[-1])
+            if email is None:
+                return problem(404, "user_not_found")
+            return httpx.Response(200, json={"email": email})
+        if request.method == "POST" and path == "/internal/v1/notifications":
+            return self._create(json.loads(request.content))
+        if request.method == "PUT" and path.endswith("/sent"):
+            return self._mark_sent(path.split("/")[-2])
+        if request.method == "POST" and path == "/internal/v1/registry/load":
+            seen = len(self.calls("/registry/load"))
+            return self.registry_load[min(seen - 1, len(self.registry_load) - 1)]
+        return problem(404, "not_found")
+
+    def _create(self, body: dict[str, Any]) -> httpx.Response:
+        key = (body["event_id"], body["user_id"], body["kind"])
+        if key in self.records:
+            return httpx.Response(200, json=self.records[key])
+        self.records[key] = {
+            "id": f"n-{len(self.records) + 1}",
+            "sent": False,
+            "subject": self.subject_text,
+            "body": self.body_text,
+            "params": body["params"],
+            "listing_id": body["listing_id"],
+        }
+        return httpx.Response(201, json=self.records[key])
+
+    def _mark_sent(self, notification_id: str) -> httpx.Response:
+        for record in self.records.values():
+            if record["id"] == notification_id:
+                record["sent"] = True
+                return httpx.Response(200, json=record)
+        return problem(404, "notification_not_found")
 
     def calls(self, suffix: str) -> list[httpx.Request]:
         return [r for r in self.requests if r.url.path.endswith(suffix)]
