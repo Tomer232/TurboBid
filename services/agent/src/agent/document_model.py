@@ -74,6 +74,8 @@ class Extraction(Reply):
     fields: list[FieldReply] = Field(default_factory=list)
     summary: StrictStr | None = None
     transcript: list[PageTranscript] | None = None
+    # D-13: removed from the page texts before they become chunks; never stored or returned.
+    personal_details: list[StrictStr] = Field(default_factory=list)
 
     def extracted_fields(self) -> list[ExtractedField]:
         return [ExtractedField(f.name, f.value, f.quote, f.page) for f in self.fields]
@@ -99,12 +101,18 @@ NULLABLE_DATE = {"type": ["string", "null"], "description": "YYYY-MM-DD, or null
 
 def extraction_schema(document_type: DocumentType, read_method: ReadMethod) -> dict[str, Any]:
     """The reply schema for this type (EX-1): its field names, a transcript for a scan or a
-    photo (EX-2), and a summary instead of fields for `other` (EX-3)."""
+    photo (EX-2), a summary instead of fields for `other` (EX-3), and the personal details
+    to remove before the pages become chunks (016 PD-2)."""
     properties: dict[str, Any] = {
         "issue_date": NULLABLE_DATE,
         "issuer": {"type": ["string", "null"]},
+        "personal_details": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Exact strings that are a person's name, ID number, address or phone",
+        },
     }
-    required = ["issue_date", "issuer"]
+    required = ["issue_date", "issuer", "personal_details"]
     if document_type == DocumentType.other:
         properties["summary"] = {"type": "string", "description": "One paragraph"}
         required.append("summary")
