@@ -4,6 +4,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+### Changed
+
+- Web redesign, home (spec 020a): the site is dark for every visitor; the header has Auctions, Sell a car and Closed auctions (behind a menu button under 700px) and an account menu; one listing card everywhere, with the time left and price on a pill over the photo and the three badges as small pills. Home is a featured car as a photo mosaic (its photos read from its own listing route, advancing every 8 seconds), the Ending soon and Best documented rows, then All auctions with a Filter panel and a Sort menu kept in the URL, 12 cards a page loading on scroll. A chat bar floats at the bottom of home: Find replaces the page with the matching cars, the filters as removable chips and a way back. Closed auctions show the list only. The car page keeps its layout under the new theme (its part is spec 020b)
+
 ### Removed
 
 - Liens leave the web app (spec 018b, ADR 004): no `lien_report` document type, `lien_remark` or `active_pledges` label, and the tests and mock API use the insurance claims report where they used a lien report
