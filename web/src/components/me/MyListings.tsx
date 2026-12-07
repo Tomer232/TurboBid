@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { BadgeColours } from "@/components/badges/BadgeColours";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { StatusPill } from "@/components/seller/StatusPill";
@@ -8,15 +8,17 @@ import { Ltr } from "@/components/text/Bidi";
 import { Link } from "@/i18n/navigation";
 import { getMyListings } from "@/lib/api/listing-browser";
 import type { SellerListingOut } from "@/lib/api/types";
+import { inLocale } from "@/lib/localized-text";
 import styles from "./me.module.css";
 import { useMyItems } from "./useMyItems";
 
 function MyListingRow({ listing }: { listing: SellerListingOut }) {
+  const locale = useLocale();
   return (
     <li className={styles.row}>
       <div className={styles.rowHeading}>
         <Link href={`/sell/${listing.id}`} dir="auto" className={`${styles.title} foreign`}>
-          {listing.title}
+          {inLocale(listing.title, locale)}
         </Link>
         <StatusPill status={listing.status} />
       </div>

@@ -21,11 +21,8 @@ export const LOOKUP_DELAY_MS = 600;
 
 const INVALID_PLATE: Problem = { status: 422, code: "invalid_plate", request_id: null };
 
-type Lookup =
-  | { kind: "idle" }
-  | { kind: "looking" }
-  | { kind: "done"; result: PlateLookupOut }
-  | { kind: "problem"; problem: Problem };
+/** The lookup while no answer is shown: nothing asked yet, asking, or it failed. */
+type LookupProgress = { kind: "idle" } | { kind: "looking" } | { kind: "problem"; problem: Problem };
 
 /** The registry's answer for a plate, as the seller sees it (AC-20), with the mileage
  * warning for a never-tested car (ME-10). */
@@ -47,40 +44,42 @@ function LookupResult({ result }: { result: PlateLookupOut }) {
 }
 
 interface PlateLookupProps {
-  /** Called with the answer for a listable plate, and with null whenever there is none. */
-  onListable: (result: PlateLookupOut | null) => void;
+  typed: string;
+  /** The registry's answer for the typed plate, once there is one. */
+  result: PlateLookupOut | null;
+  onTyped: (typed: string) => void;
+  onResult: (result: PlateLookupOut | null) => void;
 }
 
 /** W-3, L-2: the plate, looked up as soon as it has 7 or 8 digits (dashes and spaces
  * ignored), or when the seller asks. A plate of any other length is refused before any
- * request. */
-export function PlateLookup({ onListable }: PlateLookupProps) {
+ * request. The plate and the answer are held by the page, so they outlive a language switch. */
+export function PlateLookup({ typed, result, onTyped, onResult }: PlateLookupProps) {
   const t = useTranslations("sell");
-  const [typed, setTyped] = useState("");
-  const [lookup, setLookup] = useState<Lookup>({ kind: "idle" });
+  const [progress, setProgress] = useState<LookupProgress>({ kind: "idle" });
   // The plate whose answer is awaited: an answer for any other plate is dropped.
   const latestPlate = useRef<string | null>(null);
   const pendingLookup = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   async function lookUp(plate: string) {
     latestPlate.current = plate;
-    setLookup({ kind: "looking" });
+    onResult(null);
+    setProgress({ kind: "looking" });
     try {
-      const result = await lookUpPlate(plate);
+      const answer = await lookUpPlate(plate);
       if (latestPlate.current !== plate) return;
-      setLookup({ kind: "done", result });
-      const listable = result.outcome === "ok" || result.outcome === "ok_personal_import";
-      onListable(listable ? result : null);
+      setProgress({ kind: "idle" });
+      onResult(answer);
     } catch (error) {
-      if (latestPlate.current === plate) setLookup({ kind: "problem", problem: problemOf(error) });
+      if (latestPlate.current === plate) setProgress({ kind: "problem", problem: problemOf(error) });
     }
   }
 
   function onChange(value: string) {
-    setTyped(value);
+    onTyped(value);
     latestPlate.current = null;
-    setLookup({ kind: "idle" });
-    onListable(null);
+    setProgress({ kind: "idle" });
+    onResult(null);
     clearTimeout(pendingLookup.current);
     const plate = normalizePlate(value);
     if (plate) pendingLookup.current = setTimeout(() => void lookUp(plate), LOOKUP_DELAY_MS);
@@ -91,7 +90,7 @@ export function PlateLookup({ onListable }: PlateLookupProps) {
     clearTimeout(pendingLookup.current);
     const plate = normalizePlate(typed);
     if (plate) void lookUp(plate);
-    else setLookup({ kind: "problem", problem: INVALID_PLATE });
+    else setProgress({ kind: "problem", problem: INVALID_PLATE });
   }
 
   return (
@@ -112,9 +111,9 @@ export function PlateLookup({ onListable }: PlateLookupProps) {
           {t("look_up")}
         </button>
       </form>
-      {lookup.kind === "looking" && <p role="status">{t("looking_up")}</p>}
-      {lookup.kind === "problem" && <ProblemMessage problem={lookup.problem} />}
-      {lookup.kind === "done" && <LookupResult result={lookup.result} />}
+      {progress.kind === "looking" && <p role="status">{t("looking_up")}</p>}
+      {progress.kind === "problem" && <ProblemMessage problem={progress.problem} />}
+      {result && <LookupResult result={result} />}
     </div>
   );
 }

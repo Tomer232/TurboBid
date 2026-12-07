@@ -280,6 +280,66 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
   });
 });
 
+describe("a draft says it is a draft (spec 021 W-12, WS-6)", () => {
+  function checklistRows(): string[] {
+    const strip = screen.getByRole("region", { name: "Your listing is saved as a draft" });
+    return within(within(strip).getByRole("list")).getAllByRole("listitem").map((item) => item.textContent ?? "");
+  }
+
+  it("AC-27: a draft with no photo shows the strip and the checklist with the photo open; an upload ticks it", async () => {
+    const noPhotos = { ...draftListing(NOW), photos: [] };
+    stubApi({ listing: noPhotos });
+    const uploads = holdUploads();
+    renderSellerPage(noPhotos);
+    await settle();
+
+    expect(screen.getByRole("region", { name: "Your listing is saved as a draft" })).toHaveTextContent("Buyers cannot see it yet.");
+    expect(checklistRows()).toEqual(["At least one photo (To do)Required", "Send for checks (To do)"]);
+
+    chooseFiles("Add photos", [pngFile("front.png")]);
+    await act(async () => uploads[0].resolve({ id: "p-front", url: `/api/v1/listings/${LISTING_IDS.draft}/photos/p-front` }));
+    expect(checklistRows()[0]).toBe("At least one photo (Done)Required");
+  });
+
+  it("AC-27: a never-tested car's draft also lists the odometer photo, as recommended", async () => {
+    const neverTested = { ...draftListing(NOW), needs_odometer_photo: true };
+    stubApi({ listing: neverTested });
+    renderSellerPage(neverTested);
+    await settle();
+
+    expect(checklistRows()).toEqual([
+      "At least one photo (Done)Required",
+      "A photo of the odometer, under Documents: it is what stands behind the mileage (To do)Recommended",
+      "Send for checks (To do)",
+    ]);
+  });
+
+  it("WS-6: a failed check keeps the strip, with the reason in it", async () => {
+    stubApi({ listing: checkFailedListing(NOW) });
+    renderSellerPage(checkFailedListing(NOW));
+    await settle();
+
+    const strip = screen.getByRole("region", { name: "Your listing is not published" });
+    expect(strip).toHaveTextContent("Buyers cannot see it yet.");
+    expect(within(strip).getByRole("alert")).toHaveTextContent("The vehicle licence does not match the registry.");
+  });
+
+  it("WS-6: a live listing has no strip", async () => {
+    stubApi({ listing: sellerLiveListing(NOW) });
+    renderSellerPage(sellerLiveListing(NOW));
+    await settle();
+    expect(screen.queryByRole("region", { name: /saved as a draft|not published/ })).not.toBeInTheDocument();
+  });
+
+  it("WS-7: the title is the page language's one", async () => {
+    stubApi({ listing: draftListing(NOW) });
+    renderInApp(<SellerListingView listingId={LISTING_IDS.draft} />, { user: SELLER_USER, locale: "he" });
+    await settle();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("קיה פיקנטו 2018, רכב עירוני");
+    expect(screen.getByRole("region", { name: "המודעה נשמרה כטיוטה" })).toHaveTextContent("קונים עוד לא רואים אותה.");
+  });
+});
+
 describe("a failed check (AC-25)", () => {
   it("AC-25: licence_mismatch shows both values of each differing field side by side, and submit again", async () => {
     stubApi({ listing: checkFailedListing(NOW) });

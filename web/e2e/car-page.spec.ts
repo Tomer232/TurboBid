@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { LISTING_IDS } from "../test/fixtures.mjs";
+import { LISTING_IDS, liveListing } from "../test/fixtures.mjs";
 import { BUYER_ACCOUNT, resetApi, signIn } from "./helpers";
 
 // Spec 020b: the car page. Its language and axe checks run with every page in pages.spec.ts.
@@ -8,6 +8,20 @@ const LIVE_LISTING = `/listings/${LISTING_IDS.live}`;
 
 test.beforeEach(async ({ request }) => {
   await resetApi(request);
+});
+
+test("AC-28 (spec 021): the seller's title and description are the page language's ones", async ({ page }) => {
+  const listing = liveListing(Date.now());
+  await page.goto(`/en${LIVE_LISTING}`);
+  await expect(page.locator("main")).toContainText(listing.title.en);
+  await expect(page.locator("main")).toContainText(listing.description.en.split("\n")[0]);
+  await expect(page.locator("main")).not.toContainText(listing.title.he);
+  await expect(page).toHaveTitle(new RegExp(listing.title.en));
+
+  await page.goto(`/he${LIVE_LISTING}`);
+  await expect(page.locator("main")).toContainText(listing.title.he);
+  await expect(page.locator("main")).toContainText(listing.description.he.split("\n")[0]);
+  await expect(page.locator("main")).not.toContainText(listing.title.en);
 });
 
 test.describe("AC-4 (CB-1): the chat bar on a car page", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { useMyItems } from "@/components/me/useMyItems";
@@ -8,6 +8,7 @@ import { Link } from "@/i18n/navigation";
 import { getAwaitingReplies } from "@/lib/api/listing-browser";
 import type { FactSource } from "@/components/badges/ReasonSources";
 import type { QuestionOut } from "@/lib/api/types";
+import { inLocale } from "@/lib/localized-text";
 import { QuestionItem } from "./QuestionItem";
 import styles from "./questions.module.css";
 
@@ -19,6 +20,7 @@ const NO_FACT_SOURCES = new Map<string, FactSource>();
  * place of the box. */
 export function AwaitingReplies() {
   const t = useTranslations("questions");
+  const locale = useLocale();
   const loaded = useMyItems(getAwaitingReplies);
   const [replies, setReplies] = useState<Record<string, QuestionOut>>({});
   if (loaded === null) return null;
@@ -45,7 +47,7 @@ export function AwaitingReplies() {
               onReplied={keepReply}
               context={
                 <Link href={`/listings/${item.listing_id}`} dir="auto" className={`${styles.listingLink} foreign`}>
-                  {item.listing_title}
+                  {inLocale(item.listing_title, locale)}
                 </Link>
               }
             />

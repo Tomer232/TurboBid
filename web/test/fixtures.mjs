@@ -163,8 +163,11 @@ export function liveListing(nowMs) {
   return {
     id: LISTING_IDS.live,
     status: "live",
-    title: "מאזדה 3 שמורה, טסט עד מאי",
-    description: "רכב משפחתי, טופל במוסך מורשה.\nצמיגים חדשים.",
+    title: { he: "מאזדה 3 שמורה, טסט עד מאי", en: "Mazda 3, test valid until May" },
+    description: {
+      he: "רכב משפחתי, טופל במוסך מורשה.\nצמיגים חדשים.",
+      en: "A family car, serviced at an authorised garage.\nNew tyres.",
+    },
     plate: "8123456",
     car: MAZDA,
     mileage: 86400,
@@ -200,8 +203,8 @@ export function endingSoonListing(nowMs) {
   return {
     ...liveListing(nowMs),
     id: LISTING_IDS.endingSoon,
-    title: "Toyota Corolla hybrid, one owner",
-    description: "Serviced at the dealer every year.",
+    title: { he: "טויוטה קורולה היברידית, יד ראשונה", en: "Toyota Corolla hybrid, one owner" },
+    description: { he: "טופלה אצל היבואן בכל שנה.", en: "Serviced at the dealer every year." },
     plate: "9876543",
     car: TOYOTA,
     mileage: 41000,
@@ -233,7 +236,7 @@ export function soldListing(nowMs) {
     ...liveListing(nowMs),
     id: LISTING_IDS.sold,
     status: "closed",
-    title: "Mazda 3, sold",
+    title: { he: "מאזדה 3, נמכרה", en: "Mazda 3, sold" },
     ends_at: new Date(nowMs - 2 * HOUR_MS).toISOString(),
     outcome: "sold",
     final_price: 74000,
@@ -298,6 +301,7 @@ export function asSellerView(listing) {
   return {
     ...listing,
     reserve_price: listing.has_reserve ? 70000 : null,
+    custom_ends_at: null,
     status_reason: null,
     badges: listing.badges.map((badge) => ({ ...badge, nudges: badge.coverage.missing })),
     mileage_nudges: mileageNudges(listing.mileage_label),
@@ -357,7 +361,7 @@ export function draftListing(nowMs) {
     ...asSellerView(endingSoonListing(nowMs)),
     id: LISTING_IDS.draft,
     status: "draft",
-    title: "קיה פיקנטו 2018, רכב עירוני",
+    title: { he: "קיה פיקנטו 2018, רכב עירוני", en: "Kia Picanto 2018, a city car" },
     plate: "7712345",
     ends_at: null,
     mileage_label: null,
@@ -383,7 +387,7 @@ export function checkFailedListing(nowMs) {
     ...draftListing(nowMs),
     id: LISTING_IDS.checkFailed,
     status: "check_failed",
-    title: "Kia Picanto, licence to fix",
+    title: { he: "קיה פיקנטו, רישיון לתיקון", en: "Kia Picanto, licence to fix" },
     status_reason: { code: "licence_mismatch", message: "", details: { fields: LICENCE_MISMATCH } },
     photos: [{ id: "a0000000-0000-4000-8000-000000000003", url: `/api/v1/listings/${LISTING_IDS.checkFailed}/photos/a0000000-0000-4000-8000-000000000003` }],
     documents: [
@@ -426,7 +430,7 @@ export function checkingListing(nowMs) {
     ...draftListing(nowMs),
     id: LISTING_IDS.checking,
     status: "checking",
-    title: "Kia Picanto, being checked",
+    title: { he: "קיה פיקנטו בבדיקה", en: "Kia Picanto, being checked" },
     photos: [{ id: "a0000000-0000-4000-8000-000000000004", url: `/api/v1/listings/${LISTING_IDS.checking}/photos/a0000000-0000-4000-8000-000000000004` }],
     documents: [
       documentInCheck("01", "rishayon.pdf", "done", { status: "read", document_type: "vehicle_licence", issue_date: "2026-09-01", issue_date_found: true }),
@@ -451,17 +455,47 @@ export const PLATES = {
  * mileage for it (spec 019 L-14). */
 export const NEVER_TESTED_PLATE = "7654321";
 
+/** The odometer reading at the last annual test of the car behind `PLATES.ok` (spec 021 L-16). */
+export const REGISTRY_MILEAGE = { km: 81250, date: "2026-05-14" };
+
+/** What `POST /listings/text` answers: the model's title and description in both languages
+ * (spec 021 LT-1).
+ * @type {import("../src/lib/api/types").ListingTextOut} */
+export const GENERATED_TEXT = {
+  title: { he: "מאזדה 3 2019, אוטומטית ושמורה במשפחה", en: "Mazda 3 2019, automatic, one family" },
+  description: {
+    he: "מאזדה 3 בשיא שלה, עם תיבה אוטומטית ומנוע בנזין. בעלות פרטית, וטסט בתוקף עד מאי.",
+    en: "A Mazda 3 in its prime, with an automatic gearbox and a petrol engine. Privately owned, test valid until May.",
+  },
+};
+
 /** The registry's answer for a plate of PLATES, or for NEVER_TESTED_PLATE.
  * @param {string} plate digits only
  * @returns {PlateLookupOut} */
 export function plateLookup(plate) {
   if (plate === NEVER_TESTED_PLATE) {
-    const car = { ...MAZDA, year: 2024, colour_he: "אפור", data_date: "2026-12-01", needs_odometer_photo: true };
+    const car = {
+      ...MAZDA,
+      year: 2024,
+      colour_he: "אפור",
+      data_date: "2026-12-01",
+      last_test_km: null,
+      last_test_date: null,
+      needs_odometer_photo: true,
+    };
     return { outcome: "ok", plate, car };
   }
   const outcome = Object.entries(PLATES).find(([, digits]) => digits === plate)?.[0] ?? "plate_not_found";
   if (outcome === "ok") {
-    return { outcome, plate, car: { ...MAZDA, colour_he: "לבן", data_date: "2026-12-01", needs_odometer_photo: false } };
+    const car = {
+      ...MAZDA,
+      colour_he: "לבן",
+      data_date: "2026-12-01",
+      last_test_km: REGISTRY_MILEAGE.km,
+      last_test_date: REGISTRY_MILEAGE.date,
+      needs_odometer_photo: false,
+    };
+    return { outcome, plate, car };
   }
   if (outcome === "ok_personal_import") return { outcome, plate, car: { plate, status: "personal_import" } };
   return { outcome, plate, car: null };

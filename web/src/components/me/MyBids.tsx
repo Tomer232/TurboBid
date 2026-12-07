@@ -1,12 +1,13 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { useFormats } from "@/i18n/format";
 import { Link } from "@/i18n/navigation";
 import { getMyBids } from "@/lib/api/listing-browser";
 import type { MyBidOut } from "@/lib/api/types";
+import { inLocale } from "@/lib/localized-text";
 import styles from "./me.module.css";
 import { useMyItems } from "./useMyItems";
 
@@ -21,13 +22,14 @@ export function standingOf(bid: MyBidOut): Standing {
 
 function MyBidRow({ bid }: { bid: MyBidOut }) {
   const t = useTranslations("my_bids");
+  const locale = useLocale();
   const formats = useFormats();
   const standing = standingOf(bid);
   return (
     <li className={styles.row}>
       <div className={styles.rowHeading}>
         <Link href={`/listings/${bid.listing.id}`} dir="auto" className={`${styles.title} foreign`}>
-          {bid.listing.title}
+          {inLocale(bid.listing.title, locale)}
         </Link>
         <span className={`${styles.standing} ${styles[standing]} type-label`} data-standing={standing}>
           {t(`standing.${standing}`)}

@@ -26,6 +26,9 @@ export interface CarCard {
   owner_count?: number | null;
   original_use?: string | null;
   specs?: { gearbox: string | null } | null;
+  /** L-16: the odometer reading at the car's last annual test; null when never tested. */
+  last_test_km?: number | null;
+  last_test_date?: string | null;
   /** L-14: the registry holds no mileage for this car, because it has not had its first test. */
   needs_odometer_photo?: boolean;
 }
@@ -100,11 +103,17 @@ export interface ListingFactOut {
   as_of: string;
 }
 
+/** L-17: a listing's text, stored in both languages; each reader sees their own. */
+export interface LocalizedText {
+  he: string;
+  en: string;
+}
+
 interface ListingFields {
   id: string;
   status: ListingStatus;
-  title: string;
-  description: string;
+  title: LocalizedText;
+  description: LocalizedText;
   plate: string;
   car: CarCard | PersonalImportCard;
   mileage: number;
@@ -149,16 +158,34 @@ export interface ListingDetailOut extends ListingFields {
   model_stats?: ModelStatsOut | null;
 }
 
-export type Duration = "10m" | "1h" | "24h" | "7d";
+/** L-4: a fixed length, or `custom` with its own end time. */
+export type Duration = "10m" | "1h" | "24h" | "7d" | "30d" | "custom";
+
+/** LS-6: a language left out is stored as a copy of the other. */
+export type LocalizedTextIn = Partial<LocalizedText>;
 
 export interface ListingCreateIn {
   plate: string;
   mileage: number;
-  title: string;
-  description: string;
+  title: LocalizedTextIn;
+  description: LocalizedTextIn;
   starting_price: number;
   reserve_price: number | null;
   duration: Duration;
+  /** UTC, when `duration` is `custom`; null otherwise (LS-9). */
+  custom_ends_at: string | null;
+}
+
+/** LS-1: the car to write a listing for, by its plate, and the mileage the seller confirmed. */
+export interface ListingTextIn {
+  plate: string;
+  mileage: number;
+}
+
+/** LT-1: the title and description the model wrote, in both languages. */
+export interface ListingTextOut {
+  title: LocalizedText;
+  description: LocalizedText;
 }
 
 /** A field the registry and the vehicle licence disagree on (C-2). */
@@ -177,6 +204,7 @@ export interface StatusReason {
 
 export interface SellerListingOut extends ListingOut {
   duration: Duration;
+  custom_ends_at: string | null;
   reserve_price: number | null;
   status_reason: StatusReason | null;
 }
@@ -293,6 +321,9 @@ export interface Problem {
   request_id: string | null;
   errors?: FieldError[] | null;
   minimum_bid?: number;
+  /** `mileage_below_registry` (LS-8): the registry's last reading and its test date. */
+  last_test_km?: number;
+  last_test_date?: string;
   /** Seconds to wait before trying again, from the `Retry-After` header of a `429` or `503`. */
   retry_after?: number;
 }
@@ -342,7 +373,7 @@ export interface QuestionPage {
 }
 
 export interface AwaitingReplyOut extends QuestionOut {
-  listing_title: string;
+  listing_title: LocalizedText;
 }
 
 export interface AwaitingReplyList {

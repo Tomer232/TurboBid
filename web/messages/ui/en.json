@@ -281,7 +281,10 @@
     "listing_not_live": "This auction is no longer live.",
     "question_not_awaiting_reply": "This question already has a reply.",
     "question_not_found": "This question no longer exists.",
-    "find_unavailable": "Finding cars by description is not available right now. Try again later."
+    "find_unavailable": "Finding cars by description is not available right now. Try again later.",
+    "text_unavailable": "Writing the listing is not available right now.",
+    "mileage_below_registry": "The mileage is lower than the registry's reading at the car's last test.",
+    "custom_end_out_of_range": "The end time must be from 10 minutes to 30 days from now."
   },
   "field_errors": {
     "invalid": "This value is not valid.",
@@ -292,7 +295,9 @@
     "int_parsing": "Enter a whole number.",
     "greater_than_equal": "This number is too low.",
     "less_than_equal": "This number is too high.",
-    "reserve_below_start": "Must be at least the starting price."
+    "reserve_below_start": "Must be at least the starting price.",
+    "mileage_below_registry": "Cannot be lower than {km} km, the registry's reading at the test on {date}.",
+    "custom_end_out_of_range": "Pick a time from 10 minutes to 30 days from now."
   },
   "not_found": {
     "title": "Page not found",
@@ -413,6 +418,7 @@
     "registry_date": "Registry data as of <ltr>{date}</ltr>",
     "details_heading": "About the listing",
     "mileage": "Current mileage (km)",
+    "mileage_registry_hint": "The registry's reading at the last annual test, on {date}: {km} km. The mileage cannot be lower.",
     "starting_price": "Starting price (NIS)",
     "reserve_price": "Reserve price (NIS), optional",
     "reserve_hint": "The car is not sold below this price. Buyers only see whether it was reached.",
@@ -421,11 +427,33 @@
       "10m": "10 minutes",
       "1h": "1 hour",
       "24h": "24 hours",
-      "7d": "7 days"
+      "7d": "7 days",
+      "30d": "30 days",
+      "custom": "Pick an end time"
     },
+    "custom_ends_at": "Auction ends at",
+    "custom_ends_at_hint": "In your own time zone, from 10 minutes to 30 days from now.",
     "listing_title": "Title",
     "listing_title_hint": "5 to 120 characters.",
     "description": "Description, optional",
+    "text": {
+      "heading": "Title and description",
+      "intro": "They are written for you in Hebrew and English, from the registry's details and your mileage. You can change either language.",
+      "write": "Write my listing",
+      "rewrite": "Write again",
+      "needs_mileage": "Enter a valid mileage first.",
+      "writing": "Writing the title and description. This takes a few seconds.",
+      "type_yourself": "You can type the title and description yourself.",
+      "confirm": "Writing again replaces your changes in both languages.",
+      "confirm_yes": "Replace my text",
+      "confirm_no": "Keep my text",
+      "languages_label": "Language of the text",
+      "languages": {
+        "he": "Hebrew",
+        "en": "English"
+      },
+      "copy_hint": "A language left empty gets the other language's text."
+    },
     "create": "Create draft",
     "creating": "Creating draft",
     "odometer_warning": {
@@ -436,7 +464,19 @@
   "seller": {
     "page_title": "Your listing",
     "loading": "Loading your listing",
-    "draft_intro": "Add photos and documents, then send the listing for checks.",
+    "draft_strip": {
+      "draft": "Your listing is saved as a draft",
+      "check_failed": "Your listing is not published",
+      "hidden": "Buyers cannot see it yet.",
+      "checklist": "Before it goes live",
+      "photo": "At least one photo",
+      "odometer_photo": "A photo of the odometer, under Documents: it is what stands behind the mileage",
+      "submit": "Send for checks",
+      "required": "Required",
+      "recommended": "Recommended",
+      "done": "Done",
+      "to_do": "To do"
+    },
     "checking_intro": "The documents are being checked against the registry. This page updates on its own.",
     "live_intro": "Your listing is live. Buyers see these checks.",
     "public_page": "See the public page",

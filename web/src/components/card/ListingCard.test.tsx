@@ -79,4 +79,13 @@ describe("the listing card (CD-1 to CD-5)", () => {
     expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("טויוטה קורולה 2021");
     expect(screen.getByText("41,000")).toHaveAttribute("dir", "ltr");
   });
+
+  it.each([
+    ["he", "מאזדה 3 שמורה, טסט עד מאי"],
+    ["en", "Mazda 3, test valid until May"],
+  ] as const)("AC-28 (spec 021): a car with no name shows the seller's title in /%s's language", (locale, title) => {
+    const personalImport = { ...asCard(liveListing(NOW)), car: { plate: "8123456", status: "personal_import" as const } };
+    renderInApp(<ListingCard listing={personalImport} />, { locale });
+    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent(title);
+  });
 });
