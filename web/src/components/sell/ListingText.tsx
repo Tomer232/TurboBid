@@ -1,15 +1,17 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useState, type ReactNode } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { Field, TextField } from "@/components/form/TextField";
-import formStyles from "@/components/form/form.module.css";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { writeListingText } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { ListingTextOut, LocalizedText, Problem } from "@/lib/api/types";
-import { LANGUAGES, type Language } from "@/lib/listing-fields";
-import styles from "./sell.module.css";
+import type { Language } from "@/lib/listing-fields";
 
 export type TextPart = "title" | "description";
 
@@ -80,29 +82,30 @@ export function ListingText(props: ListingTextProps) {
 
   const busy = writing.kind === "writing" || writing.kind === "confirming";
   return (
-    <section className={styles.step} aria-labelledby="listing-text-heading">
+    <section className="flex flex-col gap-4" aria-labelledby="listing-text-heading">
       <h3 id="listing-text-heading" className="type-body">
         <strong>{t("heading")}</strong>
       </h3>
-      <p className={`${formStyles.hint} type-body-sm`}>{t("intro")}</p>
-      <div className={styles.actions}>
-        <button type="button" className={formStyles.secondaryButton} disabled={mileage === null || busy} onClick={askToWrite}>
+      <p className="type-body-sm text-ink-muted">{t("intro")}</p>
+      <ButtonRow>
+        <Button type="button" variant="secondary" disabled={mileage === null || busy} onClick={askToWrite}>
           {generated ? t("rewrite") : t("write")}
-        </button>
-        {mileage === null && <p className={`${formStyles.hint} type-body-sm`}>{t("needs_mileage")}</p>}
-      </div>
+        </Button>
+        {mileage === null && <p className="type-body-sm text-ink-muted">{t("needs_mileage")}</p>}
+      </ButtonRow>
       {writing.kind === "confirming" && (
-        <div role="group" aria-labelledby="rewrite-confirm" className={styles.confirm}>
+        // Writing again would replace the seller's own text: asked in place, on a quiet fill.
+        <Card role="group" aria-labelledby="rewrite-confirm" className="gap-2 bg-surface-2 p-4">
           <p id="rewrite-confirm">{t("confirm")}</p>
-          <div className={styles.actions}>
-            <button type="button" className={formStyles.secondaryButton} onClick={() => void write()}>
+          <ButtonRow>
+            <Button type="button" variant="secondary" onClick={() => void write()}>
               {t("confirm_yes")}
-            </button>
-            <button type="button" className={formStyles.secondaryButton} onClick={() => setWriting({ kind: "idle" })}>
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => setWriting({ kind: "idle" })}>
               {t("confirm_no")}
-            </button>
-          </div>
-        </div>
+            </Button>
+          </ButtonRow>
+        </Card>
       )}
       {writing.kind === "writing" && <p role="status">{t("writing")}</p>}
       {writing.kind === "problem" && (
@@ -116,71 +119,57 @@ export function ListingText(props: ListingTextProps) {
   );
 }
 
+function ButtonRow({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-2 gap-x-4">{children}</div>;
+}
+
 /** The page's language first (WS-3). */
 function tabOrder(locale: string): Language[] {
   return locale === "en" ? ["en", "he"] : ["he", "en"];
 }
 
 /** Two tabs, one per language, each with that language's title and description. Only the
- * chosen language's fields are on the page; the other's text is kept by the form. */
+ * chosen language's fields are on the page; the other's text is kept by the form. The arrow
+ * keys move between the tabs. */
 function LanguageTabs({ text, language, errors, onLanguage, onEdit }: ListingTextProps) {
   const t = useTranslations();
-  const id = useId();
   const order = tabOrder(useLocale());
-
-  function onTabKey(event: KeyboardEvent<HTMLButtonElement>) {
-    // With two tabs, either arrow key moves to the other one.
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    const other = LANGUAGES.find((candidate) => candidate !== language) ?? language;
-    onLanguage(other);
-    document.getElementById(`${id}-tab-${other}`)?.focus();
-  }
-
   return (
-    <div className={styles.textTabs}>
-      <div role="tablist" aria-label={t("sell.text.languages_label")} className={styles.tabList}>
+    <Tabs value={language} onValueChange={(value) => onLanguage(value as Language)}>
+      <TabsList aria-label={t("sell.text.languages_label")}>
         {order.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            role="tab"
-            id={`${id}-tab-${tab}`}
-            aria-selected={tab === language}
-            aria-controls={`${id}-panel`}
-            tabIndex={tab === language ? 0 : -1}
-            className={styles.tab}
-            onClick={() => onLanguage(tab)}
-            onKeyDown={onTabKey}
-          >
+          <TabsTrigger key={tab} value={tab}>
             {t(`sell.text.languages.${tab}`)}
-          </button>
+          </TabsTrigger>
         ))}
-      </div>
-      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${language}`} className={styles.step}>
-        <TextField
-          label={t("sell.listing_title")}
-          hint={t("sell.listing_title_hint")}
-          name={`title.${language}`}
-          lang={language}
-          dir={language === "he" ? "rtl" : "ltr"}
-          value={text.title[language]}
-          onChange={(event) => onEdit("title", language, event.target.value)}
-          error={errors.title[language]}
-        />
-        <Field label={t("sell.description")} hint={t("sell.text.copy_hint")} error={errors.description[language]}>
-          {(control) => (
-            <textarea
-              {...control}
-              name={`description.${language}`}
-              lang={language}
-              dir={language === "he" ? "rtl" : "ltr"}
-              rows={5}
-              value={text.description[language]}
-              onChange={(event) => onEdit("description", language, event.target.value)}
-            />
-          )}
-        </Field>
-      </div>
-    </div>
+      </TabsList>
+      {order.map((tab) => (
+        <TabsContent key={tab} value={tab} className="flex flex-col gap-4">
+          <TextField
+            label={t("sell.listing_title")}
+            hint={t("sell.listing_title_hint")}
+            name={`title.${tab}`}
+            lang={tab}
+            dir={tab === "he" ? "rtl" : "ltr"}
+            value={text.title[tab]}
+            onChange={(event) => onEdit("title", tab, event.target.value)}
+            error={errors.title[tab]}
+          />
+          <Field label={t("sell.description")} hint={t("sell.text.copy_hint")} error={errors.description[tab]}>
+            {(control) => (
+              <Textarea
+                {...control}
+                name={`description.${tab}`}
+                lang={tab}
+                dir={tab === "he" ? "rtl" : "ltr"}
+                rows={5}
+                value={text.description[tab]}
+                onChange={(event) => onEdit("description", tab, event.target.value)}
+              />
+            )}
+          </Field>
+        </TabsContent>
+      ))}
+    </Tabs>
   );
 }

@@ -1,12 +1,11 @@
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { useEnumLabel } from "@/components/listing/CarFacts";
-import listingStyles from "@/components/listing/listing.module.css";
 import { BIDI_TAGS, Foreign, Ltr } from "@/components/text/Bidi";
+import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { CarCard } from "@/lib/api/types";
 import { carName } from "@/lib/car";
-import styles from "./sell.module.css";
 
 /** W-3, AC-20: the registry's card for an `ok` plate, so the seller sees which car this is
  * before typing anything else. */
@@ -27,25 +26,25 @@ export function RegistryCarCard({ car }: { car: CarCard }) {
   ];
 
   return (
-    <section className={styles.card} aria-labelledby="registry-car-heading">
+    <Card role="region" aria-labelledby="registry-car-heading" className="gap-2 p-4">
       <h2 id="registry-car-heading" className="type-h2">
         {t("sell.car_heading")}
       </h2>
-      <dl className={listingStyles.factList}>
+      <dl className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2 gap-x-4">
         {rows
           .filter(([, value]) => value)
           .map(([label, value]) => (
-            <div key={label} className={listingStyles.fact}>
-              <dt className={`${listingStyles.muted} type-body-sm`}>{label}</dt>
+            <div key={label} className="flex flex-col">
+              <dt className="type-body-sm text-ink-muted">{label}</dt>
               <dd>{value}</dd>
             </div>
           ))}
       </dl>
       {car.data_date && (
-        <p className={`${listingStyles.muted} type-body-sm`}>
+        <p className="type-body-sm text-ink-muted">
           {t.rich("sell.registry_date", { date: formats.date(car.data_date), ...BIDI_TAGS })}
         </p>
       )}
-    </section>
+    </Card>
   );
 }

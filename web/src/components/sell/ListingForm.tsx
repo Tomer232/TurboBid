@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState, type FormEvent } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { TextField } from "@/components/form/TextField";
-import formStyles from "@/components/form/form.module.css";
+import { Button } from "@/components/ui/button";
 import { useFormats } from "@/i18n/format";
 import { useRouter } from "@/i18n/navigation";
 import { createListing } from "@/lib/api/listing-browser";
@@ -24,7 +24,6 @@ import {
 import { DurationField } from "./DurationField";
 import { ListingText, type TextPart } from "./ListingText";
 import { forgetSellForm, readSavedListing, saveListing, type SavedListing } from "./saved-sell-form";
-import styles from "./sell.module.css";
 
 /** Problems the form shows on a field rather than above the form (UI-5, AC-21). */
 const FIELD_CODES: Partial<Record<string, FieldName>> = {
@@ -170,7 +169,7 @@ export function ListingForm({ plate, car }: ListingFormProps) {
   const validMileage = mileageCheck === null ? Number(fields.mileage) : null;
   const hasText = [fields.title, fields.description].some((text) => text.he !== "" || text.en !== "");
   return (
-    <form className={styles.step} onSubmit={onSubmit} noValidate aria-labelledby="details-heading">
+    <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate aria-labelledby="details-heading">
       <h2 id="details-heading" className="type-h2">
         {t("details_heading")}
       </h2>
@@ -182,7 +181,7 @@ export function ListingForm({ plate, car }: ListingFormProps) {
         type="number"
         inputMode="numeric"
         dir="ltr"
-        className={`${formStyles.input} number`}
+        className="number"
         value={fields.mileage}
         onChange={(event) => setMileage(event.target.value)}
         error={errorFor("mileage")}
@@ -193,7 +192,7 @@ export function ListingForm({ plate, car }: ListingFormProps) {
         type="number"
         inputMode="numeric"
         dir="ltr"
-        className={`${formStyles.input} number`}
+        className="number"
         value={fields.starting_price}
         onChange={(event) => set("starting_price", event.target.value)}
         error={errorFor("starting_price")}
@@ -205,7 +204,7 @@ export function ListingForm({ plate, car }: ListingFormProps) {
         type="number"
         inputMode="numeric"
         dir="ltr"
-        className={`${formStyles.input} number`}
+        className="number"
         value={fields.reserve_price}
         onChange={(event) => set("reserve_price", event.target.value)}
         error={errorFor("reserve_price")}
@@ -231,9 +230,9 @@ export function ListingForm({ plate, car }: ListingFormProps) {
         onOpen={() => setTextOpened(true)}
         onMileageProblem={showServerMileageProblem}
       />
-      <button type="submit" className={formStyles.primaryButton} disabled={pending}>
+      <Button type="submit" disabled={pending}>
         {pending ? t("creating") : t("create")}
-      </button>
+      </Button>
     </form>
   );
 }
