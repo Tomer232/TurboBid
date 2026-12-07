@@ -273,3 +273,15 @@ Each is a contract change, so each is a later spec and waits its turn on that se
 ## 10. Left to the Builder
 
 Component and file layout; the exact breakpoints inside the ranges given; how the Filter panel is shown (popover or sheet); the viewer's internals; how the featured timer is written; the wording of new strings inside the meanings given here; which existing components are reshaped and which are replaced.
+
+## 11. Decided in the 020a review (7 Dec 2026)
+
+020a merged as PR #101. What moves to 020b, and what 020b adds:
+
+- **The chat bar on the live car page moves to 020b.** CB-1's car-page half, and the car-page halves of AC-4 and AC-5, are built with CP-13 and CP-14, when the bar can send a question and today's question box is removed. 020a shows the bar on home only.
+- **CD-6, the compact card, moves to 020b**, where the sidebar (CP-12) first uses it.
+- **HM-19 (020b) One `h1` on home, always.** Featured holds home's `h1` (HM-5). When Featured is not rendered (no live listing, or the rank request failed) the page has no `h1` today. In those two cases the page renders a visually hidden `h1` with the page's name, in both languages.
+- **Unused catalogue keys (020b):** the `find.why` keys in `web/messages/ui/{he,en}.json` are no longer read (the "why" line comes from the API); 020b removes them.
+- **Accepted from 020a:** breakpoints at 480, 700 and 1,000px; the Filter panel as a popover holding a GET form; under 700px Featured shows the cover alone and its arrows sit at the top of the cover, because the pill takes the bottom; the find placeholder "Type your search here"; focus goes to the bar's input after "Back to all auctions".
+
+28. **AC-28 (HM-19, 020b)** With no live listing, and with the rank request failing, home has exactly one `h1`, both locales.
