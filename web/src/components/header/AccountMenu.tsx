@@ -1,34 +1,25 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useDisclosure } from "@/components/disclosure/useDisclosure";
 import { useSession } from "@/components/session/SessionProvider";
-import { BIDI_TAGS } from "@/components/text/Bidi";
+import { BIDI_TAGS, Foreign } from "@/components/text/Bidi";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { signOut } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
+import type { UserOut } from "@/lib/api/types";
 import styles from "./header.module.css";
 
 const AUTH_PAGES = new Set(["/sign-in", "/sign-up"]);
 
-/** W-5: sign in and sign up links; signed in, the user's own pages (W-3, W-4, W-6), the
- * display name and sign out. */
-export function AccountMenu() {
+/** Signed in: a button with the display name that opens the user's own pages (W-4, W-6) and
+ * sign out. */
+function SignedInMenu({ user }: { user: UserOut }) {
   const t = useTranslations("header");
-  const { user, setUser } = useSession();
-  const pathname = usePathname();
+  const { setUser } = useSession();
   const router = useRouter();
-
-  if (user === undefined) return null;
-
-  if (user === null) {
-    const query = AUTH_PAGES.has(pathname) ? undefined : { next: pathname };
-    return (
-      <nav aria-label={t("nav_label")} className={styles.account}>
-        <Link href={{ pathname: "/sign-in", query }}>{t("sign_in")}</Link>
-        <Link href={{ pathname: "/sign-up", query }}>{t("sign_up")}</Link>
-      </nav>
-    );
-  }
+  const { open, close, toggle, containerRef, buttonRef } = useDisclosure();
 
   async function onSignOut() {
     try {
@@ -42,14 +33,51 @@ export function AccountMenu() {
   }
 
   return (
-    <nav aria-label={t("nav_label")} className={styles.account}>
-      <Link href="/sell">{t("sell")}</Link>
-      <Link href="/me/listings">{t("my_listings")}</Link>
-      <Link href="/me/bids">{t("my_bids")}</Link>
-      <span>{t.rich("signed_in_as", { name: user.display_name, ...BIDI_TAGS })}</span>
-      <button type="button" className={styles.textButton} onClick={onSignOut}>
-        {t("sign_out")}
+    <div ref={containerRef} className={styles.account}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={styles.accountButton}
+        aria-expanded={open}
+        aria-controls="account-menu"
+        onClick={toggle}
+      >
+        <span className={styles.accountName}>
+          <Foreign>{user.display_name}</Foreign>
+        </span>
+        <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
       </button>
+      <div id="account-menu" className={styles.accountPanel} hidden={!open}>
+        <p className="type-body-sm">{t.rich("signed_in_as", { name: user.display_name, ...BIDI_TAGS })}</p>
+        <Link href="/me/listings" onClick={close}>
+          {t("my_listings")}
+        </Link>
+        <Link href="/me/bids" onClick={close}>
+          {t("my_bids")}
+        </Link>
+        <button type="button" className={styles.textButton} onClick={onSignOut}>
+          {t("sign_out")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** W-5, SH-1: "Sign in" when signed out (the sign-in page links to sign up); the account menu
+ * when signed in. */
+export function AccountMenu() {
+  const t = useTranslations("header");
+  const { user } = useSession();
+  const pathname = usePathname();
+
+  if (user === undefined) return null;
+  if (user === null) {
+    const query = AUTH_PAGES.has(pathname) ? undefined : { next: pathname };
+    return <Link href={{ pathname: "/sign-in", query }}>{t("sign_in")}</Link>;
+  }
+  return (
+    <nav aria-label={t("account_label")}>
+      <SignedInMenu user={user} />
     </nav>
   );
 }

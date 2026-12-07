@@ -5,9 +5,12 @@
     "skip_to_content": "דילוג לתוכן"
   },
   "header": {
-    "nav_label": "חשבון",
+    "main_label": "ניווט ראשי",
+    "account_label": "חשבון",
+    "menu": "תפריט",
+    "auctions": "מכירות",
+    "closed": "מכירות שהסתיימו",
     "sign_in": "כניסה",
-    "sign_up": "הרשמה",
     "sign_out": "יציאה",
     "signed_in_as": "חשבון: <foreign>{name}</foreign>",
     "sell": "מכירת רכב",

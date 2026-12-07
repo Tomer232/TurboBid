@@ -5,9 +5,12 @@
     "skip_to_content": "Skip to content"
   },
   "header": {
-    "nav_label": "Account",
+    "main_label": "Main",
+    "account_label": "Account",
+    "menu": "Menu",
+    "auctions": "Auctions",
+    "closed": "Closed auctions",
     "sign_in": "Sign in",
-    "sign_up": "Sign up",
     "sign_out": "Sign out",
     "signed_in_as": "Signed in as <foreign>{name}</foreign>",
     "sell": "Sell a car",
