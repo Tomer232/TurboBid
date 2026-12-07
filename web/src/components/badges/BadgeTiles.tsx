@@ -2,12 +2,22 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import type { BadgeName, BadgeOut, ListingFactOut } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
 import { BadgeReasons, useReasonText } from "./BadgeReasons";
 import { indexFactSources, type EvidenceDocument } from "./ReasonSources";
 import { ShieldMark } from "./ShieldMark";
+import { COLOUR_TINT } from "./badge-colours";
 import { BADGE_ORDER } from "./badge-order";
-import styles from "./badges.module.css";
+
+// A tile sits on its colour's tint; the shield carries the colour, the words stay readable
+// in ink.
+const TILE =
+  "flex min-w-0 flex-1 items-center justify-start gap-3 rounded-md border border-transparent px-4 py-3 text-start text-ink";
+
+const HEADLINE = "font-display text-[17px] leading-[22px] font-bold";
 
 function panelId(badge: BadgeName): string {
   return `badge-panel-${badge}`;
@@ -26,9 +36,10 @@ function BadgeTile({ badge, expanded, onToggle }: BadgeTileProps) {
   const reasonText = useReasonText();
   const [firstReason] = badge.reasons;
   return (
-    <button
+    <Button
       type="button"
-      className={`${styles.tile} ${styles[badge.colour]}`}
+      variant="outline"
+      className={cn(COLOUR_TINT[badge.colour], TILE, "bg-clip-border whitespace-normal aria-expanded:border-line-strong")}
       aria-expanded={expanded}
       aria-controls={panelId(badge.badge)}
       onClick={onToggle}
@@ -36,11 +47,13 @@ function BadgeTile({ badge, expanded, onToggle }: BadgeTileProps) {
       data-colour={badge.colour}
     >
       <ShieldMark colour={badge.colour} />
-      <span className={styles.tileText}>
-        <span className={styles.headline}>{t(`${badge.badge}.${badge.colour}`)}</span>
-        {firstReason && <span className={styles.tileReason}>{reasonText(firstReason)}</span>}
+      <span className="flex min-w-0 flex-col">
+        <span className={HEADLINE}>{t(`${badge.badge}.${badge.colour}`)}</span>
+        {firstReason && (
+          <span className="text-[13px] leading-[18px] wrap-anywhere text-ink-muted">{reasonText(firstReason)}</span>
+        )}
       </span>
-    </button>
+    </Button>
   );
 }
 
@@ -48,10 +61,10 @@ function BadgeTile({ badge, expanded, onToggle }: BadgeTileProps) {
 function UncheckedTile({ badge }: { badge: BadgeName }) {
   const t = useTranslations("badges.headlines");
   return (
-    <div className={`${styles.tile} ${styles.grey}`} data-badge={badge} data-colour="grey">
+    <div className={cn(COLOUR_TINT.grey, TILE)} data-badge={badge} data-colour="grey">
       <ShieldMark colour="grey" />
-      <span className={styles.tileText}>
-        <span className={styles.headline}>{t(`${badge}.grey`)}</span>
+      <span className="flex min-w-0 flex-col">
+        <span className={HEADLINE}>{t(`${badge}.grey`)}</span>
       </span>
     </div>
   );
@@ -77,15 +90,15 @@ export function BadgeTiles({ badges, documents, facts }: BadgeTilesProps) {
   }
 
   return (
-    <section className={styles.tilesSection} aria-labelledby="checks-heading">
-      <h2 id="checks-heading" className="visually-hidden">
+    <section className="flex flex-col gap-2" aria-labelledby="checks-heading">
+      <h2 id="checks-heading" className="sr-only">
         {t("heading")}
       </h2>
-      <ul className={styles.tiles}>
+      <ul className="grid grid-cols-3 gap-2 max-md:grid-cols-1">
         {BADGE_ORDER.map((name) => {
           const badge = byName.get(name);
           return (
-            <li key={name}>
+            <li key={name} className="flex">
               {badge ? (
                 <BadgeTile badge={badge} expanded={openBadge === name} onToggle={() => toggle(name)} />
               ) : (
@@ -99,9 +112,11 @@ export function BadgeTiles({ badges, documents, facts }: BadgeTilesProps) {
         const badge = byName.get(name);
         return (
           badge && (
-            <div key={name} id={panelId(name)} className={styles.tilePanel} hidden={openBadge !== name}>
-              <BadgeReasons badge={badge} factSources={factSources} />
-            </div>
+            // Until Tailwind's reset arrives (spec 023d), a display class beats the hidden
+            // attribute, so the panel says it too.
+            <Card key={name} id={panelId(name)} className="gap-0 py-0 [&[hidden]]:hidden" hidden={openBadge !== name}>
+              <BadgeReasons badge={badge} factSources={factSources} className="p-4" />
+            </Card>
           )
         );
       })}

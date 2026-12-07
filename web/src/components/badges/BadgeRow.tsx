@@ -1,10 +1,16 @@
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Card } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { BadgeOut } from "@/lib/api/types";
 import { BadgeColourPill } from "./BadgeColourPill";
 import { BadgeReasons, useReasonText } from "./BadgeReasons";
 import type { FactSource } from "./ReasonSources";
-import styles from "./badges.module.css";
+
+// The name, the colour, the first reason and the chevron in one line; under 600px the reason
+// takes a second line of its own.
+const SUMMARY =
+  "group grid w-full cursor-pointer grid-cols-[auto_auto_1fr_auto] items-center gap-x-4 gap-y-2 border-0 bg-transparent p-4 text-start max-sm:grid-cols-[1fr_auto_auto]";
 
 interface BadgeRowProps {
   badge: BadgeOut;
@@ -18,14 +24,27 @@ export function BadgeRow({ badge, factSources }: BadgeRowProps) {
   const reasonText = useReasonText();
 
   return (
-    <details className={styles.row} data-badge={badge.badge}>
-      <summary className={styles.summary}>
-        <span className={styles.badgeName}>{t(badge.badge)}</span>
-        <BadgeColourPill colour={badge.colour} />
-        <span className={styles.firstReason}>{reasonText(badge.reasons[0])}</span>
-        <ChevronDown className={styles.chevron} size={20} strokeWidth={1.5} aria-hidden="true" />
-      </summary>
-      <BadgeReasons badge={badge} factSources={factSources} />
-    </details>
+    <Collapsible asChild data-badge={badge.badge}>
+      {/* The trigger's focus ring runs over the card's edge, so the card does not clip it. */}
+      <Card className="gap-0 overflow-visible py-0">
+        <CollapsibleTrigger className={SUMMARY}>
+          <span className="font-semibold">{t(badge.badge)}</span>
+          <BadgeColourPill colour={badge.colour} />
+          <span className="min-w-0 truncate max-sm:col-span-full max-sm:row-start-2 max-sm:whitespace-normal">
+            {reasonText(badge.reasons[0])}
+          </span>
+          <ChevronDown
+            className="transition-transform duration-150 group-aria-expanded:rotate-180"
+            size={20}
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+        </CollapsibleTrigger>
+        {/* Closed, the reasons stay in the page, only hidden. */}
+        <CollapsibleContent forceMount className="data-closed:hidden">
+          <BadgeReasons badge={badge} factSources={factSources} className="px-4 pb-4" />
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }

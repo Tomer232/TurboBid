@@ -1,16 +1,16 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
-import { BUYER_ACCOUNT, LOCALES, PAGES, resetApi, signIn } from "./helpers";
+import { BUYER_ACCOUNT, LOCALES, openBadgeRows, PAGES, resetApi, signIn } from "./helpers";
 
 test.beforeEach(async ({ request }) => {
   await resetApi(request);
 });
 
-/** Opens every folded part of the page (details, the badge panels, the bid history), so the
- * checks see all of it. */
+/** Opens every folded part of the page (the badge rows, the badge panels, the bid history), so
+ * the checks see all of it. */
 async function openEveryPanel(page: Page): Promise<void> {
-  await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
+  await openBadgeRows(page);
   await page
     .locator('[id^="badge-panel-"], #bid-panel')
     .evaluateAll((panels) => panels.forEach((panel) => panel.removeAttribute("hidden")));

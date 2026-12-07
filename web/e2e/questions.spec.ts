@@ -5,6 +5,7 @@ import {
   BUYER_ACCOUNT,
   expectOnlyItsOwnLanguage,
   LOCALES,
+  openBadgeRows,
   openSignedIn,
   resetApi,
   SELLER_ACCOUNT,
@@ -71,7 +72,7 @@ const QUESTION_PAGES = [
 async function openQuestionPage(page: Page, locale: string, path: string, account: typeof BUYER_ACCOUNT) {
   await openSignedIn(page, account, locale, path);
   await expect(page.locator("li[data-question-status]").first()).toBeVisible();
-  await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
+  await openBadgeRows(page);
 }
 
 test.describe("AC-37: the pages with questions", () => {

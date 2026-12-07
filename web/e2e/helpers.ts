@@ -75,6 +75,12 @@ export async function openSignedIn(page: Page, account: Account, locale: string,
   await expect(page.locator("main h1")).toBeVisible();
 }
 
+/** Opens every closed badge row (C-9.a), so a check sees its reasons. */
+export async function openBadgeRows(page: Page): Promise<void> {
+  const closed = page.locator('[data-badge] > [aria-expanded="false"]');
+  while ((await closed.count()) > 0) await closed.first().click();
+}
+
 // A message key as it would show if a string were missing: `section.key`.
 export const RAW_KEY = /\b[a-z]+(?:_[a-z]+)*\.[a-z_]+(?:\.[a-z_0-9]+)*\b/;
 
@@ -92,7 +98,7 @@ export function englishFragments(): string[] {
 /** AC-2: the page's own text shows no raw message key, and in Hebrew no English interface
  * text. Seller text is left out: a file name such as `front.pdf` looks like a key. */
 export async function expectOnlyItsOwnLanguage(page: Page, locale: string) {
-  await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
+  await openBadgeRows(page);
   const text = await interfaceText(page);
   expect(text).not.toMatch(RAW_KEY);
   if (locale === "he") {

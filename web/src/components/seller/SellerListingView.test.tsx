@@ -233,7 +233,7 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
     renderSellerPage(sellerLiveListing(NOW));
     await settle();
 
-    const rows = [...document.querySelectorAll<HTMLElement>("details")];
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-badge]")];
     expect(rows.map((row) => row.dataset.badge)).toEqual(["identity", "history", "condition"]);
     const history = rows[1];
     fireEvent.click(within(history).getByText("History"));
