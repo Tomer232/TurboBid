@@ -701,6 +701,9 @@ class SellerListingDetailOut(SellerListingOut):
     model_stats: ListingModelStatsOut | None = Field(
         description="C-19: about the model, not this car; null when there are none"
     )
+    mileage_nudges: list[DocumentTypeCode] = Field(
+        description="Spec 019 ME-6: documents that would confirm a seller-reported mileage"
+    )
 
 
 class LicenceMismatchOut(BaseModel):
@@ -710,7 +713,13 @@ class LicenceMismatchOut(BaseModel):
 
 
 class BlockedOut(BaseModel):
-    fields: list[LicenceMismatchOut]
+    """Why evaluate stopped a `checking` listing (C-2, spec 019 ME-1)."""
+
+    code: Literal["licence_mismatch", "mileage_evidence_missing"]
+    fields: list[LicenceMismatchOut] = Field(
+        description="The differing licence fields; empty for `mileage_evidence_missing`. "
+        "Always present: a worker released before spec 019 reads it (ME-8.a)"
+    )
 
 
 class ModelRef(BaseModel):
