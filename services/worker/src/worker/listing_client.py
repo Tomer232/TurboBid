@@ -36,6 +36,10 @@ Spec 017 (CA-2, CA-3):
   query parameter. A check of an earlier submission, or of a listing no longer `checking`, is
   answered `409 stale_check` with the listing's current `check_attempt`, and nothing is written.
 
+Spec 019 (ME-8): the `blocked` object gains `code`, `licence_mismatch` or
+`mileage_evidence_missing` (with `fields` empty). A block without a code comes from a
+listing-service released before it, and is a licence mismatch.
+
 A transition answered `409 invalid_transition` raises InvalidTransition: the listing already
 left the status the transition starts from (016 SK-3). A `409 stale_check` raises StaleCheck.
 
@@ -120,11 +124,20 @@ class DocumentRef:
 
 
 @dataclass(frozen=True)
-class Evaluation:
-    """The result of "evaluate". `blocked_fields` is set when the uploaded licence
-    contradicts the registry (C-2); otherwise `card_text` holds the listing card."""
+class Block:
+    """Why evaluate stopped a `checking` listing: the `check_failed` reason code, and the
+    rest of the block as its details (006c O-5, spec 019 ME-8)."""
 
-    blocked_fields: list[dict[str, Any]] | None
+    code: str
+    details: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Evaluation:
+    """The result of "evaluate": `blocked` when the listing may not go live (C-2, spec 019
+    ME-1); otherwise `card_text` holds the listing card."""
+
+    blocked: Block | None
     card_text: str
 
 
@@ -253,12 +266,12 @@ class ListingClient:
         require_status(response, 200, f"POST {EVALUATE_PATH}")
         body = response_json(response)
         blocked = body.get("blocked")
-        if isinstance(blocked, dict) and isinstance(blocked.get("fields"), list):
-            return Evaluation(blocked_fields=blocked["fields"], card_text="")
+        if blocked is not None:
+            return Evaluation(blocked=_block(blocked), card_text="")
         card_text = body.get("card_text")
-        if blocked is not None or not isinstance(card_text, str):
+        if not isinstance(card_text, str):
             raise UnexpectedResponse("evaluate response is neither blocked nor a card text")
-        return Evaluation(blocked_fields=None, card_text=card_text)
+        return Evaluation(blocked=None, card_text=card_text)
 
     def transition(
         self, listing_id: str, to: str, reason: dict[str, Any], check_attempt: int | None = None
@@ -361,6 +374,17 @@ def _ids(data: Any) -> list[str]:
     if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
         raise UnexpectedResponse('response is not {"listing_ids": [string, ...]}')
     return ids
+
+
+def _block(blocked: Any) -> Block:
+    """`{code, fields}`; a block without a code is a licence mismatch (ME-8). Anything else
+    raises UnexpectedResponse."""
+    if not isinstance(blocked, dict) or not isinstance(blocked.get("fields"), list):
+        raise UnexpectedResponse("evaluate returned a block without a fields list")
+    code = blocked.get("code", "licence_mismatch")
+    if not isinstance(code, str):
+        raise UnexpectedResponse("evaluate returned a block whose code is not a string")
+    return Block(code=code, details={k: v for k, v in blocked.items() if k != "code"})
 
 
 def _model_key(data: Any) -> ModelKey | None:

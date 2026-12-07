@@ -24,6 +24,7 @@ from typing import Any
 from worker.agent_client import AgentClient, AiUnavailable
 from worker.listing_client import (
     EVALUATE_PATH,
+    Block,
     DocumentRef,
     Evaluation,
     InvalidTransition,
@@ -218,7 +219,7 @@ def _transition(
 def _refresh_badges(listing_id: str, listings: ListingClient, agent: AgentClient) -> None:
     """O-12, O-14: evaluate a live listing and store its card."""
     evaluation = _evaluate(listing_id, listings)
-    if evaluation.blocked_fields is not None:
+    if evaluation.blocked is not None:
         # 006a F-5 stores a contradicting licence on a live listing as `other_car`, so a
         # block here is a bug in listing-service.
         log.error(
@@ -307,16 +308,9 @@ def _failure_of_checks(
     try:
         _read_uploaded_documents(listing, check_attempt, listings, agent)
         evaluation = _evaluate(listing.id, listings, check_attempt)
-        if evaluation.blocked_fields is not None:
-            # Field names only: the values are the car's identifiers (NF-30).
-            log.info(
-                "licence contradicts the registry",
-                extra={
-                    "listing_id": listing.id,
-                    "fields": [f.get("name") for f in evaluation.blocked_fields],
-                },
-            )
-            return _reason("licence_mismatch", {"fields": evaluation.blocked_fields})
+        if evaluation.blocked is not None:
+            _log_block(evaluation.blocked, listing.id)
+            return _reason(evaluation.blocked.code, evaluation.blocked.details)
         _store_card(listing.id, evaluation.card_text, agent)
     except AiUnavailable:
         return _reason("ai_unavailable")
@@ -324,6 +318,19 @@ def _failure_of_checks(
         _log_rejected(exc, listing.id)
         return _reason("internal_error")
     return None
+
+
+def _log_block(block: Block, listing_id: str) -> None:
+    """A block is the seller's to fix, so it is logged as info. Field names only: the values
+    are the car's identifiers (NF-30)."""
+    log.info(
+        "evaluate blocked the listing",
+        extra={
+            "listing_id": listing_id,
+            "code": block.code,
+            "fields": [f.get("name") for f in block.details.get("fields", [])],
+        },
+    )
 
 
 def _live_listing(listing_id: str, listings: ListingClient) -> ListingRef | None:
