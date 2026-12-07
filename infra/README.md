@@ -11,13 +11,13 @@ flowchart LR
     D --> J[6. one-off jobs<br/>J-1, J-3, J-4]
 ```
 
-Nothing account-specific is ever written in this repository, which is public: the instance id, role name, addresses and email go in `terraform.tfvars` (not committed), the secrets in SSM, the deploy target in GitHub secrets.
+Nothing account-specific is ever written in this repository, which is public: the key pair's name, addresses and email go in `terraform.tfvars` (not committed), the secrets in SSM, the deploy target in GitHub secrets.
 
 ## 0. Before you start
 
-- The course staff have said the RAGFlow instance may be used for TurboBid. Until then, stop here.
 - On your machine: Terraform 1.7 or newer, the AWS CLI signed in as your course user (region `us-east-1`), the GitHub CLI, an SSH client.
-- Reading the account is free. Steps 1 and 3 create billed resources (an Elastic IP, a queue, a topic, a bucket, Bedrock calls later): Tomer's yes comes first.
+- A key pair in the account (EC2, Key pairs, region `us-east-1`) whose private key you hold. Create one in the console if you have none; Terraform only names it.
+- Reading the account is free. Step 1 creates billed resources (the instance, its disk, an Elastic IP, a queue, a topic, a bucket; Bedrock calls come later): Tomer's yes comes first, with the cost below.
 
 ## 1. Create the resources
 
@@ -30,10 +30,11 @@ Fill in `terraform.tfvars`, reading the values from the account:
 
 | Variable | Where to find it |
 |---|---|
-| `instance_id` | EC2 console, the RAGFlow instance |
-| `instance_role_name` | The IAM role on that instance (instance details, "IAM Role") |
+| `ssh_key_name` | The name of your key pair (EC2, Key pairs) |
 | `ssh_allowed_cidrs` | `["0.0.0.0/0"]`, so the deploy can connect (see "SSH from the deploy" below) |
 | `product_model_id` | The Claude Sonnet 5.5 id the account accepts: with a `us.` prefix when it must go through the cross-region inference profile |
+| `owner` | Optional: your name, for the instance's `Owner` tag, as the class tags its instances. Empty: no tag |
+| `instance_type`, `root_volume_gb`, `availability_zone` | Optional; the defaults are `t3.xlarge`, 50 GB and `us-east-1a` (the default VPC's subnet there) |
 | `judge_model_id`, `domain_name`, `budget_alert_email` | Optional; leave out until known |
 
 ```bash
@@ -41,10 +42,12 @@ terraform init
 terraform plan     # read it: only additions, and nothing named after another project
 terraform apply
 terraform apply    # a second run must report "No changes" (AC-6)
-terraform output   # site_address is the Elastic IP
+terraform output   # site_address is the Elastic IP, instance_id the instance
 ```
 
-What it creates: an Elastic IP associated with the instance; a security group (80 and 443 from anywhere, 22 from `ssh_allowed_cidrs`) added next to the groups the instance already has; one private bucket; the events queue with its dead-letter queue (3 receives); the notifications topic; the scheduler group, its role and the two nightly schedules (`registry.sync` at 02:00, `badges.reevaluate` at 04:00, Israel time); one policy attached to the existing instance role; the SSM parameters under `/turbobid/`; the budget, if an email is set. It never creates, changes or removes the instance, the instance's existing groups, or any policy already on its role.
+What it creates: TurboBid's own instance (Ubuntu Server 24.04 LTS, the current Canonical image for x86-64, `instance_type`, an encrypted gp3 root volume of `root_volume_gb`, in the default VPC's subnet in `availability_zone`, logging in with `ssh_key_name`, instance metadata with session tokens only); its own role, trusted by EC2 only, with one TurboBid policy and nothing else, and the instance profile that gives the instance that role; its own security group (80 and 443 from anywhere, 22 from `ssh_allowed_cidrs`), the instance's only group; an Elastic IP associated with the instance; one private bucket; the events queue with its dead-letter queue (3 receives); the notifications topic; the scheduler group, its role and the two nightly schedules (`registry.sync` at 02:00, `badges.reevaluate` at 04:00, Israel time); the SSM parameters under `/turbobid/`; the budget, if an email is set. It reads nothing of any other project in the account. When Canonical publishes a newer image, `terraform plan` still reports no change: the instance, with the database on its disk, is only replaced on purpose.
+
+What it costs (us-east-1, on demand): the `t3.xlarge` about $0.17 an hour while running, about $4 a day; the 50 GB disk about $4 a month and the Elastic IP about $3.60 a month, and both are paid while the instance is stopped too. Stop the instance when it is not in use (`aws ec2 stop-instances --instance-ids <instance_id>`) and start it again before a demo.
 
 The state file stays on your machine (`terraform.tfstate`, ignored by git). After a refresh it holds the secret values read back from SSM: keep it private and never commit it.
 
@@ -78,9 +81,10 @@ Until they are set, tracing is off and everything else works. A Langfuse project
 
 ## 3. Bootstrap the instance
 
-SSH in with the instance's own key, from an allowed address, as `ubuntu`. Anything still listening on ports 80 or 443 (the RAGFlow containers) must be stopped first; the bootstrap refuses to start otherwise. It also refuses with less than 40 GB free on `/`, or while SSH accepts passwords.
+SSH in with the private key of the key pair named in `ssh_key_name`, as `ubuntu`. The bootstrap refuses to start while anything else listens on ports 80 or 443, with less than 40 GB free on `/`, or while SSH accepts passwords.
 
 ```bash
+ssh -i <path to that private key> ubuntu@<site_address>
 git clone https://github.com/<owner>/TurboBid.git ~/turbobid
 sudo ~/turbobid/deploy/bootstrap.sh
 ```
@@ -193,4 +197,4 @@ Point the domain's A record at `site_address`, set `domain_name` in `terraform.t
 
 ## Destroying and re-creating
 
-`terraform destroy` removes everything this folder created and leaves the instance and its own role and groups. It stops at the bucket while it holds files: empty it first, after keeping a backup if the data matters. Re-creating is steps 1 to 5 again (step 3 on a fresh instance only).
+`terraform destroy` removes everything this folder created, the instance included, and with it the database on its disk. Take a dump first (`sudo systemctl start turbobid-backup.service`, see "Backups and restore") and copy it out of the bucket, because the bucket goes too: destroy stops at the bucket while it holds files, so empty it after keeping what matters. Re-creating is steps 1 to 5 again on the new instance, then the restore above.

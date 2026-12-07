@@ -195,7 +195,7 @@ WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auc
 | | Requirement |
 |---|---|
 | Dependencies | No new runtime dependency. Icons from `lucide-react`; the shield is one inline SVG component |
-| Requests | Home renders on the server from 3 list calls at most (rank, ending, first page of the list). Each further page of the list is one call. The car page adds one call for the sidebar |
+| Requests | Home renders on the server from 3 list calls at most (rank, ending, first page of the list), plus one listing call for each featured car, at most 5 (HM-1.a). Each further page of the list is one call. The car page adds one call for the sidebar |
 | Images | Every photo has a fixed aspect ratio, so nothing shifts as it loads. The cover is loaded with priority; every other photo is lazy and has a `sizes` value for its cell |
 | Motion | The only motion is the featured advance and the viewer's slide. Both are off under `prefers-reduced-motion` |
 | Accessibility | No serious or critical axe violation on home (both states) and the car page, in both locales. Every control is reachable by keyboard and has a visible `brand` focus ring. Text contrast at least 4.5:1, also over photos (the pill and labels have their own solid background) |

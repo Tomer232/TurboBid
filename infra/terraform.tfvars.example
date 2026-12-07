@@ -1,8 +1,8 @@
 # Copy to terraform.tfvars (not committed) and fill in. Read the values from the account;
 # never commit them: this repository is public.
 
-instance_id        = "<the RAGFlow instance id>"
-instance_role_name = "<the role attached to that instance>"
+# A key pair that already exists in the account (EC2, Key pairs). Terraform never creates one.
+ssh_key_name = "<the name of your key pair>"
 # Open to all: the deploy connects from GitHub's runners; login is key-only (spec 011 U-11).
 ssh_allowed_cidrs = ["0.0.0.0/0"]
 
@@ -11,6 +11,10 @@ ssh_allowed_cidrs = ["0.0.0.0/0"]
 product_model_id = "us.anthropic.claude-sonnet-5-5"
 
 # Optional.
+# owner              = "<your name, as the class tags its instances>"
+# instance_type      = "t3.xlarge"
+# root_volume_gb     = 50
+# availability_zone  = "us-east-1a"
 # domain_name        = "<your domain>"
 # judge_model_id     = "<the judge model staff approve>"
 # budget_alert_email = "<your email>"

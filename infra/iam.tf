@@ -1,6 +1,6 @@
-# What the services on the instance may do (I-1, least privilege). One new policy, attached
-# to the role the instance already has; the policies already on that role stay as they are.
-# Every statement names its resources: no statement needs a "*" resource.
+# What the services on the instance may do (I-1, least privilege). TurboBid's own instance role
+# (N-2): trusted by EC2 only, with the one TurboBid policy and nothing else attached. Every
+# statement names its resources: no statement needs a "*" resource.
 
 locals {
   bedrock_models = merge(
@@ -100,7 +100,7 @@ locals {
 
 resource "aws_iam_policy" "instance" {
   name        = "${var.name_prefix}-instance"
-  description = "TurboBid services on the course instance: Bedrock, S3, SQS, SNS, Scheduler, SSM"
+  description = "TurboBid services on their instance: Bedrock, S3, SQS, SNS, Scheduler, SSM"
 
   policy = jsonencode({
     Version   = "2012-10-17"
@@ -108,7 +108,25 @@ resource "aws_iam_policy" "instance" {
   })
 }
 
+resource "aws_iam_role" "instance" {
+  name = "${var.name_prefix}-instance"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "ec2.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
 resource "aws_iam_role_policy_attachment" "instance" {
-  role       = var.instance_role_name
+  role       = aws_iam_role.instance.name
   policy_arn = aws_iam_policy.instance.arn
+}
+
+resource "aws_iam_instance_profile" "instance" {
+  name = "${var.name_prefix}-instance"
+  role = aws_iam_role.instance.name
 }
