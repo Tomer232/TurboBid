@@ -3,12 +3,13 @@
 | | |
 |---|---|
 | Last session | 2026-12-07 |
-| TurboBid `main` synced to | ad957ac (PR #109 merge). Last tag `v0.5.0` on f043f2c |
+| TurboBid `main` synced to | cc1bc28 (PR #115 merge). Last tag `v0.5.0` on f043f2c |
 | Course repo synced to | bda534a (6 Dec: README links the Langfuse tutorial as lesson 21; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Next session, in order
-0. **Spec 021, sell form (Tomer, 7 Dec, from listing his own car on the live site).** To do, all in the spec: the language switch must keep the looked-up car and the typed fields (W-11); mileage prefilled from the registry (L-16); 30-day and custom durations (L-4); title and description written by the model in both languages (L-15, L-17); a draft says it is a draft (W-12). Build 021a, 021b and 021c, then AC-30: Tomer reads the generated text for his three cars
-   - **Spec 022 (Tomer, 7 Dec): never block a seller.** His never-tested car failed with `mileage_evidence_missing`. Decision: an unverified mileage goes live with a yellow History badge (yellow, not red: C-6). Build 022 after 021b and 021c merge, then AC-15: resubmit his listing
+0. **Real runs still open from 7 Dec:** spec 021 AC-30 (Tomer reads the generated text for his three cars: the first real Bedrock call from the instance, which also proves the role's policy for the `us.` Sonnet profile) and spec 022 AC-15 (his own listing, failed with `mileage_evidence_missing`, submitted again, goes live with a yellow History)
+   - **Ask staff before 13 Dec:** the budget keeper (below) stops the instance at 08:00 and 16:00, in the middle of a presentation or the 15 Dec review. Only the lecturers can exempt an instance
+   - Tomer's `agropilot-dev-tomer-k` (stopped 29 Nov) and `tomer-k-ragflow` (stopped 30 Nov) will be terminated by the keeper around 14 and 15 Dec unless started once
 1. **Listings on the instance.** The registry is loaded (see "Done on 7 Dec"); the site has no listings yet. They need Tomer's real cars and documents
 2. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
 3. **First real Bedrock call** (J-3 smoke script, or one real listing with documents). Costs model calls: Tomer's yes first. It also proves the instance role's policy for the `us.` profile
@@ -20,6 +21,12 @@
 ## In progress
 
 ### Done on 7 Dec, all CI green
+- **Spec 021, sell form: built and deployed (PRs #110 spec, #112 021a, #114 021b, #113 021c).** Mileage prefilled from the registry with a floor (L-16), title and description written by the model in Hebrew and English (L-15, L-17), 30-day and custom durations (L-4), the language switch keeps the form (W-11, session storage), a draft says it is a draft (W-12). 021b and 021c were merged back to back because 021b changes `title` and `description` to `{he, en}` in every response
+  - Accepted limits: a personal import gets no generated text (its card has no year; the seller types it); the checklist's odometer item ticks only after a check has read the photo; a text request in flight during a language switch is lost; the custom end uses the browser's time zone
+- **Spec 022, unverified mileage: built (PRs #111 spec, #115).** Tomer's rule: a seller is never blocked; an unverified claim costs a badge colour. 019's `mileage_evidence_missing` block is gone; `history.mileage_unverified` (yellow, C-6) fires for any listing with no registry reading and no verified odometer from a document, pre-2017 cars and personal imports included
+  - Carried forward: reason sentences show numbers unformatted ("31000 km"), as `mileage_photo_mismatch` already did (019 section 9: plain `{name}` placeholders); a car with `last_test_km` but no `last_test_date` counts as having no registry reading
+- **Course budget keeper found (CloudTrail).** The staff Lambda `aws-learning-budget-keeper-function` stops every running instance at about 01:00, 08:00 and 16:00 Israel time and terminates instances stopped for 15 days. It stopped TurboBid at 16:01, 27 minutes after the start; three Deploy runs failed with SSH timeouts until the instance was started again and the run re-run. A site that is down or a deploy that times out: check the instance state first
+- **Spec 011 AC-14 met in passing:** after the keeper's stop and a start, listing, agent and web all answered `200` with no manual step
 - **First listing on the live site (7 Dec afternoon).** The instance was started (Tomer's yes). Tomer signed up and created a draft for his own car; it is still a draft (no photo, not submitted). His three demo cars all resolve in the lookup: a 2024 Audi Q3 (never tested, needs an odometer photo), a 2013 Mazda 6 Wagon (no mileage or ownership rows in the registry), a 2018 Kia Niro (a last-test mileage, first owner leasing). Plates are not written here. Public API paths are `/api/listing/<path>`: Caddy adds `/api/v1`
 - **TurboBid runs on its own instance (Tomer's yes, 6 and 7 Dec).** Spec 011 section 10 (PR #96), Terraform (PR #98), applied on 7 Dec: 42 resources, a second plan reports no changes (AC-6 met). t3.xlarge, Ubuntu 24.04, 50 GB, us-east-1a, its own role and security group, an Elastic IP. The RAGFlow and AgroPilot instances were not touched
 - **Bootstrap, secrets and CD:** the five app secrets are set in SSM; the bootstrap ran; `EC2_HOST` and `EC2_SSH_KEY` are set with a deploy-only key; the Deploy workflow now deploys every merge to `main`. First deploy succeeded on a79cb41. From outside: both health routes `200`, `/internal/...` `404`, ports 5432, 8001, 8002 and 3000 closed (AC-7 and AC-8 met)
