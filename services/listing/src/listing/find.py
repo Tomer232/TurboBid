@@ -9,14 +9,13 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import math
 import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Request
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
@@ -29,6 +28,7 @@ from listing.listing_evidence import badges_of
 from listing.listing_filters import seat_count
 from listing.listings import RANK_ORDER, listings_with_sellers, public_cards
 from listing.models import FindRanking, FindRequest, FindStatus, Listing, ListingStatus, User
+from listing.rate_limit import check_hourly_limit, lock_requester
 from listing.schemas import FindFilters, FindFiltersResult, FindIn, FindOut, FindResultOut
 
 router = APIRouter(tags=["find"])
@@ -38,7 +38,6 @@ log = logging.getLogger("listing.find")
 MAX_CANDIDATES = 200  # FB-3: spec 004's limit for card ranking
 MAX_RESULTS = 5
 RRF_CONSTANT = 60  # FB-5: as spec 004's R-4
-RATE_LIMIT_WINDOW = timedelta(hours=1)
 FIND_RETRY_AFTER_SECONDS = 10
 
 
@@ -60,42 +59,19 @@ def address_hash(address: str, salt: str) -> str:
     return hashlib.sha256(f"{salt}{address}".encode()).hexdigest()
 
 
-def check_rate_limit(
-    db: Session, visitor: User | None, hashed: str | None, now: datetime, limit: int
-) -> None:
-    """FB-1, as QA-2: every request counts, whatever its status. Retry-After is the wait
-    until the oldest of the last `limit` requests is an hour old."""
-    counted_by = (
-        FindRequest.user_id == visitor.id
-        if visitor is not None
-        else FindRequest.address_hash == hashed
-    )
-    recent = db.scalars(
-        select(FindRequest.created_at)
-        .where(counted_by, FindRequest.created_at > now - RATE_LIMIT_WINDOW)
-        .order_by(FindRequest.created_at.desc())
-        .limit(limit)
-    ).all()
-    if len(recent) < limit:
-        return
-    wait = recent[-1] + RATE_LIMIT_WINDOW - now
-    raise ProblemError(
-        429,
-        "rate_limited",
-        f"At most {limit} searches an hour.",
-        headers={"Retry-After": str(max(1, math.ceil(wait.total_seconds())))},
-    )
-
-
 def open_find_request(
     db: Session, visitor: User | None, hashed: str | None, text: str, now: datetime, limit: int
 ) -> FindRequest:
-    """Check the limit and store the request, in one transaction. The advisory lock on the
-    visitor makes the limit exact when one visitor sends requests in parallel. The request
+    """FB-1, as QA-2: check the limit and store the request, in one transaction. The request
     stays `failed` until results are stored, so a request that dies midway reads as one."""
-    visitor_key = f"user:{visitor.id}" if visitor is not None else f"address:{hashed}"
-    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(visitor_key))))
-    check_rate_limit(db, visitor, hashed, now, limit)
+    if visitor is not None:
+        visitor_key, counted_by = f"user:{visitor.id}", FindRequest.user_id == visitor.id
+    else:
+        visitor_key, counted_by = f"address:{hashed}", FindRequest.address_hash == hashed
+    lock_requester(db, visitor_key)
+    check_hourly_limit(
+        db, FindRequest.created_at, counted_by, now, limit, f"At most {limit} searches an hour."
+    )
     find_request = FindRequest(
         id=uuid.uuid4(),
         user_id=visitor.id if visitor is not None else None,
