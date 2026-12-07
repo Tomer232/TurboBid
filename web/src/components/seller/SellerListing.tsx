@@ -9,7 +9,6 @@ import { inLocale } from "@/lib/localized-text";
 import { CheckProgress } from "./CheckProgress";
 import { ListingFiles } from "./ListingFiles";
 import { StatusPill } from "./StatusPill";
-import styles from "./seller.module.css";
 
 /** The documents a badge reason can cite: those that were read as a known type. */
 function evidenceDocuments(documents: SellerListingDocumentOut[]): EvidenceDocument[] {
@@ -32,8 +31,8 @@ export function SellerListing({ listing, reload }: SellerListingProps) {
 
   return (
     <>
-      <div className={styles.heading}>
-        <h1 dir="auto" className="type-h1 foreign">
+      <div className="flex flex-wrap items-center gap-2 gap-x-4">
+        <h1 dir="auto" className="type-h1 foreign wrap-anywhere">
           {inLocale(listing.title, locale)}
         </h1>
         <StatusPill status={status} />

@@ -7,27 +7,24 @@ import { photoSource } from "@/lib/api/listing-browser";
 import type { PhotoRef } from "@/lib/api/types";
 import { MAX_PHOTOS, PHOTO_RULES } from "@/lib/file-rules";
 import { FileButton } from "./FileButton";
+import { SellerSection } from "./SellerSection";
 import { UploadRowFrame } from "./UploadRowFrame";
 import type { Uploads } from "./useUploads";
-import styles from "./seller.module.css";
 
 /** L-11: up to 8 photos, in upload order; the first is the cover. */
 export function PhotoUploads({ photos }: { photos: Uploads<PhotoRef> }) {
   const t = useTranslations("seller");
   return (
-    <section className={styles.section} aria-labelledby="photos-heading">
-      <h2 id="photos-heading" className="type-h2">
-        {t("photos_heading")}
-      </h2>
-      <p className={`${styles.muted} type-body-sm`}>{t("photos_hint")}</p>
-      <ul className={styles.uploads}>
+    <SellerSection headingId="photos-heading" heading={t("photos_heading")}>
+      <p className="type-body-sm text-ink-muted">{t("photos_hint")}</p>
+      <ul className="flex flex-col gap-2">
         {photos.rows.map((row, index) => {
           const name = row.fileName ?? t("photo_alt", { number: index + 1 });
           return (
             <UploadRowFrame key={row.key} row={row} name={name} onDelete={photos.remove}>
               {row.item ? (
                 <Image
-                  className={styles.thumbnail}
+                  className="rounded-sm object-cover"
                   src={photoSource(row.item.url)}
                   alt={name}
                   width={96}
@@ -49,6 +46,6 @@ export function PhotoUploads({ photos }: { photos: Uploads<PhotoRef> }) {
           disabled={photos.rows.filter((row) => !row.problem).length >= MAX_PHOTOS}
         />
       </div>
-    </section>
+    </SellerSection>
   );
 }

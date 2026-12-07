@@ -6,9 +6,9 @@ import { Foreign } from "@/components/text/Bidi";
 import type { DocumentOut, SellerDocumentFactOut, SellerListingDocumentOut } from "@/lib/api/types";
 import { DOCUMENT_RULES } from "@/lib/file-rules";
 import { FileButton } from "./FileButton";
+import { SellerSection } from "./SellerSection";
 import { UploadRowFrame } from "./UploadRowFrame";
 import type { Uploads } from "./useUploads";
-import styles from "./seller.module.css";
 
 /** A document just uploaded, or one the listing already had, with its reading. */
 export type SellerDocument = DocumentOut | SellerListingDocumentOut;
@@ -18,13 +18,13 @@ function ReadFacts({ facts }: { facts: SellerDocumentFactOut[] }) {
   const t = useTranslations("seller");
   const factName = useFactName();
   return (
-    <dl className={`${styles.readFacts} type-body-sm`}>
+    <dl className="type-body-sm flex flex-col gap-1">
       {facts.map((fact) => (
         <div key={fact.id}>
-          <dt className={styles.muted}>{factName(fact.name)}</dt>
+          <dt className="text-ink-muted">{factName(fact.name)}</dt>
           <dd>
             <FactValue fact={fact} />{" "}
-            <span className={fact.status === "verified" ? styles.verified : styles.unverified}>
+            <span className={fact.status === "verified" ? "text-verified" : "text-seller"}>
               ({fact.status === "verified" ? t("fact_verified") : t("fact_unverified")})
             </span>
           </dd>
@@ -38,7 +38,7 @@ function DocumentStatus({ document }: { document: SellerDocument }) {
   const t = useTranslations();
   const type = "document_type" in document && document.document_type;
   return (
-    <p className={`${styles.muted} type-body-sm`}>
+    <p className="type-body-sm text-ink-muted">
       {t(`seller.document_status.${document.status}`, {
         type: type ? t(`document_types.${type}`) : t("document_types.other"),
       })}
@@ -50,12 +50,9 @@ function DocumentStatus({ document }: { document: SellerDocument }) {
 export function DocumentUploads({ documents }: { documents: Uploads<SellerDocument> }) {
   const t = useTranslations("seller");
   return (
-    <section className={styles.section} aria-labelledby="documents-heading">
-      <h2 id="documents-heading" className="type-h2">
-        {t("documents_heading")}
-      </h2>
-      <p className={`${styles.muted} type-body-sm`}>{t("documents_hint")}</p>
-      <ul className={styles.uploads}>
+    <SellerSection headingId="documents-heading" heading={t("documents_heading")}>
+      <p className="type-body-sm text-ink-muted">{t("documents_hint")}</p>
+      <ul className="flex flex-col gap-2">
         {documents.rows.map((row) => {
           const name = row.fileName ?? row.item?.original_filename ?? "";
           return (
@@ -72,6 +69,6 @@ export function DocumentUploads({ documents }: { documents: Uploads<SellerDocume
       <div>
         <FileButton label={t("add_documents")} rules={DOCUMENT_RULES} onFiles={documents.add} />
       </div>
-    </section>
+    </SellerSection>
   );
 }

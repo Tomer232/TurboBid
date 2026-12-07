@@ -6,7 +6,10 @@ import { useFormats } from "@/i18n/format";
 import type { BadgeName, DocumentType, SellerBadgeOut } from "@/lib/api/types";
 import { DOCUMENT_RULES } from "@/lib/file-rules";
 import { FileButton } from "./FileButton";
-import styles from "./seller.module.css";
+import { RowCard } from "./RowCard";
+import { SellerSection } from "./SellerSection";
+
+const NUDGE_ROW = "flex-wrap items-center gap-2 gap-x-4";
 
 /** Each document type a badge asks for, once, with the badges it would improve. */
 function nudgesByDocumentType(badges: SellerBadgeOut[]): [DocumentType, BadgeName[]][] {
@@ -26,18 +29,18 @@ interface MileageNudgesProps {
 function MileageNudges({ types, onFiles }: MileageNudgesProps) {
   const t = useTranslations();
   return (
-    <section className={styles.section} aria-labelledby="mileage-nudges-heading">
+    <section className="flex flex-col gap-2" aria-labelledby="mileage-nudges-heading">
       <h3 id="mileage-nudges-heading" className="type-body">
         <strong>{t("seller.mileage_nudges_heading")}</strong>
       </h3>
-      <ul className={styles.nudges}>
+      <ul className="flex flex-col gap-2">
         {types.map((type) => {
           const typeName = t(`document_types.${type}`);
           return (
-            <li key={type} className={styles.nudge} data-mileage-nudge={type}>
+            <RowCard key={type} data-mileage-nudge={type} cardClassName={NUDGE_ROW}>
               <p>{t("seller.mileage_nudge", { type: typeName })}</p>
               <FileButton label={t("seller.upload_nudge", { type: typeName })} rules={DOCUMENT_RULES} onFiles={onFiles} />
-            </li>
+            </RowCard>
           );
         })}
       </ul>
@@ -60,16 +63,13 @@ export function Nudges({ badges, mileageNudges, onFiles }: NudgesProps) {
   if (nudges.length === 0 && mileageNudges.length === 0) return null;
 
   return (
-    <section className={styles.section} aria-labelledby="nudges-heading">
-      <h2 id="nudges-heading" className="type-h2">
-        {t("seller.nudges_heading")}
-      </h2>
+    <SellerSection headingId="nudges-heading" heading={t("seller.nudges_heading")}>
       {nudges.length > 0 && (
-        <ul className={styles.nudges}>
+        <ul className="flex flex-col gap-2">
           {nudges.map(([type, badgeNames]) => {
             const typeName = t(`document_types.${type}`);
             return (
-              <li key={type} className={styles.nudge} data-nudge={type}>
+              <RowCard key={type} data-nudge={type} cardClassName={NUDGE_ROW}>
                 <p>
                   {t("seller.nudge", {
                     type: typeName,
@@ -77,12 +77,12 @@ export function Nudges({ badges, mileageNudges, onFiles }: NudgesProps) {
                   })}
                 </p>
                 <FileButton label={t("seller.upload_nudge", { type: typeName })} rules={DOCUMENT_RULES} onFiles={onFiles} />
-              </li>
+              </RowCard>
             );
           })}
         </ul>
       )}
       {mileageNudges.length > 0 && <MileageNudges types={mileageNudges} onFiles={onFiles} />}
-    </section>
+    </SellerSection>
   );
 }

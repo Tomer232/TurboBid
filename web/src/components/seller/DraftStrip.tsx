@@ -1,8 +1,9 @@
 import { Check, Circle } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import type { StatusReason } from "@/lib/api/types";
 import { CheckFailed } from "./CheckFailed";
-import styles from "./seller.module.css";
 
 interface ChecklistItem {
   label: string;
@@ -15,13 +16,15 @@ function ChecklistRow({ item }: { item: ChecklistItem }) {
   const t = useTranslations("seller.draft_strip");
   const Icon = item.done ? Check : Circle;
   return (
-    <li className={styles.checklistItem} data-done={item.done}>
-      <Icon aria-hidden="true" size={16} strokeWidth={1.5} className={item.done ? styles.verified : styles.muted} />
+    <li className="flex items-center gap-2" data-done={item.done}>
+      <Icon aria-hidden="true" size={16} strokeWidth={1.5} className={item.done ? "text-verified" : "text-ink-muted"} />
       <span>
         {item.label}
-        <span className="visually-hidden"> ({item.done ? t("done") : t("to_do")})</span>
+        <span className="sr-only"> ({item.done ? t("done") : t("to_do")})</span>
       </span>
-      {item.weight && <span className={`${styles.weight} type-label`}>{t(item.weight)}</span>}
+      {item.weight && (
+        <Badge className="px-1 py-0 text-ink-muted">{t(item.weight)}</Badge>
+      )}
     </li>
   );
 }
@@ -37,7 +40,8 @@ interface DraftStripProps {
 }
 
 /** W-12, WS-6: a listing buyers cannot see yet says so, and lists what it still needs before
- * it can go live. A failed check keeps the strip, with its reason. */
+ * it can go live. A failed check keeps the strip, with its reason. A card, not a flag: nothing
+ * is wrong with a draft. */
 export function DraftStrip({ status, reason, hasPhoto, needsOdometerPhoto, hasOdometerPhoto }: DraftStripProps) {
   const t = useTranslations("seller.draft_strip");
   const items: ChecklistItem[] = [
@@ -48,22 +52,22 @@ export function DraftStrip({ status, reason, hasPhoto, needsOdometerPhoto, hasOd
     { label: t("submit"), done: false },
   ];
   return (
-    <section className={styles.strip} aria-labelledby="draft-strip-heading">
+    <Card role="region" aria-labelledby="draft-strip-heading" className="gap-2 p-4">
       <div>
         <h2 id="draft-strip-heading" className="type-body">
           <strong>{t(status)}</strong>
         </h2>
-        <p className={styles.muted}>{t("hidden")}</p>
+        <p className="text-ink-muted">{t("hidden")}</p>
       </div>
       {status === "check_failed" && <CheckFailed reason={reason} />}
       <h3 id="draft-checklist-heading" className="type-label">
         {t("checklist")}
       </h3>
-      <ol className={styles.checklist} aria-labelledby="draft-checklist-heading">
+      <ol className="flex flex-col gap-2" aria-labelledby="draft-checklist-heading">
         {items.map((item) => (
           <ChecklistRow key={item.label} item={item} />
         ))}
       </ol>
-    </section>
+    </Card>
   );
 }
