@@ -31,6 +31,19 @@ test.describe("AC-1 (DR-1): dark only", () => {
 });
 
 test.describe("AC-2 (SH-1, SH-2): the header", () => {
+  for (const locale of ["he", "en"]) {
+    test(`${locale}: the wordmark is Archivo 800 (docs/design Logo)`, async ({ page }) => {
+      await page.goto(`/${locale}`);
+      const wordmark = page.locator("header").getByRole("link", { name: "TurboBid" });
+      const style = await wordmark.evaluate((element) => {
+        const computed = getComputedStyle(element);
+        return { weight: computed.fontWeight, family: computed.fontFamily };
+      });
+      expect(style.weight).toBe("800");
+      expect(style.family).toMatch(/^"?(__)?archivo/i);
+    });
+  }
+
   test("1,280px: the three links, the current one marked", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/en?status=closed");
