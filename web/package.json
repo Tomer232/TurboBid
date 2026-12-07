@@ -18,7 +18,9 @@
     "test": "vitest run",
     "check:catalogues": "node scripts/check-catalogues.mjs",
     "check:styles": "node scripts/check-styles.mjs",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "visual:capture": "playwright test --config visual/playwright.config.ts",
+    "visual:compare": "node visual/compare.mjs"
   },
   "dependencies": {
     "class-variance-authority": "0.7.1",
