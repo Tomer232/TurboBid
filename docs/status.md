@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | Last session | 2026-12-07 |
-| TurboBid `main` synced to | 68b7d7b (PR #106 merge). Last tag `v0.5.0` on f043f2c |
+| TurboBid `main` synced to | e1166ac (PR #108 merge). Last tag `v0.5.0` on f043f2c |
 | Course repo synced to | bda534a (6 Dec: README links the Langfuse tutorial as lesson 21; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Next session, in order
-1. **Data on the instance.** The site is up and empty. Run J-1, the first full registry load (`infra/README.md` section 6), then 014's AC-18 and AC-19. Free: data.gov.il, no model calls
+1. **Listings on the instance.** The registry is loaded (see "Done on 7 Dec"); the site has no listings yet. They need Tomer's real cars and documents
 2. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
 3. **First real Bedrock call** (J-3 smoke script, or one real listing with documents). Costs model calls: Tomer's yes first. It also proves the instance role's policy for the `us.` profile
 4. **Real checks still open on spec 011:** AC-9 (a broken commit leaves the previous release serving), AC-10 (each AWS service from the instance role), AC-11 (dead-letter queue), AC-13 (restore a dump), AC-14 (reboot)
@@ -23,6 +23,32 @@
 - **Bug found on the real instance:** the bootstrap's SSH check piped `sshd -T` into `grep -q` under `pipefail`, so `sshd` died of SIGPIPE and the check reported password login as on. Fixed with tests (PR #105)
 - **Spec 019, mileage evidence: built.** 019a services (PR #99), 019b web (PR #104). Review decisions in the spec's section 9 (PR #100)
 - **Spec 020, web redesign: built.** 020a home and chat bar (PR #101), 020b car page (PR #106). Review decisions in the spec's sections 11 and 12
+- **Registry loaded on the instance (J-1, Tomer's yes). Spec 014 AC-18 and AC-19 met, so 014 is 22 of 22.**
+  - Access check (G-14.a) from the instance: every core dataset `200`, one row in 0.3 to 1.5 s, a 32,000-row page in 0.5 to 2.3 s
+  - Full load: 14 datasets `ok`, 23 minutes (10:17 to 10:40 UTC), no dropped rows. Database 2.5 GB, 37 GB of disk free
+  - Every dataset is within 0.2% of the data doc's figure:
+
+    | Dataset | Rows loaded | Data doc | Seconds |
+    |---|---|---|---|
+    | vehicles | 4,207,128 | 4,207,992 | 500 |
+    | ownership | 5,650,556 | 5,639,681 | 339 |
+    | mileage | 2,523,006 | 2,522,306 | 163 |
+    | inactive (both files) | 2,057,031 | 2,056,346 | 134 |
+    | cancelled | 1,241,152 | 1,239,221 | 116 |
+    | trucks | 426,193 | 425,962 | 31 |
+    | motorcycles | 194,650 | 194,681 | 18 |
+    | recalls | 123,926 | 124,270 | 15 |
+    | model_specs | 102,885 | 102,784 | 24 |
+    | list_prices | 102,885 | 102,784 | 6 |
+    | public_vehicles | 66,368 | 66,322 | 6 |
+    | personal_imports | 27,412 | 27,414 | 2 |
+    | licensed_garages | 13,949 | 13,943 | 2 |
+    | recall_campaigns | 3,659 | 3,671 | 1 |
+
+  - Logged, not dropped: 1,847 vehicle rows with an unknown `make_code`, 2,841 mileage rows with an unknown original use (loaded as `other`)
+  - AC-19: a real plate through the public route answered in 157 ms cold and 12 to 26 ms warm
+- **Bug found by the real load:** the model statistics rebuild (G-13) ran over 2 hours without finishing. Its recall count was a correlated subquery, one scan of 4.2 million vehicles for each of 14,751 model groups. Fixed by counting once in a CTE (PR #108): 5.9 s on the real data, 14,751 rows, same values. The fixtures were too small to show it
+  - The first run's row reads `failed / interrupted` (the deploy of the fix restarted the service mid-run); its data is intact. A second run of `recall_campaigns` alone rebuilt the statistics and is `ok`
 - Infra tests no longer depend on a local `terraform.tfvars`, and the provider lock file is committed (PR #103)
 
 ### How this PC reaches the course account (7 Dec)
@@ -78,6 +104,7 @@
 - The seat count on the listing card reads a spec-sheet column (`mispar_moshavim`) that was not verified against the full dataset; it is left out when absent
 
 ### Carried forward for later specs
+- Restarting listing-service does not end a statement its load was running in Postgres: on 7 Dec the old statistics query kept running as an orphan and blocked the next rebuild on a lock until it was cancelled by hand (`pg_cancel_backend`). If a deploy lands during a load, check `pg_stat_activity` before starting another. A statement timeout on the rebuild would close this; decide when 014 is next touched
 - Registry load test: a run writes `ok` a moment before it unlocks, so a test that starts a new load the instant the previous one reads `ok` could get `409 load_in_progress` (correct behaviour). Not seen in CI; act only if it fails (PR #59 note)
 - 011 real run: the RAGFlow containers may hold ports 80 and 443; the bootstrap refuses to start until they are free. Staff's yes must include stopping RAGFlow
 - 015 AC-12 and 009 real emails can only be checked after the deploy
