@@ -22,6 +22,7 @@ AWS read on 6 Dec: 21 instances, all stopped. One classmate has a mid-project in
 - **Merged on 6 Dec, all CI green:** 011 deploy built without touching AWS (PR #65). 009 emails (PRs #67, #74). 015 find me a car: filters (#69), find box (#66), listing-service find route with filters on the list route, RRF blend and rate limit (#80). 016 checks follow-up: agent personal-details removal, web progress and model panel (#78), listing-service check status, scan cap, model statistics and stuck-checking route (#85), worker progress calls, model-statistics chunk and timeout sweep (#77). 013a evaluation harness, `eval/` package (#83). 017 check attempts (#88). Fixes: registry load race (#59), car names (#58, #70)
 - **Released `v0.5.0` on 6 Dec** (PR #86, tag on f043f2c): 009, 013a, 015, 016. `Unreleased` holds 017
 - **`main` is protected (6 Dec, Tomer's yes):** all 8 CI jobs required, admins included; no force-push or deletion; no required review (one account). After a check finished before merge on PR #84, merges are never chained to a CI wait again
+- **Spec 019 written (6 Dec):** a never-tested car needs a verified odometer reading from a document to go live, with a warning on the sell form and a mileage nudge. L-14 changed. Not built yet
 - **Next:** the real deploy once staff release the RAGFlow instance; 013b once documents and the judge id arrive; v0.5.1 with 017 when a release is due
 
 ### Decisions made later on 6 Dec
