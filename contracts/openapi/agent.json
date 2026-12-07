@@ -1127,6 +1127,336 @@
         "title": "ListingSearchResults",
         "type": "object"
       },
+      "ListingTextCar": {
+        "description": "The lookup's car card (spec 021 section 5.1), reduced to the facts a listing text may\nuse. Other keys are ignored rather than refused, so a field listing-service adds to its\ncard later does not break this route; the keys that identify the car or its owners are\nrefused (LT-3).",
+        "properties": {
+          "colour_he": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour He"
+          },
+          "commercial_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commercial Name"
+          },
+          "first_registration": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM",
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Registration"
+          },
+          "fuel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fuel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fuel_he": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel He"
+          },
+          "make_en": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Make En"
+          },
+          "make_he": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Make He"
+          },
+          "model_he": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model He"
+          },
+          "never_tested": {
+            "default": false,
+            "title": "Never Tested",
+            "type": "boolean"
+          },
+          "original_use": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Use"
+          },
+          "owner_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Count"
+          },
+          "owner_type": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Type"
+          },
+          "specs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListingTextSpecs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "test_valid_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Valid Until"
+          },
+          "trim": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trim"
+          },
+          "year": {
+            "maximum": 2100.0,
+            "minimum": 1900.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year"
+        ],
+        "title": "ListingTextCar",
+        "type": "object"
+      },
+      "ListingTextIn": {
+        "additionalProperties": false,
+        "properties": {
+          "car": {
+            "$ref": "#/components/schemas/ListingTextCar"
+          },
+          "mileage": {
+            "description": "km, as the seller typed",
+            "maximum": 999999.0,
+            "minimum": 0.0,
+            "title": "Mileage",
+            "type": "integer"
+          },
+          "today": {
+            "description": "Today in Israel; the car's age is counted to it",
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          }
+        },
+        "required": [
+          "car",
+          "mileage",
+          "today"
+        ],
+        "title": "ListingTextIn",
+        "type": "object"
+      },
+      "ListingTextOut": {
+        "properties": {
+          "description": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "title": {
+            "$ref": "#/components/schemas/LocalizedText"
+          }
+        },
+        "required": [
+          "title",
+          "description"
+        ],
+        "title": "ListingTextOut",
+        "type": "object"
+      },
+      "ListingTextSpecs": {
+        "description": "The spec highlights the text may use. Other keys of the card's `specs` are ignored.",
+        "properties": {
+          "airbags": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Airbags"
+          },
+          "body_type_he": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Type He"
+          },
+          "drive_technology_he": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drive Technology He"
+          },
+          "engine_cc": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Cc"
+          },
+          "gearbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gearbox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "horsepower": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Horsepower"
+          },
+          "safety_systems": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Safety Systems",
+            "type": "array"
+          }
+        },
+        "title": "ListingTextSpecs",
+        "type": "object"
+      },
+      "LocalizedText": {
+        "properties": {
+          "en": {
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "required": [
+          "he",
+          "en"
+        ],
+        "title": "LocalizedText",
+        "type": "object"
+      },
       "ModelKey": {
         "additionalProperties": false,
         "description": "The listing-service registry key of one model (contracts/openapi/listing.json).",
@@ -1442,7 +1772,7 @@
     }
   },
   "info": {
-    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 006b); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a).",
+    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 006b); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a); writing a listing's title and description (spec 021a).",
     "title": "TurboBid agent-service",
     "version": "0.1.0"
   },
@@ -1959,6 +2289,68 @@
         "summary": "Fill Find Filters",
         "tags": [
           "find"
+        ]
+      }
+    },
+    "/internal/v1/listing-texts": {
+      "post": {
+        "description": "Write the title and description in both languages with one model call, retried once\nwhen the answer breaks the rules (LT-1 to LT-7).",
+        "operationId": "write_listing_text_internal_v1_listing_texts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingTextIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingTextOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_text_invalid"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "model_unavailable"
+          }
+        },
+        "summary": "Write Listing Text",
+        "tags": [
+          "listing text"
         ]
       }
     },

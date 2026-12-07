@@ -15,6 +15,7 @@ from pydantic import (
     StrictInt,
     StrictStr,
     field_validator,
+    model_validator,
 )
 
 from agent.models import ChunkKind
@@ -392,6 +393,86 @@ class FindFiltersOut(BaseModel):
     query: str = Field(description="The words that are not a filter; may be empty")
     language: Language = Field(description="The language the request is written in")
     dropped: list[DroppedFilter] = Field(description="Fields the model filled with a bad value")
+
+
+# ---------- listing text (spec 021a) ----------
+
+ShortText = Annotated[StrictStr, Field(max_length=200)]
+# LT-3: keys of the lookup's car card that identify the car or its owners.
+IDENTIFYING_CAR_KEYS = ("plate", "vin", "owners")
+
+
+class ListingTextSpecs(BaseModel):
+    """The spec highlights the text may use. Other keys of the card's `specs` are ignored."""
+
+    horsepower: StrictInt | None = None
+    engine_cc: StrictInt | None = None
+    gearbox: Gearbox | None = None
+    body_type_he: ShortText | None = None
+    airbags: StrictInt | None = None
+    safety_systems: list[ShortText] = Field(default_factory=list, max_length=50)
+    drive_technology_he: ShortText | None = None
+
+
+class ListingTextCar(BaseModel):
+    """The lookup's car card (spec 021 section 5.1), reduced to the facts a listing text may
+    use. Other keys are ignored rather than refused, so a field listing-service adds to its
+    card later does not break this route; the keys that identify the car or its owners are
+    refused (LT-3)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    make_en: ShortText | None = None
+    make_he: ShortText | None = None
+    model_he: ShortText | None = None
+    commercial_name: ShortText | None = None
+    trim: ShortText | None = None
+    year: Annotated[StrictInt, Field(ge=1900, le=2100)]
+    first_registration: (
+        Annotated[StrictStr, Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$", description="YYYY-MM")]
+        | None
+    ) = None
+    never_tested: StrictBool = False
+    test_valid_until: date | None = None
+    colour_he: ShortText | None = None
+    fuel: Fuel | None = None
+    fuel_he: ShortText | None = None
+    owner_type: ShortText | None = None
+    owner_count: StrictInt | None = None
+    original_use: ShortText | None = None
+    specs: ListingTextSpecs | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_identifying_keys(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            present = [key for key in IDENTIFYING_CAR_KEYS if key in data]
+            if present:
+                raise ValueError(f"the car must not carry {', '.join(present)}")
+        return data
+
+    @field_validator("owner_count")
+    @classmethod
+    def _zero_owners_is_unknown(cls, value: int | None) -> int | None:
+        # The lookup gives 0 when the registry has no ownership rows for the car (first
+        # registered before 2017): the history is unknown, so the model must not see a count.
+        return None if value == 0 else value
+
+
+class ListingTextIn(RequestModel):
+    car: ListingTextCar
+    mileage: Annotated[StrictInt, Field(ge=0, le=999_999, description="km, as the seller typed")]
+    today: date = Field(description="Today in Israel; the car's age is counted to it")
+
+
+class LocalizedText(BaseModel):
+    he: str
+    en: str
+
+
+class ListingTextOut(BaseModel):
+    title: LocalizedText
+    description: LocalizedText
 
 
 class HealthOut(BaseModel):

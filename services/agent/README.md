@@ -21,6 +21,10 @@ Every source a tool returns gets a code-made id (`fact:`, `badge:`, `statement:`
 
 `POST /internal/v1/find/filters` takes a visitor's words and makes one model call on `FIND_MODEL_ID` (else the answer model) whose structured output is the F-1 filter set plus `query` and `language`. The model sees only the text, inside `<request>`, which the prompt (`prompts/find_filters.md`) declares to be data. Structured outputs cannot hold numeric bounds, so `find_filters.py` checks every field against `FindFilters`: a bad value is dropped, logged and returned in `dropped`; a reply with no usable `query` or `language` is `502 find_model_invalid`. listing-service runs the filters; nothing is stored here.
 
+## Listing text (spec 021a)
+
+`POST /internal/v1/listing-texts` takes the lookup's car card (without plate, VIN and owners, which it refuses), the typed mileage and today's date, and makes one model call on `LISTING_TEXT_MODEL_ID` (else the document model) whose structured output is the title and description in Hebrew and English. The house rules are the system prompt (`prompts/listing_text.md`); the facts go in the user message inside `<facts>`, as JSON, with the age band (`new`, `mid`, `older`) computed in `listing_text.py` from the first registration. Card fields the text must not use (the registry's mileage, recalls, the list price) are dropped before the call. The reply is checked in code: lengths, no emoji, `!`, currency sign or 7-digit run, and every number of 4 or more digits must appear in the facts the model saw. A reply that fails is asked for once more, with the reasons; a second failure is `502 listing_text_invalid`, a Bedrock error `503 model_unavailable`. Nothing is stored.
+
 ## The `vector` extension (NF-41)
 
 The migration runs `CREATE EXTENSION IF NOT EXISTS vector`. In the Docker Postgres and in CI the `turbobid` role is a superuser, so nothing else is needed. Where it is not (a local Postgres, the instance), a superuser creates the extension once per database before the first migration:

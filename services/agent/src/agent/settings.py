@@ -44,6 +44,9 @@ class Settings:
     # The model that turns a visitor's words into search filters (spec 015a). Unset means
     # the answer model.
     find_model_id: str | None = None
+    # The model that writes a listing's title and description (spec 021a). Unset means the
+    # document model.
+    listing_text_model_id: str | None = None
     # Tracing is off unless both keys are set (NF-29).
     langfuse_public_key: str | None = None
     langfuse_secret_key: str | None = None
@@ -86,6 +89,7 @@ class Settings:
             ),
             answer_effort=env_str("ANSWER_EFFORT", DEFAULT_ANSWER_EFFORT),
             find_model_id=env_str("FIND_MODEL_ID"),
+            listing_text_model_id=env_str("LISTING_TEXT_MODEL_ID"),
             langfuse_public_key=env_str("LANGFUSE_PUBLIC_KEY"),
             langfuse_secret_key=env_str("LANGFUSE_SECRET_KEY"),
             langfuse_host=env_str("LANGFUSE_HOST"),
