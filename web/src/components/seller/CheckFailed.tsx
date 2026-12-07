@@ -14,9 +14,11 @@ import {
 import type { LicenceMismatch, StatusReason } from "@/lib/api/types";
 
 /** On the flag tint the table's lines are `line-strong`, and its header cells are ink and wrap
- * like the values. */
+ * like the values. `ps-0`: until 023d brings Tailwind's reset, a cell keeps the browser's own
+ * 1px padding at its start. */
 const ROW_LINE = "border-line-strong";
-const HEADER_CELL = "whitespace-normal text-ink";
+const HEADER_CELL = "ps-0 whitespace-normal text-ink";
+const VALUE_CELL = "ps-0";
 
 /** C-2: each field the licence and the registry disagree on, the two values side by side.
  * Fixed columns, so a long VIN wraps instead of widening a phone screen. */
@@ -45,10 +47,10 @@ function MismatchTable({ fields }: { fields: LicenceMismatch[] }) {
             <TableHead scope="row" className={HEADER_CELL}>
               {factName(field.name)}
             </TableHead>
-            <TableCell>
+            <TableCell className={VALUE_CELL}>
               <Ltr>{field.registry}</Ltr>
             </TableCell>
-            <TableCell>
+            <TableCell className={VALUE_CELL}>
               <Ltr>{field.licence}</Ltr>
             </TableCell>
           </TableRow>
