@@ -4,6 +4,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+### Added
+
+- Mileage evidence for a never-tested car (spec 019a): while a listing is `checking`, evaluate returns `blocked` with `code: mileage_evidence_missing` and an empty `fields` list when the registry fact `never_tested` is true and no read document gives a verified odometer reading; the licence block, which now carries `code: licence_mismatch`, is checked first, and a live listing is never blocked. The worker fails the check with the block's code as the reason and the rest of the block as its details, and treats a block without a code as `licence_mismatch`; the check-failed email words the new code. The seller's listing view gains `mileage_nudges` (garage invoice and inspection report while the mileage is `seller_reported`). New History rule `history.mileage_photo_mismatch` (yellow, with both numbers in the catalogue sentence and the listing card): the newest dashboard photo reads more than 1,000 km from the typed mileage; it keeps History from green and nudges for a new photo
+
 ### Removed
 
 - Liens leave the web app (spec 018b, ADR 004): no `lien_report` document type, `lien_remark` or `active_pledges` label, and the tests and mock API use the insurance claims report where they used a lien report
