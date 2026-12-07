@@ -806,6 +806,49 @@ def test_g13a_model_stats_values(engine, registry_files):
     assert row["median_owner_count"] == 1.0  # owner counts 2, 1, 1
 
 
+def test_g13a_recall_campaigns_counted_once_per_model_group(engine, registry_files):
+    """G-13.a / AC-17: a campaign shared by several cars of a model counts once, different
+    campaigns add up, and a model with no recalls keeps its row with 0."""
+
+    def pad_to_thirty(rows):
+        corollas = [r for r in rows if r["degem_cd"] == "1092"]
+        fiats = [r for r in rows if r["tozeret_cd"] == "737"]
+        mazda = {**rows[2], "degem_cd": "5555"}
+        extra = [
+            {**base, "mispar_rechev": f"{7000000 + 100 * n + i}", "misgeret": f"VIN{n}{i}"}
+            for n, (base, count) in enumerate([(corollas[0], 27), (fiats[0], 29), (mazda, 29)])
+            for i in range(count)
+        ]
+        return rows + extra
+
+    def shared_and_distinct_recalls(rows):
+        template = rows[0]
+        return [
+            {**template, "MISPAR_RECHEV": plate, "RECALL_ID": recall_id}
+            for plate, recall_id in [
+                ("1000001", "9001"),  # Corolla: 9001 on two cars, 9002 on a third
+                ("1000002", "9001"),
+                ("1000006", "9002"),
+                ("1000004", "9001"),  # Fiat: the same campaign id on two cars
+                ("7000100", "9001"),
+            ]
+        ]
+
+    registry_files.edit("vehicles", pad_to_thirty)
+    registry_files.edit("recalls", shared_and_distinct_recalls)
+    _run_id, status = load(engine, registry_files)
+    assert status.value == "ok"
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT make_code, model_code, recall_campaigns FROM registry.model_stats")
+        ).all()
+    assert {tuple(r) for r in rows} == {
+        ("413", "1092", 2),
+        ("737", "12", 1),
+        ("413", "5555", 0),
+    }
+
+
 def test_ac14_stale_after_three_days(engine, registry_files, client, monkeypatch):
     """AC-14 (load side) / NF-5.a: with data_date four days back, /registry/status shows
     stale: true; a fresh load is not stale."""

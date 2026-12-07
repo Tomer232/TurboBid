@@ -365,27 +365,37 @@ WITH cars AS (
 ),
 owners AS (
     SELECT plate, count(*) AS n FROM registry.ownership GROUP BY plate
+),
+campaigns AS (
+    SELECT c.make_code, c.model_code, c.year, count(DISTINCT r.recall_id) AS n
+    FROM registry.recalls r
+    JOIN cars c ON c.plate = r.plate
+    GROUP BY c.make_code, c.model_code, c.year
+),
+grouped AS (
+    SELECT
+        c.make_code, c.model_code, c.year,
+        count(*) AS car_count,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY m.last_test_km)
+            FILTER (WHERE m.last_test_km IS NOT NULL) AS median_last_test_km,
+        avg(CASE WHEN m.original_use IN ('leasing', 'rental') THEN 1.0 ELSE 0.0 END)
+            FILTER (WHERE m.plate IS NOT NULL) AS leasing_or_rental_share,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY o.n)
+            FILTER (WHERE o.n IS NOT NULL) AS median_owner_count
+    FROM cars c
+    LEFT JOIN registry.mileage m ON m.plate = c.plate
+    LEFT JOIN owners o ON o.plate = c.plate
+    GROUP BY c.make_code, c.model_code, c.year
+    HAVING count(*) >= :min_cars
 )
 SELECT
-    c.make_code, c.model_code, c.year,
-    count(*) AS car_count,
-    (SELECT count(DISTINCT r.recall_id)
-       FROM registry.recalls r
-       JOIN registry.vehicles v2 ON v2.plate = r.plate
-      WHERE v2.make_code = c.make_code AND v2.model_code = c.model_code
-        AND v2.year = c.year) AS recall_campaigns,
-    percentile_cont(0.5) WITHIN GROUP (ORDER BY m.last_test_km)
-        FILTER (WHERE m.last_test_km IS NOT NULL) AS median_last_test_km,
-    avg(CASE WHEN m.original_use IN ('leasing', 'rental') THEN 1.0 ELSE 0.0 END)
-        FILTER (WHERE m.plate IS NOT NULL) AS leasing_or_rental_share,
-    percentile_cont(0.5) WITHIN GROUP (ORDER BY o.n)
-        FILTER (WHERE o.n IS NOT NULL) AS median_owner_count,
+    g.make_code, g.model_code, g.year, g.car_count,
+    coalesce(k.n, 0) AS recall_campaigns,
+    g.median_last_test_km, g.leasing_or_rental_share, g.median_owner_count,
     :now
-FROM cars c
-LEFT JOIN registry.mileage m ON m.plate = c.plate
-LEFT JOIN owners o ON o.plate = c.plate
-GROUP BY c.make_code, c.model_code, c.year
-HAVING count(*) >= :min_cars
+FROM grouped g
+LEFT JOIN campaigns k
+    ON k.make_code = g.make_code AND k.model_code = g.model_code AND k.year = g.year
 """
 
 
