@@ -16,6 +16,7 @@ import {
   liveListingBids,
   LISTING_IDS,
   liveListingQuestions,
+  mileageNudges,
   mockAnswer,
   myBid,
   plateLookup,
@@ -235,6 +236,7 @@ async function createListing(request, response, user) {
     seller: { id: user.id, display_name: user.display_name },
     plate,
     car: lookup.car,
+    needs_odometer_photo: Boolean(lookup.car?.needs_odometer_photo),
     mileage: body.mileage,
     title: body.title,
     description: body.description,
@@ -250,13 +252,19 @@ async function createListing(request, response, user) {
 }
 
 /** The worker's part, faked: after a few reads the check passes and the listing goes live
- * with the live Mazda's badges and nudges. Only a listing submitted here moves; the
- * fixture that is being checked stays `checking`. */
+ * with the live Mazda's badges and nudges and a mileage the seller reported. A never-tested
+ * car with no document fails instead, as if no odometer reading was found (spec 019 ME-1).
+ * Only a listing submitted here moves; the fixture that is being checked stays `checking`. */
 function advanceCheck(listing) {
   if (state.checkingReads[listing.id] === undefined) return;
   const reads = state.checkingReads[listing.id] + 1;
   state.checkingReads[listing.id] = reads;
   if (reads <= CHECKING_READS) return;
+  const documents = listing.documents.map((document) => ({ ...document, check_status: "done" }));
+  if (listing.needs_odometer_photo && documents.length === 0) {
+    Object.assign(listing, { status: "check_failed", status_reason: { code: "mileage_evidence_missing", message: "", details: {} } });
+    return;
+  }
   const evaluated = sellerLiveListing(Date.now());
   Object.assign(listing, {
     status: "live",
@@ -264,8 +272,9 @@ function advanceCheck(listing) {
     badges: evaluated.badges,
     facts: evaluated.facts,
     mileage_label: "seller_reported",
+    mileage_nudges: mileageNudges("seller_reported"),
     registry_data_date: "2026-12-01",
-    documents: listing.documents.map((document) => ({ ...document, check_status: "done" })),
+    documents,
   });
 }
 
