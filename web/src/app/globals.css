@@ -107,7 +107,8 @@
   --accent-foreground: var(--ink);
   --destructive: var(--flag);
   --border: var(--line);
-  --input: var(--line);
+  /* Form controls have a line-strong border (design README), not the hairline. */
+  --input: var(--line-strong);
   --ring: var(--line-strong);
   --radius: var(--radius-md);
 }
