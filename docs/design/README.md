@@ -4,7 +4,7 @@ Every claim has a source.
 
 TurboBid is a used-car auction where each listing carries a due-diligence brief. The interface has one job: make it obvious **what is known, how it is known, and what is not known**. It should read like a well-kept inspection sheet, not like an advert.
 
-This is a small first system: colour, type, spacing and radius tokens, and the rules for using them. It has no component code yet. The look is TurboBid's own. The page layouts below are the standard ones for auction sites, because buyers already know how to read them.
+This is a small first system: colour, type, spacing and radius tokens, and the rules for using them. Components are shadcn/ui, styled with Tailwind from these tokens (spec 023). The look is TurboBid's own. The page layouts below are the standard ones for auction sites, because buyers already know how to read them.
 
 ## Principles
 
