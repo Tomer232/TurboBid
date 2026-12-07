@@ -56,7 +56,7 @@ Submit cannot enforce this itself: the seller does not pick document types (D-4)
 
 A seller can type one number and photograph another. That does not fail the check; it keeps History from green.
 
-- **MM-1** New rule `history.mileage_photo_mismatch`, badge History, colour yellow: a verified `odometer` fact from an `odometer_photo` differs from the seller's typed mileage by more than 1,000 km, in either direction. Params: the typed mileage and the photo's reading. With several photos, the newest uploaded one is compared.
+- **MM-1** New rule `history.mileage_photo_mismatch`, badge History, colour yellow: a verified `odometer` fact from an `odometer_photo` differs from the seller's typed mileage by more than 1,000 km, in either direction. Params: the typed mileage and the photo's reading. With several photos, the newest uploaded one that has a verified reading is compared.
 - **MM-2** While it fires, `history.clean` does not: History is yellow at best. Red rules still win, as for every yellow rule.
 - **MM-3** It applies to every car with an odometer photo, tested or not, in every status evaluate runs in. It never blocks and never changes the listing's status or its displayed mileage.
 - **MM-4** The History nudge for this reason is `odometer_photo`: a new photo that agrees clears it. The seller of a draft or a `check_failed` listing can also correct the typed mileage (001 L-8.a).
@@ -119,7 +119,7 @@ A seller can type one number and photograph another. That does not fail the chec
 17. **AC-17** Typed 20,000 and a photo read as 80,000: evaluate is not blocked, History is yellow with `history.mileage_photo_mismatch` carrying both numbers, and the nudges include `odometer_photo`. With a clean, valid claims report on the same listing History is still yellow.
 18. **AC-18** Typed 31,000 and a photo read as 31,900: the rule does not fire. Typed 31,000 and 32,001: it fires. Typed 31,000 and 29,999: it fires.
 19. **AC-19** Two photos, the older reading 80,000 and the newer 31,200, typed 31,000: the rule does not fire.
-20. **AC-20** A red History reason and the mismatch together: History is red and both reasons are stored.
+20. **AC-20** A red History reason and the mismatch together: History is red and stores the red reason. The mismatch fires but is not stored, as for every yellow reason under a red badge (006a section B: a badge stores the reasons of its own colour and the informational ones).
 21. **AC-21** The catalogue has the reason's sentence in both languages (the existing catalogue completeness test covers the new rule id).
 
 019a, worker:
@@ -145,3 +145,11 @@ A seller can type one number and photograph another. That does not fail the chec
 ## 8. Left to the Builder
 
 How evaluate finds the verified `odometer` facts, where the block check sits beside E-2, the wording of the Hebrew and English sentences (Tomer reviews the Hebrew), the component used for the warning.
+
+## 9. Decided in the 019a review (7 Dec 2026)
+
+- **AC-20** contradicted MM-2 and 006a: it asked for the yellow mismatch to be stored under a red History. 006a's rule stands; AC-20 is reworded above. No special case for this rule.
+- **MM-1, "newest photo":** the newest uploaded photo among those with a verified reading. A newer photo that could not be read does not hide an older one that was.
+- **The check-failed email** has its sentence for `mileage_evidence_missing` in `web/messages/email/{he,en}.json` (built in 019a, since listing-service renders the email). The page's sentence is 019b's (ME-12).
+- **Reason sentences with numbers:** the listing card fills a sentence's `{name}` placeholders from the reason's params. A catalogue sentence may only name params its rule sets, in plain `{name}` form, because the same sentence is read by the web app and by listing-service.
+
