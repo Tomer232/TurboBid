@@ -104,7 +104,7 @@ test("AC-13 to AC-16 (spec 019): a never-tested car is warned, fails without a r
 
   await page.getByRole("link", { name: "See the public page" }).click();
   await expect(page).toHaveURL(/\/en\/listings\/0b5e7a10-/);
-  await expect(page.locator("details")).toHaveCount(3);
+  await expect(page.locator("[data-badge]")).toHaveCount(3);
   const publicText = await page.locator("body").innerText();
   for (const sellerOnly of ["Improve your checks", "would confirm it", "Upload:"]) {
     expect(publicText).not.toContain(sellerOnly);
@@ -131,8 +131,8 @@ test("AC-24: the seller sees nudges, file names and unverified facts; the public
   await expect(documents.getByTestId("upload-row").filter({ hasText: "invoice.pdf" })).toContainText("Waiting to be read");
 
   await page.goto(`/en/listings/${LISTING_IDS.live}`);
-  await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
-  await expect(page.locator("details")).toHaveCount(3);
+  await expect(page.locator("[data-badge]")).toHaveCount(3);
+  await page.locator('[id^="badge-panel-"]').evaluateAll((panels) => panels.forEach((panel) => panel.removeAttribute("hidden")));
   const publicText = await page.locator("body").innerText();
   // "(not verified)" marks an unverified fact; a seller's published reply is labelled
   // "Seller's statement, not verified" on purpose (Q-4.b), so the bare words are allowed.

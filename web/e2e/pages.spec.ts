@@ -1,11 +1,20 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
 import { BUYER_ACCOUNT, LOCALES, PAGES, resetApi, signIn } from "./helpers";
 
 test.beforeEach(async ({ request }) => {
   await resetApi(request);
 });
+
+/** Opens every folded part of the page (details, the badge panels, the bid history), so the
+ * checks see all of it. */
+async function openEveryPanel(page: Page): Promise<void> {
+  await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
+  await page
+    .locator('[id^="badge-panel-"], #bid-panel')
+    .evaluateAll((panels) => panels.forEach((panel) => panel.removeAttribute("hidden")));
+}
 
 test.describe("AC-9: sign up and sign out", () => {
   test("sign up shows the display name; sign out brings back the signed-out header", async ({ page }) => {
@@ -41,13 +50,15 @@ test("U-1.a: browse and a listing with its badges and bid history work signed ou
   await expect(cards).toHaveCount(2);
   await cards.first().click();
   await expect(page).toHaveURL(`/en/listings/${LISTING_IDS.live}`);
-  await expect(page.locator("details")).toHaveCount(3);
+  await expect(page.locator("[data-badge]")).toHaveCount(3);
+  await page.getByTestId("bid-count").click();
   await expect(page.getByRole("table")).toContainText("Avi Buyer");
   await expect(page.getByRole("link", { name: "Sign in to bid" })).toBeVisible();
 });
 
 test("I-4.a, I-5.a: on the Hebrew listing page no left-to-right date holds a Hebrew letter", async ({ page }) => {
   await page.goto(`/he/listings/${LISTING_IDS.live}`);
+  await page.getByTestId("bid-count").click();
   await expect(page.getByRole("table")).toBeVisible();
   // Any text with a year is a date here; the scrambled form also carried the year.
   const dates = await page
@@ -63,7 +74,7 @@ test.describe("AC-17: accessibility", () => {
     for (const path of PAGES) {
       test(`axe finds nothing serious on /${locale}${path}`, async ({ page }) => {
         await page.goto(`/${locale}${path}`);
-        await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
+        await openEveryPanel(page);
         const results = await new AxeBuilder({ page }).analyze();
         const serious = results.violations.filter((violation) =>
           ["serious", "critical"].includes(violation.impact ?? ""),
@@ -75,14 +86,19 @@ test.describe("AC-17: accessibility", () => {
 
   test("a bid can be placed with the keyboard alone", async ({ page }) => {
     await signIn(page, BUYER_ACCOUNT, "en", `/listings/${LISTING_IDS.live}`);
-    const amount = page.getByLabel("Your bid (NIS)");
-    await expect(amount).toHaveValue("73000");
-    for (let presses = 0; presses < 60 && !(await amount.evaluate((input) => input === document.activeElement)); presses++) {
+    const placeBid = page.getByRole("button", { name: "Place bid" });
+    await expect(placeBid).toBeVisible();
+    for (let presses = 0; presses < 60 && !(await placeBid.evaluate((button) => button === document.activeElement)); presses++) {
       await page.keyboard.press("Tab");
     }
+    await expect(placeBid).toBeFocused();
+    await page.keyboard.press("Enter");
+    const amount = page.getByLabel("Your bid (NIS)");
+    await expect(amount).toHaveValue("73000");
+    await page.keyboard.press("Tab");
     await expect(amount).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.locator("aside").getByRole("status")).toHaveText("Your bid of ₪73,000 is the highest.");
+    await expect(page.locator("#bid-panel").getByRole("status")).toHaveText("Your bid of ₪73,000 is the highest.");
     await expect(page.getByTestId("current-price")).toHaveText("₪73,000");
     await expect(page.getByRole("table")).toContainText("₪73,000");
   });
@@ -95,7 +111,7 @@ test.describe("AC-18: 360px wide", () => {
     for (const path of PAGES) {
       test(`/${locale}${path} does not scroll sideways`, async ({ page }) => {
         await page.goto(`/${locale}${path}`);
-        await page.locator("details").evaluateAll((rows) => rows.forEach((row) => row.setAttribute("open", "")));
+        await openEveryPanel(page);
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );
@@ -103,13 +119,20 @@ test.describe("AC-18: 360px wide", () => {
       });
     }
 
-    test(`/${locale}: the bid bar is reachable on a phone`, async ({ page }) => {
+    test(`/${locale}: on a phone the chat bar is the car page's only fixed element (CP-11)`, async ({ page }) => {
       await signIn(page, BUYER_ACCOUNT, locale, `/listings/${LISTING_IDS.live}`);
       await page.goto(`/${locale}/listings/${LISTING_IDS.live}`);
-      const button = page.locator("aside form button[type=submit]");
-      await expect(button).toBeInViewport();
+      const fixed = await page.evaluate(() =>
+        [...document.querySelectorAll("body *")]
+          .filter((element) => ["fixed", "sticky"].includes(getComputedStyle(element).position))
+          .filter((element) => element.getBoundingClientRect().height > 0)
+          // The bar's dock holds the bar; the haze is the bar's backdrop and takes no click.
+          .every((element) => element.querySelector("#chat-bar") || element.getAttribute("aria-hidden") === "true"),
+      );
+      expect(fixed).toBe(true);
       await page.mouse.wheel(0, 3000);
-      await expect(button).toBeInViewport();
+      await expect(page.locator("#chat-bar")).toBeInViewport();
+      await expect(page.getByTestId("current-price")).not.toBeInViewport();
     });
   }
 });
