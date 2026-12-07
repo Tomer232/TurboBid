@@ -67,7 +67,7 @@ test("AC-22, AC-23: a draft from its plate, three photos, submit, then live", as
   await page.getByRole("button", { name: "Send for checks" }).click();
   await expect(page.locator("[data-status]")).toHaveText("Checking");
   await expect(page.locator("[data-status]")).toHaveText("Live", { timeout: 10_000 });
-  await expect(page.locator("details")).toHaveCount(3);
+  await expect(page.locator("[data-badge]")).toHaveCount(3);
 });
 
 test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without a reading, with History yellow and mileage nudges", async ({ page }) => {

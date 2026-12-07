@@ -20,7 +20,7 @@ function renderBadges(locale: "en" | "he", badges: BadgeOut[] = listing.badges) 
 }
 
 function badgeRow(badge: string): HTMLElement {
-  const row = document.querySelector<HTMLElement>(`details[data-badge="${badge}"]`);
+  const row = document.querySelector<HTMLElement>(`[data-badge="${badge}"]`);
   if (!row) throw new Error(`no ${badge} row`);
   return row;
 }
@@ -28,13 +28,14 @@ function badgeRow(badge: string): HTMLElement {
 describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
   it("shows identity, history and condition in that order, whatever the API's order", () => {
     renderBadges("en");
-    const names = [...document.querySelectorAll("details")].map((row) => row.dataset.badge);
+    const names = [...document.querySelectorAll<HTMLElement>("[data-badge]")].map((row) => row.dataset.badge);
     expect(names).toEqual(["identity", "history", "condition"]);
   });
 
   it("shows the name, the colour and the first reason in the closed row", () => {
     renderBadges("en");
-    const summary = badgeRow("history").querySelector("summary")!;
+    const summary = within(badgeRow("history")).getByRole("button");
+    expect(summary).toHaveAttribute("aria-expanded", "false");
     expect(summary).toHaveTextContent("History");
     expect(summary).toHaveTextContent("Yellow");
     expect(summary).toHaveTextContent("First used as leasing, rental, driving school or fleet car");
@@ -44,7 +45,7 @@ describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
     renderBadges("en");
     const history = badgeRow("history");
     await userEvent.click(within(history).getByText("History"));
-    expect(history).toHaveAttribute("open");
+    expect(within(history).getByRole("button")).toHaveAttribute("aria-expanded", "true");
     const reasons = within(history).getAllByRole("listitem").filter((item) => item.querySelector("p"));
     expect(reasons.map((item) => item.querySelector("p")?.textContent)).toEqual([
       "First used as leasing, rental, driving school or fleet car",
@@ -114,7 +115,7 @@ describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
   it("a reason with no facts still shows its sentence", () => {
     const [noFacts] = renderBadges("en", [
       { badge: "condition", colour: "grey", reasons: [{ rule_id: "condition.no_evidence", params: {}, fact_ids: [] }], coverage: { present: 0, possible: 2, missing: [] } },
-    ]).container.querySelectorAll("details");
+    ]).container.querySelectorAll("[data-badge]");
     expect(noFacts).toHaveTextContent("No inspection or garage invoices");
   });
 
@@ -135,7 +136,7 @@ describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
   it("never shows a badge without a reason, and logs it", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     renderBadges("en", [{ ...listing.badges[0], reasons: [] }]);
-    expect(document.querySelectorAll("details")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-badge]")).toHaveLength(0);
     expect(logged).toHaveBeenCalledOnce();
   });
 });

@@ -7,7 +7,6 @@ import type {
   ListingDocumentOut,
   ListingFactOut,
 } from "@/lib/api/types";
-import styles from "./badges.module.css";
 
 /** What a badge needs of a document to name it as a source. */
 export type EvidenceDocument = Pick<ListingDocumentOut, "document_type" | "facts">;
@@ -87,12 +86,12 @@ export function ReasonSources({ factIds, factSources }: ReasonSourcesProps) {
   if (lines.size === 0) return null;
 
   return (
-    <ul className={`${styles.sources} type-body-sm`}>
+    <ul className="type-body-sm mt-1 flex flex-col gap-1 text-ink-muted">
       {[...lines].map(([key, source]) => (
         <li key={key}>
           <FactSourceLine source={source} />
           {source.kind === "document" && source.fact.quote && (
-            <q className={styles.quote}>
+            <q className="mt-1 block border-s-2 border-line-strong ps-2 text-ink">
               <Foreign>{source.fact.quote}</Foreign>
             </q>
           )}

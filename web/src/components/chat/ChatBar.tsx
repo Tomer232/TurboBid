@@ -3,9 +3,28 @@
 import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { FormEvent, ReactNode, Ref } from "react";
-import styles from "./chat.module.css";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
 export const CHAT_BAR_ID = "chat-bar";
+
+// CB-3: a layer of its own behind the bar, from the window's bottom to 48px above the 60px
+// bar (132px, 124px under 700px where the bar sits lower), fading out at its top edge. It
+// never takes a click.
+const HAZE =
+  "pointer-events-none fixed inset-x-0 bottom-0 z-3 h-33 bg-linear-to-t/srgb from-surface-0/90 to-transparent mask-t-from-70% backdrop-blur-[6px] max-md:h-31";
+
+// The bar, the thin card above it, 10px apart; only their own parts take a click.
+const DOCK =
+  "pointer-events-none fixed inset-x-0 bottom-6 z-3 mx-auto flex w-[min(760px,100%-2*var(--space-6))] flex-col gap-2.5 *:pointer-events-auto max-md:bottom-4 max-md:w-[calc(100%-2*var(--space-4))]";
+
+// CB-2: one rounded bar holding the input and its button; it shows the input's focus ring.
+const BAR =
+  "flex h-15 items-center gap-2 rounded-full border border-line-strong bg-surface-1 ps-5.5 pe-1.75 shadow-float has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-brand";
+
+// CB-7: the thin card. DR-3: the bar and this card are the only surfaces with a shadow.
+const THIN_CARD = "type-body-sm flex-row items-start gap-2 rounded-lg px-4 py-2.5 shadow-float";
 
 interface ChatBarProps {
   /** The input's visually hidden label. */
@@ -51,26 +70,32 @@ export function ChatBar({
 
   return (
     <>
-      <div className={styles.haze} aria-hidden="true" />
-      <div className={styles.dock}>
-        <div role="status">{pending && <p className={`${styles.card} type-body-sm`}>{pendingMessage}</p>}</div>
+      <div className={HAZE} aria-hidden="true" />
+      <div className={DOCK}>
+        <div role="status">{pending && <Card className={THIN_CARD}>{pendingMessage}</Card>}</div>
         {!pending && notice && (
-          <div className={`${styles.card} type-body-sm`}>
-            <div className={styles.notice}>{notice}</div>
-            <button type="button" className={styles.close} onClick={onCloseNotice}>
+          <Card className={THIN_CARD}>
+            <div className="min-w-0 flex-1">{notice}</div>
+            <Button
+              type="button"
+              variant="quiet"
+              size="inline"
+              className="size-7 flex-none rounded-sm text-ink-muted no-underline hover:text-ink"
+              onClick={onCloseNotice}
+            >
               <X size={16} strokeWidth={1.5} aria-hidden="true" />
-              <span className="visually-hidden">{t("close")}</span>
-            </button>
-          </div>
+              <span className="sr-only">{t("close")}</span>
+            </Button>
+          </Card>
         )}
-        <form id={CHAT_BAR_ID} tabIndex={-1} className={styles.bar} onSubmit={submit} noValidate aria-busy={pending}>
-          <label htmlFor={`${CHAT_BAR_ID}-input`} className="visually-hidden">
+        <form id={CHAT_BAR_ID} tabIndex={-1} className={BAR} onSubmit={submit} noValidate aria-busy={pending}>
+          <label htmlFor={`${CHAT_BAR_ID}-input`} className="sr-only">
             {label}
           </label>
-          <input
+          <Input
             ref={inputRef}
             id={`${CHAT_BAR_ID}-input`}
-            className={styles.input}
+            className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent p-0 placeholder:text-ink-muted placeholder:opacity-100 focus-visible:outline-none"
             name="text"
             type="text"
             dir="auto"
@@ -81,9 +106,9 @@ export function ChatBar({
             value={text}
             onChange={(event) => onTextChange(event.target.value)}
           />
-          <button type="submit" className={styles.submit} disabled={pending}>
+          <Button type="submit" className="h-11 flex-none rounded-full px-6 max-md:px-4" disabled={pending}>
             {submitLabel}
-          </button>
+          </Button>
         </form>
       </div>
     </>

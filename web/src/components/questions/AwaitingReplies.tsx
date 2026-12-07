@@ -10,7 +10,6 @@ import type { FactSource } from "@/components/badges/ReasonSources";
 import type { QuestionOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
 import { QuestionItem } from "./QuestionItem";
-import styles from "./questions.module.css";
 
 // Questions waiting for a reply have no answer, so they cite no fact.
 const NO_FACT_SOURCES = new Map<string, FactSource>();
@@ -30,14 +29,14 @@ export function AwaitingReplies() {
   }
 
   return (
-    <section className={styles.section} aria-labelledby="awaiting-heading">
+    <section className="flex max-w-reading flex-col gap-4" aria-labelledby="awaiting-heading">
       <h2 id="awaiting-heading" className="type-h2">
         {t("awaiting_heading")}
       </h2>
       {"problem" in loaded && <ProblemMessage problem={loaded.problem} />}
-      {"items" in loaded && loaded.items.length === 0 && <p className={styles.muted}>{t("awaiting_empty")}</p>}
+      {"items" in loaded && loaded.items.length === 0 && <p className="text-ink-muted">{t("awaiting_empty")}</p>}
       {"items" in loaded && loaded.items.length > 0 && (
-        <ul className={styles.questions}>
+        <ul className="flex flex-col gap-2">
           {loaded.items.map((item) => (
             <QuestionItem
               key={item.id}
@@ -46,7 +45,7 @@ export function AwaitingReplies() {
               canReply
               onReplied={keepReply}
               context={
-                <Link href={`/listings/${item.listing_id}`} dir="auto" className={`${styles.listingLink} foreign`}>
+                <Link href={`/listings/${item.listing_id}`} dir="auto" className="foreign font-semibold wrap-anywhere">
                   {inLocale(item.listing_title, locale)}
                 </Link>
               }

@@ -2,8 +2,8 @@ import { Car } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DocumentPage, FactSourceLine, type FactSource } from "@/components/badges/ReasonSources";
 import { Foreign } from "@/components/text/Bidi";
+import { Badge } from "@/components/ui/badge";
 import type { CitationOut, SentenceOut } from "@/lib/api/types";
-import styles from "./questions.module.css";
 
 /** agent-service names a cited fact `fact:<fact id>`, the id the listing's facts carry. */
 function citedFactId(sourceId: string): string {
@@ -48,27 +48,29 @@ interface AnswerProps {
 export function Answer({ sentences, factSources }: AnswerProps) {
   const t = useTranslations("questions");
   return (
-    <div className={styles.answer}>
-      <p className={`${styles.answerLabel} type-label`}>{t("answered_from_sources")}</p>
-      <ul className={styles.sentences}>
+    <div className="flex flex-col gap-2">
+      <p className="type-label text-ink-muted">{t("answered_from_sources")}</p>
+      <ul className="flex flex-col gap-4">
         {sentences.map((sentence, sentenceIndex) => (
           <li key={sentenceIndex}>
             <p dir="auto" className="foreign">
               {sentence.text}
             </p>
-            <ul className={`${styles.citations} type-body-sm`}>
+            <ul className="type-body-sm mt-1 flex flex-col gap-2 text-ink-muted">
               {sentence.citations.map((citation, citationIndex) => (
                 <li key={citationIndex} data-kind={citation.kind}>
-                  <q className={styles.quote}>
+                  <q className="block border-s-2 border-line-strong ps-2 text-ink wrap-anywhere">
                     <Foreign>{citation.quote}</Foreign>
                   </q>
-                  <span className={styles.citationSource}>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <CitationSource citation={citation} factSources={factSources} />
                     {citation.scope === "model" && (
-                      <span className={`${styles.aboutModel} type-label`} data-scope="model">
+                      // "About this model": the design's model level, with its marker (W-9: never
+                      // colour alone).
+                      <Badge variant="model" className="normal-case [&>svg]:size-3.5!" data-scope="model">
                         <Car size={14} strokeWidth={1.5} aria-hidden="true" />
                         {t("about_model")}
-                      </span>
+                      </Badge>
                     )}
                   </span>
                 </li>

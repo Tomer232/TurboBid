@@ -8,10 +8,13 @@ import { getListings } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { ListingPage, Problem } from "@/lib/api/types";
 import { LIST_PAGE_SIZE, pageQuery } from "@/lib/browse-query";
-import styles from "./home.module.css";
+import { EmptyNotice } from "./EmptyNotice";
 
 // HM-7: the next page loads when the end of the list is this close to the window.
 const LOAD_AHEAD = "0px 0px 400px 0px";
+
+// HM-7: 1 card across on a small phone, then 2, 3 and 4.
+const LIST_GRID = "grid grid-cols-1 gap-x-4 gap-y-6 xs:grid-cols-2 md:grid-cols-3 lg:grid-cols-4";
 
 interface AuctionListProps {
   firstPage: ListingPage;
@@ -56,20 +59,20 @@ export function AuctionList({ firstPage, query, emptyMessage }: AuctionListProps
     return () => observer.disconnect();
   }, [hasMore, loading, page, query]);
 
-  if (listings.length === 0) return <p className={styles.empty}>{emptyMessage}</p>;
+  if (listings.length === 0) return <EmptyNotice>{emptyMessage}</EmptyNotice>;
   const closed = new URLSearchParams(query).get("status") === "closed";
 
   return (
     <>
-      <ul className={styles.listGrid}>
+      <ul className={LIST_GRID}>
         {listings.map((listing) => (
-          <li key={listing.id}>
+          <li key={listing.id} className="flex *:flex-1">
             <ListingCard listing={listing} />
           </li>
         ))}
       </ul>
       {problem && <ProblemMessage problem={problem} />}
-      <p ref={endRef} role="status" className={`${styles.listEnd} type-body-sm`}>
+      <p ref={endRef} role="status" className="type-body-sm mt-6 text-center text-ink-muted">
         {loading && t("loading_more")}
         {!hasMore && !problem && (closed ? t("end_closed") : t("end_live"))}
       </p>

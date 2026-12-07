@@ -6,7 +6,6 @@ import { useSession } from "@/components/session/SessionProvider";
 import type { ListingFactOut } from "@/lib/api/types";
 import { useListingQuestions } from "./CarQuestions";
 import { QuestionItem } from "./QuestionItem";
-import styles from "./questions.module.css";
 
 interface QuestionsSectionProps {
   sellerId: string;
@@ -25,14 +24,14 @@ export function QuestionsSection({ sellerId, documents, facts }: QuestionsSectio
   const isSeller = user?.id === sellerId;
 
   return (
-    <section className={styles.section} aria-labelledby="questions-heading">
+    <section className="flex max-w-reading flex-col gap-4" aria-labelledby="questions-heading">
       <h2 id="questions-heading" className="type-h2">
         {t("heading")}
       </h2>
       {questions.length === 0 ? (
-        <p className={styles.muted}>{t("empty")}</p>
+        <p className="text-ink-muted">{t("empty")}</p>
       ) : (
-        <ul className={styles.questions}>
+        <ul className="flex flex-col gap-2">
           {questions.map((question) => (
             <QuestionItem
               key={question.id}

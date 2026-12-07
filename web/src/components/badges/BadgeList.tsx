@@ -3,7 +3,6 @@ import type { BadgeOut, ListingFactOut } from "@/lib/api/types";
 import { BadgeRow } from "./BadgeRow";
 import { indexFactSources, type EvidenceDocument } from "./ReasonSources";
 import { inBadgeOrder } from "./badge-order";
-import styles from "./badges.module.css";
 
 interface BadgeListProps {
   badges: BadgeOut[];
@@ -23,12 +22,12 @@ export function BadgeList({ badges, documents, facts }: BadgeListProps) {
   });
 
   return (
-    <section className={styles.list} aria-labelledby="badges-heading">
+    <section className="flex flex-col gap-2" aria-labelledby="badges-heading">
       <h2 id="badges-heading" className="type-h2">
         {t("heading")}
       </h2>
       {explained.length === 0 ? (
-        <p className={styles.pending}>{t("not_evaluated")}</p>
+        <p className="text-ink-muted">{t("not_evaluated")}</p>
       ) : (
         inBadgeOrder(explained).map((badge) => (
           <BadgeRow key={badge.badge} badge={badge} factSources={factSources} />

@@ -4,13 +4,13 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import type { FactSource } from "@/components/badges/ReasonSources";
 import { BIDI_TAGS } from "@/components/text/Bidi";
+import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { QuestionOut } from "@/lib/api/types";
 import { Answer } from "./Answer";
 import { NotProvided } from "./NotProvided";
 import { ReplyForm } from "./ReplyForm";
 import { SellerReply } from "./SellerReply";
-import styles from "./questions.module.css";
 
 /** CP-14: the id of a question in a list, for a link that scrolls to it. */
 export function questionAnchor(questionId: string): string {
@@ -33,28 +33,30 @@ export function QuestionItem({ question, factSources, canReply, onReplied, conte
   const t = useTranslations("questions");
   const formats = useFormats();
   return (
-    <li id={questionAnchor(question.id)} className={styles.question} data-question-status={question.status}>
-      {context}
-      <p className={`${styles.muted} type-body-sm`}>
-        {t.rich("asked_by", {
-          name: question.asker_display_name,
-          date: formats.dateTime(question.created_at),
-          ...BIDI_TAGS,
-        })}
-      </p>
-      <p dir="auto" className={`${styles.questionText} foreign`}>
-        {question.text}
-      </p>
-      {question.status === "answered" && <Answer sentences={question.sentences} factSources={factSources} />}
-      {question.status === "not_provided" && (
-        <>
-          <NotProvided language={question.language} suggestedDocumentType={question.suggested_document_type} />
-          {canReply && <ReplyForm questionId={question.id} onReplied={onReplied} />}
-        </>
-      )}
-      {question.status === "answered_by_seller" && question.seller_reply && (
-        <SellerReply reply={question.seller_reply} />
-      )}
+    <li id={questionAnchor(question.id)} className="scroll-mt-4" data-question-status={question.status}>
+      <Card className="gap-2 p-4">
+        {context}
+        <p className="type-body-sm text-ink-muted">
+          {t.rich("asked_by", {
+            name: question.asker_display_name,
+            date: formats.dateTime(question.created_at),
+            ...BIDI_TAGS,
+          })}
+        </p>
+        <p dir="auto" className="foreign font-semibold whitespace-pre-line wrap-anywhere">
+          {question.text}
+        </p>
+        {question.status === "answered" && <Answer sentences={question.sentences} factSources={factSources} />}
+        {question.status === "not_provided" && (
+          <>
+            <NotProvided language={question.language} suggestedDocumentType={question.suggested_document_type} />
+            {canReply && <ReplyForm questionId={question.id} onReplied={onReplied} />}
+          </>
+        )}
+        {question.status === "answered_by_seller" && question.seller_reply && (
+          <SellerReply reply={question.seller_reply} />
+        )}
+      </Card>
     </li>
   );
 }

@@ -11,21 +11,21 @@ function photos(count: number): PhotoRef[] {
   }));
 }
 
-function galleryClass(): string {
-  return document.querySelector("button")!.parentElement!.className;
+function galleryLayout(): string | undefined {
+  return document.querySelector("button")!.parentElement!.dataset.layout;
 }
 
 describe("the gallery's photo-count rules (CP-2)", () => {
   it("AC-19: 5 photos or more make the mosaic: 5 cells and All photos with the count", () => {
     renderInApp(<Gallery photos={photos(7)} />);
-    expect(galleryClass()).toMatch(/mosaic/);
+    expect(galleryLayout()).toBe("mosaic");
     expect(screen.getAllByRole("img")).toHaveLength(5);
     expect(screen.getByRole("button", { name: "All photos (7)" })).toBeInTheDocument();
   });
 
   it("AC-19: 2 to 4 photos are the cover and a row of thumbnails, every photo shown", () => {
     renderInApp(<Gallery photos={photos(3)} />);
-    expect(galleryClass()).toMatch(/withThumbnails/);
+    expect(galleryLayout()).toBe("with-thumbnails");
     expect(screen.getAllByRole("img").map((image) => image.getAttribute("alt"))).toEqual([
       "Photo 1 of 3",
       "Photo 2 of 3",
@@ -36,7 +36,7 @@ describe("the gallery's photo-count rules (CP-2)", () => {
 
   it("AC-19: one photo is the cover alone", () => {
     renderInApp(<Gallery photos={photos(1)} />);
-    expect(galleryClass()).toMatch(/coverOnly/);
+    expect(galleryLayout()).toBe("cover-only");
     expect(screen.getAllByRole("img")).toHaveLength(1);
   });
 

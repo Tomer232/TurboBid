@@ -1,11 +1,16 @@
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { BIDI_TAGS, Foreign, Ltr } from "@/components/text/Bidi";
+import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { ListingDetailOut } from "@/lib/api/types";
 import { inPageLanguage, isPersonalImport } from "@/lib/car";
 import { Mileage } from "./Mileage";
-import styles from "./listing.module.css";
+
+// CP-9: hairlines between the rows, none under the last row of each column (two columns from
+// 700px).
+const SPEC_ROW =
+  "flex justify-between gap-4 border-b border-line py-2.5 last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0";
 
 /** A value from a closed set (I-7.a), or nothing when the registry has none. */
 export function useEnumLabel(): (set: string, value: string | null | undefined) => string | null {
@@ -34,7 +39,7 @@ function useSpecRows(listing: ListingDetailOut): Row[] {
       t("mileage"),
       <>
         <Mileage km={listing.mileage} />
-        {mileageSource && <span className={styles.muted}> ({mileageSource})</span>}
+        {mileageSource && <span className="text-ink-muted"> ({mileageSource})</span>}
       </>,
     ],
     [t("fuel"), enumLabel("fuel", car?.fuel)],
@@ -57,21 +62,23 @@ export function CarFacts({ listing }: { listing: ListingDetailOut }) {
   const rows = useSpecRows(listing);
 
   return (
-    <section className={styles.specs} aria-labelledby="car-heading">
-      <h2 id="car-heading" className="visually-hidden">
+    <section className="flex flex-col gap-2" aria-labelledby="car-heading">
+      <h2 id="car-heading" className="sr-only">
         {t("car_heading")}
       </h2>
-      {isPersonalImport(listing.car) && <p className={styles.muted}>{t("personal_import")}</p>}
-      <dl className={styles.specRows}>
-        {rows.map(([label, value]) => (
-          <div key={label} className={styles.specRow}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      {isPersonalImport(listing.car) && <p className="text-ink-muted">{t("personal_import")}</p>}
+      <Card className="block px-4 py-0">
+        <dl className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
+          {rows.map(([label, value]) => (
+            <div key={label} className={SPEC_ROW}>
+              <dt className="text-ink-muted">{label}</dt>
+              <dd className="text-end font-semibold wrap-anywhere">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
       {listing.registry_data_date && (
-        <p className={`${styles.muted} type-body-sm`}>
+        <p className="type-body-sm text-ink-muted">
           {t.rich("registry_source", { date: formats.date(listing.registry_data_date), ...BIDI_TAGS })}
         </p>
       )}

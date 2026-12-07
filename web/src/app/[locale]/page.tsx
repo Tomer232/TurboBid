@@ -3,20 +3,27 @@ import { useTranslations } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { AuctionList } from "@/components/home/AuctionList";
+import { EmptyNotice } from "@/components/home/EmptyNotice";
 import { Featured } from "@/components/home/Featured";
 import { FEATURED_COUNT, loadFeaturedCars, type FeaturedCar } from "@/components/home/featured-cars";
 import { FilterPanel } from "@/components/home/FilterPanel";
 import { HomeSearch } from "@/components/home/HomeSearch";
 import { LIST_ID } from "@/components/home/list-id";
 import { ListingRow } from "@/components/home/ListingRow";
+import { SectionHeading } from "@/components/home/SectionHeading";
 import { SortMenu } from "@/components/home/SortMenu";
-import styles from "@/components/home/home.module.css";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import { fetchListings } from "@/lib/api/listing-server";
 import { problemOf } from "@/lib/api/request";
 import type { ListingOut, ListingPage, Problem } from "@/lib/api/types";
 import { browseQuery, countPanelFilters, pageQuery } from "@/lib/browse-query";
+import { cn } from "@/lib/utils";
+
+const PAGE = "flex flex-col gap-12 px-4 pt-6 pb-12";
+
+// "See all" moves focus to the list; its ring only shows for the keyboard, 4px out.
+const LIST_SECTION = "scroll-mt-4 focus:outline-none focus-visible:outline-solid focus-visible:outline-offset-4";
 
 interface HomePageProps {
   params: Promise<{ locale: Locale }>;
@@ -61,16 +68,16 @@ function AllAuctions({ query, firstPage, heading }: AllAuctionsProps) {
   const emptyMessage = closed ? t("closed_empty") : countPanelFilters(query) > 0 ? t("filtered_empty") : t("empty");
 
   return (
-    <section id={LIST_ID} tabIndex={-1} className={styles.list} aria-labelledby="list-heading">
-      <div className={styles.sectionHeading}>
+    <section id={LIST_ID} tabIndex={-1} className={LIST_SECTION} aria-labelledby="list-heading">
+      <SectionHeading>
         <Heading id="list-heading" className={heading === "h1" ? "type-h1" : "type-h2"}>
           {closed ? t("closed_title") : t("list_title")}
         </Heading>
-        <div className={styles.tools}>
+        <div className="flex gap-2">
           <FilterPanel query={query.toString()} />
           {!closed && <SortMenu query={query.toString()} />}
         </div>
-      </div>
+      </SectionHeading>
       {"code" in firstPage ? (
         <ProblemMessage problem={firstPage} />
       ) : (
@@ -94,15 +101,15 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
   ] = await Promise.all([rankedRequest, loadPage(ROW_QUERIES.ending), loadPage(pageQuery(query, 1)), featuredRequest]);
 
   // HM-19: Featured holds the page's h1, so without it the page names itself in a hidden one.
-  const pageHeading = <h1 className="visually-hidden">{t("home_title")}</h1>;
+  const pageHeading = <h1 className="sr-only">{t("home_title")}</h1>;
 
   if (!("code" in ranked) && ranked.total === 0) {
     return (
       <HomeSearch>
         {pageHeading}
-        <p className={styles.empty}>
+        <EmptyNotice>
           {t("empty")} <Link href="/sell">{t("empty_action")}</Link>
-        </p>
+        </EmptyNotice>
       </HomeSearch>
     );
   }
@@ -117,7 +124,7 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
       ) : (
         <Featured cars={featured} />
       )}
-      <div className={styles.rows}>
+      <div className="grid grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-6">
         <ListingRow title={t("ending_title")} sort="ending" listings={itemsOrProblem(ending)} listQuery={query.toString()} />
         <ListingRow title={t("ranked_title")} sort="rank" listings={itemsOrProblem(ranked)} listQuery={query.toString()} />
       </div>
@@ -135,13 +142,14 @@ export default async function HomePage({ params, searchParams }: HomePageProps) 
 
   if (query.get("status") === "closed") {
     return (
-      <div className={styles.page}>
+      <div className={PAGE}>
         <AllAuctions query={query} firstPage={await loadPage(pageQuery(query, 1))} heading="h1" />
       </div>
     );
   }
+  // SH-3: room for the last content to scroll clear of the chat bar.
   return (
-    <div className={`${styles.page} ${styles.withChatBar}`}>
+    <div className={cn(PAGE, "pb-40")}>
       <LiveAuctions query={query} />
     </div>
   );

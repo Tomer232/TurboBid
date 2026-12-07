@@ -3,16 +3,20 @@ import type { ReactNode } from "react";
 import { CompactCard } from "@/components/card/CompactCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import type { ListingOut, Problem } from "@/lib/api/types";
-import styles from "./listing.module.css";
 
 /** CP-12: how many other live cars the sidebar shows. */
 export const ENDING_SOON_COUNT = 4;
 
+// CP-11, CP-12: from 1,000px the sidebar takes the page's second column and shares its rows,
+// so its heading sits beside the badge row and its first card is level with the price bar.
+const SIDEBAR =
+  "flex flex-col gap-4 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:grid lg:grid-rows-subgrid lg:gap-[normal]";
+
 function Sidebar({ children }: { children: ReactNode }) {
   const t = useTranslations("browse");
   return (
-    <aside className={styles.sidebar} aria-labelledby="ending-soon-heading">
-      <h2 id="ending-soon-heading" className={`${styles.sidebarHeading} type-h2`}>
+    <aside className={SIDEBAR} aria-labelledby="ending-soon-heading">
+      <h2 id="ending-soon-heading" className="type-h2 lg:self-end">
         {t("ending_title")}
       </h2>
       {children}
@@ -41,7 +45,7 @@ export function EndingSoon({ endingFirst, listingId }: EndingSoonProps) {
   if (others.length === 0) return null;
   return (
     <Sidebar>
-      <ul className={styles.sidebarCards}>
+      <ul className="flex flex-col gap-2 lg:row-span-2 lg:row-start-2 lg:self-start">
         {others.map((listing) => (
           <li key={listing.id}>
             <CompactCard listing={listing} />

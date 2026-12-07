@@ -1,14 +1,15 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { Alert } from "@/components/ui/alert";
 import type { DocumentType, QuestionLanguage } from "@/lib/api/types";
 import { InQuestionLanguage } from "./QuestionLanguage";
-import styles from "./questions.module.css";
 
 function NotProvidedText({ suggestedDocumentType }: { suggestedDocumentType: DocumentType | null }) {
   const t = useTranslations();
   return (
-    <p className={`${styles.notice} type-body-sm`}>
+    // A quiet notice, read in its place rather than announced.
+    <Alert role={undefined} className="type-body-sm block">
       {t("question_language.not_provided")}
       {suggestedDocumentType && (
         <>
@@ -16,7 +17,7 @@ function NotProvidedText({ suggestedDocumentType }: { suggestedDocumentType: Doc
           {t("question_language.would_answer", { type: t(`document_types.${suggestedDocumentType}`) })}
         </>
       )}
-    </p>
+    </Alert>
   );
 }
 

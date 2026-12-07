@@ -2,6 +2,7 @@ import { useLocale } from "next-intl";
 import { useEnumLabel } from "@/components/listing/CarFacts";
 import { Mileage } from "@/components/listing/Mileage";
 import { Foreign, Ltr } from "@/components/text/Bidi";
+import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import type { ListingOut } from "@/lib/api/types";
 import { carName, isPersonalImport } from "@/lib/car";
@@ -28,6 +29,18 @@ export function CarNameAndYear({ listing }: { listing: ListingOut }) {
         </>
       )}
     </>
+  );
+}
+
+/** CD-2, CD-6: the card's heading. Its link covers the whole card, so the card is the link
+ * to the car page. */
+export function CardName({ listing }: { listing: ListingOut }) {
+  return (
+    <h3 className="text-[15px] leading-5 font-semibold wrap-anywhere">
+      <Link href={`/listings/${listing.id}`} className="no-underline after:absolute after:inset-0">
+        <CarNameAndYear listing={listing} />
+      </Link>
+    </h3>
   );
 }
 

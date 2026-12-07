@@ -5,7 +5,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { QuestionOut } from "@/lib/api/types";
 import { NotProvided } from "./NotProvided";
 import { questionAnchor } from "./QuestionItem";
-import styles from "./questions.module.css";
 
 /** CP-14: the answer in the thin card: the question, then the answer in at most two lines,
  * then a link to the question in the Q&A list. A longer answer ends with "more", which goes to
@@ -23,18 +22,19 @@ export function AnswerCard({ question }: { question: QuestionOut }) {
   }, [answer]);
 
   return (
-    <div className={styles.answerCard}>
-      <p dir="auto" className={`${styles.askedText} foreign`}>
+    <div className="flex flex-col gap-1" data-testid="answer-card">
+      <p dir="auto" className="foreign text-ink-muted wrap-anywhere">
         {question.text}
       </p>
       {question.status === "not_provided" ? (
         <NotProvided language={question.language} suggestedDocumentType={question.suggested_document_type} />
       ) : (
-        <p ref={answerRef} dir="auto" className={`${styles.shortAnswer} foreign`}>
+        // At most two lines; the rest is in the Q&A list.
+        <p ref={answerRef} dir="auto" className="foreign line-clamp-2">
           {answer}
         </p>
       )}
-      <p className={styles.answerLinks}>
+      <p className="flex flex-wrap gap-4">
         {cutShort && <a href={anchor}>{t("more")}</a>}
         <a href={anchor}>{t("see_in_list")}</a>
       </p>
