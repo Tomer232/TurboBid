@@ -1,8 +1,10 @@
 import { Check, Circle, Minus, X, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { COLOUR_TINT } from "@/components/badges/badge-colours";
 import { inBadgeOrder } from "@/components/badges/badge-order";
+import { Badge } from "@/components/ui/badge";
 import type { BadgeColour, BadgeColourOut } from "@/lib/api/types";
-import styles from "./card.module.css";
+import { cn } from "@/lib/utils";
 
 const ICONS: Record<BadgeColour, LucideIcon> = {
   green: Check,
@@ -17,20 +19,28 @@ const ICONS: Record<BadgeColour, LucideIcon> = {
 export function CardBadges({ badges }: { badges: BadgeColourOut[] }) {
   const t = useTranslations();
   if (badges.length === 0) {
-    return <p className={`${styles.muted} type-body-sm`}>{t("card.not_checked")}</p>;
+    return <p className="type-body-sm text-ink-muted">{t("card.not_checked")}</p>;
   }
   return (
-    <ul className={styles.badges}>
+    <ul className="flex flex-wrap gap-1">
       {inBadgeOrder(badges).map(({ badge, colour }) => {
         const Icon = ICONS[colour];
         return (
-          <li key={badge} className={`${styles.badge} ${styles[colour]}`} data-colour={colour}>
-            <Icon size={12} strokeWidth={2.5} aria-hidden="true" data-icon={colour} />
-            <span aria-hidden="true">{t(`badges.${badge}`)}</span>
-            <span className="visually-hidden">
-              {t("card.badge_colour", { badge: t(`badges.${badge}`), colour: t(`badge_colours.${colour}`) })}
-            </span>
-          </li>
+          // Smaller than a status pill: tighter, and in the badge's name as written.
+          <Badge
+            key={badge}
+            asChild
+            className={cn(COLOUR_TINT[colour], "px-1.5 py-px tracking-normal normal-case")}
+            data-colour={colour}
+          >
+            <li>
+              <Icon size={12} strokeWidth={2.5} aria-hidden="true" data-icon={colour} />
+              <span aria-hidden="true">{t(`badges.${badge}`)}</span>
+              <span className="sr-only">
+                {t("card.badge_colour", { badge: t(`badges.${badge}`), colour: t(`badge_colours.${colour}`) })}
+              </span>
+            </li>
+          </Badge>
         );
       })}
     </ul>
