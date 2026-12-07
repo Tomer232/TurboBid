@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { AuctionPanel } from "@/components/auction/AuctionPanel";
+import { PriceBar } from "@/components/auction/PriceBar";
 import { BadgeList } from "@/components/badges/BadgeList";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { CarFacts } from "@/components/listing/CarFacts";
@@ -87,7 +87,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
           facts={listing.facts}
         />
       </div>
-      <AuctionPanel initialListing={listing} initialBids={bids} />
+      <PriceBar initialListing={listing} initialBids={bids} />
     </div>
   );
 }
