@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check:catalogues": "node scripts/check-catalogues.mjs",
+    "check:styles": "node scripts/check-styles.mjs",
     "e2e": "playwright test"
   },
   "dependencies": {
