@@ -2,29 +2,13 @@
 
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
-import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import problemStyles from "@/components/errors/ProblemMessage.module.css";
 import { Field } from "@/components/form/TextField";
 import formStyles from "@/components/form/form.module.css";
 import { problemOf } from "@/lib/api/request";
 import type { Problem } from "@/lib/api/types";
 import { textProblem, type TextLimits } from "@/lib/question-text";
-import { minutesToWait } from "@/lib/time-left";
+import { QuestionProblem } from "./QuestionProblem";
 import styles from "./questions.module.css";
-
-/** A problem as a sentence. A `429` that says how long to wait says it in minutes (AC-33). */
-function SendProblem({ problem }: { problem: Problem }) {
-  const t = useTranslations("questions");
-  if (problem.code === "rate_limited" && problem.retry_after !== undefined) {
-    const minutes = minutesToWait(problem.retry_after);
-    return (
-      <p role="alert" className={`${problemStyles.problem} type-body-sm`}>
-        {t("rate_limited_wait", { minutes })}
-      </p>
-    );
-  }
-  return <ProblemMessage problem={problem} />;
-}
 
 interface QuestionTextFormProps {
   label: string;
@@ -90,7 +74,7 @@ export function QuestionTextForm({ label, hint, submitLabel, pendingLabel, limit
           {pending ? pendingLabel : ""}
         </p>
       </div>
-      {problem && <SendProblem problem={problem} />}
+      {problem && <QuestionProblem problem={problem} />}
     </form>
   );
 }

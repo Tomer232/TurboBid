@@ -12,6 +12,11 @@ import { ReplyForm } from "./ReplyForm";
 import { SellerReply } from "./SellerReply";
 import styles from "./questions.module.css";
 
+/** CP-14: the id of a question in a list, for a link that scrolls to it. */
+export function questionAnchor(questionId: string): string {
+  return `question-${questionId}`;
+}
+
 interface QuestionItemProps {
   question: QuestionOut;
   factSources: Map<string, FactSource>;
@@ -28,7 +33,7 @@ export function QuestionItem({ question, factSources, canReply, onReplied, conte
   const t = useTranslations("questions");
   const formats = useFormats();
   return (
-    <li className={styles.question} data-question-status={question.status}>
+    <li id={questionAnchor(question.id)} className={styles.question} data-question-status={question.status}>
       {context}
       <p className={`${styles.muted} type-body-sm`}>
         {t.rich("asked_by", {

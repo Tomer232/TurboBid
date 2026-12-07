@@ -15,6 +15,7 @@ import { SearchResults, type Search } from "./SearchResults";
  * the page only, so a reload brings the browsing view back. */
 export function HomeSearch({ children }: { children: ReactNode }) {
   const t = useTranslations("find");
+  const chat = useTranslations("chat");
   const fieldErrors = useTranslations("field_errors");
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
@@ -68,7 +69,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <SkipToChatBar />
+      <SkipToChatBar label={chat("skip_to_bar")} />
       {search ? <SearchResults search={search} onRemoveFilter={removeFilter} onBack={backToAllAuctions} /> : children}
       <ChatBar
         label={t("label")}

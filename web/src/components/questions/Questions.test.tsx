@@ -12,6 +12,7 @@ import {
 } from "../../../test/fixtures.mjs";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { AwaitingReplies } from "./AwaitingReplies";
+import { CarQuestions } from "./CarQuestions";
 import { QuestionsSection } from "./QuestionsSection";
 
 const NOW = Date.parse("2026-12-05T10:00:00Z");
@@ -26,16 +27,12 @@ interface SectionOptions {
   status?: ListingStatus;
 }
 
+/** The Q&A list and the chat bar as the car page puts them together. */
 function renderSection({ questions = liveListingQuestions(NOW), user = null, locale = "en", status = "live" }: SectionOptions = {}) {
   return renderInApp(
-    <QuestionsSection
-      listingId={LISTING.id}
-      listingStatus={status}
-      sellerId={SELLER.id}
-      initialQuestions={questions}
-      documents={LISTING.documents}
-      facts={LISTING.facts}
-    />,
+    <CarQuestions listingId={LISTING.id} sellerId={SELLER.id} live={status === "live"} initialQuestions={questions}>
+      <QuestionsSection sellerId={SELLER.id} documents={LISTING.documents} facts={LISTING.facts} />
+    </CarQuestions>,
     { user, locale },
   );
 }
@@ -154,56 +151,66 @@ describe("the Q&A list (Q-5.a)", () => {
   });
 });
 
-describe("the question box (Q-1.a)", () => {
-  it("AC-32: a signed-in buyer on a live listing gets one box, after the list", () => {
+describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
+  it("AC-5: one input with the car's placeholder and one Ask button, after the list", () => {
     renderSection({ user: BUYER });
-    const boxes = screen.getAllByLabelText("Ask about this car");
-    expect(boxes).toHaveLength(1);
+    const inputs = screen.getAllByLabelText("Ask about this car");
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toHaveAttribute("placeholder", "Type your question about this car");
+    expect(screen.getAllByRole("button", { name: "Ask" })).toHaveLength(1);
     const list = document.querySelector("ul");
-    expect(list!.compareDocumentPosition(boxes[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(list!.compareDocumentPosition(inputs[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("AC-32: signed out, a link to sign in that comes back here", () => {
-    renderSection({ user: null });
-    expect(screen.queryByLabelText("Ask about this car")).toBeNull();
-    expect(screen.getByRole("link", { name: "Sign in to ask a question" })).toHaveAttribute(
-      "href",
-      `/en/sign-in?next=${encodeURIComponent(`/listings/${LISTING_IDS.live}`)}`,
-    );
+  it("AC-5: in Hebrew, the placeholder and the button are worded in Hebrew", () => {
+    renderSection({ user: BUYER, locale: "he" });
+    expect(screen.getByLabelText("שאלה על הרכב")).toHaveAttribute("placeholder", "הקלידו כאן שאלה על הרכב");
+    expect(screen.getByRole("button", { name: "שליחת השאלה" })).toBeInTheDocument();
   });
 
-  it("AC-32: the seller gets no box", () => {
+  it("AC-4: the seller gets no bar", () => {
     renderSection({ user: SELLER_USER });
     expect(screen.queryByLabelText("Ask about this car")).toBeNull();
   });
 
-  it("AC-32: a closed listing shows no box and no sign-in link", () => {
+  it("AC-4: a closed listing shows no bar", () => {
     renderSection({ user: BUYER, status: "closed" });
     expect(screen.queryByLabelText("Ask about this car")).toBeNull();
-    expect(screen.queryByRole("link", { name: "Sign in to ask a question" })).toBeNull();
   });
 
-  it("AC-32: client checks mirror 3 to 500 characters, before any request", () => {
+  it("AC-26: signed out, sending asks to sign in and comes back here, keeping the text, with no request", () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    renderSection({ user: null });
+    typeQuestion("Were there claims?");
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+
+    expect(screen.getByRole("link", { name: "Sign in to ask a question" })).toHaveAttribute(
+      "href",
+      `/en/sign-in?next=${encodeURIComponent(`/listings/${LISTING_IDS.live}`)}`,
+    );
+    expect(screen.getByLabelText("Ask about this car")).toHaveValue("Were there claims?");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("AC-26: client checks mirror 3 to 500 characters, before any request", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
     renderSection({ user: BUYER });
     typeQuestion("  ab  ");
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
-    expect(screen.getByLabelText("Ask about this car")).toHaveAccessibleDescription(/This is too short\./);
+    expect(screen.getByRole("alert")).toHaveTextContent("This is too short.");
     typeQuestion("a".repeat(501));
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
-    expect(screen.getByLabelText("Ask about this car")).toHaveAccessibleDescription(/This is too long\./);
+    expect(screen.getByRole("alert")).toHaveTextContent("This is too long.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("AC-33: sending disables the box and shows progress; a 201 goes to the top and clears the box", async () => {
+  it("AC-26: sending shows progress; the answer shows in the card and at the top of the list, and the bar empties", async () => {
     const answer = deferred<Response>();
     const fetchMock = vi.spyOn(globalThis, "fetch").mockReturnValue(answer.promise);
     renderSection({ user: BUYER });
     typeQuestion("  Were there claims?  ");
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
 
-    const box = screen.getByLabelText("Ask about this car");
-    expect(box).toBeDisabled();
     expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent("Looking for the answer in this listing's sources");
     const [url, init] = fetchMock.mock.calls[0];
@@ -214,15 +221,17 @@ describe("the question box (Q-1.a)", () => {
     expect(questionItems()).toHaveLength(4);
     expect(questionItems()[0]).toHaveTextContent("Were there claims?");
     expect(questionItems()[0]).toHaveTextContent("Insurance claims report, page 2");
-    expect(box).toBeEnabled();
-    expect(box).toHaveValue("");
+    const toSources = screen.getByRole("link", { name: "See the answer's sources" });
+    expect(toSources).toHaveAttribute("href", `#${questionItems()[0].id}`);
+    expect(toSources.closest("[class*=answerCard]")).toHaveTextContent("The insurance claims report lists one claim.");
+    expect(screen.getByLabelText("Ask about this car")).toHaveValue("");
     expect(screen.getByRole("status")).toHaveTextContent("");
   });
 
   it.each([
     ["declined", "This question is not about the car, so it was not answered."],
     ["failed", "The answer could not be prepared. Try again in a moment."],
-  ] as const)("AC-33: a %s result is shown under the box only", async (status, sentence) => {
+  ] as const)("AC-26: a %s result is shown in the card only", async (status, sentence) => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(201, askedQuestion(status)));
     renderSection({ user: BUYER });
     typeQuestion("Were there claims?");
@@ -233,7 +242,7 @@ describe("the question box (Q-1.a)", () => {
     expect(questionItems().some((item) => item.textContent?.includes(sentence))).toBe(false);
   });
 
-  it("AC-33: a 429 says how long to wait, from Retry-After, and keeps the text", async () => {
+  it("AC-26: a 429 says how long to wait, from Retry-After, and keeps the text", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ status: 429, code: "rate_limited", request_id: "r-1" }), {
         status: 429,
@@ -250,7 +259,7 @@ describe("the question box (Q-1.a)", () => {
     expect(screen.getByLabelText("Ask about this car")).toHaveValue("Were there claims?");
   });
 
-  it("AC-33: a 503 shows its sentence and keeps the text", async () => {
+  it("AC-26: a 503 shows its sentence and keeps the text", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       jsonResponse(503, { status: 503, code: "ai_unavailable", request_id: "r-2" }),
     );

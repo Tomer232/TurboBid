@@ -1,35 +1,107 @@
 .page {
-  padding: var(--space-6) var(--space-4) var(--space-12);
-}
-
-/* Two columns on desktop: wide content, narrow bid panel (design README, Listing page). */
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  align-items: start;
-  gap: var(--space-12);
-}
-
-.main {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  min-inline-size: 0;
+  padding: var(--space-6) var(--space-4) var(--space-12);
 }
 
-.main h1 {
+/* SH-3: room for the last content to scroll clear of the chat bar. */
+.withChatBar {
+  padding-block-end: 160px;
+}
+
+/* CP-1: the car's name and year in 36px display type, the seller's title under it. */
+.title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.name {
+  font-family: var(--face-display);
+  font-size: 36px;
+  line-height: 42px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 900px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-6);
+.sellerTitle {
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+/* CP-11: one column under 1,000px, the sidebar after the main column. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+.badges,
+.price,
+.details {
+  min-inline-size: 0;
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sidebarCards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* From 1,000px a 280px sidebar beside the main column. Its heading sits beside the badge
+   row and its first card is level with the price bar (CP-12); with no sidebar the main
+   column takes the width. */
+@media (min-width: 1000px) {
+  .layout:has(> .sidebar) {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    grid-template-rows: auto auto 1fr;
+    column-gap: var(--space-12);
   }
 
-  /* Room for the bid bar pinned to the bottom. */
-  .page {
-    padding-block-end: 240px;
+  .badges {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .price {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .details {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .sidebar {
+    display: grid;
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    grid-template-rows: subgrid;
+    gap: normal;
+  }
+
+  .sidebarHeading {
+    align-self: end;
+  }
+
+  .sidebarCards {
+    grid-row: 2 / span 2;
+    align-self: start;
   }
 }
 
@@ -46,36 +118,6 @@
 }
 
 .muted {
-  color: var(--ink-muted);
-}
-
-.photos {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.cover,
-.thumbnail {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: var(--surface-2);
-}
-
-.cover {
-  grid-column: 1 / -1;
-}
-
-.cover img,
-.thumbnail img {
-  object-fit: cover;
-}
-
-.noPhoto {
-  display: grid;
-  place-items: center;
   color: var(--ink-muted);
 }
 
@@ -105,8 +147,8 @@
   color: var(--ink-muted);
 }
 
-/* MS-4: a neutral card under its own heading, apart from the badge rows; no level colour,
-   so it never reads as a finding about this car. */
+/* MS-4: a neutral card under its own heading, apart from the badges; no level colour, so it
+   never reads as a finding about this car. */
 .modelStats {
   display: flex;
   flex-direction: column;
