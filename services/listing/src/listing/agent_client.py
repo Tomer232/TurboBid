@@ -3,9 +3,11 @@
 - `POST /internal/v1/answers`: answer one question with the listing context.
 - `POST /internal/v1/find/filters`: turn a visitor's words into the F-1 filters.
 - `POST /internal/v1/retrieval/listing-cards`: rank listing cards by a query (spec 004).
+- `POST /internal/v1/listing-texts`: write a listing's title and description (spec 021).
 
 No retries: a failed question is stored as such and the buyer can send it again (QA-11),
-and a failed find is the visitor's to retry (FB-8).
+a failed find is the visitor's to retry (FB-8), and a seller without generated text types
+it (spec 021 WS-4).
 """
 
 from __future__ import annotations
@@ -24,11 +26,16 @@ from listing.schemas import (
     CardRankResults,
     FindFiltersRequest,
     FindFiltersResult,
+    ListingTextFacts,
+    ListingTextOut,
 )
 
 ANSWERS_PATH = "/internal/v1/answers"
 FIND_FILTERS_PATH = "/internal/v1/find/filters"
 LISTING_CARDS_PATH = "/internal/v1/retrieval/listing-cards"
+LISTING_TEXTS_PATH = "/internal/v1/listing-texts"
+# Spec 021 LS-4: the seller waits at most this long for the generated text.
+LISTING_TEXT_TIMEOUT_SECONDS = 20
 # Spec 004 caps card ranking at 20 results a call.
 CARD_RANK_MAX_RESULTS = 20
 
@@ -47,7 +54,8 @@ class AgentClient:
         timeout_seconds: float,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        self._client = httpx.Client(base_url=base_url, timeout=timeout_seconds, transport=transport)
+        self._client = httpx.Client(base_url=base_url, transport=transport)
+        self._timeout_seconds = timeout_seconds
 
     def close(self) -> None:
         self._client.close()
@@ -71,23 +79,40 @@ class AgentClient:
         ranked = self._post(LISTING_CARDS_PATH, request, CardRankResults)
         return [hit.listing_id for hit in ranked.results]
 
+    def listing_text(self, facts: ListingTextFacts) -> ListingTextOut:
+        """LS-4: `502 listing_text_invalid`, `503 model_unavailable` and a timeout all raise
+        AgentUnavailable; the seller then types the text."""
+        return self._post(
+            LISTING_TEXTS_PATH, facts, ListingTextOut, timeout_seconds=LISTING_TEXT_TIMEOUT_SECONDS
+        )
+
     def _post[Result: BaseModel](
-        self, path: str, body: BaseModel, result_type: type[Result]
+        self,
+        path: str,
+        body: BaseModel,
+        result_type: type[Result],
+        timeout_seconds: float | None = None,
     ) -> Result:
         headers = {
             REQUEST_ID_HEADER: get_request_id() or new_request_id(),
             "Content-Type": "application/json",
         }
         try:
-            response = self._client.post(path, content=body.model_dump_json(), headers=headers)
+            response = self._client.post(
+                path,
+                content=body.model_dump_json(),
+                headers=headers,
+                timeout=timeout_seconds or self._timeout_seconds,
+            )
         except httpx.HTTPError as exc:
             log.warning(
                 "agent-service call failed", extra={"path": path, "error": type(exc).__name__}
             )
             raise AgentUnavailable(type(exc).__name__) from exc
         if response.status_code != 200:
-            # 503 is expected when Bedrock is down; anything else is a bug.
-            level = logging.WARNING if response.status_code == 503 else logging.ERROR
+            # 503 is expected when Bedrock is down and 502 when the model's answer fails
+            # agent-service's checks; anything else is a bug.
+            level = logging.WARNING if response.status_code in (502, 503) else logging.ERROR
             log.log(
                 level, "agent-service refused", extra={"path": path, "status": response.status_code}
             )

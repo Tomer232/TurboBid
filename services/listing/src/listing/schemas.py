@@ -8,6 +8,7 @@ from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -27,13 +28,16 @@ from listing.registry import LookupOutcome
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 Locale = Literal["he", "en"]
-DurationCode = Literal["10m", "1h", "24h", "7d"]
+DurationCode = Literal["10m", "1h", "24h", "7d", "30d", "custom"]
 StatusCode = Literal["draft", "checking", "live", "check_failed", "closed"]
 OutcomeCode = Literal["sold", "reserve_not_met", "no_bids"]
 
 Mileage = Annotated[StrictInt, Field(ge=0, le=999_999)]
 Price = Annotated[StrictInt, Field(ge=1, le=1_000_000_000)]
-Title = Annotated[StrictStr, Field(min_length=5, max_length=120)]
+TITLE_MIN_LENGTH = 5
+TitleText = Annotated[
+    StrictStr, Field(max_length=120, description=f"Empty, or {TITLE_MIN_LENGTH} to 120 characters")
+]
 Description = Annotated[StrictStr, Field(max_length=5000)]
 
 
@@ -337,23 +341,69 @@ class SellerBadgeOut(BadgeOut):
 # ---------- listings ----------
 
 
+class LocalizedText(BaseModel):
+    """A listing's title or description in both languages (spec 021 L-17)."""
+
+    he: str
+    en: str
+
+
+class LocalizedTitleIn(RequestModel):
+    """LS-6: a language left out or empty is a copy of the other; one of them is required."""
+
+    he: TitleText = ""
+    en: TitleText = ""
+
+    @model_validator(mode="after")
+    def _fill_missing_language(self) -> LocalizedTitleIn:
+        if not self.he and not self.en:
+            raise ValueError("title_required")
+        for text in (self.he, self.en):
+            if text and len(text) < TITLE_MIN_LENGTH:
+                raise ValueError("title_too_short")
+        self.he = self.he or self.en
+        self.en = self.en or self.he
+        return self
+
+
+class LocalizedDescriptionIn(RequestModel):
+    """LS-6: a language left out or empty is a copy of the other; both may be empty."""
+
+    he: Description = ""
+    en: Description = ""
+
+    @model_validator(mode="after")
+    def _fill_missing_language(self) -> LocalizedDescriptionIn:
+        self.he = self.he or self.en
+        self.en = self.en or self.he
+        return self
+
+
+CustomEnd = Annotated[
+    AwareDatetime,
+    Field(description="UTC; 10 minutes to 30 days ahead. Only with duration `custom` (LS-9)"),
+]
+
+
 class ListingCreateIn(RequestModel):
     plate: StrictStr
     mileage: Mileage
-    title: Title
-    description: Description = ""
+    title: LocalizedTitleIn
+    description: LocalizedDescriptionIn = Field(default_factory=LocalizedDescriptionIn)
     starting_price: Price
     reserve_price: Price | None = None
     duration: DurationCode
+    custom_ends_at: CustomEnd | None = None
 
 
 class ListingPatchIn(RequestModel):
     mileage: Mileage | None = None
-    title: Title | None = None
-    description: Description | None = None
+    title: LocalizedTitleIn | None = None
+    description: LocalizedDescriptionIn | None = None
     starting_price: Price | None = None
     reserve_price: Price | None = None
     duration: DurationCode | None = None
+    custom_ends_at: CustomEnd | None = None
 
 
 class StatusReason(BaseModel):
@@ -390,9 +440,6 @@ class ListingOut(BaseModel):
     `reserve_met` is present only when `has_reserve` is true (spec 002 B-6.a, AC-10).
     """
 
-    # The output schema is the field list as declared, so `reserve_met` shows as optional.
-    model_config = ConfigDict(json_schema_mode_override="validation")
-
     id: uuid.UUID
     seller: SellerRef
     plate: str
@@ -401,8 +448,8 @@ class ListingOut(BaseModel):
         description="L-14.a: the registry holds no mileage for this car (never tested)"
     )
     mileage: int
-    title: str
-    description: str
+    title: LocalizedText
+    description: LocalizedText
     starting_price: int
     has_reserve: bool
     duration: DurationCode
@@ -442,10 +489,11 @@ class ListingOut(BaseModel):
 
 
 class SellerListingOut(ListingOut):
-    """The seller's view adds the reserve and, for check_failed, the reason."""
+    """The seller's view adds the reserve, the custom end and, for check_failed, the reason."""
 
     reserve_price: int | None
     status_reason: StatusReason | None
+    custom_ends_at: datetime | None = Field(description="Set when duration is `custom` (LS-12)")
 
 
 class ListingPage(BaseModel):
@@ -827,7 +875,7 @@ class QuestionPage(BaseModel):
 
 
 class AwaitingReplyOut(QuestionOut):
-    listing_title: str
+    listing_title: LocalizedText
 
 
 class AwaitingReplyList(BaseModel):
@@ -1077,3 +1125,27 @@ class CardRankHit(BaseModel):
 
 class CardRankResults(BaseModel):
     results: list[CardRankHit] = Field(description="Best match first")
+
+
+# ---------- the generated listing text (spec 021b) ----------
+
+
+class ListingTextIn(RequestModel):
+    plate: StrictStr
+    mileage: Mileage
+
+
+class ListingTextOut(BaseModel):
+    """The title and description the model wrote. agent-service answers with the same body
+    (spec 021, section 5.1)."""
+
+    title: LocalizedText
+    description: LocalizedText
+
+
+class ListingTextFacts(BaseModel):
+    """What agent-service gets: the car card without plate, VIN and owners (LT-3)."""
+
+    car: dict[str, Any]
+    mileage: int
+    today: date = Field(description="Today in Israel time")

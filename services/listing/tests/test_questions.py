@@ -586,6 +586,9 @@ def test_ac11_awaiting_reply_lists_not_provided_questions_oldest_first(
     items = resp.json()["items"]
     assert [q["id"] for q in items] == [oldest, newer]
     assert items[0]["listing_id"] == first["id"]
-    assert items[0]["listing_title"] == "Family car, one owner"
+    assert items[0]["listing_title"] == {
+        "he": "רכב משפחתי, יד ראשונה",
+        "en": "Family car, one owner",
+    }
     assert all(q["status"] == "not_provided" for q in items)
     assert make_client().get("/api/v1/users/me/questions/awaiting-reply").status_code == 401

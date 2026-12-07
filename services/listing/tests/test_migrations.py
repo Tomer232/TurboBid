@@ -269,7 +269,8 @@ def test_017_ca1_existing_listings_start_at_attempt_zero_and_downgrade_cleanly(d
         )
         conn.execute(insert_listing, {"id": uuid.uuid4(), "seller": user_id, "plate": "1234567"})
 
-    command.upgrade(cfg, "head")
+    # 0010's release; from 0012 on, listings have no single-language title (spec 021 LS-5).
+    command.upgrade(cfg, "0010")
     with engine.begin() as conn:
         conn.execute(insert_listing, {"id": uuid.uuid4(), "seller": user_id, "plate": "7654321"})
         attempts = conn.execute(text("SELECT check_attempt FROM listing.listings")).scalars()
@@ -339,5 +340,50 @@ def test_018_ac3_lien_reports_become_other_and_the_type_is_refused(database_url)
         conn.execute(insert_document, {"id": uuid.uuid4(), "listing": listing_id, "sha": "b" * 64})
 
     command.downgrade(cfg, "0010")
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def test_021_ac16_the_title_is_copied_into_both_languages(database_url):
+    """Spec 021 AC-16 / LS-5: a listing titled "testing" has that title in both languages
+    after the upgrade, the old columns are gone, and the downgrade brings the title back."""
+    url, engine = _scratch_database(database_url, "_mig021")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0011")
+    user_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'm@example.com', 'Mig', 'x')"
+            ),
+            {"id": user_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.listings (id, seller_id, plate, car, mileage, title, "
+                "description, starting_price, duration, status) VALUES (:id, :seller, "
+                "'1234567', '{}', 1000, 'testing', 'a description', 100, '24h', 'draft')"
+            ),
+            {"id": uuid.uuid4(), "seller": user_id},
+        )
+
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        row = conn.execute(
+            text(
+                "SELECT title_he, title_en, description_he, description_en, custom_ends_at "
+                "FROM listing.listings"
+            )
+        ).one()
+    assert tuple(row) == ("testing", "testing", "a description", "a description", None)
+    columns = {c["name"] for c in inspect(engine).get_columns("listings", schema="listing")}
+    assert {"title", "description"}.isdisjoint(columns)
+    assert "listing_text_requests" in inspect(engine).get_table_names(schema="listing")
+
+    command.downgrade(cfg, "0011")
+    with engine.begin() as conn:
+        title = conn.execute(text("SELECT title FROM listing.listings")).scalar_one()
+    assert title == "testing"
     command.upgrade(cfg, "head")
     engine.dispose()

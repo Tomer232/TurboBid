@@ -108,7 +108,7 @@ def _clean(request: pytest.FixtureRequest) -> None:
                 "registry.recalls, registry.recall_campaigns, registry.model_specs, "
                 "registry.list_prices, registry.plate_status, registry.licensed_garages, "
                 "registry.datasets, registry.history, registry.load_runs, registry.model_stats, "
-                "listing.find_requests "
+                "listing.find_requests, listing.listing_text_requests "
                 "CASCADE"
             )
         )

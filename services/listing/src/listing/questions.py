@@ -29,6 +29,7 @@ from listing.schemas import (
     AwaitingReplyList,
     AwaitingReplyOut,
     CitationOut,
+    LocalizedText,
     QuestionIn,
     QuestionOut,
     QuestionPage,
@@ -338,7 +339,7 @@ def reply_to_question(
 def awaiting_reply(user: CurrentUser, db: DB) -> AwaitingReplyList:
     """QA-10: the seller's not_provided questions across their listings, oldest first."""
     rows = db.execute(
-        select(Question, User.display_name, Listing.title)
+        select(Question, User.display_name, Listing.title_he, Listing.title_en)
         .join(Listing, Listing.id == Question.listing_id)
         .join(User, User.id == Question.asker_id)
         .where(
@@ -349,7 +350,10 @@ def awaiting_reply(user: CurrentUser, db: DB) -> AwaitingReplyList:
     ).all()
     return AwaitingReplyList(
         items=[
-            AwaitingReplyOut(**question_view(question, name).model_dump(), listing_title=title)
-            for question, name, title in rows
+            AwaitingReplyOut(
+                **question_view(question, name).model_dump(),
+                listing_title=LocalizedText(he=title_he, en=title_en),
+            )
+            for question, name, title_he, title_en in rows
         ]
     )

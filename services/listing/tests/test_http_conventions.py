@@ -91,7 +91,7 @@ def test_ac20_route_errors_are_problem_json_with_section4_codes(client, make_cli
         client.post("/api/v1/listings", json=listing_body(starting_price=10, reserve_price=5))
     )
     lid = make_live(client)["id"]
-    responses.append(client.patch(f"/api/v1/listings/{lid}", json={"title": "Another one"}))
+    responses.append(client.patch(f"/api/v1/listings/{lid}", json={"title": {"en": "Another one"}}))
     responses.append(client.post(f"/api/v1/listings/{lid}/submit"))
     other = make_client()
     sign_up(other)

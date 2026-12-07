@@ -24,12 +24,13 @@ def _fixed_clock(clock):
 
 
 def add_mileage_row(engine, never_tested: bool) -> None:
-    """The registry's mileage row and one owner: no reading for a never-tested car (G-7.d)."""
+    """The registry's mileage row and one owner: no reading for a never-tested car (G-7.d).
+    A tested car's reading is below the typed 31,000 km, which spec 021 LS-8 requires."""
     with Session(engine) as session:
         session.add(
             Mileage(
                 plate=PLATE,
-                last_test_km=None if never_tested else 80000,
+                last_test_km=None if never_tested else 30000,
                 never_tested=never_tested,
                 first_registered=date(2024, 3, 1),
                 structural_change=False,
