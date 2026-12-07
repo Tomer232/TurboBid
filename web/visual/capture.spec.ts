@@ -119,6 +119,10 @@ for (const state of chosenStates()) {
         await page.goto(`/${locale}${state.path}`);
         await page.waitForLoadState("networkidle");
         await state.prepare?.(page, locale);
+        await expect(
+          page.getByText(text(locale, "errors.network_error")),
+          "the page could not reach the mock API: build the app with LISTING_API_URL set",
+        ).toHaveCount(0);
         await stopClocks(page);
         const options = {
           path: `visual-output/${LABEL}/${state.name}-${locale}-${width}.png`,

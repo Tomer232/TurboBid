@@ -37,6 +37,8 @@ export default defineConfig({
       command: `npx next start --port ${VISUAL_APP_PORT}`,
       cwd: process.env.VISUAL_APP_DIR ?? "..",
       url: `http://127.0.0.1:${VISUAL_APP_PORT}/he`,
+      // The server components call the API directly, so the server needs it as well as the build.
+      env: { LISTING_API_URL: `http://127.0.0.1:${VISUAL_MOCK_API_PORT}` },
       reuseExistingServer: false,
     },
   ],
