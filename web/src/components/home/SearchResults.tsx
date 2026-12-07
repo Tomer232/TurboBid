@@ -1,0 +1,94 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useEffect, useId, useState } from "react";
+import { ListingCard } from "@/components/card/ListingCard";
+import { ProblemMessage } from "@/components/errors/ProblemMessage";
+import { FilterChips } from "@/components/find/FilterChips";
+import { getListings } from "@/lib/api/listing-browser";
+import { problemOf } from "@/lib/api/request";
+import type { FindFilters, FindOut, ListingPage, Problem } from "@/lib/api/types";
+import { findFiltersQuery, pageQuery } from "@/lib/browse-query";
+import { AuctionList } from "./AuctionList";
+import styles from "./home.module.css";
+
+/** What the page shows after a search: the answer of "find me a car", or, once the visitor
+ * removed a chip, the live cars for the filters that are left. */
+export type Search = { kind: "found"; answer: FindOut } | { kind: "narrowed"; filters: FindFilters };
+
+/** HM-16, HM-17: the matches in the API's order, each with its "why" line, or one sentence
+ * when nothing live matches. */
+function FoundCars({ answer }: { answer: FindOut }) {
+  const t = useTranslations("find");
+  const headingId = useId();
+  if (answer.results.length === 0) return <p className={styles.empty}>{t("no_results")}</p>;
+  return (
+    <>
+      <h1 id={headingId} className="type-h1">
+        {t("results_heading", { count: answer.results.length })}
+      </h1>
+      <ul className={styles.resultGrid} aria-labelledby={headingId}>
+        {answer.results.map(({ listing, why }) => (
+          <li key={listing.id}>
+            <ListingCard listing={listing} why={{ text: why, language: answer.language }} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** HM-15: the live cars for the filters left, best documented first, as plain cards. */
+function NarrowedCars({ filters }: { filters: FindFilters }) {
+  const t = useTranslations("find");
+  const [loaded, setLoaded] = useState<ListingPage | Problem | null>(null);
+  const query = findFiltersQuery(filters).toString();
+
+  useEffect(() => {
+    let current = true;
+    getListings(pageQuery(new URLSearchParams(query), 1)).then(
+      (page) => current && setLoaded(page),
+      (error) => current && setLoaded(problemOf(error)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [query]);
+
+  if (loaded === null) return <p role="status">{t("finding")}</p>;
+  if ("code" in loaded) return <ProblemMessage problem={loaded} />;
+  return (
+    <>
+      <h1 className="type-h1">{t("narrowed_heading", { count: loaded.total })}</h1>
+      <AuctionList firstPage={loaded} query={query} emptyMessage={t("no_results")} />
+    </>
+  );
+}
+
+interface SearchResultsProps {
+  search: Search;
+  onRemoveFilter: (filter: keyof FindFilters) => void;
+  onBack: () => void;
+}
+
+/** HM-14 to HM-17: what was searched for, with a way back, then the cars. */
+export function SearchResults({ search, onRemoveFilter, onBack }: SearchResultsProps) {
+  const t = useTranslations("find");
+  const filters = search.kind === "found" ? search.answer.filters : search.filters;
+
+  return (
+    <div className={styles.search}>
+      <div className={styles.searchedFor}>
+        <FilterChips filters={filters} onRemove={onRemoveFilter} />
+        <button type="button" className={styles.backButton} onClick={onBack}>
+          {t("back")}
+        </button>
+      </div>
+      {search.kind === "found" ? (
+        <FoundCars answer={search.answer} />
+      ) : (
+        <NarrowedCars key={JSON.stringify(filters)} filters={filters} />
+      )}
+    </div>
+  );
+}

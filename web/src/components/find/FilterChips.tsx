@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, type ReactNode } from "react";
 import { BIDI_TAGS } from "@/components/text/Bidi";
@@ -32,27 +33,43 @@ function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, fo
   return chips;
 }
 
-/** FC-2: the filters the API applied, as read-only chips in the page's language. Nothing
- * when no filter was set. */
-export function FilterChips({ filters }: { filters: FindFilters }) {
+interface FilterChipsProps {
+  filters: FindFilters;
+  onRemove: (filter: keyof FindFilters) => void;
+}
+
+/** FC-2, HM-14, HM-15: the filters the API applied, as chips in the page's language, each
+ * with a remove control named after its chip. Nothing when no filter was set. */
+export function FilterChips({ filters, onRemove }: FilterChipsProps) {
   const t = useTranslations();
   const formats = useFormats();
-  const labelId = useId();
+  const id = useId();
   const chips = chipsOf(filters, t, formats);
   if (chips.length === 0) return null;
 
   return (
-    <div className={styles.searchedFor}>
-      <p id={labelId} className="type-label">
+    <>
+      <p id={`${id}-label`} className="type-label">
         {t("find.searched_for")}
       </p>
-      <ul className={styles.chips} aria-labelledby={labelId}>
+      <span id={`${id}-remove`} hidden>
+        {t("find.remove_filter")}
+      </span>
+      <ul className={styles.chips} aria-labelledby={`${id}-label`}>
         {chips.map(({ filter, label }) => (
           <li key={filter} className={`${styles.chip} type-body-sm`} data-filter={filter}>
-            {label}
+            <span id={`${id}-${filter}`}>{label}</span>
+            <button
+              type="button"
+              className={styles.removeChip}
+              aria-labelledby={`${id}-remove ${id}-${filter}`}
+              onClick={() => onRemove(filter)}
+            >
+              <X size={14} strokeWidth={1.5} aria-hidden="true" />
+            </button>
           </li>
         ))}
       </ul>
-    </div>
+    </>
   );
 }

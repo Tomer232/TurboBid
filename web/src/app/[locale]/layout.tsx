@@ -35,7 +35,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
         <NextIntlClientProvider>
           <SessionProvider>
             <QuestionLanguageProvider catalogues={QUESTION_LANGUAGE_MESSAGES}>
-              <a href="#main" className={styles.skipLink}>
+              <a href="#main" className="skip-link">
                 {t("skip_to_content")}
               </a>
               <SiteHeader />
