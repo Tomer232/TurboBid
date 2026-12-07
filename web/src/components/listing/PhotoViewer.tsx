@@ -3,11 +3,23 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DIRECTIONS } from "@/i18n/routing";
 import { photoSource } from "@/lib/api/listing-browser";
 import type { PhotoRef } from "@/lib/api/types";
-import styles from "./gallery.module.css";
+
+// CP-3: over the whole window, the count and the close button on top, the photo, then the
+// arrows; no entrance animation of its own.
+const FULL_WINDOW =
+  "start-0 top-0 h-dvh w-screen max-w-none translate-x-0 translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] rounded-none border-0 bg-surface-0 sm:max-w-none rtl:translate-x-0 data-open:animate-none data-closed:animate-none";
+
+// Each photo slides in from the right as it comes, unless the visitor asks for less motion.
+const SLIDE_IN =
+  "relative motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4 motion-safe:duration-180 motion-safe:ease-[ease-out]";
+
+const ROUND_BUTTON = "rounded-full hover:border-ink";
 
 interface PhotoViewerProps {
   photos: PhotoRef[];
@@ -15,29 +27,23 @@ interface PhotoViewerProps {
   shown: number | null;
   onShow: (index: number) => void;
   onClose: () => void;
+  /** Called once the viewer has closed, to put focus back on what opened it. */
+  returnFocus: () => void;
 }
 
-/** CP-3: every photo, one at a time, over the whole window, on the native modal dialog:
- * previous and next (also with the arrow keys, mirrored in Hebrew), the count, and Escape or
- * the close button to leave. */
-export function PhotoViewer({ photos, shown, onShow, onClose }: PhotoViewerProps) {
+/** CP-3: every photo, one at a time, over the whole window, in a modal dialog: previous and
+ * next (also with the arrow keys, mirrored in Hebrew), the count, and Escape or the close
+ * button to leave. Focus stays inside while it is open. */
+export function PhotoViewer({ photos, shown, onShow, onClose, returnFocus }: PhotoViewerProps) {
   const t = useTranslations("listing");
   const rightToLeft = DIRECTIONS[useLocale()] === "rtl";
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const count = photos.length;
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (shown !== null && !dialog.open) dialog.showModal();
-    if (shown === null && dialog.open) dialog.close();
-  }, [shown]);
 
   const index = shown ?? 0;
   const previous = () => onShow((index - 1 + count) % count);
   const next = () => onShow((index + 1) % count);
 
-  function onKeyDown(event: KeyboardEvent<HTMLDialogElement>) {
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const forward = rightToLeft ? "ArrowLeft" : "ArrowRight";
     const backward = rightToLeft ? "ArrowRight" : "ArrowLeft";
     if (event.key === forward) next();
@@ -45,33 +51,48 @@ export function PhotoViewer({ photos, shown, onShow, onClose }: PhotoViewerProps
   }
 
   return (
-    <dialog ref={dialogRef} className={styles.viewer} aria-label={t("photos_label")} onClose={onClose} onKeyDown={onKeyDown}>
-      <div className={styles.viewerTop}>
-        <p className="type-data" aria-live="polite">
-          {t("photo_alt", { number: index + 1, count })}
-        </p>
-        <button type="button" className={styles.viewerButton} onClick={() => dialogRef.current?.close()}>
-          <X size={20} strokeWidth={1.5} aria-hidden="true" />
-          <span className="visually-hidden">{t("close_photos")}</span>
-        </button>
-      </div>
-      {shown !== null && (
-        <div key={photos[index].id} className={styles.viewerPhoto}>
-          <Image src={photoSource(photos[index].url)} alt="" fill sizes="100vw" unoptimized />
+    <Dialog open={shown !== null} onOpenChange={(open) => !open && onClose()}>
+      {/* Radix gives focus back to a DialogTrigger, but any photo can open this viewer, so
+          the gallery says where focus goes instead. */}
+      <DialogContent
+        className={FULL_WINDOW}
+        aria-describedby={undefined}
+        onKeyDown={onKeyDown}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocus();
+        }}
+      >
+        <DialogTitle className="sr-only">{t("photos_label")}</DialogTitle>
+        <div className="flex items-center justify-between">
+          <p className="type-data" aria-live="polite">
+            {t("photo_alt", { number: index + 1, count })}
+          </p>
+          <DialogClose asChild>
+            <Button type="button" variant="secondary" size="icon" className={ROUND_BUTTON}>
+              <X size={20} strokeWidth={1.5} aria-hidden="true" />
+              <span className="sr-only">{t("close_photos")}</span>
+            </Button>
+          </DialogClose>
         </div>
-      )}
-      {count > 1 && (
-        <div className={styles.viewerArrows}>
-          <button type="button" className={styles.viewerButton} onClick={previous}>
-            <ChevronLeft className="directional" size={24} strokeWidth={1.5} aria-hidden="true" />
-            <span className="visually-hidden">{t("previous_photo")}</span>
-          </button>
-          <button type="button" className={styles.viewerButton} onClick={next}>
-            <ChevronRight className="directional" size={24} strokeWidth={1.5} aria-hidden="true" />
-            <span className="visually-hidden">{t("next_photo")}</span>
-          </button>
-        </div>
-      )}
-    </dialog>
+        {shown !== null && (
+          <div key={photos[index].id} className={SLIDE_IN}>
+            <Image src={photoSource(photos[index].url)} alt="" fill sizes="100vw" unoptimized className="object-contain" />
+          </div>
+        )}
+        {count > 1 && (
+          <div className="flex justify-center gap-4">
+            <Button type="button" variant="secondary" size="icon" className={ROUND_BUTTON} onClick={previous}>
+              <ChevronLeft className="directional" size={24} strokeWidth={1.5} aria-hidden="true" />
+              <span className="sr-only">{t("previous_photo")}</span>
+            </Button>
+            <Button type="button" variant="secondary" size="icon" className={ROUND_BUTTON} onClick={next}>
+              <ChevronRight className="directional" size={24} strokeWidth={1.5} aria-hidden="true" />
+              <span className="sr-only">{t("next_photo")}</span>
+            </Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

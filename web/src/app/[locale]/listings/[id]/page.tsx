@@ -11,7 +11,6 @@ import { DocumentFacts } from "@/components/listing/DocumentFacts";
 import { ENDING_SOON_COUNT, EndingSoon } from "@/components/listing/EndingSoon";
 import { Gallery } from "@/components/listing/Gallery";
 import { ModelStatsPanel } from "@/components/listing/ModelStatsPanel";
-import styles from "@/components/listing/listing.module.css";
 import { CarQuestions } from "@/components/questions/CarQuestions";
 import { QuestionsSection } from "@/components/questions/QuestionsSection";
 import type { Locale } from "@/i18n/routing";
@@ -20,6 +19,17 @@ import { problemOf } from "@/lib/api/request";
 import type { BidOut, ListingDetailOut, ListingOut, Problem, QuestionOut } from "@/lib/api/types";
 import { carName } from "@/lib/car";
 import { inLocale } from "@/lib/localized-text";
+import { cn } from "@/lib/utils";
+
+const PAGE = "flex flex-col gap-6 px-4 pt-6 pb-12";
+
+// CP-1: the car's name and year in 36px display type.
+const CAR_NAME = "font-display text-[36px] leading-[42px] font-extrabold tracking-[-0.01em] wrap-anywhere";
+
+// CP-11: one column under 1,000px, the sidebar after the main column. From 1,000px a 280px
+// sidebar beside it (EndingSoon places itself); with no sidebar the main column takes the width.
+const LAYOUT =
+  "grid grid-cols-1 gap-6 lg:has-[>aside]:grid-cols-[minmax(0,1fr)_280px] lg:has-[>aside]:grid-rows-[auto_auto_1fr] lg:has-[>aside]:gap-x-12";
 
 interface ListingPageProps {
   params: Promise<{ locale: Locale; id: string }>;
@@ -71,7 +81,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
   const [result, endingFirst] = await Promise.all([loadListing(id), loadEndingFirst()]);
   if ("problem" in result) {
     return (
-      <div className={styles.page}>
+      <div className={PAGE}>
         <ProblemMessage problem={result.problem} />
       </div>
     );
@@ -80,33 +90,34 @@ export default async function ListingPage({ params }: ListingPageProps) {
   const live = listing.status === "live";
 
   return (
-    <div className={`${styles.page} ${live ? styles.withChatBar : ""}`}>
+    // SH-3: on a live car, room for the last content to scroll clear of the chat bar.
+    <div className={cn(PAGE, live && "pb-40")}>
       <CarQuestions listingId={listing.id} sellerId={listing.seller.id} live={live} initialQuestions={questions}>
-        <div className={styles.title}>
-          <h1 className={styles.name}>
+        <div className="flex flex-col gap-1">
+          <h1 className={CAR_NAME}>
             <CarNameAndYear listing={listing} />
           </h1>
           {carName(listing.car, locale) && (
-            <p dir="auto" className={`${styles.sellerTitle} foreign`}>
+            <p dir="auto" className="foreign text-ink-muted wrap-anywhere">
               {inLocale(listing.title, locale)}
             </p>
           )}
         </div>
         <Gallery photos={listing.photos} />
-        <div className={styles.layout}>
-          <div className={styles.badges}>
+        <div className={LAYOUT}>
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
             <BadgeTiles badges={listing.badges} documents={listing.documents} facts={listing.facts} />
           </div>
-          <div className={styles.price}>
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             <PriceBar initialListing={listing} initialBids={bids} />
           </div>
-          <div className={styles.details}>
+          <div className="flex min-w-0 flex-col gap-12 lg:col-start-1 lg:row-start-3">
             <CarFacts listing={listing} />
-            <section className={styles.section} aria-labelledby="description-heading">
+            <section className="flex max-w-reading flex-col gap-2" aria-labelledby="description-heading">
               <h2 id="description-heading" className="type-h2">
                 {t("description_heading")}
               </h2>
-              <p dir="auto" className={`${styles.description} foreign`}>
+              <p dir="auto" className="foreign whitespace-pre-line wrap-anywhere">
                 {inLocale(listing.description, locale)}
               </p>
             </section>

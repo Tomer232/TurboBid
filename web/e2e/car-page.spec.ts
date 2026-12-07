@@ -50,6 +50,11 @@ test("AC-19 (CP-2, CP-3): All photos opens the viewer, arrows move, Escape close
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await expect(viewer).toContainText("Photo 5 of 5");
+  // Spec 023 AC-11: Tab goes round the viewer's three buttons and never leaves it.
+  for (let presses = 0; presses < 4; presses++) {
+    await page.keyboard.press("Tab");
+    expect(await viewer.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true);
+  }
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
   await expect(opener).toBeFocused();
