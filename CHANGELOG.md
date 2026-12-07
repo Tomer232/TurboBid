@@ -4,6 +4,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+### Changed
+
+- TurboBid gets its own instance (spec 011 section 10): `infra/` now creates the EC2 instance (Ubuntu Server 24.04 LTS from Canonical's public SSM parameter, `t3.xlarge`, encrypted 50 GB gp3 root volume, IMDSv2 only, in the default VPC's subnet in `availability_zone`), its own role trusted by EC2 only with the one TurboBid policy and its instance profile, and its own security group as the instance's only group; the Elastic IP is associated with it. A newer image never replaces the instance. New variables `ssh_key_name` (required), `instance_type`, `root_volume_gb`, `availability_zone` and `owner`; `instance_id` and `instance_role_name` are removed. New output `instance_id`. No data source reads another instance, role or security group, and `infra/README.md` gives the running cost and warns that `terraform destroy` now removes the database too
+
 ### Removed
 
 - Liens leave the web app (spec 018b, ADR 004): no `lien_report` document type, `lien_remark` or `active_pledges` label, and the tests and mock API use the insurance claims report where they used a lien report
