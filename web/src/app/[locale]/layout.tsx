@@ -6,11 +6,11 @@ import type { ReactNode } from "react";
 import { SiteHeader } from "@/components/header/SiteHeader";
 import { QuestionLanguageProvider } from "@/components/questions/QuestionLanguage";
 import { SessionProvider } from "@/components/session/SessionProvider";
+import { DirectionProvider } from "@/components/ui/direction";
 import { QUESTION_LANGUAGE_MESSAGES } from "@/i18n/messages";
 import { DIRECTIONS, routing } from "@/i18n/routing";
 import { FONT_VARIABLES } from "../fonts";
 import "../globals.css";
-import styles from "./layout.module.css";
 
 interface LocaleLayoutProps {
   children: ReactNode;
@@ -33,17 +33,20 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
     <html lang={locale} dir={DIRECTIONS[locale]} className={FONT_VARIABLES}>
       <body>
         <NextIntlClientProvider>
-          <SessionProvider>
-            <QuestionLanguageProvider catalogues={QUESTION_LANGUAGE_MESSAGES}>
-              <a href="#main" className="skip-link">
-                {t("skip_to_content")}
-              </a>
-              <SiteHeader />
-              <main id="main" className={styles.main}>
-                {children}
-              </main>
-            </QuestionLanguageProvider>
-          </SessionProvider>
+          {/* TW-7: menus, selects and dialogs open on the side the page reads from. */}
+          <DirectionProvider dir={DIRECTIONS[locale]}>
+            <SessionProvider>
+              <QuestionLanguageProvider catalogues={QUESTION_LANGUAGE_MESSAGES}>
+                <a href="#main" className="skip-link">
+                  {t("skip_to_content")}
+                </a>
+                <SiteHeader />
+                <main id="main" className="mx-auto max-w-content">
+                  {children}
+                </main>
+              </QuestionLanguageProvider>
+            </SessionProvider>
+          </DirectionProvider>
         </NextIntlClientProvider>
       </body>
     </html>

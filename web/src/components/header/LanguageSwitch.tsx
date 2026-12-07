@@ -25,6 +25,7 @@ function SwitchLink({ query }: { query: Record<string, string> }) {
       locale={other}
       hrefLang={other}
       lang={other}
+      className="no-underline"
       onClick={rememberOnAccount}
     >
       {t("other")}

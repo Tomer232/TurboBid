@@ -5,8 +5,9 @@ import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { useDisclosure } from "@/components/disclosure/useDisclosure";
+import { Button } from "@/components/ui/button";
 import { Link, usePathname } from "@/i18n/navigation";
-import styles from "./header.module.css";
+import { cn } from "@/lib/utils";
 
 type Section = "auctions" | "sell" | "closed";
 
@@ -15,6 +16,13 @@ const LINKS = [
   { section: "sell", href: "/sell" },
   { section: "closed", href: { pathname: "/", query: { status: "closed" } } },
 ] as const;
+
+const CURRENT_LINK =
+  "aria-[current=page]:font-semibold aria-[current=page]:text-ink aria-[current=page]:underline aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-6";
+
+// SH-2: under 700px the links sit behind the menu button, in a panel under the header.
+const OPEN_PANEL =
+  "max-md:absolute max-md:inset-x-0 max-md:top-full max-md:z-2 max-md:flex-col max-md:items-stretch max-md:gap-0 max-md:border-b max-md:border-line max-md:bg-surface-1 max-md:px-4 max-md:py-2";
 
 function sectionOf(pathname: string, status: string | null): Section | null {
   if (pathname === "/") return status === "closed" ? "closed" : "auctions";
@@ -27,24 +35,30 @@ function NavLinks({ current }: { current: Section | null }) {
   const { open, close, toggle, containerRef, buttonRef } = useDisclosure();
 
   return (
-    <div ref={containerRef} className={styles.mainNav}>
-      <button
+    <div ref={containerRef}>
+      <Button
         ref={buttonRef}
-        type="button"
-        className={styles.menuButton}
+        variant="outline"
+        size="icon"
+        className="md:hidden"
         aria-expanded={open}
         aria-controls="main-nav"
         onClick={toggle}
       >
         <Menu size={20} strokeWidth={1.5} aria-hidden="true" />
-        <span className="visually-hidden">{t("menu")}</span>
-      </button>
-      <nav id="main-nav" aria-label={t("main_label")} className={styles.links} data-open={open}>
+        <span className="sr-only">{t("menu")}</span>
+      </Button>
+      <nav
+        id="main-nav"
+        aria-label={t("main_label")}
+        className={cn("flex items-center gap-6", open ? OPEN_PANEL : "max-md:hidden")}
+      >
         {LINKS.map(({ section, href }) => (
           <Link
             key={section}
             href={href}
             aria-current={section === current ? "page" : undefined}
+            className={cn("text-ink-muted no-underline hover:text-ink", CURRENT_LINK, open && "max-md:py-2")}
             onClick={close}
           >
             {t(section)}

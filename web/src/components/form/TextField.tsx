@@ -1,5 +1,6 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
-import styles from "./form.module.css";
+import { Field as FieldGroup, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 
 /** What a field's control needs to be tied to its label, hint and error. */
 export interface ControlProps {
@@ -8,6 +9,10 @@ export interface ControlProps {
   "aria-invalid"?: true;
   "aria-describedby"?: string;
 }
+
+// The look of `Input`, for a control a page still renders itself (a raw select or textarea).
+const CONTROL_CLASS =
+  "min-h-11 w-full min-w-0 rounded-sm border border-line-strong bg-surface-1 p-2 aria-invalid:border-flag";
 
 interface FieldProps {
   label: string;
@@ -24,27 +29,22 @@ export function Field({ label, hint, error, children }: FieldProps) {
   const errorId = `${id}-error`;
   const describedBy = [hint && hintId, error && errorId].filter(Boolean).join(" ");
   return (
-    <div className={styles.field}>
-      <label htmlFor={id} className="type-label">
-        {label}
-      </label>
+    <FieldGroup>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       {children({
         id,
-        className: styles.input,
+        className: CONTROL_CLASS,
         "aria-invalid": error ? true : undefined,
         "aria-describedby": describedBy || undefined,
       })}
-      {hint && (
-        <p id={hintId} className={`${styles.hint} type-body-sm`}>
-          {hint}
-        </p>
-      )}
+      {hint && <FieldDescription id={hintId}>{hint}</FieldDescription>}
+      {/* Not an alert of its own: it is read with its control, through aria-describedby. */}
       {error && (
-        <p id={errorId} className={`${styles.error} type-body-sm`}>
+        <FieldError id={errorId} role={undefined}>
           {error}
-        </p>
+        </FieldError>
       )}
-    </div>
+    </FieldGroup>
   );
 }
 
@@ -57,7 +57,7 @@ interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
 export function TextField({ label, hint, error, ...input }: TextFieldProps) {
   return (
     <Field label={label} hint={hint} error={error}>
-      {(control) => <input {...control} {...input} />}
+      {(control) => <Input {...control} {...input} />}
     </Field>
   );
 }
