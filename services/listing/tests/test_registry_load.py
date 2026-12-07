@@ -824,7 +824,7 @@ def test_g13a_recall_campaigns_counted_once_per_model_group(engine, registry_fil
     def shared_and_distinct_recalls(rows):
         template = rows[0]
         return [
-            {**template, "mispar_rechev": plate, "recall_id": recall_id}
+            {**template, "MISPAR_RECHEV": plate, "RECALL_ID": recall_id}
             for plate, recall_id in [
                 ("1000001", "9001"),  # Corolla: 9001 on two cars, 9002 on a third
                 ("1000002", "9001"),
