@@ -2,12 +2,13 @@
 
 | | |
 |---|---|
-| Last session | 2026-12-07 |
-| TurboBid `main` synced to | cc1bc28 (PR #115 merge). Last tag `v0.5.0` on f043f2c |
+| Last session | 2026-12-08 |
+| TurboBid `main` synced to | fb2213c (PR #122 merge). Last tag `v0.5.0` on f043f2c |
 | Course repo synced to | bda534a (6 Dec: README links the Langfuse tutorial as lesson 21; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Next session, in order
-- **Spec 023 (Tomer, 7 Dec): the web UI moves to shadcn/ui and Tailwind, fully (his choice over components only), same look and layout.** Four PRs: 023a foundation, 023b public pages and 023c seller pages in parallel, 023d cleanup, then AC-16: Tomer looks at the deployed site
+- **Start the instance, then deploy `main`.** The keeper stopped it at 01:01 on 8 Dec; the Deploy runs for a43a414 and fb2213c failed with an SSH timeout, so the site still serves the build before 023b. Starting it needs Tomer's yes. Then re-run the last Deploy
+- **Spec 023 AC-16:** Tomer looks at the deployed site in both languages
 0. **Real runs still open from 7 Dec:** spec 021 AC-30 (Tomer reads the generated text for his three cars: the first real Bedrock call from the instance, which also proves the role's policy for the `us.` Sonnet profile) and spec 022 AC-15 (his own listing, failed with `mileage_evidence_missing`, submitted again, goes live with a yellow History)
    - **Ask staff before 13 Dec:** the budget keeper (below) stops the instance at 08:00 and 16:00, in the middle of a presentation or the 15 Dec review. Only the lecturers can exempt an instance
    - Tomer's `agropilot-dev-tomer-k` (stopped 29 Nov) and `tomer-k-ragflow` (stopped 30 Nov) will be terminated by the keeper around 14 and 15 Dec unless started once
@@ -16,10 +17,14 @@
 3. **First real Bedrock call** (J-3 smoke script, or one real listing with documents). Costs model calls: Tomer's yes first. It also proves the instance role's policy for the `us.` profile
 4. **Real checks still open on spec 011:** AC-9 (a broken commit leaves the previous release serving), AC-10 (each AWS service from the instance role), AC-11 (dead-letter queue), AC-13 (restore a dump), AC-14 (reboot)
 5. Still with staff: which OpenAI model may be the judge (the account has no GPT-4)
-6. Cut `v0.6.0`: `Unreleased` holds 017, 018, 019, 020 and the instance change
+6. Cut `v0.6.0`: `Unreleased` holds 017 to 023 and the instance change
 7. Tomer reviews the Hebrew added on 7 Dec: `web/messages/ui/he.json` (020a home and chat bar, 020b car page and badge headlines, 019b mileage warnings), `web/messages/he.json` (`history.mileage_photo_mismatch`) and `web/messages/email/he.json` (`mileage_evidence_missing`)
 
 ## In progress
+
+### Done on 8 Dec, all CI green
+- **Spec 023, shadcn/ui and Tailwind: built (PRs #117 spec, #118 023a, #120 023c, #121 023b, #122 023d; #119 wordmark fix).** No CSS module is left and `check:styles` fails on one; Tailwind runs with its reset; every control is a shadcn component. What was decided in review is in spec 023 section 10. Not deployed yet (see "Next session")
+- **Tomer's PC went into standby twice on 7 Dec** (16:55 to 17:07, 19:23 to 00:56) and every Builder stopped with it. The app's keep-awake was on, so it was not an idle sleep: a closed lid or a manual Sleep. Long Builder runs need the lid open
 
 ### Done on 7 Dec, all CI green
 - **Spec 021, sell form: built and deployed (PRs #110 spec, #112 021a, #114 021b, #113 021c).** Mileage prefilled from the registry with a floor (L-16), title and description written by the model in Hebrew and English (L-15, L-17), 30-day and custom durations (L-4), the language switch keeps the form (W-11, session storage), a draft says it is a draft (W-12). 021b and 021c were merged back to back because 021b changes `title` and `description` to `{he, en}` in every response
