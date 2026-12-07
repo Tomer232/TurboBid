@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { AccountPage } from "@/components/me/AccountPage";
 import { MyBids } from "@/components/me/MyBids";
-import styles from "@/components/me/me.module.css";
 import type { Locale } from "@/i18n/routing";
 
 interface MyBidsPageProps {
@@ -19,9 +19,9 @@ export default async function MyBidsPage({ params }: MyBidsPageProps) {
   setRequestLocale(locale);
   const t = await getTranslations("my_bids");
   return (
-    <div className={styles.page}>
+    <AccountPage>
       <h1 className="type-h1">{t("title")}</h1>
       <MyBids />
-    </div>
+    </AccountPage>
   );
 }
