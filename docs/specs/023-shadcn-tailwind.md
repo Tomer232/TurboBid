@@ -45,8 +45,8 @@ Four parts, one PR each:
   | `muted`, `secondary`, `accent` | `surface-2` |
   | `foreground` and each `*-foreground` on a surface | `ink` |
   | `muted-foreground` | `ink-muted` |
-  | `border`, `input` | `line` |
-  | `ring` | `line-strong` |
+  | `border` | `line` |
+  | `input`, `ring` | `line-strong` |
   | `primary` / `primary-foreground` | `brand` / `on-brand` |
   | `destructive` | `flag` |
   | `radius` | `radius-md` |
@@ -141,3 +141,16 @@ The PR lists the share of differing pixels for each. A state above 1% is either 
 ## 9. Open decisions left to the Builder
 
 The shadcn style and base colour chosen at `init` (it is overridden by TW-2 anyway); `Select` or `NativeSelect` per field; `Collapsible` or `Accordion`; how the trust-badge shields are composed; where a repeated class group becomes a component.
+
+## 10. Decided in review
+
+Built in PRs #118 (023a), #120 (023c), #121 (023b) and #122 (023d), 7 and 8 Dec 2026.
+
+- **`cn` 0.5.2** is an approved dependency: shadcn's own package for joining class names (#118).
+- **`input` maps to `line-strong`**, not `line` as TW-2 first said: form controls had a `line-strong` border before this spec (#122).
+- **Kept as they are, not shadcn:** the car's specs stay a `<dl>`; the filter panel, the sort menu, the badge tile panel and the price bar panel keep `useDisclosure`; the filter chips are plain classes; the upload progress is a native `<progress>`.
+- **Changed kind, same look:** the draft strip is a `Card`; a badge row is a Radix `Collapsible`; the photo viewer is a `Dialog` with a `full-window` variant; the account menu is a Radix menu (arrow keys move, Tab closes).
+- **Size:** the signed-in account menu is loaded with `next/dynamic`, because its Radix menu was in every page's first load. `/he` signed out: 208.7 kB before the spec, 224.8 kB after, limit 253.7 kB.
+- **Wordmark:** Archivo 800 in both locales (#119), a fix to match `docs/design/`, and the only visual difference above 1% against the build before the spec (the two header states).
+- **Reported, not fixed:** at 1280 by 800 an open badge tile's panel slides under the floating chat bar.
+- **AC-16 is open:** Tomer looks at the deployed site.
