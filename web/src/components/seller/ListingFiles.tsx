@@ -1,5 +1,6 @@
 "use client";
 
+import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
 import { deleteDocument, deletePhoto, uploadDocument, uploadPhoto } from "@/lib/api/listing-browser";
 import type { PhotoRef, SellerListingDetailOut } from "@/lib/api/types";
 import { DOCUMENT_RULES, PHOTO_RULES } from "@/lib/file-rules";
@@ -12,6 +13,12 @@ import { useUploads } from "./useUploads";
 interface ListingFilesProps {
   listing: SellerListingDetailOut;
   onSubmitted: () => Promise<void>;
+}
+
+/** ME-11: a never-tested car keeps its mileage warning until it is submitted, unless the check
+ * already failed for that reason and says so itself (ME-12). */
+function needsMileageWarning(listing: SellerListingDetailOut, editable: boolean): boolean {
+  return editable && listing.needs_odometer_photo && listing.status_reason?.code !== "mileage_evidence_missing";
 }
 
 /** W-3: photos and documents while the listing can still change, then submit. Once live,
@@ -33,8 +40,11 @@ export function ListingFiles({ listing, onSubmitted }: ListingFilesProps) {
 
   return (
     <>
-      {listing.status === "live" && <Nudges badges={listing.badges} onFiles={documents.add} />}
+      {listing.status === "live" && (
+        <Nudges badges={listing.badges} mileageNudges={listing.mileage_nudges} onFiles={documents.add} />
+      )}
       {editable && <PhotoUploads photos={photos} />}
+      {needsMileageWarning(listing, editable) && <MileageEvidenceWarning />}
       <DocumentUploads documents={documents} />
       {editable && (
         <SubmitListing

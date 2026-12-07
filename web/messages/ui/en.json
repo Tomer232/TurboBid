@@ -385,7 +385,11 @@
     "listing_title_hint": "5 to 120 characters.",
     "description": "Description, optional",
     "create": "Create draft",
-    "creating": "Creating draft"
+    "creating": "Creating draft",
+    "odometer_warning": {
+      "title": "The registry has no mileage for this car",
+      "body": "It has not had its first annual test yet, so the Ministry of Transport has no odometer reading for it. To publish the listing, add a photo of the dashboard showing the odometer. A garage invoice or an inspection report confirms the mileage."
+    }
   },
   "seller": {
     "page_title": "Your listing",
@@ -421,6 +425,7 @@
       "ai_unavailable": "The document reader is not available right now. Your listing is fine; submit again in a few minutes.",
       "internal_error": "Something went wrong on our side during the check. Submit again.",
       "check_timeout": "The check took too long. Your listing is fine; submit again.",
+      "mileage_evidence_missing": "The registry has no mileage for this car, and no document of the listing showed an odometer reading. Upload a photo of the dashboard showing the odometer, then submit again.",
       "unknown": "The check did not finish. Submit again."
     },
     "mismatch_caption": "What differs",
@@ -430,6 +435,8 @@
     "nudges_heading": "Improve your checks",
     "nudge": "A document of type {type} would improve: {badges}.",
     "upload_nudge": "Upload: {type}",
+    "mileage_nudges_heading": "Mileage",
+    "mileage_nudge": "Your mileage is shown as reported by you. A document of type {type} would confirm it.",
     "check_progress": {
       "heading": "Documents in this check",
       "pending": "Waiting to be read",

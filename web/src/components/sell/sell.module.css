@@ -38,3 +38,24 @@
   border-radius: var(--radius-md);
   background: var(--surface-1);
 }
+
+/* A mileage flag: text and triangle in flag on flag-tint (design README, Colour). */
+.warning {
+  display: flex;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--flag-tint);
+  color: var(--flag);
+}
+
+.warningIcon {
+  flex: none;
+}
+
+.warningText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}

@@ -11,6 +11,7 @@ import { problemOf } from "@/lib/api/request";
 import type { PlateLookupOut, Problem } from "@/lib/api/types";
 import { isPersonalImport } from "@/lib/car";
 import { normalizePlate } from "@/lib/plate";
+import { MileageEvidenceWarning } from "./MileageEvidenceWarning";
 import { RegistryCarCard } from "./RegistryCarCard";
 import styles from "./sell.module.css";
 
@@ -26,7 +27,8 @@ type Lookup =
   | { kind: "done"; result: PlateLookupOut }
   | { kind: "problem"; problem: Problem };
 
-/** The registry's answer for a plate, as the seller sees it (AC-20). */
+/** The registry's answer for a plate, as the seller sees it (AC-20), with the mileage
+ * warning for a never-tested car (ME-10). */
 function LookupResult({ result }: { result: PlateLookupOut }) {
   const t = useTranslations();
   if (result.outcome === "ok" && result.car && !isPersonalImport(result.car)) {
@@ -34,6 +36,7 @@ function LookupResult({ result }: { result: PlateLookupOut }) {
       <>
         <p role="status">{t("sell.found")}</p>
         <RegistryCarCard car={result.car} />
+        {result.car.needs_odometer_photo && <MileageEvidenceWarning />}
       </>
     );
   }
