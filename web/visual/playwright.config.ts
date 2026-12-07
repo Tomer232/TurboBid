@@ -7,7 +7,8 @@ import { VISUAL_APP_PORT, VISUAL_MOCK_API_PORT } from "./ports";
  * 1. Build each app with its API rewrites pointing at the visual mock API:
  *      LISTING_API_URL=http://127.0.0.1:4310 npm run build
  *    For `main`, build a copy of its `web/` (with `docs/design/` beside it) the same way.
- * 2. Capture each build; VISUAL_APP_DIR is the `web/` folder to serve (default: this one):
+ * 2. Capture each build; VISUAL_APP_DIR is the absolute path of the `web/` folder to serve
+ *    (default: this one):
  *      VISUAL_LABEL=main VISUAL_APP_DIR=/path/to/main/web npm run visual:capture
  *      VISUAL_LABEL=branch npm run visual:capture
  *    VISUAL_STATES=shell (or a comma list of state names) captures only those states.
