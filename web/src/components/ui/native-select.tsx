@@ -23,7 +23,7 @@ function NativeSelect({
       <select
         data-slot="native-select"
         data-size={size}
-        className="min-h-11 w-full min-w-0 rounded-sm border border-line-strong bg-surface-1 p-2 aria-invalid:border-flag appearance-none pe-8 disabled:cursor-not-allowed"
+        className="min-h-11 w-full min-w-0 rounded-sm border border-input bg-surface-1 p-2 aria-invalid:border-flag appearance-none pe-8 disabled:cursor-not-allowed"
         {...props}
       />
       <ChevronDownIcon className="pointer-events-none absolute top-1/2 end-2 size-4 -translate-y-1/2 select-none" aria-hidden="true" data-slot="native-select-icon" />

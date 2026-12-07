@@ -18,7 +18,7 @@ export function BidHistory({ bids }: { bids: BidOut[] }) {
       ) : (
         <Table className="type-body-sm">
           <TableHeader>
-            <TableRow className="border-line">
+            <TableRow>
               <TableHead scope="col">{t("history_bidder")}</TableHead>
               <TableHead scope="col">{t("history_amount")}</TableHead>
               <TableHead scope="col">{t("history_time")}</TableHead>
@@ -26,7 +26,7 @@ export function BidHistory({ bids }: { bids: BidOut[] }) {
           </TableHeader>
           <TableBody>
             {bids.map((bid) => (
-              <TableRow key={bid.id} className="border-line">
+              <TableRow key={bid.id}>
                 <TableCell>
                   <Foreign>{bid.bidder.display_name}</Foreign>
                 </TableCell>

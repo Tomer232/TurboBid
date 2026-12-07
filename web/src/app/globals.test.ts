@@ -25,7 +25,8 @@ const SHADCN_TO_TOKEN: Record<string, string> = {
   "accent-foreground": "ink",
   "muted-foreground": "ink-muted",
   border: "line",
-  input: "line",
+  // Form controls have a line-strong border (design README); the TW-2 table said line.
+  input: "line-strong",
   ring: "line-strong",
   primary: "brand",
   "primary-foreground": "on-brand",

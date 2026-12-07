@@ -1,8 +1,0 @@
-/* Only for FindProblem and QuestionProblem until 023b moves them to Alert; 023d deletes
-   this file. */
-.problem {
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-sm);
-  background: var(--flag-tint);
-  color: var(--flag);
-}

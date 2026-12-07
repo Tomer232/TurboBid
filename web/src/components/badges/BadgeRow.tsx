@@ -41,7 +41,7 @@ export function BadgeRow({ badge, factSources }: BadgeRowProps) {
           />
         </CollapsibleTrigger>
         {/* Closed, the reasons stay in the page, only hidden. */}
-        <CollapsibleContent forceMount className="data-closed:hidden">
+        <CollapsibleContent forceMount>
           <BadgeReasons badge={badge} factSources={factSources} className="px-4 pb-4" />
         </CollapsibleContent>
       </Card>

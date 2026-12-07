@@ -112,9 +112,7 @@ export function BadgeTiles({ badges, documents, facts }: BadgeTilesProps) {
         const badge = byName.get(name);
         return (
           badge && (
-            // Until Tailwind's reset arrives (spec 023d), a display class beats the hidden
-            // attribute, so the panel says it too.
-            <Card key={name} id={panelId(name)} className="gap-0 py-0 [&[hidden]]:hidden" hidden={openBadge !== name}>
+            <Card key={name} id={panelId(name)} className="gap-0 py-0" hidden={openBadge !== name}>
               <BadgeReasons badge={badge} factSources={factSources} className="p-4" />
             </Card>
           )

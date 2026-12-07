@@ -144,8 +144,7 @@ function LanguageTabs({ text, language, errors, onLanguage, onEdit }: ListingTex
         ))}
       </TabsList>
       {order.map((tab) => (
-        // `flex` would otherwise show the other language's empty, hidden panel and its gap.
-        <TabsContent key={tab} value={tab} className="flex flex-col gap-4 data-[state=inactive]:hidden">
+        <TabsContent key={tab} value={tab} className="flex flex-col gap-4">
           <TextField
             label={t("sell.listing_title")}
             hint={t("sell.listing_title_hint")}

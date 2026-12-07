@@ -1,12 +1,8 @@
-/* Tailwind without its preflight reset, and with its utilities unlayered (spec 023, TW-10).
-   Until 023d, the pages not yet moved keep their CSS modules and lean on the rules below; a
-   reset would change how they look, and layered utilities would lose to these unlayered rules.
-   So utilities, these rules and the modules all meet on specificity, as plain CSS does. */
-@layer theme;
-@import "tailwindcss/theme.css" layer(theme);
-@import "../styles/tokens.css";
-/* Classes are read from src/ only: the check-styles tests plant forbidden ones on purpose. */
-@import "tailwindcss/utilities.css" source("../");
+/* Tailwind with its layers and its preflight reset. Classes are read from src/ only: the
+   check-styles tests plant forbidden ones on purpose. The tokens' type classes go in the base
+   layer, so a utility on the same element wins over them. */
+@import "tailwindcss" source("../");
+@import "../styles/tokens.css" layer(base);
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -72,6 +68,8 @@
   --font-display: var(--face-display);
   --font-sans: var(--face-sans);
   --font-mono: var(--face-mono);
+  /* The wordmark is Latin text, in Archivo in both locales (docs/design/README.md, Logo). */
+  --font-wordmark: var(--font-archivo), var(--family-display);
 
   --spacing-1: var(--space-1);
   --spacing-2: var(--space-2);
@@ -109,7 +107,8 @@
   --accent-foreground: var(--ink);
   --destructive: var(--flag);
   --border: var(--line);
-  --input: var(--line);
+  /* Form controls have a line-strong border (design README), not the hairline. */
+  --input: var(--line-strong);
   --ring: var(--line-strong);
   --radius: var(--radius-md);
 }
@@ -129,92 +128,63 @@
   --face-sans: var(--font-plex-sans-hebrew), var(--font-plex-sans), var(--family-sans);
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+/* What the pages rely on that the reset takes away or leaves to the browser. */
+@layer base {
+  html {
+    background: var(--surface-0);
+    color: var(--ink);
+  }
 
-html {
-  background: var(--surface-0);
-  color: var(--ink);
-}
+  body {
+    font-family: var(--face-sans);
+    font-size: 16px;
+    line-height: 24px;
+  }
 
-body {
-  margin: 0;
-  font-family: var(--face-sans);
-  font-size: 16px;
-  line-height: 24px;
-}
+  /* A border with no colour of its own is a hairline (design README, principle 5). */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
 
-h1,
-h2,
-h3,
-p,
-dl,
-dd,
-ul,
-ol,
-figure {
-  margin: 0;
-}
+  /* Links are underlined unless a component says otherwise. */
+  a {
+    text-decoration: underline;
+  }
 
-ul,
-ol {
-  padding: 0;
-  list-style: none;
-}
+  a:hover {
+    color: var(--brand);
+  }
 
-a {
-  color: inherit;
-}
-
-a:hover {
-  color: var(--brand);
-}
-
-img {
-  display: block;
-  max-inline-size: 100%;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
-/* States: 2px brand focus ring with a 2px offset on every interactive element. */
-:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
+  /* States: 2px brand focus ring with a 2px offset on every interactive element. */
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
 }
 
 /* I-4.a: numbers that are facts read left to right in mono with tabular digits. */
-.number {
+@utility number {
   font-family: var(--face-mono);
   font-variant-numeric: tabular-nums;
   unicode-bidi: isolate;
 }
 
 /* I-4.a: text in an unknown language keeps its own direction. */
-.foreign {
+@utility foreign {
   unicode-bidi: isolate;
 }
 
-.visually-hidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+/* I-3.a: icons that point along the reading direction turn around in rtl. */
+@utility directional {
+  &:where([dir="rtl"] *) {
+    transform: scaleX(-1);
+  }
 }
 
 /* Skip links stay off screen until focused. */
-.skip-link {
+@utility skip-link {
   position: absolute;
   z-index: 4;
   inset-inline-start: var(--space-2);
@@ -223,13 +193,8 @@ textarea {
   border-radius: var(--radius-sm);
   background: var(--brand);
   color: var(--on-brand);
-}
 
-.skip-link:focus {
-  inset-block-start: var(--space-2);
-}
-
-/* I-3.a: icons that point along the reading direction turn around in rtl. */
-[dir="rtl"] .directional {
-  transform: scaleX(-1);
+  &:focus {
+    inset-block-start: var(--space-2);
+  }
 }

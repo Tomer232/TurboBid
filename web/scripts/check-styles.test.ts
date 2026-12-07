@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { cssModules, sourceFiles, styleProblems } from "./check-styles.mjs";
+import { sourceFiles, styleProblems } from "./check-styles.mjs";
 
 let fixtureDir: string | undefined;
 
@@ -83,8 +83,13 @@ describe("style check (spec 023 TW-9)", () => {
     expect(problemsIn(`<p className="dark:bg-surface-2" />`)).toHaveLength(1);
   });
 
-  it("lists the CSS modules, which fail from 023d", () => {
-    const source = fixtureSource({ "components/box.module.css": ".box {\n  display: flex;\n}\n" });
-    expect(cssModules(sourceFiles(source))).toEqual(["components/box.module.css"]);
+  it("AC-13: fails on a planted CSS module", () => {
+    const source = fixtureSource({
+      "components/clean.tsx": CLEAN,
+      "components/box.module.css": ".box {\n  display: flex;\n}\n",
+    });
+    expect(styleProblems(sourceFiles(source))).toEqual([
+      expect.stringMatching(/^components\/box\.module\.css: a CSS module/),
+    ]);
   });
 });

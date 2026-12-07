@@ -148,9 +148,8 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
           )}
         </div>
       </Card>
-      {/* CP-8: the bid form and the history, under the bar. Until Tailwind's reset arrives
-          (spec 023d), a display class beats the hidden attribute, so the panel says it too. */}
-      <Card id={PANEL_ID} className="gap-6 px-6 py-4 max-md:px-4 [&[hidden]]:hidden" hidden={panel === null}>
+      {/* CP-8: the bid form and the history, under the bar. */}
+      <Card id={PANEL_ID} className="gap-6 px-6 py-4 max-md:px-4" hidden={panel === null}>
         {panel === "bid" && live && (
           <BidForm listingId={listing.id} minimumBid={listing.minimum_bid} onBidPlaced={onBidPlaced} />
         )}
