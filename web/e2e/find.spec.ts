@@ -3,21 +3,23 @@ import { expect, test, type Page } from "@playwright/test";
 import { expectOnlyItsOwnLanguage, LOCALES, resetApi } from "./helpers";
 
 // The mock API answers `POST /listings/find` from the words: "nothing" finds no live car,
-// "limit" is a 429 with a 25-minute wait, "down" is a 503; anything else finds the two
-// live cars.
-const LABELS = { he: "תיאור הרכב שמחפשים", en: "Describe the car you need" };
+// "limit" is a 429 with a 25-minute wait, "down" is a 503, "two filters" applies two filters;
+// anything else finds the two live cars.
 
 test.beforeEach(async ({ request }) => {
   await resetApi(request);
 });
 
-/** Opens browse and sends the words, once the page's scripts have taken over the form. */
+function chatBar(page: Page) {
+  return page.locator("#chat-bar input");
+}
+
+/** Opens home and sends the words from the chat bar, once the page's scripts have taken over. */
 async function find(page: Page, locale: "he" | "en", text: string) {
   await page.goto(`/${locale}`);
   await page.waitForLoadState("networkidle");
-  const box = page.getByLabel(LABELS[locale]);
-  await box.fill(text);
-  await box.press("Enter");
+  await chatBar(page).fill(text);
+  await chatBar(page).press("Enter");
 }
 
 function chips(page: Page) {
@@ -28,55 +30,68 @@ function alert(page: Page) {
   return page.locator("main").getByRole("alert");
 }
 
-test("AC-10: Enter finds cars; the chips and each card's why line show", async ({ page }) => {
+test("AC-14: Find replaces Featured, the rows and the list with the results; Back brings them back", async ({ page }) => {
   await find(page, "en", "family car, automatic, up to 100 thousand, no red");
 
-  const matches = page.getByRole("list", { name: "Best matches" });
-  await expect(matches.getByRole("article")).toHaveCount(2);
-  await expect(matches.getByRole("listitem").first()).toContainText("₪72,500 · Hatchback · Automatic · No red check");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 live cars match, best first");
+  const results = page.getByRole("list", { name: "2 live cars match, best first" });
+  await expect(results.getByRole("article")).toHaveCount(2);
+  await expect(results.getByRole("article").first()).toContainText("₪72,500 · Hatchback · Automatic · No red check");
   await expect(chips(page)).toHaveText(["Up to ₪100,000", "Sedan or Hatchback", "Automatic", "No red checks"]);
+  await expect(page.getByRole("region", { name: "Featured" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Ending soon" })).toHaveCount(0);
+  await expect(page.locator("#all-auctions")).toHaveCount(0);
+  await expect(chatBar(page)).toHaveValue("family car, automatic, up to 100 thousand, no red");
+
+  await page.getByRole("button", { name: "Back to all auctions" }).click();
+  await expect(page.getByRole("region", { name: "Featured" })).toBeVisible();
+  await expect(page.locator("#all-auctions")).toBeVisible();
+  await expect(chatBar(page)).toHaveValue("");
 });
 
-test("AC-10: no result, 429 and 503 each show their sentence", async ({ page }) => {
+test("AC-15: removing one of two chips lists the cars for the other; removing the last goes back", async ({ page }) => {
+  await find(page, "en", "two filters");
+  await expect(chips(page)).toHaveText(["Up to ₪100,000", "Automatic"]);
+
+  const request = page.waitForRequest((sent) => sent.url().includes("/api/listing/listings?"));
+  await page.getByRole("button", { name: "Remove filter Up to ₪100,000" }).click();
+  const query = new URL((await request).url()).searchParams;
+  expect(query.get("gearbox")).toBe("automatic");
+  expect(query.get("sort")).toBe("rank");
+  expect(query.has("max_price")).toBe(false);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 live cars");
+  await expect(page.locator("main article")).toHaveCount(2);
+  await expect(page.locator("main p[lang]")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Remove filter Automatic" }).click();
+  await expect(page.getByRole("region", { name: "Featured" })).toBeVisible();
+});
+
+test("AC-16: no match shows the chips and the sentence; 429 and 503 show theirs in the thin card", async ({ page }) => {
   await find(page, "en", "nothing like this");
   await expect(page.getByText("No live car matches this right now.")).toBeVisible();
   await expect(chips(page)).toHaveCount(4);
 
   await find(page, "en", "over the limit");
-  await expect(alert(page)).toHaveText(
-    "You have searched many times in the last hour. Try again in 25 minutes.",
-  );
+  await expect(alert(page)).toHaveText("You have searched many times in the last hour. Try again in 25 minutes.");
+  await expect(chatBar(page)).toHaveValue("over the limit");
 
   await find(page, "en", "agent is down");
-  await expect(alert(page)).toHaveText(
-    "Finding cars by description is not available right now. Try again later.",
-  );
+  await expect(alert(page)).toHaveText("Finding cars by description is not available right now. Try again later.");
 });
 
-test("AC-11: in Hebrew the box and the results run right to left", async ({ page }) => {
-  await find(page, "he", "רכב משפחתי, אוטומט, עד 100 אלף, בלי אדום");
-
-  const matches = page.getByRole("list", { name: "ההתאמות הטובות ביותר" });
-  await expect(matches.getByRole("article")).toHaveCount(2);
-  const why = matches.locator("[lang]").first();
-  await expect(why).toHaveAttribute("dir", "rtl");
-  for (const element of [page.getByRole("search"), matches, why]) {
-    expect(await element.evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
-  }
-});
-
-test("FC-4: an English request on the Hebrew page gets English why lines and Hebrew cards", async ({ page }) => {
+test("FC-4: an English request on the Hebrew page gets English why lines and Hebrew cards, right to left", async ({ page }) => {
   await find(page, "he", "family car");
 
   const why = page.locator("main p[lang='en']").first();
   await expect(why).toHaveText("₪72,500 · Hatchback · Automatic · No red check");
   await expect(why).toHaveAttribute("dir", "ltr");
-  const matches = page.getByRole("list", { name: "ההתאמות הטובות ביותר" });
-  await expect(matches.getByRole("heading", { level: 2 }).last()).toHaveText("טויוטה קורולה 2021");
+  const results = page.getByRole("list", { name: "2 רכבים במכירה מתאימים, הטובים ביותר ראשונים" });
+  await expect(results.getByRole("heading", { level: 3 }).last()).toHaveText("טויוטה קורולה 2021");
+  expect(await results.evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
 });
 
-/** Each state of the find box: the words that bring it about, and what shows once it is
- * there (chips with or without results, or a refusal). */
+/** Each state after Find: the words that bring it about, and what shows once it is there. */
 const STATES = [
   { name: "results", text: "family car", shown: "main [data-filter]" },
   { name: "no result", text: "nothing like this", shown: "main [data-filter]" },
@@ -84,7 +99,7 @@ const STATES = [
   { name: "503", text: "agent is down", shown: 'main [role="alert"]' },
 ];
 
-test.describe("AC-11 (I-13): the find states in both locales", () => {
+test.describe("AC-17 (I-13): home after a search, in both locales", () => {
   for (const locale of LOCALES) {
     for (const { name, text, shown } of STATES) {
       test(`${name} on /${locale} is in its own language`, async ({ page }) => {
@@ -95,7 +110,7 @@ test.describe("AC-11 (I-13): the find states in both locales", () => {
       });
     }
 
-    test(`axe finds nothing serious on the results on /${locale}`, async ({ page }) => {
+    test(`AC-18: axe finds nothing serious on the results on /${locale}`, async ({ page }) => {
       await find(page, locale, "family car");
       await expect(page.locator("main p[lang]").first()).toBeVisible();
       const scan = await new AxeBuilder({ page }).analyze();

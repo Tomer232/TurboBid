@@ -1,8 +1,8 @@
 // A stand-in for listing-service's public routes, so the browser tests need no backend
 // (NF-34). It answers from test/fixtures.mjs and keeps sign-ups, sessions, bids, questions
 // and the seller's listings in memory. Listings are kept in their seller's shape: the seller gets
-// that view, anyone else the public one. POST /__reset restores the fixtures; GET /__calls
-// lists the PATCH /users/me calls.
+// that view, anyone else the public one. POST /__reset restores the fixtures, with `extraLive`
+// more live cars when asked; GET /__calls lists the PATCH /users/me calls.
 import { createServer } from "node:http";
 import {
   asCard,
@@ -14,6 +14,7 @@ import {
   endingSoonListing,
   findAnswer,
   liveListingBids,
+  LISTING_IDS,
   liveListingQuestions,
   mockAnswer,
   myBid,
@@ -41,14 +42,39 @@ const PHOTO = Buffer.from(
 
 let state;
 
-function reset() {
+/** `count` photos of a listing, the first one its cover. */
+function photosOf(listingId, count) {
+  return Array.from({ length: count }, (_, index) => {
+    const id = `a0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+    return { id, url: `${PREFIX}/listings/${listingId}/photos/${id}` };
+  });
+}
+
+/** More live cars after the fixtures, each with one photo, ending later and later: enough
+ * for the list to need more than one page (spec 020 HM-7). */
+function extraLiveListings(now, count) {
+  return Array.from({ length: count }, (_, index) => {
+    const id = `0b5e7a10-0000-4000-8000-1${String(index).padStart(11, "0")}`;
+    return {
+      ...asSellerView(endingSoonListing(now)),
+      id,
+      title: `Extra car ${index + 1}`,
+      ends_at: new Date(now + (index + 1) * DAY_MS).toISOString(),
+      photos: photosOf(id, 1),
+    };
+  });
+}
+
+/** Restores the fixtures. `extraLive` adds that many live cars after them. */
+function reset({ extraLive = 0 } = {}) {
   const now = Date.now();
-  const live = sellerLiveListing(now);
+  const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, 5) };
   const sold = asSellerView(soldListing(now));
   state = {
     listings: [
       live,
       asSellerView(endingSoonListing(now)),
+      ...extraLiveListings(now, extraLive),
       sold,
       draftListing(now),
       checkFailedListing(now),
@@ -126,12 +152,31 @@ async function readUpload(request) {
   };
 }
 
+/** The filters of `GET /listings` the fixtures can answer: make, price, gearbox and "no red". */
+function matchesFilters(listing, params) {
+  const make = params.get("make")?.toLowerCase();
+  const maxPrice = params.get("max_price");
+  const gearbox = params.get("gearbox");
+  if (make && ![listing.car.make_en, listing.car.make_he].some((name) => name?.toLowerCase() === make)) return false;
+  if (maxPrice && (listing.current_price ?? listing.starting_price) > Number(maxPrice)) return false;
+  if (gearbox && listing.car.specs?.gearbox !== gearbox) return false;
+  if (params.get("no_red") === "true" && listing.badges.some((badge) => badge.colour === "red")) return false;
+  return true;
+}
+
+/** `GET /listings`: rank is the fixtures' order, `ending` the soonest end first. A list
+ * carries each listing's cover only. */
 function browse(url, response) {
-  const status = url.searchParams.get("status") ?? "live";
-  const items = state.listings
-    .filter((listing) => listing.status === status)
-    .map((listing) => asCard(asPublicView(withServerTime(listing))));
-  send(response, 200, { items, page: 1, page_size: 20, total: items.length });
+  const params = url.searchParams;
+  const status = params.get("status") ?? "live";
+  const page = Number(params.get("page") ?? 1);
+  const pageSize = Number(params.get("page_size") ?? 20);
+  const found = state.listings.filter((listing) => listing.status === status && matchesFilters(listing, params));
+  if (params.get("sort") === "ending") found.sort((a, b) => Date.parse(a.ends_at) - Date.parse(b.ends_at));
+  const items = found
+    .slice((page - 1) * pageSize, page * pageSize)
+    .map((listing) => asCard(asPublicView(withServerTime({ ...listing, photos: listing.photos.slice(0, 1) }))));
+  send(response, 200, { items, page, page_size: pageSize, total: found.length });
 }
 
 async function placeBid(request, response, listing) {
@@ -360,15 +405,21 @@ function awaitingReply(response, user) {
 
 const HEBREW_LETTER = /[֐-׿]/;
 
+// The filters of "two filters": two chips to take off one at a time (spec 020 AC-15).
+const TWO_FILTERS = { max_price: 100000, gearbox: "automatic" };
+
 /** `POST /listings/find`, faked from the words: "nothing" finds no live car, "limit" is over
- * the rate limit, "down" is agent-service failing; anything else finds the two live cars. */
+ * the rate limit, "down" is agent-service failing, "two filters" applies two filters only;
+ * anything else finds the two live cars. */
 async function find(request, response) {
   const text = String((await readJson(request)).text ?? "");
   const language = HEBREW_LETTER.test(text) ? "he" : "en";
   if (text.includes("limit")) return problem(response, 429, "rate_limited", {}, { "Retry-After": "1500" });
   if (text.includes("down")) return problem(response, 503, "find_unavailable");
   const answer = findAnswer(Date.now(), language);
-  send(response, 200, text.includes("nothing") ? { ...answer, results: [] } : answer);
+  if (text.includes("nothing")) return send(response, 200, { ...answer, results: [] });
+  if (text.includes("two filters")) return send(response, 200, { ...answer, filters: TWO_FILTERS });
+  send(response, 200, answer);
 }
 
 async function listingRoute(request, response, apiPath) {
@@ -408,7 +459,7 @@ async function route(request, response) {
   const method = request.method;
 
   if (path === "/__reset" && method === "POST") {
-    reset();
+    reset(await readJson(request));
     return send(response, 204);
   }
   if (path === "/__calls") return send(response, 200, state.languageCalls);

@@ -1,0 +1,140 @@
+/* DR-3: the bar and the thin card above it are the only surfaces with a shadow. */
+.dock {
+  --bar-bottom: var(--space-6);
+  --float-shadow: 0 12px 32px color-mix(in srgb, black 60%, transparent);
+
+  position: fixed;
+  z-index: 3;
+  inset-inline: 0;
+  inset-block-end: var(--bar-bottom);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  inline-size: min(760px, 100% - 2 * var(--space-6));
+  margin-inline: auto;
+  pointer-events: none;
+}
+
+.dock > * {
+  pointer-events: auto;
+}
+
+/* CB-3: a layer of its own behind the bar, from the window's bottom to 48px above the bar,
+   fading out at its top edge. It never takes a click. */
+.haze {
+  position: fixed;
+  z-index: 3;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: calc(var(--space-6) + 60px + var(--space-12));
+  background: linear-gradient(to top, color-mix(in srgb, var(--surface-0) 90%, transparent), transparent);
+  backdrop-filter: blur(6px);
+  mask-image: linear-gradient(to top, black 70%, transparent);
+  pointer-events: none;
+}
+
+/* CB-2: one rounded bar holding the input and its button, nothing else. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 60px;
+  padding-inline: 22px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 30px;
+  background: var(--surface-1);
+  box-shadow: var(--float-shadow);
+}
+
+.bar:focus-visible,
+.bar:has(.input:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.input {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.input:focus-visible {
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+
+.submit {
+  flex: none;
+  block-size: 44px;
+  padding-inline: var(--space-6);
+  border: 0;
+  border-radius: 22px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.submit:disabled {
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  cursor: default;
+}
+
+/* CB-7: the thin card, 10px above the bar. */
+.card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 10px var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  box-shadow: var(--float-shadow);
+}
+
+.notice {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--ink);
+}
+
+@media (max-width: 699px) {
+  .dock {
+    --bar-bottom: var(--space-4);
+
+    inline-size: calc(100% - 2 * var(--space-4));
+  }
+
+  .haze {
+    block-size: calc(var(--space-4) + 60px + var(--space-12));
+  }
+
+  .submit {
+    padding-inline: var(--space-4);
+  }
+}

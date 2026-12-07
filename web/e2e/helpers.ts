@@ -33,8 +33,9 @@ export const SIGNED_IN_PAGES: { path: string; account: Account }[] = [
   { path: "/me/bids", account: BUYER_ACCOUNT },
 ];
 
-export async function resetApi(request: APIRequestContext): Promise<void> {
-  await request.post(`${MOCK_API_URL}/__reset`);
+/** Restores the mock API's fixtures; `extraLive` adds that many live cars after them. */
+export async function resetApi(request: APIRequestContext, { extraLive = 0 } = {}): Promise<void> {
+  await request.post(`${MOCK_API_URL}/__reset`, { data: { extraLive } });
 }
 
 export async function languageCalls(request: APIRequestContext): Promise<{ locale: string }[]> {
@@ -48,7 +49,7 @@ export async function signIn(page: Page, account: { email: string; password: str
   await form.locator('input[name="email"]').fill(account.email);
   await form.locator('input[name="password"]').fill(account.password);
   await form.locator('button[type="submit"]').click();
-  await expect(page.locator("header nav button")).toBeVisible();
+  await expect(page.locator('header button[aria-controls="account-menu"]')).toBeVisible();
 }
 
 /** A signed-in page in a given locale, once its data has arrived. Sign-in moves the user to

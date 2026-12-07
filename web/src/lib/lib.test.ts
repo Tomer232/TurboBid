@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { browseQuery } from "./browse-query";
+import { browseQuery, countPanelFilters, findFiltersQuery, pageQuery } from "./browse-query";
 import { joinMakeAndModel } from "./car";
 import { safeNextPath } from "./next-path";
 import { timeLeft } from "./time-left";
@@ -42,6 +42,19 @@ describe("browseQuery (W-1)", () => {
   it("keeps the API's filters and drops empty fields and anything else", () => {
     const query = browseQuery({ make: " Mazda ", model: "", year_min: "2018", page: "3", other: "x" });
     expect(query.toString()).toBe("make=Mazda&year_min=2018");
+  });
+
+  it("HM-8: counts the panel's filters, not the status or the sort", () => {
+    expect(countPanelFilters(new URLSearchParams("status=closed&sort=ending&make=Mazda&max_price=90000"))).toBe(2);
+  });
+
+  it("HM-7: one page of the list is 12 cards", () => {
+    expect(pageQuery(new URLSearchParams("sort=ending"), 2).toString()).toBe("sort=ending&page=2&page_size=12");
+  });
+
+  it("HM-15: the find filters as list filters, a list repeating its parameter", () => {
+    const query = findFiltersQuery({ max_price: 80000, fuel: ["petrol", "electric"], no_red: true });
+    expect(query.toString()).toBe("sort=rank&max_price=80000&fuel=petrol&fuel=electric&no_red=true");
   });
 });
 

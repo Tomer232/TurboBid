@@ -1,0 +1,43 @@
+import { useId } from "react";
+import { ListingCard } from "@/components/card/ListingCard";
+import { ProblemMessage } from "@/components/errors/ProblemMessage";
+import type { ListingOut, Problem } from "@/lib/api/types";
+import { SeeAllLink } from "./SeeAllLink";
+import styles from "./home.module.css";
+
+// HM-6: each row shows this many cards.
+const ROW_LENGTH = 3;
+
+interface ListingRowProps {
+  title: string;
+  sort: "rank" | "ending";
+  listings: ListingOut[] | Problem;
+  /** The list's query, so "See all" keeps its filters. */
+  listQuery: string;
+}
+
+/** HM-6: one short row, "Ending soon" or "Best documented", with its "See all" link. */
+export function ListingRow({ title, sort, listings, listQuery }: ListingRowProps) {
+  const headingId = useId();
+  return (
+    <section className={styles.row} aria-labelledby={headingId}>
+      <div className={styles.sectionHeading}>
+        <h2 id={headingId} className="type-h2">
+          {title}
+        </h2>
+        <SeeAllLink query={listQuery} sort={sort} rowTitle={title} />
+      </div>
+      {"code" in listings ? (
+        <ProblemMessage problem={listings} />
+      ) : (
+        <ul className={styles.rowGrid}>
+          {listings.slice(0, ROW_LENGTH).map((listing) => (
+            <li key={listing.id}>
+              <ListingCard listing={listing} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

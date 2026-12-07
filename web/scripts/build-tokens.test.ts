@@ -9,13 +9,17 @@ const tokens = JSON.parse(
 
 describe("design tokens as CSS (UI-2)", () => {
   const css: string = tokensCss(tokens);
-  const [light, dark] = css.split("@media (prefers-color-scheme: dark)");
 
-  it("defines every colour with its token name, light and dark", () => {
+  it("DR-1: defines every colour with its token name and its dark value only", () => {
     for (const token of tokens.color.tokens) {
-      expect(light).toContain(`--${token.name}: ${token.value.light};`);
-      expect(dark).toContain(`--${token.name}: ${token.value.dark};`);
+      expect(css).toContain(`--${token.name}: ${token.value.dark};`);
+      expect(css).not.toContain(`--${token.name}: ${token.value.light};`);
     }
+  });
+
+  it("DR-1: renders dark whatever the system setting", () => {
+    expect(css).toContain("color-scheme: dark;");
+    expect(css).not.toContain("prefers-color-scheme");
   });
 
   it("defines every spacing and radius step", () => {

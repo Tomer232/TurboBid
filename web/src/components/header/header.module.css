@@ -1,44 +1,165 @@
 .header {
   border-block-end: 1px solid var(--line);
-  background: var(--surface-1);
+  background: var(--surface-0);
 }
 
 .inner {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-6);
   max-inline-size: var(--content-width);
+  min-block-size: 64px;
   margin-inline: auto;
-  padding: var(--space-2) var(--space-4);
+  padding-inline: var(--space-4);
+}
+
+.inner a {
+  text-decoration: none;
 }
 
 /* The wordmark: "TurboBid" in display at 800, in ink (design README, Logo). */
 .wordmark {
   font-family: var(--font-archivo), var(--family-display);
   font-weight: 800;
-  text-decoration: none;
+}
+
+.links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.links a {
+  color: var(--ink-muted);
+}
+
+.links a:hover,
+.links a[aria-current="page"] {
+  color: var(--ink);
+}
+
+.links a[aria-current="page"] {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.menuButton {
+  display: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: pointer;
+}
+
+/* SH-2: under 700px the links sit behind the menu button, in a panel under the header. */
+@media (max-width: 699px) {
+  .inner {
+    gap: var(--space-2);
+  }
+
+  .menuButton {
+    display: inline-grid;
+  }
+
+  .links {
+    display: none;
+  }
+
+  .links[data-open="true"] {
+    position: absolute;
+    z-index: 2;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: var(--space-2) var(--space-4);
+    border-block-end: 1px solid var(--line);
+    background: var(--surface-1);
+  }
+
+  .links[data-open="true"] a {
+    padding-block: var(--space-2);
+  }
 }
 
 .tools {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-4);
+  margin-inline-start: auto;
 }
 
 .account {
-  display: flex;
-  flex-wrap: wrap;
+  position: relative;
+}
+
+.accountButton {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-1);
+  min-block-size: 44px;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: pointer;
+}
+
+.accountName {
+  max-inline-size: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On a small phone the account button is its icon; the name stays its accessible name. */
+@media (max-width: 479px) {
+  .accountName {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.accountPanel {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 200px;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+
+.accountPanel[hidden] {
+  display: none;
+}
+
+.accountPanel p {
+  color: var(--ink-muted);
 }
 
 .textButton {
   padding: 0;
   border: 0;
   background: none;
+  text-align: start;
   text-decoration: underline;
   cursor: pointer;
 }

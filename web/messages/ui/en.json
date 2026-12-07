@@ -5,9 +5,12 @@
     "skip_to_content": "Skip to content"
   },
   "header": {
-    "nav_label": "Account",
+    "main_label": "Main",
+    "account_label": "Account",
+    "menu": "Menu",
+    "auctions": "Auctions",
+    "closed": "Closed auctions",
     "sign_in": "Sign in",
-    "sign_up": "Sign up",
     "sign_out": "Sign out",
     "signed_in_as": "Signed in as <foreign>{name}</foreign>",
     "sell": "Sell a car",
@@ -18,35 +21,54 @@
     "other": "עברית"
   },
   "browse": {
-    "title": "Cars on auction",
     "closed_title": "Closed auctions",
     "empty": "No live auctions right now.",
+    "empty_action": "Sell a car",
     "closed_empty": "No closed auctions yet.",
-    "show_closed": "See closed auctions",
-    "show_live": "See live auctions",
-    "results": "{count, plural, one {# car} other {# cars}}",
+    "filtered_empty": "No car matches these filters.",
+    "ending_title": "Ending soon",
+    "ranked_title": "Best documented",
+    "see_all": "See all",
+    "list_title": "All auctions",
+    "loading_more": "Loading more cars",
+    "end_live": "That is every live car",
+    "end_closed": "That is every closed auction",
     "filters": {
-      "legend": "Filter cars",
+      "button": "Filter",
+      "count": "{count, plural, one {# filter set} other {# filters set}}",
       "make": "Make",
       "model": "Model",
       "year_min": "Year from",
       "year_max": "Year to",
       "max_price": "Highest price (NIS)",
-      "sort": "Order",
-      "sort_rank": "Most checked first",
+      "sort": "Sort",
+      "sort_rank": "Best documented",
       "sort_ending": "Ending soonest",
       "apply": "Apply",
       "clear": "Clear"
     }
   },
+  "featured": {
+    "role": "carousel",
+    "label": "Featured",
+    "label_all_green": "Featured · all checks green",
+    "previous": "Previous featured car",
+    "next": "Next featured car"
+  },
+  "chat": {
+    "close": "Close",
+    "skip_to_bar": "Skip to the search bar"
+  },
   "find": {
     "label": "Describe the car you need",
-    "hint": "In your own words, in Hebrew or English. We turn them into filters and show up to 5 live cars.",
-    "placeholder": "Family car, automatic, up to 80 thousand, nothing red",
+    "placeholder": "Type your search here",
     "submit": "Find",
     "finding": "Looking for cars that match",
     "searched_for": "What we searched for",
-    "results_label": "Best matches",
+    "remove_filter": "Remove filter",
+    "back": "Back to all auctions",
+    "results_heading": "{count, plural, one {# live car matches, best first} other {# live cars match, best first}}",
+    "narrowed_heading": "{count, plural, one {# live car} other {# live cars}}",
     "no_results": "No live car matches this right now.",
     "rate_limited_wait": "You have searched many times in the last hour. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
     "chips": {
@@ -70,6 +92,8 @@
     "current_price": "Current bid",
     "starting_price": "Starting price",
     "time_left": "Time left",
+    "bid": "Bid",
+    "badge_colour": "{badge}: {colour}",
     "outcome": {
       "sold": "Sold",
       "reserve_not_met": "Reserve not met",

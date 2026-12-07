@@ -1,28 +1,40 @@
 import type { Metadata } from "next";
+import { useTranslations } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { BrowseFilters } from "@/components/browse/BrowseFilters";
-import { ListingGrid } from "@/components/browse/ListingGrid";
-import styles from "@/components/browse/browse.module.css";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import { FindCar } from "@/components/find/FindCar";
+import { AuctionList } from "@/components/home/AuctionList";
+import { Featured } from "@/components/home/Featured";
+import { FEATURED_COUNT, loadFeaturedCars, type FeaturedCar } from "@/components/home/featured-cars";
+import { FilterPanel } from "@/components/home/FilterPanel";
+import { HomeSearch } from "@/components/home/HomeSearch";
+import { LIST_ID } from "@/components/home/list-id";
+import { ListingRow } from "@/components/home/ListingRow";
+import { SortMenu } from "@/components/home/SortMenu";
+import styles from "@/components/home/home.module.css";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import { fetchListings } from "@/lib/api/listing-server";
 import { problemOf } from "@/lib/api/request";
-import type { ListingPage, Problem } from "@/lib/api/types";
-import { browseQuery } from "@/lib/browse-query";
+import type { ListingOut, ListingPage, Problem } from "@/lib/api/types";
+import { browseQuery, countPanelFilters, pageQuery } from "@/lib/browse-query";
 
-interface BrowsePageProps {
+interface HomePageProps {
   params: Promise<{ locale: Locale }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export async function generateMetadata(): Promise<Metadata> {
+const ROW_QUERIES = {
+  ranked: new URLSearchParams({ sort: "rank", page_size: String(FEATURED_COUNT) }),
+  ending: new URLSearchParams({ sort: "ending", page_size: "3" }),
+};
+
+export async function generateMetadata({ searchParams }: HomePageProps): Promise<Metadata> {
+  if (browseQuery(await searchParams).get("status") !== "closed") return {};
   const t = await getTranslations("browse");
-  return { title: t("title") };
+  return { title: t("closed_title") };
 }
 
-async function loadListings(query: URLSearchParams): Promise<ListingPage | Problem> {
+async function loadPage(query: URLSearchParams): Promise<ListingPage | Problem> {
   try {
     return await fetchListings(query);
   } catch (error) {
@@ -30,37 +42,96 @@ async function loadListings(query: URLSearchParams): Promise<ListingPage | Probl
   }
 }
 
-/** W-1, U-1.a: live listings in the order the API returns them (trust rank), signed out too.
- * Above the filters, "find me a car" (FC-1); it finds live cars only, so closed auctions
- * do not show it. */
-export default async function BrowsePage({ params, searchParams }: BrowsePageProps) {
-  const { locale } = await params;
-  setRequestLocale(locale);
-  const t = await getTranslations("browse");
-  const query = browseQuery(await searchParams);
+function itemsOrProblem(result: ListingPage | Problem): ListingOut[] | Problem {
+  return "code" in result ? result : result.items;
+}
+
+interface AllAuctionsProps {
+  query: URLSearchParams;
+  firstPage: ListingPage | Problem;
+  heading: "h1" | "h2";
+}
+
+/** HM-7, HM-12: the list with its heading, its Filter button and, for live cars, its Sort
+ * button. The list starts again whenever its query changes. */
+function AllAuctions({ query, firstPage, heading }: AllAuctionsProps) {
+  const t = useTranslations("browse");
   const closed = query.get("status") === "closed";
-  const result = await loadListings(query);
+  const Heading = heading;
+  const emptyMessage = closed ? t("closed_empty") : countPanelFilters(query) > 0 ? t("filtered_empty") : t("empty");
 
   return (
-    <div className={styles.page}>
-      <div className={styles.heading}>
-        <h1 className="type-h1">{closed ? t("closed_title") : t("title")}</h1>
-        <Link href={closed ? "/" : { pathname: "/", query: { status: "closed" } }}>
-          {closed ? t("show_live") : t("show_closed")}
-        </Link>
+    <section id={LIST_ID} tabIndex={-1} className={styles.list} aria-labelledby="list-heading">
+      <div className={styles.sectionHeading}>
+        <Heading id="list-heading" className={heading === "h1" ? "type-h1" : "type-h2"}>
+          {closed ? t("closed_title") : t("list_title")}
+        </Heading>
+        <div className={styles.tools}>
+          <FilterPanel query={query.toString()} />
+          {!closed && <SortMenu query={query.toString()} />}
+        </div>
       </div>
-      {!closed && <FindCar />}
-      <BrowseFilters query={query} />
-      {"code" in result ? (
-        <ProblemMessage problem={result} />
-      ) : result.items.length === 0 ? (
-        <p className={styles.empty}>{closed ? t("closed_empty") : t("empty")}</p>
+      {"code" in firstPage ? (
+        <ProblemMessage problem={firstPage} />
       ) : (
-        <>
-          <p className="type-body-sm">{t("results", { count: result.total })}</p>
-          <ListingGrid listings={result.items} />
-        </>
+        <AuctionList key={query.toString()} firstPage={firstPage} query={query.toString()} emptyMessage={emptyMessage} />
       )}
+    </section>
+  );
+}
+
+/** HM-1 to HM-11: Featured, the two rows and the list, under the chat bar. The rank and ending
+ * lists, the list's first page and each featured car's photos are all asked for at once. */
+async function LiveAuctions({ query }: { query: URLSearchParams }) {
+  const t = await getTranslations("browse");
+  const rankedRequest = loadPage(ROW_QUERIES.ranked);
+  const featuredRequest = rankedRequest.then((ranked) => ("code" in ranked ? [] : loadFeaturedCars(ranked.items)));
+  const [ranked, ending, firstPage, featured]: [
+    ListingPage | Problem,
+    ListingPage | Problem,
+    ListingPage | Problem,
+    FeaturedCar[],
+  ] = await Promise.all([rankedRequest, loadPage(ROW_QUERIES.ending), loadPage(pageQuery(query, 1)), featuredRequest]);
+
+  if (!("code" in ranked) && ranked.total === 0) {
+    return (
+      <HomeSearch>
+        <p className={styles.empty}>
+          {t("empty")} <Link href="/sell">{t("empty_action")}</Link>
+        </p>
+      </HomeSearch>
+    );
+  }
+
+  return (
+    <HomeSearch>
+      {"code" in ranked ? <ProblemMessage problem={ranked} /> : <Featured cars={featured} />}
+      <div className={styles.rows}>
+        <ListingRow title={t("ending_title")} sort="ending" listings={itemsOrProblem(ending)} listQuery={query.toString()} />
+        <ListingRow title={t("ranked_title")} sort="rank" listings={itemsOrProblem(ranked)} listQuery={query.toString()} />
+      </div>
+      <AllAuctions query={query} firstPage={firstPage} heading="h2" />
+    </HomeSearch>
+  );
+}
+
+/** W-1, U-1.a: the home page, signed out too: live auctions under the chat bar, or the closed
+ * auctions alone (HM-12). */
+export default async function HomePage({ params, searchParams }: HomePageProps) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const query = browseQuery(await searchParams);
+
+  if (query.get("status") === "closed") {
+    return (
+      <div className={styles.page}>
+        <AllAuctions query={query} firstPage={await loadPage(pageQuery(query, 1))} heading="h1" />
+      </div>
+    );
+  }
+  return (
+    <div className={`${styles.page} ${styles.withChatBar}`}>
+      <LiveAuctions query={query} />
     </div>
   );
 }

@@ -1,0 +1,225 @@
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { FindFilters, FindOut } from "@/lib/api/types";
+import { asCard, endingSoonListing, findAnswer } from "../../../test/fixtures.mjs";
+import { jsonResponse, renderInApp } from "../../../test/render";
+import { HomeSearch } from "./HomeSearch";
+
+const NOW = Date.parse("2026-12-06T10:00:00Z");
+const FIND_PATH = "/api/listing/listings/find";
+const BROWSING = "the browsing view";
+
+function answerWith(overrides: Partial<FindOut>, language: FindOut["language"] = "en"): FindOut {
+  return { ...findAnswer(NOW, language), ...overrides };
+}
+
+function stubFetch(response: Response) {
+  return vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+}
+
+function renderHome(locale: "he" | "en" = "en") {
+  return renderInApp(
+    <HomeSearch>
+      <p>{BROWSING}</p>
+    </HomeSearch>,
+    { locale },
+  );
+}
+
+function bar(): HTMLInputElement {
+  return document.querySelector("#chat-bar input")!;
+}
+
+async function find(text: string) {
+  await userEvent.type(bar(), `${text}{Enter}`);
+}
+
+const RIGHT_TO_LEFT_MARK = /‏/g;
+
+/** The chips' text, without the right-to-left marks and non-breaking space Intl puts in a
+ * Hebrew price. */
+function chipTexts(): string[] {
+  return [...document.querySelectorAll("[data-filter]")].map((chip) =>
+    (chip.textContent ?? "").replace(RIGHT_TO_LEFT_MARK, "").replace(/\s/g, " "),
+  );
+}
+
+describe("the chat bar on home (CB-2, CB-4 to CB-8)", () => {
+  it("AC-5: holds exactly one input and one button, with the home words, in English", () => {
+    renderHome();
+    const form = document.querySelector<HTMLFormElement>("#chat-bar")!;
+    expect(form.querySelectorAll("input")).toHaveLength(1);
+    expect(form.querySelectorAll("button")).toHaveLength(1);
+    expect(screen.getByLabelText("Describe the car you need")).toHaveAttribute("placeholder", "Type your search here");
+    expect(within(form).getByRole("button")).toHaveTextContent("Find");
+  });
+
+  it("AC-5: and in Hebrew", () => {
+    renderHome("he");
+    expect(screen.getByLabelText("תיאור הרכב שמחפשים")).toHaveAttribute("placeholder", "הקלידו כאן את החיפוש");
+    expect(within(document.querySelector<HTMLFormElement>("#chat-bar")!).getByRole("button")).toHaveTextContent("חיפוש");
+  });
+
+  it("CB-8: never takes focus on load, and the skip link points at it", () => {
+    renderHome();
+    expect(bar()).not.toHaveFocus();
+    expect(screen.getByRole("link", { name: "Skip to the search bar" })).toHaveAttribute("href", "#chat-bar");
+  });
+
+  it("AC-7 (CB-5): an empty text is not sent and its reason shows in the thin card", async () => {
+    const fetch = stubFetch(jsonResponse(200, findAnswer(NOW, "en")));
+    renderHome();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Find" })));
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Fill in this field.");
+  });
+
+  it("AC-7 (CB-6): a pending request disables the button and shows the loading line", async () => {
+    let answer!: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderHome();
+    await find("family car");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Looking for cars that match");
+    expect(screen.getByRole("button", { name: "Find" })).toBeDisabled();
+    expect(bar()).toHaveValue("family car");
+    await act(async () => answer(jsonResponse(200, findAnswer(NOW, "en"))));
+    expect(screen.getByRole("status")).toHaveTextContent("");
+  });
+
+  it("AC-7 (CB-7): a 429 shows the minutes to wait and keeps the text; the card closes", async () => {
+    stubFetch(
+      new Response(JSON.stringify({ status: 429, code: "rate_limited", request_id: "r-1" }), {
+        status: 429,
+        headers: { "Content-Type": "application/problem+json", "Retry-After": "1500" },
+      }),
+    );
+    renderHome();
+    await find("family car");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "You have searched many times in the last hour. Try again in 25 minutes.",
+    );
+    expect(bar()).toHaveValue("family car");
+    expect(screen.getByText(BROWSING)).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("CB-7: a 503 says to try again later, with no error code", async () => {
+    stubFetch(jsonResponse(503, { status: 503, code: "find_unavailable", request_id: "r-2" }));
+    renderHome("he");
+    await find("רכב משפחתי");
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("החיפוש לפי תיאור לא זמין כרגע. אפשר לנסות שוב מאוחר יותר.");
+    expect(alert).not.toHaveTextContent("503");
+    expect(bar()).toHaveValue("רכב משפחתי");
+  });
+});
+
+describe("home after a search (HM-13 to HM-18)", () => {
+  it("AC-14 (HM-13): Find sends the text; the results replace the browsing view; the text stays", async () => {
+    const fetch = stubFetch(jsonResponse(200, findAnswer(NOW, "en")));
+    renderHome();
+    await find("family car, automatic");
+
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe(FIND_PATH);
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ text: "family car, automatic" });
+    expect(screen.queryByText(BROWSING)).toBeNull();
+    expect(bar()).toHaveValue("family car, automatic");
+  });
+
+  it("AC-14 (HM-14, HM-16): the chips, the heading with the count and each result's why line", async () => {
+    stubFetch(jsonResponse(200, findAnswer(NOW, "en")));
+    renderHome();
+    await find("family car");
+
+    expect(screen.getByText("What we searched for")).toBeInTheDocument();
+    expect(chipTexts()).toEqual(["Up to ₪100,000", "Sedan or Hatchback", "Automatic", "No red checks"]);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("2 live cars match, best first");
+    const results = screen.getByRole("list", { name: "2 live cars match, best first" });
+    const cards = within(results).getAllByRole("article");
+    expect(cards.map((card) => within(card).getByRole("heading").textContent)).toEqual(["Mazda 3 2019", "Toyota Corolla 2021"]);
+    expect(cards[0]).toHaveTextContent("₪72,500 · Hatchback · Automatic · No red check");
+  });
+
+  it("FC-4: a Hebrew request's why line is Hebrew and right to left on the English page", async () => {
+    stubFetch(jsonResponse(200, findAnswer(NOW, "he")));
+    renderHome();
+    await find("רכב משפחתי");
+
+    const why = screen.getByText("72,500 ₪ · האצ'בק · אוטומטית · בלי בדיקה אדומה");
+    expect(why).toHaveAttribute("lang", "he");
+    expect(why).toHaveAttribute("dir", "rtl");
+  });
+
+  it("AC-14: Back to all auctions restores the browsing view and empties the bar", async () => {
+    stubFetch(jsonResponse(200, findAnswer(NOW, "en")));
+    renderHome();
+    await find("family car");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Back to all auctions" })));
+
+    expect(screen.getByText(BROWSING)).toBeInTheDocument();
+    expect(bar()).toHaveValue("");
+    expect(document.querySelector("[data-filter]")).toBeNull();
+  });
+
+  it("AC-15 (HM-15): removing one of two chips lists the live cars for the other one", async () => {
+    const filters: FindFilters = { max_price: 100000, gearbox: "automatic" };
+    const fetch = stubFetch(jsonResponse(200, answerWith({ filters })));
+    renderHome();
+    await find("two filters");
+    fetch.mockResolvedValue(jsonResponse(200, { items: [asCard(endingSoonListing(NOW))], page: 1, page_size: 12, total: 1 }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove filter Up to ₪100,000" })));
+
+    const [url] = fetch.mock.calls[1];
+    const query = new URL(String(url), "http://x").searchParams;
+    expect(Object.fromEntries(query)).toEqual({ sort: "rank", gearbox: "automatic", page: "1", page_size: "12" });
+    expect(chipTexts()).toEqual(["Automatic"]);
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("1 live car");
+    expect(screen.getByRole("article")).not.toHaveTextContent("No red check");
+  });
+
+  it("AC-15: removing the last chip is Back to all auctions", async () => {
+    stubFetch(jsonResponse(200, answerWith({ filters: { gearbox: "automatic" } })));
+    renderHome();
+    await find("automatic");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove filter Automatic" })));
+
+    expect(screen.getByText(BROWSING)).toBeInTheDocument();
+    expect(bar()).toHaveValue("");
+  });
+
+  it("AC-16 (HM-17): no match shows the chips and the no-match sentence", async () => {
+    stubFetch(jsonResponse(200, answerWith({ results: [] })));
+    renderHome();
+    await find("a red convertible");
+
+    expect(screen.getByText("No live car matches this right now.")).toBeInTheDocument();
+    expect(chipTexts()).toHaveLength(4);
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+
+  it("AC-10 of 015: on the Hebrew page the chips are Hebrew, even for an English request", async () => {
+    stubFetch(jsonResponse(200, findAnswer(NOW, "en")));
+    renderHome("he");
+    await find("family car");
+
+    expect(chipTexts()).toEqual(["עד 100,000 ₪", "סדאן או האצ'בק", "אוטומטית", "בלי בדיקה אדומה"]);
+  });
+
+  it("F-1: every filter has its chip; unset ones have none", async () => {
+    const filters: FindFilters = { min_year: 2018, fuel: ["hybrid_petrol", "electric"], min_seats: 7, make: "טויוטה", green: ["history", "condition"] };
+    stubFetch(jsonResponse(200, answerWith({ filters })));
+    renderHome();
+    await find("seven seats, hybrid or electric, from 2018");
+
+    expect(chipTexts()).toEqual(["2018 or newer", "Hybrid, petrol or Electric", "At least 7 seats", "Make: טויוטה", "Green: History and Condition"]);
+    expect(screen.getByText("טויוטה")).toHaveAttribute("dir", "auto");
+  });
+});
