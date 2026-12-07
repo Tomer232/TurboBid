@@ -111,6 +111,7 @@ Toyota Corolla Hybrid 2021     15px, weight 600
 ```
 
 - **HM-1 Featured.** The first 5 listings of `GET /listings?status=live&sort=rank`. One is shown at a time.
+- **HM-1.a Their photos.** A list response carries only each listing's cover (`ListingOut.photos`: "Lists carry the cover only"), so the list alone cannot tell a 5-photo car from a 1-photo car. The home page therefore reads `GET /listings/{id}` for each featured listing, at most 5 requests, sent together with the page's other requests, and builds the mosaic from that answer's `photos`. Until a listing's answer arrives, and if it fails, that car shows the single-cover layout from the list response; a failed detail request shows no error. No contract change.
 - **HM-2** Mosaic: a 4-column grid with 6px gaps inside one radius-lg clip. The cover spans 2 columns and 2 rows and is at least 420px tall; photos 2 to 5 fill the other four cells. A listing with fewer than 5 photos shows its cover alone, full width, 16:9, at most 420px tall.
 - **HM-3** On the cover: a "Featured" label at the top inline start, which adds "all checks green" only when the three badges are green; and the CD-1 pill, with the word "Bid" before the price. The whole mosaic links to the car page.
 - **HM-4** Previous and next buttons, 44px, at the bottom inline end of the mosaic, shown when there is more than one featured car. The mosaic also advances by itself every 8 seconds. It pauses on hover, on focus inside it and while the tab is hidden, and it never advances by itself when the visitor prefers reduced motion. The arrows are mirrored in Hebrew (I-3).
@@ -225,7 +226,7 @@ API mocked in every test, as in 010. "Both locales" means the test runs in `he` 
 5. **AC-5 (CB-2, CB-4)** The bar contains exactly one input and one button; the placeholder and the button text match the page, both locales.
 6. **AC-6 (CB-3)** The bar's own opacity is 1 and a card scrolled under the bar is not visible through it.
 7. **AC-7 (CB-5 to CB-7)** A too-short text is not sent and its reason shows in the thin card; a pending request disables the button; `429` shows the minutes to wait; after each of these the typed text is still in the input.
-8. **AC-8 (HM-1 to HM-3)** Featured shows the first listing of the rank list: a 5-cell mosaic for a listing with 5 photos or more, a single 16:9 cover for one with fewer; "all checks green" appears only when the three badges are green.
+8. **AC-8 (HM-1 to HM-3)** Featured shows the first listing of the rank list, with its photos read from that listing's own route (HM-1.a; at most 5 such requests for the page, and a failed one leaves the single cover with no error): a 5-cell mosaic for a listing with 5 photos or more, a single 16:9 cover for one with fewer; "all checks green" appears only when the three badges are green.
 9. **AC-9 (HM-4)** Next and previous change the featured car; it advances by itself after 8 seconds; it does not while hovered, and never under `prefers-reduced-motion`.
 10. **AC-10 (HM-6)** The two rows show 3 cards each from their own sort; "See all" sets the list's sort and moves focus to the list.
 11. **AC-11 (HM-7)** The list shows 12 cards, loads the next 12 when scrolled to its end, and shows the end line after the last page.
