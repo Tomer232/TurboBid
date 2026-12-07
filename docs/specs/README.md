@@ -31,6 +31,7 @@ flowchart LR
     S10 --> S20[020 web redesign]
     S15 --> S20
     S20 --> S21[021 sell form +<br/>listing text]
+    S21 --> S22[022 unverified mileage]
 ```
 
 **State on 5 Dec 2026.** Requirements are at version 3 (Israel). "Ready" means the spec matches them and can be built. "Stale" means it still describes the US build and must not be handed to the Builder.
@@ -58,6 +59,7 @@ flowchart LR
 | 018 | Remove liens: no lien report, field or rule (ADR 004). 018a services, 018b web | listing, agent, web | D-4, D-5, C-17, C-18 | ready (6 Dec) | none |
 | 020 | Web redesign: dark theme, floating chat bar, auction home with a featured car and the full list, car page with shield badges, price bar and specs table (020a shell, card, chat bar and home; 020b car page). Web only, no contract change | web | W-1, W-2, W-9, W-10, I-1 to I-5, I-13, Q-1, Q-11, B-6, B-7, L-11 | ready (6 Dec) | 020a first; 020b after 020a |
 | 021 | Sell form: mileage prefilled from the registry with a floor, title and description written by the model in both languages, 30-day and custom durations, language switch keeps the form, draft strip (021a agent, 021b listing, 021c web) | agent-service, listing-service, web | L-1, L-4, L-15 to L-17, I-12, W-11, W-12, NF-13, NF-29 | ready (7 Dec) | 021a and 021b now; 021c merged straight after 021b |
+| 022 | Unverified mileage is marked down, not blocked: a listing with no mileage source goes live with a yellow History badge (`history.mileage_unverified`); replaces 019's `mileage_evidence_missing` block (one PR: listing-service, worker tests, web wording) | listing, worker, web | L-14, C-6, C-8, C-13 | ready (7 Dec) | after 021b and 021c |
 
 After 001, three tracks run at the same time because each touches a different service: **A** listing-service (014, then 002, then 003), **B** agent-service (004), **C** worker (005). Two specs on the same service never run in parallel: they would collide on that service's contract file.
 
