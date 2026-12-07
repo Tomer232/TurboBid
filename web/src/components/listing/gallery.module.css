@@ -48,6 +48,8 @@
 .coverOnly .cover,
 .withThumbnails .cover {
   grid-column: 1 / -1;
+  /* The width is set so the height cap crops the photo instead of narrowing the cell. */
+  inline-size: 100%;
   aspect-ratio: 16 / 9;
   max-block-size: 420px;
 }
