@@ -3,6 +3,11 @@ output "site_address" {
   value       = aws_eip.site.public_ip
 }
 
+output "instance_id" {
+  description = "TurboBid's instance: to stop it when not in use, and start it again."
+  value       = aws_instance.site.id
+}
+
 output "files_bucket" {
   description = "The private bucket: photos and documents, models, nightly backups."
   value       = aws_s3_bucket.files.bucket

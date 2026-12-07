@@ -1,6 +1,6 @@
-# TurboBid's AWS resources (spec 011, I-1). The EC2 instance belongs to the course: this
-# configuration attaches to it (Elastic IP, a security group, a policy on its role) and never
-# creates, replaces or modifies it. Other projects in the account are never referenced.
+# TurboBid's AWS resources (spec 011, I-1 and section 10): its own instance, role and security
+# group, and everything the services use. Other projects in the account are never referenced,
+# not even as data sources (N-6).
 
 provider "aws" {
   region = var.region
@@ -15,12 +15,15 @@ provider "aws" {
 
 data "aws_caller_identity" "current" {}
 
-data "aws_instance" "target" {
-  instance_id = var.instance_id
+# The account's default VPC and its default subnet in the chosen zone: no new network (N-1).
+data "aws_vpc" "default" {
+  default = true
 }
 
-data "aws_subnet" "target" {
-  id = data.aws_instance.target.subnet_id
+data "aws_subnet" "instance" {
+  vpc_id            = data.aws_vpc.default.id
+  availability_zone = var.availability_zone
+  default_for_az    = true
 }
 
 locals {
