@@ -24,7 +24,7 @@ export function PhotoUploads({ photos }: { photos: Uploads<PhotoRef> }) {
             <UploadRowFrame key={row.key} row={row} name={name} onDelete={photos.remove}>
               {row.item ? (
                 <Image
-                  className="rounded-sm object-cover"
+                  className="h-[72px] rounded-sm object-cover"
                   src={photoSource(row.item.url)}
                   alt={name}
                   width={96}
