@@ -19,6 +19,12 @@ variables {
   ssh_key_name      = "key-under-test"
   ssh_allowed_cidrs = ["0.0.0.0/0"]
   product_model_id  = "us.anthropic.claude-sonnet-5-5"
+
+  # Every value an assertion below depends on is set here, so a local terraform.tfvars cannot
+  # change the result. The judge model is set per run.
+  region         = "us-east-1"
+  name_prefix    = "turbobid"
+  judge_model_id = ""
 }
 
 run "without_a_judge_model" {
