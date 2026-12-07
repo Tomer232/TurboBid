@@ -3,8 +3,11 @@ import { useTranslations } from "next-intl";
 import { useId, type ReactNode } from "react";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { useFormats, type Formats } from "@/i18n/format";
+import { Button } from "@/components/ui/button";
 import type { FindFilters } from "@/lib/api/types";
-import styles from "./find.module.css";
+
+// A filter chip with its remove control: a rounded outline, not a status pill.
+const CHIP = "type-body-sm inline-flex items-center gap-1 rounded-full border border-line bg-surface-1 ps-2 pe-1";
 
 interface Chip {
   filter: keyof FindFilters;
@@ -55,18 +58,20 @@ export function FilterChips({ filters, onRemove }: FilterChipsProps) {
       <span id={`${id}-remove`} hidden>
         {t("find.remove_filter")}
       </span>
-      <ul className={styles.chips} aria-labelledby={`${id}-label`}>
+      <ul className="flex flex-wrap gap-2" aria-labelledby={`${id}-label`}>
         {chips.map(({ filter, label }) => (
-          <li key={filter} className={`${styles.chip} type-body-sm`} data-filter={filter}>
+          <li key={filter} className={CHIP} data-filter={filter}>
             <span id={`${id}-${filter}`}>{label}</span>
-            <button
+            <Button
               type="button"
-              className={styles.removeChip}
+              variant="quiet"
+              size="inline"
+              className="size-7 rounded-full text-ink-muted no-underline hover:text-ink"
               aria-labelledby={`${id}-remove ${id}-${filter}`}
               onClick={() => onRemove(filter)}
             >
               <X size={14} strokeWidth={1.5} aria-hidden="true" />
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
