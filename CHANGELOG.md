@@ -24,6 +24,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Fixed
 
+- The "TurboBid" wordmark in the header is set in Archivo 800 as the design says, in both languages; it rendered at 700 because the heading style won over the wordmark's weight
 - The model statistics rebuild (spec 014, G-13) no longer runs a query per model group: recall campaigns are counted once per make, model and year in a single pass, so the first full registry load finishes instead of running for hours. The stored values are unchanged
 
 ### Removed
