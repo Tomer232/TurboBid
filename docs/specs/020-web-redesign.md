@@ -285,3 +285,13 @@ Component and file layout; the exact breakpoints inside the ranges given; how th
 - **Accepted from 020a:** breakpoints at 480, 700 and 1,000px; the Filter panel as a popover holding a GET form; under 700px Featured shows the cover alone and its arrows sit at the top of the cover, because the pill takes the bottom; the find placeholder "Type your search here"; focus goes to the bar's input after "Back to all auctions".
 
 28. **AC-28 (HM-19, 020b)** With no live listing, and with the rank request failing, home has exactly one `h1`, both locales.
+
+## 12. Decided in the 020b review (7 Dec 2026)
+
+020b merged as PR #106.
+
+- **The `find.why` keys stay.** Section 11 called them unused; that was wrong. listing-service reads `web/messages/ui/{he,en}.json` `find.why` to build each result's "why" line (`services/listing/src/listing/find_why.py`). Removing them broke 9 listing tests, and the Builder restored them.
+- **Bid history (B-6) for everyone.** CP-8 put the history only behind "Place bid", which a signed-out visitor and a closed car do not have. The number of bids in the price bar is a button that opens the history alone, live or closed.
+- **CP-11 replaces 010's "the bid bar is reachable on a phone" test:** the chat bar is the car page's only fixed element, and the test now checks that.
+- **Accepted:** the bar shows unless the visitor is known to be the seller; the typed text stays after a refusal or a failed answer and is cleared after an answer; a badge with no check is a grey tile with nothing to open; under 700px the gallery shows the cover with "All photos" on it; opening a badge panel pushes the price bar and the sidebar down together.
+

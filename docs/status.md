@@ -2,23 +2,36 @@
 
 | | |
 |---|---|
-| Last session | 2026-12-06 |
-| TurboBid `main` synced to | 3d81cfb (PR #94 merge). Last tag `v0.5.0` on f043f2c |
+| Last session | 2026-12-07 |
+| TurboBid `main` synced to | 68b7d7b (PR #106 merge). Last tag `v0.5.0` on f043f2c |
 | Course repo synced to | bda534a (6 Dec: README links the Langfuse tutorial as lesson 21; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Next session, in order
-1. **New instance for TurboBid (Tomer's yes, 6 Dec evening):** create a new t3.xlarge, the same size as `tomer-k-ragflow`, and deploy TurboBid there. The RAGFlow and AgroPilot instances stay untouched, so the staff question about overwriting RAGFlow is dropped. Nothing was created on 6 Dec
-   - Architect: update spec 011 for a new instance instead of taking over RAGFlow (disk size, Elastic IP, instance role allowing Sonnet, Titan and the judge model; no RAGFlow ports to free), then a Builder changes the Terraform
-   - Cost while running: about $0.17 an hour (about $4 a day) plus the disk and the Elastic IP. Stop it when not in use
-   - Then `infra/README.md` start to finish: the two SSM values and the `EC2_HOST` and `EC2_SSH_KEY` secrets ("Needs Tomer" 9 and 10)
-2. Review and merge the open spec PRs: #93 (019 mileage evidence) and #90 (020 web redesign; its branch is still named `docs/018-web-redesign`)
-3. First real Bedrock call from the instance: settle the Sonnet id form (`anthropic.claude-sonnet-5-5`, or the `us.` or `global.` profile)
-4. Still with staff: which OpenAI model may be the judge. Read on 6 Dec: the account has no GPT-4, only `openai.gpt-5.4` to `openai.gpt-6.2-*` and `openai.gpt-oss-*`
-5. Cut `v0.5.1`: `Unreleased` holds 017 and 018 (liens removed, ADR 004, PRs #91, #92, #94)
-
-AWS read on 6 Dec: 21 instances, all stopped. One classmate has a mid-project instance (`wingmate`, t3.small); everyone else has only the AgroPilot and RAGFlow ones. The AWS connector works again
+1. **Data on the instance.** The site is up and empty. Run J-1, the first full registry load (`infra/README.md` section 6), then 014's AC-18 and AC-19. Free: data.gov.il, no model calls
+2. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
+3. **First real Bedrock call** (J-3 smoke script, or one real listing with documents). Costs model calls: Tomer's yes first. It also proves the instance role's policy for the `us.` profile
+4. **Real checks still open on spec 011:** AC-9 (a broken commit leaves the previous release serving), AC-10 (each AWS service from the instance role), AC-11 (dead-letter queue), AC-13 (restore a dump), AC-14 (reboot)
+5. Still with staff: which OpenAI model may be the judge (the account has no GPT-4)
+6. Cut `v0.6.0`: `Unreleased` holds 017, 018, 019, 020 and the instance change
+7. Tomer reviews the Hebrew added on 7 Dec: `web/messages/ui/he.json` (020a home and chat bar, 020b car page and badge headlines, 019b mileage warnings), `web/messages/he.json` (`history.mileage_photo_mismatch`) and `web/messages/email/he.json` (`mileage_evidence_missing`)
 
 ## In progress
+
+### Done on 7 Dec, all CI green
+- **TurboBid runs on its own instance (Tomer's yes, 6 and 7 Dec).** Spec 011 section 10 (PR #96), Terraform (PR #98), applied on 7 Dec: 42 resources, a second plan reports no changes (AC-6 met). t3.xlarge, Ubuntu 24.04, 50 GB, us-east-1a, its own role and security group, an Elastic IP. The RAGFlow and AgroPilot instances were not touched
+- **Bootstrap, secrets and CD:** the five app secrets are set in SSM; the bootstrap ran; `EC2_HOST` and `EC2_SSH_KEY` are set with a deploy-only key; the Deploy workflow now deploys every merge to `main`. First deploy succeeded on a79cb41. From outside: both health routes `200`, `/internal/...` `404`, ports 5432, 8001, 8002 and 3000 closed (AC-7 and AC-8 met)
+- **Bug found on the real instance:** the bootstrap's SSH check piped `sshd -T` into `grep -q` under `pipefail`, so `sshd` died of SIGPIPE and the check reported password login as on. Fixed with tests (PR #105)
+- **Spec 019, mileage evidence: built.** 019a services (PR #99), 019b web (PR #104). Review decisions in the spec's section 9 (PR #100)
+- **Spec 020, web redesign: built.** 020a home and chat bar (PR #101), 020b car page (PR #106). Review decisions in the spec's sections 11 and 12
+- Infra tests no longer depend on a local `terraform.tfvars`, and the provider lock file is committed (PR #103)
+
+### How this PC reaches the course account (7 Dec)
+- AWS CLI profile `turbobid-course` (Tomer created the access key). The default profile is Tomer's personal account: every command for the course account sets `AWS_PROFILE=turbobid-course`. In Git Bash also `MSYS_NO_PATHCONV=1` for SSM names
+- Terraform 1.17 is installed (winget). State and `terraform.tfvars` are in `infra/` on this PC only, ignored by git
+- SSH to the instance: the `tomer-us-east-1` key in `~/.ssh`, user `ubuntu`, address from `terraform output site_address`
+- The Chrome extension cannot open the AWS console (blocked); the AWS connector reads the account when it is connected
+- Sonnet 5.5 is inference-profile only in this account, so `us.anthropic.claude-sonnet-5-5` is the id (settles the open question below)
+- Cost: about $0.17 an hour while the instance runs. Stop it with `aws ec2 stop-instances` when it is not needed and start it before a demo
 - **Merged on 6 Dec, all CI green:** 011 deploy built without touching AWS (PR #65). 009 emails (PRs #67, #74). 015 find me a car: filters (#69), find box (#66), listing-service find route with filters on the list route, RRF blend and rate limit (#80). 016 checks follow-up: agent personal-details removal, web progress and model panel (#78), listing-service check status, scan cap, model statistics and stuck-checking route (#85), worker progress calls, model-statistics chunk and timeout sweep (#77). 013a evaluation harness, `eval/` package (#83). 017 check attempts (#88). Fixes: registry load race (#59), car names (#58, #70)
 - **Released `v0.5.0` on 6 Dec** (PR #86, tag on f043f2c): 009, 013a, 015, 016. `Unreleased` holds 017
 - **`main` is protected (6 Dec, Tomer's yes):** all 8 CI jobs required, admins included; no force-push or deletion; no required review (one account). After a check finished before merge on PR #84, merges are never chained to a CI wait again
