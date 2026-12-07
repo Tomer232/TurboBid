@@ -16,10 +16,9 @@ mock_provider "aws" {
 }
 
 variables {
-  instance_id        = "instance-under-test"
-  instance_role_name = "role-under-test"
-  ssh_allowed_cidrs  = ["0.0.0.0/0"]
-  product_model_id   = "us.anthropic.claude-sonnet-5-5"
+  ssh_key_name      = "key-under-test"
+  ssh_allowed_cidrs = ["0.0.0.0/0"]
+  product_model_id  = "us.anthropic.claude-sonnet-5-5"
 }
 
 run "without_a_judge_model" {
