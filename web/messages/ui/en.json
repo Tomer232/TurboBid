@@ -171,6 +171,11 @@
     "gearbox": "Gearbox",
     "owner_type": "Current owner",
     "owner_count": "Owners so far",
+    "make": "Make",
+    "model": "Model",
+    "colour": "Colour",
+    "original_use": "Original use",
+    "registry_source": "Source: Ministry of Transport registry, data of <ltr>{date}</ltr>",
     "personal_import": "Personal import: the registry has no model details for this car.",
     "documents_heading": "Facts verified in documents",
     "no_documents": "No documents were read for this listing.",
@@ -324,6 +329,15 @@
       "pickup": "Pickup",
       "van": "Van",
       "other": "Other body type"
+    },
+    "original_use": {
+      "leasing": "Leasing",
+      "rental": "Rental",
+      "driving_school": "Driving school",
+      "personal_import_used": "Used personal import",
+      "state_fleet": "State fleet",
+      "tourism": "Tourism",
+      "other": "Other"
     }
   },
   "fact_names": {

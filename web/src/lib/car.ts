@@ -20,12 +20,21 @@ export function joinMakeAndModel(
   return startsWithMake ? model : `${make} ${model}`;
 }
 
+/** I-8.a: a registry value in the page's language, falling back to the other one. */
+export function inPageLanguage(
+  locale: Locale,
+  hebrew: string | null | undefined,
+  english: string | null | undefined,
+): string | null {
+  const [own, other] = locale === "he" ? [hebrew, english] : [english, hebrew];
+  return own?.trim() || other?.trim() || null;
+}
+
 /** I-8.a: make and model in the page's language, falling back to the other one. A personal
  * import has neither, so it has no name. */
 export function carName(car: CarCard | PersonalImportCard, locale: Locale): string | null {
   if (isPersonalImport(car)) return null;
   const hebrew = joinMakeAndModel(car.make_he, car.model_he);
   const english = joinMakeAndModel(car.make_en, car.commercial_name);
-  const [own, other] = locale === "he" ? [hebrew, english] : [english, hebrew];
-  return own || other || null;
+  return inPageLanguage(locale, hebrew, english);
 }

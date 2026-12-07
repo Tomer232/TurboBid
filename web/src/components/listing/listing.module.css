@@ -123,3 +123,55 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+/* CP-9: label and value rows on surface-1, hairlines between them, two columns from 700px. */
+.specs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.specRows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--space-6);
+  padding-inline: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+
+@media (min-width: 700px) {
+  .specRows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.specRow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: 10px;
+  border-block-end: 1px solid var(--line);
+}
+
+.specRow dt {
+  color: var(--ink-muted);
+}
+
+.specRow dd {
+  font-weight: 600;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+/* No hairline under the last row of each column. */
+.specRow:last-child {
+  border-block-end: 0;
+}
+
+@media (min-width: 700px) {
+  .specRow:nth-last-child(2):nth-child(odd) {
+    border-block-end: 0;
+  }
+}

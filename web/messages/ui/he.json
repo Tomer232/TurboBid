@@ -171,6 +171,11 @@
     "gearbox": "תיבת הילוכים",
     "owner_type": "בעלות נוכחית",
     "owner_count": "מספר בעלים עד היום",
+    "make": "יצרן",
+    "model": "דגם",
+    "colour": "צבע",
+    "original_use": "שימוש מקורי",
+    "registry_source": "מקור: מאגר משרד התחבורה, נתונים מתאריך <ltr>{date}</ltr>",
     "personal_import": "יבוא אישי: אין במאגר משרד התחבורה פרטי דגם לרכב הזה.",
     "documents_heading": "עובדות שאומתו במסמכים",
     "no_documents": "לא נקראו מסמכים למודעה הזאת.",
@@ -324,6 +329,15 @@
       "pickup": "טנדר",
       "van": "מסחרית",
       "other": "מרכב אחר"
+    },
+    "original_use": {
+      "leasing": "ליסינג",
+      "rental": "השכרה",
+      "driving_school": "לימוד נהיגה",
+      "personal_import_used": "יבוא אישי משומש",
+      "state_fleet": "צי ממשלתי",
+      "tourism": "תיירות",
+      "other": "אחר"
     }
   },
   "fact_names": {
