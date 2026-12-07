@@ -12,7 +12,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from listing.badge_rules import BadgeResult
+from listing.badge_rules import BadgeResult, Reason
 
 MESSAGES_DIR = Path(__file__).resolve().parents[4] / "web" / "messages"
 LOCALES = ("he", "en")
@@ -84,8 +84,14 @@ def _car_lines(car: dict[str, Any], seats: int | None) -> list[str | None]:
     ]
 
 
+def _reason_text(reason: Reason) -> str:
+    """Both labels, with the numbers a reason's sentence names filled in (spec 019 MM-5)."""
+    key = f"badge_rules.{reason.rule_id}"
+    return " / ".join(label(locale, key).format_map(reason.params) for locale in LOCALES)
+
+
 def _badge_line(badge: BadgeResult) -> str:
-    reasons = "; ".join(_both(f"badge_rules.{reason.rule_id}") for reason in badge.reasons)
+    reasons = "; ".join(_reason_text(reason) for reason in badge.reasons)
     return f"{badge.badge.capitalize()}: {_both(f'badge_colours.{badge.colour}')}. {reasons}."
 
 

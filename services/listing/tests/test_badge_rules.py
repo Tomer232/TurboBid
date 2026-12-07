@@ -11,7 +11,7 @@ import dataclasses
 import inspect
 import json
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from listing import badge_rules, listing_card, trust_rank
@@ -34,6 +34,7 @@ from listing.badge_rules import (
 pytestmark = pytest.mark.nodb
 
 TODAY = date(2026, 12, 3)
+UPLOADED = datetime(2026, 12, 3, 9, 0, tzinfo=UTC)
 PLATE = "1234567"
 VIN = "TESTVIN0000000001"
 
@@ -79,7 +80,9 @@ def seller_mileage(km: int = 85000, on: date = TODAY) -> Fact:
 def document(
     document_type: str, days_old: int = 5, found: bool = True, name: str | None = None
 ) -> Document:
-    return Document(name or document_type, document_type, TODAY - timedelta(days_old), found)
+    return Document(
+        name or document_type, document_type, TODAY - timedelta(days_old), found, UPLOADED
+    )
 
 
 def fields(doc: Document, status: str = "verified", **values: object) -> list[Fact]:
@@ -149,6 +152,18 @@ def inspection(
 def invoice(days_old: int = 30, **values: object) -> tuple[Document, list[Fact]]:
     doc = document("garage_invoice", days_old)
     return doc, fields(doc, **values)
+
+
+# A car in its first three years: the registry holds no reading (G-7.d).
+NEVER_TESTED = registry(last_test_km=None, last_test_date=None, never_tested=True)
+
+
+def odometer_photo(
+    km: int, uploaded_at: datetime = UPLOADED, name: str = "photo"
+) -> tuple[Document, list[Fact]]:
+    """A dashboard photo, dated by its upload day (B-3)."""
+    doc = Document(name, "odometer_photo", uploaded_at.date(), False, uploaded_at)
+    return doc, fields(doc, odometer=km)
 
 
 def scenario(
@@ -267,6 +282,12 @@ RULE_CASES = [
         "yellow",
         scenario(scanned(claims(claims_count=0))),
         scenario(claims(claims_count=0)),
+    ),
+    (
+        "history.mileage_photo_mismatch",
+        "yellow",
+        scenario(odometer_photo(80000), facts=[*NEVER_TESTED, seller_mileage(20000)]),
+        scenario(odometer_photo(20500), facts=[*NEVER_TESTED, seller_mileage(20000)]),
     ),
     (
         "history.clean",
@@ -423,7 +444,7 @@ def test_ac8_unverified_fault_is_as_if_absent():
 
 def test_ac9_rollback_names_both_readings():
     """AC-9: registry 80,000 in 2024, invoice 95,000 in 2025, seller 90,000 today."""
-    invoice_doc = Document("invoice", "garage_invoice", date(2025, 6, 1), True)
+    invoice_doc = Document("invoice", "garage_invoice", date(2025, 6, 1), True, UPLOADED)
     inputs = scenario(
         (invoice_doc, fields(invoice_doc, odometer=95000)),
         facts=[*registry(last_test_date="2024-05-10"), seller_mileage(90000)],
@@ -444,7 +465,7 @@ def test_ac9_rollback_names_both_readings():
 
 def test_ac9_rising_readings_do_not_fire():
     """AC-9: readings in rising order do not fire the rollback."""
-    invoice_doc = Document("invoice", "garage_invoice", date(2025, 6, 1), True)
+    invoice_doc = Document("invoice", "garage_invoice", date(2025, 6, 1), True, UPLOADED)
     inputs = scenario(
         (invoice_doc, fields(invoice_doc, odometer=85000)),
         facts=[*registry(last_test_date="2024-05-10"), seller_mileage(90000)],
@@ -472,7 +493,7 @@ def test_ac9_registry_history_row_with_a_higher_reading_fires():
 
 def test_ac9_same_day_readings_never_fire():
     """B-3: two readings on the same date are never compared."""
-    invoice_doc = Document("invoice", "garage_invoice", TODAY, True)
+    invoice_doc = Document("invoice", "garage_invoice", TODAY, True, UPLOADED)
     inputs = scenario((invoice_doc, fields(invoice_doc, odometer=99000)))
     assert "history.mileage_rollback" not in fired(inputs)
 
@@ -497,7 +518,7 @@ def test_b4_registry_reading_gives_registry_label():
 
 def test_ac11_claims_report_is_green_on_day_30_and_expired_on_day_31():
     """AC-11: the date is injected; day 30 still counts, day 31 does not."""
-    doc = Document("claims", "claims_report", date(2026, 11, 1), True)
+    doc = Document("claims", "claims_report", date(2026, 11, 1), True, UPLOADED)
     report = (doc, fields(doc, claims_count=0))
     day_30 = badge(scenario(report, today=date(2026, 12, 1)), "history")
     day_31 = badge(scenario(report, today=date(2026, 12, 2)), "history")
@@ -703,7 +724,7 @@ LAST_YEAR_REGISTRY = [
 def test_ac24_undated_invoice_is_off_the_timeline_and_fires_no_rollback():
     """AC-24 / B-3 / C-6: an invoice whose issue date was not found, dated by its upload
     day, would sit after the newer registry reading; it is left out instead."""
-    undated = Document("invoice", "garage_invoice", TODAY, False)
+    undated = Document("invoice", "garage_invoice", TODAY, False, UPLOADED)
     inputs = scenario((undated, fields(undated, odometer=60000)), facts=LAST_YEAR_REGISTRY)
     assert "history.mileage_rollback" not in fired(inputs)
     assert all(r.document is None for r in Evidence(inputs).readings)
@@ -711,7 +732,7 @@ def test_ac24_undated_invoice_is_off_the_timeline_and_fires_no_rollback():
 
 def test_ac24_dated_older_invoice_is_on_the_timeline_and_fires_nothing():
     """AC-24: the same invoice with its date found, before the registry reading."""
-    dated = Document("invoice", "garage_invoice", date(2023, 3, 1), True)
+    dated = Document("invoice", "garage_invoice", date(2023, 3, 1), True, UPLOADED)
     inputs = scenario((dated, fields(dated, odometer=60000)), facts=LAST_YEAR_REGISTRY)
     assert "history.mileage_rollback" not in fired(inputs)
     assert [r.km for r in Evidence(inputs).readings if r.document is not None] == [60000]
@@ -726,7 +747,7 @@ def test_ac24_undated_inspection_never_gives_condition_green():
 
 def test_b3_undated_odometer_photo_stays_on_the_timeline():
     """B-3: an odometer photo is dated by its upload day."""
-    photo = Document("photo", "odometer_photo", TODAY, False)
+    photo = Document("photo", "odometer_photo", TODAY, False, UPLOADED)
     inputs = scenario((photo, fields(photo, odometer=70000)))
     assert "history.mileage_rollback" in fired(inputs)
 
@@ -804,3 +825,105 @@ def test_016_ms2_rules_neither_import_nor_receive_model_stats():
     assert "modelstats" not in source
     received = {field.name for field in dataclasses.fields(RuleInputs)}
     assert received == {"facts", "documents", "history", "licensed_stations", "today"}
+
+
+# ---------- spec 019: typed mileage against the dashboard photo (MM-1 to MM-6) ----------
+
+
+def typed(km: int) -> list[Fact]:
+    """A never-tested car whose seller typed `km`, so no registry reading is in the way."""
+    return [*NEVER_TESTED, seller_mileage(km)]
+
+
+def test_019_ac17_photo_far_from_the_typed_mileage_keeps_history_yellow():
+    """AC-17 / MM-1 / MM-4: both numbers in the reason, and a new photo is the nudge."""
+    history = badge(scenario(odometer_photo(80000), facts=typed(20000)), "history")
+    assert history.colour == "yellow"
+    [reason] = [r for r in history.reasons if r.rule_id == "history.mileage_photo_mismatch"]
+    assert reason.params == {"typed_km": 20000, "photo_km": 80000}
+    assert set(reason.fact_ids) == {"seller:mileage", "photo:odometer"}
+    assert "odometer_photo" in history.nudges
+
+
+def test_019_ac17_clean_claims_report_does_not_make_it_green():
+    """AC-17 / MM-2: the same car with a clean, valid claims report is green without the
+    disagreeing photo and yellow with it."""
+    clean_report = claims(claims_count=0)
+    assert badge(scenario(clean_report, facts=typed(20000)), "history").colour == "green"
+    history = badge(scenario(clean_report, odometer_photo(80000), facts=typed(20000)), "history")
+    assert history.colour == "yellow"
+    assert [r.rule_id for r in history.reasons] == ["history.mileage_photo_mismatch"]
+
+
+@pytest.mark.parametrize(
+    ("typed_km", "photo_km", "fires"),
+    [(31000, 31900, False), (31000, 32001, True), (31000, 29999, True), (31000, 30000, False)],
+)
+def test_019_ac18_more_than_1000_km_either_way_fires(typed_km, photo_km, fires):
+    """AC-18 / MM-1: 1,000 km either way is within tolerance; one more is not."""
+    inputs = scenario(odometer_photo(photo_km), facts=typed(typed_km))
+    assert ("history.mileage_photo_mismatch" in fired(inputs)) is fires
+
+
+def test_019_ac19_the_newest_uploaded_photo_is_compared():
+    """AC-19 / MM-1: an older photo that disagrees does not count once a newer one agrees,
+    and the other way round."""
+    earlier = UPLOADED - timedelta(hours=2)
+    older_off = odometer_photo(80000, earlier, name="older")
+    newer_ok = odometer_photo(31200, UPLOADED, name="newer")
+    assert "history.mileage_photo_mismatch" not in fired(
+        scenario(older_off, newer_ok, facts=typed(31000))
+    )
+    older_ok = odometer_photo(31200, earlier, name="older")
+    newer_off = odometer_photo(80000, UPLOADED, name="newer")
+    assert "history.mileage_photo_mismatch" in fired(
+        scenario(older_ok, newer_off, facts=typed(31000))
+    )
+
+
+def test_019_mm1_unverified_photo_reading_is_not_compared():
+    """MM-1 / E-4: only a verified reading counts."""
+    doc, _ = odometer_photo(80000)
+    inputs = scenario((doc, fields(doc, "unverified", odometer=80000)), facts=typed(20000))
+    assert "history.mileage_photo_mismatch" not in fired(inputs)
+
+
+def test_019_ac20_red_history_reason_still_wins():
+    """AC-20 / MM-2: red wins over the mismatch, as over every yellow rule (006a combine)."""
+    recall = Fact("registry:recall.77", "registry", "recall.77", "safety_defect", "verified", TODAY)
+    inputs = scenario(odometer_photo(80000), facts=[*typed(20000), recall])
+    assert "history.mileage_photo_mismatch" in fired(inputs)
+    history = badge(inputs, "history")
+    assert history.colour == "red"
+    assert "history.safety_recall_open" in {r.rule_id for r in history.reasons}
+
+
+def test_019_mm3_applies_to_a_tested_car_too():
+    """MM-3: a car with a registry reading is compared as well."""
+    inputs = scenario(odometer_photo(99000), facts=[*registry(), seller_mileage(85000)])
+    assert "history.mileage_photo_mismatch" in fired(inputs)
+
+
+def test_019_mm6_invoice_reading_is_not_compared():
+    """MM-6: an invoice reading is older than the listing; only the timeline judges it."""
+    inputs = scenario(invoice(odometer=15000), facts=typed(20000))
+    assert "history.mileage_photo_mismatch" not in fired(inputs)
+
+
+def test_019_mm5_card_text_names_both_numbers_in_both_languages():
+    """MM-5 / K-1: the listing card fills the reason's numbers into both sentences."""
+    result = evaluate(scenario(odometer_photo(80000), facts=typed(20000)))
+    card = listing_card.render_card(
+        listing_card.CardInputs(
+            car={},
+            seats=None,
+            mileage=20000,
+            mileage_label=result.mileage_label,
+            price=100000,
+            badges=result.badges,
+        )
+    )
+    [history_line] = [line for line in card.splitlines() if line.startswith("History")]
+    assert history_line.count("80000") == 2
+    assert history_line.count("20000") == 2
+    assert "{" not in card
