@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LookupOutcome } from "@/lib/api/types";
-import { PLATES, plateLookup } from "../../../test/fixtures.mjs";
+import { NEVER_TESTED_PLATE, PLATES, plateLookup } from "../../../test/fixtures.mjs";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { LOOKUP_DELAY_MS, PlateLookup } from "./PlateLookup";
 
@@ -110,5 +110,46 @@ describe("plate lookup (W-3, L-2)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(sentence);
     expect(onListable).not.toHaveBeenCalledWith(expect.objectContaining({ outcome }));
     expect(onListable).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe("a never-tested car (spec 019 ME-10, L-14)", () => {
+  it("AC-13: the card of a car with needs_odometer_photo has the warning under it, and the form goes on", async () => {
+    stubRegistry();
+    const onListable = renderLookup();
+    typePlate(NEVER_TESTED_PLATE);
+    await pauseTyping();
+
+    const card = screen.getByRole("region", { name: "From the registry" });
+    const warning = screen.getByRole("note");
+    expect(card.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(warning).toHaveTextContent("The registry has no mileage for this car");
+    expect(warning).toHaveTextContent("It has not had its first annual test yet");
+    expect(warning).toHaveTextContent("add a photo of the dashboard showing the odometer");
+    expect(warning).toHaveTextContent("A garage invoice or an inspection report confirms the mileage.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(onListable).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: "ok", plate: NEVER_TESTED_PLATE }));
+  });
+
+  it("AC-13: in Hebrew the warning is in Hebrew", async () => {
+    stubRegistry();
+    renderLookup("he");
+    typePlate(NEVER_TESTED_PLATE);
+    await pauseTyping();
+
+    const warning = screen.getByRole("note");
+    expect(warning).toHaveTextContent("אין במאגר משרד התחבורה קילומטראז׳ לרכב הזה");
+    expect(warning).toHaveTextContent("צילום של לוח המחוונים שרואים בו את מד הקילומטרים");
+    expect(warning).toHaveTextContent("חשבונית מוסך או דוח בדיקת רכב מאשרים את הקילומטראז׳.");
+  });
+
+  it("AC-13: a car the registry has a mileage for shows no warning", async () => {
+    stubRegistry();
+    renderLookup();
+    typePlate(PLATES.ok);
+    await pauseTyping();
+
+    expect(screen.getByRole("region", { name: "From the registry" })).toBeInTheDocument();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 });

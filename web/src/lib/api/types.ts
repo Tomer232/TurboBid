@@ -26,6 +26,8 @@ export interface CarCard {
   owner_count?: number | null;
   original_use?: string | null;
   specs?: { gearbox: string | null } | null;
+  /** L-14: the registry holds no mileage for this car, because it has not had its first test. */
+  needs_odometer_photo?: boolean;
 }
 
 export interface PersonalImportCard {
@@ -121,6 +123,8 @@ interface ListingFields {
   seller: { id: string; display_name: string };
   photos: PhotoRef[];
   registry_data_date: string | null;
+  /** L-14.a: the registry holds no mileage for this car (never tested). */
+  needs_odometer_photo: boolean;
 }
 
 export interface ListingOut extends ListingFields {
@@ -210,6 +214,8 @@ export interface SellerListingDetailOut extends Omit<SellerListingOut, "badges">
   documents: SellerListingDocumentOut[];
   facts: ListingFactOut[];
   model_stats?: ModelStatsOut | null;
+  /** ME-6 (spec 019): documents that would confirm a mileage the seller reported. */
+  mileage_nudges: DocumentType[];
 }
 
 export interface PhotoOut extends PhotoRef {

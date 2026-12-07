@@ -11,6 +11,7 @@ import {
   draftListing,
   endingSoonListing,
   LISTING_IDS,
+  mileageNudges,
   SELLER,
   sellerLiveListing,
 } from "../../../test/fixtures.mjs";
@@ -309,6 +310,126 @@ describe("a failed check (AC-25)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(sentence);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Submit again" })).toBeEnabled();
+  });
+});
+
+describe("a never-tested car (spec 019 ME-11 to ME-13)", () => {
+  const neverTestedDraft = (): SellerListingDetailOut => ({ ...draftListing(NOW), needs_odometer_photo: true });
+
+  function mileageFailed(): SellerListingDetailOut {
+    const listing = checkFailedListing(NOW);
+    return {
+      ...listing,
+      needs_odometer_photo: true,
+      status_reason: { code: "mileage_evidence_missing", message: "", details: {} },
+      documents: [{ ...sellerLiveListing(NOW).documents.at(-1)!, check_status: "done" }],
+    };
+  }
+
+  it("AC-14: a draft with needs_odometer_photo shows the warning above the documents area", async () => {
+    stubApi({ listing: neverTestedDraft() });
+    renderSellerPage(neverTestedDraft());
+    await settle();
+
+    const warning = screen.getByRole("note");
+    expect(warning).toHaveTextContent("The registry has no mileage for this car");
+    expect(warning.compareDocumentPosition(section("Documents")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send for checks" })).toBeEnabled();
+  });
+
+  it("AC-14: a draft of a car the registry has a mileage for shows no warning", async () => {
+    stubApi({ listing: draftListing(NOW) });
+    renderSellerPage(draftListing(NOW));
+    await settle();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("ME-11: a never-tested car whose check failed for another reason keeps the warning", async () => {
+    const listing = { ...checkFailedListing(NOW), needs_odometer_photo: true };
+    stubApi({ listing });
+    renderSellerPage(listing);
+    await settle();
+    expect(screen.getByRole("note")).toHaveTextContent("The registry has no mileage for this car");
+  });
+
+  it("AC-15: mileage_evidence_missing shows its sentence, the upload area and submit again", async () => {
+    stubApi({ listing: mileageFailed() });
+    const uploads = holdUploads();
+    renderSellerPage(mileageFailed());
+    await settle();
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(
+      "The registry has no mileage for this car, and no document of the listing showed an odometer reading.",
+    );
+    expect(alert).toHaveTextContent("Upload a photo of the dashboard showing the odometer, then submit again.");
+    // The failure sentence says it already; the warning is not shown twice.
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+    // ME-12: an unreadable file says why on its own row; the sentence does not repeat it.
+    const documents = section("Documents");
+    expect(within(documents).getByText("scan-blurry.jpg").closest("li")).toHaveTextContent("Could not be read");
+    expect(alert).not.toHaveTextContent("Could not be read");
+
+    chooseFiles("Add documents", [pngFile("dashboard.png")]);
+    expect(uploads[0].url).toBe(`/api/listing/listings/${LISTING_IDS.checkFailed}/documents`);
+    await act(async () => uploads[0].resolve({ id: "d-dashboard", original_filename: "dashboard.png", status: "uploaded" }));
+    expect(screen.getByRole("button", { name: "Submit again" })).toBeEnabled();
+  });
+
+  it("AC-15: in Hebrew, mileage_evidence_missing has its Hebrew sentence", async () => {
+    stubApi({ listing: mileageFailed() });
+    renderInApp(<SellerListingView listingId={LISTING_IDS.checkFailed} />, { user: SELLER_USER, locale: "he" });
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "במאגר משרד התחבורה אין קילומטראז׳ לרכב הזה, ובאף מסמך של המודעה לא נמצאה קריאה של מד הקילומטרים.",
+    );
+    expect(screen.getByRole("button", { name: "שליחה מחדש" })).toBeEnabled();
+  });
+
+  it("AC-16: a live listing with mileage nudges shows both document types under Mileage, each with an upload action", async () => {
+    const listing = { ...sellerLiveListing(NOW), mileage_label: "seller_reported" as const, mileage_nudges: mileageNudges("seller_reported") };
+    stubApi({ listing });
+    const uploads = holdUploads();
+    renderSellerPage(listing);
+    await settle();
+
+    const nudges = section("Improve your checks");
+    const mileage = within(nudges).getByRole("region", { name: "Mileage" });
+    const items = within(mileage).getAllByRole("listitem");
+    expect(items.map((item) => item.querySelector("p")?.textContent)).toEqual([
+      "Your mileage is shown as reported by you. A document of type Garage invoice would confirm it.",
+      "Your mileage is shown as reported by you. A document of type Inspection report would confirm it.",
+    ]);
+    expect(within(items[0]).getByRole("button", { name: "Upload: Garage invoice" })).toBeInTheDocument();
+    expect(within(items[1]).getByRole("button", { name: "Upload: Inspection report" })).toBeInTheDocument();
+    // The badge nudges stay as they were, above the mileage ones.
+    expect(nudges).toHaveTextContent("A document of type Garage invoice would improve: Condition.");
+
+    chooseFiles("Upload: Inspection report", [new File(["%PDF"], "bdika.pdf", { type: "application/pdf" })]);
+    expect(uploads[0].url).toBe(`/api/listing/listings/${LISTING_IDS.live}/documents`);
+    expect(within(section("Documents")).getByText("bdika.pdf")).toBeInTheDocument();
+  });
+
+  it("AC-16: a live listing whose mileage is confirmed has no Mileage nudges", async () => {
+    stubApi({ listing: sellerLiveListing(NOW) });
+    renderSellerPage(sellerLiveListing(NOW));
+    await settle();
+    expect(screen.queryByRole("region", { name: "Mileage" })).not.toBeInTheDocument();
+  });
+
+  it("AC-16: a live listing with only mileage nudges still shows the nudges section", async () => {
+    const listing = {
+      ...sellerLiveListing(NOW),
+      badges: sellerLiveListing(NOW).badges.map((badge) => ({ ...badge, nudges: [] })),
+      mileage_label: "seller_reported" as const,
+      mileage_nudges: mileageNudges("seller_reported"),
+    };
+    stubApi({ listing });
+    renderSellerPage(listing);
+    await settle();
+    expect(within(section("Improve your checks")).getAllByRole("listitem")).toHaveLength(2);
   });
 });
 

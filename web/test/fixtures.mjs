@@ -280,8 +280,15 @@ const UNREADABLE_DOCUMENT = {
   check_status: "failed",
 };
 
+/** The documents that would confirm a mileage the seller reported (spec 019 ME-6).
+ * @param {SellerListingDetailOut["mileage_label"]} mileageLabel
+ * @returns {SellerListingDetailOut["mileage_nudges"]} */
+export function mileageNudges(mileageLabel) {
+  return mileageLabel === "seller_reported" ? ["garage_invoice", "inspection_report"] : [];
+}
+
 /** A listing as its seller sees it: the reserve, the status reason, a nudge for each
- * missing document type, every document
+ * missing document type, the mileage nudges, every document
  * with its file name, and the facts that were not verified (V-2, NF-24.a).
  * @param {ListingDetailOut} listing
  * @returns {SellerListingDetailOut} */
@@ -291,6 +298,7 @@ export function asSellerView(listing) {
     reserve_price: listing.has_reserve ? 70000 : null,
     status_reason: null,
     badges: listing.badges.map((badge) => ({ ...badge, nudges: badge.coverage.missing })),
+    mileage_nudges: mileageNudges(listing.mileage_label),
     documents: listing.documents.map((document) => ({
       ...document,
       original_filename: FILE_NAMES[document.document_type] ?? "document.pdf",
@@ -336,6 +344,7 @@ export function asPublicView(listing) {
   };
   delete view.reserve_price;
   delete view.status_reason;
+  delete view.mileage_nudges;
   return view;
 }
 
@@ -436,10 +445,18 @@ export const PLATES = {
   plate_not_found: "6789012",
 };
 
-/** The registry's answer for a plate of PLATES.
+/** A listable plate whose car has not had its first annual test, so the registry holds no
+ * mileage for it (spec 019 L-14). */
+export const NEVER_TESTED_PLATE = "7654321";
+
+/** The registry's answer for a plate of PLATES, or for NEVER_TESTED_PLATE.
  * @param {string} plate digits only
  * @returns {PlateLookupOut} */
 export function plateLookup(plate) {
+  if (plate === NEVER_TESTED_PLATE) {
+    const car = { ...MAZDA, year: 2024, colour_he: "אפור", data_date: "2026-12-01", needs_odometer_photo: true };
+    return { outcome: "ok", plate, car };
+  }
   const outcome = Object.entries(PLATES).find(([, digits]) => digits === plate)?.[0] ?? "plate_not_found";
   if (outcome === "ok") {
     return { outcome, plate, car: { ...MAZDA, colour_he: "לבן", data_date: "2026-12-01", needs_odometer_photo: false } };

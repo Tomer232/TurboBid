@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { LISTING_IDS, PLATES } from "../test/fixtures.mjs";
+import { LISTING_IDS, NEVER_TESTED_PLATE, PLATES } from "../test/fixtures.mjs";
 import {
   BUYER_ACCOUNT,
   expectOnlyItsOwnLanguage,
@@ -63,6 +63,52 @@ test("AC-22, AC-23: a draft from its plate, three photos, submit, then live", as
   await expect(page.locator("[data-status]")).toHaveText("Checking");
   await expect(page.locator("[data-status]")).toHaveText("Live", { timeout: 10_000 });
   await expect(page.locator("details")).toHaveCount(3);
+});
+
+test("AC-13 to AC-16 (spec 019): a never-tested car is warned, fails without a reading, then goes live with mileage nudges", async ({ page }) => {
+  await signIn(page, SELLER_ACCOUNT, "en");
+  await page.goto("/en/sell");
+  await page.getByLabel("Plate number").fill(NEVER_TESTED_PLATE);
+  await expect(page.getByRole("note")).toContainText("The registry has no mileage for this car");
+  await page.getByLabel("Current mileage (km)").fill("18500");
+  await page.getByLabel("Starting price (NIS)").fill("120000");
+  await page.getByLabel("Title").fill("Mazda 3, 2024, first owner");
+  await page.getByRole("button", { name: "Create draft" }).click();
+
+  await expect(page.locator("[data-status]")).toHaveText("Draft");
+  const warning = page.getByRole("note");
+  await expect(warning).toContainText("add a photo of the dashboard showing the odometer");
+  const documents = page.getByRole("region", { name: "Documents" });
+  const warningBottom = await warning.evaluate((element) => element.getBoundingClientRect().bottom);
+  const documentsTop = await documents.evaluate((element) => element.getBoundingClientRect().top);
+  expect(warningBottom).toBeLessThanOrEqual(documentsTop);
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations.filter((violation) => ["serious", "critical"].includes(violation.impact ?? ""))).toEqual([]);
+
+  await chooseFiles(page, "Add photos", [{ name: "front.png", mimeType: "image/png" }]);
+  await expect(page.getByRole("region", { name: "Photos" }).getByRole("progressbar")).toHaveCount(0);
+  await page.getByRole("button", { name: "Send for checks" }).click();
+  await expect(page.locator("[data-status]")).toHaveText("Check failed", { timeout: 10_000 });
+  await expect(page.locator("main").getByRole("alert")).toContainText("no document of the listing showed an odometer reading");
+  await expect(page.getByRole("note")).toHaveCount(0);
+
+  await chooseFiles(page, "Add documents", [{ name: "dashboard.png", mimeType: "image/png" }]);
+  await expect(documents.getByTestId("upload-row").filter({ hasText: "dashboard.png" })).toContainText("Waiting to be read");
+  await page.getByRole("button", { name: "Submit again" }).click();
+  await expect(page.locator("[data-status]")).toHaveText("Live", { timeout: 10_000 });
+
+  const mileage = page.getByRole("region", { name: "Improve your checks" }).getByRole("region", { name: "Mileage" });
+  await expect(mileage.getByRole("listitem")).toHaveCount(2);
+  await expect(mileage.getByRole("button", { name: "Upload: Garage invoice" })).toBeVisible();
+  await expect(mileage.getByRole("button", { name: "Upload: Inspection report" })).toBeVisible();
+
+  await page.getByRole("link", { name: "See the public page" }).click();
+  await expect(page).toHaveURL(/\/en\/listings\/0b5e7a10-/);
+  await expect(page.locator("details")).toHaveCount(3);
+  const publicText = await page.locator("body").innerText();
+  for (const sellerOnly of ["Improve your checks", "would confirm it", "Upload:"]) {
+    expect(publicText).not.toContain(sellerOnly);
+  }
 });
 
 test("AC-24: a listing with no claims report nudges its seller for one", async ({ page }) => {
