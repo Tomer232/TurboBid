@@ -72,6 +72,8 @@
   --font-display: var(--face-display);
   --font-sans: var(--face-sans);
   --font-mono: var(--face-mono);
+  /* The wordmark is Latin text, in Archivo in both locales (docs/design/README.md, Logo). */
+  --font-wordmark: var(--font-archivo), var(--family-display);
 
   --spacing-1: var(--space-1);
   --spacing-2: var(--space-2);

@@ -10,7 +10,7 @@ export function SiteHeader() {
   return (
     <header className="border-b border-line bg-surface-0">
       <div className="relative mx-auto flex min-h-16 max-w-content items-center gap-6 px-4 max-md:gap-2">
-        <Link href="/" lang="en" className="type-h2 font-extrabold font-[family-name:var(--font-archivo),var(--family-display)] no-underline">
+        <Link href="/" lang="en" className="type-h2 font-extrabold font-wordmark no-underline">
           {t("name")}
         </Link>
         <MainNav />
