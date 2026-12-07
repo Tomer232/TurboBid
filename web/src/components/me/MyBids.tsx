@@ -1,14 +1,15 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import type { ComponentProps } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { BIDI_TAGS } from "@/components/text/Bidi";
+import { Badge } from "@/components/ui/badge";
 import { useFormats } from "@/i18n/format";
-import { Link } from "@/i18n/navigation";
 import { getMyBids } from "@/lib/api/listing-browser";
 import type { MyBidOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
-import styles from "./me.module.css";
+import { EmptyItems, ItemRow } from "./ItemRow";
 import { useMyItems } from "./useMyItems";
 
 export type Standing = "winning" | "outbid" | "won" | "lost";
@@ -20,25 +21,38 @@ export function standingOf(bid: MyBidOut): Standing {
   return bid.is_highest_bidder ? "winning" : "outbid";
 }
 
+const STANDING_TINT = {
+  winning: "verified",
+  won: "verified",
+  outbid: "flag",
+  lost: "neutral",
+} as const satisfies Record<Standing, ComponentProps<typeof Badge>["variant"]>;
+
+/** Where a bidder stands: a word on a tint, like the status pill. */
+function StandingPill({ standing }: { standing: Standing }) {
+  const t = useTranslations("my_bids");
+  const tint = STANDING_TINT[standing];
+  return (
+    <Badge variant={tint} className={tint === "neutral" ? "text-ink-muted" : undefined} data-standing={standing}>
+      {t(`standing.${standing}`)}
+    </Badge>
+  );
+}
+
 function MyBidRow({ bid }: { bid: MyBidOut }) {
   const t = useTranslations("my_bids");
   const locale = useLocale();
   const formats = useFormats();
-  const standing = standingOf(bid);
   return (
-    <li className={styles.row}>
-      <div className={styles.rowHeading}>
-        <Link href={`/listings/${bid.listing.id}`} dir="auto" className={`${styles.title} foreign`}>
-          {inLocale(bid.listing.title, locale)}
-        </Link>
-        <span className={`${styles.standing} ${styles[standing]} type-label`} data-standing={standing}>
-          {t(`standing.${standing}`)}
-        </span>
-      </div>
+    <ItemRow
+      href={`/listings/${bid.listing.id}`}
+      title={inLocale(bid.listing.title, locale)}
+      status={<StandingPill standing={standingOf(bid)} />}
+    >
       <p className="type-body-sm">
         {t.rich("my_highest", { amount: formats.price(bid.my_highest_bid), ...BIDI_TAGS })}
       </p>
-    </li>
+    </ItemRow>
   );
 }
 
@@ -48,9 +62,9 @@ export function MyBids() {
   const loaded = useMyItems(getMyBids);
   if (loaded === null) return null;
   if ("problem" in loaded) return <ProblemMessage problem={loaded.problem} />;
-  if (loaded.items.length === 0) return <p className={styles.empty}>{t("empty")}</p>;
+  if (loaded.items.length === 0) return <EmptyItems>{t("empty")}</EmptyItems>;
   return (
-    <ul className={styles.rows}>
+    <ul className="flex flex-col gap-2">
       {loaded.items.map((bid) => (
         <MyBidRow key={bid.listing.id} bid={bid} />
       ))}

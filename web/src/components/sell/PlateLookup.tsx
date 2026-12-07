@@ -4,8 +4,8 @@ import { useTranslations } from "next-intl";
 import { useRef, useState, type FormEvent } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { TextField } from "@/components/form/TextField";
-import formStyles from "@/components/form/form.module.css";
 import { BIDI_TAGS } from "@/components/text/Bidi";
+import { Button } from "@/components/ui/button";
 import { lookUpPlate } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { PlateLookupOut, Problem } from "@/lib/api/types";
@@ -13,7 +13,6 @@ import { isPersonalImport, registryHasNoMileage } from "@/lib/car";
 import { normalizePlate } from "@/lib/plate";
 import { MileageEvidenceWarning } from "./MileageEvidenceWarning";
 import { RegistryCarCard } from "./RegistryCarCard";
-import styles from "./sell.module.css";
 
 /** How long typing must pause before a complete plate is looked up, so an 8-digit plate is
  * not looked up at its seventh digit. */
@@ -94,22 +93,25 @@ export function PlateLookup({ typed, result, onTyped, onResult }: PlateLookupPro
   }
 
   return (
-    <div className={styles.step}>
-      <form className={styles.plateForm} onSubmit={onSubmit} noValidate>
-        <TextField
-          label={t("plate_label")}
-          hint={t("plate_hint")}
-          name="plate"
-          dir="ltr"
-          inputMode="numeric"
-          autoComplete="off"
-          className={`${formStyles.input} number`}
-          value={typed}
-          onChange={(event) => onChange(event.target.value)}
-        />
-        <button type="submit" className={formStyles.secondaryButton}>
+    <div className="flex flex-col gap-4">
+      <form className="flex flex-wrap items-start gap-2 gap-x-4" onSubmit={onSubmit} noValidate>
+        <div className="flex-[1_1_200px]">
+          <TextField
+            label={t("plate_label")}
+            hint={t("plate_hint")}
+            name="plate"
+            dir="ltr"
+            inputMode="numeric"
+            autoComplete="off"
+            className="number"
+            value={typed}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </div>
+        {/* Lined up with the input, below the label. */}
+        <Button type="submit" variant="secondary" className="mt-6">
           {t("look_up")}
-        </button>
+        </Button>
       </form>
       {progress.kind === "looking" && <p role="status">{t("looking_up")}</p>}
       {progress.kind === "problem" && <ProblemMessage problem={progress.problem} />}

@@ -2,7 +2,9 @@ import { CircleAlert, CircleCheck, Clock, FileSearch, type LucideIcon } from "lu
 import { useTranslations } from "next-intl";
 import { Foreign } from "@/components/text/Bidi";
 import type { DocumentCheckStatus, SellerListingDocumentOut } from "@/lib/api/types";
-import styles from "./seller.module.css";
+import { cn } from "@/lib/utils";
+import { FileRowBody, RowCard } from "./RowCard";
+import { SellerSection } from "./SellerSection";
 
 const ICONS: Record<DocumentCheckStatus, LucideIcon> = {
   pending: Clock,
@@ -22,31 +24,34 @@ export function CheckProgress({ documents }: { documents: SellerListingDocumentO
   if (tracked.length === 0) return null;
 
   return (
-    <section className={styles.section} aria-labelledby="check-progress-heading">
-      <h2 id="check-progress-heading" className="type-h2">
-        {t("seller.check_progress.heading")}
-      </h2>
-      <ul className={styles.uploads}>
+    <SellerSection headingId="check-progress-heading" heading={t("seller.check_progress.heading")}>
+      <ul className="flex flex-col gap-2">
         {tracked.map(({ document, status }) => {
           const Icon = ICONS[status];
           return (
-            <li key={document.id} className={styles.uploadRow} data-check-status={status}>
-              <div className={styles.uploadBody}>
+            <RowCard key={document.id} data-check-status={status} cardClassName="items-start gap-4">
+              <FileRowBody>
                 <span>
                   <Foreign>{document.original_filename}</Foreign>
                   {document.document_type && (
-                    <span className={styles.muted}> ({t(`document_types.${document.document_type}`)})</span>
+                    <span className="text-ink-muted"> ({t(`document_types.${document.document_type}`)})</span>
                   )}
                 </span>
-                <span className={`${styles.checkStatus} ${status === "failed" ? styles.checkFailed : ""} type-body-sm`}>
+                {/* A document's place in the check, icon and words together. */}
+                <span
+                  className={cn(
+                    "type-body-sm inline-flex items-center gap-1",
+                    status === "failed" ? "text-flag" : "text-ink-muted",
+                  )}
+                >
                   <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
                   {t(`seller.check_progress.${status}`)}
                 </span>
-              </div>
-            </li>
+              </FileRowBody>
+            </RowCard>
           );
         })}
       </ul>
-    </section>
+    </SellerSection>
   );
 }

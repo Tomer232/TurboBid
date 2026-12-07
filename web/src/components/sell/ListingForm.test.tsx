@@ -251,7 +251,8 @@ describe("the generated text (WS-3, AC-23, AC-24)", () => {
     expect(screen.getByLabelText("Title")).toHaveValue(GENERATED_TEXT.title.en);
     expect(screen.getByLabelText("Description, optional")).toHaveValue(GENERATED_TEXT.description.en);
 
-    fireEvent.click(tabs[1]);
+    // The tabs are Radix tabs, which select on mouse down.
+    fireEvent.mouseDown(tabs[1]);
     const hebrewTitle = screen.getByLabelText("Title");
     expect(hebrewTitle).toHaveValue(GENERATED_TEXT.title.he);
     expect(hebrewTitle).toHaveAttribute("lang", "he");
@@ -267,6 +268,23 @@ describe("the generated text (WS-3, AC-23, AC-24)", () => {
     const tabs = within(await screen.findByRole("tablist")).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(["עברית", "אנגלית"]);
     expect(screen.getByLabelText("כותרת")).toHaveValue(GENERATED_TEXT.title.he);
+  });
+
+  it("spec 023 AC-11: the arrow keys move between the language tabs", async () => {
+    stubApi();
+    renderForm();
+    await writeListing();
+    const [english, hebrew] = within(screen.getByRole("tablist")).getAllByRole("tab");
+
+    english.focus();
+    fireEvent.keyDown(english, { key: "ArrowRight" });
+    await waitFor(() => expect(hebrew).toHaveFocus());
+    expect(hebrew).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Title")).toHaveValue(GENERATED_TEXT.title.he);
+
+    fireEvent.keyDown(hebrew, { key: "ArrowLeft" });
+    await waitFor(() => expect(english).toHaveFocus());
+    expect(screen.getByLabelText("Title")).toHaveValue(GENERATED_TEXT.title.en);
   });
 
   it("AC-24: without an edit, write again does not ask", async () => {

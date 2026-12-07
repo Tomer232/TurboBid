@@ -3,11 +3,10 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import formStyles from "@/components/form/form.module.css";
+import { Button } from "@/components/ui/button";
 import { submitListing } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { Problem } from "@/lib/api/types";
-import styles from "./seller.module.css";
 
 interface SubmitListingProps {
   listingId: string;
@@ -39,18 +38,13 @@ export function SubmitListing({ listingId, again, hasPhoto, uploading, onSubmitt
   }
 
   return (
-    <div className={styles.section}>
-      {!hasPhoto && <p className={`${styles.muted} type-body-sm`}>{t("photo_needed")}</p>}
+    <div className="flex flex-col gap-2">
+      {!hasPhoto && <p className="type-body-sm text-ink-muted">{t("photo_needed")}</p>}
       {problem && <ProblemMessage problem={problem} />}
       <div>
-        <button
-          type="button"
-          className={formStyles.primaryButton}
-          disabled={pending || uploading || !hasPhoto}
-          onClick={onSubmit}
-        >
+        <Button type="button" disabled={pending || uploading || !hasPhoto} onClick={onSubmit}>
           {pending ? t("submitting") : again ? t("submit_again") : t("submit")}
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -97,7 +97,8 @@ function expectTheFormKept(locale: Locale, editedTitle: { language: "he" | "en";
     language === editedTitle.language ? editedTitle.text : GENERATED_TEXT.title[language];
 
   expect(screen.getByLabelText(words.title)).toHaveValue(expectedTitle(pageLanguage));
-  fireEvent.click(tabs[1]);
+  // The tabs are Radix tabs, which select on mouse down.
+  fireEvent.mouseDown(tabs[1]);
   expect(screen.getByLabelText(words.title)).toHaveValue(expectedTitle(otherLanguage));
   expect(screen.getByRole("textbox", { name: /Description|תיאור/ })).toHaveValue(GENERATED_TEXT.description[otherLanguage]);
 }

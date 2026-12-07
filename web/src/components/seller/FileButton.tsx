@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import formStyles from "@/components/form/form.module.css";
+import { Button } from "@/components/ui/button";
 import type { FileRules } from "@/lib/file-rules";
 
 interface FileButtonProps {
@@ -17,14 +17,9 @@ export function FileButton({ label, rules, onFiles, disabled }: FileButtonProps)
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button
-        type="button"
-        className={formStyles.secondaryButton}
-        disabled={disabled}
-        onClick={() => input.current?.click()}
-      >
+      <Button type="button" variant="secondary" disabled={disabled} onClick={() => input.current?.click()}>
         {label}
-      </button>
+      </Button>
       <input
         ref={input}
         type="file"

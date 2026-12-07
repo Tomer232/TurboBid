@@ -2,10 +2,10 @@
 
 import { useTranslations } from "next-intl";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
+import { AccountPage } from "@/components/me/AccountPage";
 import { useSignedInUser } from "@/components/session/useSignedInUser";
 import type { ListingDetailOut, Problem, SellerListingDetailOut } from "@/lib/api/types";
 import { SellerListing } from "./SellerListing";
-import styles from "./seller.module.css";
 import { useSellerListing } from "./useSellerListing";
 
 const NOT_OWNER: Problem = { status: 403, code: "not_owner", request_id: null };
@@ -24,7 +24,7 @@ export function SellerListingView({ listingId }: { listingId: string }) {
   if (!user) return null;
 
   return (
-    <div className={styles.page}>
+    <AccountPage>
       {listing && isSellerView(listing) ? (
         <SellerListing listing={listing} reload={reload} />
       ) : listing ? (
@@ -32,10 +32,10 @@ export function SellerListingView({ listingId }: { listingId: string }) {
       ) : problem ? (
         <ProblemMessage problem={problem} />
       ) : (
-        <p role="status" className={styles.muted}>
+        <p role="status" className="text-ink-muted">
           {t("loading")}
         </p>
       )}
-    </div>
+    </AccountPage>
   );
 }

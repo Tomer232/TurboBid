@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { AccountPage } from "@/components/me/AccountPage";
 import { MyListings } from "@/components/me/MyListings";
-import styles from "@/components/me/me.module.css";
 import { AwaitingReplies } from "@/components/questions/AwaitingReplies";
 import type { Locale } from "@/i18n/routing";
 
@@ -21,10 +21,10 @@ export default async function MyListingsPage({ params }: MyListingsPageProps) {
   setRequestLocale(locale);
   const t = await getTranslations("my_listings");
   return (
-    <div className={styles.page}>
+    <AccountPage>
       <h1 className="type-h1">{t("title")}</h1>
       <MyListings />
       <AwaitingReplies />
-    </div>
+    </AccountPage>
   );
 }

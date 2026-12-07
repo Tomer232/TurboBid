@@ -9,24 +9,22 @@ import { Link } from "@/i18n/navigation";
 import { getMyListings } from "@/lib/api/listing-browser";
 import type { SellerListingOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
-import styles from "./me.module.css";
+import { EmptyItems, ItemRow } from "./ItemRow";
 import { useMyItems } from "./useMyItems";
 
 function MyListingRow({ listing }: { listing: SellerListingOut }) {
   const locale = useLocale();
   return (
-    <li className={styles.row}>
-      <div className={styles.rowHeading}>
-        <Link href={`/sell/${listing.id}`} dir="auto" className={`${styles.title} foreign`}>
-          {inLocale(listing.title, locale)}
-        </Link>
-        <StatusPill status={listing.status} />
-      </div>
+    <ItemRow
+      href={`/sell/${listing.id}`}
+      title={inLocale(listing.title, locale)}
+      status={<StatusPill status={listing.status} />}
+    >
       <p className="type-body-sm">
         <Ltr>{listing.plate}</Ltr>
       </p>
       <BadgeColours badges={listing.badges} />
-    </li>
+    </ItemRow>
   );
 }
 
@@ -39,13 +37,13 @@ export function MyListings() {
   if ("problem" in loaded) return <ProblemMessage problem={loaded.problem} />;
   if (loaded.items.length === 0) {
     return (
-      <p className={styles.empty}>
+      <EmptyItems>
         {t("empty")} <Link href="/sell">{t("sell")}</Link>
-      </p>
+      </EmptyItems>
     );
   }
   return (
-    <ul className={styles.rows}>
+    <ul className="flex flex-col gap-2">
       {loaded.items.map((listing) => (
         <MyListingRow key={listing.id} listing={listing} />
       ))}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { AccountPage } from "@/components/me/AccountPage";
 import { CreateListing } from "@/components/sell/CreateListing";
-import styles from "@/components/sell/sell.module.css";
 import type { Locale } from "@/i18n/routing";
 
 interface SellPageProps {
@@ -19,9 +19,9 @@ export default async function SellPage({ params }: SellPageProps) {
   setRequestLocale(locale);
   const t = await getTranslations("sell");
   return (
-    <div className={styles.page}>
+    <AccountPage>
       <h1 className="type-h1">{t("title")}</h1>
       <CreateListing />
-    </div>
+    </AccountPage>
   );
 }

@@ -3,6 +3,8 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Field } from "@/components/form/TextField";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { Duration } from "@/lib/api/types";
 import { customEndLimits, DURATIONS } from "@/lib/listing-fields";
 
@@ -30,25 +32,29 @@ export function DurationField({
   return (
     <>
       <Field label={t("duration")} error={durationError}>
+        {/* Not the control's class: NativeSelect has the look already, and puts a class on
+            its wrapper. */}
         {(control) => (
-          <select
-            {...control}
+          <NativeSelect
+            id={control.id}
+            aria-invalid={control["aria-invalid"]}
+            aria-describedby={control["aria-describedby"]}
             name="duration"
             value={duration}
             onChange={(event) => onDuration(event.target.value as Duration)}
           >
             {DURATIONS.map((option) => (
-              <option key={option} value={option}>
+              <NativeSelectOption key={option} value={option}>
                 {t(`durations.${option}`)}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         )}
       </Field>
       {duration === "custom" && (
         <Field label={t("custom_ends_at")} hint={t("custom_ends_at_hint")} error={customEndError}>
           {(control) => (
-            <input
+            <Input
               {...control}
               type="datetime-local"
               name="custom_ends_at"

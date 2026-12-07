@@ -3,9 +3,9 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import formStyles from "@/components/form/form.module.css";
+import { Button } from "@/components/ui/button";
+import { FileRowBody, RowCard } from "./RowCard";
 import type { UploadRow } from "./useUploads";
-import styles from "./seller.module.css";
 
 interface UploadRowFrameProps<Item> {
   row: UploadRow<Item>;
@@ -19,23 +19,28 @@ interface UploadRowFrameProps<Item> {
 export function UploadRowFrame<Item>({ row, name, onDelete, children }: UploadRowFrameProps<Item>) {
   const t = useTranslations("seller");
   return (
-    <li className={styles.uploadRow} data-testid="upload-row">
-      <div className={styles.uploadBody}>
+    <RowCard data-testid="upload-row" cardClassName="items-start gap-4">
+      <FileRowBody>
         {children}
         {row.progress !== null && (
-          <progress className={styles.progress} value={row.progress} max={1} aria-label={t("uploading", { name })} />
+          <progress
+            className="w-full max-w-60 accent-brand"
+            value={row.progress}
+            max={1}
+            aria-label={t("uploading", { name })}
+          />
         )}
         {row.problem && <ProblemMessage problem={row.problem} />}
-      </div>
-      <button
+      </FileRowBody>
+      <Button
         type="button"
-        className={formStyles.secondaryButton}
+        variant="secondary"
         disabled={row.progress !== null}
         aria-label={t("delete_file", { name })}
         onClick={() => onDelete(row)}
       >
         {t("delete")}
-      </button>
-    </li>
+      </Button>
+    </RowCard>
   );
 }
