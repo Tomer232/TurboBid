@@ -34,6 +34,14 @@ variables {
   ssh_key_name      = "key-under-test"
   ssh_allowed_cidrs = ["0.0.0.0/0"]
   product_model_id  = "us.anthropic.claude-sonnet-5-5"
+
+  # Every value an assertion below depends on is set here, so a local terraform.tfvars cannot
+  # change the result.
+  owner             = ""
+  name_prefix       = "turbobid"
+  instance_type     = "t3.xlarge"
+  root_volume_gb    = 50
+  availability_zone = "us-east-1a"
 }
 
 run "the_instance" {
