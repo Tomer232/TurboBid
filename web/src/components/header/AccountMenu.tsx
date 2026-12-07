@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDisclosure } from "@/components/disclosure/useDisclosure";
 import { useSession } from "@/components/session/SessionProvider";
@@ -42,6 +42,7 @@ function SignedInMenu({ user }: { user: UserOut }) {
         aria-controls="account-menu"
         onClick={toggle}
       >
+        <UserRound size={18} strokeWidth={1.5} aria-hidden="true" />
         <span className={styles.accountName}>
           <Foreign>{user.display_name}</Foreign>
         </span>

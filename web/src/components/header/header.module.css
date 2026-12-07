@@ -42,17 +42,16 @@
 .links a[aria-current="page"] {
   font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: var(--brand);
   text-decoration-thickness: 2px;
   text-underline-offset: 6px;
 }
 
 .menuButton {
   display: none;
-  align-items: center;
-  gap: var(--space-1);
-  min-block-size: 44px;
-  padding-inline: var(--space-2);
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: none;
@@ -66,7 +65,7 @@
   }
 
   .menuButton {
-    display: inline-flex;
+    display: inline-grid;
   }
 
   .links {
@@ -120,6 +119,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* On a small phone the account button is its icon; the name stays its accessible name. */
+@media (max-width: 479px) {
+  .accountName {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .accountPanel {

@@ -11,7 +11,7 @@ export function SiteHeader() {
   return (
     <header className={styles.header}>
       <div className={styles.inner}>
-        <Link href="/" className={`${styles.wordmark} type-h2`}>
+        <Link href="/" lang="en" className={`${styles.wordmark} type-h2`}>
           {t("name")}
         </Link>
         <MainNav />

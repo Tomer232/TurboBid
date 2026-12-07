@@ -37,7 +37,7 @@ function NavLinks({ current }: { current: Section | null }) {
         onClick={toggle}
       >
         <Menu size={20} strokeWidth={1.5} aria-hidden="true" />
-        {t("menu")}
+        <span className="visually-hidden">{t("menu")}</span>
       </button>
       <nav id="main-nav" aria-label={t("main_label")} className={styles.links} data-open={open}>
         {LINKS.map(({ section, href }) => (
