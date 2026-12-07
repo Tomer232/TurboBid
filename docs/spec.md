@@ -35,7 +35,7 @@
 
 - **Yellow:** partial evidence or a caution (ex-leasing or rental car, no claims report, expired document). **Grey:** nothing to judge. Missing evidence is never red.
 - **Trust rank:** no red badge first, then the number of green badges, then sources checked, then the newest document.
-- **Never-tested cars** (30% of registry mileage rows): mileage comes from an odometer photo, shown as "seller-reported" until a dated document confirms it.
+- **No mileage in the registry** (never-tested cars, 30% of registry mileage rows, and cars registered before 2017): the listing still goes live. With nothing behind the typed number History is yellow at best; an odometer photo makes it "seller-reported" and a dated document confirms it.
 
 ## 4. Service architecture
 
