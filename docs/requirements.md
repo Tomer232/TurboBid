@@ -73,10 +73,10 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 
 | ID | Requirement | P |
 |---|---|---|
-| L-1 | A seller creates a draft with: plate number, current mileage, title, description, starting price, optional reserve price, auction duration. Make, model, year and the other car details come from the registry (G-9) and are not typed | M |
+| L-1 | A seller creates a draft with: plate number, current mileage, title, description, starting price, optional reserve price, auction duration. Make, model, year and the other car details come from the registry (G-9) and are not typed. The mileage is prefilled from the registry when it holds one (L-16); the title and description are written by the model and the seller can edit them (L-15) (spec 021) | M |
 | L-2 | The plate is validated on input: 7 or 8 digits after dashes and spaces are removed. A bad plate is rejected with `invalid_plate` before anything is saved | M |
 | L-3 | A draft can be created only when the lookup outcome is `ok` or `ok_personal_import`. Every other outcome is rejected with its code (G-8) and a message the seller can act on | M |
-| L-4 | Duration is picked from a fixed set that includes short options for demos (10 min, 1 h, 24 h, 7 days). The clock starts when the listing goes live, not at submission | M |
+| L-4 | Duration is picked from a fixed set (10 min, 1 h, 24 h, 7 days, 30 days) or is a custom end time between 10 minutes and 30 days ahead. For a fixed duration the clock starts when the listing goes live, not at submission (spec 021) | M |
 | L-5 | Status: `draft` → `checking` → `live` or `check_failed` → `closed`. No other transitions. Every transition is recorded with a time and a reason | M |
 | L-6 | Submitting a draft moves it to `checking` and emits `listing.created` | M |
 | L-7 | `check_failed` shows the seller which check failed and why, and offers a retry. Retry returns to `checking` | M |
@@ -87,6 +87,9 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | L-12 | A seller can withdraw a listing that has no bids | C |
 | L-13 | A plate that already has a listing in `checking` or `live` cannot be submitted again (`plate_already_listed`). Enforced by the database, so two simultaneous submits cannot both succeed | M |
 | L-14 | For a never-tested car (G-7) the create form warns the seller that the registry holds no mileage and asks for an odometer photo. The listing can be submitted without one, but it goes live only when at least one document gives a verified odometer reading; otherwise the check fails with `mileage_evidence_missing` (spec 019) | M |
+| L-15 | The title and description are written by the model from registry facts and the typed mileage, in Hebrew and English in one call, under one fixed set of style rules. The seller can edit either language or regenerate. Nothing the facts do not support may appear (spec 021) | M |
+| L-16 | When the registry holds a last-test mileage for the car, a listing's mileage cannot be lower than it (`mileage_below_registry`) (spec 021) | M |
+| L-17 | A listing stores its title and description in both languages; each reader sees their own (spec 021) | M |
 
 ## 5. Documents (D)
 
@@ -284,6 +287,8 @@ Not a separate service: listing-service mounts the endpoint on its own app (ADR 
 | W-6 | My bids: listings I bid on, and whether I am winning | S |
 | W-9 | Badge colours: green, yellow, red and grey, each with an icon and a word, so colour is never the only signal | M |
 | W-10 | Every page exists in Hebrew and English with a language switch, and follows section 14 (I-1 to I-13) | M |
+| W-11 | Switching language on the sell form keeps the plate, the looked-up car and every typed field (spec 021) | M |
+| W-12 | A draft's page says it is a draft that buyers cannot see, and lists what is missing before it can be submitted (spec 021) | M |
 
 ## 14. Languages (I)
 
@@ -302,7 +307,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 | I-9 | Emails are sent in the recipient's language (the locale on the account), from the same catalogues | M |
 | I-10 | The assistant answers in the language of the question (Q-14). Quotes stay word for word in the document's language, since the quote check depends on it (Q-3); the sentence around the quote says what it means in the answer's language | M |
 | I-11 | Search works in both languages: the listing card carries both (R-5), and a description typed in English finds the same cars as its Hebrew equivalent. Covered by the retrieval set (R-6) | M |
-| I-12 | Seller-typed text (title, description, replies) is shown as typed and is not translated | M |
+| I-12 | Seller replies are shown as typed and are not translated. A listing's title and description are stored in both languages (L-17, spec 021) | M |
 | I-13 | A UI test opens every page in both locales and checks the direction, the `lang` attribute, and that no raw message key or untranslated string is visible | M |
 | I-14 | The MCP tools take a `lang` parameter and return labels in that language | S |
 

@@ -3,10 +3,11 @@
 | | |
 |---|---|
 | Last session | 2026-12-07 |
-| TurboBid `main` synced to | e1166ac (PR #108 merge). Last tag `v0.5.0` on f043f2c |
+| TurboBid `main` synced to | ad957ac (PR #109 merge). Last tag `v0.5.0` on f043f2c |
 | Course repo synced to | bda534a (6 Dec: README links the Langfuse tutorial as lesson 21; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Next session, in order
+0. **Spec 021, sell form (Tomer, 7 Dec, from listing his own car on the live site).** To do, all in the spec: the language switch must keep the looked-up car and the typed fields (W-11); mileage prefilled from the registry (L-16); 30-day and custom durations (L-4); title and description written by the model in both languages (L-15, L-17); a draft says it is a draft (W-12). Build 021a, 021b and 021c, then AC-30: Tomer reads the generated text for his three cars
 1. **Listings on the instance.** The registry is loaded (see "Done on 7 Dec"); the site has no listings yet. They need Tomer's real cars and documents
 2. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
 3. **First real Bedrock call** (J-3 smoke script, or one real listing with documents). Costs model calls: Tomer's yes first. It also proves the instance role's policy for the `us.` profile
@@ -18,6 +19,7 @@
 ## In progress
 
 ### Done on 7 Dec, all CI green
+- **First listing on the live site (7 Dec afternoon).** The instance was started (Tomer's yes). Tomer signed up and created a draft for his own car; it is still a draft (no photo, not submitted). His three demo cars all resolve in the lookup: a 2024 Audi Q3 (never tested, needs an odometer photo), a 2013 Mazda 6 Wagon (no mileage or ownership rows in the registry), a 2018 Kia Niro (a last-test mileage, first owner leasing). Plates are not written here. Public API paths are `/api/listing/<path>`: Caddy adds `/api/v1`
 - **TurboBid runs on its own instance (Tomer's yes, 6 and 7 Dec).** Spec 011 section 10 (PR #96), Terraform (PR #98), applied on 7 Dec: 42 resources, a second plan reports no changes (AC-6 met). t3.xlarge, Ubuntu 24.04, 50 GB, us-east-1a, its own role and security group, an Elastic IP. The RAGFlow and AgroPilot instances were not touched
 - **Bootstrap, secrets and CD:** the five app secrets are set in SSM; the bootstrap ran; `EC2_HOST` and `EC2_SSH_KEY` are set with a deploy-only key; the Deploy workflow now deploys every merge to `main`. First deploy succeeded on a79cb41. From outside: both health routes `200`, `/internal/...` `404`, ports 5432, 8001, 8002 and 3000 closed (AC-7 and AC-8 met)
 - **Bug found on the real instance:** the bootstrap's SSH check piped `sshd -T` into `grep -q` under `pipefail`, so `sshd` died of SIGPIPE and the check reported password login as on. Fixed with tests (PR #105)
@@ -54,7 +56,7 @@
 ### How this PC reaches the course account (7 Dec)
 - AWS CLI profile `turbobid-course` (Tomer created the access key). The default profile is Tomer's personal account: every command for the course account sets `AWS_PROFILE=turbobid-course`. In Git Bash also `MSYS_NO_PATHCONV=1` for SSM names
 - Terraform 1.17 is installed (winget). State and `terraform.tfvars` are in `infra/` on this PC only, ignored by git
-- SSH to the instance: the `tomer-us-east-1` key in `~/.ssh`, user `ubuntu`, address from `terraform output site_address`
+- SSH to the instance: the `tomer-us-east-1.pem` key in `~/.ssh`, user `ubuntu`, address from `terraform output site_address`
 - The Chrome extension cannot open the AWS console (blocked); the AWS connector reads the account when it is connected
 - Sonnet 5.5 is inference-profile only in this account, so `us.anthropic.claude-sonnet-5-5` is the id (settles the open question below)
 - Cost: about $0.17 an hour while the instance runs. Stop it with `aws ec2 stop-instances` when it is not needed and start it before a demo
