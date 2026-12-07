@@ -66,21 +66,16 @@ function extraLiveListings(now, count) {
   });
 }
 
-/** Restores the fixtures. `extraLive` adds that many live cars after them. */
-function reset({ extraLive = 0 } = {}) {
+/** Restores the fixtures. `extraLive` adds that many live cars after them, `noLive` leaves the
+ * live ones out, and `failRank` makes the rank list answer 500 (spec 020 HM-19). */
+function reset({ extraLive = 0, noLive = false, failRank = false } = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, 5) };
   const sold = asSellerView(soldListing(now));
+  const liveListings = noLive ? [] : [live, asSellerView(endingSoonListing(now)), ...extraLiveListings(now, extraLive)];
   state = {
-    listings: [
-      live,
-      asSellerView(endingSoonListing(now)),
-      ...extraLiveListings(now, extraLive),
-      sold,
-      draftListing(now),
-      checkFailedListing(now),
-      checkingListing(now),
-    ],
+    listings: [...liveListings, sold, draftListing(now), checkFailedListing(now), checkingListing(now)],
+    failRank,
     bids: {
       [live.id]: liveListingBids(now),
       [sold.id]: [{ id: "b-sold", amount: 74000, created_at: new Date(now - 3 * 60 * 60 * 1000).toISOString(), bidder: { display_name: "Avi Buyer" } }],
@@ -169,6 +164,7 @@ function matchesFilters(listing, params) {
  * carries each listing's cover only. */
 function browse(url, response) {
   const params = url.searchParams;
+  if (state.failRank && params.get("sort") === "rank") return problem(response, 500, "internal_error");
   const status = params.get("status") ?? "live";
   const page = Number(params.get("page") ?? 1);
   const pageSize = Number(params.get("page_size") ?? 20);

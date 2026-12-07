@@ -21,6 +21,7 @@
     "other": "עברית"
   },
   "browse": {
+    "home_title": "Live auctions",
     "closed_title": "Closed auctions",
     "empty": "No live auctions right now.",
     "empty_action": "Sell a car",
@@ -57,7 +58,8 @@
   },
   "chat": {
     "close": "Close",
-    "skip_to_bar": "Skip to the search bar"
+    "skip_to_bar": "Skip to the search bar",
+    "skip_to_question_bar": "Skip to the question bar"
   },
   "find": {
     "label": "Describe the car you need",
@@ -121,7 +123,27 @@
     "source_seller": "Stated by the seller",
     "source_document": "{type}, page <ltr>{page}</ltr>",
     "coverage": "Based on {present} of {possible} documents",
-    "missing": "Missing: {items}"
+    "missing": "Missing: {items}",
+    "headlines": {
+      "identity": {
+        "green": "Identity verified",
+        "yellow": "Identity unconfirmed",
+        "red": "Identity mismatch",
+        "grey": "Identity not checked"
+      },
+      "history": {
+        "green": "History clean",
+        "yellow": "History partial",
+        "red": "History flagged",
+        "grey": "History not checked"
+      },
+      "condition": {
+        "green": "Condition verified",
+        "yellow": "Condition partial",
+        "red": "Condition flagged",
+        "grey": "Condition not checked"
+      }
+    }
   },
   "document_types": {
     "registry": "Ministry of Transport registry",
@@ -137,6 +159,10 @@
     "photos_label": "Photos",
     "photo_alt": "Photo {number} of {count}",
     "no_photos": "No photos",
+    "all_photos": "All photos ({count})",
+    "close_photos": "Close the photos",
+    "previous_photo": "Previous photo",
+    "next_photo": "Next photo",
     "description_heading": "From the seller",
     "seller": "Seller",
     "car_heading": "The car",
@@ -147,6 +173,11 @@
     "gearbox": "Gearbox",
     "owner_type": "Current owner",
     "owner_count": "Owners so far",
+    "make": "Make",
+    "model": "Model",
+    "colour": "Colour",
+    "original_use": "Original use",
+    "registry_source": "Source: Ministry of Transport registry, data of <ltr>{date}</ltr>",
     "personal_import": "Personal import: the registry has no model details for this car.",
     "documents_heading": "Facts verified in documents",
     "no_documents": "No documents were read for this listing.",
@@ -172,14 +203,16 @@
   },
   "auction": {
     "heading": "Auction",
-    "current_price": "Current bid",
+    "high_bid": "High bid",
     "starting_price": "Starting price",
     "time_left": "Time left",
+    "bids": "Bids",
     "reserve_met": "Reserve met",
     "reserve_not_met": "Reserve not met",
+    "place_bid": "Place bid",
     "amount_label": "Your bid (NIS)",
     "minimum": "Minimum <ltr>{amount}</ltr>",
-    "submit": "Place bid",
+    "submit": "Confirm bid",
     "submitting": "Placing bid",
     "bid_placed": "Your bid of <ltr>{amount}</ltr> is the highest.",
     "sign_in_to_bid": "Sign in to bid",
@@ -298,6 +331,15 @@
       "pickup": "Pickup",
       "van": "Van",
       "other": "Other body type"
+    },
+    "original_use": {
+      "leasing": "Leasing",
+      "rental": "Rental",
+      "driving_school": "Driving school",
+      "personal_import_used": "Used personal import",
+      "state_fleet": "State fleet",
+      "tourism": "Tourism",
+      "other": "Other"
     }
   },
   "fact_names": {
@@ -472,8 +514,10 @@
     "source_model_stats": "Ministry of Transport registry, figures for this model",
     "about_model": "About this model, not this car",
     "ask_label": "Ask about this car",
-    "ask_hint": "3 to 500 characters. The answer comes only from this listing's documents and records.",
+    "ask_placeholder": "Type your question about this car",
     "ask_submit": "Ask",
+    "more": "more",
+    "see_in_list": "See the answer's sources",
     "asking": "Looking for the answer in this listing's sources",
     "sign_in_to_ask": "Sign in to ask a question",
     "declined": "This question is not about the car, so it was not answered.",

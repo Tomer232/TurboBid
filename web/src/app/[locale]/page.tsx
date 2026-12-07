@@ -93,9 +93,13 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
     FeaturedCar[],
   ] = await Promise.all([rankedRequest, loadPage(ROW_QUERIES.ending), loadPage(pageQuery(query, 1)), featuredRequest]);
 
+  // HM-19: Featured holds the page's h1, so without it the page names itself in a hidden one.
+  const pageHeading = <h1 className="visually-hidden">{t("home_title")}</h1>;
+
   if (!("code" in ranked) && ranked.total === 0) {
     return (
       <HomeSearch>
+        {pageHeading}
         <p className={styles.empty}>
           {t("empty")} <Link href="/sell">{t("empty_action")}</Link>
         </p>
@@ -105,7 +109,14 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
 
   return (
     <HomeSearch>
-      {"code" in ranked ? <ProblemMessage problem={ranked} /> : <Featured cars={featured} />}
+      {"code" in ranked ? (
+        <>
+          {pageHeading}
+          <ProblemMessage problem={ranked} />
+        </>
+      ) : (
+        <Featured cars={featured} />
+      )}
       <div className={styles.rows}>
         <ListingRow title={t("ending_title")} sort="ending" listings={itemsOrProblem(ending)} listQuery={query.toString()} />
         <ListingRow title={t("ranked_title")} sort="rank" listings={itemsOrProblem(ranked)} listQuery={query.toString()} />

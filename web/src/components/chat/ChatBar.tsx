@@ -22,7 +22,8 @@ interface ChatBarProps {
   /** CB-7: a refusal or an answer for the thin card, or null for none. */
   notice: ReactNode;
   onCloseNotice: () => void;
-  inputRef: Ref<HTMLInputElement>;
+  /** For a page that moves focus to the input. */
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 /** CB-1 to CB-8: the one input bar floating at the bottom of the window, the thin card above
@@ -89,12 +90,11 @@ export function ChatBar({
   );
 }
 
-/** CB-8: the skip link to the bar, for pages that show it. */
-export function SkipToChatBar() {
-  const t = useTranslations("chat");
+/** CB-8: the skip link to the bar, for pages that show it, named for what the bar does there. */
+export function SkipToChatBar({ label }: { label: string }) {
   return (
     <a href={`#${CHAT_BAR_ID}`} className="skip-link">
-      {t("skip_to_bar")}
+      {label}
     </a>
   );
 }

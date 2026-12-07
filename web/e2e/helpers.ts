@@ -33,9 +33,18 @@ export const SIGNED_IN_PAGES: { path: string; account: Account }[] = [
   { path: "/me/bids", account: BUYER_ACCOUNT },
 ];
 
-/** Restores the mock API's fixtures; `extraLive` adds that many live cars after them. */
-export async function resetApi(request: APIRequestContext, { extraLive = 0 } = {}): Promise<void> {
-  await request.post(`${MOCK_API_URL}/__reset`, { data: { extraLive } });
+interface ApiSetup {
+  /** That many more live cars after the fixtures. */
+  extraLive?: number;
+  /** No live car at all. */
+  noLive?: boolean;
+  /** The rank list answers 500. */
+  failRank?: boolean;
+}
+
+/** Restores the mock API's fixtures, changed as `setup` asks. */
+export async function resetApi(request: APIRequestContext, setup: ApiSetup = {}): Promise<void> {
+  await request.post(`${MOCK_API_URL}/__reset`, { data: setup });
 }
 
 export async function languageCalls(request: APIRequestContext): Promise<{ locale: string }[]> {

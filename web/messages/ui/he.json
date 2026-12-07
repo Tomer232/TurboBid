@@ -21,6 +21,7 @@
     "other": "English"
   },
   "browse": {
+    "home_title": "מכירות פעילות",
     "closed_title": "מכירות שהסתיימו",
     "empty": "אין כרגע מכירות פעילות.",
     "empty_action": "למכירת רכב",
@@ -57,7 +58,8 @@
   },
   "chat": {
     "close": "סגירה",
-    "skip_to_bar": "דילוג לשורת החיפוש"
+    "skip_to_bar": "דילוג לשורת החיפוש",
+    "skip_to_question_bar": "דילוג לשורת השאלות"
   },
   "find": {
     "label": "תיאור הרכב שמחפשים",
@@ -121,7 +123,27 @@
     "source_seller": "לפי המוכר",
     "source_document": "{type}, עמוד <ltr>{page}</ltr>",
     "coverage": "מבוסס על {present} מתוך {possible} מסמכים",
-    "missing": "חסרים: {items}"
+    "missing": "חסרים: {items}",
+    "headlines": {
+      "identity": {
+        "green": "הזהות אומתה",
+        "yellow": "הזהות לא אושרה במלואה",
+        "red": "הזהות לא תואמת",
+        "grey": "הזהות לא נבדקה"
+      },
+      "history": {
+        "green": "היסטוריה נקייה",
+        "yellow": "היסטוריה חלקית",
+        "red": "נמצאה בעיה בהיסטוריה",
+        "grey": "ההיסטוריה לא נבדקה"
+      },
+      "condition": {
+        "green": "המצב אומת",
+        "yellow": "המצב אומת חלקית",
+        "red": "נמצאה בעיה במצב הרכב",
+        "grey": "המצב לא נבדק"
+      }
+    }
   },
   "document_types": {
     "registry": "מאגר משרד התחבורה",
@@ -137,6 +159,10 @@
     "photos_label": "תמונות",
     "photo_alt": "תמונה {number} מתוך {count}",
     "no_photos": "אין תמונות",
+    "all_photos": "כל התמונות ({count})",
+    "close_photos": "סגירת התמונות",
+    "previous_photo": "התמונה הקודמת",
+    "next_photo": "התמונה הבאה",
     "description_heading": "מהמוכר",
     "seller": "מוכר",
     "car_heading": "הרכב",
@@ -147,6 +173,11 @@
     "gearbox": "תיבת הילוכים",
     "owner_type": "בעלות נוכחית",
     "owner_count": "מספר בעלים עד היום",
+    "make": "יצרן",
+    "model": "דגם",
+    "colour": "צבע",
+    "original_use": "שימוש מקורי",
+    "registry_source": "מקור: מאגר משרד התחבורה, נתונים מתאריך <ltr>{date}</ltr>",
     "personal_import": "יבוא אישי: אין במאגר משרד התחבורה פרטי דגם לרכב הזה.",
     "documents_heading": "עובדות שאומתו במסמכים",
     "no_documents": "לא נקראו מסמכים למודעה הזאת.",
@@ -172,14 +203,16 @@
   },
   "auction": {
     "heading": "מכירה פומבית",
-    "current_price": "הצעה נוכחית",
+    "high_bid": "ההצעה הגבוהה",
     "starting_price": "מחיר פתיחה",
     "time_left": "זמן שנותר",
+    "bids": "הצעות",
     "reserve_met": "הגיע למחיר המינימום",
     "reserve_not_met": "לא הגיע למחיר המינימום",
+    "place_bid": "הגשת הצעה",
     "amount_label": "ההצעה שלך (ש״ח)",
     "minimum": "מינימום <ltr>{amount}</ltr>",
-    "submit": "הגשת הצעה",
+    "submit": "אישור ההצעה",
     "submitting": "שולח הצעה",
     "bid_placed": "ההצעה שלך, <ltr>{amount}</ltr>, היא הגבוהה ביותר.",
     "sign_in_to_bid": "כניסה כדי להציע",
@@ -298,6 +331,15 @@
       "pickup": "טנדר",
       "van": "מסחרית",
       "other": "מרכב אחר"
+    },
+    "original_use": {
+      "leasing": "ליסינג",
+      "rental": "השכרה",
+      "driving_school": "לימוד נהיגה",
+      "personal_import_used": "יבוא אישי משומש",
+      "state_fleet": "צי ממשלתי",
+      "tourism": "תיירות",
+      "other": "אחר"
     }
   },
   "fact_names": {
@@ -472,8 +514,10 @@
     "source_model_stats": "מאגר משרד התחבורה, נתונים על הדגם",
     "about_model": "על הדגם, לא על הרכב הזה",
     "ask_label": "שאלה על הרכב",
-    "ask_hint": "3 עד 500 תווים. התשובה מבוססת רק על המסמכים והנתונים של המודעה.",
+    "ask_placeholder": "הקלידו כאן שאלה על הרכב",
     "ask_submit": "שליחת השאלה",
+    "more": "עוד",
+    "see_in_list": "למקורות של התשובה",
     "asking": "מחפשים תשובה במקורות של המודעה",
     "sign_in_to_ask": "צריך להתחבר כדי לשאול שאלה",
     "declined": "השאלה לא עוסקת ברכב, ולכן לא נענתה.",
