@@ -1,6 +1,6 @@
 // Spec 023 TW-9: the style rules of the web app, checked over every source file under src/.
 // TW-7: logical utilities only (I-3). TW-8: no literal colour; tokens only. TW-3: dark only.
-// From 023d a CSS module fails the check too; until then each one is listed as a warning.
+// TW-6: no CSS module (AC-13).
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,8 +9,6 @@ const SOURCE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
 const CHECKED_EXTENSIONS = [".ts", ".tsx", ".css"];
 // The one file allowed to hold colour values: generated from tokens.json.
 const GENERATED_TOKENS = join("styles", "tokens.css");
-// Spec 023d turns this on, once the last page has moved to Tailwind.
-const FAIL_ON_CSS_MODULES = false;
 
 // A class is preceded by a quote, a space or a variant's colon, never by a letter or a dash
 // (so `slide-in-from-left-2` and `border-line` are not caught).
@@ -47,15 +45,22 @@ export const RULES = [
   },
 ];
 
-/** `file:line: rule: text` for every line of the given files that breaks a rule. */
+const CSS_MODULE = "a CSS module (TW-6): use Tailwind classes and the components in components/ui";
+
+/** `file:line: rule: text` for every line of the given files that breaks a rule, and
+ * `file: ...` for every CSS module among them. */
 export function styleProblems(files) {
-  return files.flatMap(({ path, text }) =>
+  const lineProblems = files.flatMap(({ path, text }) =>
     text.split("\n").flatMap((line, index) =>
       RULES.filter((rule) => rule.pattern.test(line)).map(
         (rule) => `${path}:${index + 1}: ${rule.name}: ${line.trim()}`,
       ),
     ),
   );
+  const moduleProblems = files
+    .filter(({ path }) => path.endsWith(".module.css"))
+    .map(({ path }) => `${path}: ${CSS_MODULE}`);
+  return [...lineProblems, ...moduleProblems];
 }
 
 /** Every source file under src/, tests and the generated tokens left out. */
@@ -68,17 +73,9 @@ export function sourceFiles(directory = SOURCE_DIR) {
     .map((path) => ({ path, text: readFileSync(join(directory, path), "utf-8") }));
 }
 
-export function cssModules(files) {
-  return files.map(({ path }) => path).filter((path) => path.endsWith(".module.css"));
-}
-
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const files = sourceFiles();
-  const problems = styleProblems(files);
-  const modules = cssModules(files).map((path) => `${path}: a CSS module (TW-6); 023d removes it`);
-  if (FAIL_ON_CSS_MODULES) problems.push(...modules);
-  else for (const warning of modules) console.warn(`warning: ${warning}`);
+  const problems = styleProblems(sourceFiles());
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);
   console.log("Style rules hold.");
