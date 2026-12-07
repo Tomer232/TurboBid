@@ -42,7 +42,11 @@ check_web_ports_free() {
 
 check_password_login_off() {
   # Port 22 is open to all for the deploy (spec 011 U-11), so only keys may log in.
-  if ! sshd -T 2> /dev/null | grep -qx 'passwordauthentication no'; then
+  # Read the whole output first: `grep -q` in a pipe exits at the first match, sshd then dies of
+  # SIGPIPE, and pipefail turns that into a failure.
+  local sshd_settings
+  sshd_settings=$(sshd -T 2> /dev/null) || sshd_settings=""
+  if ! grep -qx 'passwordauthentication no' <<< "$sshd_settings"; then
     log "SSH password login is on; set 'PasswordAuthentication no' for sshd, then run again."
     exit 1
   fi

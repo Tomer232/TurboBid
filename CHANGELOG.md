@@ -22,6 +22,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 ### Fixed
 
 - A document check can no longer change a listing after the seller submitted it again or the sweeper timed it out (spec 017): each submit numbers its check (`listings.check_attempt`, migration 0010, also on `listing.created` and the internal listing view), the worker sends that number as `?check_attempt=` on its reading, check-status, evaluate and transition calls, and listing-service answers a call from an earlier submission, or for a listing no longer `checking`, with `409 stale_check` and writes nothing; the worker then stops that check and acks the message
+- The bootstrap no longer stops with "SSH password login is on" when it is off: the check piped `sshd -T` into `grep -q`, which closed the pipe at the first match, so `sshd` died of SIGPIPE and `pipefail` reported the opposite of the truth. It now reads the output first
 
 ## v0.5.0 - 2026-12-06
 

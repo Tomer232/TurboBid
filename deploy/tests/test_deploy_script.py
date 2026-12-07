@@ -245,3 +245,45 @@ def test_d3_keeps_the_last_three_releases(machine: Machine) -> None:
     releases = machine.releases()
     assert len(releases) == 3
     assert (machine.root / "current").resolve() == releases[-1]
+
+
+MANY_SETTINGS = 'for i in $(seq 500); do echo "setting$i value"; done'
+
+
+def run_password_login_check(tmp_path: Path, sshd_body: str) -> subprocess.CompletedProcess[str]:
+    """Runs check_password_login_off from bootstrap.sh under pipefail, with a stub sshd."""
+    write_executable(tmp_path / "stubs" / "sshd", sshd_body)
+    function_source = f"sed -n '/^check_password_login_off()/,/^}}/p' {DEPLOY_DIR / 'bootstrap.sh'}"
+    script = (
+        "set -Eeuo pipefail\n"
+        'log() { echo "[bootstrap] $*" >&2; }\n'
+        f'eval "$({function_source})"\n'
+        "check_password_login_off\n"
+    )
+    return subprocess.run(
+        [BASH, "-c", script],
+        env={**os.environ, "PATH": f"{tmp_path / 'stubs'}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def test_password_check_passes_when_the_match_comes_before_a_long_output(tmp_path: Path) -> None:
+    """grep -q must not make sshd die of SIGPIPE under pipefail."""
+    sshd_body = f"echo 'passwordauthentication no'\n{MANY_SETTINGS}"
+
+    assert run_password_login_check(tmp_path, sshd_body).returncode == 0
+
+
+def test_password_check_fails_when_password_login_is_on(tmp_path: Path) -> None:
+    sshd_body = f"echo 'passwordauthentication yes'\n{MANY_SETTINGS}"
+
+    result = run_password_login_check(tmp_path, sshd_body)
+
+    assert result.returncode == 1
+    assert "SSH password login is on" in result.stderr
+
+
+def test_password_check_fails_when_sshd_itself_fails(tmp_path: Path) -> None:
+    assert run_password_login_check(tmp_path, "exit 1").returncode == 1

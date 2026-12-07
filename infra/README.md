@@ -57,7 +57,7 @@ The deploy workflow connects over SSH from GitHub's hosted runners, which have n
 
 ## 2. Set the secrets
 
-Terraform created each secret parameter with the placeholder `set-by-hand`. A deploy stops while `SESSION_SECRET`, `ADDRESS_HASH_SALT` or a database password still holds it. Generate the values on your machine, so they never appear in a file:
+Terraform created each secret parameter with the placeholder `set-by-hand`. A deploy stops while `SESSION_SECRET`, `ADDRESS_HASH_SALT` or a database password still holds it. Generate the values on your machine, so they never appear in a file. In Git Bash on Windows, run `export MSYS_NO_PATHCONV=1` first, or Git Bash rewrites the `/turbobid/...` names into Windows paths and the commands fail:
 
 ```bash
 new_secret() { python3 -c "import secrets; print(secrets.token_urlsafe(48))"; }
