@@ -1,5 +1,6 @@
 """Document checks (spec 006c): `listing.created`, `document.added`, `document.removed` and
-`badges.reevaluate`. AC-1 to AC-17, O-9, NF-12, NF-30. Spec 019 ME-8: AC-10 to AC-12, AC-22.
+`badges.reevaluate`. AC-1 to AC-17, O-9, NF-12, NF-30. Spec 019 ME-8: AC-11, AC-22.
+Spec 022: AC-10, MU-11.
 
 listing-service and agent-service are CheckServices (checks_testkit); SQS is moto.
 """
@@ -27,6 +28,7 @@ from checks_testkit import (
     blocked_on_mileage,
     blocked_on_vin,
     reading,
+    unverified_mileage,
 )
 from tb_common.logs import JsonFormatter
 from worker.agent_client import AgentClient, AiUnavailable
@@ -879,26 +881,22 @@ def test_017_ca5_message_with_a_non_numeric_attempt_is_invalid(services, check_d
 LISTING_CONTRACT = Path(__file__).resolve().parents[3] / "contracts" / "openapi" / "listing.json"
 
 
-def test_019_ac10_mileage_block_fails_the_check_with_its_code_and_acks(
+def test_022_ac10_never_tested_listing_without_documents_goes_live(
     queues, services, check_deps, make_consumer, caplog
 ):
-    """AC-10 / ME-8: one check_failed with the block's code, no card, no live, message
-    deleted, and no error logged: the seller fixes it (spec 019 NFR "Failure")."""
-    services.overrides["evaluate"] = lambda _r: blocked_on_mileage()
+    """Spec 022 AC-10 / MU-9: a never-tested listing with one photo and no documents. Evaluate
+    answers with a yellow History instead of a block; the listing goes live with its card,
+    never through check_failed, and the message is deleted."""
+    services.documents = {}
+    services.overrides["evaluate"] = unverified_mileage
     queues.send(event("listing.created", listing_id=LISTING_ID))
     poll_and_wait(make_consumer(deps=check_deps))
 
     assert services.transitions == [
-        {
-            "to": "check_failed",
-            "reason": {
-                "code": "mileage_evidence_missing",
-                "message": "",
-                "details": {"fields": []},
-            },
-        }
+        {"to": "live", "reason": {"code": "checks_passed", "message": "", "details": {}}}
     ]
-    assert services.calls_to("store_card") == []
+    assert services.cards == {LISTING_ID: f"card of {LISTING_ID}"}
+    assert services.calls_to("read_document") == []
     assert queues.count() == 0
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
@@ -927,20 +925,31 @@ def test_019_me8_malformed_block_is_unexpected(services, check_deps, blocked):
     assert services.transitions == []
 
 
-def test_019_ac12_resubmission_with_a_readable_photo_goes_live(services, check_deps):
-    """AC-12 / ME-9: after the mileage block, the seller uploads a dashboard photo and
-    submits again; the new check reads it and the listing goes live."""
+def test_019_me8_stored_mileage_block_fails_the_check_with_its_code(services, check_deps):
+    """ME-8 stands (spec 022 MU-9): a block with any code ends in check_failed with that code,
+    as it did for the listings blocked before spec 022."""
+    services.overrides["evaluate"] = lambda _r: blocked_on_mileage()
+    created(check_deps)
+
+    [failed] = services.transitions
+    assert failed["to"] == "check_failed"
+    assert failed["reason"]["code"] == "mileage_evidence_missing"
+    assert services.calls_to("store_card") == []
+
+
+def test_022_mu11_listing_failed_on_mileage_goes_live_when_submitted_again(services, check_deps):
+    """Spec 022 MU-11: a listing failed with `mileage_evidence_missing` before spec 022 is
+    submitted again with no new document and follows the new rule."""
     services.overrides["evaluate"] = lambda _r: blocked_on_mileage()
     created(check_deps)
     assert services.status == "check_failed"
 
     services.status = "checking"
-    services.documents[DOC_C] = "uploaded"
-    del services.overrides["evaluate"]
+    services.overrides["evaluate"] = unverified_mileage
     created(check_deps)
 
-    assert f"read_document {DOC_C}" in services.calls_to("read_document")
     assert services.went_live()
+    assert services.cards == {LISTING_ID: f"card of {LISTING_ID}"}
 
 
 def accepted_by_the_worker_before_019(body: dict) -> bool:
