@@ -48,8 +48,7 @@
             "type": "string"
           },
           "listing_title": {
-            "title": "Listing Title",
-            "type": "string"
+            "$ref": "#/components/schemas/LocalizedText"
           },
           "seller_replied_at": {
             "anyOf": [
@@ -2018,18 +2017,30 @@
       "ListingCreateIn": {
         "additionalProperties": false,
         "properties": {
+          "custom_ends_at": {
+            "anyOf": [
+              {
+                "description": "UTC; 10 minutes to 30 days ahead. Only with duration `custom` (LS-9)",
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Ends At"
+          },
           "description": {
-            "default": "",
-            "maxLength": 5000,
-            "title": "Description",
-            "type": "string"
+            "$ref": "#/components/schemas/LocalizedDescriptionIn"
           },
           "duration": {
             "enum": [
               "10m",
               "1h",
               "24h",
-              "7d"
+              "7d",
+              "30d",
+              "custom"
             ],
             "title": "Duration",
             "type": "string"
@@ -2064,10 +2075,7 @@
             "type": "integer"
           },
           "title": {
-            "maxLength": 120,
-            "minLength": 5,
-            "title": "Title",
-            "type": "string"
+            "$ref": "#/components/schemas/LocalizedTitleIn"
           }
         },
         "required": [
@@ -2124,8 +2132,7 @@
             "title": "Current Price"
           },
           "description": {
-            "title": "Description",
-            "type": "string"
+            "$ref": "#/components/schemas/LocalizedText"
           },
           "documents": {
             "items": {
@@ -2139,7 +2146,9 @@
               "10m",
               "1h",
               "24h",
-              "7d"
+              "7d",
+              "30d",
+              "custom"
             ],
             "title": "Duration",
             "type": "string"
@@ -2299,8 +2308,7 @@
             "type": "string"
           },
           "title": {
-            "title": "Title",
-            "type": "string"
+            "$ref": "#/components/schemas/LocalizedText"
           },
           "winner": {
             "anyOf": [
@@ -2554,15 +2562,16 @@
             "title": "Current Price"
           },
           "description": {
-            "title": "Description",
-            "type": "string"
+            "$ref": "#/components/schemas/LocalizedText"
           },
           "duration": {
             "enum": [
               "10m",
               "1h",
               "24h",
-              "7d"
+              "7d",
+              "30d",
+              "custom"
             ],
             "title": "Duration",
             "type": "string"
@@ -2703,8 +2712,7 @@
             "type": "string"
           },
           "title": {
-            "title": "Title",
-            "type": "string"
+            "$ref": "#/components/schemas/LocalizedText"
           },
           "winner": {
             "anyOf": [
@@ -2782,17 +2790,28 @@
       "ListingPatchIn": {
         "additionalProperties": false,
         "properties": {
-          "description": {
+          "custom_ends_at": {
             "anyOf": [
               {
-                "maxLength": 5000,
+                "description": "UTC; 10 minutes to 30 days ahead. Only with duration `custom` (LS-9)",
+                "format": "date-time",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Description"
+            "title": "Custom Ends At"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalizedDescriptionIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "duration": {
             "anyOf": [
@@ -2801,7 +2820,9 @@
                   "10m",
                   "1h",
                   "24h",
-                  "7d"
+                  "7d",
+                  "30d",
+                  "custom"
                 ],
                 "type": "string"
               },
@@ -2853,18 +2874,53 @@
           "title": {
             "anyOf": [
               {
-                "maxLength": 120,
-                "minLength": 5,
-                "type": "string"
+                "$ref": "#/components/schemas/LocalizedTitleIn"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Title"
+            ]
           }
         },
         "title": "ListingPatchIn",
+        "type": "object"
+      },
+      "ListingTextIn": {
+        "additionalProperties": false,
+        "properties": {
+          "mileage": {
+            "maximum": 999999.0,
+            "minimum": 0.0,
+            "title": "Mileage",
+            "type": "integer"
+          },
+          "plate": {
+            "title": "Plate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plate",
+          "mileage"
+        ],
+        "title": "ListingTextIn",
+        "type": "object"
+      },
+      "ListingTextOut": {
+        "description": "The title and description the model wrote. agent-service answers with the same body\n(spec 021, section 5.1).",
+        "properties": {
+          "description": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "title": {
+            "$ref": "#/components/schemas/LocalizedText"
+          }
+        },
+        "required": [
+          "title",
+          "description"
+        ],
+        "title": "ListingTextOut",
         "type": "object"
       },
       "LoadIn": {
@@ -2996,6 +3052,67 @@
           "status"
         ],
         "title": "LoadStartedOut",
+        "type": "object"
+      },
+      "LocalizedDescriptionIn": {
+        "additionalProperties": false,
+        "description": "LS-6: a language left out or empty is a copy of the other; both may be empty.",
+        "properties": {
+          "en": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "title": "LocalizedDescriptionIn",
+        "type": "object"
+      },
+      "LocalizedText": {
+        "description": "A listing's title or description in both languages (spec 021 L-17).",
+        "properties": {
+          "en": {
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "required": [
+          "he",
+          "en"
+        ],
+        "title": "LocalizedText",
+        "type": "object"
+      },
+      "LocalizedTitleIn": {
+        "additionalProperties": false,
+        "description": "LS-6: a language left out or empty is a copy of the other; one of them is required.",
+        "properties": {
+          "en": {
+            "default": "",
+            "description": "Empty, or 5 to 120 characters",
+            "maxLength": 120,
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "default": "",
+            "description": "Empty, or 5 to 120 characters",
+            "maxLength": 120,
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "title": "LocalizedTitleIn",
         "type": "object"
       },
       "LookupOutcome": {
@@ -4134,9 +4251,21 @@
             "description": "Highest bid; null with no bids",
             "title": "Current Price"
           },
+          "custom_ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when duration is `custom` (LS-12)",
+            "title": "Custom Ends At"
+          },
           "description": {
-            "title": "Description",
-            "type": "string"
+            "$ref": "#/components/schemas/LocalizedText"
           },
           "documents": {
             "items": {
@@ -4150,7 +4279,9 @@
               "10m",
               "1h",
               "24h",
-              "7d"
+              "7d",
+              "30d",
+              "custom"
             ],
             "title": "Duration",
             "type": "string"
@@ -4347,8 +4478,7 @@
             ]
           },
           "title": {
-            "title": "Title",
-            "type": "string"
+            "$ref": "#/components/schemas/LocalizedText"
           },
           "winner": {
             "anyOf": [
@@ -4390,6 +4520,7 @@
           "registry_data_date",
           "reserve_price",
           "status_reason",
+          "custom_ends_at",
           "documents",
           "facts",
           "model_stats",
@@ -4512,7 +4643,7 @@
         "type": "object"
       },
       "SellerListingOut": {
-        "description": "The seller's view adds the reserve and, for check_failed, the reason.",
+        "description": "The seller's view adds the reserve, the custom end and, for check_failed, the reason.",
         "properties": {
           "badges": {
             "description": "Empty until the listing is evaluated",
@@ -4554,16 +4685,30 @@
             "description": "Highest bid; null with no bids",
             "title": "Current Price"
           },
+          "custom_ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when duration is `custom` (LS-12)",
+            "title": "Custom Ends At"
+          },
           "description": {
-            "title": "Description",
-            "type": "string"
+            "$ref": "#/components/schemas/LocalizedText"
           },
           "duration": {
             "enum": [
               "10m",
               "1h",
               "24h",
-              "7d"
+              "7d",
+              "30d",
+              "custom"
             ],
             "title": "Duration",
             "type": "string"
@@ -4725,8 +4870,7 @@
             ]
           },
           "title": {
-            "title": "Title",
-            "type": "string"
+            "$ref": "#/components/schemas/LocalizedText"
           },
           "winner": {
             "anyOf": [
@@ -4767,7 +4911,8 @@
           "mileage_label",
           "registry_data_date",
           "reserve_price",
-          "status_reason"
+          "status_reason",
+          "custom_ends_at"
         ],
         "title": "SellerListingOut",
         "type": "object"
@@ -5202,7 +5347,7 @@
     }
   },
   "info": {
-    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a), find me a car (spec 015b).",
+    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a), find me a car (spec 015b), the generated listing text (spec 021b).",
     "title": "TurboBid listing-service",
     "version": "0.1.0"
   },
@@ -5548,7 +5693,7 @@
                 }
               }
             },
-            "description": "validation_error, invalid_plate, reserve_below_start, vehicle_class_not_supported, vehicle_inactive, vehicle_cancelled, plate_not_found"
+            "description": "validation_error, invalid_plate, reserve_below_start, mileage_below_registry, custom_end_out_of_range, vehicle_class_not_supported, vehicle_inactive, vehicle_cancelled, plate_not_found"
           }
         },
         "summary": "Create Listing",
@@ -5616,6 +5761,78 @@
         "summary": "Find Cars",
         "tags": [
           "find"
+        ]
+      }
+    },
+    "/api/v1/listings/text": {
+      "post": {
+        "description": "LS-1 to LS-4. No transaction is open while agent-service works.",
+        "operationId": "write_listing_text_api_v1_listings_text_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingTextIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingTextOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error, invalid_plate, vehicle_class_not_supported, vehicle_inactive, vehicle_cancelled, plate_not_found, mileage_below_registry"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "rate_limited"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "text_unavailable"
+          }
+        },
+        "summary": "Write Listing Text",
+        "tags": [
+          "listings"
         ]
       }
     },
@@ -5762,7 +5979,7 @@
                 }
               }
             },
-            "description": "validation_error, reserve_below_start"
+            "description": "validation_error, reserve_below_start, mileage_below_registry, custom_end_out_of_range"
           }
         },
         "summary": "Patch Listing",
@@ -6731,7 +6948,7 @@
                 }
               }
             },
-            "description": "invalid_transition, photo_required, plate_already_listed"
+            "description": "invalid_transition, photo_required, plate_already_listed, custom_end_out_of_range"
           },
           "422": {
             "content": {

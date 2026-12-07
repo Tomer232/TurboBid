@@ -65,6 +65,8 @@ class Duration(enum.StrEnum):
     h1 = "1h"
     h24 = "24h"
     d7 = "7d"
+    d30 = "30d"
+    custom = "custom"  # Spec 021 LS-9: ends at the seller's chosen `custom_ends_at`
 
 
 class Fuel(enum.StrEnum):
@@ -231,11 +233,15 @@ class Listing(Base):
     car_year: Mapped[int | None] = mapped_column(Integer)
     mileage: Mapped[int] = mapped_column(Integer)
     rank_key: Mapped[int] = mapped_column(Integer, server_default=text("0"))
-    title: Mapped[str] = mapped_column(String(120))
-    description: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    # Spec 021 LS-5: the title and description in both languages (L-17).
+    title_he: Mapped[str] = mapped_column(String(120))
+    title_en: Mapped[str] = mapped_column(String(120))
+    description_he: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    description_en: Mapped[str] = mapped_column(Text, server_default=text("''"))
     starting_price: Mapped[int] = mapped_column(BigInteger)
     reserve_price: Mapped[int | None] = mapped_column(BigInteger)
-    duration: Mapped[str] = mapped_column(String(3))
+    duration: Mapped[str] = mapped_column(String(6))
+    custom_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(16))
     status_reason: Mapped[dict | None] = mapped_column(JSONB)
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -258,6 +264,9 @@ class Listing(Base):
     registry_data_date: Mapped[date | None] = mapped_column(Date)
     # Spec 017 CA-1: which submission the running check belongs to; submit adds one.
     check_attempt: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
+
+    def title_in(self, locale: str) -> str:
+        return self.title_he if locale == "he" else self.title_en
 
 
 class Bid(Base):
@@ -633,6 +642,23 @@ class FindRequest(Base):
     result_ids: Mapped[list | None] = mapped_column(JSONB)
     ranking: Mapped[str | None] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ListingTextRequest(Base):
+    """One request for a generated listing text (spec 021 LS-3), kept only so the hourly
+    limit can count it. Neither the plate nor the text is stored."""
+
+    __tablename__ = "listing_text_requests"
+    __table_args__ = (
+        Index("ix_listing_text_requests_user", "user_id", "created_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

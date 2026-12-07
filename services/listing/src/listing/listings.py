@@ -39,6 +39,7 @@ from listing.models import (
     Document,
     DocumentCheckStatus,
     DocumentType,
+    Duration,
     Fuel,
     Gearbox,
     Listing,
@@ -59,6 +60,7 @@ from listing.schemas import (
     ListingOut,
     ListingPage,
     ListingPatchIn,
+    LocalizedText,
     PhotoRef,
     SellerListingDetailOut,
     SellerListingOut,
@@ -75,7 +77,12 @@ DURATIONS = {
     "1h": timedelta(hours=1),
     "24h": timedelta(hours=24),
     "7d": timedelta(days=7),
+    "30d": timedelta(days=30),
 }
+# Spec 021 LS-10, LS-11: a custom end lies 10 minutes to 30 days ahead, and an auction that
+# goes live late still runs at least the shortest time.
+CUSTOM_END_MIN_AHEAD = timedelta(minutes=10)
+CUSTOM_END_MAX_AHEAD = timedelta(days=30)
 
 PUBLIC_STATUSES = {ListingStatus.live.value, ListingStatus.closed.value}
 EDITABLE_STATUSES = {ListingStatus.draft.value, ListingStatus.check_failed.value}
@@ -116,8 +123,8 @@ def public_view(
         car=listing.car,
         needs_odometer_photo=bool(listing.car.get("needs_odometer_photo")),
         mileage=listing.mileage,
-        title=listing.title,
-        description=listing.description,
+        title=LocalizedText(he=listing.title_he, en=listing.title_en),
+        description=LocalizedText(he=listing.description_he, en=listing.description_en),
         starting_price=listing.starting_price,
         has_reserve=listing.reserve_price is not None,
         duration=listing.duration,
@@ -158,6 +165,7 @@ def seller_view(
         **_fields(public),
         reserve_price=listing.reserve_price,
         status_reason=listing.status_reason if show_reason else None,
+        custom_ends_at=listing.custom_ends_at,
     )
 
 
@@ -231,13 +239,82 @@ def load_seller_view(
 # ---------- helpers ----------
 
 
-def _plate_or_422(raw: str) -> str:
+def plate_or_422(raw: str) -> str:
     plate = normalize_plate(raw)
     if plate is None:
         raise ProblemError(
             422, "invalid_plate", "A plate is 7 or 8 digits; dashes and spaces are ignored."
         )
     return plate
+
+
+def listable_car(db: Session, plate: str, stale_days: int) -> dict[str, Any]:
+    """The registry's car card for a plate that may be listed (L-3.a); the other four
+    outcomes are refused, each with its own code."""
+    result = lookup_plate(db, plate, stale_days)
+    if result.outcome not in LISTABLE_OUTCOMES:
+        raise ProblemError(422, result.outcome.value, "The plate cannot be listed.")
+    return result.car or {}
+
+
+def check_mileage_against_registry(car: dict[str, Any], mileage: int) -> None:
+    """Spec 021 LS-8 (L-16): a mileage below the registry's last test reading is refused."""
+    last_test_km = car.get("last_test_km")
+    if last_test_km is not None and mileage < last_test_km:
+        raise ProblemError(
+            422,
+            "mileage_below_registry",
+            "The mileage is below the registry's reading at the last test.",
+            extra={"last_test_km": last_test_km, "last_test_date": car.get("last_test_date")},
+        )
+
+
+def require_custom_end_matches(duration: str, custom_ends_at: datetime | None) -> None:
+    """LS-9: a custom end is required with duration `custom` and refused with any other."""
+    if (duration == Duration.custom.value) == (custom_ends_at is not None):
+        return
+    message = "required" if duration == Duration.custom.value else "only_with_custom_duration"
+    raise ProblemError(
+        422,
+        "validation_error",
+        "custom_ends_at is set exactly when duration is custom.",
+        errors=[{"field": "custom_ends_at", "message": message}],
+    )
+
+
+def check_custom_end_in_range(custom_ends_at: datetime, now: datetime, status: int) -> None:
+    """LS-10: 422 on create and edit, 409 on submit."""
+    if not CUSTOM_END_MIN_AHEAD <= custom_ends_at - now <= CUSTOM_END_MAX_AHEAD:
+        raise ProblemError(
+            status,
+            "custom_end_out_of_range",
+            "The auction must end between 10 minutes and 30 days from now.",
+        )
+
+
+def patched_custom_end(listing: Listing, body: ListingPatchIn, now: datetime) -> datetime | None:
+    """The custom end after an edit: the one sent, else the stored one while the duration
+    stays `custom`, else none."""
+    duration = body.duration or listing.duration
+    sent = "custom_ends_at" in body.model_fields_set
+    if sent:
+        custom_ends_at = body.custom_ends_at
+    elif duration == Duration.custom.value:
+        custom_ends_at = listing.custom_ends_at
+    else:
+        custom_ends_at = None
+    require_custom_end_matches(duration, custom_ends_at)
+    if sent and custom_ends_at is not None:
+        check_custom_end_in_range(custom_ends_at, now, 422)
+    return custom_ends_at
+
+
+def auction_end(listing: Listing, live_at: datetime) -> datetime:
+    """L-4: a fixed duration runs from going live; a custom end is kept unless the check
+    ran so long that less than the shortest auction is left (LS-11)."""
+    if listing.duration == Duration.custom.value:
+        return max(listing.custom_ends_at, live_at + CUSTOM_END_MIN_AHEAD)
+    return live_at + DURATIONS[listing.duration]
 
 
 def _check_reserve(starting_price: int, reserve_price: int | None) -> None:
@@ -336,18 +413,21 @@ def _plate_taken_error() -> ProblemError:
         (422, "validation_error"),
         (422, "invalid_plate"),
         (422, "reserve_below_start"),
+        (422, "mileage_below_registry"),
+        (422, "custom_end_out_of_range"),
         *[(422, o.value) for o in LookupOutcome if o not in LISTABLE_OUTCOMES],
     ),
 )
 def create_listing(
     body: ListingCreateIn, user: CurrentUser, db: DB, request: Request, clock: Clock
 ) -> SellerListingOut:
-    plate = _plate_or_422(body.plate)
+    plate = plate_or_422(body.plate)
     _check_reserve(body.starting_price, body.reserve_price)
-    result = lookup_plate(db, plate, request.app.state.settings.registry_stale_days)
-    if result.outcome not in LISTABLE_OUTCOMES:  # L-3.a: the other four, each with its code
-        raise ProblemError(422, result.outcome.value, "The plate cannot be listed.")
-    car = result.car or {}
+    require_custom_end_matches(body.duration, body.custom_ends_at)
+    if body.custom_ends_at is not None:
+        check_custom_end_in_range(body.custom_ends_at, clock(), 422)
+    car = listable_car(db, plate, request.app.state.settings.registry_stale_days)
+    check_mileage_against_registry(car, body.mileage)
     now = utcnow()
     listing = Listing(
         id=uuid.uuid4(),
@@ -358,11 +438,14 @@ def create_listing(
         car_model=car.get("model_he"),
         car_year=car.get("year"),
         mileage=body.mileage,
-        title=body.title,
-        description=body.description,
+        title_he=body.title.he,
+        title_en=body.title.en,
+        description_he=body.description.he,
+        description_en=body.description.en,
         starting_price=body.starting_price,
         reserve_price=body.reserve_price,
         duration=body.duration,
+        custom_ends_at=body.custom_ends_at,
         status=ListingStatus.draft.value,
         created_at=now,
         updated_at=now,
@@ -383,6 +466,8 @@ def create_listing(
         (409, "listing_not_editable"),
         (422, "validation_error"),
         (422, "reserve_below_start"),
+        (422, "mileage_below_registry"),
+        (422, "custom_end_out_of_range"),
     ),
 )
 def patch_listing(
@@ -402,11 +487,19 @@ def patch_listing(
                 "This field cannot be null.",
                 errors=[{"field": field, "message": "null_not_allowed"}],
             )
+    if body.mileage is not None:  # LS-8: against the snapshot stored on the listing
+        check_mileage_against_registry(listing.car, body.mileage)
     starting = changes.get("starting_price", listing.starting_price)
     reserve = changes.get("reserve_price", listing.reserve_price)
     _check_reserve(starting, reserve)
-    for field, value in changes.items():
-        setattr(listing, field, value)
+    listing.custom_ends_at = patched_custom_end(listing, body, clock())
+    for field in ("mileage", "starting_price", "reserve_price", "duration"):
+        if field in changes:
+            setattr(listing, field, changes[field])
+    if body.title is not None:
+        listing.title_he, listing.title_en = body.title.he, body.title.en
+    if body.description is not None:
+        listing.description_he, listing.description_en = body.description.he, body.description.en
     listing.updated_at = utcnow()
     db.commit()
     return load_seller_view(db, listing, user, clock())
@@ -423,6 +516,7 @@ def patch_listing(
         (409, "invalid_transition"),
         (409, "photo_required"),
         (409, "plate_already_listed"),
+        (409, "custom_end_out_of_range"),
     ),
 )
 def submit_listing(
@@ -438,6 +532,8 @@ def submit(db: Session, listing_id: uuid.UUID, user: User, now: datetime) -> Sel
         raise ProblemError(
             409, "invalid_transition", f"Cannot submit a listing in {listing.status}."
         )
+    if listing.duration == Duration.custom.value:  # LS-10: the end may have come too close
+        check_custom_end_in_range(listing.custom_ends_at, now, 409)
     photos = photo_refs(db, listing.id)
     if not photos:  # L-11.b
         raise ProblemError(409, "photo_required", "Add at least one photo before submitting.")
@@ -678,7 +774,7 @@ def transition(
     listing.status = body.to
     listing.updated_at = now
     if body.to == ListingStatus.live.value:
-        listing.ends_at = now + DURATIONS[listing.duration]
+        listing.ends_at = auction_end(listing, now)
         add_event(
             db,
             LISTING_LIVE,

@@ -18,7 +18,7 @@
 | # | User | System |
 |---|---|---|
 | 1 | Seller creates an account (email, display name, password) and types the plate number | Looks the plate up in its copy of the registry and shows the car (model, year, owners, last test mileage). Off the road, scrapped, out-of-scope class or unknown: rejected with the reason |
-| 2 | Seller adds photos (required), mileage, starting price, optional reserve and documents | Saves the listing, stores files in S3, emits `listing.created` |
+| 2 | Seller adds photos (required), confirms the mileage (prefilled from the registry when it has one), starting price, optional reserve, duration and documents. The model writes the title and description in Hebrew and English from the registry facts; the seller can edit them | Saves the listing, stores files in S3, emits `listing.created` |
 | 3 | | Status `checking`. Worker reads each document, validates the fields, cross-checks them against the registry, computes the badges and the price range, then sets the listing `live`, or `check_failed` with a reason. A licence whose VIN differs from the registry blocks the listing. The seller is told which document would turn which badge green; a new document re-runs the checks |
 | 4 | Buyer browses, or describes the car they need | Lists cars by trust rank; the assistant turns the description into filters |
 | 5 | Buyer opens a listing and asks a question | Shows the auction panel, badges with reasons, price range and chat. Answers with quotes from the sources, or says "not provided" and forwards the question to the seller; the reply is published as a seller statement |
@@ -136,6 +136,7 @@ Beyond the course: Bedrock, SQS with a DLQ, SNS, EventBridge Scheduler. No RDS (
 | 4 | Evaluation judge | GPT | answer and sources → faithful or not | A different model family from the one it grades; 20 verdicts checked by hand |
 
 - **Models:** Claude Sonnet and GPT on Bedrock, within the staff's limit. **Badges use no LLM:** the model only reads documents; fixed rules in code set the colours.
+- **Listing text.** One Sonnet call writes each listing's title and description in both languages from registry facts only, under fixed style rules. The output is checked in code: any number in the text must come from the facts.
 - **Document types, all in Hebrew:** vehicle licence, insurers' claims report, inspection report, garage invoice; plus the odometer photo.
 - **RAG, built by us.** Corpus: each listing's document chunks, one generated card per listing for cross-listing search, and per-model statistics computed from the registry (recall campaigns, median mileage by age), shown as context only. Buyers see facts and quotes, not files, and one listing's documents are never retrievable from another. Query: vector similarity fused with Postgres full-text by reciprocal rank, in SQL. The embedding model, Titan Embed v2 or Cohere Embed v4, is chosen by recall@5 on our Hebrew questions.
 - **Evaluation.** Extraction: 25 real documents, exact match per field. Retrieval: 40 Hebrew questions, recall@5 for vector, full-text and fused; target ≥ 0.80. Answers: 40 answerable and 20 unanswerable questions, 3 with injected instructions; targets: pass rate ≥ 0.85, 18 of 20 refused.

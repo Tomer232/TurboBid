@@ -88,16 +88,17 @@ def test_ac8_reserve_below_start(client, add_vehicle):
 
 
 def test_l1a_field_rules(client, add_vehicle):
-    """L-1.a: mileage 0-999,999, title 5-120, description up to 5,000, price >= 1, durations."""
+    """L-1.a, spec 021 LS-6: mileage 0-999,999, title 5-120 and description up to 5,000 in
+    each language, price >= 1, durations."""
     add_vehicle()
     sign_up(client)
     bad = [
         {"mileage": -1},
         {"mileage": 1_000_000},
         {"mileage": "100"},
-        {"title": "abcd"},
-        {"title": "x" * 121},
-        {"description": "x" * 5001},
+        {"title": {"he": "abcd"}},
+        {"title": {"he": "x" * 120, "en": "x" * 121}},
+        {"description": {"en": "x" * 5001}},
         {"starting_price": 0, "reserve_price": None},
         {"starting_price": 1.5},
         {"duration": "2h"},
@@ -106,7 +107,7 @@ def test_l1a_field_rules(client, add_vehicle):
         resp = client.post("/api/v1/listings", json=listing_body(**override))
         assert resp.status_code == 422, override
         assert resp.json()["code"] == "validation_error"
-    for duration in ("10m", "1h", "24h", "7d"):
+    for duration in ("10m", "1h", "24h", "7d", "30d"):
         assert create_listing(client, duration=duration, mileage=0)["duration"] == duration
 
 
@@ -114,14 +115,15 @@ def test_ac27_hebrew_text_round_trips_exactly(client, add_vehicle, db):
     """AC-27: Hebrew title and description are stored and returned character for character."""
     add_vehicle()
     sign_up(client)
-    title = "טויוטה קורולה 2019 — יד ראשונה, שמורה!"
-    description = "רכב שמור מאוד.\nטיפולים במוסך מורשה בלבד 🚗\n  רווחים בסוף  "
-    created = create_listing(client, title=title, description=description)
+    title = {"he": "טויוטה קורולה 2019 — יד ראשונה, שמורה!", "en": "Toyota Corolla 2019"}
+    hebrew = "רכב שמור מאוד.\nטיפולים במוסך מורשה בלבד 🚗\n  רווחים בסוף  "
+    created = create_listing(client, title=title, description={"he": hebrew})
+    description = {"he": hebrew, "en": hebrew}  # spec 021 LS-6: copied into English
     assert created["title"] == title
     assert created["description"] == description
     stored = db.get(Listing, created["id"])
-    assert stored.title == title
-    assert stored.description == description
+    assert (stored.title_he, stored.title_en) == (title["he"], title["en"])
+    assert (stored.description_he, stored.description_en) == (hebrew, hebrew)
     fetched = client.get(f"/api/v1/listings/{created['id']}").json()
     assert fetched["title"] == title
     assert fetched["description"] == description
@@ -134,7 +136,9 @@ def test_ac9_non_seller_gets_403_on_patch(client, make_client, add_vehicle):
     listing = create_listing(client)
     other = make_client()
     sign_up(other)
-    resp = other.patch(f"/api/v1/listings/{listing['id']}", json={"title": "Hijacked title"})
+    resp = other.patch(
+        f"/api/v1/listings/{listing['id']}", json={"title": {"en": "Hijacked title"}}
+    )
     assert resp.status_code == 403
     assert resp.json()["code"] == "not_owner"
 
@@ -145,10 +149,11 @@ def test_l8a_patch_draft_and_check_failed(client, add_vehicle):
     sign_up(client)
     listing = create_listing(client)
     resp = client.patch(
-        f"/api/v1/listings/{listing['id']}", json={"title": "New title here", "mileage": 90000}
+        f"/api/v1/listings/{listing['id']}",
+        json={"title": {"he": "כותרת חדשה", "en": "New title here"}, "mileage": 90000},
     )
     assert resp.status_code == 200
-    assert resp.json()["title"] == "New title here"
+    assert resp.json()["title"] == {"he": "כותרת חדשה", "en": "New title here"}
     assert resp.json()["mileage"] == 90000
     plate = client.patch(f"/api/v1/listings/{listing['id']}", json={"plate": "7654321"})
     assert plate.status_code == 422
@@ -181,7 +186,7 @@ def test_ac14_patch_live_listing_returns_409(client, add_vehicle):
     add_vehicle()
     sign_up(client)
     live = make_live(client)
-    resp = client.patch(f"/api/v1/listings/{live['id']}", json={"title": "Changed title"})
+    resp = client.patch(f"/api/v1/listings/{live['id']}", json={"title": {"en": "Changed title"}})
     assert resp.status_code == 409
     assert resp.json()["code"] == "listing_not_editable"
 

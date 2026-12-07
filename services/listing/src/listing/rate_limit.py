@@ -1,0 +1,48 @@
+"""Hourly request limits, counted on stored request rows (spec 015 FB-1, spec 021 LS-3).
+
+The caller takes `lock_requester` first, in the same transaction that counts and then stores
+the new request, so one requester sending in parallel cannot slip past the limit.
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import ColumnElement, func, select
+from sqlalchemy.orm import InstrumentedAttribute, Session
+from tb_common.errors import ProblemError
+
+RATE_LIMIT_WINDOW = timedelta(hours=1)
+
+
+def lock_requester(db: Session, requester_key: str) -> None:
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(requester_key))))
+
+
+def check_hourly_limit(
+    db: Session,
+    created_at: InstrumentedAttribute[Any],
+    counted_by: ColumnElement[bool],
+    now: datetime,
+    limit: int,
+    refusal: str,
+) -> None:
+    """Every stored request counts, whatever its outcome. Retry-After is the wait until the
+    oldest of the last `limit` requests is an hour old."""
+    recent = db.scalars(
+        select(created_at)
+        .where(counted_by, created_at > now - RATE_LIMIT_WINDOW)
+        .order_by(created_at.desc())
+        .limit(limit)
+    ).all()
+    if len(recent) < limit:
+        return
+    wait = recent[-1] + RATE_LIMIT_WINDOW - now
+    raise ProblemError(
+        429,
+        "rate_limited",
+        refusal,
+        headers={"Retry-After": str(max(1, math.ceil(wait.total_seconds())))},
+    )

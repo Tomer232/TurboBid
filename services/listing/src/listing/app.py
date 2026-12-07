@@ -22,6 +22,7 @@ from listing import (
     facts,
     find,
     health,
+    listing_text,
     listings,
     notifications,
     photos,
@@ -68,7 +69,8 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
             "Users, sessions, listings (spec 001), the registry copy (spec 014), "
             "bids and auction close (spec 002), photos and documents (spec 003), "
             "facts, badges and the trust rank (spec 006a), questions answered with quotes "
-            "(spec 008a), email notification records (spec 009a), find me a car (spec 015b)."
+            "(spec 008a), email notification records (spec 009a), find me a car (spec 015b), "
+            "the generated listing text (spec 021b)."
         ),
     )
     app.state.settings = settings
@@ -98,6 +100,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(users.router, prefix=API_PREFIX)
     app.include_router(registry_routes.router, prefix=API_PREFIX)
     app.include_router(find.router, prefix=API_PREFIX)
+    app.include_router(listing_text.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
     app.include_router(auction.router, prefix=API_PREFIX)
     app.include_router(documents.router, prefix=API_PREFIX)

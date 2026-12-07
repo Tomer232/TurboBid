@@ -93,8 +93,8 @@ def listing_body(plate: str = "1234567", **overrides: Any) -> dict[str, Any]:
     body = {
         "plate": plate,
         "mileage": 85000,
-        "title": "Family car, one owner",
-        "description": "Serviced at the dealer.",
+        "title": {"he": "רכב משפחתי, יד ראשונה", "en": "Family car, one owner"},
+        "description": {"he": "טופל אצל היבואן.", "en": "Serviced at the dealer."},
         "starting_price": 50000,
         "reserve_price": 60000,
         "duration": "24h",

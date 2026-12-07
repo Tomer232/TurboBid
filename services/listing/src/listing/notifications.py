@@ -64,7 +64,7 @@ def _new_record(db: Session, body: NotificationIn, site_base_url: str) -> dict[s
     if listing is None:
         raise ProblemError(404, "listing_not_found", "No such listing.")
     values = {
-        "title": listing.title,
+        "title": listing.title_in(recipient.locale),
         "link": notification_link(site_base_url, recipient.locale, body.kind, listing.id),
         **kind_values(db, body.kind, recipient, listing, body.params),
     }
