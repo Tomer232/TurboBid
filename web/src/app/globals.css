@@ -1,4 +1,118 @@
+/* Tailwind without its preflight reset, and with its utilities unlayered (spec 023, TW-10).
+   Until 023d, the pages not yet moved keep their CSS modules and lean on the rules below; a
+   reset would change how they look, and layered utilities would lose to these unlayered rules.
+   So utilities, these rules and the modules all meet on specificity, as plain CSS does. */
+@layer theme;
+@import "tailwindcss/theme.css" layer(theme);
 @import "../styles/tokens.css";
+/* Classes are read from src/ only: the check-styles tests plant forbidden ones on purpose. */
+@import "tailwindcss/utilities.css" source("../");
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* TW-3: the site is dark only. The dark variant points at a `.dark` class that nothing sets,
+   so it can never switch on through the system setting. */
+@custom-variant dark (&:is(.dark *));
+
+/* TW-2: docs/design/tokens.json is the only source. Tailwind's own palette, fonts, sizes,
+   radii and shadows are removed, so a class can only name one of our values. */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --breakpoint-*: initial;
+
+  /* The widths the pages already break at. */
+  --breakpoint-xs: 480px;
+  --breakpoint-sm: 600px;
+  --breakpoint-md: 700px;
+  --breakpoint-lg: 1000px;
+}
+
+@theme inline {
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-verified: var(--verified);
+  --color-verified-tint: var(--verified-tint);
+  --color-model: var(--model);
+  --color-model-tint: var(--model-tint);
+  --color-seller: var(--seller);
+  --color-seller-tint: var(--seller-tint);
+  --color-flag: var(--flag);
+  --color-flag-tint: var(--flag-tint);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-display: var(--face-display);
+  --font-sans: var(--face-sans);
+  --font-mono: var(--face-mono);
+
+  --spacing-1: var(--space-1);
+  --spacing-2: var(--space-2);
+  --spacing-4: var(--space-4);
+  --spacing-6: var(--space-6);
+  --spacing-12: var(--space-12);
+
+  /* Same names as the tokens: `rounded-md` is `--radius-md`. */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+
+  --container-content: var(--content-width);
+  --container-reading: var(--reading-width);
+
+  /* DR-3: the chat bar and the card above it are the only surfaces with a shadow. */
+  --shadow-float: 0 12px 32px color-mix(in srgb, black 60%, transparent);
+}
+
+/* TW-2: shadcn's variables, each one of our tokens. */
+:root {
+  --background: var(--surface-0);
+  --foreground: var(--ink);
+  --card: var(--surface-1);
+  --card-foreground: var(--ink);
+  --popover: var(--surface-1);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: var(--on-brand);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--surface-2);
+  --accent-foreground: var(--ink);
+  --destructive: var(--flag);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--line-strong);
+  --radius: var(--radius-md);
+}
 
 /* Faces: the loaded font first, then the token's stack. In Hebrew, display and text start
    with IBM Plex Sans Hebrew (spec 010 section 2); numbers stay in IBM Plex Mono. */
