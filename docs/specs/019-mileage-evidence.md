@@ -1,5 +1,7 @@
 # Spec 019: mileage evidence for a never-tested car
 
+> **Changed by spec 022 (7 Dec 2026):** the block is gone. ME-1 to ME-5 and ME-10 to ME-12 are replaced; a listing with no mileage source goes live with a yellow History badge. ME-6, ME-8 and MM-1 to MM-6 stand.
+
 ## 1. Goal
 
 A car in its first three years has no mileage in the registry: the ministry records a reading only at the annual test. 30% of the registry's mileage rows are in this state. Today such a car can go live with nothing behind its mileage but a typed number, and the seller is never told. After this spec the seller is warned at the plate step, the listing goes live only with an odometer reading from a document, and the seller is told which document confirms it. For every car, a dashboard photo that disagrees with the typed mileage keeps the History badge from green.

@@ -86,7 +86,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | L-11 | A listing needs at least 1 photo to be submitted and can have up to 8. Photos are displayed and never analysed. The odometer photo is a document (D-4), not one of these | M |
 | L-12 | A seller can withdraw a listing that has no bids | C |
 | L-13 | A plate that already has a listing in `checking` or `live` cannot be submitted again (`plate_already_listed`). Enforced by the database, so two simultaneous submits cannot both succeed | M |
-| L-14 | For a never-tested car (G-7) the create form warns the seller that the registry holds no mileage and asks for an odometer photo. The listing can be submitted without one, but it goes live only when at least one document gives a verified odometer reading; otherwise the check fails with `mileage_evidence_missing` (spec 019) | M |
+| L-14 | For a car whose mileage the registry does not hold (G-7), the create form says so and recommends an odometer photo. The listing goes live without one; its History badge is then yellow at best, with the reason that the mileage is the seller's word only (spec 022, replacing spec 019's block) | M |
 | L-15 | The title and description are written by the model from registry facts and the typed mileage, in Hebrew and English in one call, under one fixed set of style rules. The seller can edit either language or regenerate. Nothing the facts do not support may appear (spec 021) | M |
 | L-16 | When the registry holds a last-test mileage for the car, a listing's mileage cannot be lower than it (`mileage_below_registry`) (spec 021) | M |
 | L-17 | A listing stores its title and description in both languages; each reader sees their own (spec 021) | M |

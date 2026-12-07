@@ -8,6 +8,7 @@
 
 ## Next session, in order
 0. **Spec 021, sell form (Tomer, 7 Dec, from listing his own car on the live site).** To do, all in the spec: the language switch must keep the looked-up car and the typed fields (W-11); mileage prefilled from the registry (L-16); 30-day and custom durations (L-4); title and description written by the model in both languages (L-15, L-17); a draft says it is a draft (W-12). Build 021a, 021b and 021c, then AC-30: Tomer reads the generated text for his three cars
+   - **Spec 022 (Tomer, 7 Dec): never block a seller.** His never-tested car failed with `mileage_evidence_missing`. Decision: an unverified mileage goes live with a yellow History badge (yellow, not red: C-6). Build 022 after 021b and 021c merge, then AC-15: resubmit his listing
 1. **Listings on the instance.** The registry is loaded (see "Done on 7 Dec"); the site has no listings yet. They need Tomer's real cars and documents
 2. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
 3. **First real Bedrock call** (J-3 smoke script, or one real listing with documents). Costs model calls: Tomer's yes first. It also proves the instance role's policy for the `us.` profile
