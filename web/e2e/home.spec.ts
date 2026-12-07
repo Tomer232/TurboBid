@@ -182,6 +182,25 @@ test("AC-13 (HM-12): closed auctions show the list only", async ({ page }) => {
   await expect(chatBar(page)).toHaveCount(0);
 });
 
+test.describe("AC-28 (HM-19): home has exactly one h1 without Featured", () => {
+  const cases = [
+    { name: "no live listing", setup: { noLive: true } },
+    { name: "the rank request failing", setup: { failRank: true } },
+  ];
+  const headings = { en: "Live auctions", he: "מכירות פעילות" };
+
+  for (const { name, setup } of cases) {
+    for (const [locale, heading] of Object.entries(headings)) {
+      test(`${locale}, with ${name}`, async ({ page, request }) => {
+        await resetApi(request, setup);
+        await page.goto(`/${locale}`);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+        await expect(page.locator("h1")).toHaveCount(1);
+      });
+    }
+  }
+});
+
 test("AC-17 (LG-2, LG-3): in Hebrew the cover is at the right and the price in the pill reads left to right", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/he");

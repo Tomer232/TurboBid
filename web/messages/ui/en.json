@@ -21,6 +21,7 @@
     "other": "עברית"
   },
   "browse": {
+    "home_title": "Live auctions",
     "closed_title": "Closed auctions",
     "empty": "No live auctions right now.",
     "empty_action": "Sell a car",
