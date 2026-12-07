@@ -73,6 +73,8 @@
     "current_price": "Current bid",
     "starting_price": "Starting price",
     "time_left": "Time left",
+    "bid": "Bid",
+    "badge_colour": "{badge}: {colour}",
     "outcome": {
       "sold": "Sold",
       "reserve_not_met": "Reserve not met",

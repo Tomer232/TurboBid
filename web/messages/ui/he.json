@@ -73,6 +73,8 @@
     "current_price": "הצעה נוכחית",
     "starting_price": "מחיר פתיחה",
     "time_left": "זמן שנותר",
+    "bid": "הצעה",
+    "badge_colour": "{badge}: {colour}",
     "outcome": {
       "sold": "נמכר",
       "reserve_not_met": "לא הגיע למחיר המינימום",

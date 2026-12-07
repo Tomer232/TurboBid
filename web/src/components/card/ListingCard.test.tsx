@@ -1,0 +1,82 @@
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { asCard, endingSoonListing, liveListing, soldListing } from "../../../test/fixtures.mjs";
+import { renderInApp } from "../../../test/render";
+import { ListingCard } from "./ListingCard";
+
+const NOW = Date.parse("2026-12-04T10:00:00Z");
+
+function pill(card: HTMLElement): HTMLElement {
+  return card.querySelector("p")!;
+}
+
+describe("the listing card (CD-1 to CD-5)", () => {
+  it("AC-3 (CD-1): the pill holds the time left and the current bid", () => {
+    renderInApp(<ListingCard listing={asCard(liveListing(NOW))} />);
+    const card = screen.getByRole("article");
+    expect(pill(card)).toHaveTextContent("Time left 2d 3h");
+    expect(pill(card)).toHaveTextContent("Current bid ₪72,500");
+    expect(within(pill(card)).getByText("₪72,500")).toHaveAttribute("dir", "ltr");
+  });
+
+  it("AC-3 (CD-1): with no bids the pill holds the starting price", () => {
+    renderInApp(<ListingCard listing={asCard(endingSoonListing(NOW))} />);
+    expect(pill(screen.getByRole("article"))).toHaveTextContent("Time left 00:30:00Starting price ₪95,000");
+  });
+
+  it("AC-3 (CD-1): a closed listing shows its outcome in the pill", () => {
+    renderInApp(<ListingCard listing={asCard(soldListing(NOW))} />);
+    expect(pill(screen.getByRole("article"))).toHaveTextContent(/^Sold$/);
+  });
+
+  it("AC-3 (CD-2): the name and year, then mileage and gearbox", () => {
+    renderInApp(<ListingCard listing={asCard(liveListing(NOW))} />);
+    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("Mazda 3 2019");
+    expect(screen.getByText(/86,400/).closest("p")).toHaveTextContent("86,400 km · Automatic");
+  });
+
+  it("AC-3 (CD-3): three badge pills in the fixed order, each with an icon and a word", () => {
+    renderInApp(<ListingCard listing={asCard(liveListing(NOW))} />);
+    const pills = [...document.querySelectorAll("[data-colour]")];
+    expect(pills.map((badge) => badge.getAttribute("data-colour"))).toEqual(["green", "yellow", "red"]);
+    for (const badge of pills) {
+      expect(badge.querySelector(`svg[data-icon="${badge.getAttribute("data-colour")}"]`)).not.toBeNull();
+    }
+    expect(pills.map((badge) => badge.textContent)).toEqual([
+      "IdentityIdentity: Green",
+      "HistoryHistory: Yellow",
+      "ConditionCondition: Red",
+    ]);
+  });
+
+  it("AC-3 (CD-3): with no badges yet, the checks-not-ready line", () => {
+    renderInApp(<ListingCard listing={{ ...asCard(liveListing(NOW)), badges: [] }} />);
+    expect(screen.getByText("Checks not ready")).toBeInTheDocument();
+  });
+
+  it("AC-3: a listing with no photo shows the placeholder", () => {
+    renderInApp(<ListingCard listing={asCard(endingSoonListing(NOW))} />);
+    expect(screen.getByText("No photo")).toBeInTheDocument();
+  });
+
+  it("CD-4: the card links to its car page", () => {
+    renderInApp(<ListingCard listing={asCard(liveListing(NOW))} />);
+    expect(screen.getByRole("link", { name: "Mazda 3 2019" })).toHaveAttribute(
+      "href",
+      `/en/listings/${liveListing(NOW).id}`,
+    );
+  });
+
+  it("CD-5: a search result carries its why line in the request's language", () => {
+    renderInApp(<ListingCard listing={asCard(liveListing(NOW))} why={{ text: "רכב משפחתי", language: "he" }} />);
+    const why = screen.getByText("רכב משפחתי");
+    expect(why).toHaveAttribute("lang", "he");
+    expect(why).toHaveAttribute("dir", "rtl");
+  });
+
+  it("I-4, I-8.a: on the Hebrew page the name is Hebrew and the mileage reads left to right", () => {
+    renderInApp(<ListingCard listing={asCard(endingSoonListing(NOW))} />, { locale: "he" });
+    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("טויוטה קורולה 2021");
+    expect(screen.getByText("41,000")).toHaveAttribute("dir", "ltr");
+  });
+});
