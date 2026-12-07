@@ -3,6 +3,7 @@
 import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
 import { deleteDocument, deletePhoto, uploadDocument, uploadPhoto } from "@/lib/api/listing-browser";
 import type { DocumentType, PhotoRef, SellerListingDetailOut } from "@/lib/api/types";
+import { registryHasNoMileage } from "@/lib/car";
 import { DOCUMENT_RULES, PHOTO_RULES } from "@/lib/file-rules";
 import { DocumentUploads, type SellerDocument } from "./DocumentUploads";
 import { DraftStrip } from "./DraftStrip";
@@ -16,10 +17,12 @@ interface ListingFilesProps {
   onSubmitted: () => Promise<void>;
 }
 
-/** ME-11: a never-tested car keeps its mileage warning until it is submitted, unless the check
- * already failed for that reason and says so itself (ME-12). */
+/** Spec 022 MU-10: a car with no registry mileage keeps its warning until it is submitted,
+ * unless the check already failed for that reason before spec 022 and says so itself (MU-11). */
 function needsMileageWarning(listing: SellerListingDetailOut, editable: boolean): boolean {
-  return editable && listing.needs_odometer_photo && listing.status_reason?.code !== "mileage_evidence_missing";
+  return (
+    editable && registryHasNoMileage(listing.car) && listing.status_reason?.code !== "mileage_evidence_missing"
+  );
 }
 
 /** A document's type is known once it has been read; until then it has none. */
@@ -52,7 +55,7 @@ export function ListingFiles({ listing, onSubmitted }: ListingFilesProps) {
           status={listing.status}
           reason={listing.status_reason}
           hasPhoto={hasPhoto}
-          needsOdometerPhoto={listing.needs_odometer_photo}
+          needsOdometerPhoto={registryHasNoMileage(listing.car)}
           hasOdometerPhoto={documents.rows.some((row) => hasType(row.item, "odometer_photo"))}
         />
       )}

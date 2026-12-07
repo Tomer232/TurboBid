@@ -2,8 +2,9 @@ import { TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import styles from "./sell.module.css";
 
-/** L-14, ME-10, ME-11 (spec 019): a never-tested car has no mileage in the registry, so the
- * seller is told which documents give one. A note, not an error: the form goes on. */
+/** L-14, spec 022 MU-10: with no registry reading, the seller's mileage is their word only;
+ * the seller is told what that costs and which documents back it. A note, not an error: the
+ * form goes on and the listing can go live. */
 export function MileageEvidenceWarning() {
   const t = useTranslations("sell.odometer_warning");
   return (

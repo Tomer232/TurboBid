@@ -9,7 +9,7 @@ import { BIDI_TAGS } from "@/components/text/Bidi";
 import { lookUpPlate } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { PlateLookupOut, Problem } from "@/lib/api/types";
-import { isPersonalImport } from "@/lib/car";
+import { isPersonalImport, registryHasNoMileage } from "@/lib/car";
 import { normalizePlate } from "@/lib/plate";
 import { MileageEvidenceWarning } from "./MileageEvidenceWarning";
 import { RegistryCarCard } from "./RegistryCarCard";
@@ -25,7 +25,7 @@ const INVALID_PLATE: Problem = { status: 422, code: "invalid_plate", request_id:
 type LookupProgress = { kind: "idle" } | { kind: "looking" } | { kind: "problem"; problem: Problem };
 
 /** The registry's answer for a plate, as the seller sees it (AC-20), with the mileage
- * warning for a never-tested car (ME-10). */
+ * warning for a car the registry has no reading for (spec 022 MU-10). */
 function LookupResult({ result }: { result: PlateLookupOut }) {
   const t = useTranslations();
   if (result.outcome === "ok" && result.car && !isPersonalImport(result.car)) {
@@ -33,7 +33,7 @@ function LookupResult({ result }: { result: PlateLookupOut }) {
       <>
         <p role="status">{t("sell.found")}</p>
         <RegistryCarCard car={result.car} />
-        {result.car.needs_odometer_photo && <MileageEvidenceWarning />}
+        {registryHasNoMileage(result.car) && <MileageEvidenceWarning />}
       </>
     );
   }

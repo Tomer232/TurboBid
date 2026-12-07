@@ -5,6 +5,12 @@ export function isPersonalImport(car: CarCard | PersonalImportCard): car is Pers
   return "status" in car && car.status === "personal_import";
 }
 
+/** MU-10 (spec 022): the registry holds no mileage reading for this car, whether it was never
+ * tested, has no mileage row at all or is a personal import. */
+export function registryHasNoMileage(car: CarCard | PersonalImportCard): boolean {
+  return isPersonalImport(car) || car.last_test_km == null;
+}
+
 /** The registry's model name often starts with the make ("MAZDA 3", "מאזדה 3"); repeating the
  * make would read "Mazda MAZDA 3". */
 export function joinMakeAndModel(

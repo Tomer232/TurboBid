@@ -70,7 +70,7 @@ test("AC-22, AC-23: a draft from its plate, three photos, submit, then live", as
   await expect(page.locator("details")).toHaveCount(3);
 });
 
-test("AC-13 to AC-16 (spec 019): a never-tested car is warned, fails without a reading, then goes live with mileage nudges", async ({ page }) => {
+test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without a reading, with History yellow and mileage nudges", async ({ page }) => {
   await signIn(page, SELLER_ACCOUNT, "en");
   await page.goto("/en/sell");
   await page.getByLabel("Plate number").fill(NEVER_TESTED_PLATE);
@@ -84,7 +84,8 @@ test("AC-13 to AC-16 (spec 019): a never-tested car is warned, fails without a r
 
   await expect(page.locator("[data-status]")).toHaveText("Draft");
   const warning = page.getByRole("note");
-  await expect(warning).toContainText("add a photo of the dashboard showing the odometer");
+  await expect(warning).toContainText("its History badge is yellow at best");
+  await expect(warning).not.toContainText("To publish");
   const documents = page.getByRole("region", { name: "Documents" });
   const warningBottom = await warning.evaluate((element) => element.getBoundingClientRect().bottom);
   const documentsTop = await documents.evaluate((element) => element.getBoundingClientRect().top);
@@ -95,14 +96,8 @@ test("AC-13 to AC-16 (spec 019): a never-tested car is warned, fails without a r
   await chooseFiles(page, "Add photos", [{ name: "front.png", mimeType: "image/png" }]);
   await expect(page.getByRole("region", { name: "Photos" }).getByRole("progressbar")).toHaveCount(0);
   await page.getByRole("button", { name: "Send for checks" }).click();
-  await expect(page.locator("[data-status]")).toHaveText("Check failed", { timeout: 10_000 });
-  await expect(page.locator("main").getByRole("alert")).toContainText("no document of the listing showed an odometer reading");
-  await expect(page.getByRole("note")).toHaveCount(0);
-
-  await chooseFiles(page, "Add documents", [{ name: "dashboard.png", mimeType: "image/png" }]);
-  await expect(documents.getByTestId("upload-row").filter({ hasText: "dashboard.png" })).toContainText("Waiting to be read");
-  await page.getByRole("button", { name: "Submit again" }).click();
   await expect(page.locator("[data-status]")).toHaveText("Live", { timeout: 10_000 });
+  await expect(page.locator("main")).toContainText("The 18500 km mileage is the seller's word only");
 
   const mileage = page.getByRole("region", { name: "Improve your checks" }).getByRole("region", { name: "Mileage" });
   await expect(mileage.getByRole("listitem")).toHaveCount(2);
