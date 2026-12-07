@@ -144,3 +144,100 @@
     white-space: normal;
   }
 }
+
+/* ---------- Shield tiles on the car page (CP-4 to CP-6) ---------- */
+
+.tilesSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+@media (max-width: 699px) {
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tiles > li {
+  display: flex;
+}
+
+/* A tile sits on its colour's tint; the shield carries the colour, the words stay readable
+   in ink. */
+.tile {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 12px var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-align: start;
+}
+
+button.tile {
+  cursor: pointer;
+}
+
+.tile[aria-expanded="true"] {
+  border-color: var(--line-strong);
+}
+
+.shield {
+  flex: none;
+}
+
+.shield[data-shield="green"] {
+  color: var(--verified);
+}
+
+.shield[data-shield="yellow"] {
+  color: var(--seller);
+}
+
+.shield[data-shield="red"] {
+  color: var(--flag);
+}
+
+.shield[data-shield="grey"] {
+  color: var(--line-strong);
+}
+
+.tileText {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.headline {
+  font-family: var(--face-display);
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 700;
+}
+
+.tileReason {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.tilePanel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+
+.tilePanel .details {
+  padding: var(--space-4);
+}

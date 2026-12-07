@@ -121,7 +121,27 @@
     "source_seller": "לפי המוכר",
     "source_document": "{type}, עמוד <ltr>{page}</ltr>",
     "coverage": "מבוסס על {present} מתוך {possible} מסמכים",
-    "missing": "חסרים: {items}"
+    "missing": "חסרים: {items}",
+    "headlines": {
+      "identity": {
+        "green": "הזהות אומתה",
+        "yellow": "הזהות לא אושרה במלואה",
+        "red": "הזהות לא תואמת",
+        "grey": "הזהות לא נבדקה"
+      },
+      "history": {
+        "green": "היסטוריה נקייה",
+        "yellow": "היסטוריה חלקית",
+        "red": "נמצאה בעיה בהיסטוריה",
+        "grey": "ההיסטוריה לא נבדקה"
+      },
+      "condition": {
+        "green": "המצב אומת",
+        "yellow": "המצב אומת חלקית",
+        "red": "נמצאה בעיה במצב הרכב",
+        "grey": "המצב לא נבדק"
+      }
+    }
   },
   "document_types": {
     "registry": "מאגר משרד התחבורה",

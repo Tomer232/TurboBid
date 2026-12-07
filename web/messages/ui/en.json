@@ -121,7 +121,27 @@
     "source_seller": "Stated by the seller",
     "source_document": "{type}, page <ltr>{page}</ltr>",
     "coverage": "Based on {present} of {possible} documents",
-    "missing": "Missing: {items}"
+    "missing": "Missing: {items}",
+    "headlines": {
+      "identity": {
+        "green": "Identity verified",
+        "yellow": "Identity unconfirmed",
+        "red": "Identity mismatch",
+        "grey": "Identity not checked"
+      },
+      "history": {
+        "green": "History clean",
+        "yellow": "History partial",
+        "red": "History flagged",
+        "grey": "History not checked"
+      },
+      "condition": {
+        "green": "Condition verified",
+        "yellow": "Condition partial",
+        "red": "Condition flagged",
+        "grey": "Condition not checked"
+      }
+    }
   },
   "document_types": {
     "registry": "Ministry of Transport registry",
