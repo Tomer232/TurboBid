@@ -1,9 +1,12 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LookupOutcome } from "@/lib/api/types";
-import { NEVER_TESTED_PLATE, PLATES, plateLookup } from "../../../test/fixtures.mjs";
+import type { LookupOutcome, UserOut } from "@/lib/api/types";
+import { NEVER_TESTED_PLATE, PLATES, plateLookup, SELLER } from "../../../test/fixtures.mjs";
 import { jsonResponse, renderInApp } from "../../../test/render";
-import { LOOKUP_DELAY_MS, PlateLookup } from "./PlateLookup";
+import { CreateListing } from "./CreateListing";
+import { LOOKUP_DELAY_MS } from "./PlateLookup";
+
+const SELLER_USER: UserOut = { ...SELLER, locale: "en" };
 
 function stubRegistry() {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -12,10 +15,14 @@ function stubRegistry() {
   });
 }
 
+/** The sell page's form: the plate first, then the listing's details for a listable car. */
 function renderLookup(locale: "en" | "he" = "en") {
-  const onListable = vi.fn();
-  renderInApp(<PlateLookup onListable={onListable} />, { locale });
-  return onListable;
+  renderInApp(<CreateListing />, { locale, user: SELLER_USER });
+}
+
+/** Whether the seller can go on to the listing's details. */
+function listingFormShown(): boolean {
+  return document.querySelector("form[aria-labelledby=details-heading]") !== null;
 }
 
 function typePlate(text: string) {
@@ -64,7 +71,7 @@ describe("plate lookup (W-3, L-2)", () => {
 
   it("AC-20: ok shows the registry's car card in the page's language and lets the seller go on", async () => {
     stubRegistry();
-    const onListable = renderLookup();
+    renderLookup();
     typePlate(PLATES.ok);
     await pauseTyping();
 
@@ -74,7 +81,7 @@ describe("plate lookup (W-3, L-2)", () => {
       expect(card).toHaveTextContent(text);
     }
     expect(screen.getByText("לבן")).toHaveAttribute("dir", "auto");
-    expect(onListable).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: "ok" }));
+    expect(listingFormShown()).toBe(true);
   });
 
   it("AC-20: in Hebrew the card names the car in Hebrew", async () => {
@@ -87,13 +94,13 @@ describe("plate lookup (W-3, L-2)", () => {
 
   it("AC-20: ok_personal_import shows the plate and status only, and lets the seller go on", async () => {
     stubRegistry();
-    const onListable = renderLookup();
+    renderLookup();
     typePlate(PLATES.ok_personal_import);
     await pauseTyping();
 
     expect(screen.getByRole("status")).toHaveTextContent(`Plate ${PLATES.ok_personal_import} is a personal import.`);
-    expect(screen.queryByRole("region")).not.toBeInTheDocument();
-    expect(onListable).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: "ok_personal_import" }));
+    expect(screen.queryByRole("region", { name: "From the registry" })).not.toBeInTheDocument();
+    expect(listingFormShown()).toBe(true);
   });
 
   it.each([
@@ -103,20 +110,19 @@ describe("plate lookup (W-3, L-2)", () => {
     ["plate_not_found", "is not in the Ministry of Transport registry"],
   ] as [LookupOutcome, string][])("AC-20: %s has its own sentence and stops the form", async (outcome, sentence) => {
     stubRegistry();
-    const onListable = renderLookup();
+    renderLookup();
     typePlate(PLATES[outcome]);
     await pauseTyping();
 
     expect(screen.getByRole("alert")).toHaveTextContent(sentence);
-    expect(onListable).not.toHaveBeenCalledWith(expect.objectContaining({ outcome }));
-    expect(onListable).toHaveBeenLastCalledWith(null);
+    expect(listingFormShown()).toBe(false);
   });
 });
 
 describe("a never-tested car (spec 019 ME-10, L-14)", () => {
   it("AC-13: the card of a car with needs_odometer_photo has the warning under it, and the form goes on", async () => {
     stubRegistry();
-    const onListable = renderLookup();
+    renderLookup();
     typePlate(NEVER_TESTED_PLATE);
     await pauseTyping();
 
@@ -128,7 +134,7 @@ describe("a never-tested car (spec 019 ME-10, L-14)", () => {
     expect(warning).toHaveTextContent("add a photo of the dashboard showing the odometer");
     expect(warning).toHaveTextContent("A garage invoice or an inspection report confirms the mileage.");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(onListable).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: "ok", plate: NEVER_TESTED_PLATE }));
+    expect(listingFormShown()).toBe(true);
   });
 
   it("AC-13: in Hebrew the warning is in Hebrew", async () => {

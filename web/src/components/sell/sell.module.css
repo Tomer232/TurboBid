@@ -59,3 +59,50 @@
   flex-direction: column;
   gap: var(--space-1);
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+/* Writing again would replace the seller's own text: asked in place, on a quiet fill. */
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+/* WS-3: one tab per language, the chosen one underlined in ink. */
+.textTabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.tabList {
+  display: flex;
+  gap: var(--space-6);
+  border-block-end: 1px solid var(--line);
+}
+
+.tab {
+  min-block-size: 44px;
+  padding-inline: 0;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: none;
+  color: var(--ink-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  border-block-end-color: var(--ink);
+  color: var(--ink);
+}

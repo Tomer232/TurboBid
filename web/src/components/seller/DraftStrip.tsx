@@ -1,0 +1,69 @@
+import { Check, Circle } from "lucide-react";
+import { useTranslations } from "next-intl";
+import type { StatusReason } from "@/lib/api/types";
+import { CheckFailed } from "./CheckFailed";
+import styles from "./seller.module.css";
+
+interface ChecklistItem {
+  label: string;
+  done: boolean;
+  /** "required" or "recommended"; the last step has neither. */
+  weight?: "required" | "recommended";
+}
+
+function ChecklistRow({ item }: { item: ChecklistItem }) {
+  const t = useTranslations("seller.draft_strip");
+  const Icon = item.done ? Check : Circle;
+  return (
+    <li className={styles.checklistItem} data-done={item.done}>
+      <Icon aria-hidden="true" size={16} strokeWidth={1.5} className={item.done ? styles.verified : styles.muted} />
+      <span>
+        {item.label}
+        <span className="visually-hidden"> ({item.done ? t("done") : t("to_do")})</span>
+      </span>
+      {item.weight && <span className={`${styles.weight} type-label`}>{t(item.weight)}</span>}
+    </li>
+  );
+}
+
+interface DraftStripProps {
+  status: "draft" | "check_failed";
+  /** Why the last check failed, for a `check_failed` listing. */
+  reason: StatusReason | null;
+  hasPhoto: boolean;
+  /** L-14: the registry has no mileage, so an odometer photo backs the seller's. */
+  needsOdometerPhoto: boolean;
+  hasOdometerPhoto: boolean;
+}
+
+/** W-12, WS-6: a listing buyers cannot see yet says so, and lists what it still needs before
+ * it can go live. A failed check keeps the strip, with its reason. */
+export function DraftStrip({ status, reason, hasPhoto, needsOdometerPhoto, hasOdometerPhoto }: DraftStripProps) {
+  const t = useTranslations("seller.draft_strip");
+  const items: ChecklistItem[] = [
+    { label: t("photo"), done: hasPhoto, weight: "required" },
+    ...(needsOdometerPhoto
+      ? [{ label: t("odometer_photo"), done: hasOdometerPhoto, weight: "recommended" as const }]
+      : []),
+    { label: t("submit"), done: false },
+  ];
+  return (
+    <section className={styles.strip} aria-labelledby="draft-strip-heading">
+      <div>
+        <h2 id="draft-strip-heading" className="type-body">
+          <strong>{t(status)}</strong>
+        </h2>
+        <p className={styles.muted}>{t("hidden")}</p>
+      </div>
+      {status === "check_failed" && <CheckFailed reason={reason} />}
+      <h3 id="draft-checklist-heading" className="type-label">
+        {t("checklist")}
+      </h3>
+      <ol className={styles.checklist} aria-labelledby="draft-checklist-heading">
+        {items.map((item) => (
+          <ChecklistRow key={item.label} item={item} />
+        ))}
+      </ol>
+    </section>
+  );
+}

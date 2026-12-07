@@ -10,6 +10,7 @@ import { PricePill } from "@/components/card/PricePill";
 import { Link } from "@/i18n/navigation";
 import { photoSource } from "@/lib/api/listing-browser";
 import type { ListingOut, PhotoRef } from "@/lib/api/types";
+import { inLocale } from "@/lib/localized-text";
 import type { FeaturedCar } from "./featured-cars";
 import styles from "./home.module.css";
 
@@ -133,7 +134,7 @@ export function Featured({ cars }: { cars: FeaturedCar[] }) {
         <FactsLine listing={listing} className={styles.featuredFacts} />
         <CardBadges badges={listing.badges} />
         <p dir="auto" className={`${styles.sellerTitle} foreign`}>
-          {listing.title}
+          {inLocale(listing.title, locale)}
         </p>
       </div>
     </section>

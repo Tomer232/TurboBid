@@ -69,8 +69,14 @@ describe("Featured (HM-1 to HM-5)", () => {
     renderInApp(<Featured cars={TWO_CARS} />);
     expect(screen.getByText("Bid")).toBeInTheDocument();
     expect(shownName()).toBe("Mazda 3 2019");
-    expect(screen.getByText("מאזדה 3 שמורה, טסט עד מאי")).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("Mazda 3, test valid until May")).toHaveAttribute("dir", "auto");
     expect(document.querySelectorAll("[data-colour]")).toHaveLength(3);
+  });
+
+  it("AC-28 (spec 021): the seller's title is the page language's one", () => {
+    renderInApp(<Featured cars={TWO_CARS} />, { locale: "he" });
+    expect(screen.getByText("מאזדה 3 שמורה, טסט עד מאי")).toHaveAttribute("dir", "auto");
+    expect(screen.queryByText("Mazda 3, test valid until May")).not.toBeInTheDocument();
   });
 
   it("AC-9 (HM-4): next and previous change the car; one car has no arrows", () => {

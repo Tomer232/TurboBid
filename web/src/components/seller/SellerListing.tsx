@@ -1,11 +1,11 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { BadgeList } from "@/components/badges/BadgeList";
 import type { EvidenceDocument } from "@/components/badges/ReasonSources";
 import { Link } from "@/i18n/navigation";
 import type { SellerListingDetailOut, SellerListingDocumentOut } from "@/lib/api/types";
-import { CheckFailed } from "./CheckFailed";
+import { inLocale } from "@/lib/localized-text";
 import { CheckProgress } from "./CheckProgress";
 import { ListingFiles } from "./ListingFiles";
 import { StatusPill } from "./StatusPill";
@@ -21,11 +21,12 @@ interface SellerListingProps {
   reload: () => Promise<void>;
 }
 
-/** W-3, second half: the listing's status and what the seller can do in it. Checking, each
- * document's progress (C-15). Live, the badges as on the public page (W-2) and the nudges
- * (C-13). */
+/** W-3, second half: the listing's status and what the seller can do in it. A draft or a
+ * failed check, what is still missing (W-12). Checking, each document's progress (C-15).
+ * Live, the badges as on the public page (W-2) and the nudges (C-13). */
 export function SellerListing({ listing, reload }: SellerListingProps) {
   const t = useTranslations("seller");
+  const locale = useLocale();
   const { status } = listing;
   const evaluated = status === "live" || status === "closed";
 
@@ -33,18 +34,16 @@ export function SellerListing({ listing, reload }: SellerListingProps) {
     <>
       <div className={styles.heading}>
         <h1 dir="auto" className="type-h1 foreign">
-          {listing.title}
+          {inLocale(listing.title, locale)}
         </h1>
         <StatusPill status={status} />
       </div>
-      {status === "draft" && <p>{t("draft_intro")}</p>}
       {status === "checking" && (
         <>
           <p role="status">{t("checking_intro")}</p>
           <CheckProgress documents={listing.documents} />
         </>
       )}
-      {status === "check_failed" && <CheckFailed reason={listing.status_reason} />}
       {status === "live" && <p>{t("live_intro")}</p>}
       {evaluated && (
         <>

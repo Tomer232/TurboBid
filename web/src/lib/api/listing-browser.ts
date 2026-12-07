@@ -8,6 +8,8 @@ import type {
   ListingCreateIn,
   ListingDetailOut,
   ListingPage,
+  ListingTextIn,
+  ListingTextOut,
   MyBidPage,
   PhotoOut,
   PlateLookupOut,
@@ -78,6 +80,11 @@ export function lookUpPlate(plate: string): Promise<PlateLookupOut> {
 
 export function createListing(fields: ListingCreateIn): Promise<SellerListingOut> {
   return apiRequest(`${BASE}/listings`, { method: "POST", ...jsonBody(fields) });
+}
+
+/** L-15: the model's title and description for a car, in both languages. Nothing is saved. */
+export function writeListingText(request: ListingTextIn): Promise<ListingTextOut> {
+  return apiRequest(`${BASE}/listings/text`, { method: "POST", ...jsonBody(request) });
 }
 
 /** The seller's own view when the session is the seller's; the public view otherwise. */

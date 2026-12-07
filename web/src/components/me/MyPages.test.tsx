@@ -61,7 +61,7 @@ describe("my bids (W-6, AC-27)", () => {
     myBid(live, { isHighestBidder: true, isWinner: null, amount: 72500 }),
     myBid({ ...endingSoonListing(NOW), current_price: 96000 }, { isHighestBidder: false, isWinner: null, amount: 95000 }),
     myBid(closed, { isHighestBidder: true, isWinner: true, amount: 74000 }),
-    myBid({ ...closed, id: LISTING_IDS.draft, title: "Another sold car" }, { isHighestBidder: false, isWinner: false, amount: 60000 }),
+    myBid({ ...closed, id: LISTING_IDS.draft, title: { he: "עוד רכב שנמכר", en: "Another sold car" } }, { isHighestBidder: false, isWinner: false, amount: 60000 }),
   ];
 
   it("AC-27: exactly one of winning, outbid, won, lost, from the bid and the listing's status", () => {

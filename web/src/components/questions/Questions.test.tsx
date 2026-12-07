@@ -317,12 +317,22 @@ describe("the seller's reply on the listing page (Q-4.b)", () => {
 
 describe("questions waiting on my listings (Q-4.b)", () => {
   const waiting = [
-    { ...askedQuestion("not_provided", { id: "9e000000-0000-4000-8000-0000000000b1", text: "Oldest question" }), listing_title: "מאזדה 3 שמורה" },
+    {
+      ...askedQuestion("not_provided", { id: "9e000000-0000-4000-8000-0000000000b1", text: "Oldest question" }),
+      listing_title: { he: "מאזדה 3 שמורה", en: "Mazda 3, test until May" },
+    },
     {
       ...askedQuestion("not_provided", { id: "9e000000-0000-4000-8000-0000000000b2", text: "Newer question", listing_id: LISTING_IDS.endingSoon }),
-      listing_title: "Toyota Corolla hybrid",
+      listing_title: { he: "טויוטה קורולה היברידית", en: "Toyota Corolla hybrid" },
     },
   ];
+
+  it("WS-7 (spec 021): each listing's title is in the page's language", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, { items: waiting }));
+    renderInApp(<AwaitingReplies />, { user: SELLER_USER, locale: "he" });
+    expect(await screen.findByRole("link", { name: "מאזדה 3 שמורה" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "טויוטה קורולה היברידית" })).toBeInTheDocument();
+  });
 
   it("AC-35: oldest first, each under its listing's title linking to the listing, with a reply box", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, { items: waiting }));
@@ -335,7 +345,7 @@ describe("questions waiting on my listings (Q-4.b)", () => {
       expect.stringContaining("Oldest question"),
       expect.stringContaining("Newer question"),
     ]);
-    expect(within(items[0]).getByRole("link", { name: "מאזדה 3 שמורה" })).toHaveAttribute("href", `/en/listings/${LISTING_IDS.live}`);
+    expect(within(items[0]).getByRole("link", { name: "Mazda 3, test until May" })).toHaveAttribute("href", `/en/listings/${LISTING_IDS.live}`);
     expect(within(items[1]).getByRole("link", { name: "Toyota Corolla hybrid" })).toHaveAttribute(
       "href",
       `/en/listings/${LISTING_IDS.endingSoon}`,

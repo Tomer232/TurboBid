@@ -5,12 +5,13 @@ import { Foreign, Ltr } from "@/components/text/Bidi";
 import type { Locale } from "@/i18n/routing";
 import type { ListingOut } from "@/lib/api/types";
 import { carName, isPersonalImport } from "@/lib/car";
+import { inLocale } from "@/lib/localized-text";
 
 /** CD-2: make and model in the page's language and the year; the seller's title when the car
  * has no name (a personal import). */
 export function nameAndYear(listing: ListingOut, locale: Locale): { name: string; year: number | null } {
   return {
-    name: carName(listing.car, locale) ?? listing.title,
+    name: carName(listing.car, locale) ?? inLocale(listing.title, locale),
     year: isPersonalImport(listing.car) ? null : listing.car.year,
   };
 }

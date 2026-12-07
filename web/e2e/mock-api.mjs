@@ -13,6 +13,7 @@ import {
   draftListing,
   endingSoonListing,
   findAnswer,
+  GENERATED_TEXT,
   liveListingBids,
   LISTING_IDS,
   liveListingQuestions,
@@ -59,7 +60,7 @@ function extraLiveListings(now, count) {
     return {
       ...asSellerView(endingSoonListing(now)),
       id,
-      title: `Extra car ${index + 1}`,
+      title: { he: `רכב נוסף ${index + 1}`, en: `Extra car ${index + 1}` },
       ends_at: new Date(now + (index + 1) * DAY_MS).toISOString(),
       photos: photosOf(id, 1),
     };
@@ -226,6 +227,7 @@ async function createListing(request, response, user) {
   }
   const lookup = plateLookup(plate);
   if (!LISTABLE_OUTCOMES.has(lookup.outcome)) return problem(response, 422, lookup.outcome);
+  if (belowRegistry(lookup.car, body.mileage)) return mileageBelowRegistry(response, lookup.car);
   const listing = {
     ...draftListing(Date.now()),
     id: newId("0b5e7a10"),
@@ -234,17 +236,49 @@ async function createListing(request, response, user) {
     car: lookup.car,
     needs_odometer_photo: Boolean(lookup.car?.needs_odometer_photo),
     mileage: body.mileage,
-    title: body.title,
-    description: body.description,
+    title: bothLanguages(body.title),
+    description: bothLanguages(body.description),
     starting_price: body.starting_price,
     minimum_bid: body.starting_price,
     has_reserve: body.reserve_price !== null,
     reserve_price: body.reserve_price,
     duration: body.duration,
+    custom_ends_at: body.custom_ends_at,
     photos: [],
   };
   state.listings.push(listing);
   send(response, 201, withServerTime({ ...listing, documents: undefined, facts: undefined }));
+}
+
+/** LS-6: a language left out or empty is a copy of the other. */
+function bothLanguages(text = {}) {
+  const he = text.he || text.en || "";
+  const en = text.en || text.he || "";
+  return { he, en };
+}
+
+/** LS-8: the registry's last reading is the lowest mileage a listing can have. */
+function belowRegistry(car, mileage) {
+  return typeof car?.last_test_km === "number" && mileage < car.last_test_km;
+}
+
+function mileageBelowRegistry(response, car) {
+  return problem(response, 422, "mileage_below_registry", {
+    last_test_km: car.last_test_km,
+    last_test_date: car.last_test_date,
+  });
+}
+
+/** `POST /listings/text` (spec 021 LS-1), faked: a mileage of 999,999 is over the rate limit,
+ * 999,998 is the model failing; any other answers the fixed text. */
+async function writeListingText(request, response) {
+  const { plate, mileage } = await readJson(request);
+  const lookup = plateLookup(String(plate));
+  if (!LISTABLE_OUTCOMES.has(lookup.outcome)) return problem(response, 422, lookup.outcome);
+  if (belowRegistry(lookup.car, mileage)) return mileageBelowRegistry(response, lookup.car);
+  if (mileage === 999_999) return problem(response, 429, "rate_limited", {}, { "Retry-After": "1500" });
+  if (mileage === 999_998) return problem(response, 503, "text_unavailable");
+  send(response, 200, GENERATED_TEXT);
 }
 
 /** The worker's part, faked: after a few reads the check passes and the listing goes live
@@ -474,6 +508,9 @@ async function route(request, response) {
 
   if (apiPath === "/listings" && method === "GET") return browse(url, response);
   if (apiPath === "/listings/find" && method === "POST") return find(request, response);
+  if (apiPath === "/listings/text" && method === "POST") {
+    return user ? writeListingText(request, response) : problem(response, 401, "not_authenticated");
+  }
   if (apiPath === "/listings" && method === "POST") {
     return user ? createListing(request, response, user) : problem(response, 401, "not_authenticated");
   }

@@ -16,4 +16,6 @@ vi.mock("next/navigation", () => ({
 
 afterEach(() => {
   cleanup();
+  // The sell form saves itself for the tab (spec 021 WS-5); each test starts with an empty one.
+  sessionStorage.clear();
 });

@@ -48,6 +48,38 @@
   background: var(--flag-tint);
 }
 
+/* W-12: a listing buyers cannot see yet, and what it still needs. A card, not a flag: nothing
+   is wrong with a draft. */
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+}
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.checklistItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.weight {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+
 .section {
   display: flex;
   flex-direction: column;

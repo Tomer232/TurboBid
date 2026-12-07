@@ -19,6 +19,7 @@ import { fetchBids, fetchListing, fetchListings, fetchQuestions } from "@/lib/ap
 import { problemOf } from "@/lib/api/request";
 import type { BidOut, ListingDetailOut, ListingOut, Problem, QuestionOut } from "@/lib/api/types";
 import { carName } from "@/lib/car";
+import { inLocale } from "@/lib/localized-text";
 
 interface ListingPageProps {
   params: Promise<{ locale: Locale; id: string }>;
@@ -54,8 +55,9 @@ async function loadEndingFirst(): Promise<ListingOut[] | Problem> {
 }
 
 export async function generateMetadata({ params }: ListingPageProps): Promise<Metadata> {
-  const result = await loadListing((await params).id);
-  return "listing" in result ? { title: result.listing.title } : {};
+  const { locale, id } = await params;
+  const result = await loadListing(id);
+  return "listing" in result ? { title: inLocale(result.listing.title, locale) } : {};
 }
 
 /** W-2, U-1.a, CP-1 to CP-14: the car's name, its photos, the three badges, the price bar,
@@ -86,7 +88,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
           </h1>
           {carName(listing.car, locale) && (
             <p dir="auto" className={`${styles.sellerTitle} foreign`}>
-              {listing.title}
+              {inLocale(listing.title, locale)}
             </p>
           )}
         </div>
@@ -105,7 +107,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
                 {t("description_heading")}
               </h2>
               <p dir="auto" className={`${styles.description} foreign`}>
-                {listing.description}
+                {inLocale(listing.description, locale)}
               </p>
             </section>
             <ModelStatsPanel car={listing.car} stats={listing.model_stats} />
