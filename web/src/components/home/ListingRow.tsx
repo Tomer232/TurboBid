@@ -2,8 +2,8 @@ import { useId } from "react";
 import { ListingCard } from "@/components/card/ListingCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import type { ListingOut, Problem } from "@/lib/api/types";
+import { SectionHeading } from "./SectionHeading";
 import { SeeAllLink } from "./SeeAllLink";
-import styles from "./home.module.css";
 
 // HM-6: each row shows this many cards.
 const ROW_LENGTH = 3;
@@ -20,17 +20,17 @@ interface ListingRowProps {
 export function ListingRow({ title, sort, listings, listQuery }: ListingRowProps) {
   const headingId = useId();
   return (
-    <section className={styles.row} aria-labelledby={headingId}>
-      <div className={styles.sectionHeading}>
+    <section aria-labelledby={headingId}>
+      <SectionHeading>
         <h2 id={headingId} className="type-h2">
           {title}
         </h2>
         <SeeAllLink query={listQuery} sort={sort} rowTitle={title} />
-      </div>
+      </SectionHeading>
       {"code" in listings ? (
         <ProblemMessage problem={listings} />
       ) : (
-        <ul className={styles.rowGrid}>
+        <ul className="grid grid-cols-3 gap-4 max-xs:grid-cols-2">
           {listings.slice(0, ROW_LENGTH).map((listing) => (
             <li key={listing.id}>
               <ListingCard listing={listing} />
