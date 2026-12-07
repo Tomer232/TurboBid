@@ -1,5 +1,5 @@
-# Account-specific values (instance, role, addresses, email) are set in terraform.tfvars,
-# which is not committed: this repository is public. See terraform.tfvars.example.
+# Account-specific values (key pair, addresses, email) are set in terraform.tfvars, which is
+# not committed: this repository is public. See terraform.tfvars.example.
 
 variable "region" {
   description = "AWS region of every resource (U-1)."
@@ -13,14 +13,33 @@ variable "name_prefix" {
   default     = "turbobid"
 }
 
-variable "instance_id" {
-  description = "The course's EC2 instance TurboBid runs on. Terraform attaches to it and never creates or replaces it."
+variable "instance_type" {
+  description = "EC2 instance type of TurboBid's instance (N-1)."
+  type        = string
+  default     = "t3.xlarge"
+}
+
+variable "root_volume_gb" {
+  description = "Size of the instance's encrypted gp3 root volume, in GB. The bootstrap needs 40 GB free (H-5)."
+  type        = number
+  default     = 50
+}
+
+variable "availability_zone" {
+  description = "Availability zone of the default VPC's subnet the instance runs in."
+  type        = string
+  default     = "us-east-1a"
+}
+
+variable "ssh_key_name" {
+  description = "Name of a key pair that already exists in the account. Terraform never creates a key or holds a private key."
   type        = string
 }
 
-variable "instance_role_name" {
-  description = "The IAM role already attached to the instance. Terraform attaches one TurboBid policy to it and changes nothing else on it."
+variable "owner" {
+  description = "Owner tag on the instance, as the class tags its instances. Empty: no Owner tag."
   type        = string
+  default     = ""
 }
 
 variable "ssh_allowed_cidrs" {

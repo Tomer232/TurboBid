@@ -81,9 +81,18 @@ def reading(document_id: str, outcome: str = "read") -> dict[str, Any]:
 
 
 def blocked_on_vin() -> httpx.Response:
+    """A licence block as a listing-service released before spec 019 sends it: no `code`."""
     return httpx.Response(
         200, json={"blocked": {"fields": [{"name": "vin", "registry": VIN, "licence": OTHER_VIN}]}}
     )
+
+
+MILEAGE_BLOCK = {"blocked": {"code": "mileage_evidence_missing", "fields": []}}
+
+
+def blocked_on_mileage() -> httpx.Response:
+    """Spec 019 ME-1: a never-tested car with no odometer reading from any document."""
+    return httpx.Response(200, json=MILEAGE_BLOCK)
 
 
 class CheckServices:

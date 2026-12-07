@@ -1,5 +1,5 @@
 """Document checks (spec 006c): `listing.created`, `document.added`, `document.removed` and
-`badges.reevaluate`. AC-1 to AC-17, O-9, NF-12, NF-30.
+`badges.reevaluate`. AC-1 to AC-17, O-9, NF-12, NF-30. Spec 019 ME-8: AC-10 to AC-12, AC-22.
 
 listing-service and agent-service are CheckServices (checks_testkit); SQS is moto.
 """
@@ -12,16 +12,19 @@ import logging
 import threading
 import time
 from dataclasses import replace
+from pathlib import Path
 
 import httpx
 import pytest
 from checks_testkit import (
     FILE_NAME,
+    MILEAGE_BLOCK,
     OTHER_VIN,
     PLATE,
     QUOTE,
     VIN,
     CheckServices,
+    blocked_on_mileage,
     blocked_on_vin,
     reading,
 )
@@ -268,7 +271,8 @@ def test_o4_retry_after_ai_unavailable_reads_only_what_is_left(services, check_d
 
 
 def test_ac9_blocked_licence_fails_with_both_values_and_stores_no_card(services, check_deps):
-    """AC-9 / O-5, C-2: check_failed with licence_mismatch and the VIN pair in details."""
+    """AC-9 / O-5, C-2: check_failed with licence_mismatch and the VIN pair in details.
+    Spec 019 AC-11 / ME-8: the block has no `code`, as from a listing-service before 019."""
     services.overrides["evaluate"] = lambda _r: blocked_on_vin()
     created(check_deps)
 
@@ -868,3 +872,91 @@ def test_017_ca5_message_with_a_non_numeric_attempt_is_invalid(services, check_d
     with pytest.raises(InvalidPayload):
         run("listing.created", check_deps, listing_id=LISTING_ID, check_attempt="1")
     assert services.calls == []
+
+
+# ---------- spec 019: the block's code is the check_failed reason (ME-8) ----------
+
+LISTING_CONTRACT = Path(__file__).resolve().parents[3] / "contracts" / "openapi" / "listing.json"
+
+
+def test_019_ac10_mileage_block_fails_the_check_with_its_code_and_acks(
+    queues, services, check_deps, make_consumer, caplog
+):
+    """AC-10 / ME-8: one check_failed with the block's code, no card, no live, message
+    deleted, and no error logged: the seller fixes it (spec 019 NFR "Failure")."""
+    services.overrides["evaluate"] = lambda _r: blocked_on_mileage()
+    queues.send(event("listing.created", listing_id=LISTING_ID))
+    poll_and_wait(make_consumer(deps=check_deps))
+
+    assert services.transitions == [
+        {
+            "to": "check_failed",
+            "reason": {
+                "code": "mileage_evidence_missing",
+                "message": "",
+                "details": {"fields": []},
+            },
+        }
+    ]
+    assert services.calls_to("store_card") == []
+    assert queues.count() == 0
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_019_me8_licence_block_with_a_code_is_failed_as_before(services, check_deps):
+    """ME-8: the new listing-service names the licence block; the outcome is unchanged."""
+    fields = [{"name": "vin", "registry": VIN, "licence": OTHER_VIN}]
+    body = {"blocked": {"code": "licence_mismatch", "fields": fields}}
+    services.overrides["evaluate"] = lambda _r: httpx.Response(200, json=body)
+    created(check_deps)
+
+    [failed] = services.transitions
+    assert failed["reason"]["code"] == "licence_mismatch"
+    assert failed["reason"]["details"] == {"fields": fields}
+
+
+@pytest.mark.parametrize(
+    "blocked", [{"code": "mileage_evidence_missing"}, {"code": 7, "fields": []}, ["vin"]]
+)
+def test_019_me8_malformed_block_is_unexpected(services, check_deps, blocked):
+    """ME-8.a: every block carries a `fields` list and a string code, if any; anything else
+    is an answer the interface does not list, retried like O-8, never a transition."""
+    services.overrides["evaluate"] = lambda _r: httpx.Response(200, json={"blocked": blocked})
+    with pytest.raises(Exception, match="block"):
+        created(check_deps)
+    assert services.transitions == []
+
+
+def test_019_ac12_resubmission_with_a_readable_photo_goes_live(services, check_deps):
+    """AC-12 / ME-9: after the mileage block, the seller uploads a dashboard photo and
+    submits again; the new check reads it and the listing goes live."""
+    services.overrides["evaluate"] = lambda _r: blocked_on_mileage()
+    created(check_deps)
+    assert services.status == "check_failed"
+
+    services.status = "checking"
+    services.documents[DOC_C] = "uploaded"
+    del services.overrides["evaluate"]
+    created(check_deps)
+
+    assert f"read_document {DOC_C}" in services.calls_to("read_document")
+    assert services.went_live()
+
+
+def accepted_by_the_worker_before_019(body: dict) -> bool:
+    """How `ListingClient.evaluate` on `main` before spec 019 told a block from a card: a
+    `blocked` object with a `fields` list. Anything else was raised and retried."""
+    blocked = body.get("blocked")
+    return isinstance(blocked, dict) and isinstance(blocked.get("fields"), list)
+
+
+def test_019_ac22_mileage_block_is_readable_by_the_previous_worker():
+    """AC-22 / ME-8.a: the previous worker takes the mileage block as a licence block with no
+    fields, so the listing ends check_failed instead of retrying to the dead-letter queue.
+    The contract keeps `fields` required, so a later change cannot drop it unnoticed."""
+    assert accepted_by_the_worker_before_019(MILEAGE_BLOCK)
+    assert MILEAGE_BLOCK["blocked"]["fields"] == []
+    contract = json.loads(LISTING_CONTRACT.read_text(encoding="utf-8"))
+    blocked_schema = contract["components"]["schemas"]["BlockedOut"]
+    assert "fields" in blocked_schema["required"]
+    assert blocked_schema["properties"]["fields"]["type"] == "array"

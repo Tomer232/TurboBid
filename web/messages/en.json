@@ -26,6 +26,7 @@
       "no_claims_report": "Insurance history not provided",
       "document_expired": "Document expired",
       "report_not_original": "Report is a scan or photo: upload the original PDF from the issuer",
+      "mileage_photo_mismatch": "The dashboard photo shows {photo_km} km, but the listing says {typed_km} km",
       "unconfirmed": "History not fully confirmed",
       "clean": "No claims, registry records consistent",
       "service_recall_open": "Open service campaign",

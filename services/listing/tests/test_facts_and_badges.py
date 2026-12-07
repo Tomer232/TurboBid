@@ -266,7 +266,8 @@ def test_ac4_licence_with_another_vin_blocks_and_writes_nothing(client, add_vehi
     resp = evaluate(client, listing_id)
     assert resp.status_code == 200, resp.text
     assert resp.json()["blocked"] == {
-        "fields": [{"name": "vin", "registry": VIN, "licence": "OTHERVIN000000009"}]
+        "code": "licence_mismatch",
+        "fields": [{"name": "vin", "registry": VIN, "licence": "OTHERVIN000000009"}],
     }
     assert db.scalars(select(Badge)).all() == []
 

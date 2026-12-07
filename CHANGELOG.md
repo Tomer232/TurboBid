@@ -4,9 +4,14 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+### Added
+
+- Mileage evidence for a never-tested car (spec 019a): while a listing is `checking`, evaluate returns `blocked` with `code: mileage_evidence_missing` and an empty `fields` list when the registry fact `never_tested` is true and no read document gives a verified odometer reading; the licence block, which now carries `code: licence_mismatch`, is checked first, and a live listing is never blocked. The worker fails the check with the block's code as the reason and the rest of the block as its details, and treats a block without a code as `licence_mismatch`; the check-failed email words the new code. The seller's listing view gains `mileage_nudges` (garage invoice and inspection report while the mileage is `seller_reported`). New History rule `history.mileage_photo_mismatch` (yellow, with both numbers in the catalogue sentence and the listing card): the newest dashboard photo reads more than 1,000 km from the typed mileage; it keeps History from green and nudges for a new photo
+
 ### Changed
 
 - Web redesign, home (spec 020a): the site is dark for every visitor; the header has Auctions, Sell a car and Closed auctions (behind a menu button under 700px) and an account menu; one listing card everywhere, with the time left and price on a pill over the photo and the three badges as small pills. Home is a featured car as a photo mosaic (its photos read from its own listing route, advancing every 8 seconds), the Ending soon and Best documented rows, then All auctions with a Filter panel and a Sort menu kept in the URL, 12 cards a page loading on scroll. A chat bar floats at the bottom of home: Find replaces the page with the matching cars, the filters as removable chips and a way back. Closed auctions show the list only. The car page keeps its layout under the new theme (its part is spec 020b)
+- TurboBid gets its own instance (spec 011 section 10): `infra/` now creates the EC2 instance (Ubuntu Server 24.04 LTS from Canonical's public SSM parameter, `t3.xlarge`, encrypted 50 GB gp3 root volume, IMDSv2 only, in the default VPC's subnet in `availability_zone`), its own role trusted by EC2 only with the one TurboBid policy and its instance profile, and its own security group as the instance's only group; the Elastic IP is associated with it. A newer image never replaces the instance. New variables `ssh_key_name` (required), `instance_type`, `root_volume_gb`, `availability_zone` and `owner`; `instance_id` and `instance_role_name` are removed. New output `instance_id`. No data source reads another instance, role or security group, and `infra/README.md` gives the running cost and warns that `terraform destroy` now removes the database too
 
 ### Removed
 
