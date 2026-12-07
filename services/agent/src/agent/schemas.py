@@ -451,6 +451,13 @@ class ListingTextCar(BaseModel):
                 raise ValueError(f"the car must not carry {', '.join(present)}")
         return data
 
+    @field_validator("owner_count")
+    @classmethod
+    def _zero_owners_is_unknown(cls, value: int | None) -> int | None:
+        # The lookup gives 0 when the registry has no ownership rows for the car (first
+        # registered before 2017): the history is unknown, so the model must not see a count.
+        return None if value == 0 else value
+
 
 class ListingTextIn(RequestModel):
     car: ListingTextCar

@@ -224,6 +224,16 @@ def test_lt3_card_fields_the_text_does_not_use_are_left_out(client, bedrock):
     assert "weight_kg" not in car_facts["specs"]
 
 
+def test_lt3_zero_owners_reaches_the_model_as_no_owner_count(client, bedrock):
+    """LT-3: the lookup's `owner_count` 0 means no ownership rows (unknown), so the facts
+    hold no `owner_count` and the text cannot claim "no previous owners"."""
+    bedrock.replies = [model_reply()]
+
+    write(client, request_body(car=car(owner_count=0)))
+
+    assert "owner_count" not in facts_sent(bedrock.message_calls[0])["car"]
+
+
 @pytest.mark.parametrize(
     "key, value",
     [
