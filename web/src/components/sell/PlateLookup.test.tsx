@@ -119,8 +119,8 @@ describe("plate lookup (W-3, L-2)", () => {
   });
 });
 
-describe("a never-tested car (spec 019 ME-10, L-14)", () => {
-  it("AC-13: the card of a car with needs_odometer_photo has the warning under it, and the form goes on", async () => {
+describe("a car with no registry mileage (spec 022 MU-10, L-14)", () => {
+  it("AC-13: the card of a never-tested car has the warning under it, and the form goes on", async () => {
     stubRegistry();
     renderLookup();
     typePlate(NEVER_TESTED_PLATE);
@@ -130,9 +130,12 @@ describe("a never-tested car (spec 019 ME-10, L-14)", () => {
     const warning = screen.getByRole("note");
     expect(card.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(warning).toHaveTextContent("The registry has no mileage for this car");
-    expect(warning).toHaveTextContent("It has not had its first annual test yet");
-    expect(warning).toHaveTextContent("add a photo of the dashboard showing the odometer");
+    expect(warning).toHaveTextContent("The listing can go live without proof");
+    expect(warning).toHaveTextContent(
+      "without a photo of the dashboard showing the odometer its History badge is yellow at best",
+    );
     expect(warning).toHaveTextContent("A garage invoice or an inspection report confirms the mileage.");
+    expect(warning).not.toHaveTextContent("To publish");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(listingFormShown()).toBe(true);
   });
@@ -145,8 +148,24 @@ describe("a never-tested car (spec 019 ME-10, L-14)", () => {
 
     const warning = screen.getByRole("note");
     expect(warning).toHaveTextContent("אין במאגר משרד התחבורה קילומטראז׳ לרכב הזה");
-    expect(warning).toHaveTextContent("צילום של לוח המחוונים שרואים בו את מד הקילומטרים");
+    expect(warning).toHaveTextContent("אפשר לפרסם את המודעה גם בלי הוכחה");
+    expect(warning).toHaveTextContent("תג ההיסטוריה יהיה צהוב לכל היותר");
     expect(warning).toHaveTextContent("חשבונית מוסך או דוח בדיקת רכב מאשרים את הקילומטראז׳.");
+    expect(warning).not.toHaveTextContent("כדי לפרסם");
+    expect(listingFormShown()).toBe(true);
+  });
+
+  it("AC-13: a car with no mileage row at all, not marked never-tested, has the warning too", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      const lookup = plateLookup(PLATES.ok);
+      return jsonResponse(200, { ...lookup, car: { ...lookup.car, year: 2014, last_test_km: null, last_test_date: null } });
+    });
+    renderLookup();
+    typePlate(PLATES.ok);
+    await pauseTyping();
+
+    expect(screen.getByRole("note")).toHaveTextContent("The registry has no mileage for this car");
+    expect(listingFormShown()).toBe(true);
   });
 
   it("AC-13: a car the registry has a mileage for shows no warning", async () => {

@@ -1,5 +1,7 @@
-"""Evaluate (spec 006a E-1, E-2, spec 019 ME-1): run the badge rules on a listing and store
-the result.
+"""Evaluate (spec 006a E-1, E-2): run the badge rules on a listing and store the result.
+
+Only a licence that contradicts the registry stops a listing. A mileage nobody verified does
+not: it lowers the History badge instead (spec 022 MU-1).
 
 This module loads what the rules need and writes what they return; every decision is in
 `badge_rules`. No model call.
@@ -128,23 +130,10 @@ def _licence_block(
     return []
 
 
-def _mileage_evidence_missing(facts: Sequence[Fact], documents: Sequence[Document]) -> bool:
-    """Spec 019 ME-1: a never-tested car, as stored at submit (ME-4), with no verified odometer
-    reading from any read document. Unreadable and other-car documents are not read."""
-    never_tested = any(
-        f.source == "registry" and f.name == "never_tested" and f.value is True for f in facts
-    )
-    read_ids = {document.id for document in documents}
-    has_reading = any(
-        f.name == "odometer" and f.status == "verified" and f.document_id in read_ids for f in facts
-    )
-    return never_tested and not has_reading
-
-
 def _block(
     listing: Listing, facts: Sequence[Fact], documents: Sequence[Document]
 ) -> BlockedOut | None:
-    """What stops a `checking` listing from going live; the licence first (spec 019 ME-2)."""
+    """What stops a `checking` listing from going live: a contradicting licence (C-2)."""
     mismatches = _licence_block(listing, facts, documents)
     if mismatches:
         fields = [
@@ -152,8 +141,6 @@ def _block(
             for m in mismatches
         ]
         return BlockedOut(code="licence_mismatch", fields=fields)
-    if _mileage_evidence_missing(facts, documents):
-        return BlockedOut(code="mileage_evidence_missing", fields=[])
     return None
 
 

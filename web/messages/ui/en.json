@@ -458,7 +458,7 @@
     "creating": "Creating draft",
     "odometer_warning": {
       "title": "The registry has no mileage for this car",
-      "body": "It has not had its first annual test yet, so the Ministry of Transport has no odometer reading for it. To publish the listing, add a photo of the dashboard showing the odometer. A garage invoice or an inspection report confirms the mileage."
+      "body": "The Ministry of Transport has no odometer reading for it, so the mileage in the listing rests on your word alone. The listing can go live without proof, but without a photo of the dashboard showing the odometer its History badge is yellow at best. A garage invoice or an inspection report confirms the mileage."
     }
   },
   "seller": {
@@ -470,7 +470,7 @@
       "hidden": "Buyers cannot see it yet.",
       "checklist": "Before it goes live",
       "photo": "At least one photo",
-      "odometer_photo": "A photo of the odometer, under Documents: it is what stands behind the mileage",
+      "odometer_photo": "A photo of the odometer, under Documents: without it the History badge is yellow at best",
       "submit": "Send for checks",
       "required": "Required",
       "recommended": "Recommended",

@@ -118,6 +118,20 @@ describe("badges on the listing page (C-9.a, C-12.a, D-12.a)", () => {
     expect(noFacts).toHaveTextContent("No inspection or garage invoices");
   });
 
+  it("spec 022 AC-12: a mileage nobody verified is named with the typed mileage, in both languages", () => {
+    const unverified = { rule_id: "history.mileage_unverified", params: { mileage: 31000 }, fact_ids: [FACTS.sellerMileage] };
+    const badge: BadgeOut = { badge: "history", colour: "yellow", reasons: [unverified], coverage: { present: 1, possible: 2, missing: [] } };
+    const expected = {
+      en: "The 31000 km mileage is the seller's word only: neither the registry nor a document confirms it",
+      he: "הקילומטראז׳ שהוזן, 31000 ק״מ, הוא לפי דברי המוכר בלבד",
+    } as const;
+    for (const locale of ["en", "he"] as const) {
+      const { unmount } = renderBadges(locale, [badge]);
+      expect(badgeRow("history")).toHaveTextContent(expected[locale]);
+      unmount();
+    }
+  });
+
   it("never shows a badge without a reason, and logs it", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     renderBadges("en", [{ ...listing.badges[0], reasons: [] }]);

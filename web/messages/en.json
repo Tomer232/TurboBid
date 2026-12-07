@@ -27,6 +27,7 @@
       "document_expired": "Document expired",
       "report_not_original": "Report is a scan or photo: upload the original PDF from the issuer",
       "mileage_photo_mismatch": "The dashboard photo shows {photo_km} km, but the listing says {typed_km} km",
+      "mileage_unverified": "The {mileage} km mileage is the seller's word only: neither the registry nor a document confirms it",
       "unconfirmed": "History not fully confirmed",
       "clean": "No claims, registry records consistent",
       "service_recall_open": "Open service campaign",

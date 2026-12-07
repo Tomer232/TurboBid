@@ -281,9 +281,21 @@ async function writeListingText(request, response) {
   send(response, 200, GENERATED_TEXT);
 }
 
+/** Spec 022 MU-2: the History badge of a car the registry has no mileage for, checked with
+ * no document, so nothing but the seller's word backs its mileage. */
+function unverifiedMileageHistory(listing) {
+  return {
+    badge: "history",
+    colour: "yellow",
+    reasons: [{ rule_id: "history.mileage_unverified", params: { mileage: listing.mileage }, fact_ids: [] }],
+    coverage: { present: 1, possible: 2, missing: ["claims_report"] },
+    nudges: ["claims_report", "odometer_photo"],
+  };
+}
+
 /** The worker's part, faked: after a few reads the check passes and the listing goes live
- * with the live Mazda's badges and nudges and a mileage the seller reported. A never-tested
- * car with no document fails instead, as if no odometer reading was found (spec 019 ME-1).
+ * with the live Mazda's badges and nudges and a mileage the seller reported. A car with no
+ * registry mileage and no document goes live too, with History yellow (spec 022 MU-1).
  * Only a listing submitted here moves; the fixture that is being checked stays `checking`. */
 function advanceCheck(listing) {
   if (state.checkingReads[listing.id] === undefined) return;
@@ -291,15 +303,15 @@ function advanceCheck(listing) {
   state.checkingReads[listing.id] = reads;
   if (reads <= CHECKING_READS) return;
   const documents = listing.documents.map((document) => ({ ...document, check_status: "done" }));
-  if (listing.needs_odometer_photo && documents.length === 0) {
-    Object.assign(listing, { status: "check_failed", status_reason: { code: "mileage_evidence_missing", message: "", details: {} } });
-    return;
-  }
   const evaluated = sellerLiveListing(Date.now());
+  const unverified = listing.car?.last_test_km == null && documents.length === 0;
+  const badges = unverified
+    ? evaluated.badges.map((badge) => (badge.badge === "history" ? unverifiedMileageHistory(listing) : badge))
+    : evaluated.badges;
   Object.assign(listing, {
     status: "live",
     ends_at: new Date(Date.now() + 7 * DAY_MS).toISOString(),
-    badges: evaluated.badges,
+    badges,
     facts: evaluated.facts,
     mileage_label: "seller_reported",
     mileage_nudges: mileageNudges("seller_reported"),

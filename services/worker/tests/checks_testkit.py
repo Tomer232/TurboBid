@@ -91,8 +91,24 @@ MILEAGE_BLOCK = {"blocked": {"code": "mileage_evidence_missing", "fields": []}}
 
 
 def blocked_on_mileage() -> httpx.Response:
-    """Spec 019 ME-1: a never-tested car with no odometer reading from any document."""
+    """Spec 019 ME-1, as a listing-service released before spec 022 sends it: a never-tested
+    car with no odometer reading from any document."""
     return httpx.Response(200, json=MILEAGE_BLOCK)
+
+
+def unverified_mileage(request: httpx.Request) -> httpx.Response:
+    """Spec 022 MU-2: the same car evaluated today, live with a yellow History badge."""
+    listing_id = request.url.path.split("/")[-2]
+    history = {
+        "badge": "history",
+        "colour": "yellow",
+        "reasons": [
+            {"rule_id": "history.mileage_unverified", "params": {"mileage": 31000}, "fact_ids": []}
+        ],
+        "nudges": ["claims_report", "odometer_photo"],
+    }
+    body = {"blocked": None, "badges": [history], "card_text": f"card of {listing_id}"}
+    return httpx.Response(200, json={**body, "model": None})
 
 
 class CheckServices:

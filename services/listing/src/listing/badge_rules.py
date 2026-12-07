@@ -21,6 +21,9 @@ Four readings of those tables are fixed here, so the rules can always give a bad
 - A dashboard photo whose reading is far from the typed mileage keeps History from green
   (spec 019 MM-1, MM-2): `history.mileage_photo_mismatch` is yellow, so `history.clean`
   cannot fire beside it.
+- A mileage with nothing behind it but the seller's word keeps History from green and from
+  grey (spec 022 MU-2 to MU-4): `history.mileage_unverified` is yellow, and while it fires
+  `history.nothing_to_judge` does not.
 """
 
 from __future__ import annotations
@@ -60,6 +63,7 @@ RULES: dict[str, str] = {
     "history.document_expired": YELLOW,
     "history.report_not_original": YELLOW,
     "history.mileage_photo_mismatch": YELLOW,
+    "history.mileage_unverified": YELLOW,
     "history.unconfirmed": YELLOW,
     "history.clean": GREEN,
     "history.service_recall_open": INFO,
@@ -105,6 +109,8 @@ ORIGINAL_REQUIRED = ("claims_report",)
 SCANNED = "image"  # the read_method of a scan or photo (spec 006b RD-2)
 # Spec 019 MM-1: how far the typed mileage may be from the dashboard photo's reading.
 PHOTO_MISMATCH_KM = 1000
+# MM-4, spec 022 MU-5: History reasons that a dashboard photo clears.
+CLEARED_BY_ODOMETER_PHOTO = ("history.mileage_photo_mismatch", "history.mileage_unverified")
 _DAMAGE_TYPE = re.compile(r"^claim\.\d+\.damage_type$")
 
 
@@ -322,6 +328,13 @@ class Evidence:
         has_mileage = "last_test_km" in self.registry or self.value("never_tested") is True
         return has_mileage and (as_int(self.value("owner_count")) or 0) > 0
 
+    def has_registry_reading(self) -> bool:
+        return any(reading.source == "registry" for reading in self.readings)
+
+    def has_document_odometer(self) -> bool:
+        """A verified odometer reading on any read document, dated or not."""
+        return any(document.field("odometer") is not None for document in self.documents)
+
 
 def _reason(rule_id: str, facts: list[Fact | None], **params: Any) -> Reason:
     return Reason(rule_id, params, tuple(f.id for f in facts if f is not None))
@@ -403,7 +416,7 @@ def fits_timeline(reading: Reading, readings: list[Reading]) -> bool:
 
 def mileage_label(evidence: Evidence) -> str:
     """C-8 / B-4."""
-    if any(r.source == "registry" for r in evidence.readings):
+    if evidence.has_registry_reading():
         return "registry"
     for reading in evidence.readings:
         document = reading.document
@@ -624,6 +637,16 @@ def _mileage_photo_mismatch(evidence: Evidence) -> list[Reason]:
     ]
 
 
+def _mileage_unverified(evidence: Evidence) -> list[Reason]:
+    """Spec 022 MU-2, MU-3: on any car, tested or not, a typed mileage that neither the
+    registry nor a document backs is the seller's word only."""
+    if evidence.has_registry_reading() or evidence.has_document_odometer():
+        return []
+    typed = evidence.seller.get("mileage")
+    typed_km = as_int(typed.value) if typed else None
+    return [_reason("history.mileage_unverified", [typed], mileage=typed_km)]
+
+
 def history_reasons(evidence: Evidence) -> list[Reason]:
     reasons = []
     rollback = find_rollback(evidence.readings)
@@ -637,9 +660,11 @@ def history_reasons(evidence: Evidence) -> list[Reason]:
             )
         )
     reasons += _mileage_photo_mismatch(evidence)
+    unverified = _mileage_unverified(evidence)
+    reasons += unverified
     reasons += _registry_history_reasons(evidence)
     reasons += _claims_reasons(evidence)
-    if _nothing_to_judge(evidence):
+    if _nothing_to_judge(evidence) and not unverified:
         reasons.append(
             _reason("history.nothing_to_judge", [evidence.registry.get("first_registration")])
         )
@@ -761,7 +786,8 @@ def nudges(
     evidence: Evidence, badge: str, colour: str, reasons: tuple[Reason, ...]
 ) -> tuple[str, ...]:
     """C-13: documents that are missing, or no longer current, for a badge that is not green.
-    MM-4: a dashboard photo that disagrees is cleared by a new photo that agrees."""
+    MM-4, spec 022 MU-5: a dashboard photo that agrees clears a disagreeing photo or a
+    mileage nobody verified."""
     if colour == GREEN:
         return ()
 
@@ -774,7 +800,7 @@ def nudges(
         return valid_days is not None and not document.is_current(evidence.today, valid_days)
 
     wanted_documents = tuple(name for name, valid_days in NUDGES[badge] if wanted(name, valid_days))
-    if any(r.rule_id == "history.mileage_photo_mismatch" for r in reasons):
+    if any(r.rule_id in CLEARED_BY_ODOMETER_PHOTO for r in reasons):
         wanted_documents += ("odometer_photo",)
     return wanted_documents
 

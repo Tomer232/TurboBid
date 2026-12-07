@@ -63,6 +63,7 @@ const MAZDA = {
   owner_count: 2,
   original_use: "leasing",
   specs: { gearbox: "automatic" },
+  last_test_km: 79800,
 };
 
 const TOYOTA = {
@@ -78,6 +79,7 @@ const TOYOTA = {
   owner_count: 1,
   original_use: null,
   specs: { gearbox: "automatic" },
+  last_test_km: 38500,
 };
 
 /** The registry's figures for every 2019 Mazda 3 (spec 016 MS-1).

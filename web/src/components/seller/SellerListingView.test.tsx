@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/request";
-import type { SellerListingDetailOut, UserOut } from "@/lib/api/types";
+import type { CarCard, SellerListingDetailOut, UserOut } from "@/lib/api/types";
 import { uploadFile } from "@/lib/api/upload";
 import {
   asPublicView,
@@ -23,6 +23,11 @@ vi.mock("@/lib/api/upload", () => ({ uploadFile: vi.fn() }));
 
 const NOW = Date.parse("2026-12-05T10:00:00Z");
 const SELLER_USER: UserOut = { ...SELLER, locale: "en" };
+
+/** The same listing for a car the registry holds no mileage reading for (spec 022 MU-10). */
+function withoutRegistryMileage(listing: SellerListingDetailOut, neverTested = true): SellerListingDetailOut {
+  return { ...listing, car: { ...(listing.car as CarCard), last_test_km: null }, needs_odometer_photo: neverTested };
+}
 
 interface ApiState {
   listing: SellerListingDetailOut;
@@ -301,15 +306,15 @@ describe("a draft says it is a draft (spec 021 W-12, WS-6)", () => {
     expect(checklistRows()[0]).toBe("At least one photo (Done)Required");
   });
 
-  it("AC-27: a never-tested car's draft also lists the odometer photo, as recommended", async () => {
-    const neverTested = { ...draftListing(NOW), needs_odometer_photo: true };
+  it("AC-27, spec 022 MU-12: a draft with no registry mileage also lists the odometer photo, as recommended", async () => {
+    const neverTested = withoutRegistryMileage(draftListing(NOW));
     stubApi({ listing: neverTested });
     renderSellerPage(neverTested);
     await settle();
 
     expect(checklistRows()).toEqual([
       "At least one photo (Done)Required",
-      "A photo of the odometer, under Documents: it is what stands behind the mileage (To do)Recommended",
+      "A photo of the odometer, under Documents: without it the History badge is yellow at best (To do)Recommended",
       "Send for checks (To do)",
     ]);
   });
@@ -373,46 +378,55 @@ describe("a failed check (AC-25)", () => {
   });
 });
 
-describe("a never-tested car (spec 019 ME-11 to ME-13)", () => {
-  const neverTestedDraft = (): SellerListingDetailOut => ({ ...draftListing(NOW), needs_odometer_photo: true });
+describe("a car with no registry mileage (spec 022 MU-10, MU-11; spec 019 ME-13)", () => {
+  const neverTestedDraft = (): SellerListingDetailOut => withoutRegistryMileage(draftListing(NOW));
 
   function mileageFailed(): SellerListingDetailOut {
-    const listing = checkFailedListing(NOW);
     return {
-      ...listing,
-      needs_odometer_photo: true,
+      ...withoutRegistryMileage(checkFailedListing(NOW)),
       status_reason: { code: "mileage_evidence_missing", message: "", details: {} },
       documents: [{ ...sellerLiveListing(NOW).documents.at(-1)!, check_status: "done" }],
     };
   }
 
-  it("AC-14: a draft with needs_odometer_photo shows the warning above the documents area", async () => {
+  it("MU-10: a never-tested car's draft shows the reworded warning above the documents area", async () => {
     stubApi({ listing: neverTestedDraft() });
     renderSellerPage(neverTestedDraft());
     await settle();
 
     const warning = screen.getByRole("note");
     expect(warning).toHaveTextContent("The registry has no mileage for this car");
+    expect(warning).toHaveTextContent("The listing can go live without proof");
+    expect(warning).toHaveTextContent("its History badge is yellow at best");
+    expect(warning).not.toHaveTextContent("To publish");
     expect(warning.compareDocumentPosition(section("Documents")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send for checks" })).toBeEnabled();
   });
 
-  it("AC-14: a draft of a car the registry has a mileage for shows no warning", async () => {
-    stubApi({ listing: draftListing(NOW) });
-    renderSellerPage(draftListing(NOW));
-    await settle();
-    expect(screen.queryByRole("note")).not.toBeInTheDocument();
-  });
-
-  it("ME-11: a never-tested car whose check failed for another reason keeps the warning", async () => {
-    const listing = { ...checkFailedListing(NOW), needs_odometer_photo: true };
+  it("MU-10: a car with no mileage row at all, not marked never-tested, shows the warning too", async () => {
+    const listing = withoutRegistryMileage(draftListing(NOW), false);
     stubApi({ listing });
     renderSellerPage(listing);
     await settle();
     expect(screen.getByRole("note")).toHaveTextContent("The registry has no mileage for this car");
   });
 
-  it("AC-15: mileage_evidence_missing shows its sentence, the upload area and submit again", async () => {
+  it("MU-10: a draft of a car the registry has a mileage for shows no warning", async () => {
+    stubApi({ listing: draftListing(NOW) });
+    renderSellerPage(draftListing(NOW));
+    await settle();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("MU-10: a car with no registry mileage whose check failed for another reason keeps the warning", async () => {
+    const listing = withoutRegistryMileage(checkFailedListing(NOW));
+    stubApi({ listing });
+    renderSellerPage(listing);
+    await settle();
+    expect(screen.getByRole("note")).toHaveTextContent("The registry has no mileage for this car");
+  });
+
+  it("spec 022 AC-14: mileage_evidence_missing shows its sentence, the upload area and submit again", async () => {
     stubApi({ listing: mileageFailed() });
     const uploads = holdUploads();
     renderSellerPage(mileageFailed());
@@ -438,7 +452,7 @@ describe("a never-tested car (spec 019 ME-11 to ME-13)", () => {
     expect(screen.getByRole("button", { name: "Submit again" })).toBeEnabled();
   });
 
-  it("AC-15: in Hebrew, mileage_evidence_missing has its Hebrew sentence", async () => {
+  it("spec 022 AC-14: in Hebrew, mileage_evidence_missing has its Hebrew sentence", async () => {
     stubApi({ listing: mileageFailed() });
     renderInApp(<SellerListingView listingId={LISTING_IDS.checkFailed} />, { user: SELLER_USER, locale: "he" });
     await settle();
