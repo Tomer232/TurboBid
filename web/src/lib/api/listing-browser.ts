@@ -7,6 +7,7 @@ import type {
   FindOut,
   ListingCreateIn,
   ListingDetailOut,
+  ListingPage,
   MyBidPage,
   PhotoOut,
   PlateLookupOut,
@@ -24,6 +25,10 @@ const BASE = "/api/listing";
 
 function listingPath(listingId: string): string {
   return `${BASE}/listings/${encodeURIComponent(listingId)}`;
+}
+
+export function getListings(query: URLSearchParams): Promise<ListingPage> {
+  return apiRequest(`${BASE}/listings?${query}`, { cache: "no-store" });
 }
 
 export function getListing(listingId: string): Promise<ListingDetailOut> {
