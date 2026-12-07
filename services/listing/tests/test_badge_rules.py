@@ -290,6 +290,12 @@ RULE_CASES = [
         scenario(odometer_photo(20500), facts=[*NEVER_TESTED, seller_mileage(20000)]),
     ),
     (
+        "history.mileage_unverified",
+        "yellow",
+        scenario(facts=[*NEVER_TESTED, seller_mileage(20000)]),
+        scenario(odometer_photo(20500), facts=[*NEVER_TESTED, seller_mileage(20000)]),
+    ),
+    (
         "history.clean",
         "green",
         scenario(claims(claims_count=0)),
@@ -587,8 +593,9 @@ def test_ac13_identity_red_yellow_and_green_together_is_red():
 
 
 def test_grey_only_when_nothing_else_fires():
-    """A pre-2017 car with no documents is grey; with a business owner it is yellow."""
-    old = registry(first_registration="2014-01", last_test_km=None, owner_count=0)
+    """A pre-2017 car with a registry reading and no documents is grey; with a business
+    owner it is yellow."""
+    old = registry(first_registration="2014-01", owner_count=0)
     assert badge(scenario(facts=old), "history").colour == "grey"
     dealer = registry(first_registration="2014-01", owner_type="dealer")
     assert badge(scenario(facts=dealer), "history").colour == "yellow"
@@ -761,8 +768,9 @@ def test_ac25_licence_without_model_gives_identity_unconfirmed():
 
 
 def test_ac25_pre_2017_car_without_documents_is_grey_with_nothing_to_judge_alone():
-    """AC-25: History grey with `history.nothing_to_judge` as its only reason."""
-    old = registry(first_registration="2014-01", last_test_km=None, owner_count=0)
+    """AC-25: History grey with `history.nothing_to_judge` as its only reason. The registry
+    holds a reading, so the mileage is not the seller's word only (spec 022 MU-3)."""
+    old = registry(first_registration="2014-01", owner_count=0)
     history = badge(scenario(facts=old), "history")
     assert history.colour == "grey"
     assert [r.rule_id for r in history.reasons] == ["history.nothing_to_judge"]
@@ -846,10 +854,11 @@ def test_019_ac17_photo_far_from_the_typed_mileage_keeps_history_yellow():
 
 
 def test_019_ac17_clean_claims_report_does_not_make_it_green():
-    """AC-17 / MM-2: the same car with a clean, valid claims report is green without the
-    disagreeing photo and yellow with it."""
+    """AC-17 / MM-2: the same car with a clean, valid claims report is green with a photo
+    that agrees and yellow with one that disagrees."""
     clean_report = claims(claims_count=0)
-    assert badge(scenario(clean_report, facts=typed(20000)), "history").colour == "green"
+    agreeing = scenario(clean_report, odometer_photo(20000), facts=typed(20000))
+    assert badge(agreeing, "history").colour == "green"
     history = badge(scenario(clean_report, odometer_photo(80000), facts=typed(20000)), "history")
     assert history.colour == "yellow"
     assert [r.rule_id for r in history.reasons] == ["history.mileage_photo_mismatch"]
@@ -926,4 +935,122 @@ def test_019_mm5_card_text_names_both_numbers_in_both_languages():
     [history_line] = [line for line in card.splitlines() if line.startswith("History")]
     assert history_line.count("80000") == 2
     assert history_line.count("20000") == 2
+    assert "{" not in card
+
+
+# ---------- spec 022: a mileage nobody verified (MU-2 to MU-7) ----------
+
+# A car the mileage dataset does not hold at all: first registered before 2017, no reading.
+NO_MILEAGE_ROW = registry(
+    first_registration="2015-03", last_test_km=None, last_test_date=None, never_tested=False
+)
+
+
+def history_rule_ids(inputs: RuleInputs) -> list[str]:
+    return [reason.rule_id for reason in badge(inputs, "history").reasons]
+
+
+def test_022_ac1_never_tested_without_documents_is_yellow_with_the_typed_mileage():
+    """AC-1 / MU-2 / MU-5: the typed mileage is the reason's param and its fact."""
+    result = evaluate(scenario(facts=typed(31000)))
+    history = next(b for b in result.badges if b.badge == "history")
+    assert history.colour == "yellow"
+    [reason] = [r for r in history.reasons if r.rule_id == "history.mileage_unverified"]
+    assert reason.params == {"mileage": 31000}
+    assert reason.fact_ids == ("seller:mileage",)
+    assert "odometer_photo" in history.nudges
+    assert result.mileage_label == "seller_reported"
+
+
+def test_022_ac2_verified_photo_reading_stops_the_rule():
+    """AC-2 / MU-5: with a photo the mileage is still seller-reported, but not unverified."""
+    inputs = scenario(odometer_photo(31200), facts=typed(31000))
+    assert "history.mileage_unverified" not in fired(inputs)
+    assert "odometer_photo" not in badge(inputs, "history").nudges
+    assert evaluate(inputs).mileage_label == "seller_reported"
+
+
+def test_022_mu2_any_document_type_with_a_verified_reading_counts():
+    """MU-2: an invoice counts too, dated or not; it need not sit on the timeline."""
+    dated = invoice(days_old=60, odometer=25000)
+    undated_doc = Document("invoice", "garage_invoice", TODAY, False, UPLOADED)
+    undated = (undated_doc, fields(undated_doc, odometer=25000))
+    for document_evidence in (dated, undated):
+        inputs = scenario(document_evidence, facts=typed(31000))
+        assert "history.mileage_unverified" not in fired(inputs)
+
+
+def test_022_ac3_unverified_reading_does_not_count():
+    """AC-3 / MU-2: a reading stored unverified is as if absent. The unreadable and
+    other-car outcomes never reach the rules; `test_mileage_evidence` covers them."""
+    doc, _ = odometer_photo(31200)
+    inputs = scenario((doc, fields(doc, "unverified", odometer=31200)), facts=typed(31000))
+    assert "history.mileage_unverified" in fired(inputs)
+
+
+def test_022_ac4_registry_reading_stops_the_rule():
+    """AC-4 / MU-2: a tested car with no documents."""
+    assert "history.mileage_unverified" not in fired(scenario())
+
+
+def test_022_ac5_car_without_a_mileage_row_is_covered():
+    """AC-5 / MU-3: `never_tested` is not true, yet nothing backs the typed number."""
+    no_reading = registry(last_test_km=None, last_test_date=None, never_tested=False)
+    assert "history.mileage_unverified" in fired(scenario(facts=[*no_reading, seller_mileage()]))
+
+
+def test_022_mu3_personal_import_without_a_reading_is_covered():
+    import_facts = registry(lookup_outcome="ok_personal_import", last_test_km=None)
+    assert "history.mileage_unverified" in fired(scenario(facts=[*import_facts, seller_mileage()]))
+
+
+def test_022_ac6_clean_claims_report_does_not_make_it_green():
+    """AC-6 / MU-4: the same report gives green once a photo backs the mileage."""
+    clean_report = claims(claims_count=0)
+    unbacked = scenario(clean_report, facts=typed(31000))
+    assert badge(unbacked, "history").colour == "yellow"
+    assert history_rule_ids(unbacked) == ["history.mileage_unverified"]
+    with_photo = scenario(clean_report, odometer_photo(31000), facts=typed(31000))
+    assert badge(with_photo, "history").colour == "green"
+
+
+def test_022_ac7_nothing_to_judge_gives_way_to_the_new_reason():
+    """AC-7 / MU-4: a pre-2017 car with no reading and no documents is yellow, not grey."""
+    inputs = scenario(facts=[*NO_MILEAGE_ROW, seller_mileage(150000)])
+    history = badge(inputs, "history")
+    assert history.colour == "yellow"
+    assert history_rule_ids(inputs) == ["history.mileage_unverified"]
+    assert history.reasons[0].params == {"mileage": 150000}
+
+
+def test_022_ac8_red_wins_and_stores_the_red_reason_only():
+    """AC-8 / MU-4 / 006a section B: the yellow reason fires but is not stored."""
+    recall = Fact("registry:recall.77", "registry", "recall.77", "safety_defect", "verified", TODAY)
+    inputs = scenario(facts=[*typed(31000), recall])
+    assert "history.mileage_unverified" in fired(inputs)
+    history = badge(inputs, "history")
+    assert history.colour == "red"
+    assert history_rule_ids(inputs) == ["history.safety_recall_open"]
+    assert "odometer_photo" not in history.nudges
+
+
+def test_022_nf6_same_facts_give_the_same_badge():
+    assert evaluate(scenario(facts=typed(31000))) == evaluate(scenario(facts=typed(31000)))
+
+
+def test_022_ac12_card_text_names_the_mileage_in_both_languages():
+    """AC-12 / MU-7 / K-1: the listing card fills the typed mileage into both sentences."""
+    result = evaluate(scenario(facts=typed(31000)))
+    card = listing_card.render_card(
+        listing_card.CardInputs(
+            car={},
+            seats=None,
+            mileage=31000,
+            mileage_label=result.mileage_label,
+            price=100000,
+            badges=result.badges,
+        )
+    )
+    [history_line] = [line for line in card.splitlines() if line.startswith("History")]
+    assert history_line.count("31000") == 2
     assert "{" not in card

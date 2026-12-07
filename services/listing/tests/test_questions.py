@@ -264,7 +264,8 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
     flat = json.dumps(sent)
     assert "s3_key" not in flat
     assert "nudges" not in flat
-    assert "unverified" not in flat
+    # A fact's status as a JSON value; the rule id `history.mileage_unverified` may be sent.
+    assert '"unverified"' not in flat
 
 
 def test_ac3_language_is_set_in_code(client, add_vehicle, buyer, agent, db):
