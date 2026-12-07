@@ -44,7 +44,7 @@ Submit cannot enforce this itself: the seller does not pick document types (D-4)
 
 **019a: listing-service**
 
-- **ME-1** In "evaluate" (006a E-1), while the listing is `checking`: if the registry fact `never_tested` is true and no document of this listing has a verified `odometer` fact, evaluate writes nothing and returns `blocked` with code `mileage_evidence_missing`. Any document type counts: odometer photo, garage invoice, inspection report. An `unverified` reading, an `unreadable` document and an `other_car` document do not count.
+- **ME-1** In "evaluate" (006a E-1), while the listing is `checking`: if the registry fact `never_tested` is true and no document of this listing has a verified `odometer` fact, evaluate writes nothing and returns `blocked` with code `mileage_evidence_missing` and an empty `fields` list. Any document type counts: odometer photo, garage invoice, inspection report. An `unverified` reading, an `unreadable` document and an `other_car` document do not count.
 - **ME-2** The licence block (006a E-2) is checked first. When both apply, the licence block is returned.
 - **ME-3** A `live` listing is never blocked by ME-1. If its only odometer document is removed, it stays live and its `mileage_label` is `seller_reported`.
 - **ME-4** The rule reads the `never_tested` fact stored at submit, not the registry at evaluate time. A car whose first test lands between submit and evaluate is judged as submitted.
@@ -65,7 +65,8 @@ A seller can type one number and photograph another. That does not fail the chec
 
 **019a: worker**
 
-- **ME-8** When evaluate returns `blocked`, the worker transitions to `check_failed` with the block's `code` as the reason code and the block's remaining content as `details` (006c O-5, generalised). A `blocked` answer without a `code` is treated as `licence_mismatch`, so a worker deployed a moment before listing-service still works.
+- **ME-8** When evaluate returns `blocked`, the worker transitions to `check_failed` with the block's `code` as the reason code and the block's remaining content as `details` (006c O-5, generalised). A `blocked` answer without a `code` is treated as `licence_mismatch`, so the new worker works with a listing-service one release older.
+- **ME-8.a** The other order, today's worker with the new listing-service: today's worker accepts a `blocked` object only when it has a `fields` list (`ListingClient.evaluate`) and raises on anything else, which would leave the message to retry into the dead-letter queue. So every `blocked` object carries `fields`, empty for the mileage block. Today's worker then fails the listing with `licence_mismatch` and no fields: the wrong sentence, but a `check_failed` the seller can submit again from. Both run on one instance and restart in the same deploy, so this lasts for the seconds between the two restarts.
 - **ME-9** Nothing else in the flow changes: documents are read and stored before evaluate, so a seller who uploads a dashboard photo and submits again passes.
 
 **019b: web**
@@ -85,7 +86,7 @@ A seller can type one number and photograph another. That does not fail the chec
 | NF-6 | Evaluate stays safe to repeat: the same facts give the same block |
 | Performance | Evaluate stays under 200 ms for one listing (006a) |
 | Failure | `mileage_evidence_missing` is a seller-fixable failure: no retry by the worker, no dead-letter message, no error log |
-| Compatibility | Old worker with new listing-service, and the reverse, both end in a `check_failed` the seller can act on (ME-8) |
+| Compatibility | New worker with the previous listing-service (ME-8), and the previous worker with the new listing-service (ME-8.a), both end in a `check_failed` the seller can act on; neither leaves a message retrying |
 
 ## 5. Interfaces
 
@@ -93,7 +94,7 @@ A seller can type one number and photograph another. That does not fail the chec
 
 ```
 200 {blocked: {code: "licence_mismatch", fields: [{name, registry, licence}]}}
-200 {blocked: {code: "mileage_evidence_missing"}}
+200 {blocked: {code: "mileage_evidence_missing", fields: []}}
 ```
 
 **`POST /internal/v1/listings/{id}/transitions`** (001): `reason.code` gains the value `mileage_evidence_missing`.
@@ -106,7 +107,7 @@ A seller can type one number and photograph another. That does not fail the chec
 
 019a, listing-service:
 
-1. **AC-1** A `checking` listing with `never_tested` true and no documents: evaluate returns `blocked` with `mileage_evidence_missing` and writes no badge.
+1. **AC-1** A `checking` listing with `never_tested` true and no documents: evaluate returns `blocked` with `mileage_evidence_missing` and `fields` as an empty list, and writes no badge.
 2. **AC-2** The same listing with an odometer photo read as 31,200: evaluate is not blocked and `mileage_label` is `seller_reported`.
 3. **AC-3** The same listing with no photo but a dated garage invoice carrying a verified odometer: not blocked, `mileage_label` is `confirmed_by_document`.
 4. **AC-4** Table test, each one blocked: the only odometer document is `unreadable`; its reading is `unverified`; it is `other_car`.
@@ -125,6 +126,7 @@ A seller can type one number and photograph another. That does not fail the chec
 
 10. **AC-10** Evaluate returning `blocked` with `mileage_evidence_missing`: one transition to `check_failed` with that code, no card stored, no `live`, the message acked.
 11. **AC-11** Evaluate returning `blocked` with `fields` and no `code`: one transition to `check_failed` with `licence_mismatch` and the fields in `details`.
+22. **AC-22 (ME-8.a)** The worker's evaluate parser as it is on `main` before this spec, given the new mileage block, returns a blocked evaluation with no fields and does not raise. Kept as a test of the response shape, so a later change cannot drop `fields`.
 12. **AC-12** After AC-10, a new submission whose documents include a readable odometer photo ends `live`.
 
 019b, web:
