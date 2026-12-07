@@ -7,6 +7,7 @@
 | Course repo synced to | bda534a (6 Dec: README links the Langfuse tutorial as lesson 21; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Next session, in order
+- **Spec 023 (Tomer, 7 Dec): the web UI moves to shadcn/ui and Tailwind, fully (his choice over components only), same look and layout.** Four PRs: 023a foundation, 023b public pages and 023c seller pages in parallel, 023d cleanup, then AC-16: Tomer looks at the deployed site
 0. **Real runs still open from 7 Dec:** spec 021 AC-30 (Tomer reads the generated text for his three cars: the first real Bedrock call from the instance, which also proves the role's policy for the `us.` Sonnet profile) and spec 022 AC-15 (his own listing, failed with `mileage_evidence_missing`, submitted again, goes live with a yellow History)
    - **Ask staff before 13 Dec:** the budget keeper (below) stops the instance at 08:00 and 16:00, in the middle of a presentation or the 15 Dec review. Only the lecturers can exempt an instance
    - Tomer's `agropilot-dev-tomer-k` (stopped 29 Nov) and `tomer-k-ragflow` (stopped 30 Nov) will be terminated by the keeper around 14 and 15 Dec unless started once
