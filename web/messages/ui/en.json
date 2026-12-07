@@ -79,12 +79,6 @@
       "make": "Make: <foreign>{make}</foreign>",
       "no_red": "No red checks",
       "green": "Green: {badges}"
-    },
-    "why": {
-      "separator": " · ",
-      "seats": "{count} seats",
-      "no_red": "no red checks",
-      "green": "{badge}: green"
     }
   },
   "card": {
