@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
@@ -47,24 +48,41 @@ function DialogOverlay({
   )
 }
 
+const dialogContentVariants = cva(
+  "fixed z-50 grid gap-4 bg-popover p-4 text-popover-foreground outline-none",
+  {
+    variants: {
+      variant: {
+        default:
+          "top-1/2 start-1/2 w-full max-w-[calc(100%-2rem)] -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 rounded-lg border border-border duration-100 sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+        // Over the whole window on the page's own background, with no entrance animation.
+        "full-window": "start-0 top-0 h-dvh w-screen bg-surface-0",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+    },
+  }
+)
+
 function DialogContent({
   className,
   children,
   closeLabel,
+  variant = "default",
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  /** The close button's accessible name, in the page's language; without it, no button. */
-  closeLabel?: string
-}) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> &
+  VariantProps<typeof dialogContentVariants> & {
+    /** The close button's accessible name, in the page's language; without it, no button. */
+    closeLabel?: string
+  }) {
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
-        className={cn(
-          "fixed top-1/2 start-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border bg-popover p-4 text-popover-foreground duration-100 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-          className
-        )}
+        data-variant={variant}
+        className={cn(dialogContentVariants({ variant, className }))}
         {...props}
       >
         {children}

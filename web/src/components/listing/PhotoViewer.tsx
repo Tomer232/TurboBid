@@ -10,11 +10,6 @@ import { DIRECTIONS } from "@/i18n/routing";
 import { photoSource } from "@/lib/api/listing-browser";
 import type { PhotoRef } from "@/lib/api/types";
 
-// CP-3: over the whole window, the count and the close button on top, the photo, then the
-// arrows; no entrance animation of its own.
-const FULL_WINDOW =
-  "start-0 top-0 h-dvh w-screen max-w-none translate-x-0 translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] rounded-none border-0 bg-surface-0 sm:max-w-none rtl:translate-x-0 data-open:animate-none data-closed:animate-none";
-
 // Each photo slides in from the right as it comes, unless the visitor asks for less motion.
 const SLIDE_IN =
   "relative motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4 motion-safe:duration-180 motion-safe:ease-[ease-out]";
@@ -52,10 +47,12 @@ export function PhotoViewer({ photos, shown, onShow, onClose, returnFocus }: Pho
 
   return (
     <Dialog open={shown !== null} onOpenChange={(open) => !open && onClose()}>
-      {/* Radix gives focus back to a DialogTrigger, but any photo can open this viewer, so
-          the gallery says where focus goes instead. */}
+      {/* CP-3: the count and the close button on top, the photo, then the arrows. Radix gives
+          focus back to a DialogTrigger, but any photo can open this viewer, so the gallery
+          says where focus goes instead. */}
       <DialogContent
-        className={FULL_WINDOW}
+        variant="full-window"
+        className="grid-rows-[auto_minmax(0,1fr)_auto]"
         aria-describedby={undefined}
         onKeyDown={onKeyDown}
         onCloseAutoFocus={(event) => {
