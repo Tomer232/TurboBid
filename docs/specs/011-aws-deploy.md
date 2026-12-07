@@ -163,3 +163,59 @@ Staff have not yet said whether the RAGFlow instance may be overwritten (`docs/s
 15. **AC-15** With no `EC2_HOST` secret, the deploy workflow's run is skipped with a notice and shows as not failed.
 16. **AC-16** The U-9 test: every required setting of every service has a source in the deploy.
 17. **AC-17** `terraform validate` passes with `judge_model_id` empty and with it set; no Terraform file contains an account id, instance id or IP address.
+
+## 10. Update, 7 Dec 2026: TurboBid gets its own instance
+
+Tomer decided (6 Dec, evening) that TurboBid runs on a **new instance of its own**, the same size as the RAGFlow one, and that the RAGFlow instance is left alone. The question to staff about overwriting RAGFlow is dropped. Where this section conflicts with sections 1 to 9, this section wins. Everything not named here stands: the bucket, queue, topic, schedules, parameters, budget, the model variables (U-2), SSH (U-11), the deploy and the bootstrap.
+
+```mermaid
+flowchart LR
+    subgraph Before[Sections 1 to 9]
+        V1[instance_id, instance_role_name<br/>variables] --> A1[attach to the course's instance:<br/>Elastic IP, extra group, extra policy]
+    end
+    subgraph Now[Section 10]
+        T[Terraform] --> I[new instance, t3.xlarge]
+        T --> R[its own role and profile]
+        T --> G[its own security group]
+        T --> E[Elastic IP]
+        R --> I
+        G --> I
+        E --> I
+    end
+```
+
+**What changes**
+
+- **N-1 The instance is created here.** I-1's "Not created here" row and section 9's target table are replaced by this:
+
+  | | |
+  |---|---|
+  | Instance | Created by Terraform. Ubuntu Server 24.04 LTS, x86-64, the current Canonical image read from AWS's public SSM parameter. `instance_type` variable, default `t3.xlarge` |
+  | Disk | One encrypted gp3 root volume. `root_volume_gb` variable, default 50 (H-5 needs 40 GB free) |
+  | Network | The account's default VPC, in one subnet chosen by the `availability_zone` variable (default `us-east-1a`). No new VPC or subnet |
+  | Login | `ssh_key_name` variable: the name of a key pair that already exists in the account. Terraform does not create a key and never holds a private key |
+  | Metadata | Instance metadata needs a session token (IMDSv2 only) |
+  | Tags | `Name` is `name_prefix`; `Owner` from an `owner` variable, left out when empty (the class tags instances this way) |
+
+- **N-2 Its own role.** Terraform creates the instance role and its instance profile, trusted by EC2 only, and attaches the one TurboBid policy (I-1's row, unchanged) to it. Nothing else is attached. The `instance_id` and `instance_role_name` variables are removed.
+- **N-3 Its own security group.** The TurboBid group (I-1's rules, U-11) is the instance's only group.
+- **N-4 The Elastic IP** is associated with the new instance.
+- **N-5 A new image must not replace the machine.** When Canonical publishes a newer image, `terraform plan` must report no change: the instance, with the database on its disk, is only ever replaced on purpose.
+- **N-6 Nothing else in the account is referenced.** No resource or data source names another instance, role, group or bucket. The AgroPilot and RAGFlow instances are never read.
+- **N-7 `infra/README.md`** is corrected throughout: section 0 no longer waits for staff or mentions RAGFlow; section 1's variable table and "what it creates" paragraph match N-1 to N-4, and say what running costs (below) and that a stopped instance still pays for its disk and its Elastic IP; section 3 connects with the key named in `ssh_key_name`; "Destroying and re-creating" says `terraform destroy` now removes the instance and its database too, so a dump comes first. `terraform.tfvars.example` and `CHANGELOG.md` follow.
+- **N-8 Outputs** gain `instance_id`.
+
+**Cost, for Tomer's yes before `apply`** (us-east-1, on demand): the instance about $0.17 an hour while running, about $4 a day; the 50 GB disk about $4 a month and the Elastic IP about $3.60 a month, both also while stopped. Stop the instance when it is not in use.
+
+**Acceptance criteria**
+
+- **AC-6** is replaced. Real: `terraform apply` creates everything, the instance included; a second `apply` reports no changes; no resource that existed in the account before is modified or removed.
+- **AC-17** stands: `terraform validate` passes with `judge_model_id` empty and set; no Terraform file holds an account id, instance id, key name or address.
+18. **AC-18** CI, with the mocked provider (as `infra/tests` does today): the plan holds exactly one instance, of the default type `t3.xlarge`, with an encrypted 50 GB gp3 root volume, IMDSv2 required, the TurboBid security group as its only group, and the instance profile of the role Terraform creates.
+19. **AC-19** CI: the instance role's trust policy allows only `ec2.amazonaws.com`, and the TurboBid policy is the only policy attached to it.
+20. **AC-20** CI: with a different image id from the mocked image lookup, a second plan reports no change to the instance (N-5).
+21. **AC-21** CI: no file under `infra/` contains a data source for an instance, a role or a security group (N-6), and neither `infra/` nor `deploy/` mentions RAGFlow.
+
+**Still no AWS call from the Builder:** no `plan` or `apply` against the account, no CLI. Tomer applies it.
+
+**Left to the Builder:** file layout, how the subnet is picked inside the default VPC, how AC-20 and AC-21 are tested.
