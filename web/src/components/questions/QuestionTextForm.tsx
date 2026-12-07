@@ -3,12 +3,12 @@
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Field } from "@/components/form/TextField";
-import formStyles from "@/components/form/form.module.css";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { problemOf } from "@/lib/api/request";
 import type { Problem } from "@/lib/api/types";
 import { textProblem, type TextLimits } from "@/lib/question-text";
 import { QuestionProblem } from "./QuestionProblem";
-import styles from "./questions.module.css";
 
 interface QuestionTextFormProps {
   label: string;
@@ -52,11 +52,12 @@ export function QuestionTextForm({ label, hint, submitLabel, pendingLabel, limit
   }
 
   return (
-    <form className={styles.textForm} onSubmit={onSubmit} noValidate aria-busy={pending}>
+    <form className="flex flex-col gap-2" onSubmit={onSubmit} noValidate aria-busy={pending}>
       <Field label={label} hint={hint} error={fieldProblem ? fieldErrors(fieldProblem) : undefined}>
         {(control) => (
-          <textarea
+          <Textarea
             {...control}
+            className="resize-y"
             name="text"
             dir="auto"
             rows={3}
@@ -66,11 +67,11 @@ export function QuestionTextForm({ label, hint, submitLabel, pendingLabel, limit
           />
         )}
       </Field>
-      <div className={styles.formActions}>
-        <button type="submit" className={formStyles.primaryButton} disabled={pending}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button type="submit" disabled={pending}>
           {submitLabel}
-        </button>
-        <p role="status" className={`${styles.muted} type-body-sm`}>
+        </Button>
+        <p role="status" className="type-body-sm text-ink-muted">
           {pending ? pendingLabel : ""}
         </p>
       </div>

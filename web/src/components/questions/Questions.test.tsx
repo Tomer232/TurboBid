@@ -146,7 +146,7 @@ describe("the Q&A list (Q-5.a)", () => {
     renderSection();
     const reply = within(itemOf(QUESTION_IDS.answeredBySeller)).getByTestId("seller-reply");
     expect(reply).toHaveTextContent("Seller's statement, not verified");
-    expect(reply.className).toMatch(/sellerReply/);
+    expect(reply).toHaveClass("bg-seller-tint");
     expect(within(reply).getByText("יש שני מפתחות.")).toHaveAttribute("dir", "auto");
   });
 });
@@ -223,7 +223,7 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
     expect(questionItems()[0]).toHaveTextContent("Insurance claims report, page 2");
     const toSources = screen.getByRole("link", { name: "See the answer's sources" });
     expect(toSources).toHaveAttribute("href", `#${questionItems()[0].id}`);
-    expect(toSources.closest("[class*=answerCard]")).toHaveTextContent("The insurance claims report lists one claim.");
+    expect(toSources.closest("[data-testid=answer-card]")).toHaveTextContent("The insurance claims report lists one claim.");
     expect(screen.getByLabelText("Ask about this car")).toHaveValue("");
     expect(screen.getByRole("status")).toHaveTextContent("");
   });
