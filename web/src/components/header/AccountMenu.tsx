@@ -3,6 +3,7 @@
 import { ChevronDown, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDisclosure } from "@/components/disclosure/useDisclosure";
+import { forgetSellForm } from "@/components/sell/saved-sell-form";
 import { useSession } from "@/components/session/SessionProvider";
 import { BIDI_TAGS, Foreign } from "@/components/text/Bidi";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
@@ -28,6 +29,8 @@ function SignedInMenu({ user }: { user: UserOut }) {
       // Already signed out on the server is fine; any other failure keeps the session.
       if (problemOf(error).code !== "not_authenticated") return;
     }
+    // The next person to sign in on this tab must not find this seller's plate.
+    forgetSellForm();
     setUser(null);
     router.refresh();
   }
