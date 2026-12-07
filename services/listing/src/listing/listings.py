@@ -38,11 +38,13 @@ from listing.models import (
     BodyType,
     Document,
     DocumentCheckStatus,
+    DocumentType,
     Fuel,
     Gearbox,
     Listing,
     ListingStatus,
     ListingStatusEvent,
+    MileageLabel,
     Outbox,
     User,
 )
@@ -159,6 +161,14 @@ def seller_view(
     )
 
 
+def mileage_nudges(mileage_label: str | None) -> list[str]:
+    """Spec 019 ME-6: a mileage only the seller vouches for is confirmed by a dated garage
+    invoice or inspection report (B-4)."""
+    if mileage_label == MileageLabel.seller_reported.value:
+        return [DocumentType.garage_invoice.value, DocumentType.inspection_report.value]
+    return []
+
+
 def detail_view(
     db: Session,
     listing: Listing,
@@ -177,6 +187,7 @@ def detail_view(
             documents=seller_documents(db, listing.id),
             facts=public_facts(db, listing.id),
             model_stats=model_stats,
+            mileage_nudges=mileage_nudges(listing.mileage_label),
         )
     summary = public_view(listing, seller, now, winner, photos=photos, badges=[])
     return ListingDetailOut(

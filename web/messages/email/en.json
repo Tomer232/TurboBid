@@ -43,6 +43,7 @@
     "ai_unavailable": "The document reader was not available. Your listing is fine; submit again in a few minutes.",
     "internal_error": "Something went wrong on our side during the check. Submit again.",
     "check_timeout": "The check took too long. Your listing is fine; submit again.",
+    "mileage_evidence_missing": "The registry has no mileage for this car yet. Upload a photo of the dashboard showing the odometer, then submit again.",
     "unknown": "The check did not finish. Submit again."
   },
   "unsold_outcomes": {

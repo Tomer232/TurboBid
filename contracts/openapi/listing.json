@@ -354,8 +354,18 @@
         "type": "object"
       },
       "BlockedOut": {
+        "description": "Why evaluate stopped a `checking` listing (C-2, spec 019 ME-1).",
         "properties": {
+          "code": {
+            "enum": [
+              "licence_mismatch",
+              "mileage_evidence_missing"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
           "fields": {
+            "description": "The differing licence fields; empty for `mileage_evidence_missing`. Always present: a worker released before spec 019 reads it (ME-8.a)",
             "items": {
               "$ref": "#/components/schemas/LicenceMismatchOut"
             },
@@ -364,6 +374,7 @@
           }
         },
         "required": [
+          "code",
           "fields"
         ],
         "title": "BlockedOut",
@@ -4206,6 +4217,22 @@
             "description": "C-8; null until evaluated",
             "title": "Mileage Label"
           },
+          "mileage_nudges": {
+            "description": "Spec 019 ME-6: documents that would confirm a seller-reported mileage",
+            "items": {
+              "enum": [
+                "vehicle_licence",
+                "claims_report",
+                "inspection_report",
+                "garage_invoice",
+                "odometer_photo",
+                "other"
+              ],
+              "type": "string"
+            },
+            "title": "Mileage Nudges",
+            "type": "array"
+          },
           "minimum_bid": {
             "description": "starting_price with no bids, otherwise current_price + 500 (B-2)",
             "title": "Minimum Bid",
@@ -4365,7 +4392,8 @@
           "status_reason",
           "documents",
           "facts",
-          "model_stats"
+          "model_stats",
+          "mileage_nudges"
         ],
         "title": "SellerListingDetailOut",
         "type": "object"

@@ -18,6 +18,9 @@ Four readings of those tables are fixed here, so the rules can always give a bad
   `history.clean` would fire, `history.report_not_original` fires instead, and the nudge
   asks for that report again. A scan still counts as evidence of a problem, so its red
   rules fire as usual.
+- A dashboard photo whose reading is far from the typed mileage keeps History from green
+  (spec 019 MM-1, MM-2): `history.mileage_photo_mismatch` is yellow, so `history.clean`
+  cannot fire beside it.
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from itertools import groupby
 from typing import Any
 
@@ -56,6 +59,7 @@ RULES: dict[str, str] = {
     "history.no_claims_report": YELLOW,
     "history.document_expired": YELLOW,
     "history.report_not_original": YELLOW,
+    "history.mileage_photo_mismatch": YELLOW,
     "history.unconfirmed": YELLOW,
     "history.clean": GREEN,
     "history.service_recall_open": INFO,
@@ -99,6 +103,8 @@ FIRST_YEAR_WITH_HISTORY = 2017
 # C-18: reports that give green on History only as the issuer's original PDF.
 ORIGINAL_REQUIRED = ("claims_report",)
 SCANNED = "image"  # the read_method of a scan or photo (spec 006b RD-2)
+# Spec 019 MM-1: how far the typed mileage may be from the dashboard photo's reading.
+PHOTO_MISMATCH_KM = 1000
 _DAMAGE_TYPE = re.compile(r"^claim\.\d+\.damage_type$")
 
 
@@ -124,6 +130,7 @@ class Document:
     document_type: str
     issue_date: date
     issue_date_found: bool
+    uploaded_at: datetime
     read_method: str = "text"  # text | image (a scan or photo)
 
 
@@ -587,6 +594,36 @@ def _scanned_reports(evidence: Evidence) -> list[DocumentEvidence]:
     return [report for report in newest if report is not None and report.is_scan()]
 
 
+def _newest_photo_reading(evidence: Evidence) -> Fact | None:
+    """MM-1: the verified reading of the most recently uploaded odometer photo that has one."""
+    photos = [
+        d
+        for d in evidence.documents
+        if d.document.document_type == "odometer_photo" and d.field("odometer") is not None
+    ]
+    newest = max(photos, key=lambda d: d.document.uploaded_at, default=None)
+    return newest.field("odometer") if newest is not None else None
+
+
+def _mileage_photo_mismatch(evidence: Evidence) -> list[Reason]:
+    """MM-1, MM-6: the typed mileage against the dashboard photo only. Invoices and
+    inspections are older than the listing and are judged by the timeline instead."""
+    typed = evidence.seller.get("mileage")
+    photo = _newest_photo_reading(evidence)
+    typed_km = as_int(typed.value) if typed else None
+    photo_km = as_int(photo.value) if photo else None
+    if typed_km is None or photo_km is None or abs(typed_km - photo_km) <= PHOTO_MISMATCH_KM:
+        return []
+    return [
+        _reason(
+            "history.mileage_photo_mismatch",
+            [typed, photo],
+            typed_km=typed_km,
+            photo_km=photo_km,
+        )
+    ]
+
+
 def history_reasons(evidence: Evidence) -> list[Reason]:
     reasons = []
     rollback = find_rollback(evidence.readings)
@@ -599,6 +636,7 @@ def history_reasons(evidence: Evidence) -> list[Reason]:
                 higher.fact_ids + lower.fact_ids,
             )
         )
+    reasons += _mileage_photo_mismatch(evidence)
     reasons += _registry_history_reasons(evidence)
     reasons += _claims_reasons(evidence)
     if _nothing_to_judge(evidence):
@@ -719,8 +757,11 @@ def coverage(evidence: Evidence, badge: str) -> Coverage:
     return Coverage(possible - len(missing), possible, tuple(missing))
 
 
-def nudges(evidence: Evidence, badge: str, colour: str) -> tuple[str, ...]:
-    """C-13: documents that are missing, or no longer current, for a badge that is not green."""
+def nudges(
+    evidence: Evidence, badge: str, colour: str, reasons: tuple[Reason, ...]
+) -> tuple[str, ...]:
+    """C-13: documents that are missing, or no longer current, for a badge that is not green.
+    MM-4: a dashboard photo that disagrees is cleared by a new photo that agrees."""
     if colour == GREEN:
         return ()
 
@@ -732,7 +773,10 @@ def nudges(evidence: Evidence, badge: str, colour: str) -> tuple[str, ...]:
             return True  # C-18: the original PDF from the issuer
         return valid_days is not None and not document.is_current(evidence.today, valid_days)
 
-    return tuple(name for name, valid_days in NUDGES[badge] if wanted(name, valid_days))
+    wanted_documents = tuple(name for name, valid_days in NUDGES[badge] if wanted(name, valid_days))
+    if any(r.rule_id == "history.mileage_photo_mismatch" for r in reasons):
+        wanted_documents += ("odometer_photo",)
+    return wanted_documents
 
 
 def combine(badge: str, fired: list[Reason]) -> tuple[str, tuple[Reason, ...]]:
@@ -759,7 +803,11 @@ def evaluate(inputs: RuleInputs) -> Evaluation:
         colour, reasons = combine(badge, BADGE_RULES[badge](evidence))
         badges.append(
             BadgeResult(
-                badge, colour, reasons, coverage(evidence, badge), nudges(evidence, badge, colour)
+                badge,
+                colour,
+                reasons,
+                coverage(evidence, badge),
+                nudges(evidence, badge, colour, reasons),
             )
         )
     return Evaluation(tuple(badges), mileage_label(evidence))
