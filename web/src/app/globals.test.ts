@@ -1,0 +1,72 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const GLOBALS_CSS = readFileSync(join(import.meta.dirname, "globals.css"), "utf-8");
+const tokens = JSON.parse(
+  readFileSync(join(import.meta.dirname, "../../../docs/design/tokens.json"), "utf-8"),
+);
+const TOKEN_NAMES = new Set<string>(
+  [...tokens.color.tokens, ...tokens.radius.tokens].map((token: { name: string }) => token.name),
+);
+
+/** Spec 023 TW-2: each shadcn variable and the token it is. */
+const SHADCN_TO_TOKEN: Record<string, string> = {
+  background: "surface-0",
+  card: "surface-1",
+  popover: "surface-1",
+  muted: "surface-2",
+  secondary: "surface-2",
+  accent: "surface-2",
+  foreground: "ink",
+  "card-foreground": "ink",
+  "popover-foreground": "ink",
+  "secondary-foreground": "ink",
+  "accent-foreground": "ink",
+  "muted-foreground": "ink-muted",
+  border: "line",
+  input: "line",
+  ring: "line-strong",
+  primary: "brand",
+  "primary-foreground": "on-brand",
+  destructive: "flag",
+  radius: "radius-md",
+};
+
+/** Every `--name: value;` in the stylesheet, the last one winning. */
+function declarations(css: string): Map<string, string> {
+  return new Map([...css.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
+}
+
+/** The shadcn variables that are not exactly `var(--<their token>)`, as sentences. */
+function shadcnVariableProblems(css: string): string[] {
+  const declared = declarations(css);
+  return Object.entries(SHADCN_TO_TOKEN)
+    .filter(([variable, token]) => declared.get(variable) !== `var(--${token})`)
+    .map(([variable, token]) => `--${variable} is ${declared.get(variable)}, not var(--${token})`);
+}
+
+describe("the theme (spec 023 TW-2)", () => {
+  it("AC-2: defines every shadcn variable from our token, as in the TW-2 table", () => {
+    expect(shadcnVariableProblems(GLOBALS_CSS)).toEqual([]);
+    for (const token of Object.values(SHADCN_TO_TOKEN)) expect(TOKEN_NAMES).toContain(token);
+  });
+
+  it("AC-2: fails when a shadcn variable holds a literal colour", () => {
+    const planted = GLOBALS_CSS.replace("--primary: var(--brand);", "--primary: oklch(0.7 0.2 40);");
+    expect(shadcnVariableProblems(planted)).toEqual(["--primary is oklch(0.7 0.2 40), not var(--brand)"]);
+  });
+
+  it("every colour class of the Tailwind theme points at a variable", () => {
+    const colours = [...declarations(GLOBALS_CSS)].filter(([name]) => name.startsWith("color-"));
+    expect(colours.length).toBeGreaterThan(30);
+    for (const [name, value] of colours) expect(value, name).toMatch(/^var\(--[\w-]+\)$/);
+  });
+
+  it("each of our colour tokens is a Tailwind colour of the same name", () => {
+    const declared = declarations(GLOBALS_CSS);
+    for (const token of tokens.color.tokens) {
+      expect(declared.get(`color-${token.name}`)).toBe(`var(--${token.name})`);
+    }
+  });
+});

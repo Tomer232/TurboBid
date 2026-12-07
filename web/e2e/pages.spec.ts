@@ -26,8 +26,8 @@ test.describe("AC-9: sign up and sign out", () => {
 
     await expect(page).toHaveURL("/en");
     await page.locator("header").getByRole("button", { name: "Noa" }).click();
-    await expect(page.locator("header")).toContainText("Signed in as Noa");
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("menu")).toContainText("Signed in as Noa");
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page.locator("header").getByRole("link", { name: "Sign in" })).toBeVisible();
   });
 

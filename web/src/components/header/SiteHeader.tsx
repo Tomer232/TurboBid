@@ -3,19 +3,18 @@ import { Link } from "@/i18n/navigation";
 import { AccountMenu } from "./AccountMenu";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { MainNav } from "./MainNav";
-import styles from "./header.module.css";
 
 /** SH-1: one row: the wordmark, the site links, then the language switch and the account. */
 export function SiteHeader() {
   const t = useTranslations("app");
   return (
-    <header className={styles.header}>
-      <div className={styles.inner}>
-        <Link href="/" lang="en" className={`${styles.wordmark} type-h2`}>
+    <header className="border-b border-line bg-surface-0">
+      <div className="relative mx-auto flex min-h-16 max-w-content items-center gap-6 px-4 max-md:gap-2">
+        <Link href="/" lang="en" className="type-h2 no-underline">
           {t("name")}
         </Link>
         <MainNav />
-        <div className={styles.tools}>
+        <div className="ms-auto flex items-center gap-4">
           <LanguageSwitch />
           <AccountMenu />
         </div>

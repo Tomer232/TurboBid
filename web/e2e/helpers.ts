@@ -51,14 +51,19 @@ export async function languageCalls(request: APIRequestContext): Promise<{ local
   return (await request.get(`${MOCK_API_URL}/__calls`)).json();
 }
 
-export async function signIn(page: Page, account: { email: string; password: string }, locale: string, next?: string) {
+export async function signIn(
+  page: Page,
+  account: { email: string; password: string; display_name: string },
+  locale: string,
+  next?: string,
+) {
   const query = next ? `?next=${encodeURIComponent(next)}` : "";
   await page.goto(`/${locale}/sign-in${query}`);
   const form = page.locator("main form");
   await form.locator('input[name="email"]').fill(account.email);
   await form.locator('input[name="password"]').fill(account.password);
   await form.locator('button[type="submit"]').click();
-  await expect(page.locator('header button[aria-controls="account-menu"]')).toBeVisible();
+  await expect(page.locator("header").getByRole("button", { name: account.display_name })).toBeVisible();
 }
 
 /** A signed-in page in a given locale, once its data has arrived. Sign-in moves the user to

@@ -1,9 +1,5 @@
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
+/* Only for the pages not yet on shadcn: 023b and 023c replace these with Button and Input,
+   and 023d deletes this file. */
 .input {
   inline-size: 100%;
   min-block-size: 44px;
@@ -19,10 +15,6 @@
 
 .hint {
   color: var(--ink-muted);
-}
-
-.error {
-  color: var(--flag);
 }
 
 .primaryButton {

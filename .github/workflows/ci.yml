@@ -208,6 +208,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run check:catalogues
+      - run: npm run check:styles
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
