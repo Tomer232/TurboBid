@@ -11,8 +11,8 @@ This is a small first system: colour, type, spacing and radius tokens, and the r
 1. **The source is part of the claim.** A claim is never shown without its level label and its source line. If there is no room for both, show fewer claims.
 2. **Three levels, never blended.** "About this model", "About this car, verified" and "From the seller's documents, not verified" each have a colour, a label and a marker. They are not interchangeable and are never merged into one sentence.
 3. **Numbers are facts, so they are set in mono.** Prices, countdowns, mileage, VINs and dates use the mono face with tabular digits.
-4. **One loud thing per screen.** `brand` is for the bid: the current price, the bid button, the closing countdown. Nothing else gets it.
-5. **Borders, not shadows.** Surfaces are separated by `line` hairlines and a step in surface colour. There are no drop shadows and no gradients.
+4. **One loud thing per surface.** `brand` is for the current price and the one primary button of a surface: Find, Ask, Place bid. Nothing else gets it.
+5. **Borders, not shadows.** Surfaces are separated by `line` hairlines and a step in surface colour. There are no drop shadows and no gradients, with one exception: the floating chat bar and the answer card above it (see Layouts).
 6. **Say what is missing.** Gaps ("No service records uploaded", "No price estimate for this model") get the same visual weight as findings.
 
 ## Voice
@@ -36,12 +36,14 @@ Plain, specific, calm. Write what was found and where.
 
 All values are in `tokens.json`, for a light and a dark theme. Use the token, never the hex.
 
+**The site is dark only** (spec 020): every visitor gets the dark values, whatever their system setting. The light values stay in `tokens.json` for later.
+
 | Role | Tokens | Rule |
 |---|---|---|
 | Ground and surfaces | `surface-0`, `surface-1`, `surface-2` | Page on `surface-0`, cards and panels on `surface-1`, quiet fills on `surface-2` |
 | Text | `ink`, `ink-muted` | `ink` for content, `ink-muted` for captions and source lines |
 | Lines | `line`, `line-strong` | `line` for dividers and card borders; `line-strong` for input and control borders |
-| The bid | `brand`, `on-brand` | Primary button, current price, countdown in the last hour |
+| The bid and the primary action | `brand`, `on-brand` | Current price, the one primary button of a surface, countdown in the last hour |
 | About this car, verified | `verified`, `verified-tint` | Also "reserve met" and "you are winning" |
 | About this model | `model`, `model-tint` | |
 | Seller's documents, not verified | `seller`, `seller-tint` | |
@@ -80,13 +82,19 @@ There is no logo mark. The wordmark is "TurboBid" set in `display` at weight 800
 
 ## Layouts
 
-**Browse.** A grid of listing cards, three across on desktop, one on mobile, soonest-ending first. Filters in a single row above it.
+Spec 020 (`docs/specs/020-web-redesign.md`) has the details of the home page, the car page and the chat bar.
 
-**Listing card.** Photo on top (4:3, `radius-lg`, `surface-2` placeholder when there is none). Then title in `h2`; year, mileage and location in `body-sm`; a bottom row with the current price in `price`, bid count, and time left in `data`. One small `label` pill when the brief contains a flag. The whole card is the link.
+**Home.** A featured car as a photo mosaic, two short rows (ending soon, best documented), then the full list, four across on desktop, with a Filter and a Sort button. A search in the chat bar replaces all three with the matching cars.
 
-**Listing page.** Two columns on desktop. Left, wide: photos, title in `display`, description, then the brief, then questions and answers. Right, narrow and sticky: the bid panel. On mobile the bid panel becomes a bar pinned to the bottom with the price and the bid button.
+**Chat bar.** One rounded input bar with its button inside, floating at the bottom of the window on the home page and on a live car page: `surface-1`, 1px `line-strong`, radius 30px, shadow `0 12px 32px rgb(0 0 0 / 0.6)`. Behind it a haze: `surface-0` fading to transparent, with a 6px backdrop blur. An answer or a notice shows as a thin card just above the bar, with the same shadow.
 
-**Bid panel.** Current price in `price` using `brand`. Under it: time left, bid count, "Reserve met" in `verified` or "Reserve not met" in `flag` when there is a reserve. Then the amount input, pre-filled with the minimum bid, and one primary button. Under the button, the fair-price range as a horizontal bar with a marker for the current price, labelled with the data period.
+**Listing card.** Photo on top (4:3, `radius-md`, `surface-2` placeholder when there is none), with a pill on the photo holding the time left and the current price in `brand`. Then the name and year; mileage and gearbox in mono; and the three badge pills, each an icon and a word on its tint. The whole card is the link.
+
+**Listing page.** The title, then the photo mosaic across the full width. Under it a wide column: three shield badges, the price bar, the specs table, the seller's text, then questions and answers; and a narrow sidebar of auctions ending soon. Nothing but the chat bar is pinned.
+
+**Shield badge.** One per check, on the colour's tint: a shield filled with the badge colour, holding a tick (green), a dash (yellow), an X (red) or nothing (grey), then a two-word headline and the first reason. It opens that badge's reasons and sources.
+
+**Price bar.** One row: the high bid first, large, in `brand`; then time left, bid count, "Reserve met" in `verified` or "Reserve not met" in `flag` when there is a reserve, and the primary button at the end. The button opens the amount input, pre-filled with the minimum bid, and the bid history.
 
 **The brief.** A plain-language summary first. Then claims grouped under three headings, in this order: flags, about this car, from the seller's documents, about this model. Each claim is one row: the level label, the sentence in `body`, and a source line in `body-sm` with a link. Then "Missing" and "Not checked" as plain lists with the same weight as the claims.
 

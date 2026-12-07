@@ -28,6 +28,8 @@ flowchart LR
     S6 --> S16[016 checks follow-up]
     S16 --> S17[017 check attempts]
     S16 --> S18[018 remove liens]
+    S10 --> S20[020 web redesign]
+    S15 --> S20
 ```
 
 **State on 5 Dec 2026.** Requirements are at version 3 (Israel). "Ready" means the spec matches them and can be built. "Stale" means it still describes the US build and must not be handed to the Builder.
@@ -53,6 +55,7 @@ flowchart LR
 | 017 | Check attempts: a stale or timed-out check cannot write to a newer submission (one PR, listing-service and worker) | listing, worker | NF-6, NF-8, C-9, C-15 | ready (6 Dec) | after 016 |
 | 019 | Mileage evidence for a never-tested car: warning at the plate step, a document reading needed to go live, mileage nudge (019a listing and worker, 019b web) | listing, worker, web | L-14, C-8, C-13, D-10, W-3 | ready (6 Dec) | after 017 |
 | 018 | Remove liens: no lien report, field or rule (ADR 004). 018a services, 018b web | listing, agent, web | D-4, D-5, C-17, C-18 | ready (6 Dec) | none |
+| 020 | Web redesign: dark theme, floating chat bar, auction home with a featured car and the full list, car page with shield badges, price bar and specs table (020a shell, card, chat bar and home; 020b car page). Web only, no contract change | web | W-1, W-2, W-9, W-10, I-1 to I-5, I-13, Q-1, Q-11, B-6, B-7, L-11 | ready (6 Dec) | 020a first; 020b after 020a |
 
 After 001, three tracks run at the same time because each touches a different service: **A** listing-service (014, then 002, then 003), **B** agent-service (004), **C** worker (005). Two specs on the same service never run in parallel: they would collide on that service's contract file.
 
