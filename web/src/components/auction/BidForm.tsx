@@ -3,13 +3,14 @@
 import { useTranslations } from "next-intl";
 import { useId, useState, type FormEvent } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import formStyles from "@/components/form/form.module.css";
 import { BIDI_TAGS } from "@/components/text/Bidi";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useFormats } from "@/i18n/format";
 import { placeBid } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { BidPlacedOut, Problem } from "@/lib/api/types";
-import styles from "./auction.module.css";
 
 type Feedback = { kind: "placed"; amount: number } | { kind: "problem"; problem: Problem };
 
@@ -50,14 +51,12 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
   }
 
   return (
-    <form className={styles.form} onSubmit={onSubmit}>
-      <label htmlFor={inputId} className="type-label">
-        {t("amount_label")}
-      </label>
-      <div className={styles.amountRow}>
-        <input
+    <form className="flex max-w-105 flex-col gap-2" onSubmit={onSubmit}>
+      <Label htmlFor={inputId}>{t("amount_label")}</Label>
+      <div className="flex gap-2">
+        <Input
           id={inputId}
-          className={`${formStyles.input} ${styles.amount} number`}
+          className="number min-w-0 flex-1"
           dir="ltr"
           type="number"
           inputMode="numeric"
@@ -68,11 +67,11 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
           onChange={(event) => setTypedAmount(event.target.value)}
           aria-describedby={`${inputId}-minimum`}
         />
-        <button type="submit" className={formStyles.primaryButton} disabled={pending}>
+        <Button type="submit" disabled={pending}>
           {pending ? t("submitting") : t("submit")}
-        </button>
+        </Button>
       </div>
-      <p id={`${inputId}-minimum`} className={`${styles.muted} type-body-sm`}>
+      <p id={`${inputId}-minimum`} className="type-body-sm text-ink-muted">
         {t.rich("minimum", { amount: formats.price(minimumBid), ...BIDI_TAGS })}
       </p>
       <div role="status" className="type-body-sm">
