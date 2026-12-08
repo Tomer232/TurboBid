@@ -260,7 +260,7 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | R-6 | Three labeled sets, in the repo: 25 real documents with their expected fields; 40 Hebrew questions each tied to the chunk that answers it, 10 of them also asked in English; 40 answerable and 20 unanswerable questions, 3 of which carry injected instructions | M |
 | R-7 | Targets: field exact match reported per document type; recall@5 ≥ 0.80 for fused retrieval; answer pass rate ≥ 0.85; at least 18 of the 20 unanswerable questions get "not provided" | M |
 | R-8 | Retrieval is reported three ways, vector only, full-text only and fused, in one table in the repo | M |
-| R-9 | Answer faithfulness is judged by a GPT model on Bedrock, a different model family from the one that wrote the answer. 20 verdicts are checked by hand and the agreement is reported. The judge's model id is recorded with the results | M |
+| R-9 | Answer faithfulness is judged by Claude Sonnet 5.5 on Bedrock, with Amazon Nova Pro and Nova 2 Lite as backups in that order (ADR 005). The judge is the model that wrote the answer, so 20 verdicts are checked by hand and the agreement is reported beside the result. The judge's model id is recorded with the results | M |
 | R-10 | Trigram matching (`pg_trgm`) is added to the fusion for plates, model names and part numbers, if it raises recall@5 on the retrieval set | S |
 
 ## 12. MCP endpoint (M)
@@ -351,7 +351,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 |---|---|---|
 | NF-17 | Two model calls per document: classify, then extract. An odometer photo is read twice (D-10). The badges, the trust rank, the nudges and the listing card use no model call. Embedding calls are not counted | M |
 | NF-18 | At most 5 agent steps per question. A max-token cap on every call | M |
-| NF-19 | Models, within the staff's limit (Claude Sonnet or lower, GPT-4 or lower): Claude Sonnet for reading documents and for the assistant; GPT for the evaluation judge only. Any other model needs an ADR | M |
+| NF-19 | Models, within the staff's limit (the account allows Claude Sonnet and Haiku and Amazon Nova, ADR 005): Claude Sonnet for reading documents, for the assistant and for the evaluation judge; Amazon Nova Pro and Nova 2 Lite as the judge's backups only. Any other model needs an ADR | M |
 | NF-20 | Cost per document, per listing and per question is visible in Langfuse | M |
 | NF-21 | An AWS budget alert on the account | S |
 
@@ -426,7 +426,7 @@ First every should and could item above. Then: 1. the MCP endpoint 2. find me a 
 |---|---|
 | Spec | Approved. Building may start |
 | Database | No RDS. Postgres runs on the EC2 instance (NF-23, NF-41) |
-| Models | Claude Sonnet or lower, GPT-4 or lower (NF-19) |
+| Models | Claude Sonnet or Haiku, Amazon Nova (NF-19, ADR 005) |
 | Accounts | Sellers must create an account; keep it lean (U-7) |
 
 **Chosen by the Architect, approved by Tomer on 2 Dec 2026**
@@ -445,7 +445,7 @@ First every should and could item above. Then: 1. the MCP endpoint 2. find me a 
 
 | # | Item | Owner |
 |---|---|---|
-| O-1 | Which GPT model id on Bedrock is inside the staff's limit (R-9) | Tomer asks staff |
+| O-1 | Closed 8 Dec: the account allows no GPT model; the judge is Claude Sonnet 5.5 with Nova backups (ADR 005) | Done |
 | O-2 | A source of asking prices for the price range (P-7). Checked 2 Dec: Yad2 publishes no official API; only paid third-party scrapers exist, and Yad2 is reported to serve full data to Israeli addresses only. Tomer put the price range on hold; it resumes when he picks a source | Tomer |
 | O-3 | The bulk files download from the course EC2 instance (G-14) | Builder, day one |
 | O-4 | Dataset id of the licensed-garage list (G-12), and the spec-sheet field that holds the safety level | Builder, day one |

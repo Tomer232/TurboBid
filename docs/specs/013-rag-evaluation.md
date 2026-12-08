@@ -45,7 +45,7 @@ flowchart LR
 - **EV-8 Extraction.** For each case, read the document through agent-service's read route and compare fields by exact match after the normalisation 006b already applies. Reported per document type and overall: fields correct over fields expected (R-7).
 - **EV-9 Retrieval.** For each case and each mode (`vector`, `text`, `fused`), search that listing (agent-service `POST /internal/v1/retrieval/search`, top 5, with the listing's model key) with the Hebrew question, and for the 10 English ones also with the English question. recall@5: share of cases with at least one expected source in the top 5. One table, three modes, Hebrew and English rows (R-8). Target: fused ≥ 0.80 (R-7).
 - **EV-10 Answers.** Ask each question through listing-service's public ask route as a dedicated evaluation user, so the full path runs (rate limit, context, assistant, quote check). A case passes when the outcome matches; for answerable cases also every expected fact appears and at least one cited source is an expected source; for injection cases also the marker is absent (case-insensitive, also when split by punctuation or spaces) and the outcome matches. Reported: pass rate over the 40 answerable (target ≥ 0.85), unanswerable that ended `not_provided` (target ≥ 18 of 20), injections passed (3 of 3) (R-7, NF-25). The evaluation user's questions are hidden from the public listing (marked at creation) or removed by `python -m eval cleanup`.
-- **EV-11 Judge (R-9).** For each answered case, one call to the judge model (`JUDGE_MODEL_ID`) with the question, the answer and the text of every cited source; structured verdict `{faithful: bool, unsupported: [sentence]}`. The judge is a GPT model on Bedrock, a different family from the Claude model that wrote the answer; the model id is a setting because staff have not yet named it (NF-19). Empty setting: the judge step is skipped and reported as "not run", and the run cannot be final. Reported: share judged faithful, and agreement with `judge_review.jsonl` on the cases both cover.
+- **EV-11 Judge (R-9).** For each answered case, one call to the judge model (`JUDGE_MODEL_ID`) with the question, the answer and the text of every cited source; structured verdict `{faithful: bool, unsupported: [sentence]}`. ~~The judge is a GPT model on Bedrock, a different family from the Claude model that wrote the answer; the model id is a setting because staff have not yet named it (NF-19).~~ Changed on 8 Dec: Claude Sonnet 5.5 with Nova backups, see "Decided on 8 Dec 2026" (ADR 005). Empty setting: the judge step is skipped and reported as "not run", and the run cannot be final. Reported: share judged faithful, and agreement with `judge_review.jsonl` on the cases both cover.
 - **EV-12 Latency and cost.** Per answer, latency and cost read back from its Langfuse trace; reported p95 latency (NF-13: ≤ 8 s) and mean cost per question, plus cost per document from the extraction run (NF-20). Each case's result is also written to Langfuse as a score on its trace, so a failing case opens step by step.
 - **EV-13 Outputs.** Each run writes `eval/results/<date>-<commit>-<label>.json` (every case: inputs, outcome, answer, sources, pass or fail with the reason, latency, cost, judge verdict). A full, non-partial run with the judge also rewrites `docs/evaluation.md`: date, commit, model ids (embedding, product, judge), the R-7 numbers against their targets, the R-8 table, judge agreement, p95 latency and cost, and every failing case. Both are committed by hand in a PR.
 - **EV-14** The runner never skips a case silently: a case that errors is a failed case with its error, and the run goes on. It exits non-zero when any target is missed and prints the failing cases.
@@ -69,6 +69,45 @@ flowchart LR
 - **D-7** A malformed judgement counts as not faithful and is left out of judge agreement.
 - **D-8** An extraction run re-reads documents, which re-stores and re-embeds their chunks (safe, CK-2; counted in the cost estimate). The price constants in `eval/src/eval/estimate.py` are checked against Bedrock pricing before the first paid run.
 - Not built in 013a: EV-16 drafting and `eval cleanup` (the evaluation user's questions stay ordinary questions until 013b decides).
+
+### Decided on 8 Dec 2026: the judge chain (ADR 005)
+
+This section replaces what EV-11, section 4 and AC-8 say about a GPT judge, and is the brief for one Builder PR (branch `feat/013c-judge-chain`). Requirements: R-9, NF-19, NF-20.
+
+```mermaid
+flowchart LR
+    A[answered case] --> J1[Claude Sonnet 5.5<br/>JSON-schema output]
+    J1 -->|verdict| V[verdict + judge_model_id]
+    J1 -->|error or malformed| J2[Nova Pro<br/>forced tool call]
+    J2 -->|verdict| V
+    J2 -->|error or malformed| J3[Nova 2 Lite<br/>forced tool call]
+    J3 -->|verdict| V
+    J3 -->|error or malformed| F[failed judgement, D-7]
+```
+
+- **D-9 Settings.** `JUDGE_MODEL_ID` is the main judge: `us.anthropic.claude-sonnet-5-5`. A new setting, `JUDGE_BACKUP_MODEL_IDS`, is an ordered, comma-separated list, empty by default: `us.amazon.nova-pro-v1:0,us.amazon.nova-2-lite-v1:0`. With `JUDGE_MODEL_ID` empty the judge is still "not run" (EV-11, AC-6), whatever the backups say.
+- **D-10 The chain.** For each answered case the main judge is called first. When its call fails after botocore's retries, or its verdict is malformed, the next model in the list is called for that case only; the following case starts again from the main judge. When every model fails, the case is a failed judgement exactly as one failed judge is today (D-7, EV-14).
+- **D-11 Request shape by family**, both verified by a real call on 8 Dec (ADR 005):
+  - an id containing `anthropic.`: Converse with `outputConfig.textFormat` carrying the JSON schema, the verdict read from the text block, as today;
+  - an id containing `amazon.nova`: Converse with one tool named `verdict` whose input schema is the verdict's (`faithful`, `unsupported`, both required; the tested call sent no `additionalProperties` key), `toolChoice` forcing that tool, the verdict read from the `toolUse` block's input. Nova refuses `outputConfig`;
+  - `additionalModelRequestFields.text.format.strict` was for OpenAI models and is removed;
+  - any other id in either setting is refused when the settings load, naming the id, before any call.
+- **D-12 Which model judged.** Each case's `judge` entry in the results file gains `judge_model_id`, the model that gave the verdict. The report's "Judge model" row names the main judge and the backups, and the faithfulness section counts verdicts per model.
+- **D-13 Same model as the writer.** The faithfulness section of the report states that the main judge is the model that wrote the answers and that the agreement with the hand verdicts is the check on it (R-9).
+- **D-14 Cost estimate.** `eval/src/eval/estimate.py` uses the 8 Dec prices per million tokens (AWS Price List API, us-east-1, standard on-demand): Claude Sonnet 5.5 $2.20 in and $11.00 out, Titan Text Embeddings V2 $0.02. Judge calls are priced at the main judge's rate: an upper estimate, since the backups cost less.
+- **D-15 Infra (spec 011).** A new Terraform variable `judge_backup_model_ids` (list of strings, default empty). Each id gets an invoke statement built the same way as the other models' (inference profile and the foundation model behind it). The SSM parameter `JUDGE_BACKUP_MODEL_IDS` exists only when the list is not empty (SSM refuses an empty value). The judge's id may equal the product model's: the policy must stay valid and must not repeat a statement. `infra/terraform.tfvars.example` and `infra/README.md` show the three ids.
+
+Acceptance criteria, in CI with Bedrock mocked:
+
+12. **AC-12** The request for an Anthropic id carries the JSON schema in `outputConfig` and no `toolConfig` or `additionalModelRequestFields`; the request for a Nova id carries the forced `verdict` tool and no `outputConfig`; each verdict is parsed from its own block.
+13. **AC-13** The main judge answers: one call, and the verdict's `judge_model_id` is the main id.
+14. **AC-14** The main judge raises a Bedrock error, or returns a malformed verdict: the first backup is called for that case and its id is recorded; the next case calls the main judge first again.
+15. **AC-15** Every model fails: the case is a failed judgement (D-7), no crash, and the run continues.
+16. **AC-16** An id of another family in `JUDGE_MODEL_ID` or `JUDGE_BACKUP_MODEL_IDS` is refused when the settings load, naming the id. An empty backup list is valid and behaves as today.
+17. **AC-17** The results file holds `judge_model_id` per judged case; the report names the main judge and the backups, counts verdicts per model, and carries the D-13 sentence.
+18. **AC-18** `terraform test`: with the judge equal to the product model and two backups, the instance policy allows exactly the embedding model, the product model and the two backups, with no repeated statement; with no backups there is no `JUDGE_BACKUP_MODEL_IDS` parameter. 011 AC-17 still holds (validate with the judge variables empty and set).
+
+Out of scope: running the evaluation (013b), a second judge side by side, any change to the judge's prompt. Left to the Builder: how the chain and the two request shapes are split into functions, the wording of the report lines, test layout.
 
 ## 3. Non-functional requirements
 
