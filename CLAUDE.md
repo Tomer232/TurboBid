@@ -62,6 +62,8 @@ The Builder starts with no memory of the Architect's conversation. Everything it
 | `docs/status.md` | Architect, at session end | Current state and sync points |
 | `.claude/skills/`, `.claude/agents/` | Architect | The Architect's procedures (`session-start`, `spawn-builder`, `review-pr`, `instance`) and the `builder` agent definition. They say how to carry out the rules in this file; the rules stay here, and this file wins if they disagree |
 
+For a live buyer Q&A check in Chrome, Codex and Claude both follow [turbobid-ask-ai](.claude/skills/turbobid-ask-ai/SKILL.md).
+
 ## Architect: writing a spec
 
 Each `docs/specs/NNN-name.md` has:
