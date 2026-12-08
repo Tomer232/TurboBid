@@ -3,24 +3,34 @@
 | | |
 |---|---|
 | Last session | 2026-12-08 |
-| TurboBid `main` synced to | c648228 (PR #128 merge, spec 024); 6da398d was the last deploy checked by hand. Last tag `v0.5.0` on f043f2c |
+| TurboBid `main` synced to | a4445e7 (PR #136 merge, the v0.6.0 cut); 37e1703 (spec 024c) is deployed and checked by hand. Last tag `v0.6.0` on a4445e7 |
 | Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Next session, in order
-- **Spec 024, sell in chat (ADR 006): written 8 Dec, not built.** Three Builders at once: 024a agent-service, 024b listing-service (also the 3-car limit and one open listing per car), 024c web (also photos, documents and submit in the chat); then 024d, the photo check (Sagy Galor's idea, spec 024 section 10). Target: merged by 10 Dec, AC-24 on the instance on 11 Dec. Open for Tomer: the camera icon shows on phones and tablets only (a desktop webcam needs HTTPS); the chat's own lines follow the page's language
-- **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; Tomer decided on 8 Dec not to ask staff for an exemption, so it is started by hand before each demo, the 13 Dec presentation and the 15 Dec review
-- **Spec 023 AC-16:** Tomer looks at the deployed site in both languages (deployed on 8 Dec, 6da398d)
-- **Spec 021 AC-30 and spec 022 AC-15:** Tomer runs both on the site (the generated text for his three cars; his own listing with a yellow History)
-1. **Listings.** One is live (Tomer's Audi Q3, ends 14 Dec). Tomer will give plates of friends' and family's cars, used with their agreement, as the basic listings
-2. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
-3. **Judge chain: check the runner's environment.** `JUDGE_MODEL_ID` and `JUDGE_BACKUP_MODEL_IDS` were created in SSM after the last deploy wrote the environment file, so `EvalSettings.from_env()` on the instance gave an empty chain; the next deploy writes them. Confirm before 013b
-4. **Real checks still open on spec 011** (Tomer's yes, 8 Dec): AC-9 (a broken commit leaves the previous release serving), AC-10 (each AWS service from the instance role), AC-11 (dead-letter queue), AC-13 (restore a dump)
-5. **Still no real call:** document reading (006b, needs real documents), an answer (008), a Titan embedding seen in a blended ranking
-6. Cut `v0.6.0`: `Unreleased` holds 017 to 023 and the instance change
-7. Tomer reviews the Hebrew added on 7 Dec: `web/messages/ui/he.json` (020a home and chat bar, 020b car page and badge headlines, 019b mileage warnings), `web/messages/he.json` (`history.mileage_photo_mismatch`) and `web/messages/email/he.json` (`mileage_evidence_missing`)
+- **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; it is started by hand before each demo, the 13 Dec presentation and the 15 Dec review
+- **On hold (Tomer, 8 Dec, low on usage):** 024d (photo check, one Opus Builder; first part of 024 to drop) and spec 011 AC-9 (a broken commit leaves the previous release serving; a small Builder PR and its revert)
+- **Spec 024 AC-24:** Tomer runs it on the site. Needs a plate that is not listed yet: a typed plate in Hebrew, a plate photo from a phone, a licence photo, "my Audi", one draft taken to `checking` in the chat with a document from the attach icon
+- **`docs/spec.md` page count:** 024b added about 120 words (1992 to 2112). Tomer checks it is still 4 pages; trim if not
+- **Tomer looks at the site:** 023 AC-16 in both languages, 021 AC-30, 022 AC-15, the sell view (024c) in both languages, and the real photos on the ten listings
+1. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
+2. **Still no real call:** document reading (006b, needs real documents). 013b waits for the documents too; the judge chain is confirmed in the instance's environment
+3. Tomer reviews the Hebrew: the 7 Dec strings, and 024c's `sell_chat` and `errors` strings in `web/messages/ui/he.json`
+4. Tomer's Audi still has its own photos and the title "testing"; only he can change it
+5. Small follow-ups, not started: `worker.service` starts before the two APIs listen after a boot (two messages fail once and succeed on redelivery; add `After=`); "hybrid family car under 60000" did not return the 2018 Niro hybrid (probably its registry fuel value; not checked)
 - Tomer's `agropilot-dev-tomer-k` (stopped 29 Nov) and `tomer-k-ragflow` (stopped 30 Nov) will be terminated by the keeper around 14 and 15 Dec unless started once
 
 ## In progress
+
+### Done on 8 Dec, second session, all CI green
+- **Spec 024 a, b, c built, merged and deployed (PRs #132, #135, #134).** Real calls on the instance: find returns `intent: sell` for "I want to sell my car" in Hebrew and English (0.9 to 1.2 s) and `find` for a search; a turn naming the seller's own live car returns that listing and an empty draft (2.5 s); a Hebrew turn with another seller's live plate reads mileage and price and reports `plate_already_listed` (0.9 s); a button turn 0.15 s; signed out `401`. Not yet done on the instance: a draft from a new plate, a plate photo, uploads in the chat (AC-24)
+  - Review decisions are in spec 024 section 11
+- **Ten listings live, 11 with Tomer's Audi (Tomer gave the plates).** Four demo sellers (`demo-seller-N@example.com`, 3+3+2+2 cars) signed up through the public API; their passwords are in SSM under `/turbobid-demo/seller-N-password`. Mileage is the registry's last-test reading where it has one, otherwise about 15,000 km a year (shown as unverified); prices are random; no documents, so every listing is yellow, yellow, grey. Ends: Kia Niro 13 Dec 13:00 Israel time, Niro PHEV 15 Dec 13:00, MX-5 15 Dec about 11:15, the rest 7 Jan
+  - Photos are real photos of the same model from Wikimedia Commons (Tomer, 8 Dec), two per car, with an orange "DEMO" label top right on the Captur, Duster, Trax, MX-5, Atto 3 and i20 N. Known misses: the Polo is red in the registry and grey and black in the photos; the Trax's second photo is the 2017 facelift
+- **Incident: SSM parameters under `/turbobid/demo/` broke the environment file.** `write_environment.py` takes every parameter under `/turbobid/` recursively, so the four demo passwords became lines named `demo/seller-1-password=...`; the Deploy of 9207bf4 failed at the migrations and the previous release kept serving. The parameters were moved to `/turbobid-demo/`, the next deploy rewrote the file, and PR #133 makes the deploy stop, before writing, on a parameter whose name is not a variable name. Nothing that is not a service setting goes under `/turbobid/`
+- **Spec 011 real checks: AC-10, AC-11 and AC-13 met.** AC-10: the caller is the instance role, IMDSv2 only, no key on the machine, and the day's logs show S3, SQS, SNS, Scheduler and Bedrock calls. AC-11: an `auction.close` message without a `listing_id` failed three times 120 s apart and reached the dead-letter queue; deleted afterwards. AC-13: the 07:50 dump restored into a scratch database, both services answered `200` against it on spare ports, then everything was dropped. AC-9 is open (on hold)
+- **First real answer (008):** a question on the Polo was answered in 5.7 s, two sentences, each citing a registry fact. **First real find with results:** English and Hebrew, 1.0 to 1.3 s, with the "why" line
+- **Judge chain:** `JUDGE_MODEL_ID` and `JUDGE_BACKUP_MODEL_IDS` are in `/etc/turbobid/turbobid.env`
+- **PR #125 merged:** the `builder` agent and the four Architect skills
 
 ### Done on 8 Dec, all CI green
 - **Instance started and `main` deployed (Tomer's yes).** Started at 09:52 Israel time; the Deploy run for 6da398d was re-run and passed. From outside: both health routes `200`, `/he` and `/en` `200`, `/internal/...` `404`
