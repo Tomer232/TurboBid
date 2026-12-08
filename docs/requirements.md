@@ -83,7 +83,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | L-8 | After a listing is live, the plate, mileage, starting price and end time cannot change. The seller can still add documents and answer questions | M |
 | L-9 | Anyone can list live listings and open one. Default order: trust rank (C-16), then ending soonest. "Ending soonest" is offered as a second order | M |
 | L-10 | The list can be filtered by make, model, year range, current price and badge colour | S |
-| L-11 | A listing needs at least 1 photo to be submitted and can have up to 8. Photos are displayed, and looked at once per check by the photo check (C-20). The odometer photo is a document (D-4), not one of these | M |
+| L-11 | A listing needs at least 1 photo to be submitted and can have up to 8. Photos are displayed and reviewed when the colour evidence changes (C-20). The odometer photo is a document (D-4), not one of these | M |
 | L-12 | A seller can withdraw a listing that has no bids | C |
 | L-13 | A plate that already has a listing in `checking` or `live` cannot be submitted again (`plate_already_listed`). Enforced by the database, so two simultaneous submits cannot both succeed | M |
 | L-14 | For a car whose mileage the registry does not hold (G-7), the create form says so and recommends an odometer photo. The listing goes live without one; its History badge is then yellow at best, with the reason that the mileage is the seller's word only (spec 022, replacing spec 019's block) | M |
@@ -138,7 +138,7 @@ The model reads documents. Code decides everything in this section.
 | C-7 | **Mileage timeline.** All dated readings are put on one line: the registry's last test, `registry_history`, inspection reports, garage invoices, the odometer photo and the seller's typed mileage (dated at submission). Any reading lower than an earlier-dated one is a red History reason naming both readings | M |
 | C-8 | **Never-tested cars.** With no registry reading, the listing shows the mileage as "seller-reported". It becomes "confirmed by document" when a dated inspection report or garage invoice carries a reading that fits the timeline | M |
 | C-9 | A badge is stored with at least one reason. Each reason has the rule id, the facts it used, and their sources and dates. A badge without a reason is rejected on write, in code | M |
-| C-10 | No model output can set or change a badge colour. Badge code takes facts in and gives colours and reasons out, and has no Bedrock dependency | M |
+| C-10 | Badge code takes validated evidence in and gives colours and reasons out. It has no Bedrock dependency | M |
 | C-11 | The listing shows the registry data date and each document's type and issue date | M |
 | C-12 | **Coverage.** Each badge shows how many of its possible sources were present ("based on 2 of 4 sources") and names the missing ones | M |
 | C-13 | **Seller nudge.** For each badge that is not green, the seller sees which document would improve it. Computed from the rules, not by a model | M |
@@ -148,7 +148,7 @@ The model reads documents. Code decides everything in this section.
 | C-17 | **Expiry.** A claims report counts for 30 days from its issue date; an inspection report gives green for 90 days. After that the document still shows, and its badge drops to yellow with the reason "document expired". A nightly job re-evaluates | M |
 | C-18 | Only an original PDF with a text layer can give green from a claims report. A photo or scan of one gives at most yellow, with the reason stated | S |
 | C-19 | Per-model statistics (G-13) appear beside the badges as context, labelled as about the model. They never change a colour | S |
-| C-20 | **Photo check.** During the check one model call compares the car's photos with the registry's make, model, body type and colour and lists plainly visible damage. A mismatch adds a yellow Identity reason and damage a yellow Condition reason, each pointing at its photo. Photos never give red or green (C-6), and a failed photo check never blocks the listing (spec 024d) | S |
+| C-20 | **Exterior colour check.** One vision generation uses the gallery as one source beside the accepted licence and transport registry. Three usable, mutually compatible observations clear the colour check. Every clear conflict is visible with its source labels. Missing or unusable sources leave the check incomplete when there is no known conflict. A photo disagreement can add a yellow Identity reason. Changes refresh the evidence without a model call on reads or nightly badge evaluation. See spec 029. | S |
 
 **Identity: is this the car?**
 
@@ -358,7 +358,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 
 | ID | Requirement | P |
 |---|---|---|
-| NF-17 | Two model calls per document: classify, then extract. An odometer photo is read twice (D-10). One call per check looks at the car's photos (C-20). The badges, the trust rank, the nudges and the listing card use no model call. Embedding calls are not counted | M |
+| NF-17 | Two model calls per document: classify, then extract. An odometer photo is read twice (D-10). One vision generation reviews a material change to the colour evidence (C-20). The badges, the trust rank, the nudges and the listing card use no model call. Embedding calls are not counted | M |
 | NF-18 | At most 5 agent steps per question. A max-token cap on every call | M |
 | NF-19 | Models, within the staff's limit (the account allows Claude Sonnet and Haiku and Amazon Nova, ADR 005): Claude Sonnet for reading documents, for the assistant and for the evaluation judge; Amazon Nova Pro and Nova 2 Lite as the judge's backups only. Any other model needs an ADR | M |
 | NF-20 | Cost per document, per listing and per question is visible in Langfuse | M |

@@ -4,6 +4,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+### Added
+
+- Buyer and seller listings show an exterior colour check across gallery photos, the verified licence and the transport registry, with source labels, photo references and any conflicting pair (spec 029, C-20). Evidence changes refresh the check and photo disagreement can add a yellow Identity reason.
+
 ### Fixed
 
 - The Identity badge recognizes equivalent paint-colour labels such as white and ivory white while retaining the original licence and registry evidence (spec 028, C-3).
