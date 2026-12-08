@@ -2,9 +2,9 @@
 
 ## 1. Goal
 
-A signed-in user tells the home chat bar they want to sell their car and gives the plate, typed or as a photo of the plate or the vehicle licence. The chat shows the car from the registry, collects mileage, starting price, optional reserve and duration over as many messages as it takes, shows a summary, and creates the draft when the seller presses the button. A car the seller already has listed is recognised, by its plate or by words such as "my Audi", and the chat continues with that listing instead of opening a second one. A seller sells at most 3 cars at once.
+A signed-in user tells the home chat bar they want to sell their car and gives the plate, typed or as a photo of the plate or the vehicle licence. The chat shows the car from the registry, collects mileage, starting price, optional reserve and duration over as many messages as it takes, shows a summary, and creates the draft when the seller presses the button. A car the seller already has listed is recognised, by its plate or by words such as "my Audi", and the chat continues with that listing instead of opening a second one. A seller sells at most 3 cars at once. Once the draft exists the seller adds the photos and documents and submits without leaving the chat (added 8 Dec). The check then also looks at the car's photos (024d, from Sagy Galor's review, section 10).
 
-Implements ADR 006. Requirements: Q-16 to Q-19, L-18, L-19, W-13; touches Q-6, Q-11, L-1, U-2. `docs/spec.md` sections 2, 3, 5 and 8 (text in section 9 below). First in the cut order (Tomer's call only).
+Implements ADR 006. Requirements: Q-16 to Q-20, C-20, L-18, L-19, W-13; touches Q-6, Q-11, L-1, U-2. `docs/spec.md` sections 2, 3, 5 and 8 (text in section 9 below). First in the cut order (Tomer's call only).
 
 ```mermaid
 sequenceDiagram
@@ -36,13 +36,14 @@ sequenceDiagram
 
 The model returns typed values and nothing else. The browser carries the draft between messages; listing-service stores no conversation. The only writes are the two existing listing routes, called on the seller's click.
 
-Three parts, three PRs, all three can start at once (each mocks its neighbour from section 4):
+Four parts. 024a, 024b and 024c can start at once (each mocks its neighbour from section 4); 024d starts after they are merged, because it touches the same services:
 
 | Part | Service | Branch |
 |---|---|---|
 | 024a | agent-service: `intent` on find filters, the fields route, the plate-photo route | `feat/024a-sell-chat-agent` |
 | 024b | listing-service: the two listing rules, `intent` on find, the turn route, the plate-photo route; `docs/spec.md` | `feat/024b-sell-chat-listing` |
-| 024c | web: the two icons, the sell view | `feat/024c-sell-chat-web` |
+| 024c | web: the two icons, the sell view, uploads and submit in the chat | `feat/024c-sell-chat-web` |
+| 024d | photo check: agent-service, listing-service, worker, web, one PR | `feat/024d-photo-check` |
 
 ## 2. Functional requirements
 
@@ -114,11 +115,22 @@ Three parts, three PRs, all three can start at once (each mocks its neighbour fr
   - one line asking for everything in `missing`, mentioning the optional reserve the first time prices are asked for;
   - a message that changed nothing: one line saying so, and what is still needed.
 - **SW-7** When `duration` is missing the five lengths are also shown as buttons. A click posts a turn with empty text and that duration in the draft: no model call.
-- **SW-8 (Q-17)** When `ready` with no own listing: the web asks `POST /listings/text` for the title and description (021) and shows the summary: the car, mileage, starting price, reserve or "none", duration, the title and description in the page's language, and "Create draft". The click calls `POST /listings`; on `201` the browser goes to the seller's page for that draft, where photos and documents are added and the text can be edited. One line under the button says so.
+- **SW-8 (Q-17)** When `ready` with no own listing: the web asks `POST /listings/text` for the title and description (021) and shows the summary: the car, mileage, starting price, reserve or "none", duration, the title and description in the page's language, and "Create draft". The click calls `POST /listings`; on `201` the chat stays open and is now about that draft (SW-13).
 - **SW-9** "Continue in the form" is on every summary, and is the only button when the text cannot be written (`503`, `429`, or a personal import, which gets no generated text): it saves the plate, the lookup and the fields in the sell form's session store (021 WS-5) and opens the sell form.
 - **SW-10 (Q-19)** An own listing: its card with the status pill. `draft` or `check_failed`: a line saying the seller already has this car as a draft, its values, "Open draft", and, when `ready`, "Save changes", which calls `PATCH /listings/{id}` with the changed fields. `checking` or `live`: a line saying the car is already listed, with a link to the car page and to the seller's page; nothing can be typed into it.
 - **SW-11** `429` shows the wait in minutes, `503` asks to try again; the typed text stays in the bar and the draft is kept. `409 listing_limit_reached` and `409 car_already_yours` from the create route show their sentences with a link to My listings, in the chat and in the sell form.
+- **SW-13 (Q-20)** Once the chat is about an own draft (just created, or SW-10's), the log shows the draft page's own controls: car photos, documents, what is still missing (W-12) and Submit. They call the existing photo, document and submit routes; no new route. A link opens the draft page, where the text can be edited.
+- **SW-14 (Q-20)** From then on a file chosen with the attach or camera icon is a document for that draft (PDF, JPEG or PNG, the limits of D-1), not a plate photo; attach accepts PDF too. The model names its type during the check (D-4), as on the draft page. Car photos are added with the photo control in the log.
+- **SW-15** Submit in the chat does what the draft page's Submit does; on `202` the browser goes to the seller's page for the listing, which shows the check's progress.
 - **SW-12** Every string in both catalogues (I-1); RTL correct in Hebrew, plates and numbers left to right (I-3); the I-13 page test covers the sell view.
+
+### 024d: photo check (C-20)
+
+- **PC-1** During a listing's check, beside the document reading, one vision call looks at all the listing's photos (up to 8, scaled as 006b) together with the registry's make, model, year, body type and colour. It returns `model_matches` and `colour_matches`, each `yes`, `no` or `unclear`, and `damage`: up to 10 items `{photo, part, kind}` with `part` one of `front`, `rear`, `left`, `right`, `roof`, `glass`, `wheels`, `interior` and `kind` one of `dent`, `scratch`, `crack`, `rust`, `missing_part`. Structured output, validated in code; the prompt says to report only what is plainly visible.
+- **PC-2** The result is stored as facts with a new source, `photo`, each naming its photo. Photo facts are replaced on every check.
+- **PC-3** Two badge rules, in code: `identity.photo_mismatch`, yellow, when the model or the colour is `no`; `condition.photo_damage`, yellow, naming the parts. A photo fact never gives red and never gives green (C-6: photos are the seller's own). `unclear`, `yes` and no damage add no reason: the listing never claims the photos show a clean car.
+- **PC-4** The photo check cannot fail a listing: if the call fails after the client's retries the check goes on without photo facts, and the failure is logged. NF-12's 90 s still holds; the call runs in parallel with the documents.
+- **PC-5** Both reasons have sentences in both catalogues and show the photo they came from. Trace `photo_review` in Langfuse (NF-29). One call per check, about $0.05.
 
 ## 3. Non-functional requirements
 
@@ -143,6 +155,8 @@ Three parts, three PRs, all three can start at once (each mocks its neighbour fr
 | `POST /internal/v1/find/filters` | as today | as today plus `intent: "find" \| "sell"` | as today |
 | `POST /internal/v1/sell/fields` | `{text, asked: [field], my_cars: [{ref, make, model, year, title}]}` | `200 {plate?, mileage?, starting_price?, reserve_price?, duration?, my_car?, dropped: [{field, value}]}` | `422`, `502 sell_model_invalid`, `503 sell_unavailable` |
 | `POST /internal/v1/sell/plate-photo` | the image bytes | `200 {plate: string \| null, seen: "plate" \| "licence" \| "neither"}` | `413`, `415 unsupported_image`, `422 unreadable_image`, `503 sell_unavailable` |
+
+For 024d: `POST /internal/v1/photos/review` on agent-service, body `{photos: [{id, s3_key}], car: {make, model, year, body_type, colour}}`, success `200 {model_matches, colour_matches, damage: [{photo, part, kind}]}`, errors `422`, `503 photo_review_unavailable`. The facts reach listing-service the way a document's facts do, under the same `check_attempt` (017).
 
 ### listing-service, public
 
@@ -205,13 +219,25 @@ The turn answer:
 22. **AC-22 (SW-10)** An own draft shows its values, "Open draft" and, after a changed value, "Save changes" calling `PATCH` with only the changed fields; an own live listing shows the two links and no buttons that write.
 23. **AC-23 (SW-11, SW-12)** `429` and `503` keep the typed text and the draft; both `409` sentences appear in the chat and in the sell form; in Hebrew the view is RTL with plates left to right and the I-13 test passes.
 
-**Real, on the instance, after all three are deployed**
+**024c, uploads in the chat** (API mocked)
 
-24. **AC-24** Tomer, on the deployed site: one car from a typed plate in Hebrew, one from a plate photo taken on a phone, one from a licence photo, each to a draft; "my Audi" typed while the Audi is live returns the Audi and no draft; each model call visible as a trace once the Langfuse keys are set. About 15 model calls, under $0.50. Recorded in a status note.
+25. **AC-25 (SW-13)** After `201` the chat stays, shows the photo and document controls, the missing list and Submit, and each calls its existing route.
+26. **AC-26 (SW-14)** With an own draft, a chosen PDF or JPEG goes to the documents route of that draft and not to the plate-photo route; without a draft a PDF is refused.
+27. **AC-27 (SW-15)** Submit calls the submit route and navigates on `202`; a `409 listing_limit_reached` shows its sentence in the chat.
+
+**024d** (Bedrock and S3 mocked)
+
+28. **AC-28 (PC-1)** One call carries every photo and the five registry values; a reply with an unknown `part` loses that item and keeps the rest.
+29. **AC-29 (PC-2, PC-3)** `colour_matches: no` gives a yellow Identity reason and one dent gives a yellow Condition reason, each pointing at its photo; table-driven: no combination of photo facts gives red or green, and `unclear` gives no reason; a second check replaces the photo facts.
+30. **AC-30 (PC-4)** With the review route failing, the listing still goes `live` with no photo reason and the failure is logged.
+
+**Real, on the instance, after all four are deployed**
+
+24. **AC-24** Tomer, on the deployed site: one car from a typed plate in Hebrew, one from a plate photo taken on a phone, one from a licence photo, each to a draft; "my Audi" typed while the Audi is live returns the Audi and no draft; one draft taken from plate to `checking` without leaving the chat, a document added from the attach icon; the photo check's result on one real car looked at by Tomer; each model call visible as a trace once the Langfuse keys are set. About 25 model calls, under $1. Recorded in a status note.
 
 ## 6. Out of scope
 
-A custom end time in the chat (the form has it); uploading the listing's photos or documents in the chat; submitting from the chat; editing the title or description in the chat; follow-up memory beyond the draft (Q-10); a webcam dialog on desktop; storing the conversation or the photo; withdrawing or deleting a draft (L-12 is still a could); chat lines written by the model; the sell chat on the car page's bar; anything for the MCP endpoint.
+A custom end time in the chat (the form has it); a photo check that can turn a badge red or green; damage severity or repair cost; a price estimate (007, on hold); editing the title or description in the chat; follow-up memory beyond the draft (Q-10); a webcam dialog on desktop; storing the conversation or the photo; withdrawing or deleting a draft (L-12 is still a could); chat lines written by the model; the sell chat on the car page's bar; anything for the MCP endpoint.
 
 ## 7. Left to the Builder
 
@@ -219,7 +245,7 @@ Prompt wording within SA-1, SA-3 and SA-5; the layout of the log, the summary an
 
 ## 8. Order and review
 
-All three parts start at once. 024b is merged before 024c is checked on the instance. Each PR adds its `CHANGELOG.md` line and maps its changes to the ids above. AC-24 closes the spec.
+024a, 024b and 024c start at once. 024b is merged before 024c is checked on the instance. 024d comes last and is the first part to drop if the days run out. Each PR adds its `CHANGELOG.md` line and maps its changes to the ids above. AC-24 closes the spec.
 
 ## 9. Text for `docs/spec.md` (024b's PR; the file stays at 4 pages)
 
@@ -227,3 +253,15 @@ All three parts start at once. 024b is merged before 024c is checked on the inst
 - Section 3, row 1, user column: add at the end "in the form or in the chat, where a photo of the plate or the licence also works".
 - Section 5, Accounts row: add "A seller has at most 3 cars in checking or live, and one open listing per car."
 - Section 8, a new row 4, the judge becoming row 5: "| 4 | Sell in chat | Claude Sonnet (vision for the photo) | the seller's words or a plate photo → typed draft fields | The model only returns typed values, each validated in code. The draft is created by the form's own route, on the seller's click |"
+- Section 8, row 1 (document reader), guard column: add "The check also looks at the car's photos once: a mismatch with the registry or visible damage can only add a yellow reason."
+
+## 10. Sagy Galor's ideas (email, 8 Dec)
+
+| Idea | Decision |
+|---|---|
+| Make it clear in the demo that the chat is the product | This spec: selling starts, continues and is submitted in the chat |
+| Vision on the car photos, for damage or a mismatch with the seller's claims | In: 024d |
+| Mileage that does not fit the test history | Already built: the mileage timeline (C-7) turns History red on a reading lower than an earlier one. A rule in code, on purpose |
+| Price estimate from similar verified listings | Not in: the site has too few listings to compare, and the price range (007) is on hold until a source of asking prices exists |
+| An eval set for document extraction | Already planned: spec 013, 25 real documents, exact match per field. Waits for the documents |
+

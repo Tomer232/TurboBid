@@ -83,7 +83,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | L-8 | After a listing is live, the plate, mileage, starting price and end time cannot change. The seller can still add documents and answer questions | M |
 | L-9 | Anyone can list live listings and open one. Default order: trust rank (C-16), then ending soonest. "Ending soonest" is offered as a second order | M |
 | L-10 | The list can be filtered by make, model, year range, current price and badge colour | S |
-| L-11 | A listing needs at least 1 photo to be submitted and can have up to 8. Photos are displayed and never analysed. The odometer photo is a document (D-4), not one of these | M |
+| L-11 | A listing needs at least 1 photo to be submitted and can have up to 8. Photos are displayed, and looked at once per check by the photo check (C-20). The odometer photo is a document (D-4), not one of these | M |
 | L-12 | A seller can withdraw a listing that has no bids | C |
 | L-13 | A plate that already has a listing in `checking` or `live` cannot be submitted again (`plate_already_listed`). Enforced by the database, so two simultaneous submits cannot both succeed | M |
 | L-14 | For a car whose mileage the registry does not hold (G-7), the create form says so and recommends an odometer photo. The listing goes live without one; its History badge is then yellow at best, with the reason that the mileage is the seller's word only (spec 022, replacing spec 019's block) | M |
@@ -148,6 +148,7 @@ The model reads documents. Code decides everything in this section.
 | C-17 | **Expiry.** A claims report counts for 30 days from its issue date; an inspection report gives green for 90 days. After that the document still shows, and its badge drops to yellow with the reason "document expired". A nightly job re-evaluates | M |
 | C-18 | Only an original PDF with a text layer can give green from a claims report. A photo or scan of one gives at most yellow, with the reason stated | S |
 | C-19 | Per-model statistics (G-13) appear beside the badges as context, labelled as about the model. They never change a colour | S |
+| C-20 | **Photo check.** During the check one model call compares the car's photos with the registry's make, model, body type and colour and lists plainly visible damage. A mismatch adds a yellow Identity reason and damage a yellow Condition reason, each pointing at its photo. Photos never give red or green (C-6), and a failed photo check never blocks the listing (spec 024d) | S |
 
 **Identity: is this the car?**
 
@@ -204,6 +205,7 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | Q-17 | In the sell chat the model only returns typed values: plate, mileage, prices, duration, and which of the seller's own cars is meant. Code validates each with the sell form's rules and decides what is still missing. The draft is created, or an existing draft changed, by the form's own routes and only when the seller presses the button on the summary. The model has no tool that writes | S |
 | Q-18 | The plate can be given as a photo of the car's plate or of the vehicle licence (JPEG or PNG, up to 10 MB). One model call reads the plate or says it cannot; it never guesses a digit. The photo is not stored | S |
 | Q-19 | A car the seller already has open (L-19) is recognised in the chat by its plate or by words naming it. The chat then continues with that listing: a draft can be changed from the chat, a listing in `checking` or `live` is shown with its links and cannot be changed (L-8). No second listing is created | S |
+| Q-20 | Once the chat is about the seller's draft, the photos and documents are added and the listing is submitted in the chat, through the draft page's own routes. A file sent from the chat bar is then a document for that draft (spec 024) | S |
 
 ## 8. Bidding and auction (B)
 
@@ -356,7 +358,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 
 | ID | Requirement | P |
 |---|---|---|
-| NF-17 | Two model calls per document: classify, then extract. An odometer photo is read twice (D-10). The badges, the trust rank, the nudges and the listing card use no model call. Embedding calls are not counted | M |
+| NF-17 | Two model calls per document: classify, then extract. An odometer photo is read twice (D-10). One call per check looks at the car's photos (C-20). The badges, the trust rank, the nudges and the listing card use no model call. Embedding calls are not counted | M |
 | NF-18 | At most 5 agent steps per question. A max-token cap on every call | M |
 | NF-19 | Models, within the staff's limit (the account allows Claude Sonnet and Haiku and Amazon Nova, ADR 005): Claude Sonnet for reading documents, for the assistant and for the evaluation judge; Amazon Nova Pro and Nova 2 Lite as the judge's backups only. Any other model needs an ADR | M |
 | NF-20 | Cost per document, per listing and per question is visible in Langfuse | M |
@@ -398,7 +400,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 
 ## 16. Cut order if time runs short
 
-First every should and could item above. Then: 1. sell in chat (Q-16 to Q-19, W-13; L-18 and L-19 stay) 2. the MCP endpoint 3. find me a car (Q-11, Q-12). The price range is already on hold (section 10). The registry, the documents, the badges, the trust rank, questions with quotes and the auction stay. Only Tomer triggers a cut.
+First every should and could item above. Then: 1. the photo check (C-20), then sell in chat (Q-16 to Q-20, W-13; L-18 and L-19 stay) 2. the MCP endpoint 3. find me a car (Q-11, Q-12). The price range is already on hold (section 10). The registry, the documents, the badges, the trust rank, questions with quotes and the auction stay. Only Tomer triggers a cut.
 
 ## 17. Decisions
 
