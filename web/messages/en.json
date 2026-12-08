@@ -1,4 +1,34 @@
 {
+  "colour_check": {
+    "heading": "Exterior colour check",
+    "status": {
+      "clear": "Colour evidence agrees",
+      "discrepancy": "Colour discrepancy",
+      "incomplete": "Colour check incomplete"
+    },
+    "sources": {
+      "photos": "Exterior photos",
+      "licence": "Vehicle licence",
+      "registry": "Transport registry"
+    },
+    "missing_label": "No usable colour recorded",
+    "photo_link": "Photo {number}",
+    "photo": {
+      "missing": "No exterior photos are available.",
+      "unreadable": "The uploaded photos could not be read.",
+      "insufficient_light": "The lighting did not allow a reliable paint reading.",
+      "no_exterior": "The photos do not clearly show the painted exterior.",
+      "ambiguous_vehicle": "The photos did not clearly identify a single subject vehicle.",
+      "multiple_colours": "The photos show more than one body paint colour.",
+      "uncertain": "The exterior paint could not be identified reliably.",
+      "unavailable": "The photo review service was unavailable.",
+      "pending": "The current photos and colour labels have yet to be reviewed."
+    },
+    "uncertain_pair": "At least one pair of colour labels could not be compared reliably.",
+    "all_compatible": "Every pair of sources describes compatible paint.",
+    "conflict": "{left} ({leftLabel}) and {right} ({rightLabel}) disagree.",
+    "official_change": "The transport registry records an official colour change."
+  },
   "badge_colours": {
     "green": "Green",
     "yellow": "Yellow",
@@ -7,6 +37,7 @@
   },
   "badge_rules": {
     "identity": {
+      "photo_colour_mismatch": "Exterior paint in the photos conflicts with a recorded colour",
       "colour_mismatch": "Licence colour differs from the registry",
       "ownership_date_mismatch": "Licence ownership date differs from the registry",
       "no_licence": "No vehicle licence uploaded",
