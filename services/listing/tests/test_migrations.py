@@ -387,3 +387,18 @@ def test_021_ac16_the_title_is_copied_into_both_languages(database_url):
     assert title == "testing"
     command.upgrade(cfg, "head")
     engine.dispose()
+
+
+def test_024_sell_requests_is_added_and_removed(database_url):
+    """Spec 024 SL-7: 0013 adds listing.sell_requests and its downgrade drops it."""
+    url, engine = _scratch_database(database_url, "_mig024")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "head")
+    assert "sell_requests" in inspect(engine).get_table_names(schema="listing")
+    index_names = {i["name"] for i in inspect(engine).get_indexes("sell_requests", "listing")}
+    assert "ix_sell_requests_user" in index_names
+
+    command.downgrade(cfg, "0012")
+    assert "sell_requests" not in inspect(engine).get_table_names(schema="listing")
+    command.upgrade(cfg, "head")
+    engine.dispose()

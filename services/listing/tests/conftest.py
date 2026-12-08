@@ -7,6 +7,7 @@ named in it is dropped and recreated, then migrated from empty to head.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -108,7 +109,7 @@ def _clean(request: pytest.FixtureRequest) -> None:
                 "registry.recalls, registry.recall_campaigns, registry.model_specs, "
                 "registry.list_prices, registry.plate_status, registry.licensed_garages, "
                 "registry.datasets, registry.history, registry.load_runs, registry.model_stats, "
-                "listing.find_requests, listing.listing_text_requests "
+                "listing.find_requests, listing.listing_text_requests, listing.sell_requests "
                 "CASCADE"
             )
         )
@@ -176,6 +177,16 @@ def make_client(app):
     yield factory
     for c in clients:
         c.__exit__(None, None, None)
+
+
+@pytest.fixture
+def no_listing_limit(app) -> Iterator[None]:
+    """For tests that need more listings in checking or live from one seller than spec 024
+    SL-1 allows, and are not about that rule."""
+    original = app.state.settings
+    app.state.settings = replace(original, seller_listing_limit=1_000)
+    yield
+    app.state.settings = original
 
 
 @pytest.fixture

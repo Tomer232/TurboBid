@@ -11,7 +11,9 @@ def _ids(resp):
     return [item["id"] for item in resp.json()["items"]]
 
 
-def test_ac17_public_list_live_only_ordered(client, make_client, add_vehicle, engine):
+def test_ac17_public_list_live_only_ordered(
+    client, make_client, add_vehicle, engine, no_listing_limit
+):
     """AC-17: only live listings, highest rank_key first then soonest ends_at; no drafts."""
     for plate in ("1111111", "2222222", "3333333", "4444444", "5555555"):
         add_vehicle(plate)

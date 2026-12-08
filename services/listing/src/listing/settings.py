@@ -45,6 +45,10 @@ class Settings:
     find_rate_limit_per_hour: int = 20
     # Spec 016 NF-8: a listing in `checking` this long after its last status change is stuck.
     check_timeout_minutes: int = 10
+    # Spec 024 SL-1: listings one seller may have in checking or live at once.
+    seller_listing_limit: int = 3
+    # Spec 024 SL-7: sell chat turns and plate photos per user per rolling hour.
+    sell_rate_limit_per_hour: int = 30
 
     def __post_init__(self) -> None:
         if not self.session_secret or len(self.session_secret) < MIN_SECRET_LENGTH:
@@ -77,6 +81,8 @@ class Settings:
             address_hash_salt=env_str("ADDRESS_HASH_SALT"),
             find_rate_limit_per_hour=env_int("FIND_RATE_LIMIT_PER_HOUR", 20),
             check_timeout_minutes=env_int("CHECK_TIMEOUT_MINUTES", 10),
+            seller_listing_limit=env_int("SELLER_LISTING_LIMIT", 3),
+            sell_rate_limit_per_hour=env_int("SELL_RATE_LIMIT_PER_HOUR", 30),
         )
 
 

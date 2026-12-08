@@ -13,6 +13,7 @@ from listing_testkit import create_listing, listing_body, make_live, sign_up, tr
 from sqlalchemy.orm import Session
 
 PLATE = "1234567"
+OTHER_PLATE = "1234568"
 NOW = datetime(2026, 12, 7, 10, 0, tzinfo=UTC)
 REGISTRY_KM = 111_895
 
@@ -44,8 +45,8 @@ def add_registry_reading(engine, plate: str = PLATE) -> None:
         session.commit()
 
 
-def custom_draft(client, ends_in: timedelta) -> dict:
-    return create_listing(client, duration="custom", custom_ends_at=iso(NOW + ends_in))
+def custom_draft(client, ends_in: timedelta, plate: str = PLATE) -> dict:
+    return create_listing(client, plate, duration="custom", custom_ends_at=iso(NOW + ends_in))
 
 
 # ---------- AC-12: mileage against the registry ----------
@@ -102,7 +103,8 @@ def test_ac13_one_language_is_copied_into_the_other(client, add_vehicle, db):
     assert (stored.description_he, stored.description_en) == ("Hybrid.", "Hybrid.")
     assert hebrew_only["title"] == {"he": "קיה נירו 2018", "en": "קיה נירו 2018"}
 
-    both = create_listing(client, title={"he": "קיה נירו 2018", "en": "Kia Niro 2018"})
+    add_vehicle(OTHER_PLATE)  # spec 024 SL-2: one open listing per car
+    both = create_listing(client, OTHER_PLATE, title={"he": "קיה נירו 2018", "en": "Kia Niro 2018"})
     assert both["title"] == {"he": "קיה נירו 2018", "en": "Kia Niro 2018"}
 
 
@@ -228,9 +230,10 @@ def test_ac18_custom_end_out_of_range_on_create_and_patch(client, add_vehicle, e
 
 def test_ac18_the_range_includes_its_ends(client, add_vehicle):
     add_vehicle(PLATE)
+    add_vehicle(OTHER_PLATE)  # spec 024 SL-2: one open listing per car
     sign_up(client)
-    for ends_in in (timedelta(minutes=10), timedelta(days=30)):
-        draft = custom_draft(client, ends_in)
+    for plate, ends_in in ((PLATE, timedelta(minutes=10)), (OTHER_PLATE, timedelta(days=30))):
+        draft = custom_draft(client, ends_in, plate)
         assert draft["duration"] == "custom"
         assert datetime.fromisoformat(draft["custom_ends_at"]) == NOW + ends_in
 
