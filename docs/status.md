@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-08 |
-| TurboBid `main` synced to | 37e1703 (PR #134 merge, spec 024c), deployed and serving. Last tag `v0.5.0` on f043f2c; `v0.6.0` is being cut |
+| TurboBid `main` synced to | a4445e7 (PR #136 merge, the v0.6.0 cut); 37e1703 (spec 024c) is deployed and checked by hand. Last tag `v0.6.0` on a4445e7 |
 | Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Next session, in order
@@ -11,7 +11,6 @@
 - **On hold (Tomer, 8 Dec, low on usage):** 024d (photo check, one Opus Builder; first part of 024 to drop) and spec 011 AC-9 (a broken commit leaves the previous release serving; a small Builder PR and its revert)
 - **Spec 024 AC-24:** Tomer runs it on the site. Needs a plate that is not listed yet: a typed plate in Hebrew, a plate photo from a phone, a licence photo, "my Audi", one draft taken to `checking` in the chat with a document from the attach icon
 - **`docs/spec.md` page count:** 024b added about 120 words (1992 to 2112). Tomer checks it is still 4 pages; trim if not
-- **Tag `v0.6.0`** once its release PR is merged (017 to 024c and the deploy fix)
 - **Tomer looks at the site:** 023 AC-16 in both languages, 021 AC-30, 022 AC-15, the sell view (024c) in both languages, and the real photos on the ten listings
 1. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
 2. **Still no real call:** document reading (006b, needs real documents). 013b waits for the documents too; the judge chain is confirmed in the instance's environment
