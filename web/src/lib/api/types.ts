@@ -421,4 +421,60 @@ export interface FindOut {
   language: "he" | "en";
   ranking: "blended" | "trust_only";
   results: FindResultOut[];
+  /** Q-16 (spec 024 SL-3): `sell` when the words were about selling a car of one's own.
+   * Optional until listing-service sends it (024b). */
+  intent?: "find" | "sell";
 }
+
+// ---------- sell in chat (spec 024) ----------
+
+/** L-4: the lengths the chat offers; a custom end time is the form's alone. */
+export type FixedDuration = Exclude<Duration, "custom">;
+
+/** SL-4: what the chat has gathered so far. The browser carries it between messages. */
+export interface SellDraft {
+  plate?: string;
+  mileage?: number;
+  starting_price?: number;
+  reserve_price?: number;
+  duration?: FixedDuration;
+}
+
+export type SellDraftField = keyof SellDraft;
+
+/** SL-5.9: the fields a listing needs, in the order the chat asks for them. */
+export type RequiredSellField = Exclude<SellDraftField, "reserve_price">;
+
+export interface SellTurnIn {
+  text: string;
+  draft: SellDraft;
+  /** The fields the chat last asked for, in order. */
+  asked: SellDraftField[];
+  /** The seller's own listing the chat is about. */
+  listing_id?: string;
+}
+
+/** A turn's problem: a code the web words, on a field or (`null`) on the car as a whole. */
+export interface SellProblem {
+  field: SellDraftField | null;
+  code: string;
+}
+
+/** SL-5: the answer of `POST /sell/turns`. */
+export interface SellTurnOut {
+  draft: SellDraft;
+  car: CarCard | PersonalImportCard | null;
+  /** The caller's own open listing for this car. */
+  listing: SellerListingOut | null;
+  missing: RequiredSellField[];
+  problems: SellProblem[];
+  ready: boolean;
+}
+
+/** SL-9: the plate read from a photo, digits only, or null when none could be read. */
+export interface PlatePhotoOut {
+  plate: string | null;
+}
+
+/** `PATCH /listings/{id}`: only the fields that change. */
+export type ListingPatchIn = Partial<Pick<SellerListingOut, "mileage" | "starting_price" | "reserve_price" | "duration">>;

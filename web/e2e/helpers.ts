@@ -40,6 +40,8 @@ interface ApiSetup {
   noLive?: boolean;
   /** The rank list answers 500. */
   failRank?: boolean;
+  /** Spec 024 L-18: the most cars a seller can have checking or live; no limit when left out. */
+  listingLimit?: number;
 }
 
 /** Restores the mock API's fixtures, changed as `setup` asks. */

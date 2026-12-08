@@ -8,15 +8,19 @@ import type {
   ListingCreateIn,
   ListingDetailOut,
   ListingPage,
+  ListingPatchIn,
   ListingTextIn,
   ListingTextOut,
   MyBidPage,
   PhotoOut,
   PlateLookupOut,
+  PlatePhotoOut,
   QuestionOut,
   SellerListingDetailOut,
   SellerListingOut,
   SellerListingPage,
+  SellTurnIn,
+  SellTurnOut,
   UserOut,
 } from "./types";
 import { uploadFile } from "./upload";
@@ -150,6 +154,25 @@ export function getAwaitingReplies(): Promise<AwaitingReplyList> {
 
 export function findCars(text: string): Promise<FindOut> {
   return apiRequest(`${BASE}/listings/find`, { method: "POST", ...jsonBody({ text }) });
+}
+
+// ---------- sell in chat (spec 024) ----------
+
+/** SL-4: one message of the sell chat. Nothing is written; the answer says what is still needed. */
+export function sendSellTurn(turn: SellTurnIn): Promise<SellTurnOut> {
+  return apiRequest(`${BASE}/sell/turns`, { method: "POST", ...jsonBody(turn) });
+}
+
+/** SL-9: the plate in a photo of the car or of its licence. The photo is not kept. */
+export function readPlatePhoto(image: File): Promise<PlatePhotoOut> {
+  const form = new FormData();
+  form.append("image", image);
+  return apiRequest(`${BASE}/sell/plate-photos`, { method: "POST", body: form });
+}
+
+/** SW-10: a draft's changed values, from the chat. */
+export function updateListing(listingId: string, fields: ListingPatchIn): Promise<SellerListingOut> {
+  return apiRequest(listingPath(listingId), { method: "PATCH", ...jsonBody(fields) });
 }
 
 /** Photo URLs in API answers are listing-service paths; the browser reaches them here. */
