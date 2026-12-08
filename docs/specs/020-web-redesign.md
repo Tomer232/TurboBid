@@ -187,7 +187,7 @@ WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auc
 ### 4.7 Languages (both parts)
 
 - **LG-1** Every new string is in `web/messages/ui/he.json` and `en.json` (I-1). The Hebrew is the Builder's draft; Tomer reviews it.
-- **LG-2** Logical CSS properties only (I-3). In Hebrew the mosaic's cover is at the inline start (the right), the arrows and their order are mirrored, and the price bar starts with the high bid at the right.
+- **LG-2** Spec 025 keeps the photo order fixed with the cover on the physical left in both languages. Other layout follows I-3: in Hebrew the arrows and their order mirror, and the price bar starts with the high bid at the right.
 - **LG-3** Prices, time left, mileage, plates and years read left to right inside Hebrew text (I-4), formatted by `useFormats` (I-5).
 
 ## 5. Non-functional requirements
@@ -235,7 +235,7 @@ API mocked in every test, as in 010. "Both locales" means the test runs in `he` 
 14. **AC-14 (HM-13, HM-14, HM-16)** After Find, Featured, the rows and the list are gone, the chips match the returned filters, the heading carries the count, up to 5 result cards each show their "why" line, and the text is still in the bar. "Back to all auctions" restores the browsing view and empties the bar.
 15. **AC-15 (HM-15)** Removing one of two chips requests `GET /listings` with the remaining filter and shows plain cards; removing the last one restores the browsing view.
 16. **AC-16 (HM-17)** A search with no match shows the chips and the no-match sentence.
-17. **AC-17 (I-13, LG-1 to LG-3)** The I-13 page test covers home in its three states (browsing, results, closed) in both locales. In Hebrew the cover is at the right of the mosaic and a price inside the pill reads left to right.
+17. **AC-17 (I-13, LG-1 to LG-3)** The I-13 page test covers home in its three states (browsing, results, closed) in both locales. In Hebrew the cover stays on the physical left per spec 025 and a price inside the pill reads left to right.
 18. **AC-18 (NFR)** axe finds no serious or critical violation on home, browsing and results, both locales.
 
 **020b**
