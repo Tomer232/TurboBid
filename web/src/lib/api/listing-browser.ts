@@ -92,8 +92,8 @@ export function writeListingText(request: ListingTextIn): Promise<ListingTextOut
 }
 
 /** The seller's own view when the session is the seller's; the public view otherwise. */
-export function getSellerListing(listingId: string): Promise<SellerListingDetailOut | ListingDetailOut> {
-  return apiRequest(listingPath(listingId), { cache: "no-store" });
+export function getSellerListing(listingId: string, signal?: AbortSignal): Promise<SellerListingDetailOut | ListingDetailOut> {
+  return apiRequest(listingPath(listingId), { cache: "no-store", signal });
 }
 
 export function submitListing(listingId: string): Promise<SellerListingOut> {
@@ -119,6 +119,12 @@ export function uploadDocument(
 export function deleteDocument(listingId: string, documentId: string): Promise<void> {
   return apiRequest(`${listingPath(listingId)}/documents/${encodeURIComponent(documentId)}`, {
     method: "DELETE",
+  });
+}
+
+export function recheckDocument(listingId: string, documentId: string): Promise<DocumentOut> {
+  return apiRequest(`${listingPath(listingId)}/documents/${encodeURIComponent(documentId)}/recheck`, {
+    method: "POST",
   });
 }
 

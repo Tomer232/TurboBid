@@ -39,6 +39,8 @@ export function CheckProgress({ documents }: { documents: SellerListingDocumentO
                 </span>
                 {/* A document's place in the check, icon and words together. */}
                 <span
+                  role="status"
+                  aria-label={document.original_filename}
                   className={cn(
                     "type-body-sm inline-flex items-center gap-1",
                     status === "failed" ? "text-flag" : "text-ink-muted",

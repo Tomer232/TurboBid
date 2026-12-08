@@ -54,6 +54,10 @@ export function isEditable(listing: SellerListingOut | null): listing is Editabl
   return listing !== null && EDITABLE_STATUSES.has(listing.status);
 }
 
+export function canAttachDocuments(listing: SellerListingOut | null): boolean {
+  return isEditable(listing) || listing?.status === "live";
+}
+
 /** Spec 024 SW-4 to SW-15: the sell chat's conversation. The browser carries the draft from
  * one message to the next; listing-service keeps no conversation, and nothing here is saved
  * across a reload. A failed request is returned to the caller, which keeps the typed text. */
@@ -63,10 +67,11 @@ export function useSellChat() {
   const [listing, setListing] = useState<SellerListingOut | null>(null);
   const [pending, setPending] = useState<SellPending>(null);
   const [reserveMentioned, setReserveMentioned] = useState(false);
+  const [documentTarget, setDocumentTarget] = useState<string | null>(null);
   const shownPlate = useRef<string | null>(null);
   const nextId = useRef(0);
   const photoUrls = useRef<string[]>([]);
-  // SW-14: the draft's files, so a file from the bar's icons becomes one of its documents.
+  // SW-14: a file from the bar's icons becomes one of the listing's documents.
   const files = useRef<ListingFilesHandle>(null);
 
   function addLines(...lines: ChatLine[]) {
@@ -156,7 +161,10 @@ export function useSellChat() {
     setReserveMentioned(false);
   }
 
-  return { entries, turn, listing, pending, files, sendMessage, sendPhoto, chooseDuration, created, saved, reset };
+  return {
+    entries, turn, listing, pending, files, documentTarget, setDocumentTarget,
+    sendMessage, sendPhoto, chooseDuration, created, saved, reset,
+  };
 }
 
 export type SellConversation = ReturnType<typeof useSellChat>;

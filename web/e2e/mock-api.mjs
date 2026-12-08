@@ -100,6 +100,7 @@ function reset({ extraLive = 0, featuredPhotos = 5, audiListing = false, noLive 
     users: USERS.map((user) => ({ ...user })),
     languageCalls: [],
     checkingReads: {},
+    documentReads: new Map(),
     idsGiven: 0,
   };
 }
@@ -318,7 +319,9 @@ function advanceCheck(listing) {
   const reads = state.checkingReads[listing.id] + 1;
   state.checkingReads[listing.id] = reads;
   if (reads <= CHECKING_READS) return;
-  const documents = listing.documents.map((document) => ({ ...document, check_status: "done" }));
+  const documents = listing.documents.map((document) => document.status === "uploaded"
+    ? readLiveDocument(document)
+    : document);
   const evaluated = sellerLiveListing(Date.now());
   const unverified = listing.car?.last_test_km == null && documents.length === 0;
   const badges = unverified
@@ -360,6 +363,9 @@ async function addPhoto(request, response, listing) {
 }
 
 async function addDocument(request, response, listing) {
+  if (!EDITABLE_STATUSES.has(listing.status) && listing.status !== "live") {
+    return problem(response, 409, "listing_not_editable");
+  }
   const file = await readUpload(request);
   const document = {
     id: newId("d1000000"),
@@ -371,9 +377,59 @@ async function addDocument(request, response, listing) {
     unreadable_reason: null,
     facts: [],
     check_status: "pending",
+    check_attempt: listing.status === "live" ? 1 : 0,
+    check_failure: null,
+    prior_result: false,
   };
   listing.documents.push(document);
-  send(response, 201, { id: document.id, original_filename: file.name, content_type: file.type, size_bytes: 1, page_count: null, status: "uploaded", created_at: new Date().toISOString() });
+  if (listing.status === "live") state.documentReads.set(document.id, 0);
+  send(response, 201, { ...document, content_type: file.type, size_bytes: 1, page_count: null, created_at: new Date().toISOString() });
+}
+
+function readLiveDocument(document) {
+  const licence = sellerLiveListing(Date.now()).documents[0];
+  return {
+    ...document,
+    status: "read",
+    document_type: "vehicle_licence",
+    issue_date: licence.issue_date,
+    issue_date_found: licence.issue_date_found,
+    unreadable_reason: null,
+    facts: licence.facts.map((fact, index) => ({ ...fact, id: `${document.id}-${index}` })),
+    check_status: "done",
+    prior_result: false,
+    check_failure: null,
+  };
+}
+
+function advanceLiveDocuments(listing) {
+  for (const document of listing.documents) {
+    const reads = state.documentReads.get(document.id);
+    if (reads === undefined) continue;
+    if (reads === 0) state.documentReads.set(document.id, 1);
+    else if (reads === 1) {
+      document.check_status = "reading";
+      state.documentReads.set(document.id, 2);
+    } else {
+      Object.assign(document, readLiveDocument(document));
+      listing.badges = listing.badges.map((badge) => badge.badge === "identity" ? { ...badge, colour: "yellow" } : badge);
+      state.documentReads.delete(document.id);
+    }
+  }
+}
+
+function recheckDocument(response, listing, id) {
+  const document = listing.documents.find((candidate) => candidate.id === id);
+  if (!document) return problem(response, 404, "document_not_found");
+  if (listing.status !== "live") return problem(response, 409, "document_recheck_requires_live");
+  if (!state.documentReads.has(id)) {
+    document.check_attempt = (document.check_attempt ?? 0) + 1;
+    document.check_status = "pending";
+    document.check_failure = null;
+    document.prior_result = document.status === "read";
+    state.documentReads.set(id, 0);
+  }
+  return send(response, 202, document);
 }
 
 /** `/listings/{id}/photos/{photo}` and `/listings/{id}/documents/{document}`, DELETE. */
@@ -382,6 +438,7 @@ function removeFile(response, listing, kind, fileId) {
   const index = files.findIndex((file) => file.id === fileId);
   if (index === -1) return problem(response, 404, kind === "photos" ? "photo_not_found" : "document_not_found");
   files.splice(index, 1);
+  if (kind === "documents") state.documentReads.delete(fileId);
   response.writeHead(204);
   response.end();
 }
@@ -658,12 +715,12 @@ async function find(request, response) {
 }
 
 async function listingRoute(request, response, apiPath) {
-  const match = /^\/listings\/([^/]+)(?:\/(bids|questions|submit|photos|documents)(?:\/([^/]+))?)?$/.exec(apiPath);
+  const match = /^\/listings\/([^/]+)(?:\/(bids|questions|submit|photos|documents)(?:\/([^/]+)(\/recheck)?)?)?$/.exec(apiPath);
   const listing = match && state.listings.find((candidate) => candidate.id === match[1]);
   const user = sessionUser(request);
   const isSeller = Boolean(listing && user?.id === listing.seller.id);
   if (!listing || (!isSeller && !PUBLIC_STATUSES.has(listing.status))) return problem(response, 404, "listing_not_found");
-  const [, , part, fileId] = match;
+  const [, , part, fileId, recheck] = match;
   const method = request.method;
 
   if (part === "photos" && method === "GET") {
@@ -681,6 +738,7 @@ async function listingRoute(request, response, apiPath) {
     if (!user) return problem(response, 401, "not_authenticated");
     if (!isSeller) return problem(response, 403, "not_owner");
     if (part === "submit") return submit(response, listing, user);
+    if (part === "documents" && recheck && method === "POST") return recheckDocument(response, listing, fileId);
     if (method === "DELETE") return removeFile(response, listing, part, fileId);
     return part === "photos" ? addPhoto(request, response, listing) : addDocument(request, response, listing);
   }
@@ -688,6 +746,7 @@ async function listingRoute(request, response, apiPath) {
     if (!user) return problem(response, 401, "not_authenticated");
     return isSeller ? updateListing(request, response, listing) : problem(response, 403, "not_owner");
   }
+  if (isSeller && listing.status === "live") advanceLiveDocuments(listing);
   if (isSeller && listing.status === "checking") advanceCheck(listing);
   return send(response, 200, withServerTime(isSeller ? listing : asPublicView(listing)));
 }
