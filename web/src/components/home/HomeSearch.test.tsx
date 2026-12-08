@@ -46,19 +46,26 @@ function chipTexts(): string[] {
 }
 
 describe("the chat bar on home (CB-2, CB-4 to CB-8)", () => {
-  it("AC-5: holds exactly one input and one button, with the home words, in English", () => {
+  it("AC-5, as spec 024 SW-1 amends it: one text input, the attach and camera icons, and Find, in English", () => {
     renderHome();
     const form = document.querySelector<HTMLFormElement>("#chat-bar")!;
-    expect(form.querySelectorAll("input")).toHaveLength(1);
-    expect(form.querySelectorAll("button")).toHaveLength(1);
+    expect(form.querySelectorAll('input[type="text"]')).toHaveLength(1);
+    expect([...form.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+      "Attach a photo of the plate or the vehicle licence",
+      "Take a photo",
+      "Find",
+    ]);
     expect(screen.getByLabelText("Describe the car you need")).toHaveAttribute("placeholder", "Type your search here");
-    expect(within(form).getByRole("button")).toHaveTextContent("Find");
+    expect(form.querySelector('input[capture="environment"]')).toHaveAttribute("accept", "image/jpeg,image/png");
   });
 
   it("AC-5: and in Hebrew", () => {
     renderHome("he");
     expect(screen.getByLabelText("תיאור הרכב שמחפשים")).toHaveAttribute("placeholder", "הקלידו כאן את החיפוש");
-    expect(within(document.querySelector<HTMLFormElement>("#chat-bar")!).getByRole("button")).toHaveTextContent("חיפוש");
+    const form = within(document.querySelector<HTMLFormElement>("#chat-bar")!);
+    expect(form.getByRole("button", { name: "חיפוש" })).toHaveAttribute("type", "submit");
+    expect(form.getByRole("button", { name: "צירוף תמונה של לוחית הרישוי או של רישיון הרכב" })).toBeVisible();
+    expect(form.getByRole("button", { name: "צילום תמונה" })).toBeInTheDocument();
   });
 
   it("CB-8: never takes focus on load, and the skip link points at it", () => {

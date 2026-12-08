@@ -1,0 +1,443 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page, type Request } from "@playwright/test";
+import { GENERATED_TEXT, LISTING_IDS, NEVER_TESTED_PLATE, PLATES } from "../test/fixtures.mjs";
+import { BUYER_ACCOUNT, expectOnlyItsOwnLanguage, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
+
+// Spec 024c. The mock API fakes the sell chat's model from the words: 7 or 8 digits are a plate,
+// "<n> km" the mileage, "start <n>" and "reserve <n>" the prices, "a week" a length, "my <word>"
+// the seller's own listing with that word in its title; "limit" is a 429 and "down" a 503. A
+// photo shows the plate PLATES.ok unless its name has "blank" in it. Selling words, or a plate
+// alone, are the `sell` intent of find.
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==",
+  "base64",
+);
+const JPEG = { name: "plate.jpg", mimeType: "image/jpeg", buffer: PNG };
+const PDF = { name: "licence.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") };
+
+const ATTACH = {
+  en: "Attach a photo of the plate or the vehicle licence",
+  he: "צירוף תמונה של לוחית הרישוי או של רישיון הרכב",
+};
+const CAMERA = { en: "Take a photo", he: "צילום תמונה" };
+const ATTACH_DOCUMENT = "Attach a document";
+
+test.beforeEach(async ({ request }) => {
+  await resetApi(request);
+});
+
+function bar(page: Page) {
+  return page.locator("#chat-bar");
+}
+
+function log(page: Page) {
+  return page.getByRole("log");
+}
+
+/** The thin card above the bar. */
+function alert(page: Page) {
+  return bar(page).locator("..").getByRole("alert");
+}
+
+/** Home, once its scripts have taken over. */
+async function openHome(page: Page, locale: "he" | "en" = "en") {
+  await page.goto(`/${locale}`);
+  await page.waitForLoadState("networkidle");
+}
+
+async function say(page: Page, text: string) {
+  await bar(page).locator('input[type="text"]').fill(text);
+  await bar(page).locator('input[type="text"]').press("Enter");
+}
+
+async function attach(page: Page, buttonName: string, file: { name: string; mimeType: string; buffer: Buffer }) {
+  const chooser = page.waitForEvent("filechooser");
+  await bar(page).getByRole("button", { name: buttonName }).click();
+  await (await chooser).setFiles(file);
+}
+
+function isSellCall(request: Request) {
+  return request.url().includes("/api/listing/sell/");
+}
+
+function nextRequest(page: Page, path: string, method = "POST") {
+  return page.waitForRequest((request) => request.method() === method && new URL(request.url()).pathname === `/api/listing${path}`);
+}
+
+/** Every request to the sell routes from now on. */
+function recordSellCalls(page: Page): string[] {
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (isSellCall(request)) calls.push(request.url());
+  });
+  return calls;
+}
+
+/** A draft of the signed-in user, made through the API as the sell form would. */
+async function createDraft(page: Page, plate: string): Promise<string> {
+  const response = await page.request.post("/api/listing/listings", {
+    data: {
+      plate,
+      mileage: 86400,
+      starting_price: 60000,
+      reserve_price: null,
+      duration: "7d",
+      custom_ends_at: null,
+      title: { en: "Mazda 3 for sale" },
+      description: {},
+    },
+  });
+  expect(response.status()).toBe(201);
+  return (await response.json()).id;
+}
+
+/** From the plate to the summary, as a buyer who has no listing yet. */
+async function reachSummary(page: Page, mileage = "86400") {
+  await signIn(page, BUYER_ACCOUNT, "en");
+  await openHome(page);
+  await say(page, PLATES.ok);
+  await expect(log(page).getByRole("region", { name: "From the registry" })).toBeVisible();
+  await say(page, `${mileage} km, start 60000, reserve 70000, a week`);
+  await expect(page.getByRole("region", { name: "Your listing" })).toBeVisible();
+}
+
+test.describe("AC-18 (SW-1, SW-2): the bar's icons", () => {
+  for (const locale of ["he", "en"] as const) {
+    test(`home has the attach button and, with a fine pointer, no camera, on /${locale}`, async ({ page }) => {
+      await openHome(page, locale);
+      await expect(bar(page).getByRole("button", { name: ATTACH[locale] })).toBeVisible();
+      await expect(bar(page).getByRole("button", { name: CAMERA[locale] })).toHaveCount(0);
+    });
+  }
+
+  test("the car page's bar has neither", async ({ page }) => {
+    await signIn(page, BUYER_ACCOUNT, "en", `/listings/${LISTING_IDS.live}`);
+    await expect(bar(page)).toBeVisible();
+    await expect(bar(page).getByRole("button", { name: ATTACH.en })).toHaveCount(0);
+    await expect(bar(page).locator('input[type="file"]')).toHaveCount(0);
+  });
+});
+
+test.describe("AC-18 (SW-2): with a coarse pointer", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  for (const locale of ["he", "en"] as const) {
+    test(`the camera button opens the back camera, on /${locale}`, async ({ page }) => {
+      await openHome(page, locale);
+      await expect(bar(page).getByRole("button", { name: CAMERA[locale] })).toBeVisible();
+      await expect(bar(page).getByRole("button", { name: ATTACH[locale] })).toBeVisible();
+      await expect(bar(page).locator('input[capture="environment"]')).toHaveCount(1);
+    });
+  }
+});
+
+test.describe("AC-19 (SW-3, SW-4): a photo from the bar", () => {
+  test("a JPEG goes to the photo route, then to a turn with its plate in the draft", async ({ page }) => {
+    await signIn(page, BUYER_ACCOUNT, "en");
+    await openHome(page);
+    const photo = nextRequest(page, "/sell/plate-photos");
+    const turn = nextRequest(page, "/sell/turns");
+    await attach(page, ATTACH.en, JPEG);
+    await photo;
+    expect((await turn).postDataJSON()).toMatchObject({ text: "", draft: { plate: PLATES.ok } });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sell your car");
+    await expect(log(page).getByRole("img", { name: "The photo you sent" })).toBeVisible();
+    await expect(log(page)).toContainText(`The plate in the photo reads ${PLATES.ok}.`);
+    await expect(log(page).getByRole("region", { name: "From the registry" })).toContainText("Mazda 3");
+  });
+
+  test("a photo with no readable plate says so and asks for it", async ({ page }) => {
+    await signIn(page, BUYER_ACCOUNT, "en");
+    await openHome(page);
+    await attach(page, ATTACH.en, { ...JPEG, name: "blank.jpg" });
+    await expect(log(page)).toContainText("No plate could be read in the photo. Type the plate number instead.");
+  });
+
+  test("a 12 MB file or a GIF calls nothing and shows its sentence", async ({ page }) => {
+    await signIn(page, BUYER_ACCOUNT, "en");
+    await openHome(page);
+    const calls = recordSellCalls(page);
+    await attach(page, ATTACH.en, { name: "car.gif", mimeType: "image/gif", buffer: PNG });
+    await expect(alert(page)).toHaveText("This file type is not accepted.");
+    await attach(page, ATTACH.en, { ...JPEG, buffer: Buffer.alloc(12 * 1024 * 1024) });
+    await expect(alert(page)).toHaveText("This file is too large.");
+    expect(calls).toEqual([]);
+  });
+
+  test("signed out, selling words or a photo show the sign-in line and call no sell route", async ({ page }) => {
+    await openHome(page);
+    const calls = recordSellCalls(page);
+    await say(page, "I want to sell my car");
+    await expect(alert(page)).toHaveText("Sign in to sell your car here.");
+    await expect(alert(page).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/en/sign-in?next=%2F");
+    await attach(page, ATTACH.en, JPEG);
+    await expect(alert(page)).toHaveText("Sign in to sell your car here.");
+    expect(calls).toEqual([]);
+    await expect(page.getByRole("heading", { name: "Sell your car" })).toHaveCount(0);
+  });
+});
+
+test("AC-20 (SW-4 to SW-7): selling words open the sell view; every message after is a turn", async ({ page }) => {
+  await signIn(page, BUYER_ACCOUNT, "en");
+  await openHome(page);
+  const finds: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/listing/listings/find")) finds.push(request.url());
+  });
+
+  const first = nextRequest(page, "/sell/turns");
+  await say(page, "I want to sell my car");
+  expect((await first).postDataJSON()).toEqual({ text: "I want to sell my car", draft: {}, asked: [] });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sell your car");
+  await expect(page.getByLabel("Your answer about the car")).toHaveValue("");
+  await expect(bar(page).getByRole("button", { name: "Send" })).toBeVisible();
+  await expect(log(page)).toContainText("Still needed: the plate number, the current mileage in km");
+  await expect(log(page)).toContainText("You can also give a reserve price");
+  await expect(page.getByRole("region", { name: "Featured" })).toHaveCount(0);
+
+  await say(page, "4567890");
+  await expect(log(page)).toContainText("The registry lists this car as off the road, so it cannot be listed.");
+
+  await say(page, PLATES.ok);
+  await expect(log(page).getByRole("region", { name: "From the registry" })).toContainText("Mazda 3");
+  await expect(log(page)).toContainText("the registry read 81,250 km.");
+
+  await say(page, "80000 km");
+  await expect(log(page)).toContainText("The mileage is lower than the registry's reading at the car's last test.");
+
+  await say(page, "90000 km start 60000");
+  await expect(log(page).getByRole("listitem").last()).toHaveText(/Still needed: the auction length\.$/);
+
+  await say(page, "90000 km");
+  await expect(log(page)).toContainText("That did not change anything.");
+
+  const buttonTurn = nextRequest(page, "/sell/turns");
+  await page.getByRole("group", { name: "Auction length" }).getByRole("button", { name: "7 days" }).click();
+  expect((await buttonTurn).postDataJSON()).toMatchObject({ text: "", draft: { plate: PLATES.ok, duration: "7d" } });
+  await expect(page.getByRole("region", { name: "Your listing" })).toBeVisible();
+  expect(finds).toHaveLength(1);
+});
+
+test("AC-21, AC-25, AC-27 (SW-8, SW-13, SW-15): the summary creates the draft; photos, documents and submit stay in the chat", async ({
+  page,
+}) => {
+  await reachSummary(page);
+  const summary = page.getByRole("region", { name: "Your listing" });
+  await expect(summary).toContainText(GENERATED_TEXT.title.en);
+  await expect(summary).toContainText("₪60,000");
+  await expect(summary).toContainText("₪70,000");
+  await expect(summary).toContainText("7 days");
+  await expect(summary.getByRole("button", { name: "Continue in the form" })).toBeVisible();
+
+  const create = nextRequest(page, "/listings");
+  await summary.getByRole("button", { name: "Create draft" }).click();
+  expect((await create).postDataJSON()).toEqual({
+    plate: PLATES.ok,
+    mileage: 86400,
+    starting_price: 60000,
+    reserve_price: 70000,
+    duration: "7d",
+    custom_ends_at: null,
+    title: GENERATED_TEXT.title,
+    description: GENERATED_TEXT.description,
+  });
+  await expect(log(page)).toContainText("The draft is saved");
+  await expect(page).toHaveURL("/en");
+  await expect(page.getByRole("region", { name: "Your listing is saved as a draft" })).toBeVisible();
+
+  const photo = page.waitForRequest((request) => /\/api\/listing\/listings\/[^/]+\/photos$/.test(request.url()));
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Add photos" }).click();
+  await (await chooser).setFiles({ name: "front.png", mimeType: "image/png", buffer: PNG });
+  await photo;
+  await expect(page.getByRole("region", { name: "Photos" }).getByRole("img")).toHaveCount(1);
+
+  const document = page.waitForRequest((request) => /\/api\/listing\/listings\/[^/]+\/documents$/.test(request.url()));
+  const documentChooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Add documents" }).click();
+  await (await documentChooser).setFiles(PDF);
+  await document;
+  await expect(page.getByRole("region", { name: "Documents" })).toContainText("licence.pdf");
+
+  const submit = page.waitForRequest((request) => /\/api\/listing\/listings\/[^/]+\/submit$/.test(request.url()));
+  await page.getByRole("button", { name: "Send for checks" }).click();
+  await submit;
+  await expect(page).toHaveURL(/\/en\/sell\/0b5e7a10-0000-4000-8000-\d{12}$/);
+  await expect(page.locator("[data-status]")).toHaveText(/Checking|Live/);
+});
+
+test("AC-21 (SW-9): when the text cannot be written, only the form is offered, and it opens filled in", async ({ page }) => {
+  // The mock's text route fails for a mileage of 999,998.
+  await reachSummary(page, "999998");
+  const summary = page.getByRole("region", { name: "Your listing" });
+  await expect(summary).toContainText("The title and description could not be written here.");
+  await expect(summary.getByRole("button", { name: "Create draft" })).toHaveCount(0);
+  await summary.getByRole("button", { name: "Continue in the form" }).click();
+
+  await expect(page).toHaveURL("/en/sell");
+  await expect(page.getByLabel("Plate number")).toHaveValue(PLATES.ok);
+  await expect(page.getByRole("region", { name: "From the registry" })).toContainText("Mazda 3");
+  await expect(page.getByLabel("Current mileage (km)")).toHaveValue("999998");
+  await expect(page.getByLabel("Starting price (NIS)")).toHaveValue("60000");
+  await expect(page.getByLabel("Reserve price (NIS), optional")).toHaveValue("70000");
+});
+
+test.describe("AC-22 (SW-10): a car the seller already has", () => {
+  test("an own draft shows its values and saves only what changed", async ({ page }) => {
+    await signIn(page, BUYER_ACCOUNT, "en");
+    const draftId = await createDraft(page, PLATES.ok);
+    await openHome(page);
+    await say(page, PLATES.ok);
+    await expect(log(page)).toContainText("You already have this car as a draft.");
+    await expect(log(page).locator("[data-status]")).toHaveText("Draft");
+    await expect(log(page)).toContainText("86,400 km");
+    await expect(log(page).getByRole("link", { name: "Open draft" })).toHaveAttribute("href", `/en/sell/${draftId}`);
+    await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+
+    const turn = nextRequest(page, "/sell/turns");
+    await say(page, "90000 km");
+    expect((await turn).postDataJSON()).toMatchObject({ listing_id: draftId });
+    const patch = nextRequest(page, `/listings/${draftId}`, "PATCH");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    expect((await patch).postDataJSON()).toEqual({ mileage: 90000 });
+    await expect(log(page)).toContainText("The changes are saved.");
+    await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+  });
+
+  test("an own live listing links to its pages and offers nothing that writes", async ({ page }) => {
+    await signIn(page, SELLER_ACCOUNT, "en");
+    await openHome(page);
+    await say(page, "I want to sell my Mazda");
+    await expect(log(page)).toContainText("This car is already listed, so nothing about it can change here.");
+    await expect(log(page).locator("[data-status]")).toHaveText("Live");
+    await expect(log(page).getByRole("link", { name: "Car page" })).toHaveAttribute("href", `/en/listings/${LISTING_IDS.live}`);
+    await expect(log(page).getByRole("link", { name: "Your listing's page" })).toHaveAttribute("href", `/en/sell/${LISTING_IDS.live}`);
+    for (const name of ["Save changes", "Create draft", "Send for checks", "Add photos"]) {
+      await expect(page.locator("main").getByRole("button", { name })).toHaveCount(0);
+    }
+  });
+});
+
+test.describe("AC-23 (SW-11, SW-12)", () => {
+  test("429 and 503 keep the typed text and the draft", async ({ page }) => {
+    await signIn(page, BUYER_ACCOUNT, "en");
+    await openHome(page);
+    await say(page, PLATES.ok);
+    await expect(log(page).getByRole("region", { name: "From the registry" })).toBeVisible();
+
+    await say(page, "over the limit");
+    await expect(alert(page)).toHaveText("You have sent many messages in the last hour. Try again in 25 minutes.");
+    await expect(page.getByLabel("Your answer about the car")).toHaveValue("over the limit");
+    await say(page, "agent is down");
+    await expect(alert(page)).toHaveText(
+      "Selling in the chat is not available right now. Try again in a moment, or use the sell form.",
+    );
+    await expect(page.getByLabel("Your answer about the car")).toHaveValue("agent is down");
+
+    const turn = nextRequest(page, "/sell/turns");
+    await say(page, "86400 km");
+    expect((await turn).postDataJSON()).toMatchObject({ draft: { plate: PLATES.ok } });
+  });
+
+  test("car_already_yours and listing_limit_reached from the create route, in the chat", async ({ page, request }) => {
+    await reachSummary(page);
+    await createDraft(page, PLATES.ok);
+    const summary = page.getByRole("region", { name: "Your listing" });
+    await summary.getByRole("button", { name: "Create draft" }).click();
+    await expect(summary.getByRole("alert")).toHaveText("You already have an open listing for this car. See my listings");
+    await expect(summary.getByRole("link", { name: "See my listings" })).toHaveAttribute("href", "/en/me/listings");
+
+    await resetApi(request, { listingLimit: 0 });
+    await summary.getByRole("button", { name: "Create draft" }).click();
+    await expect(summary.getByRole("alert")).toHaveText(
+      "You already have 3 cars being checked or live, the most you can sell at once. See my listings",
+    );
+  });
+
+  test("car_already_yours and listing_limit_reached from the create route, in the sell form", async ({ page, request }) => {
+    await signIn(page, BUYER_ACCOUNT, "en");
+    await createDraft(page, PLATES.ok);
+    await page.goto("/en/sell");
+    await page.getByLabel("Plate number").fill(PLATES.ok);
+    await page.getByLabel("Starting price (NIS)").fill("60000");
+    await page.getByRole("button", { name: "Write my listing" }).click();
+    await expect(page.getByLabel("Title", { exact: true })).toHaveValue(GENERATED_TEXT.title.en);
+    await page.getByRole("button", { name: "Create draft" }).click();
+    const form = page.locator("main form").last();
+    await expect(form.getByRole("alert").first()).toHaveText("You already have an open listing for this car. See my listings");
+
+    await resetApi(request, { listingLimit: 0 });
+    await page.getByRole("button", { name: "Create draft" }).click();
+    await expect(form.getByRole("alert").first()).toHaveText(
+      "You already have 3 cars being checked or live, the most you can sell at once. See my listings",
+    );
+  });
+
+  test("I-13: the sell view in Hebrew is right to left, in Hebrew only, with plates and numbers left to right", async ({
+    page,
+  }) => {
+    await signIn(page, SELLER_ACCOUNT, "he");
+    await openHome(page, "he");
+    await attach(page, ATTACH.he, JPEG);
+    await expect(log(page).getByRole("region", { name: "ממאגר משרד התחבורה" })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    expect(await log(page).evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
+    await expect(log(page).locator('[dir="ltr"]', { hasText: PLATES.ok })).toBeVisible();
+    await expect(log(page).locator('[dir="ltr"]', { hasText: "81,250" })).toBeVisible();
+    await say(page, "86400 km, start 60000, a week");
+    await expect(page.getByRole("region", { name: "המודעה שלך" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "המודעה שלך" }).locator('[dir="ltr"]', { hasText: PLATES.ok })).toBeVisible();
+    await expectOnlyItsOwnLanguage(page, "he");
+    const scan = await new AxeBuilder({ page }).analyze();
+    const serious = scan.violations.filter((violation) => ["serious", "critical"].includes(violation.impact ?? ""));
+    expect(serious.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target).join(", ")}`)).toEqual([]);
+  });
+});
+
+test("AC-26 (SW-14): with an own draft a chosen file is one of its documents; without one a PDF is refused", async ({
+  page,
+}) => {
+  await signIn(page, BUYER_ACCOUNT, "en");
+  await openHome(page);
+  const calls = recordSellCalls(page);
+  await attach(page, ATTACH.en, PDF);
+  await expect(alert(page)).toHaveText("This file type is not accepted.");
+  expect(calls).toEqual([]);
+
+  const draftId = await createDraft(page, PLATES.ok);
+  await say(page, PLATES.ok);
+  await expect(page.getByRole("region", { name: "Documents" })).toBeVisible();
+  const photoCalls = recordSellCalls(page);
+  const document = nextRequest(page, `/listings/${draftId}/documents`);
+  await attach(page, ATTACH_DOCUMENT, PDF);
+  await document;
+  await expect(page.getByRole("region", { name: "Documents" })).toContainText("licence.pdf");
+  const jpegDocument = nextRequest(page, `/listings/${draftId}/documents`);
+  await attach(page, ATTACH_DOCUMENT, JPEG);
+  await jpegDocument;
+  expect(photoCalls).toEqual([]);
+});
+
+test("AC-27 (SW-15): at the limit, Submit in the chat says why", async ({ page, request }) => {
+  await resetApi(request, { listingLimit: 1 });
+  await signIn(page, BUYER_ACCOUNT, "en");
+  const [first, second] = [await createDraft(page, NEVER_TESTED_PLATE), await createDraft(page, PLATES.ok)];
+  for (const id of [first, second]) {
+    const photo = await page.request.post(`/api/listing/listings/${id}/photos`, {
+      multipart: { file: { name: "front.png", mimeType: "image/png", buffer: PNG } },
+    });
+    expect(photo.status()).toBe(201);
+  }
+  expect((await page.request.post(`/api/listing/listings/${first}/submit`)).status()).toBe(202);
+
+  await openHome(page);
+  await say(page, PLATES.ok);
+  const submit = nextRequest(page, `/listings/${second}/submit`);
+  await page.getByRole("button", { name: "Send for checks" }).click();
+  await submit;
+  await expect(page.locator("main").getByRole("alert")).toHaveText(
+    "You already have 3 cars being checked or live, the most you can sell at once. See my listings",
+  );
+  await expect(page).toHaveURL("/en");
+});

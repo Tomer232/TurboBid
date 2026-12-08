@@ -1,0 +1,93 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
+import type { FixedDuration, Problem } from "@/lib/api/types";
+import { DURATIONS } from "@/lib/listing-fields";
+import { ChatDraft } from "./ChatDraft";
+import { ChatLineItem } from "./ChatLines";
+import { SaveChanges } from "./OwnListing";
+import { SellSummary, type ReadyDraft } from "./SellSummary";
+import { isEditable, type SellConversation } from "./useSellChat";
+
+const FIXED_DURATIONS = DURATIONS.filter((duration): duration is FixedDuration => duration !== "custom");
+
+/** SW-7: the five lengths as buttons, each a turn with no text. */
+function DurationButtons({ disabled, onChoose }: { disabled: boolean; onChoose: (duration: FixedDuration) => void }) {
+  const t = useTranslations();
+  return (
+    <div role="group" aria-label={t("sell_chat.durations_label")} className="flex flex-wrap gap-2">
+      {FIXED_DURATIONS.map((duration) => (
+        <Button key={duration} type="button" variant="secondary" disabled={disabled} onClick={() => onChoose(duration)}>
+          {t(`sell.durations.${duration}`)}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+interface NextStepProps {
+  chat: SellConversation;
+  onProblem: (problem: Problem) => void;
+}
+
+/** What the seller can do now, under the log: add files to their own draft (SW-13) and save
+ * what changed (SW-10), create the draft from the summary (SW-8), or pick a length (SW-7). */
+function NextStep({ chat, onProblem }: NextStepProps) {
+  const { turn, listing } = chat;
+  if (isEditable(listing)) {
+    return (
+      <>
+        {turn?.ready && <SaveChanges listing={listing} draft={turn.draft} onSaved={chat.saved} />}
+        <ChatDraft key={listing.id} listingId={listing.id} filesRef={chat.files} />
+      </>
+    );
+  }
+  if (listing || !turn) return null;
+  if (turn.ready && turn.car) {
+    // `ready` means nothing is missing (SL-5.9).
+    const draft = turn.draft as ReadyDraft;
+    return <SellSummary key={JSON.stringify(draft)} draft={draft} car={turn.car} onCreated={chat.created} />;
+  }
+  if (turn.missing.includes("duration")) {
+    const choose = async (duration: FixedDuration) => {
+      const problem = await chat.chooseDuration(duration);
+      if (problem) onProblem(problem);
+    };
+    return <DurationButtons disabled={chat.pending !== null} onChoose={choose} />;
+  }
+  return null;
+}
+
+interface SellChatProps {
+  chat: SellConversation;
+  onBack: () => void;
+  /** A refusal of a step taken here, for the chat bar's thin card. */
+  onProblem: (problem: Problem) => void;
+}
+
+/** Spec 024 SW-5, SW-6: the sell view, in place of the browsing view as search results are.
+ * The conversation is in the page only: a reload brings the browsing view back. */
+export function SellChat({ chat, onBack, onProblem }: SellChatProps) {
+  const t = useTranslations();
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="type-h1">{t("sell_chat.heading")}</h1>
+        <Button type="button" variant="quiet" size="inline" className="ms-auto min-h-11" onClick={onBack}>
+          {t("find.back")}
+        </Button>
+      </div>
+      <p className="text-ink-muted">{t("sell_chat.intro")}</p>
+      {/* The log is a live region around the list, so its lines keep their list role. */}
+      <div role="log" aria-label={t("sell_chat.log_label")}>
+        <ol className="flex flex-col gap-4">
+          {chat.entries.map((entry) => (
+            <ChatLineItem key={entry.id} entry={entry} />
+          ))}
+        </ol>
+      </div>
+      <NextStep chat={chat} onProblem={onProblem} />
+    </div>
+  );
+}

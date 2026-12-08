@@ -1,5 +1,5 @@
 import { useLocale, useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useEnumLabel } from "@/components/listing/CarFacts";
 import { BIDI_TAGS, Foreign, Ltr } from "@/components/text/Bidi";
 import { Card } from "@/components/ui/card";
@@ -15,6 +15,8 @@ export function RegistryCarCard({ car }: { car: CarCard }) {
   const formats = useFormats();
   const enumLabel = useEnumLabel();
   const name = carName(car, locale);
+  // The sell chat can show more than one car's card (spec 024 SW-6).
+  const headingId = useId();
 
   const rows: [string, ReactNode][] = [
     [t("sell.car_name"), name && <Foreign>{name}</Foreign>],
@@ -26,8 +28,8 @@ export function RegistryCarCard({ car }: { car: CarCard }) {
   ];
 
   return (
-    <Card role="region" aria-labelledby="registry-car-heading" className="gap-2 p-4">
-      <h2 id="registry-car-heading" className="type-h2">
+    <Card role="region" aria-labelledby={headingId} className="gap-2 p-4">
+      <h2 id={headingId} className="type-h2">
         {t("sell.car_heading")}
       </h2>
       <dl className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2 gap-x-4">

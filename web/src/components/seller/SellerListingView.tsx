@@ -12,7 +12,7 @@ const NOT_OWNER: Problem = { status: 403, code: "not_owner", request_id: null };
 
 /** listing-service answers its seller with the seller's view, which carries the reserve and
  * the status reason; anyone else gets the public view. */
-function isSellerView(listing: SellerListingDetailOut | ListingDetailOut): listing is SellerListingDetailOut {
+export function isSellerView(listing: SellerListingDetailOut | ListingDetailOut): listing is SellerListingDetailOut {
   return "status_reason" in listing;
 }
 

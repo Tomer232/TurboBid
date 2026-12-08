@@ -1,5 +1,6 @@
-import type { ListingTextOut, PlateLookupOut } from "@/lib/api/types";
-import type { ListingFields } from "@/lib/listing-fields";
+import type { ListingTextOut, PlateLookupOut, SellDraft } from "@/lib/api/types";
+import { isPersonalImport } from "@/lib/car";
+import { emptyFields, type ListingFields } from "@/lib/listing-fields";
 
 /** WS-5: the sell form lives in this tab's session storage, so switching language, which loads
  * the page again under the other locale, keeps everything typed. Nothing goes into the URL, and
@@ -48,6 +49,24 @@ export function readSavedListing(plate: string): SavedListing | null {
 }
 
 export const saveListing = (saved: SavedListing) => write(LISTING_KEY, saved);
+
+/** Spec 024 SW-9: the sell chat hands its car, its values and any text it had written to the
+ * form, which opens with them filled in. */
+export function saveFromChat(lookup: PlateLookupOut, values: SellDraft, generated: ListingTextOut | null) {
+  const registryKm = lookup.car && !isPersonalImport(lookup.car) ? (lookup.car.last_test_km ?? null) : null;
+  const empty = emptyFields(registryKm);
+  const typed = (value: number | undefined, otherwise: string) => (value === undefined ? otherwise : String(value));
+  const fields: ListingFields = {
+    ...empty,
+    mileage: typed(values.mileage, empty.mileage),
+    starting_price: typed(values.starting_price, ""),
+    reserve_price: typed(values.reserve_price, ""),
+    duration: values.duration ?? empty.duration,
+    ...(generated ?? {}),
+  };
+  savePlate({ typed: lookup.plate, result: lookup });
+  saveListing({ plate: lookup.plate, fields, generated });
+}
 
 /** Once the draft exists, the next listing starts from an empty form. */
 export function forgetSellForm() {

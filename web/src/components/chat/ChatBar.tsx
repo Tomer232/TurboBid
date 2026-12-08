@@ -43,6 +43,8 @@ interface ChatBarProps {
   onCloseNotice: () => void;
   /** For a page that moves focus to the input. */
   inputRef?: Ref<HTMLInputElement>;
+  /** Spec 024 SW-1: buttons between the input and the submit button (home only). */
+  tools?: ReactNode;
 }
 
 /** CB-1 to CB-8: the one input bar floating at the bottom of the window, the thin card above
@@ -60,6 +62,7 @@ export function ChatBar({
   notice,
   onCloseNotice,
   inputRef,
+  tools,
 }: ChatBarProps) {
   const t = useTranslations("chat");
 
@@ -106,6 +109,7 @@ export function ChatBar({
             value={text}
             onChange={(event) => onTextChange(event.target.value)}
           />
+          {tools}
           <Button type="submit" className="h-11 flex-none rounded-full px-6 max-md:px-4" disabled={pending}>
             {submitLabel}
           </Button>
