@@ -11,7 +11,8 @@ import type { QuestionOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
 import { QuestionItem } from "./QuestionItem";
 
-// Questions waiting for a reply have no answer, so they cite no fact.
+// The listing's facts are not loaded here, so a partly answered question's fact citation shows
+// its quote without naming where it comes from (spec 031 PA-5).
 const NO_FACT_SOURCES = new Map<string, FactSource>();
 
 /** Q-4.b, AC-35: the seller's questions waiting for a reply across their listings, oldest

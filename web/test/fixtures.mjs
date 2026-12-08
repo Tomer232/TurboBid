@@ -581,9 +581,10 @@ const OTHER_CITATIONS = [
 /** A question on the live Mazda, as `GET /listings/{id}/questions` lists it.
  * @param {{ id: string, text: string, language: QuestionOut["language"], createdAt: string,
  *   status: QuestionOut["status"], sentences?: SentenceOut[],
- *   suggested?: QuestionOut["suggested_document_type"], reply?: string | null }} fields
+ *   suggested?: QuestionOut["suggested_document_type"], note?: string | null,
+ *   reply?: string | null }} fields
  * @returns {QuestionOut} */
-export function question({ id, text, language, createdAt, status, sentences = [], suggested = null, reply = null }) {
+export function question({ id, text, language, createdAt, status, sentences = [], suggested = null, note = null, reply = null }) {
   return {
     id,
     listing_id: LISTING_IDS.live,
@@ -594,6 +595,7 @@ export function question({ id, text, language, createdAt, status, sentences = []
     status,
     sentences,
     suggested_document_type: suggested,
+    unanswered_note: note,
     seller_reply: reply,
     seller_replied_at: reply ? createdAt : null,
   };
@@ -644,12 +646,32 @@ function fuelAnswer(hebrew) {
   ];
 }
 
+/** A partly answered tyre question (spec 031): the rear tyre size from the vehicle licence,
+ * in the question's language, and the note on the validity date the licence does not give.
+ * @returns {{ sentences: SentenceOut[], note: string }} */
+function tyreAnswer(hebrew) {
+  const citation = {
+    source_id: "chunk:c0000000-0000-4000-8000-000000000003",
+    kind: "document",
+    scope: "listing",
+    quote: "צמיג אחורי 205/55R16",
+    document_id: "d0000000-0000-4000-8000-000000000001",
+    document_type: "vehicle_licence",
+    page: 1,
+  };
+  return {
+    sentences: [{ text: hebrew ? "מידת הצמיג האחורי היא 205/55R16." : "The rear tyre size is 205/55R16.", citations: [citation] }],
+    note: hebrew ? "תוקף הרישיון לא מופיע במסמכים." : "The licence's validity date is not in the documents.",
+  };
+}
+
 /** What the mock assistant answers: a question about claims from the claims report, one
- * about fuel from the registry; any other is not provided, and a claims report would
- * answer it. */
+ * about fuel from the registry, one about tyres in part from the vehicle licence; any other
+ * is not provided, and a claims report would answer it. */
 export function mockAnswer(text) {
   if (/claim|תביע/i.test(text)) return { status: "answered", sentences: CLAIMS_ANSWER, suggested: null };
   if (/fuel|דלק/i.test(text)) return { status: "answered", sentences: fuelAnswer(/דלק/.test(text)), suggested: null };
+  if (/tyre|צמיג/i.test(text)) return { status: "partly_answered", suggested: null, ...tyreAnswer(/צמיג/.test(text)) };
   return { status: "not_provided", sentences: [], suggested: "claims_report" };
 }
 

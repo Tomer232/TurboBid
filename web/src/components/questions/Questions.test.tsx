@@ -315,6 +315,73 @@ describe("the seller's reply on the listing page (Q-4.b)", () => {
   });
 });
 
+describe("a question the sources answer in part (spec 031)", () => {
+  const NOTE = "The licence's validity date is not in the documents.";
+  const partly = askedQuestion("partly_answered", {
+    sentences: [CLAIMS_ANSWER[1]],
+    unanswered_note: NOTE,
+    suggested_document_type: "inspection_report",
+  });
+
+  it("PA-6: the cited sentence with its source, the assistant's note, then the rest went to the seller", () => {
+    renderSection({ questions: [partly] });
+    const [item] = questionItems();
+    expect(item).toHaveAttribute("data-question-status", "partly_answered");
+    expect(item).toHaveTextContent("It was partial damage to the rear bumper.");
+    expect(item.querySelector("li[data-kind=document]")).toHaveTextContent("Insurance claims report, page 2");
+    const note = within(item).getByTestId("unanswered-note");
+    expect(note).toHaveTextContent("Assistant's note");
+    expect(within(note).getByText(NOTE)).toHaveAttribute("lang", "en");
+    expect(item).toHaveTextContent(
+      "The part not answered was sent to the seller. A document that would answer it: Inspection report.",
+    );
+    expect(item).not.toHaveTextContent("do not answer this");
+    const text = item.textContent ?? "";
+    expect(text.indexOf("rear bumper")).toBeLessThan(text.indexOf(NOTE));
+    expect(text.indexOf(NOTE)).toBeLessThan(text.indexOf("The part not answered"));
+  });
+
+  it("PA-6: a Hebrew question on the English page says the rest went to the seller in Hebrew", () => {
+    renderSection({ questions: [{ ...partly, language: "he", unanswered_note: "תוקף הרישיון לא מופיע במסמכים." }] });
+    const [item] = questionItems();
+    expect(item.querySelector("[dir=rtl]")).toHaveTextContent("החלק שלא נענה נשלח למוכר.");
+    expect(within(item).getByTestId("unanswered-note")).toHaveTextContent("Assistant's note");
+  });
+
+  it("PA-2: without a note, only the sentences and the line for the seller", () => {
+    renderSection({ questions: [{ ...partly, unanswered_note: null }] });
+    expect(screen.queryByTestId("unanswered-note")).toBeNull();
+    expect(questionItems()[0]).toHaveTextContent("The part not answered was sent to the seller.");
+  });
+
+  it("PA-4: the seller gets a reply box on it", () => {
+    renderSection({ questions: [partly], user: SELLER_USER });
+    expect(within(questionItems()[0]).getByLabelText("Your reply")).toBeInTheDocument();
+  });
+
+  it("PA-4: after the reply, the cited sentence and the seller's statement, and no note", () => {
+    const replied = { ...partly, status: "answered_by_seller" as const, seller_reply: "Valid until March 2027." };
+    renderSection({ questions: [replied] });
+    const [item] = questionItems();
+    expect(item).toHaveTextContent("It was partial damage to the rear bumper.");
+    expect(within(item).getByTestId("seller-reply")).toHaveTextContent("Seller's statement, not verified");
+    expect(within(item).getByTestId("seller-reply")).toHaveTextContent("Valid until March 2027.");
+    expect(screen.queryByTestId("unanswered-note")).toBeNull();
+    expect(item).not.toHaveTextContent("sent to the seller");
+  });
+
+  it("PA-6: the answer card shows the cited part and that the rest went to the seller", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(201, partly));
+    renderSection({ user: BUYER });
+    typeQuestion("Any damage, and until when is the licence valid?");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Ask" })));
+
+    const card = screen.getByTestId("answer-card");
+    expect(card).toHaveTextContent("It was partial damage to the rear bumper.");
+    expect(card).toHaveTextContent("The part not answered was sent to the seller.");
+  });
+});
+
 describe("questions waiting on my listings (Q-4.b)", () => {
   const waiting = [
     {

@@ -97,6 +97,71 @@ for (const locale of LOCALES) {
   });
 }
 
+/** Spec 031 AC-6: a two-part question the vehicle licence answers in part, in each language. */
+const TYRE_QUESTIONS = {
+  en: {
+    question: "What rear tyre size is on the licence, and until when is it valid?",
+    askLabel: "Ask about this car",
+    askButton: "Ask",
+    sentence: "The rear tyre size is 205/55R16.",
+    source: "Vehicle licence, page 1",
+    noteLabel: "Assistant's note",
+    note: "The licence's validity date is not in the documents.",
+    sentToSeller: "The part not answered was sent to the seller.",
+    sellerStatement: "Seller's statement, not verified",
+  },
+  he: {
+    question: "מה מידת הצמיג האחורי ברישיון, ועד מתי הוא בתוקף?",
+    askLabel: "שאלה על הרכב",
+    askButton: "שליחת השאלה",
+    sentence: "מידת הצמיג האחורי היא 205/55R16.",
+    source: "רישיון רכב, עמוד 1",
+    noteLabel: "הערת העוזר",
+    note: "תוקף הרישיון לא מופיע במסמכים.",
+    sentToSeller: "החלק שלא נענה נשלח למוכר.",
+    sellerStatement: "הצהרת המוכר, לא מאומתת",
+  },
+};
+
+for (const locale of LOCALES) {
+  test(`spec 031 AC-6: a partly answered question keeps its cited part, then shows the seller's reply, in ${locale}`, async ({
+    page,
+  }) => {
+    const tyre = TYRE_QUESTIONS[locale];
+    await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
+    await page.getByLabel(tyre.askLabel).fill(tyre.question);
+    await page.getByRole("button", { name: tyre.askButton, exact: true }).click();
+
+    const partly = questionItem(page, tyre.question);
+    await expect(partly).toHaveAttribute("data-question-status", "partly_answered");
+    await expect(partly).toContainText(tyre.sentence);
+    const citation = partly.locator('li[data-kind="document"]');
+    await expect(citation).toContainText("צמיג אחורי 205/55R16");
+    await expect(citation).toContainText(tyre.source);
+    await expect(partly.getByTestId("unanswered-note")).toContainText(tyre.noteLabel);
+    await expect(partly.getByTestId("unanswered-note")).toContainText(tyre.note);
+    await expect(partly).toContainText(tyre.sentToSeller);
+
+    await page.context().clearCookies();
+    await signIn(page, SELLER_ACCOUNT, locale, "/me/listings");
+    const waiting = questionItem(page, tyre.question);
+    await expect(waiting).toHaveAttribute("data-question-status", "partly_answered");
+    await waiting.getByLabel("התשובה שלך").fill("הרישיון בתוקף עד מרץ 2027.");
+    await waiting.getByRole("button", { name: "פרסום התשובה" }).click();
+    await expect(waiting.getByTestId("seller-reply")).toContainText("הרישיון בתוקף עד מרץ 2027.");
+
+    await page.context().clearCookies();
+    await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
+    const replied = questionItem(page, tyre.question);
+    await expect(replied).toHaveAttribute("data-question-status", "answered_by_seller");
+    await expect(replied).toContainText(tyre.sentence);
+    await expect(replied.locator('li[data-kind="document"]')).toContainText(tyre.source);
+    await expect(replied.getByTestId("seller-reply")).toContainText(tyre.sellerStatement);
+    await expect(replied.getByTestId("seller-reply")).toContainText("הרישיון בתוקף עד מרץ 2027.");
+    await expect(replied.getByTestId("unanswered-note")).toHaveCount(0);
+  });
+}
+
 /** The 010c pages, each with the account that sees its question or reply boxes. */
 const QUESTION_PAGES = [
   { name: "the listing page, as a buyer", path: LIVE_LISTING, account: BUYER_ACCOUNT },

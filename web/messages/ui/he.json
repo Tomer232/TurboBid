@@ -684,6 +684,7 @@
     "empty": "עדיין אין שאלות על הרכב הזה.",
     "asked_by": "שאלה מאת <foreign>{name}</foreign>, <ltr>{date}</ltr>",
     "answered_from_sources": "התשובה מבוססת על המקורות של המודעה",
+    "assistant_note": "הערת העוזר",
     "seller_statement": "הצהרת המוכר, לא מאומתת",
     "source_document_unknown": "מסמך של המוכר",
     "source_badge": "הבדיקות של TurboBid",
@@ -708,6 +709,7 @@
   },
   "question_language": {
     "not_provided": "המסמכים של המודעה לא עונים על זה. השאלה נשלחה למוכר.",
+    "rest_sent_to_seller": "החלק שלא נענה נשלח למוכר.",
     "would_answer": "מסמך שיענה על השאלה: {type}."
   }
 }
