@@ -2,7 +2,7 @@
 
 ## 1. Goal
 
-A signed-in user tells the home chat bar they want to sell their car and gives the plate, typed or as a photo of the plate or the vehicle licence. The chat shows the car from the registry, collects mileage, starting price, optional reserve and duration over as many messages as it takes, shows a summary, and creates the draft when the seller presses the button. A car the seller already has listed is recognised, by its plate or by words such as "my Audi", and the chat continues with that listing instead of opening a second one. A seller sells at most 3 cars at once. Once the draft exists the seller adds the photos and documents and submits without leaving the chat (added 8 Dec). The check then also looks at the car's photos (024d, from Sagy Galor's review, section 10).
+A signed-in user tells the home chat bar they want to sell their car and gives the plate, typed or as a photo of the plate or the vehicle licence. The chat shows the car from the registry, collects mileage, starting price, optional reserve and duration over as many messages as it takes, shows a summary, and creates the draft when the seller presses the button. A car the seller already has listed is recognised, by its plate or by words such as "my Audi", and the chat continues with that listing instead of opening a second one. A seller sells at most 3 cars at once. Once the draft exists the seller adds the photos and documents and submits without leaving the chat (added 8 Dec). The check compares the car's exterior colour with the licence and registry (024d, spec 029).
 
 Implements ADR 006. Requirements: Q-16 to Q-20, C-20, L-18, L-19, W-13; touches Q-6, Q-11, L-1, U-2. `docs/spec.md` sections 2, 3, 5 and 8 (text in section 9 below). First in the cut order (Tomer's call only).
 
@@ -43,7 +43,7 @@ Four parts. 024a, 024b and 024c can start at once (each mocks its neighbour from
 | 024a | agent-service: `intent` on find filters, the fields route, the plate-photo route | `feat/024a-sell-chat-agent` |
 | 024b | listing-service: the two listing rules, `intent` on find, the turn route, the plate-photo route; `docs/spec.md` | `feat/024b-sell-chat-listing` |
 | 024c | web: the two icons, the sell view, uploads and submit in the chat | `feat/024c-sell-chat-web` |
-| 024d | photo check: agent-service, listing-service, worker, web, one PR | `feat/024d-photo-check` |
+| 024d | exterior colour across photos, licence and registry (spec 029) | `feat/029-three-source-colour` |
 
 ## 2. Functional requirements
 
@@ -124,13 +124,9 @@ Four parts. 024a, 024b and 024c can start at once (each mocks its neighbour from
 - **SW-15** Submit in the chat does what the draft page's Submit does; on `202` the browser goes to the seller's page for the listing, which shows the check's progress.
 - **SW-12** Every string in both catalogues (I-1); RTL correct in Hebrew, plates and numbers left to right (I-3); the I-13 page test covers the sell view.
 
-### 024d: photo check (C-20)
+### 024d: exterior colour check (C-20)
 
-- **PC-1** During a listing's check, beside the document reading, one vision call looks at all the listing's photos (up to 8, scaled as 006b) together with the registry's make, model, year, body type and colour. It returns `model_matches` and `colour_matches`, each `yes`, `no` or `unclear`, and `damage`: up to 10 items `{photo, part, kind}` with `part` one of `front`, `rear`, `left`, `right`, `roof`, `glass`, `wheels`, `interior` and `kind` one of `dent`, `scratch`, `crack`, `rust`, `missing_part`. Structured output, validated in code; the prompt says to report only what is plainly visible.
-- **PC-2** The result is stored as facts with a new source, `photo`, each naming its photo. Photo facts are replaced on every check.
-- **PC-3** Two badge rules, in code: `identity.photo_mismatch`, yellow, when the model or the colour is `no`; `condition.photo_damage`, yellow, naming the parts. A photo fact never gives red and never gives green (C-6: photos are the seller's own). `unclear`, `yes` and no damage add no reason: the listing never claims the photos show a clean car.
-- **PC-4** The photo check cannot fail a listing: if the call fails after the client's retries the check goes on without photo facts, and the failure is logged. NF-12's 90 s still holds; the call runs in parallel with the documents.
-- **PC-5** Both reasons have sentences in both catalogues and show the photo they came from. Trace `photo_review` in Langfuse (NF-29). One call per check, about $0.05.
+[Spec 029](029-three-source-colour.md) resumes exterior colour only. Make, model, body type and damage inspection remain on hold.
 
 ## 3. Non-functional requirements
 
@@ -156,7 +152,7 @@ Four parts. 024a, 024b and 024c can start at once (each mocks its neighbour from
 | `POST /internal/v1/sell/fields` | `{text, asked: [field], my_cars: [{ref, make, model, year, title}]}` | `200 {plate?, mileage?, starting_price?, reserve_price?, duration?, my_car?, dropped: [{field, value}]}` | `422`, `502 sell_model_invalid`, `503 sell_unavailable` |
 | `POST /internal/v1/sell/plate-photo` | the image bytes | `200 {plate: string \| null, seen: "plate" \| "licence" \| "neither"}` | `413`, `415 unsupported_image`, `422 unreadable_image`, `503 sell_unavailable` |
 
-For 024d: `POST /internal/v1/photos/review` on agent-service, body `{photos: [{id, s3_key}], car: {make, model, year, body_type, colour}}`, success `200 {model_matches, colour_matches, damage: [{photo, part, kind}]}`, errors `422`, `503 photo_review_unavailable`. The facts reach listing-service the way a document's facts do, under the same `check_attempt` (017).
+See [spec 029](029-three-source-colour.md) for the exterior colour review contract.
 
 ### listing-service, public
 
@@ -225,11 +221,7 @@ The turn answer:
 26. **AC-26 (SW-14)** With an own draft, a chosen PDF or JPEG goes to the documents route of that draft and not to the plate-photo route; without a draft a PDF is refused.
 27. **AC-27 (SW-15)** Submit calls the submit route and navigates on `202`; a `409 listing_limit_reached` shows its sentence in the chat.
 
-**024d** (Bedrock and S3 mocked)
-
-28. **AC-28 (PC-1)** One call carries every photo and the five registry values; a reply with an unknown `part` loses that item and keeps the rest.
-29. **AC-29 (PC-2, PC-3)** `colour_matches: no` gives a yellow Identity reason and one dent gives a yellow Condition reason, each pointing at its photo; table-driven: no combination of photo facts gives red or green, and `unclear` gives no reason; a second check replaces the photo facts.
-30. **AC-30 (PC-4)** With the review route failing, the listing still goes `live` with no photo reason and the failure is logged.
+**024d.** See the colour acceptance criteria in [spec 029](029-three-source-colour.md).
 
 **Real, on the instance, after all four are deployed**
 
@@ -260,7 +252,7 @@ Prompt wording within SA-1, SA-3 and SA-5; the layout of the log, the summary an
 | Idea | Decision |
 |---|---|
 | Make it clear in the demo that the chat is the product | This spec: selling starts, continues and is submitted in the chat |
-| Vision on the car photos, for damage or a mismatch with the seller's claims | In: 024d |
+| Vision on the car photos | Exterior colour in spec 029. Damage and other identity checks remain on hold. |
 | Mileage that does not fit the test history | Already built: the mileage timeline (C-7) turns History red on a reading lower than an earlier one. A rule in code, on purpose |
 | Price estimate from similar verified listings | Not in: the site has too few listings to compare, and the price range (007) is on hold until a source of asking prices exists |
 | An eval set for document extraction | Already planned: spec 013, 25 real documents, exact match per field. Waits for the documents |

@@ -1040,6 +1040,140 @@
         "title": "CitationOut",
         "type": "object"
       },
+      "ColourCheckOut": {
+        "additionalProperties": false,
+        "properties": {
+          "licence": {
+            "$ref": "#/components/schemas/ColourObservation"
+          },
+          "official_colour_change": {
+            "title": "Official Colour Change",
+            "type": "boolean"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/ColourPair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "photo_outcome": {
+            "enum": [
+              "usable",
+              "missing",
+              "unreadable",
+              "insufficient_light",
+              "no_exterior",
+              "ambiguous_vehicle",
+              "multiple_colours",
+              "uncertain",
+              "unavailable",
+              "pending"
+            ],
+            "title": "Photo Outcome",
+            "type": "string"
+          },
+          "photos": {
+            "$ref": "#/components/schemas/ColourObservation"
+          },
+          "registry": {
+            "$ref": "#/components/schemas/ColourObservation"
+          },
+          "status": {
+            "enum": [
+              "clear",
+              "discrepancy",
+              "incomplete"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "photos",
+          "licence",
+          "registry",
+          "photo_outcome",
+          "pairs",
+          "official_colour_change"
+        ],
+        "title": "ColourCheckOut",
+        "type": "object"
+      },
+      "ColourObservation": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "photo_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Photo Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "ColourObservation",
+        "type": "object"
+      },
+      "ColourPair": {
+        "additionalProperties": false,
+        "properties": {
+          "result": {
+            "enum": [
+              "compatible",
+              "conflict",
+              "uncertain"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "sources": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "enum": [
+                  "photos",
+                  "licence",
+                  "registry"
+                ],
+                "type": "string"
+              },
+              {
+                "enum": [
+                  "photos",
+                  "licence",
+                  "registry"
+                ],
+                "type": "string"
+              }
+            ],
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources",
+          "result"
+        ],
+        "title": "ColourPair",
+        "type": "object"
+      },
       "CompleteDocumentCheckIn": {
         "additionalProperties": false,
         "properties": {
@@ -2318,6 +2452,16 @@
               }
             ],
             "title": "Car"
+          },
+          "colour_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ColourCheckOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_at": {
             "format": "date-time",
@@ -4716,6 +4860,16 @@
               }
             ],
             "title": "Car"
+          },
+          "colour_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ColourCheckOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_at": {
             "format": "date-time",
@@ -9112,6 +9266,16 @@
               ],
               "description": "The submission the calling check belongs to (spec 017). When given, the call is accepted only while the listing is `checking` on this attempt.",
               "title": "Check Attempt"
+            }
+          },
+          {
+            "in": "query",
+            "name": "review_colour",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Review Colour",
+              "type": "boolean"
             }
           }
         ],

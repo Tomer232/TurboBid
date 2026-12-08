@@ -7,6 +7,7 @@
   },
   "badge_rules": {
     "identity": {
+      "photo_colour_mismatch": "צבע המרכב בתמונות אינו תואם לצבע המתועד",
       "colour_mismatch": "הצבע ברישיון שונה מהרשום במשרד התחבורה",
       "ownership_date_mismatch": "תאריך הבעלות ברישיון שונה מהרשום במשרד התחבורה",
       "no_licence": "לא הועלה רישיון רכב",

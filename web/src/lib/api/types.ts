@@ -153,7 +153,27 @@ export interface ModelStatsOut {
   built_at: string;
 }
 
+export type ColourSource = "photos" | "licence" | "registry";
+
+export interface ColourObservation {
+  label: string | null;
+  photo_ids: string[];
+}
+
+export interface ColourCheck {
+  status: "clear" | "discrepancy" | "incomplete";
+  photos: ColourObservation;
+  licence: ColourObservation;
+  registry: ColourObservation;
+  photo_outcome:
+    | "usable" | "missing" | "unreadable" | "insufficient_light" | "no_exterior"
+    | "ambiguous_vehicle" | "multiple_colours" | "uncertain" | "unavailable" | "pending";
+  pairs: { sources: [ColourSource, ColourSource]; result: "compatible" | "conflict" | "uncertain" }[];
+  official_colour_change: boolean;
+}
+
 export interface ListingDetailOut extends ListingFields {
+  colour_check?: ColourCheck | null;
   badges: BadgeOut[];
   documents: ListingDocumentOut[];
   facts: ListingFactOut[];
@@ -246,6 +266,7 @@ export interface SellerListingDocumentOut {
 /** One listing as its seller sees it: nudges, every document with its file name, and
  * unverified facts (V-2, NF-24.a). */
 export interface SellerListingDetailOut extends Omit<SellerListingOut, "badges"> {
+  colour_check?: ColourCheck | null;
   badges: SellerBadgeOut[];
   documents: SellerListingDocumentOut[];
   facts: ListingFactOut[];

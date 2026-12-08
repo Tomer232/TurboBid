@@ -1,6 +1,6 @@
 """Listing photos (L-11): stored privately in S3, served through listing-service.
 
-Photos are displayed and never analysed, so no event is emitted for them.
+Photo changes on live listings queue a colour review (C-20).
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from listing.auth import DB, CurrentUser, OptionalUser
 from listing.clock import Clock
 from listing.file_store import FileStore, photo_key
 from listing.gallery import photo_url
-from listing.listings import PUBLIC_STATUSES, owned_for_update
+from listing.listings import PUBLIC_STATUSES, announce_photo_change, owned_for_update
 from listing.models import Listing, ListingStatus, Photo
 from listing.schemas import PhotoOut
 from listing.uploads import JPEG, MIB, PNG, read_upload
@@ -98,6 +98,7 @@ def upload_photo(
     store.put(photo.s3_key, upload.data, photo.content_type)
     try:
         db.add(photo)
+        announce_photo_change(db, listing, photo.created_at)
         db.commit()
     except Exception:
         # No row points at the object, so it must not stay in the bucket.
@@ -157,7 +158,12 @@ def get_photo(
     ),
 )
 def delete_photo(
-    listing_id: uuid.UUID, photo_id: uuid.UUID, user: CurrentUser, db: DB, request: Request
+    listing_id: uuid.UUID,
+    photo_id: uuid.UUID,
+    user: CurrentUser,
+    db: DB,
+    request: Request,
+    clock: Clock,
 ) -> None:
     """L-11.e: the row first, the object after the commit, so a failure can leave an
     orphan object but never a row without its file. The next photo becomes the cover."""
@@ -173,6 +179,7 @@ def delete_photo(
                 409, "photo_required", "A submitted listing must keep at least one photo."
             )
     db.delete(photo)
+    announce_photo_change(db, listing, clock())
     db.commit()
     store: FileStore = request.app.state.file_store
     store.delete_or_log(photo.s3_key)

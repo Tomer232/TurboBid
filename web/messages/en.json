@@ -7,6 +7,7 @@
   },
   "badge_rules": {
     "identity": {
+      "photo_colour_mismatch": "Exterior paint in the photos conflicts with a recorded colour",
       "colour_mismatch": "Licence colour differs from the registry",
       "ownership_date_mismatch": "Licence ownership date differs from the registry",
       "no_licence": "No vehicle licence uploaded",

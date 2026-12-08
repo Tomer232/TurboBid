@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { BadgeList } from "@/components/badges/BadgeList";
 import type { EvidenceDocument } from "@/components/badges/ReasonSources";
+import { ColourCheck } from "@/components/listing/ColourCheck";
 import { Link } from "@/i18n/navigation";
 import type { Problem, SellerListingDetailOut, SellerListingDocumentOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
@@ -55,6 +56,7 @@ export function SellerListing({ listing, reload, refreshProblem, recordDocument 
             documents={evidenceDocuments(listing.documents)}
             facts={listing.facts}
           />
+          <ColourCheck check={listing.colour_check} photos={listing.photos} />
           <p>
             <Link href={`/listings/${listing.id}`}>{t("public_page")}</Link>
           </p>

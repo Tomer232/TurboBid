@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/request";
-import type { CarCard, SellerListingDetailOut, SellerListingDocumentOut, UserOut } from "@/lib/api/types";
+import type { CarCard, ColourCheck, SellerListingDetailOut, SellerListingDocumentOut, UserOut } from "@/lib/api/types";
 import { uploadFile } from "@/lib/api/upload";
 import {
   asPublicView,
@@ -290,6 +290,35 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
     expect(screen.queryByRole("region", { name: "Photos" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See the public page" })).toHaveAttribute("href", `/en/listings/${LISTING_IDS.live}`);
   });
+});
+
+it("C-20: follows pending colour evidence after document checks have finished", async () => {
+  const pending: ColourCheck = {
+    status: "incomplete",
+    photo_outcome: "pending",
+    photos: { label: null, photo_ids: [] },
+    licence: { label: "white", photo_ids: [] },
+    registry: { label: "לבן", photo_ids: [] },
+    pairs: [],
+    official_colour_change: false,
+  };
+  const state: ApiState = {
+    listing: { ...sellerLiveListing(NOW), documents: [], colour_check: pending },
+  };
+  const fetchMock = stubApi(state);
+  renderSellerPage(state.listing);
+  await settle();
+  expect(screen.getByText("The current photos and colour labels have yet to be reviewed.")).toBeVisible();
+
+  state.listing = {
+    ...state.listing,
+    colour_check: { ...pending, status: "clear", photo_outcome: "usable", photos: { label: "white", photo_ids: [] } },
+  };
+  await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS));
+  expect(screen.getByText("Colour evidence agrees")).toBeVisible();
+  const reads = listingReads(fetchMock, state.listing.id);
+  await act(() => vi.advanceTimersByTimeAsync(4 * CHECKING_POLL_INTERVAL_MS));
+  expect(listingReads(fetchMock, state.listing.id)).toBe(reads);
 });
 
 describe("live document checks (D-1, D-4, D-15, NF-24.a)", () => {

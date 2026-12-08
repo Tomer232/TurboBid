@@ -197,10 +197,14 @@ def _read_uploaded_documents(
 
 
 def _evaluate(
-    listing_id: str, listings: ListingClient, check_attempt: int | None = None
+    listing_id: str,
+    listings: ListingClient,
+    check_attempt: int | None = None,
+    *,
+    review_colour: bool = False,
 ) -> Evaluation:
     with logged_step("evaluate", listing_id):
-        return listings.evaluate(listing_id, check_attempt)
+        return listings.evaluate(listing_id, check_attempt, review_colour=review_colour)
 
 
 def _store_card(listing_id: str, card_text: str, agent: AgentClient) -> None:
@@ -219,9 +223,11 @@ def _transition(
         listings.transition(listing_id, to, reason, check_attempt)
 
 
-def _refresh_badges(listing_id: str, listings: ListingClient, agent: AgentClient) -> None:
+def _refresh_badges(
+    listing_id: str, listings: ListingClient, agent: AgentClient, *, review_colour: bool = False
+) -> None:
     """O-12, O-14: evaluate a live listing and store its card."""
-    evaluation = _evaluate(listing_id, listings)
+    evaluation = _evaluate(listing_id, listings, review_colour=review_colour)
     if evaluation.blocked is not None:
         # 006a F-5 stores a contradicting licence on a live listing as `other_car`, so a
         # block here is a bug in listing-service.
@@ -310,7 +316,7 @@ def _failure_of_checks(
     block, followed by a stored card."""
     try:
         _read_uploaded_documents(listing, check_attempt, listings, agent)
-        evaluation = _evaluate(listing.id, listings, check_attempt)
+        evaluation = _evaluate(listing.id, listings, check_attempt, review_colour=True)
         if evaluation.blocked is not None:
             _log_block(evaluation.blocked, listing.id)
             return _reason(evaluation.blocked.code, evaluation.blocked.details)
@@ -368,7 +374,7 @@ def recheck_added_document(
                 if exc.code in {"stale_check", "document_not_found"}:
                     return
                 raise
-        _refresh_badges(listing.id, listings, agent)
+        _refresh_badges(listing.id, listings, agent, review_colour=True)
 
 
 def run_live_document_check(
@@ -387,7 +393,7 @@ def run_live_document_check(
                 agent.delete_document_chunks(
                     check.document_id, check.document_attempt, result.revision
                 )
-            _refresh_badges(listing.id, listings, agent)
+            _refresh_badges(listing.id, listings, agent, review_colour=True)
     except StaleDocumentCheck:
         log.info(
             "document check superseded",
@@ -441,7 +447,14 @@ def recheck_removed_document(
     with _rejections_logged(listing.id):
         with logged_step("delete_document_chunks", listing.id, document_id=document_id):
             agent.delete_document_chunks(document_id)
-        _refresh_badges(listing.id, listings, agent)
+        _refresh_badges(listing.id, listings, agent, review_colour=True)
+
+
+def recheck_photos(listing_id: str, listings: ListingClient, agent: AgentClient) -> None:
+    listing = _live_listing(listing_id, listings)
+    if listing is not None:
+        with _rejections_logged(listing.id):
+            _refresh_badges(listing.id, listings, agent, review_colour=True)
 
 
 def reevaluate_live_listings(listings: ListingClient, agent: AgentClient) -> None:
