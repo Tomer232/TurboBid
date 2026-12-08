@@ -206,6 +206,8 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | Q-18 | The plate can be given as a photo of the car's plate or of the vehicle licence (JPEG or PNG, up to 10 MB). One model call reads the plate or says it cannot; it never guesses a digit. The photo is not stored | S |
 | Q-19 | A car the seller already has open (L-19) is recognised in the chat by its plate or by words naming it. The chat then continues with that listing: a draft can be changed from the chat, a listing in `checking` or `live` is shown with its links and cannot be changed (L-8). No second listing is created | S |
 | Q-20 | Once the chat is about the seller's draft, the photos and documents are added and the listing is submitted in the chat, through the draft page's own routes. A file sent from the chat bar is then a document for that draft (spec 024) | S |
+| Q-21 | The listing's seller can remove any question from their live listing, and the asker can remove their own. A removed question is no longer public, no longer waits for a reply, and its seller reply is no longer used for later answers. It still counts toward the rate limit (spec 033) | S |
+| Q-22 | The seller can edit the text of their own published reply on a live listing. The page marks the reply as edited; later answers use the current text (spec 033) | S |
 
 ## 8. Bidding and auction (B)
 
