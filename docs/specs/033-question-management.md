@@ -50,7 +50,7 @@ flowchart LR
 
 ### Readable fact citations
 
-- **CL-1 (amends 030 RA-4, 032 RE-5).** A citation of kind `fact` whose fact the listing lists shows `<label>: <value>` in place of the raw quote: the localized fact-name label (`fact_names`, including the nested `safety`, `finding` and flag names) and the value as below. The source line under it (document and page, registry and date, or seller) stays as today.
+- **CL-1 (amends 030 RA-4, 032 RE-5).** A citation of kind `fact` whose fact the listing lists shows `<label>: <value>` in place of the raw quote: the localized fact-name label (`fact_names`, including the nested `safety` and `finding` names, and new labels for the four change flags `flag.structural_change`, `flag.lpg_added`, `flag.colour_changed` and `flag.tyre_changed`) and the value as below. The source line under it (document and page, registry and date, or seller) stays as today.
 - **CL-2, values.** `true` and `false` read "Yes" and "No" in the page's locale. A value with an existing label map (fuel, gearbox, owner type, and any other the page already localizes) shows its label. A number, a date, a tyre size, a VIN or any other text shows as stored, wrapped for bidi as the quote is today.
 - **CL-3.** A fact citation whose fact name has no label, or whose fact the listing no longer lists, shows the stored quote exactly as today. Citations of the other kinds (`document`, `statement`, `badge`, model statistics) do not change.
 - **CL-4.** The stored answer and the quote check (Q-3) do not change. This is display only.
@@ -80,6 +80,8 @@ Endpoints, both regenerating `contracts/openapi/listing.json`:
 | `PATCH /api/v1/questions/{question_id}/reply`, body `ReplyIn` | `200 QuestionOut` | `401`, `403 not_owner`, `404 question_not_found`, `409 question_not_answered_by_seller`, `409 listing_closed`, `422 validation_error` |
 
 `QuestionOut` gains `asker_id: uuid` and `seller_reply_edited_at: datetime | null`. The asker's email is still never returned.
+
+`ListingFactOut` gains `value`, the stored fact value (added 8 Dec after a Builder question). The web shows CL-1 from this value, never by parsing the quote, so it does not depend on agent-service's source text. Every such value is already public in the listing response.
 
 The web proxy must route both calls; check the deploy-files test covers the new method and path.
 
