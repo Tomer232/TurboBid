@@ -586,8 +586,15 @@ class Question(Base):
     unanswered_note: Mapped[str | None] = mapped_column(Text)
     seller_reply: Mapped[str | None] = mapped_column(Text)
     seller_replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Spec 033 QM-7: the last edit of the reply; `seller_replied_at` keeps the first reply.
+    seller_reply_edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Spec 033 QM-2: a removed question keeps its row; every read but the rate limit skips it.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    removed_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
+    )
 
 
 class NotificationKind(enum.StrEnum):

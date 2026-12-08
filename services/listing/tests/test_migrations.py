@@ -124,6 +124,10 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "seller_replied_at",
         "created_at",
         "answered_at",
+        # Spec 033 QM-2, QM-7.
+        "removed_at",
+        "removed_by",
+        "seller_reply_edited_at",
     }
     question_indexes = {i["name"] for i in insp.get_indexes("questions", schema="listing")}
     assert {"ix_questions_listing", "ix_questions_asker"} <= question_indexes
@@ -619,6 +623,59 @@ def test_031_existing_questions_keep_their_status_and_partly_answered_is_allowed
     assert "unanswered_note" not in columns
     with pytest.raises(IntegrityError), engine.begin() as conn:
         _question_031(conn, listing_id, "partly_answered")
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+QUESTION_MANAGEMENT_COLUMNS = {"removed_at", "removed_by", "seller_reply_edited_at"}
+
+
+def _question_columns(engine: Engine) -> set[str]:
+    return {c["name"] for c in inspect(engine).get_columns("questions", schema="listing")}
+
+
+def test_033_ac14_questions_gain_removal_and_edit_columns_and_lose_them_cleanly(
+    database_url,
+):
+    """Spec 033 AC-14: with questions present, 0019 adds three null columns and changes no
+    row; a removed, edited row downgrades cleanly and the columns are gone."""
+    url, engine = _scratch_database(database_url, "_mig033")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0018")
+    seller_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'r@example.com', 'Mig', 'x')"
+            ),
+            {"id": seller_id},
+        )
+        listing_id = _listing_030(conn, seller_id, "1000033", "live")
+        answered = _question_031(conn, listing_id, "answered")
+        _question_031(conn, listing_id, "answered_by_seller")
+    before = _questions_031(engine)
+
+    command.upgrade(cfg, "0019")
+    assert _questions_031(engine) == before
+    assert _question_columns(engine) >= QUESTION_MANAGEMENT_COLUMNS
+    with engine.connect() as conn:
+        marks = conn.execute(
+            text("SELECT removed_at, removed_by, seller_reply_edited_at FROM listing.questions")
+        ).all()
+    assert all(tuple(mark) == (None, None, None) for mark in marks)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE listing.questions SET removed_at = now(), removed_by = :seller, "
+                "seller_reply_edited_at = now() WHERE id = :id"
+            ),
+            {"seller": seller_id, "id": answered},
+        )
+
+    command.downgrade(cfg, "0018")
+    assert not QUESTION_MANAGEMENT_COLUMNS & _question_columns(engine)
+    assert _questions_031(engine) == before
     command.upgrade(cfg, "head")
     engine.dispose()
 

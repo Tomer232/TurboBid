@@ -231,6 +231,23 @@ def test_n8a_unknown_user_listing_and_params_that_do_not_fit_the_kind(client, so
         assert resp.json()["code"] == "validation_error"
 
 
+def test_spec033_nf24_a_removed_question_is_never_written_into_an_email(client, sold, db):
+    """Spec 033 NF-24 / QM-4: once removed, a question_for_seller record about it is not
+    created, so its text reaches no email."""
+    world = sold()
+    listing_id, seller_id = world["listing"]["id"], world["seller"]["id"]
+    question_id = add_question(db, listing_id, world["buyer"]["id"], "Was it ever in a flood?")
+    db.execute(
+        update(Question)
+        .where(Question.id == question_id)
+        .values(removed_at=datetime.now(UTC), removed_by=seller_id)
+    )
+    db.commit()
+    params = {"question_id": question_id}
+    resp = create(client, seller_id, "question_for_seller", listing_id, params=params)
+    assert (resp.status_code, resp.json()["code"]) == (404, "question_not_found")
+
+
 def test_nb4_other_party_email_only_to_the_two_parties(client, sold, db, make_client):
     """NB-4: `auction_won` goes to the winner and `auction_sold` to the seller, and only for
     a sold listing; any other recipient is refused."""

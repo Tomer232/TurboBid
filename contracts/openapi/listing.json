@@ -24,6 +24,12 @@
             "title": "Asker Display Name",
             "type": "string"
           },
+          "asker_id": {
+            "description": "So the page can offer the asker to remove their own question (spec 033)",
+            "format": "uuid",
+            "title": "Asker Id",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -60,6 +66,7 @@
                 "type": "null"
               }
             ],
+            "description": "The first reply; an edit keeps it",
             "title": "Seller Replied At"
           },
           "seller_reply": {
@@ -72,6 +79,19 @@
               }
             ],
             "title": "Seller Reply"
+          },
+          "seller_reply_edited_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last edit of the reply (spec 033 QM-7); null if never edited",
+            "title": "Seller Reply Edited At"
           },
           "sentences": {
             "description": "Empty unless the status is `answered` or `partly_answered`, or `answered_by_seller` after `partly_answered`",
@@ -132,6 +152,7 @@
         "required": [
           "id",
           "listing_id",
+          "asker_id",
           "asker_display_name",
           "text",
           "language",
@@ -142,6 +163,7 @@
           "unanswered_note",
           "seller_reply",
           "seller_replied_at",
+          "seller_reply_edited_at",
           "listing_title"
         ],
         "title": "AwaitingReplyOut",
@@ -2768,7 +2790,7 @@
         "type": "object"
       },
       "ListingFactOut": {
-        "description": "A registry or seller fact, so a buyer can see where a reason comes from (C-12.a).\n\nNo value: the listing already shows the values elsewhere.",
+        "description": "A registry or seller fact, so a buyer can see where a reason comes from (C-12.a), and\nan answer citing it can show its label and value (spec 033 CL-1).",
         "properties": {
           "as_of": {
             "format": "date",
@@ -2791,12 +2813,27 @@
             ],
             "title": "Source",
             "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
           }
         },
         "required": [
           "id",
           "source",
           "name",
+          "value",
           "as_of"
         ],
         "title": "ListingFactOut",
@@ -4221,6 +4258,12 @@
             "title": "Asker Display Name",
             "type": "string"
           },
+          "asker_id": {
+            "description": "So the page can offer the asker to remove their own question (spec 033)",
+            "format": "uuid",
+            "title": "Asker Id",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4254,6 +4297,7 @@
                 "type": "null"
               }
             ],
+            "description": "The first reply; an edit keeps it",
             "title": "Seller Replied At"
           },
           "seller_reply": {
@@ -4266,6 +4310,19 @@
               }
             ],
             "title": "Seller Reply"
+          },
+          "seller_reply_edited_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last edit of the reply (spec 033 QM-7); null if never edited",
+            "title": "Seller Reply Edited At"
           },
           "sentences": {
             "description": "Empty unless the status is `answered` or `partly_answered`, or `answered_by_seller` after `partly_answered`",
@@ -4326,6 +4383,7 @@
         "required": [
           "id",
           "listing_id",
+          "asker_id",
           "asker_display_name",
           "text",
           "language",
@@ -4335,7 +4393,8 @@
           "suggested_document_type",
           "unanswered_note",
           "seller_reply",
-          "seller_replied_at"
+          "seller_replied_at",
+          "seller_reply_edited_at"
         ],
         "title": "QuestionOut",
         "type": "object"
@@ -7801,7 +7860,176 @@
         ]
       }
     },
+    "/api/v1/questions/{question_id}": {
+      "delete": {
+        "description": "Spec 033 QM-1 to QM-5: the listing's seller removes any listed question on it, the\nasker their own. The row stays, marked; no event and no notification.",
+        "operationId": "remove_question_api_v1_questions__question_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_owner"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "question_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_closed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Remove Question",
+        "tags": [
+          "questions"
+        ]
+      }
+    },
     "/api/v1/questions/{question_id}/reply": {
+      "patch": {
+        "description": "Spec 033 QM-6 to QM-9: the seller replaces the text of their published reply. The\nfirst reply time stays; the earlier text is not kept. No event and no notification.",
+        "operationId": "edit_reply_api_v1_questions__question_id__reply_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_owner"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "question_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_closed, question_not_answered_by_seller"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Edit Reply",
+        "tags": [
+          "questions"
+        ]
+      },
       "post": {
         "description": "QA-8, spec 031 PA-4: the listing's seller answers a not_provided or partly_answered\nquestion, once. A partly answered question keeps its cited sentences.",
         "operationId": "reply_to_question_api_v1_questions__question_id__reply_post",

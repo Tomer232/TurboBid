@@ -27,7 +27,7 @@ from listing_testkit import (
     sign_up,
     transition,
 )
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 PLATE = "1234567"
@@ -771,3 +771,195 @@ def test_spec031_ac5_seller_replies_and_the_cited_part_stays(client, add_vehicle
         asked["id"],
         "The licence is valid until March.",
     )
+
+
+# ---------- spec 033: removing a question and editing a reply ----------
+
+
+def remove(client, question_id: str) -> httpx.Response:
+    return client.delete(f"/api/v1/questions/{question_id}")
+
+
+def edit_reply(client, question_id: str, answer: str) -> httpx.Response:
+    return client.patch(f"/api/v1/questions/{question_id}/reply", json={"text": answer})
+
+
+def stranger_client(make_client) -> httpx.Client:
+    stranger = make_client()
+    sign_up(stranger, email="stranger@example.com", display_name="Stranger")
+    return stranger
+
+
+def replied_question(client, agent: FakeAgent, buyer, listing_id: str) -> str:
+    question_id = forwarded_question(agent, buyer, listing_id, "Any liens?")
+    assert reply(client, question_id, "No liens.").status_code == 200
+    agent.body = ANSWERED
+    return question_id
+
+
+def test_spec033_ac1_seller_removes_an_answered_question(
+    client, add_vehicle, seller, buyer, agent, db
+):
+    """Spec 033 AC-1 / QM-1, QM-2: 204; gone from the public list and its total; the row
+    stays, marked with when and by whom."""
+    listing = live_listing(client, add_vehicle)
+    kept = ask(buyer, listing["id"], "Colour?").json()["id"]
+    removed = ask(buyer, listing["id"], "Any claims?").json()["id"]
+    assert public_list(client, listing["id"])["total"] == 2
+
+    resp = remove(client, removed)
+    assert resp.status_code == 204, resp.text
+    listed = public_list(client, listing["id"])
+    assert [item["id"] for item in listed["items"]] == [kept]
+    assert listed["total"] == 1
+    row = stored_question(db, removed)
+    assert row.removed_at is not None
+    assert str(row.removed_by) == seller["id"]
+
+
+def test_spec033_ac2_the_asker_removes_their_own_and_nobody_else_may(
+    client, add_vehicle, buyer, agent, make_client, db
+):
+    """Spec 033 AC-2 / QM-1: the asker gets 204; a third user 403 not_owner; no session 401."""
+    listing = live_listing(client, add_vehicle)
+    question_id = ask(buyer, listing["id"]).json()["id"]
+    resp = remove(stranger_client(make_client), question_id)
+    assert (resp.status_code, resp.json()["code"]) == (403, "not_owner")
+    resp = remove(make_client(), question_id)
+    assert (resp.status_code, resp.json()["code"]) == (401, "not_authenticated")
+    assert stored_question(db, question_id).removed_at is None
+
+    assert remove(buyer, question_id).status_code == 204
+    assert public_list(client, listing["id"])["items"] == []
+
+
+def test_spec033_ac3_a_removed_question_leaves_the_awaiting_list_and_takes_no_reply(
+    client, add_vehicle, buyer, agent
+):
+    """Spec 033 AC-3 / QM-2: removed, a not_provided question is not awaiting a reply, and
+    replying to it is 404."""
+    listing = live_listing(client, add_vehicle)
+    question_id = forwarded_question(agent, buyer, listing["id"], "Any liens?")
+    assert remove(client, question_id).status_code == 204
+    awaiting = client.get("/api/v1/users/me/questions/awaiting-reply").json()["items"]
+    assert awaiting == []
+    resp = reply(client, question_id)
+    assert (resp.status_code, resp.json()["code"]) == (404, "question_not_found")
+
+
+def test_spec033_ac4_a_removed_reply_is_not_a_seller_statement(client, add_vehicle, buyer, agent):
+    """Spec 033 AC-4 / QM-2, Q-9: the next answer request carries no statement from a
+    removed question."""
+    listing = live_listing(client, add_vehicle)
+    question_id = replied_question(client, agent, buyer, listing["id"])
+    assert remove(client, question_id).status_code == 204
+    assert ask(buyer, listing["id"], "Is there a lien?").status_code == 201
+    assert agent.requests[-1]["statements"] == []
+
+
+def test_spec033_ac5_a_removed_question_still_counts_toward_the_rate_limit(
+    client, add_vehicle, buyer, agent, clock
+):
+    """Spec 033 AC-5 / QM-3: ten questions in the hour, one removed: the next is 429."""
+    clock.set(datetime(2026, 12, 9, 10, 0, tzinfo=UTC))
+    listing = live_listing(client, add_vehicle)
+    asked = [ask(buyer, listing["id"], f"Question {number}?").json()["id"] for number in range(10)]
+    assert remove(buyer, asked[0]).status_code == 204
+    limited = ask(buyer, listing["id"], "One more?")
+    assert (limited.status_code, limited.json()["code"]) == (429, "rate_limited")
+
+
+def test_spec033_ac6_removing_twice_or_on_a_closed_listing_is_refused(
+    client, add_vehicle, buyer, agent, engine, db
+):
+    """Spec 033 AC-6 / QM-1, QM-2, QM-5: twice is 404; an unknown question or one the list
+    does not show (failed) is 404; on a closed listing 409 listing_closed."""
+    listing = live_listing(client, add_vehicle)
+    removed = ask(buyer, listing["id"], "Colour?").json()["id"]
+    assert remove(client, removed).status_code == 204
+    again = remove(client, removed)
+    assert (again.status_code, again.json()["code"]) == (404, "question_not_found")
+    assert remove(client, str(uuid.uuid4())).json()["code"] == "question_not_found"
+    agent.status = 503
+    assert ask(buyer, listing["id"], "Fails?").status_code == 503
+    failed = remove(client, failed_question_id(db))
+    assert (failed.status_code, failed.json()["code"]) == (404, "question_not_found")
+
+    agent.status = 200
+    kept = ask(buyer, listing["id"], "Owners?").json()["id"]
+    close_now(client, engine, listing["id"])
+    closed = remove(client, kept)
+    assert (closed.status_code, closed.json()["code"]) == (409, "listing_closed")
+
+
+def test_spec033_ac7_the_seller_edits_a_reply(
+    client, add_vehicle, buyer, agent, make_client, clock
+):
+    """Spec 033 AC-7 / QM-6 to QM-8: 200 with the new text; the first reply time stays and
+    the edit time is set; the next answer request carries the new text. Only the seller,
+    only a seller-answered question, and the reply's text rules."""
+    clock.set(datetime(2026, 12, 9, 10, 0, tzinfo=UTC))
+    listing = live_listing(client, add_vehicle)
+    question_id = replied_question(client, agent, buyer, listing["id"])
+    first = public_list(client, listing["id"])["items"][0]
+    assert first["seller_reply_edited_at"] is None
+
+    clock.set(datetime(2026, 12, 9, 11, 0, tzinfo=UTC))
+    resp = edit_reply(client, question_id, "  One lien, paid off in 2025.  ")
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["seller_reply"] == "One lien, paid off in 2025."
+    assert body["seller_replied_at"] == first["seller_replied_at"]
+    edited_at = datetime.fromisoformat(body["seller_reply_edited_at"])
+    assert edited_at == datetime(2026, 12, 9, 11, 0, tzinfo=UTC)
+    assert public_list(client, listing["id"])["items"][0] == body
+
+    assert ask(buyer, listing["id"], "Is there a lien?").status_code == 201
+    (statement,) = agent.requests[-1]["statements"]
+    assert statement["reply_text"] == "One lien, paid off in 2025."
+
+    for other in (buyer, stranger_client(make_client)):
+        resp = edit_reply(other, question_id, "Hijacked.")
+        assert (resp.status_code, resp.json()["code"]) == (403, "not_owner")
+    waiting = forwarded_question(agent, buyer, listing["id"], "Service book?")
+    resp = edit_reply(client, waiting, "Early.")
+    assert (resp.status_code, resp.json()["code"]) == (409, "question_not_answered_by_seller")
+    for bad in ("   ", "x" * 1001):
+        resp = edit_reply(client, question_id, bad)
+        assert (resp.status_code, resp.json()["code"]) == (422, "validation_error")
+    assert edit_reply(make_client(), question_id, "Anon.").status_code == 401
+
+
+def test_spec033_qm2_qm9_an_edit_on_a_removed_question_or_a_closed_listing_is_refused(
+    client, add_vehicle, buyer, agent, engine
+):
+    """Spec 033 QM-2, QM-9: editing a removed question's reply is 404; on a closed listing
+    409 listing_closed."""
+    listing = live_listing(client, add_vehicle)
+    removed = replied_question(client, agent, buyer, listing["id"])
+    kept = forwarded_question(agent, buyer, listing["id"], "Service book?")
+    assert reply(client, kept, "Yes, full.").status_code == 200
+    assert remove(client, removed).status_code == 204
+    resp = edit_reply(client, removed, "Changed.")
+    assert (resp.status_code, resp.json()["code"]) == (404, "question_not_found")
+    close_now(client, engine, listing["id"])
+    resp = edit_reply(client, kept, "Changed.")
+    assert (resp.status_code, resp.json()["code"]) == (409, "listing_closed")
+
+
+def test_spec033_ac8_removing_and_editing_write_no_event(client, add_vehicle, buyer, agent, db):
+    """Spec 033 AC-8 / QM-4, QM-8: no outbox row from a removal or an edit."""
+    listing = live_listing(client, add_vehicle)
+    question_id = replied_question(client, agent, buyer, listing["id"])
+    before = db.scalar(select(func.count()).select_from(Outbox))
+    assert edit_reply(client, question_id, "Edited.").status_code == 200
+    assert remove(client, question_id).status_code == 204
+    assert db.scalar(select(func.count()).select_from(Outbox)) == before
+
+
+def test_spec033_questions_carry_the_asker_id_and_never_an_email(client, add_vehicle, buyer, agent):
+    """Spec 033 section 4: QuestionOut carries the asker's id, never their email."""
+    listing = live_listing(client, add_vehicle)
+    asked = ask(buyer, listing["id"]).json()
+    assert asked["asker_id"] == buyer.get("/api/v1/users/me").json()["id"]
+    assert "buyer@example.com" not in json.dumps(public_list(client, listing["id"]))
