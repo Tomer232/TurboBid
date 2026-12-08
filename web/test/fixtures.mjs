@@ -49,6 +49,8 @@ export const FACTS = {
   sellerMileage: "f0000000-0000-4000-8000-000000000006",
   licenceColour: "f0000000-0000-4000-8000-000000000007",
   registryFuel: "f0000000-0000-4000-8000-000000000008",
+  registryListPrice: "f0000000-0000-4000-8000-000000000009",
+  registryReverseCamera: "f0000000-0000-4000-8000-00000000000a",
 };
 
 const MAZDA = {
@@ -129,6 +131,8 @@ function mazdaFacts() {
   return [
     { id: FACTS.registryOriginalUse, source: "registry", name: "original_use", as_of: "2026-12-01" },
     { id: FACTS.registryFuel, source: "registry", name: "fuel", as_of: "2026-12-01" },
+    { id: FACTS.registryListPrice, source: "registry", name: "list_price_nis", as_of: "2026-12-01" },
+    { id: FACTS.registryReverseCamera, source: "registry", name: "safety.reverse_camera", as_of: "2026-12-01" },
     { id: FACTS.sellerMileage, source: "seller", name: "mileage", as_of: "2026-11-29" },
   ];
 }
@@ -665,12 +669,38 @@ function tyreAnswer(hebrew) {
   };
 }
 
+/** An answer from one registry fact (spec 032), in the question's language; the quote keeps
+ * the stored name and value.
+ * @returns {SentenceOut[]} */
+function registryAnswer(factId, quote, text) {
+  return [{ text, citations: [{ source_id: `fact:${factId}`, kind: "fact", scope: "listing", quote }] }];
+}
+
+const LIST_PRICE_ANSWER = {
+  en: "The list price when new was ₪302,600.",
+  he: "מחיר המחירון כחדש היה 302,600 ₪.",
+};
+const REVERSE_CAMERA_ANSWER = { en: "The car has a reverse camera.", he: "לרכב יש מצלמת רוורס." };
+
 /** What the mock assistant answers: a question about claims from the claims report, one
- * about fuel from the registry, one about tyres in part from the vehicle licence; any other
- * is not provided, and a claims report would answer it. */
+ * about fuel, the list price or a reverse camera from the registry, one about tyres in part
+ * from the vehicle licence; any other is not provided, and a claims report would answer it. */
 export function mockAnswer(text) {
+  const language = /[֐-׿]/.test(text) ? "he" : "en";
   if (/claim|תביע/i.test(text)) return { status: "answered", sentences: CLAIMS_ANSWER, suggested: null };
   if (/fuel|דלק/i.test(text)) return { status: "answered", sentences: fuelAnswer(/דלק/.test(text)), suggested: null };
+  if (/list price|מחירון/i.test(text)) {
+    const sentences = registryAnswer(FACTS.registryListPrice, "list_price_nis: 302600", LIST_PRICE_ANSWER[language]);
+    return { status: "answered", sentences, suggested: null };
+  }
+  if (/reverse camera|מצלמת רוורס/i.test(text)) {
+    const sentences = registryAnswer(
+      FACTS.registryReverseCamera,
+      "safety.reverse_camera: true",
+      REVERSE_CAMERA_ANSWER[language],
+    );
+    return { status: "answered", sentences, suggested: null };
+  }
   if (/tyre|צמיג/i.test(text)) return { status: "partly_answered", suggested: null, ...tyreAnswer(/צמיג/.test(text)) };
   return { status: "not_provided", sentences: [], suggested: "claims_report" };
 }
