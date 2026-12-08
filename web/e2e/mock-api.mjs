@@ -73,9 +73,9 @@ function extraLiveListings(now, count) {
  * `listingLimit` is spec 024's L-18: the fixtures' seller already has 3 cars checking or live,
  * so the limit holds only when a test asks for it, and the older selling tests can still create
  * and submit. */
-function reset({ extraLive = 0, noLive = false, failRank = false, listingLimit = Infinity } = {}) {
+function reset({ extraLive = 0, featuredPhotos = 5, noLive = false, failRank = false, listingLimit = Infinity } = {}) {
   const now = Date.now();
-  const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, 5) };
+  const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, featuredPhotos) };
   const sold = asSellerView(soldListing(now));
   const liveListings = noLive ? [] : [live, asSellerView(endingSoonListing(now)), ...extraLiveListings(now, extraLive)];
   state = {

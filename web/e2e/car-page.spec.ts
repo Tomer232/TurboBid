@@ -60,6 +60,17 @@ test("AC-19 (CP-2, CP-3): All photos opens the viewer, arrows move, Escape close
   await expect(opener).toBeFocused();
 });
 
+test("spec 025 (CP-2, CP-3): a side photo opens at its place in the gallery", async ({ page, request }) => {
+  await resetApi(request, { featuredPhotos: 4 });
+  await page.goto(`/en${LIVE_LISTING}`);
+  const sidePhoto = page.getByRole("button", { name: "Photo 3 of 4" });
+  await sidePhoto.press("Enter");
+  const viewer = page.getByRole("dialog", { name: "Photos" });
+  await expect(viewer).toContainText("Photo 3 of 4");
+  await page.keyboard.press("Escape");
+  await expect(sidePhoto).toBeFocused();
+});
+
 test("AC-25 (CP-12): the sidebar lists the other live car, never this one", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/en${LIVE_LISTING}`);

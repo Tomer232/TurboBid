@@ -36,6 +36,8 @@ export const SIGNED_IN_PAGES: { path: string; account: Account }[] = [
 interface ApiSetup {
   /** That many more live cars after the fixtures. */
   extraLive?: number;
+  /** Photo count for the first ranked listing. */
+  featuredPhotos?: number;
   /** No live car at all. */
   noLive?: boolean;
   /** The rank list answers 500. */
