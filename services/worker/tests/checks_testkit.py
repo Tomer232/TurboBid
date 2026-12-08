@@ -32,6 +32,16 @@ _ROUTES: list[tuple[str, str, re.Pattern[str]]] = [
     ("GET", "get_listing", re.compile(r"^/internal/v1/listings/([^/]+)$")),
     ("PUT", "store_reading", re.compile(r"^/internal/v1/documents/([^/]+)/reading$")),
     ("PUT", "check_status", re.compile(r"^/internal/v1/documents/([^/]+)/check-status$")),
+    (
+        "POST",
+        "start_document_check",
+        re.compile(r"^/internal/v1/listings/[^/]+/documents/([^/]+)/checks/\d+/start$"),
+    ),
+    (
+        "PUT",
+        "complete_document_check",
+        re.compile(r"^/internal/v1/listings/[^/]+/documents/([^/]+)/checks/\d+/result$"),
+    ),
     ("POST", "read_document", re.compile(r"^/internal/v1/documents/read$")),
     ("PUT", "store_card", re.compile(r"^/internal/v1/chunks/listing-cards/([^/]+)$")),
     ("DELETE", "delete_chunks", re.compile(r"^/internal/v1/chunks/documents/([^/]+)$")),
@@ -126,6 +136,7 @@ class CheckServices:
         self.status = status
         self.check_attempt = check_attempt  # None: a listing-service from before spec 017
         self.documents = dict(documents or {})  # document id -> status, oldest first
+        self.document_attempts: dict[str, int] = {}
         self.live_ids = list(live_ids or [])
         self.overrides: dict[str, Responder] = {}
         self.calls: list[str] = []
@@ -188,6 +199,7 @@ class CheckServices:
                 "size_bytes": 1024,
                 "page_count": 1,
                 "status": status,
+                "check_attempt": self.document_attempts.get(document_id, 0),
                 "created_at": "2026-12-03T10:00:00+00:00",
                 "sha256": "0" * 64,
                 "s3_bucket": BUCKET,

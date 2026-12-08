@@ -224,6 +224,9 @@ export type DocumentStatus = "uploaded" | "read" | "unreadable" | "other_car";
 /** CP-1 (spec 016): where a document is in the current check. */
 export type DocumentCheckStatus = "pending" | "reading" | "done" | "failed";
 
+export type DocumentCheckFailure = "service_failure" | "file_missing";
+export type DocumentUnreadableReason = "illegible" | "empty" | "extraction_invalid";
+
 export interface SellerListingDocumentOut {
   id: string;
   original_filename: string;
@@ -231,10 +234,13 @@ export interface SellerListingDocumentOut {
   document_type: DocumentType | null;
   issue_date: string | null;
   issue_date_found: boolean | null;
-  unreadable_reason: string | null;
+  unreadable_reason: DocumentUnreadableReason | null;
   facts: SellerDocumentFactOut[];
   /** Optional until listing-service sends it (016a). */
   check_status?: DocumentCheckStatus;
+  check_attempt?: number;
+  check_failure?: DocumentCheckFailure | null;
+  prior_result?: boolean;
 }
 
 /** One listing as its seller sees it: nudges, every document with its file name, and
@@ -253,11 +259,7 @@ export interface PhotoOut extends PhotoRef {
   size_bytes: number;
 }
 
-export interface DocumentOut {
-  id: string;
-  original_filename: string;
-  status: DocumentStatus;
-}
+export type DocumentOut = SellerListingDocumentOut;
 
 export interface SellerListingPage {
   items: SellerListingOut[];

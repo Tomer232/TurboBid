@@ -23,8 +23,7 @@ interface OwnListingProps {
 }
 
 /** Spec 024 SW-10, Q-19: a car the seller already has open, with its status. A draft or a
- * failed check shows its values and opens the draft page; a listing being checked or live
- * only links to its pages, as nothing about it can change. */
+ * failed check shows its values and opens the draft page; checking and live listings link to their pages. */
 export function OwnListing({ listing, draft }: OwnListingProps) {
   const t = useTranslations("sell_chat");
   const locale = useLocale();
@@ -37,7 +36,8 @@ export function OwnListing({ listing, draft }: OwnListingProps) {
         </p>
         <StatusPill status={listing.status} />
       </div>
-      <p>{editable ? t(listing.status === "draft" ? "own_draft" : "own_check_failed") : t("own_listed")}</p>
+      <p>{editable ? t(listing.status === "draft" ? "own_draft" : "own_check_failed") :
+        t(listing.status === "live" ? "own_live" : "own_listed")}</p>
       {editable && <DraftValues draft={{ ...draft, plate: listing.plate }} />}
       <p className={LINK_ROW}>
         {editable ? (

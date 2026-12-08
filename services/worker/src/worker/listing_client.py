@@ -76,6 +76,9 @@ NOTIFICATIONS_PATH = "/internal/v1/notifications"
 NOTIFICATION_SENT_PATH = "/internal/v1/notifications/{notification_id}/sent"
 REGISTRY_LOAD_PATH = "/internal/v1/registry/load"
 CHECK_STATUS_PATH = "/internal/v1/documents/{document_id}/check-status"
+DOCUMENT_CHECK_PATH = (
+    "/internal/v1/listings/{listing_id}/documents/{document_id}/checks/{document_attempt}"
+)
 STUCK_CHECKING_PATH = "/internal/v1/listings/stuck-checking"
 
 
@@ -121,6 +124,21 @@ class DocumentRef:
     s3_bucket: str
     s3_key: str
     content_type: str
+    check_attempt: int = 0
+
+
+@dataclass(frozen=True)
+class LiveDocumentCheck:
+    listing_id: str
+    document_id: str
+    document_attempt: int
+    run: str
+
+
+@dataclass(frozen=True)
+class DocumentCheckResult:
+    status: str
+    revision: str | None
 
 
 @dataclass(frozen=True)
@@ -154,6 +172,10 @@ class NotificationRecord:
 class UnexpectedResponse(RuntimeError):
     """listing-service answered something the interface does not list. Raised so the
     message is redelivered and, if it keeps happening, ends in the dead-letter queue."""
+
+
+class StaleDocumentCheck(RuntimeError):
+    """The document is gone or this execution can no longer publish its result."""
 
 
 class InvalidTransition(RejectedRequest):
@@ -255,6 +277,51 @@ class ListingClient:
         )
         _raise_if_stale(response, f"PUT {READING_PATH}", check_attempt)
         require_status(response, 200, f"PUT {READING_PATH}")
+
+    def start_document_check(self, check: LiveDocumentCheck) -> DocumentCheckResult:
+        return self._document_check("POST", "start", check, {})
+
+    def complete_document_check(
+        self,
+        check: LiveDocumentCheck,
+        *,
+        reading: dict[str, Any] | None = None,
+        revision: str | None = None,
+        failure: str | None = None,
+    ) -> DocumentCheckResult:
+        return self._document_check(
+            "PUT",
+            "result",
+            check,
+            {"reading": reading, "revision": revision, "failure": failure},
+        )
+
+    def _document_check(
+        self, method: str, action: str, check: LiveDocumentCheck, body: dict[str, Any]
+    ) -> DocumentCheckResult:
+        path = (
+            DOCUMENT_CHECK_PATH.format(
+                listing_id=check.listing_id,
+                document_id=check.document_id,
+                document_attempt=check.document_attempt,
+            )
+            + "/"
+            + action
+        )
+        response = self._client.request(method, path, json={"run": check.run, **body})
+        data = response_json(response)
+        if (response.status_code, data.get("code")) in {
+            (404, "document_not_found"),
+            (409, "stale_document_check"),
+        }:
+            raise StaleDocumentCheck
+        require_status(response, 200, f"{method} {DOCUMENT_CHECK_PATH}/{action}")
+        status, revision = data.get("status"), data.get("revision")
+        if status not in ("reading", "done", "failed") or (
+            revision is not None and not isinstance(revision, str)
+        ):
+            raise UnexpectedResponse("live document check response is invalid")
+        return DocumentCheckResult(status=status, revision=revision)
 
     def evaluate(self, listing_id: str, check_attempt: int | None = None) -> Evaluation:
         response = self._client.request(
@@ -414,6 +481,7 @@ def _document(item: Any) -> DocumentRef:
             s3_bucket=str(item["s3_bucket"]),
             s3_key=str(item["s3_key"]),
             content_type=str(item["content_type"]),
+            check_attempt=int(item.get("check_attempt", 0)),
         )
     except (KeyError, TypeError) as exc:
         raise UnexpectedResponse("a document in the list lacks a required field") from exc

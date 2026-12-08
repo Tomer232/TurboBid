@@ -39,7 +39,17 @@ def answer_request(db: Session, listing: Listing, question: Question) -> AnswerR
         question_id=question.id,
         text=question.text,
         language=question.language,
-        listing=ContextListing(id=listing.id, model_key=model_ref(listing.car)),
+        listing=ContextListing(
+            id=listing.id,
+            model_key=model_ref(listing.car),
+            document_revisions=dict(
+                db.execute(
+                    select(Document.id, Document.reading_revision).where(
+                        Document.listing_id == listing.id, Document.status == DocumentStatus.read
+                    )
+                ).all()
+            ),
+        ),
         facts=buyer_visible_facts(db, listing.id),
         badges=badge_reasons(db, listing.id),
         statements=seller_statements(db, listing.id),

@@ -197,7 +197,7 @@ def detail_view(
         summary = seller_view(listing, seller, now, winner, photos=photos, badges=[])
         return SellerListingDetailOut(
             **_fields(summary) | {"badges": seller_badges(db, listing.id)},
-            documents=seller_documents(db, listing.id),
+            documents=seller_documents(db, listing.id, now),
             facts=public_facts(db, listing.id),
             model_stats=model_stats,
             mileage_nudges=mileage_nudges(listing.mileage_label),
@@ -623,6 +623,9 @@ def get_listing(
         raise ProblemError(404, "listing_not_found", "No such listing.")
     listing, seller = row
     is_seller = viewer is not None and viewer.id == listing.seller_id
+    if is_seller:
+        # Keep the seller's badges and document results on the same side of a completion.
+        db.refresh(listing, with_for_update={"read": True})
     if listing.status not in PUBLIC_STATUSES and not is_seller:
         raise ProblemError(404, "listing_not_found", "No such listing.")
     return detail_view(db, listing, seller, viewer, clock(), winner_of(db, listing))

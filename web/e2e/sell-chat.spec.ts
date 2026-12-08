@@ -305,14 +305,15 @@ test.describe("AC-22 (SW-10): a car the seller already has", () => {
     await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
   });
 
-  test("an own live listing links to its pages and offers nothing that writes", async ({ page }) => {
+  test("an own live listing links to its pages and offers document checks", async ({ page }) => {
     await signIn(page, SELLER_ACCOUNT, "en");
     await openHome(page);
     await say(page, "I want to sell my Mazda");
-    await expect(log(page)).toContainText("This car is already listed, so nothing about it can change here.");
+    await expect(log(page)).toContainText("This auction is live. You can add or check documents below.");
     await expect(log(page).locator("[data-status]")).toHaveText("Live");
     await expect(log(page).getByRole("link", { name: "Car page" })).toHaveAttribute("href", `/en/listings/${LISTING_IDS.live}`);
     await expect(log(page).getByRole("link", { name: "Your listing's page" })).toHaveAttribute("href", `/en/sell/${LISTING_IDS.live}`);
+    await expect(page.getByRole("button", { name: "Add documents" })).toBeVisible();
     for (const name of ["Save changes", "Create draft", "Send for checks", "Add photos"]) {
       await expect(page.locator("main").getByRole("button", { name })).toHaveCount(0);
     }
@@ -413,6 +414,7 @@ test("AC-26 (SW-14): with an own draft a chosen file is one of its documents; wi
   await attach(page, ATTACH_DOCUMENT, PDF);
   await document;
   await expect(page.getByRole("region", { name: "Documents" })).toContainText("licence.pdf");
+  await expect(page.getByRole("status", { name: "licence.pdf" })).toContainText("File saved. It will be checked");
   const jpegDocument = nextRequest(page, `/listings/${draftId}/documents`);
   await attach(page, ATTACH_DOCUMENT, JPEG);
   await jpegDocument;

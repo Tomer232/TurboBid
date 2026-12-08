@@ -32,13 +32,29 @@ function existingRow<Item extends { id: string }>(item: Item): UploadRow<Item> {
   return { key: item.id, fileName: null, item, progress: null, problem: null };
 }
 
-/** W-3, AC-22: a listing's photos or documents as rows. Each new file uploads on its own,
- * with its own progress and its own error; deleting a row removes its file first. */
+function reconcileRows<Item extends { id: string }>(
+  rows: UploadRow<Item>[],
+  items: Item[],
+): UploadRow<Item>[] {
+  const byId = new Map(items.map((item) => [item.id, existingRow(item)]));
+  const local = rows.flatMap((row) => {
+    if (!row.item) return [row];
+    const fresh = byId.get(row.item.id);
+    if (!fresh) return [];
+    byId.set(row.item.id, { ...row, item: fresh.item });
+    return [];
+  });
+  return [...byId.values(), ...local];
+}
+
+/** W-3, AC-22: each file uploads with its own progress and error. Reconciled targets update
+ * the owner snapshot on each write, so their local rows only supply receipt and error state. */
 export function useUploads<Item extends { id: string }>(
-  initialItems: Item[],
+  items: Item[],
   target: UploadTarget<Item>,
+  reconcile = false,
 ): Uploads<Item> {
-  const [rows, setRows] = useState(() => initialItems.map(existingRow));
+  const [rows, setRows] = useState(() => (reconcile ? [] : items.map(existingRow)));
   const nextKey = useRef(0);
 
   function update(key: string, change: Partial<UploadRow<Item>>) {
@@ -73,12 +89,17 @@ export function useUploads<Item extends { id: string }>(
       try {
         await target.remove(row.item.id);
       } catch (error) {
-        update(row.key, { problem: problemOf(error) });
+        const problem = problemOf(error);
+        setRows((current) =>
+          current.some(({ key }) => key === row.key)
+            ? current.map((candidate) => (candidate.key === row.key ? { ...candidate, problem } : candidate))
+            : [...current, { ...row, problem }],
+        );
         return;
       }
     }
     setRows((current) => current.filter((candidate) => candidate.key !== row.key));
   }
 
-  return { rows, add, remove };
+  return { rows: reconcile ? reconcileRows(rows, items) : rows, add, remove };
 }

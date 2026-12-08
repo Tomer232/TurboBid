@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import type { FixedDuration, Problem } from "@/lib/api/types";
 import { DURATIONS } from "@/lib/listing-fields";
-import { ChatDraft } from "./ChatDraft";
+import { ChatListingFiles } from "./ChatListingFiles";
 import { ChatLineItem } from "./ChatLines";
 import { SaveChanges } from "./OwnListing";
 import { SellSummary, type ReadyDraft } from "./SellSummary";
@@ -35,11 +35,16 @@ interface NextStepProps {
  * what changed (SW-10), create the draft from the summary (SW-8), or pick a length (SW-7). */
 function NextStep({ chat, onProblem }: NextStepProps) {
   const { turn, listing } = chat;
-  if (isEditable(listing)) {
+  if (listing && (isEditable(listing) || listing.status === "live")) {
     return (
       <>
-        {turn?.ready && <SaveChanges listing={listing} draft={turn.draft} onSaved={chat.saved} />}
-        <ChatDraft key={listing.id} listingId={listing.id} filesRef={chat.files} />
+        {isEditable(listing) && turn?.ready && <SaveChanges listing={listing} draft={turn.draft} onSaved={chat.saved} />}
+        <ChatListingFiles
+          key={listing.id}
+          listingId={listing.id}
+          filesRef={chat.files}
+          onDocumentTarget={chat.setDocumentTarget}
+        />
       </>
     );
   }

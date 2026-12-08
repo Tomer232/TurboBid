@@ -45,6 +45,8 @@ class SearchMode(enum.StrEnum):
 
 
 QueryText = Annotated[StrictStr, Field(min_length=1, max_length=2000)]
+DocumentRevisions = dict[uuid.UUID, uuid.UUID | None]
+DocumentCheckAttempt = Annotated[StrictInt, Field(ge=1, le=2_147_483_647)]
 
 
 # ---------- writes ----------
@@ -109,6 +111,11 @@ class ListingSearchIn(RequestModel):
     query: QueryText
     listing_id: uuid.UUID
     model: ModelKey | None = None
+    document_revisions: DocumentRevisions | None = Field(
+        default=None,
+        description="Accepted revision per document; a null revision selects legacy chunks. "
+        "Omitting the map searches legacy chunks only.",
+    )
     top_k: Annotated[StrictInt, Field(ge=1, le=TOP_K_MAX)] = 8
     mode: SearchMode = SearchMode.fused
 
@@ -185,6 +192,7 @@ class ReadDocumentIn(RequestModel):
     s3_bucket: Annotated[StrictStr, Field(min_length=3, max_length=63)]
     s3_key: Annotated[StrictStr, Field(min_length=1, max_length=1024)]
     content_type: ContentType
+    document_check_attempt: DocumentCheckAttempt | None = None
 
 
 class ReadField(BaseModel):
@@ -207,6 +215,11 @@ class DocumentReading(BaseModel):
     summary: str | None = Field(default=None, description="Only for document_type other")
     unreadable_reason: UnreadableReason | None = None
     fields: list[ReadField] = Field(default_factory=list)
+    revision: uuid.UUID | None = Field(
+        default=None,
+        exclude_if=lambda revision: revision is None,
+        description="Staged revision of a managed document check",
+    )
 
 
 # ---------- answering a question on a listing (spec 008b) ----------
@@ -243,6 +256,11 @@ LongText = Annotated[StrictStr, Field(max_length=5000)]
 class ListingContextIn(RequestModel):
     id: uuid.UUID
     model_key: ModelKey | None
+    document_revisions: DocumentRevisions | None = Field(
+        default=None,
+        description="Accepted revision per document; a null revision selects legacy chunks. "
+        "Omitting the map searches legacy chunks only.",
+    )
 
 
 class FactIn(RequestModel):

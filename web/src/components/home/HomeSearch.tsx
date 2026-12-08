@@ -6,7 +6,7 @@ import { AttachButtons } from "@/components/chat/AttachButtons";
 import { ChatBar, SkipToChatBar } from "@/components/chat/ChatBar";
 import { FindProblem } from "@/components/find/FindProblem";
 import { SellChat } from "@/components/sell-chat/SellChat";
-import { isEditable, useSellChat } from "@/components/sell-chat/useSellChat";
+import { canAttachDocuments, useSellChat } from "@/components/sell-chat/useSellChat";
 import { useSession } from "@/components/session/SessionProvider";
 import { Link } from "@/i18n/navigation";
 import { findCars } from "@/lib/api/listing-browser";
@@ -38,8 +38,9 @@ export function HomeSearch({ children }: { children: ReactNode }) {
   const [search, setSearch] = useState<Search | null>(null);
   const [selling, setSelling] = useState(false);
   const sell = useSellChat();
-  // SW-14: once the chat is about the seller's own draft, a chosen file is one of its documents.
-  const addsDocuments = selling && isEditable(sell.listing);
+  // Wait for the owner view before sending a file to its document uploader.
+  const addsDocuments = selling && canAttachDocuments(sell.listing);
+  const documentsLoading = addsDocuments && sell.documentTarget !== sell.listing?.id;
 
   function showSellProblem(problem: Problem) {
     setNotice({ kind: "problem", problem, namespace: "sell_chat" });
@@ -164,7 +165,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
             attachLabel={addsDocuments ? t("sell_chat.attach_document") : t("sell_chat.attach")}
             cameraLabel={t("sell_chat.camera")}
             accept={(addsDocuments ? DOCUMENT_RULES : PLATE_PHOTO_RULES).types}
-            disabled={finding || sell.pending !== null}
+            disabled={finding || sell.pending !== null || documentsLoading}
             onFile={chooseFile}
           />
         }

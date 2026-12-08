@@ -228,7 +228,15 @@ def test_ac7_upload_to_live_emits_document_added_and_draft_emits_nothing(client,
     events = _document_events(db, "document.added")
     assert len(events) == 1
     payload = events[0].payload
-    assert set(payload) == {"event_id", "listing_id", "document_id", "request_id", "occurred_at"}
+    assert set(payload) == {
+        "event_id",
+        "listing_id",
+        "document_id",
+        "request_id",
+        "occurred_at",
+        "document_check_attempt",
+    }
+    assert payload["document_check_attempt"] == resp.json()["check_attempt"] == 1
     assert payload["listing_id"] == live
     assert payload["document_id"] == resp.json()["id"]
     assert payload["request_id"] == "req-ac7"
@@ -297,6 +305,16 @@ def test_d_list_returns_the_sellers_documents(client, add_vehicle):
         "page_count",
         "status",
         "created_at",
+        "document_type",
+        "issue_date",
+        "issue_date_found",
+        "unreadable_reason",
+        "summary",
+        "facts",
+        "check_status",
+        "check_attempt",
+        "check_failure",
+        "prior_result",
     }
     assert items[0]["original_filename"] == "רישיון רכב.pdf"  # stored exactly as given
     assert items[0]["page_count"] == 2

@@ -11,7 +11,7 @@ interface UploadRowFrameProps<Item> {
   row: UploadRow<Item>;
   /** How the row is named for the progress bar and the delete button. */
   name: string;
-  onDelete: (row: UploadRow<Item>) => void;
+  onDelete?: (row: UploadRow<Item>) => void;
   children: ReactNode;
 }
 
@@ -32,15 +32,17 @@ export function UploadRowFrame<Item>({ row, name, onDelete, children }: UploadRo
         )}
         {row.problem && <ProblemMessage problem={row.problem} />}
       </FileRowBody>
-      <Button
-        type="button"
-        variant="secondary"
-        disabled={row.progress !== null}
-        aria-label={t("delete_file", { name })}
-        onClick={() => onDelete(row)}
-      >
-        {t("delete")}
-      </Button>
+      {onDelete && (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={row.progress !== null}
+          aria-label={t("delete_file", { name })}
+          onClick={() => onDelete(row)}
+        >
+          {t("delete")}
+        </Button>
+      )}
     </RowCard>
   );
 }

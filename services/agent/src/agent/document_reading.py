@@ -1,7 +1,8 @@
 """Reading one uploaded document (spec 006b): `POST /internal/v1/documents/read`.
 
 The file is fetched from S3, classified and read by the model, its fields are validated in
-code, and its text is stored as chunks before the reading is returned (CK-2).
+code, and its text is indexed before the reading is returned (CK-2). Managed checks stage
+their chunks for listing-service to select alongside the reading.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from agent.bedrock import BedrockClient
 from agent.db import DB
 from agent.document_model import DocumentModel, Extraction, ExtractionInvalid
 from agent.document_source import DocumentSource, PdfCannotBeOpened, prepare_source
-from agent.documents import remove_document, store_document
+from agent.documents import DocumentRevision, clear_legacy_chunks, store_document
 from agent.field_validation import parse_date, validate_fields
 from agent.image_scaling import ImageCannotBeOpened
 from agent.personal_details import remove_personal_details
@@ -67,7 +68,7 @@ class ReadResult:
     ),
 )
 def read_document(body: ReadDocumentIn, request: Request, db: DB) -> DocumentReading:
-    """Read one document and store its chunks. Safe to repeat (CK-2)."""
+    """Read one document and stage chunks when a check attempt is supplied."""
     state = request.app.state
     data = state.file_store.read(body.s3_bucket, body.s3_key)
     bedrock: BedrockClient = state.bedrock
@@ -222,11 +223,16 @@ def unreadable(
 def store_chunks(
     db: Session, bedrock: BedrockClient, request: ReadDocumentIn, result: ReadResult
 ) -> None:
-    """CK-1: a read document's pages become its chunks, without the owner's personal details
-    (D-13); any other outcome leaves none."""
+    """Index redacted pages, or report an empty revision for a managed facts-only outcome."""
     reading = result.reading
+    attempt = request.document_check_attempt
+    revision = None
+    if attempt is not None:
+        revision = DocumentRevision(attempt, uuid.uuid4())
+        reading.revision = revision.revision
     if reading.outcome != ReadOutcome.read or reading.document_type in NOT_CHUNKED:
-        remove_document(db, request.document_id)
+        if revision is None:
+            clear_legacy_chunks(db, request.document_id)
         return
     kept = car_identifiers(request.plate, reading.fields)
     document = DocumentIn(
@@ -239,7 +245,7 @@ def store_chunks(
             for number, text in result.page_texts.items()
         ],
     )
-    store_document(db, bedrock, request.document_id, document)
+    store_document(db, bedrock, request.document_id, document, revision)
 
 
 def car_identifiers(listing_plate: str, fields: list[ReadField]) -> list[str]:

@@ -4,6 +4,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+### Added
+
+- Sellers can follow each document from upload to its result in the seller form and chat. Live listings can check the same stored file again. Previous evidence stays available during service failures, and new buyer answers use the latest accepted evidence (spec 027).
+
 ### Fixed
 
 - The Identity badge recognizes equivalent paint-colour labels such as white and ivory white while retaining the original licence and registry evidence (spec 028, C-3).

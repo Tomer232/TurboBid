@@ -9,6 +9,7 @@ from typing import Any
 
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
+from tb_common.errors import ProblemError
 
 from listing.settings import Settings, required
 
@@ -47,6 +48,22 @@ class FileStore:
         the bytes are then read chunk by chunk as the caller iterates."""
         body = self.s3.get_object(Bucket=self.bucket, Key=key)["Body"]
         return body.iter_chunks(READ_CHUNK_BYTES)
+
+    def require_document(self, key: str) -> None:
+        try:
+            self.s3.head_object(Bucket=self.bucket, Key=key)
+        except (BotoCoreError, ClientError) as exc:
+            if isinstance(exc, ClientError) and exc.response["Error"]["Code"] in {
+                "404",
+                "NoSuchKey",
+                "NotFound",
+            }:
+                raise ProblemError(
+                    404, "document_file_missing", "Remove this document and upload the file again."
+                ) from exc
+            raise ProblemError(
+                503, "document_storage_unavailable", "Document storage is unavailable."
+            ) from exc
 
     def delete(self, key: str) -> None:
         self.s3.delete_object(Bucket=self.bucket, Key=key)

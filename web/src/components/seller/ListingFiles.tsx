@@ -2,15 +2,16 @@
 
 import { useImperativeHandle, type Ref } from "react";
 import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
-import { deleteDocument, deletePhoto, uploadDocument, uploadPhoto } from "@/lib/api/listing-browser";
-import type { DocumentType, PhotoRef, SellerListingDetailOut } from "@/lib/api/types";
+import { deleteDocument, deletePhoto, recheckDocument, uploadDocument, uploadPhoto } from "@/lib/api/listing-browser";
+import type { PhotoRef, SellerListingDetailOut } from "@/lib/api/types";
 import { registryHasNoMileage } from "@/lib/car";
 import { DOCUMENT_RULES, PHOTO_RULES } from "@/lib/file-rules";
-import { DocumentUploads, type SellerDocument } from "./DocumentUploads";
+import { DocumentUploads } from "./DocumentUploads";
 import { DraftStrip } from "./DraftStrip";
 import { Nudges } from "./Nudges";
 import { PhotoUploads } from "./PhotoUploads";
 import { SubmitListing } from "./SubmitListing";
+import type { DocumentChange } from "./useSellerListing";
 import { useUploads } from "./useUploads";
 
 /** What a page around the files can do to them: the sell chat sends a file chosen with its
@@ -22,6 +23,8 @@ export interface ListingFilesHandle {
 interface ListingFilesProps {
   listing: SellerListingDetailOut;
   onSubmitted: () => Promise<void>;
+  reload: () => Promise<void>;
+  recordDocument: (change: DocumentChange) => void;
   ref?: Ref<ListingFilesHandle>;
 }
 
@@ -33,29 +36,36 @@ function needsMileageWarning(listing: SellerListingDetailOut, editable: boolean)
   );
 }
 
-/** A document's type is known once it has been read; until then it has none. */
-function hasType(document: SellerDocument | null, type: DocumentType): boolean {
-  return document !== null && "document_type" in document && document.document_type === type;
-}
-
 /** W-3: photos and documents while the listing can still change, then submit. Once live,
  * only documents can be added, from the documents list or from a nudge. */
-export function ListingFiles({ listing, onSubmitted, ref }: ListingFilesProps) {
+export function ListingFiles({ listing, onSubmitted, reload, recordDocument, ref }: ListingFilesProps) {
   const listingId = listing.id;
   const photos = useUploads<PhotoRef>(listing.photos, {
     rules: PHOTO_RULES,
     upload: (file, onProgress) => uploadPhoto(listingId, file, onProgress),
     remove: (photoId) => deletePhoto(listingId, photoId),
   });
-  const documents = useUploads<SellerDocument>(listing.documents, {
+  const documents = useUploads(listing.documents, {
     rules: DOCUMENT_RULES,
-    upload: (file, onProgress) => uploadDocument(listingId, file, onProgress),
-    remove: (documentId) => deleteDocument(listingId, documentId),
-  });
+    upload: async (file, onProgress) => {
+      const document = await uploadDocument(listingId, file, onProgress);
+      recordDocument({ kind: "added", document });
+      return document;
+    },
+    remove: async (id) => {
+      await deleteDocument(listingId, id);
+      recordDocument({ kind: "removed", id });
+    },
+  }, true);
   useImperativeHandle(ref, () => ({ addDocuments: documents.add }));
   const editable = listing.status === "draft" || listing.status === "check_failed";
   const uploading = [...photos.rows, ...documents.rows].some((row) => row.progress !== null);
   const hasPhoto = photos.rows.some((row) => row.item !== null);
+
+  async function recheck(id: string): Promise<void> {
+    const document = await recheckDocument(listingId, id);
+    recordDocument({ kind: "rechecked", document });
+  }
 
   return (
     <>
@@ -65,7 +75,7 @@ export function ListingFiles({ listing, onSubmitted, ref }: ListingFilesProps) {
           reason={listing.status_reason}
           hasPhoto={hasPhoto}
           needsOdometerPhoto={registryHasNoMileage(listing.car)}
-          hasOdometerPhoto={documents.rows.some((row) => hasType(row.item, "odometer_photo"))}
+          hasOdometerPhoto={listing.documents.some((document) => document.document_type === "odometer_photo")}
         />
       )}
       {listing.status === "live" && (
@@ -73,7 +83,7 @@ export function ListingFiles({ listing, onSubmitted, ref }: ListingFilesProps) {
       )}
       {editable && <PhotoUploads photos={photos} />}
       {needsMileageWarning(listing, editable) && <MileageEvidenceWarning />}
-      <DocumentUploads documents={documents} />
+      <DocumentUploads documents={documents} listingStatus={listing.status} reload={reload} onRecheck={recheck} />
       {editable && (
         <SubmitListing
           listingId={listingId}
