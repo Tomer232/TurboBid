@@ -35,7 +35,8 @@ Fill in `terraform.tfvars`, reading the values from the account:
 | `product_model_id` | The Claude Sonnet 5.5 id the account accepts: with a `us.` prefix when it must go through the cross-region inference profile |
 | `owner` | Optional: your name, for the instance's `Owner` tag, as the class tags its instances. Empty: no tag |
 | `instance_type`, `root_volume_gb`, `availability_zone` | Optional; the defaults are `t3.xlarge`, 50 GB and `us-east-1a` (the default VPC's subnet there) |
-| `judge_model_id`, `domain_name`, `budget_alert_email` | Optional; leave out until known |
+| `judge_model_id`, `judge_backup_model_ids` | The evaluation judge (spec 013, ADR 005): `us.anthropic.claude-sonnet-5-5`, then `["us.amazon.nova-pro-v1:0", "us.amazon.nova-2-lite-v1:0"]`, tried in that order. The judge may be the product model; each model is allowed once. Leave both out and the judge does not run |
+| `domain_name`, `budget_alert_email` | Optional; leave out until known |
 
 ```bash
 terraform init
@@ -161,7 +162,7 @@ sudo -u turbobid /opt/turbobid/current/deploy/with_environment.sh agent \
 
 **J-4, the seed listings.** There is no seed script yet; its command goes here when it exists.
 
-**J-5, the evaluation run** (spec 013). Runs the labelled sets in `eval/sets/` against the services on this instance and writes `eval/results/` and, for a full run with the judge, `docs/evaluation.md`. Without `--yes` it only prints the number of model calls and the estimated cost; with it, it costs Bedrock calls: Tomer's yes first. Name the sets to run (default all three), `--partial` while the sets are still being filled, `--label` for the results file name. The judge runs once `judge_model_id` is set in `terraform.tfvars` and applied; the runner signs up its user (`EVAL_USER_EMAIL`, password `EVAL_USER_PASSWORD` from step 2) on its first run:
+**J-5, the evaluation run** (spec 013). Runs the labelled sets in `eval/sets/` against the services on this instance and writes `eval/results/` and, for a full run with the judge, `docs/evaluation.md`. Without `--yes` it only prints the number of model calls and the estimated cost; with it, it costs Bedrock calls: Tomer's yes first. Name the sets to run (default all three), `--partial` while the sets are still being filled, `--label` for the results file name. The judge runs once `judge_model_id` is set in `terraform.tfvars` and applied, with `judge_backup_model_ids` as its backups (written to `JUDGE_BACKUP_MODEL_IDS`); a model id that is neither Claude nor Amazon Nova stops the runner before any call. The runner signs up its user (`EVAL_USER_EMAIL`, password `EVAL_USER_PASSWORD` from step 2) on its first run:
 
 ```bash
 sudo -u turbobid bash -c 'cd /opt/turbobid/current && deploy/with_environment.sh eval .venv/bin/python -m eval run --label first'

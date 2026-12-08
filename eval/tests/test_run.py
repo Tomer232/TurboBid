@@ -1,5 +1,5 @@
-"""Spec 013 AC-4 to AC-7, EV-7 to EV-14: whole runs over made-up sets with listing-service,
-agent-service, the judge and Langfuse all faked."""
+"""Spec 013 AC-4 to AC-7, AC-15, AC-17, EV-7 to EV-14: whole runs over made-up sets with
+listing-service, agent-service, the judge and Langfuse all faked."""
 
 from __future__ import annotations
 
@@ -12,15 +12,20 @@ import pytest
 from eval.cli import Connections, RunOptions, parse_options, run
 from eval.settings import EvalSettings
 from eval_testkit import (
+    JUDGE_BACKUP_MODEL_IDS,
+    JUDGE_MODEL_ID,
+    MALFORMED_REPLY,
     NOT_PROVIDED,
     SETTINGS,
     FakeServices,
     FakeTraces,
     answer_case,
     answered,
+    bedrock_error,
     extraction_case,
     fake_judge,
     inspection_citation,
+    nova_verdict_reply,
     retrieval_case,
     review_case,
     unanswerable_case,
@@ -245,15 +250,14 @@ def test_ac6_a_partial_run_never_writes_the_report(world: World) -> None:
 
 def test_ac8_a_malformed_verdict_is_a_failed_judgement_not_a_crash(world: World) -> None:
     small_answer_sets(world)
-    world.judge = fake_judge(
-        {"stopReason": "end_turn", "output": {"message": {"content": [{"text": "?"}]}}}
-    )
+    world.judge = fake_judge(MALFORMED_REPLY)
 
     world.run(["answers"])
 
     judged = [case for case in world.results()["cases"] if case["judge"] is not None]
     assert [case["case_id"] for case in judged] == ["a-1"]
-    assert judged[0]["judge"]["error"].startswith("MalformedVerdict")
+    assert judged[0]["judge"]["error"].startswith("JudgeFailed")
+    assert "MalformedVerdict" in judged[0]["judge"]["error"]
     assert world.results()["summary"]["judge"]["failed_judgements"] == 1
 
 
@@ -301,7 +305,11 @@ def test_ac7_a_full_run_writes_the_results_the_report_and_one_score_per_case(wor
     assert results["run"]["final"] is True
     assert len(results["cases"]) == 25 + 40 + 60
     answer = next(case for case in results["cases"] if case["case_id"] == "a-0")
-    assert answer["judge"] == {"faithful": True, "unsupported": []}
+    assert answer["judge"] == {
+        "faithful": True,
+        "unsupported": [],
+        "judge_model_id": JUDGE_MODEL_ID,
+    }
     assert answer["latency_seconds"] == 2.5
     assert answer["cost_usd"] == 0.01
     assert results["summary"]["judge"]["agreement"] == 1.0
@@ -319,7 +327,7 @@ def test_ac7_a_full_run_writes_the_results_the_report_and_one_score_per_case(wor
         assert section in report
     assert "`test-embedding`" in report
     assert "`test-product`" in report
-    assert "`openai.gpt-test-judge`" in report
+    assert f"`{JUDGE_MODEL_ID}`; backups, in order: none" in report
     assert "2026-12-01" in report  # the registry data date
     assert path.name in report
 
@@ -330,3 +338,75 @@ def test_ac7_a_full_run_writes_the_results_the_report_and_one_score_per_case(wor
     retrieval_score = next(score for score in world.traces.scores if score[1] == "eval_retrieval")
     assert retrieval_score[0] == "run-test"
     assert world.traces.flushed
+
+
+def two_answered_cases(world: World) -> None:
+    write_set(
+        world.repo,
+        "answers.jsonl",
+        [answer_case("a-1"), answer_case("a-2", question="How are the brakes now?")],
+    )
+    write_set(world.repo, "judge_review.jsonl", [])
+    world.services.answers = {
+        "How are the brakes?": GOOD_ANSWER,
+        "How are the brakes now?": GOOD_ANSWER,
+    }
+
+
+def test_ac15_a_case_no_judge_could_judge_fails_its_judgement_and_the_run_goes_on(
+    world: World,
+) -> None:
+    two_answered_cases(world)
+    chain = [JUDGE_MODEL_ID, *JUDGE_BACKUP_MODEL_IDS]
+    world.judge = fake_judge(bedrock_error(), MALFORMED_REPLY, bedrock_error(), model_ids=chain)
+
+    world.run(
+        ["answers"], settings=replace(SETTINGS, judge_backup_model_ids=JUDGE_BACKUP_MODEL_IDS)
+    )
+
+    cases = {case["case_id"]: case for case in world.results()["cases"]}
+    assert cases["a-1"]["judge"]["judge_model_id"] is None
+    assert cases["a-1"]["judge"]["error"].startswith("JudgeFailed")
+    assert cases["a-2"]["judge"]["judge_model_id"] == JUDGE_MODEL_ID
+    summary = world.results()["summary"]["judge"]
+    assert summary["failed_judgements"] == 1
+    assert summary["faithful"] == 1
+
+
+def test_ac17_results_and_report_name_each_verdicts_model(world: World) -> None:
+    earlier_question_id = "00000000-0000-4000-8000-0000000000aa"
+    full_sets(world, earlier_question_id)
+    nova_pro, nova_lite = JUDGE_BACKUP_MODEL_IDS
+    settings = replace(
+        SETTINGS,
+        judge_backup_model_ids=JUDGE_BACKUP_MODEL_IDS,
+        product_model_id=JUDGE_MODEL_ID,
+    )
+    # The first answered case falls to Nova Pro; every other one is judged by the main judge.
+    world.judge = fake_judge(
+        bedrock_error(), nova_verdict_reply(True), model_ids=settings.judge_chain
+    )
+
+    world.run(["extraction", "retrieval", "answers"], partial=False, settings=settings)
+
+    results = world.results()
+    judged = [case for case in results["cases"] if case["judge"] is not None]
+    assert len(judged) == 40
+    assert [case["judge"]["judge_model_id"] for case in judged].count(nova_pro) == 1
+    assert {case["judge"]["judge_model_id"] for case in judged} == {JUDGE_MODEL_ID, nova_pro}
+    summary = results["summary"]["judge"]
+    assert summary["backup_model_ids"] == [nova_pro, nova_lite]
+    assert summary["verdicts_by_model"] == {JUDGE_MODEL_ID: 39, nova_pro: 1, nova_lite: 0}
+
+    report = world.report.read_text(encoding="utf-8")
+    assert (
+        f"| Judge model | `{JUDGE_MODEL_ID}`; backups, in order: `{nova_pro}`, `{nova_lite}` |"
+        in report
+    )
+    assert f"  - `{JUDGE_MODEL_ID}`: 39" in report
+    assert f"  - `{nova_pro}`: 1" in report
+    assert f"  - `{nova_lite}`: 0" in report
+    assert (
+        f"The main judge, `{JUDGE_MODEL_ID}`, is the model that wrote the answers (ADR 005): "
+        "the agreement with the hand verdicts below is the check on it."
+    ) in report

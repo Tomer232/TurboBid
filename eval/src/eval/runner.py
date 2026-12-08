@@ -170,8 +170,8 @@ def check_answer(case: AnswerCase, services: Services, clock: Callable[[], float
 
 
 def judge_answers(results: list[CaseResult], judge: Judge) -> None:
-    """EV-11: one judge call per answered case. An error or a malformed verdict is a failed
-    judgement, recorded with its reason."""
+    """EV-11: one verdict per answered case, from the first model of the chain that gives one
+    (D-10). When none does, the case is a failed judgement, recorded with its reason (D-7)."""
     for result in results:
         if result.set_name != "answers" or result.details.get("outcome") != "answered":
             continue
@@ -185,9 +185,13 @@ def judge_answers(results: list[CaseResult], judge: Judge) -> None:
             verdict = judge.judge(result.details["question"], sentences)
         except Exception as error:
             log.warning("judging case %s failed", result.case_id, exc_info=True)
-            result.judge = {"error": f"{type(error).__name__}: {error}"}
+            result.judge = {"error": f"{type(error).__name__}: {error}", "judge_model_id": None}
             continue
-        result.judge = {"faithful": verdict.faithful, "unsupported": verdict.unsupported}
+        result.judge = {
+            "faithful": verdict.faithful,
+            "unsupported": verdict.unsupported,
+            "judge_model_id": verdict.judge_model_id,
+        }
 
 
 def attach_traces(results: list[CaseResult], traces: TraceStore, since: datetime) -> None:

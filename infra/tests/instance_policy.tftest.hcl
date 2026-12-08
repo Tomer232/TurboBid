@@ -46,12 +46,12 @@ run "with_a_judge_model" {
   command = apply
 
   variables {
-    judge_model_id = "openai.gpt-oss-120b-1:0"
+    judge_model_id = "amazon.nova-pro-v1:0"
   }
 
   assert {
     condition = one([for statement in jsondecode(aws_iam_policy.instance.policy).Statement : statement.Resource if statement.Sid == "InvokeJudgeModel"]) == [
-      "arn:aws:bedrock:us-east-1::foundation-model/openai.gpt-oss-120b-1:0",
+      "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-pro-v1:0",
     ]
     error_message = "A plain judge model id must allow that foundation model in this region only."
   }
@@ -76,5 +76,39 @@ run "inference_profile_allows_the_profile_and_its_models" {
   assert {
     condition     = toset(keys(aws_scheduler_schedule.nightly)) == toset(["registry.sync", "badges.reevaluate"])
     error_message = "Both nightly events must be scheduled (U-3)."
+  }
+}
+
+run "judge_is_the_product_model_with_two_backups" {
+  command = apply
+
+  variables {
+    judge_model_id         = "us.anthropic.claude-sonnet-5-5"
+    judge_backup_model_ids = ["us.amazon.nova-pro-v1:0", "us.amazon.nova-2-lite-v1:0"]
+  }
+
+  assert {
+    condition = toset(flatten([for statement in jsondecode(aws_iam_policy.instance.policy).Statement : statement.Resource if startswith(statement.Sid, "Invoke")])) == toset([
+      "arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0",
+      "arn:aws:bedrock:us-east-1:${data.aws_caller_identity.current.account_id}:inference-profile/us.anthropic.claude-sonnet-5-5",
+      "arn:aws:bedrock:us-*::foundation-model/anthropic.claude-sonnet-5-5",
+      "arn:aws:bedrock:us-east-1:${data.aws_caller_identity.current.account_id}:inference-profile/us.amazon.nova-pro-v1:0",
+      "arn:aws:bedrock:us-*::foundation-model/amazon.nova-pro-v1:0",
+      "arn:aws:bedrock:us-east-1:${data.aws_caller_identity.current.account_id}:inference-profile/us.amazon.nova-2-lite-v1:0",
+      "arn:aws:bedrock:us-*::foundation-model/amazon.nova-2-lite-v1:0",
+    ])
+    error_message = "The policy must allow exactly the embedding model, the product model and the two backups."
+  }
+
+  assert {
+    condition = [for statement in jsondecode(aws_iam_policy.instance.policy).Statement : statement.Sid if startswith(statement.Sid, "Invoke")] == [
+      "InvokeEmbeddingModel", "InvokeJudgeBackupModel1", "InvokeJudgeBackupModel2", "InvokeProductModel",
+    ]
+    error_message = "A judge equal to the product model must not repeat the product model's statement."
+  }
+
+  assert {
+    condition     = one(aws_ssm_parameter.judge_backup_models).value == "us.amazon.nova-pro-v1:0,us.amazon.nova-2-lite-v1:0"
+    error_message = "JUDGE_BACKUP_MODEL_IDS must list the backups in order, comma-separated."
   }
 }

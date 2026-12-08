@@ -45,14 +45,24 @@ resource "aws_ssm_parameter" "account_setting" {
   value = each.value
 }
 
-# The evaluation judge's model (spec 013, EV-11), only once staff name it: SSM refuses an empty
-# value, and without the parameter the runner reports the judge as not run.
+# The evaluation judge's model (spec 013, EV-11), only when set: SSM refuses an empty value, and
+# without the parameter the runner reports the judge as not run.
 resource "aws_ssm_parameter" "judge_model" {
   count = var.judge_model_id == "" ? 0 : 1
 
   name  = "${local.ssm_prefix}JUDGE_MODEL_ID"
   type  = "String"
   value = var.judge_model_id
+}
+
+# The judge's backups in the order they are tried (D-9), comma-separated as the runner reads
+# them; only when there are some, for the same reason.
+resource "aws_ssm_parameter" "judge_backup_models" {
+  count = length(var.judge_backup_model_ids) == 0 ? 0 : 1
+
+  name  = "${local.ssm_prefix}JUDGE_BACKUP_MODEL_IDS"
+  type  = "String"
+  value = join(",", var.judge_backup_model_ids)
 }
 
 resource "aws_ssm_parameter" "secret" {
