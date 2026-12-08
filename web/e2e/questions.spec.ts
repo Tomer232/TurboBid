@@ -62,6 +62,41 @@ test("AC-36: a buyer asks, the seller replies from my listings, the buyer sees t
   await expect(replied.getByTestId("seller-reply")).toContainText("אין שעבוד על הרכב.");
 });
 
+/** Spec 030 AC-6: the fuel question in each language, and the registry line the answer shows. */
+const FUEL_QUESTIONS = {
+  en: {
+    question: "What type of fuel does this car use?",
+    askLabel: "Ask about this car",
+    askButton: "Ask",
+    sentence: "The car runs on petrol.",
+    registry: "Ministry of Transport registry, data as of",
+  },
+  he: {
+    question: "איזה דלק הרכב צורך?",
+    askLabel: "שאלה על הרכב",
+    askButton: "שליחת השאלה",
+    sentence: "הרכב מונע בבנזין.",
+    registry: "מאגר משרד התחבורה, נתונים מתאריך",
+  },
+};
+
+for (const locale of LOCALES) {
+  test(`spec 030 AC-6: an answer from the registry's fuel fact names the registry in ${locale}`, async ({ page }) => {
+    const fuel = FUEL_QUESTIONS[locale];
+    await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
+    await page.getByLabel(fuel.askLabel).fill(fuel.question);
+    await page.getByRole("button", { name: fuel.askButton, exact: true }).click();
+
+    const answered = questionItem(page, fuel.question);
+    await expect(answered).toHaveAttribute("data-question-status", "answered");
+    await expect(answered).toContainText(fuel.sentence);
+    const citation = answered.locator('li[data-kind="fact"]');
+    await expect(citation).toHaveCount(1);
+    await expect(citation).toContainText("fuel: petrol");
+    await expect(citation).toContainText(fuel.registry);
+  });
+}
+
 /** The 010c pages, each with the account that sees its question or reply boxes. */
 const QUESTION_PAGES = [
   { name: "the listing page, as a buyer", path: LIVE_LISTING, account: BUYER_ACCOUNT },
