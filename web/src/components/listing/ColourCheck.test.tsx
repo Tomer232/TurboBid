@@ -19,11 +19,16 @@ const evidence: Evidence = {
 };
 
 it("names the conflicting sources and keeps their raw labels and supporting photo", () => {
-  const photos = [{ id: "other", url: "/other" }, { id: "reference", url: "/photo" }];
+  const photos = [
+    { id: "other", url: "/api/v1/listings/example/photos/other" },
+    { id: "reference", url: "/api/v1/listings/example/photos/reference" },
+  ];
   renderInApp(<ColourCheck check={evidence} photos={photos} />);
   expect(screen.getByRole("status")).toHaveTextContent("Colour discrepancy");
   expect(screen.getByText("Exterior photos (dark blue) and Transport registry (כחול בהיר) disagree.")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Photo 2" })).toHaveAttribute("href", "/photo");
+  expect(screen.getByRole("link", { name: "Photo 2" })).toHaveAttribute(
+    "href", "/api/listing/listings/example/photos/reference",
+  );
   expect(screen.queryByRole("link", { name: "Photo 1" })).not.toBeInTheDocument();
 });
 

@@ -1,4 +1,5 @@
 import { useTranslations } from "next-intl";
+import { photoSource } from "@/lib/api/listing-browser";
 import type { ColourCheck as ColourEvidence, ColourSource, PhotoRef } from "@/lib/api/types";
 
 const SOURCES: ColourSource[] = ["photos", "licence", "registry"];
@@ -30,7 +31,7 @@ export function ColourCheck({ check, photos }: ColourCheckProps) {
             {source === "photos" && photoReferences.length > 0 && (
               <dd className="flex flex-wrap gap-x-2">
                 {photoReferences.map(({ id, url, number }) => (
-                  <a key={id} href={url} className="underline">{t("photo_link", { number })}</a>
+                  <a key={id} href={photoSource(url)} className="underline">{t("photo_link", { number })}</a>
                 ))}
               </dd>
             )}
