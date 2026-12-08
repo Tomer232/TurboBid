@@ -945,7 +945,14 @@ def test_016_ms2_rules_neither_import_nor_receive_model_stats():
     assert "model_stats" not in source
     assert "modelstats" not in source
     received = {field.name for field in dataclasses.fields(RuleInputs)}
-    assert received == {"facts", "documents", "history", "licensed_stations", "today"}
+    assert received == {
+        "facts",
+        "documents",
+        "history",
+        "licensed_stations",
+        "today",
+        "photo_colour_mismatch",
+    }
 
 
 # ---------- spec 019: typed mileage against the dashboard photo (MM-1 to MM-6) ----------
