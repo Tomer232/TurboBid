@@ -414,7 +414,9 @@ CARD_030 = {
 }
 
 
-def _listing_030(conn: Connection, seller_id: uuid.UUID, plate: str, status: str) -> uuid.UUID:
+def _listing_030(
+    conn: Connection, seller_id: uuid.UUID, plate: str, status: str, card: dict = CARD_030
+) -> uuid.UUID:
     listing_id = uuid.uuid4()
     conn.execute(
         text(
@@ -426,7 +428,7 @@ def _listing_030(conn: Connection, seller_id: uuid.UUID, plate: str, status: str
             "id": listing_id,
             "seller": seller_id,
             "plate": plate,
-            "car": json.dumps(CARD_030),
+            "car": json.dumps(card),
             "status": status,
         },
     )
@@ -502,6 +504,62 @@ def test_030_ac3_existing_listings_get_the_registry_facts_the_page_shows(databas
     assert _facts_030(engine) == after
 
     command.downgrade(cfg, "0014")
+    assert _facts_030(engine) == before
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+CARD_032 = {
+    "make_code": "413",
+    "model_code": "1092",
+    "year": 2019,
+    "list_price": {"price_nis": 302600, "importer": None},
+    "specs": {"airbags": None, "safety_systems": ["reverse_camera"]},
+}
+
+
+def test_032_ac3_existing_listings_get_the_list_price_and_safety_systems(database_url):
+    """Spec 032 AC-3 / RE-1: a live listing gets `list_price_nis` and `safety.reverse_camera`
+    from its card, dated like its registry facts; a null on the card adds no row; a closed
+    listing and a draft without registry facts are untouched; a second run adds nothing;
+    the downgrade removes only what it added."""
+    url, engine = _scratch_database(database_url, "_mig032")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0017")
+    seller_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'e@example.com', 'Mig', 'x')"
+            ),
+            {"id": seller_id},
+        )
+        live = _listing_030(conn, seller_id, "1000001", "live", CARD_032)
+        _registry_fact_030(conn, live)
+        closed = _listing_030(conn, seller_id, "1000002", "closed", CARD_032)
+        _registry_fact_030(conn, closed)
+        _listing_030(conn, seller_id, "1000003", "draft", CARD_032)
+        # A listing whose card has no `list_price` or `specs` gains nothing.
+        bare = _listing_030(conn, seller_id, "1000004", "live", {"year": 2019})
+        _registry_fact_030(conn, bare)
+    before = _facts_030(engine)
+
+    command.upgrade(cfg, "0018")
+    after = _facts_030(engine)
+    added = sorted(set(after) - set(before))
+    december_first = date(2026, 12, 1)
+    assert added == [
+        ("1000001", "list_price_nis", 302600, "verified", december_first),
+        ("1000001", "safety.reverse_camera", True, "verified", december_first),
+    ]
+    assert len(after) == len(before) + 2
+
+    command.stamp(cfg, "0017")
+    command.upgrade(cfg, "0018")
+    assert _facts_030(engine) == after
+
+    command.downgrade(cfg, "0017")
     assert _facts_030(engine) == before
     command.upgrade(cfg, "head")
     engine.dispose()
