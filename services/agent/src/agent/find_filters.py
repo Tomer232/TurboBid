@@ -1,8 +1,9 @@
 """Find me a car (spec 015a): `POST /internal/v1/find/filters`.
 
-One model call turns a visitor's words into the F-1 filter set, a free-text `query` and the
-request's `language`. The model sees only the visitor's text (NF-24), and its reply can
-only ever become F-1 values, each validated here (NF-25). Nothing is stored.
+One model call turns a visitor's words into the F-1 filter set, a free-text `query`, the
+request's `language` and its `intent` (spec 024 SA-1). The model sees only the visitor's
+text (NF-24), and its reply can only ever become F-1 values, each validated here (NF-25).
+Nothing is stored.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from agent.schemas import (
     FindFiltersOut,
     Fuel,
     Gearbox,
+    Intent,
     Language,
 )
 
@@ -47,8 +49,8 @@ def _any_of(values: type[StrEnum]) -> dict[str, Any]:
     return {"type": "array", "items": {"type": "string", "enum": [v.value for v in values]}}
 
 
-# FA-1: F-1 plus `query` and `language`. Structured outputs take no numeric bounds, so
-# `FindFilters` checks them; the filters are optional, `query` and `language` are not.
+# FA-1: F-1 plus `query`, `language` and `intent` (spec 024 SA-1). Structured outputs take
+# no numeric bounds, so `FindFilters` checks them; the filters are optional, the rest not.
 REPLY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -63,8 +65,9 @@ REPLY_SCHEMA: dict[str, Any] = {
         "green": _any_of(BadgeName),
         "query": {"type": "string"},
         "language": {"type": "string", "enum": sorted(LANGUAGES)},
+        "intent": {"type": "string", "enum": [i.value for i in Intent]},
     },
-    "required": ["query", "language"],
+    "required": ["query", "language", "intent"],
     "additionalProperties": False,
 }
 
@@ -124,7 +127,9 @@ def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | Non
         return None
     # A null filter is the same as an absent one.
     filter_values = {
-        k: v for k, v in output.items() if k not in ("query", "language") and v is not None
+        k: v
+        for k, v in output.items()
+        if k not in ("query", "language", "intent") and v is not None
     }
     kept: dict[str, Any] = {}
     dropped: list[DroppedFilter] = []
@@ -138,8 +143,19 @@ def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | Non
         filters=FindFilters.model_validate(kept),
         query=query,
         language=Language(language),
+        intent=intent_of_reply(output.get("intent")),
         dropped=dropped,
     )
+
+
+def intent_of_reply(value: Any) -> Intent:
+    """SA-1: a missing or unknown intent is `find`, so the route is never less reliable
+    than it was before the intent existed."""
+    try:
+        return Intent(value)
+    except ValueError:
+        log.warning("find intent unknown", extra={"value": value})
+        return Intent.find
 
 
 def _is_valid_filter(name: str, value: Any) -> bool:
