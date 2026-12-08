@@ -31,7 +31,18 @@
 | Second identical colour call | pass: 0.03 s, no new generation |
 
 - [ ] **Still not exercised live:** a wrong-car document; a photo change on a live listing triggering a colour review; the whole flow through the browser UI in both languages (every check above went through the public API, not the pages).
-- [ ] **Answer quality pass, remaining:** conflicting evidence, seller-reported claims, per-model statistics questions, and the other journeys (find, sell, bid, close) for functional blockers.
+**Answer quality batch on the Audi, 8 Dec 21:20 Israel time, release 5e98ce3 (all 2.7 to 3.7 s):**
+
+| Question | Result |
+|---|---|
+| EN: kilometres, and is the figure verified? | pass: "The seller states the car has done 23,000 km", then "not verified", cited to the mileage fact and the History badge reason |
+| HE: was the car in an accident? | pass: `not_provided`, suggested document `claims_report` |
+| EN: number of owners, and was the colour officially changed? | pass: one owner, no colour change, both cited to registry facts |
+| HE: list price when new? | **fail:** `not_provided`, suggested `other`. The registry card holds 302,600 NIS and the importer, but list price is not copied into the listing's facts. Same cause as the fuel defect spec 030 fixed; airbags, safety systems, weight and recalls are missing the same way |
+| EN: how reliable is this model compared with similar cars? | pass: `not_provided`; the listing has no model statistics |
+
+- The two-part question's unanswered half ("until when is the licence valid?") has a registry answer: `test_valid_until` 2027-07-27 is a fact. The assistant treated licence validity and test validity as different things. In Israel they are the same date, so a buyer would expect it answered.
+- [ ] **Answer quality pass, remaining:** conflicting evidence (no listing has any yet), and the other journeys (find, sell, bid, close) for functional blockers.
 - **Known, not fixed:** (1) the licence reader dropped `make` on a second reading of the same file; (2) the licence has facts but no text chunks, so nothing outside its extracted fields is answerable from it; (3) a deploy during a document check leaves the seller on "reading" for about 2 minutes; (4) the eval runner judges only `answered`, so `partly_answered` is neither judged nor counted as forwarded (`eval/src/eval/runner.py`); (5) the seller's awaiting-reply page shows a registry-cited quote without naming its source; (6) the worker logs two sweep errors at boot.
 - The public reply on the Audi's "keys" question was written by the Architect as Tomer for the test: "את מספר המפתחות אאשר בפגישה לפני סיום המכרז."
 
