@@ -18,11 +18,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from urllib.parse import quote
 
 SSM_PREFIX = "/turbobid/"
+VARIABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # The value Terraform gives a secret parameter until someone sets it (infra/parameters.tf).
 NOT_SET_YET = "set-by-hand"
 # Without these the services cannot start, so a placeholder stops the deploy.
@@ -57,12 +59,22 @@ def read_settings_file(path: Path) -> dict[str, str]:
 
 
 def parameters_by_name(ssm_response: dict) -> dict[str, str]:
-    """The parameters of a get-parameters-by-path response, keyed by the last path segment."""
+    """The parameters of a get-parameters-by-path response, keyed by the path after the prefix.
+
+    The fetch is recursive, so a parameter in a sub-path (/turbobid/demo/...) would become a
+    line that is not a variable assignment and breaks every script that sources the file:
+    its name is refused here, before anything is written."""
     parameters: dict[str, str] = {}
     for parameter in ssm_response.get("Parameters", []):
         full_name: str = parameter["Name"]
         if full_name.startswith(SSM_PREFIX):
-            parameters[full_name.removeprefix(SSM_PREFIX)] = parameter["Value"]
+            name = full_name.removeprefix(SSM_PREFIX)
+            if not VARIABLE_NAME.fullmatch(name):
+                raise DeployEnvironmentError(
+                    f"SSM parameter {full_name} is not a variable name (letters, digits and "
+                    "underscores); move it out of /turbobid/ or rename it"
+                )
+            parameters[name] = parameter["Value"]
     return parameters
 
 
