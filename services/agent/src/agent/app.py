@@ -23,6 +23,7 @@ from agent import (
     listing_text,
     model_stats,
     retrieval,
+    sell,
 )
 from agent.assistant import AnswerModel
 from agent.bedrock import BedrockClient, EmbeddingModel, bedrock_runtime_client
@@ -51,6 +52,14 @@ ANSWER_BODY_LIMIT = PathBodyLimit(
     "payload_too_large",
 )
 
+# Spec 024 SA-5: a plate photo arrives as the image itself.
+MAX_PLATE_PHOTO_BYTES = 10 * 1024 * 1024
+PLATE_PHOTO_BODY_LIMIT = PathBodyLimit(
+    re.compile(re.escape(INTERNAL_PREFIX) + r"/sell/plate-photo"),
+    MAX_PLATE_PHOTO_BYTES,
+    "payload_too_large",
+)
+
 
 def create_app(settings: Settings | None = None, *, configure_logs: bool = True) -> FastAPI:
     """Build the app. Without AWS_REGION or DOCUMENT_MODEL_ID this raises and the service
@@ -66,7 +75,8 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
             "Document chunks, listing cards, model statistics and retrieval (spec 004); "
             "reading uploaded documents (spec 006b); answering questions on a listing "
             "(spec 008b); turning a visitor's words into search filters (spec 015a); "
-            "writing a listing's title and description (spec 021a)."
+            "writing a listing's title and description (spec 021a); reading a seller's chat "
+            "message and plate photo (spec 024a)."
         ),
     )
     app.state.settings = settings
@@ -97,7 +107,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.add_middleware(
         BodySizeLimitMiddleware,
         max_bytes=MAX_BODY_BYTES,
-        path_limits=[DOCUMENT_BODY_LIMIT, ANSWER_BODY_LIMIT],
+        path_limits=[DOCUMENT_BODY_LIMIT, ANSWER_BODY_LIMIT, PLATE_PHOTO_BODY_LIMIT],
     )
     app.add_middleware(RequestIdMiddleware)  # added last, so it runs first
 
@@ -110,6 +120,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(answers.router, prefix=INTERNAL_PREFIX)
     app.include_router(find_filters.router, prefix=INTERNAL_PREFIX)
     app.include_router(listing_text.router, prefix=INTERNAL_PREFIX)
+    app.include_router(sell.router, prefix=INTERNAL_PREFIX)
 
     logging.getLogger("agent").info("app created")
     return app
