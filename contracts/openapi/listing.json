@@ -1040,6 +1040,58 @@
         "title": "CitationOut",
         "type": "object"
       },
+      "CompleteDocumentCheckIn": {
+        "additionalProperties": false,
+        "properties": {
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "file_missing",
+                  "service_failure"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "reading": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentReadingIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "run": {
+            "format": "uuid",
+            "title": "Run",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "title": "CompleteDocumentCheckIn",
+        "type": "object"
+      },
       "CoverageOut": {
         "properties": {
           "missing": {
@@ -1289,8 +1341,39 @@
         "type": "object"
       },
       "DocumentOut": {
-        "description": "D-list: what the seller sees. Never the bucket, the key or a URL (D-3.a).",
+        "description": "The owner receipt and latest result. Never the bucket, key or a URL (D-3.a).",
         "properties": {
+          "check_attempt": {
+            "description": "The current live document check, or zero for legacy checks",
+            "title": "Check Attempt",
+            "type": "integer"
+          },
+          "check_failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "file_missing",
+                  "service_failure"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Failure"
+          },
+          "check_status": {
+            "description": "C-15: `pending` until the current check reads it; the public view has none",
+            "enum": [
+              "pending",
+              "reading",
+              "done",
+              "failed"
+            ],
+            "title": "Check Status",
+            "type": "string"
+          },
           "content_type": {
             "enum": [
               "application/pdf",
@@ -1305,10 +1388,59 @@
             "title": "Created At",
             "type": "string"
           },
+          "document_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "vehicle_licence",
+                  "claims_report",
+                  "inspection_report",
+                  "garage_invoice",
+                  "odometer_photo",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/SellerDocumentFactOut"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "issue_date_found": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date Found"
           },
           "original_filename": {
             "title": "Original Filename",
@@ -1326,6 +1458,11 @@
             "description": "Null for images",
             "title": "Page Count"
           },
+          "prior_result": {
+            "description": "Facts and classification are from the previous check",
+            "title": "Prior Result",
+            "type": "boolean"
+          },
           "size_bytes": {
             "title": "Size Bytes",
             "type": "integer"
@@ -1340,15 +1477,52 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "unreadable_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "illegible",
+                  "empty",
+                  "extraction_invalid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unreadable Reason"
           }
         },
         "required": [
           "id",
           "original_filename",
+          "status",
+          "document_type",
+          "issue_date",
+          "issue_date_found",
+          "unreadable_reason",
+          "facts",
+          "check_status",
+          "check_attempt",
+          "check_failure",
+          "prior_result",
+          "summary",
           "content_type",
           "size_bytes",
           "page_count",
-          "status",
           "created_at"
         ],
         "title": "DocumentOut",
@@ -1832,6 +2006,11 @@
       "InternalDocumentOut": {
         "description": "For the worker and agent-service, which read the object from S3 themselves.",
         "properties": {
+          "check_attempt": {
+            "description": "The current live document check, or zero",
+            "title": "Check Attempt",
+            "type": "integer"
+          },
           "content_type": {
             "enum": [
               "application/pdf",
@@ -1924,6 +2103,7 @@
           "status",
           "created_at",
           "document_type",
+          "check_attempt",
           "sha256",
           "s3_bucket",
           "s3_key"
@@ -2946,6 +3126,37 @@
           "description"
         ],
         "title": "ListingTextOut",
+        "type": "object"
+      },
+      "LiveDocumentCheckOut": {
+        "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "reading",
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "LiveDocumentCheckOut",
         "type": "object"
       },
       "LoadIn": {
@@ -4804,6 +5015,26 @@
       "SellerListingDocumentOut": {
         "description": "V-2: every document of the seller's listing, with its status and every fact.",
         "properties": {
+          "check_attempt": {
+            "description": "The current live document check, or zero for legacy checks",
+            "title": "Check Attempt",
+            "type": "integer"
+          },
+          "check_failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "file_missing",
+                  "service_failure"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Failure"
+          },
           "check_status": {
             "description": "C-15: `pending` until the current check reads it; the public view has none",
             "enum": [
@@ -4873,6 +5104,11 @@
             "title": "Original Filename",
             "type": "string"
           },
+          "prior_result": {
+            "description": "Facts and classification are from the previous check",
+            "title": "Prior Result",
+            "type": "boolean"
+          },
           "status": {
             "enum": [
               "uploaded",
@@ -4882,6 +5118,17 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
           },
           "unreadable_reason": {
             "anyOf": [
@@ -4909,7 +5156,11 @@
           "issue_date_found",
           "unreadable_reason",
           "facts",
-          "check_status"
+          "check_status",
+          "check_attempt",
+          "check_failure",
+          "prior_result",
+          "summary"
         ],
         "title": "SellerListingDocumentOut",
         "type": "object"
@@ -5423,6 +5674,21 @@
           "drive_technology_he"
         ],
         "title": "SpecHighlights",
+        "type": "object"
+      },
+      "StartDocumentCheckIn": {
+        "additionalProperties": false,
+        "properties": {
+          "run": {
+            "format": "uuid",
+            "title": "Run",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "title": "StartDocumentCheckIn",
         "type": "object"
       },
       "StatusReason": {
@@ -6708,6 +6974,110 @@
           }
         },
         "summary": "Delete Document",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/listings/{listing_id}/documents/{document_id}/recheck": {
+      "post": {
+        "description": "D-14: request another check of the stored document, without touching the auction.",
+        "operationId": "recheck_document_api_v1_listings__listing_id__documents__document_id__recheck_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_owner"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "document_not_found, document_file_missing"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_editable, document_recheck_requires_live"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "document_storage_unavailable"
+          }
+        },
+        "summary": "Recheck Document",
         "tags": [
           "documents"
         ]
@@ -8517,6 +8887,194 @@
           }
         },
         "summary": "List Documents Internal",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/listings/{listing_id}/documents/{document_id}/checks/{document_attempt}/result": {
+      "put": {
+        "description": "Publish a reading and its badge changes together, or record a service failure.",
+        "operationId": "complete_document_check_internal_v1_listings__listing_id__documents__document_id__checks__document_attempt__result_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_attempt",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Document Attempt",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteDocumentCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveDocumentCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "document_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "stale_document_check"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Complete Document Check",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/listings/{listing_id}/documents/{document_id}/checks/{document_attempt}/start": {
+      "post": {
+        "description": "Resume a delivery, or return its completed outcome after a lost response.",
+        "operationId": "start_document_check_internal_v1_listings__listing_id__documents__document_id__checks__document_attempt__start_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_attempt",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Document Attempt",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartDocumentCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveDocumentCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "document_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "stale_document_check, document_check_in_progress"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Start Document Check",
         "tags": [
           "internal"
         ]

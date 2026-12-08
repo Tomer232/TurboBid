@@ -180,19 +180,30 @@ def store_reading(
 ) -> ReadingStoredOut:
     """F-3: replace the document's facts and its reading columns in one transaction. Safe
     to repeat (NF-6). Spec 017 CA-3: refused for a check the listing has left."""
-    if body.document_id != document_id:
+    ensure_reading_document(body, document_id)
+    document = lock_document(db, document_id, check_attempt)
+    listing = db.get(Listing, document.listing_id)
+    status = replace_document_reading(db, listing, document, body, clock())
+    db.commit()
+    return ReadingStoredOut(status=status.value)
+
+
+def ensure_reading_document(reading: DocumentReadingIn, document_id: uuid.UUID) -> None:
+    if reading.document_id != document_id:
         raise ProblemError(
             422,
             "validation_error",
             "The body's document_id must match the path.",
             errors=[{"field": "document_id", "message": "must_match_path"}],
         )
-    document = lock_document(db, document_id, check_attempt)
-    listing = db.get(Listing, document.listing_id)
-    status = _stored_status(listing, body)
+
+
+def replace_document_reading(
+    db: Session, listing: Listing, document: Document, reading: DocumentReadingIn, now: datetime
+) -> DocumentStatus:
+    status = _stored_status(listing, reading)
     db.execute(delete(Fact).where(Fact.document_id == document.id))
-    _update_document(document, body, status.value)
+    _update_document(document, reading, status.value)
     if status is DocumentStatus.read:
-        _add_document_facts(db, document, body, clock())
-    db.commit()
-    return ReadingStoredOut(status=status.value)
+        _add_document_facts(db, document, reading, now)
+    return status

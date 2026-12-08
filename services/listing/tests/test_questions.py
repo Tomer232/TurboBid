@@ -239,6 +239,7 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
     assert sent["listing"] == {
         "id": listing["id"],
         "model_key": {"make_code": "413", "model_code": "1092", "year": 2019},
+        "document_revisions": {listing["document_id"]: None},
     }
     document_facts = [f for f in sent["facts"] if f["source"] == "document"]
     assert document_facts == [

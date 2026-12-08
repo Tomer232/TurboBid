@@ -20,14 +20,25 @@ from tb_common.request_id import get_request_id
 from listing.auth import DB, CurrentUser
 from listing.check_attempts import CheckAttempt, lock_document
 from listing.clock import Clock
+from listing.evaluation import evaluate_in_transaction
 from listing.file_store import FileStore, document_key
+from listing.listing_evidence import documents_with_facts, seller_document
 from listing.listings import add_event, owned_for_update
-from listing.models import Document, DocumentCheckStatus, DocumentStatus, Listing, ListingStatus
+from listing.live_documents import find_document, queue_document_check
+from listing.models import (
+    Document,
+    DocumentCheckStatus,
+    DocumentStatus,
+    Fact,
+    Listing,
+    ListingStatus,
+)
 from listing.schemas import (
     CheckStatusIn,
     CheckStatusOut,
     DocumentList,
     DocumentOut,
+    DocumentReceipt,
     InternalDocumentList,
     InternalDocumentOut,
 )
@@ -51,6 +62,7 @@ DOCUMENT_TYPES = (PDF, JPEG, PNG)
 DOCUMENTS_PATH = "/listings/{listing_id}/documents"
 
 DOCUMENT_ADDED = "document.added"
+DOCUMENT_RECHECK = "document.recheck"
 DOCUMENT_REMOVED = "document.removed"
 
 # D-up: documents may change while the listing is not being checked and not closed.
@@ -81,8 +93,10 @@ def _read_document(file: UploadFile) -> tuple[UploadedFile, int | None]:
     return upload, page_count
 
 
-def _document_out(document: Document) -> DocumentOut:
-    return DocumentOut.model_validate(document, from_attributes=True)
+def _document_out(document: Document, facts: list[Fact], now: datetime) -> DocumentOut:
+    receipt = DocumentReceipt.model_validate(document, from_attributes=True)
+    result = seller_document(document, facts, now)
+    return DocumentOut.model_validate(receipt.model_dump() | result.model_dump())
 
 
 def _documents_of(db: Session, listing_id: uuid.UUID) -> list[Document]:
@@ -92,25 +106,6 @@ def _documents_of(db: Session, listing_id: uuid.UUID) -> list[Document]:
             .where(Document.listing_id == listing_id)
             .order_by(Document.created_at, Document.id)
         )
-    )
-
-
-def _announce(
-    db: Session, event_type: str, listing: Listing, document_id: uuid.UUID, now: datetime
-) -> None:
-    """D-14.a / D-15.a: only a live listing announces document changes. Files added to a
-    draft or check_failed listing are picked up when it is submitted."""
-    if listing.status != ListingStatus.live.value:
-        return
-    add_event(
-        db,
-        event_type,
-        {
-            "listing_id": str(listing.id),
-            "document_id": str(document_id),
-            "request_id": get_request_id(),
-        },
-        now,
     )
 
 
@@ -169,20 +164,22 @@ def upload_document(
         sha256=upload.sha256,
         status=DocumentStatus.uploaded.value,
         check_status=DocumentCheckStatus.pending.value,
+        check_attempt=0,
         created_at=now,
     )
     store: FileStore = request.app.state.file_store
     store.put(document.s3_key, upload.data, upload.file_type.content_type)
     try:
         db.add(document)
-        _announce(db, DOCUMENT_ADDED, listing, document.id, now)
+        if listing.status == ListingStatus.live:
+            queue_document_check(db, document, DOCUMENT_ADDED, now)
         db.commit()
     except Exception:
         # D-orphan: no row points at the object, so it must not stay in the bucket.
         db.rollback()
         store.delete_or_log(document.s3_key)
         raise
-    return _document_out(document)
+    return _document_out(document, [], now)
 
 
 @router.get(
@@ -190,14 +187,63 @@ def upload_document(
     response_model=DocumentList,
     responses=errors((401, "not_authenticated"), (403, "not_owner"), (404, "listing_not_found")),
 )
-def list_documents(listing_id: uuid.UUID, user: CurrentUser, db: DB) -> DocumentList:
+def list_documents(listing_id: uuid.UUID, user: CurrentUser, db: DB, clock: Clock) -> DocumentList:
     """D-list: the seller only (NF-24)."""
     listing = db.get(Listing, listing_id)
     if listing is None:
         raise ProblemError(404, "listing_not_found", "No such listing.")
     if listing.seller_id != user.id:
         raise ProblemError(403, "not_owner", "Only the seller may do this.")
-    return DocumentList(items=[_document_out(d) for d in _documents_of(db, listing_id)])
+    now = clock()
+    return DocumentList(
+        items=[
+            _document_out(document, facts, now)
+            for document, facts in documents_with_facts(db, listing_id)
+        ]
+    )
+
+
+@router.post(
+    DOCUMENTS_PATH + "/{document_id}/recheck",
+    status_code=202,
+    response_model=DocumentOut,
+    responses=errors(
+        (401, "not_authenticated"),
+        (403, "not_owner"),
+        (404, "document_not_found"),
+        (404, "document_file_missing"),
+        (409, "listing_not_editable"),
+        (409, "document_recheck_requires_live"),
+        (503, "document_storage_unavailable"),
+    ),
+)
+def recheck_document(
+    listing_id: uuid.UUID,
+    document_id: uuid.UUID,
+    user: CurrentUser,
+    db: DB,
+    clock: Clock,
+    request: Request,
+) -> DocumentOut:
+    """D-14: request another check of the stored document, without touching the auction."""
+    listing = owned_for_update(db, listing_id, user, not_found_code="document_not_found")
+    document = find_document(db, listing, document_id)
+    if listing.status == ListingStatus.closed:
+        raise ProblemError(409, "listing_not_editable", "A closed listing cannot change.")
+    if listing.status != ListingStatus.live:
+        raise ProblemError(
+            409, "document_recheck_requires_live", "Submit the listing to check its documents."
+        )
+
+    now = clock()
+    if not document.check_active(now):
+        store: FileStore = request.app.state.file_store
+        store.require_document(document.s3_key)
+        queue_document_check(db, document, DOCUMENT_RECHECK, now)
+    facts = list(db.scalars(select(Fact).where(Fact.document_id == document.id)))
+    response = _document_out(document, facts, now)
+    db.commit()
+    return response
 
 
 @router.delete(
@@ -223,11 +269,22 @@ def delete_document(
     can leave an orphan object but never a row without its file."""
     listing = owned_for_update(db, listing_id, user, not_found_code="document_not_found")
     _check_changeable(listing)
-    document = db.get(Document, document_id)
-    if document is None or document.listing_id != listing.id:
-        raise ProblemError(404, "document_not_found", "No such document on this listing.")
+    document = find_document(db, listing, document_id)
     db.delete(document)
-    _announce(db, DOCUMENT_REMOVED, listing, document.id, clock())
+    if listing.status == ListingStatus.live:
+        now = clock()
+        add_event(
+            db,
+            DOCUMENT_REMOVED,
+            {
+                "listing_id": str(listing.id),
+                "document_id": str(document.id),
+                "request_id": get_request_id(),
+            },
+            now,
+        )
+        db.flush()
+        evaluate_in_transaction(db, listing, now)
     db.commit()
     store: FileStore = request.app.state.file_store
     store.delete_or_log(document.s3_key)
@@ -248,8 +305,9 @@ def list_documents_internal(
     return InternalDocumentList(
         items=[
             InternalDocumentOut(
-                **_document_out(document).model_dump(),
+                **DocumentReceipt.model_validate(document, from_attributes=True).model_dump(),
                 document_type=document.document_type,
+                check_attempt=document.check_attempt,
                 sha256=document.sha256,
                 s3_bucket=bucket,
                 s3_key=document.s3_key,
@@ -272,5 +330,6 @@ def set_check_status(
     check the listing has left."""
     document = lock_document(db, document_id, check_attempt)
     document.check_status = body.status
+    document.check_failure = None
     db.commit()
     return CheckStatusOut(status=document.check_status)

@@ -25,12 +25,15 @@ from worker.agent_client import AgentClient, AiUnavailable
 from worker.listing_client import (
     EVALUATE_PATH,
     Block,
+    DocumentCheckResult,
     DocumentRef,
     Evaluation,
     InvalidTransition,
     ListingClient,
     ListingRef,
+    LiveDocumentCheck,
     StaleCheck,
+    StaleDocumentCheck,
     UnexpectedResponse,
 )
 from worker.service_client import RejectedRequest, ServiceUnavailable
@@ -356,9 +359,70 @@ def recheck_added_document(
         documents = {d.id: d for d in listings.list_documents(listing.id)}
         document = documents.get(document_id)
         # Gone (deleted since) or already read: nothing to read, the badges still refresh.
-        if document is not None and document.status == UPLOADED:
-            _read_and_store(listing, document, listings, agent)
+        if document is not None and document.check_attempt == 0 and document.status == UPLOADED:
+            try:
+                _read_and_store(listing, document, listings, agent)
+            except StaleCheck:
+                return
+            except RejectedRequest as exc:
+                if exc.code in {"stale_check", "document_not_found"}:
+                    return
+                raise
         _refresh_badges(listing.id, listings, agent)
+
+
+def run_live_document_check(
+    check: LiveDocumentCheck, listings: ListingClient, agent: AgentClient
+) -> None:
+    """Retry post-publication work without extracting or publishing the reading again."""
+    listing = _live_listing(check.listing_id, listings)
+    if listing is None:
+        return
+    try:
+        result = listings.start_document_check(check)
+        if result.status == READING:
+            result = _read_live_document(check, listing, listings, agent)
+        if result.revision is not None:
+            with logged_step("prune_document_chunks", listing.id, document_id=check.document_id):
+                agent.delete_document_chunks(
+                    check.document_id, check.document_attempt, result.revision
+                )
+            _refresh_badges(listing.id, listings, agent)
+    except StaleDocumentCheck:
+        log.info(
+            "document check superseded",
+            extra={"listing_id": check.listing_id, "document_id": check.document_id},
+        )
+
+
+def _read_live_document(
+    check: LiveDocumentCheck, listing: ListingRef, listings: ListingClient, agent: AgentClient
+) -> DocumentCheckResult:
+    document = next(
+        (item for item in listings.list_documents(listing.id) if item.id == check.document_id), None
+    )
+    if document is None or document.check_attempt != check.document_attempt:
+        raise StaleDocumentCheck
+    try:
+        with logged_step("read_document", listing.id, document_id=document.id):
+            reading = agent.read_document(listing, document, check.document_attempt)
+            revision = reading.pop("revision", None)
+            if not isinstance(revision, str):
+                raise UnexpectedResponse("managed read response lacks a revision")
+    except (AiUnavailable, RejectedRequest, ServiceUnavailable, UnexpectedResponse) as exc:
+        failure = (
+            "file_missing"
+            if isinstance(exc, RejectedRequest) and exc.code == "object_not_found"
+            else "service_failure"
+        )
+        return listings.complete_document_check(check, failure=failure)
+    with logged_step("publish_document", listing.id, document_id=document.id):
+        try:
+            return listings.complete_document_check(check, reading=reading, revision=revision)
+        except RejectedRequest as exc:
+            if exc.status_code != 422:
+                raise
+            return listings.complete_document_check(check, failure="service_failure")
 
 
 def recheck_removed_document(
@@ -366,8 +430,13 @@ def recheck_removed_document(
 ) -> None:
     """`document.removed`, O-10 to O-13 (D-15): listing-service already deleted the facts
     with the document; drop its chunks, then refresh the badges."""
-    listing = _live_listing(listing_id, listings)
+    listing = listings.get_listing(listing_id)
     if listing is None:
+        return
+    if listing.status == "closed":
+        agent.delete_document_chunks(document_id)
+        return
+    if listing.status != LIVE:
         return
     with _rejections_logged(listing.id):
         with logged_step("delete_document_chunks", listing.id, document_id=document_id):

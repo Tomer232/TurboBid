@@ -577,8 +577,8 @@ class PhotoOut(PhotoRef):
     created_at: datetime
 
 
-class DocumentOut(BaseModel):
-    """D-list: what the seller sees. Never the bucket, the key or a URL (D-3.a)."""
+class DocumentReceipt(BaseModel):
+    """The saved file's upload metadata."""
 
     id: uuid.UUID
     original_filename: str
@@ -599,14 +599,11 @@ class CheckStatusOut(BaseModel):
     status: DocumentCheckStatusCode
 
 
-class DocumentList(BaseModel):
-    items: list[DocumentOut] = Field(description="Oldest first")
-
-
-class InternalDocumentOut(DocumentOut):
+class InternalDocumentOut(DocumentReceipt):
     """For the worker and agent-service, which read the object from S3 themselves."""
 
     document_type: DocumentTypeCode | None = Field(description="Null until read")
+    check_attempt: int = Field(description="The current live document check, or zero")
     sha256: str
     s3_bucket: str
     s3_key: str
@@ -665,6 +662,32 @@ class ReadingStoredOut(BaseModel):
     status: DocumentStatusCode
 
 
+DocumentCheckFailure = Literal["file_missing", "service_failure"]
+
+
+class StartDocumentCheckIn(RequestModel):
+    run: uuid.UUID
+
+
+class CompleteDocumentCheckIn(StartDocumentCheckIn):
+    revision: uuid.UUID | None = None
+    reading: DocumentReadingIn | None = None
+    failure: DocumentCheckFailure | None = None
+
+    @model_validator(mode="after")
+    def _complete_outcome(self) -> CompleteDocumentCheckIn:
+        if self.failure is None and self.reading is not None and self.revision is not None:
+            return self
+        if self.failure is not None and self.reading is None and self.revision is None:
+            return self
+        raise ValueError("provide a reading with a revision, or a failure")
+
+
+class LiveDocumentCheckOut(BaseModel):
+    status: DocumentCheckStatusCode
+    revision: uuid.UUID | None = None
+
+
 class DocumentFactOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -701,6 +724,20 @@ class SellerListingDocumentOut(BaseModel):
     check_status: DocumentCheckStatusCode = Field(
         description="C-15: `pending` until the current check reads it; the public view has none"
     )
+    check_attempt: int = Field(
+        description="The current live document check, or zero for legacy checks"
+    )
+    check_failure: DocumentCheckFailure | None
+    prior_result: bool = Field(description="Facts and classification are from the previous check")
+    summary: str | None
+
+
+class DocumentOut(DocumentReceipt, SellerListingDocumentOut):
+    """The owner receipt and latest result. Never the bucket, key or a URL (D-3.a)."""
+
+
+class DocumentList(BaseModel):
+    items: list[DocumentOut] = Field(description="Oldest first")
 
 
 class ListingFactOut(BaseModel):
@@ -888,6 +925,9 @@ class AwaitingReplyList(BaseModel):
 class ContextListing(BaseModel):
     id: uuid.UUID
     model_key: ModelRef | None = Field(description="Null for a personal import")
+    document_revisions: dict[uuid.UUID, uuid.UUID | None] = Field(
+        description="Accepted chunk revisions for read documents. Null selects legacy chunks."
+    )
 
 
 class ContextFact(BaseModel):

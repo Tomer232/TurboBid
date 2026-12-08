@@ -228,13 +228,18 @@ def evaluate_listing(
         raise ProblemError(
             409, "listing_not_evaluable", f"A listing in {listing.status} is not evaluated."
         )
-    now = clock()
+    result = evaluate_in_transaction(db, listing, clock())
+    db.commit()
+    return result
+
+
+def evaluate_in_transaction(db: Session, listing: Listing, now: datetime) -> EvaluateOut:
+    """Evaluate the evidence while the caller holds the listing lock."""
     facts = list(db.scalars(select(Fact).where(Fact.listing_id == listing.id)))
     documents = _read_documents(db, listing.id)
     if listing.status == ListingStatus.checking.value:
         blocked = _block(listing, facts, documents)
         if blocked is not None:
-            db.rollback()
             return EvaluateOut(blocked=blocked)
 
     result = badge_rules.evaluate(
@@ -259,7 +264,6 @@ def evaluate_listing(
             badges=result.badges,
         )
     )
-    db.commit()
     return EvaluateOut(
         blocked=None,
         badges=[badge_out(b) for b in result.badges],

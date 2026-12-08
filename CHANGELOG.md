@@ -4,6 +4,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+### Added
+
+- Sellers can follow each document from upload to its result in the seller form and chat. Live listings can check the same stored file again. Previous evidence stays available during service failures, and new buyer answers use the latest accepted evidence (spec 027).
+
 ### Changed
 
 - Buyer listing titles show the commercial make, model, trim and year in both languages. Seller text appears in the seller section, and registry identifiers sit in a collapsed verification section below the specs (spec 026).
