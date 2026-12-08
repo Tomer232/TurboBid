@@ -70,9 +70,20 @@ variable "product_model_id" {
 }
 
 variable "judge_model_id" {
-  description = "Bedrock model of the evaluation judge (spec 013). Empty until staff name it; empty adds no permission."
+  description = "Bedrock model of the evaluation judge (spec 013, ADR 005), Claude Sonnet 5.5. It may equal product_model_id. Empty: the judge does not run and no permission is added."
   type        = string
   default     = ""
+}
+
+variable "judge_backup_model_ids" {
+  description = "Bedrock models the evaluation judge falls back to, in order (spec 013 D-9), Amazon Nova. Empty: no backup and no permission added."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = length(distinct(var.judge_backup_model_ids)) == length(var.judge_backup_model_ids) && alltrue([for model_id in var.judge_backup_model_ids : model_id != ""])
+    error_message = "judge_backup_model_ids needs distinct, non-empty model ids."
+  }
 }
 
 variable "budget_alert_email" {
