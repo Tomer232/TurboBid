@@ -616,6 +616,19 @@
           "read_method": {
             "$ref": "#/components/schemas/ReadMethod"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Staged revision of a managed document check",
+            "title": "Revision"
+          },
           "summary": {
             "anyOf": [
               {
@@ -1096,6 +1109,32 @@
       "ListingContextIn": {
         "additionalProperties": false,
         "properties": {
+          "document_revisions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "propertyNames": {
+                  "format": "uuid"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Accepted revision per document; a null revision selects legacy chunks. Omitting the map searches legacy chunks only.",
+            "title": "Document Revisions"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1204,6 +1243,32 @@
       "ListingSearchIn": {
         "additionalProperties": false,
         "properties": {
+          "document_revisions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "propertyNames": {
+                  "format": "uuid"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Accepted revision per document; a null revision selects legacy chunks. Omitting the map searches legacy chunks only.",
+            "title": "Document Revisions"
+          },
           "listing_id": {
             "format": "uuid",
             "title": "Listing Id",
@@ -1823,6 +1888,19 @@
           "content_type": {
             "$ref": "#/components/schemas/ContentType"
           },
+          "document_check_attempt": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Check Attempt"
+          },
           "document_id": {
             "format": "uuid",
             "title": "Document Id",
@@ -2304,7 +2382,7 @@
     },
     "/internal/v1/chunks/documents/{document_id}": {
       "delete": {
-        "description": "R-2.e: remove every chunk of this document; none stored is not an error.",
+        "description": "Remove a document or retain the accepted revision and any later attempts.",
         "operationId": "delete_document_chunks_internal_v1_chunks_documents__document_id__delete",
         "parameters": [
           {
@@ -2315,6 +2393,41 @@
               "format": "uuid",
               "title": "Document Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "document_check_attempt",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Check Attempt"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revision"
             }
           }
         ],
@@ -2591,7 +2704,7 @@
     },
     "/internal/v1/documents/read": {
       "post": {
-        "description": "Read one document and store its chunks. Safe to repeat (CK-2).",
+        "description": "Read one document and stage chunks when a check attempt is supplied.",
         "operationId": "read_document_internal_v1_documents_read_post",
         "requestBody": {
           "content": {

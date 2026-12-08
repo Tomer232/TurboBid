@@ -25,6 +25,7 @@ def test_ac18_migration_applies_on_empty_database_and_downgrades(database_url, e
     assert set(insp.get_table_names(schema="agent")) == {
         "chunks",
         "corpus_embedding",
+        "document_chunk_state",
         "alembic_version",
     }
     with check.connect() as conn:

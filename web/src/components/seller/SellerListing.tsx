@@ -5,11 +5,13 @@ import { BadgeList } from "@/components/badges/BadgeList";
 import type { EvidenceDocument } from "@/components/badges/ReasonSources";
 import { ColourCheck } from "@/components/listing/ColourCheck";
 import { Link } from "@/i18n/navigation";
-import type { SellerListingDetailOut, SellerListingDocumentOut } from "@/lib/api/types";
+import type { Problem, SellerListingDetailOut, SellerListingDocumentOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
 import { CheckProgress } from "./CheckProgress";
+import { DocumentRefreshProblem } from "./DocumentRefreshProblem";
 import { ListingFiles } from "./ListingFiles";
 import { StatusPill } from "./StatusPill";
+import type { DocumentChange } from "./useSellerListing";
 
 /** The documents a badge reason can cite: those that were read as a known type. */
 function evidenceDocuments(documents: SellerListingDocumentOut[]): EvidenceDocument[] {
@@ -19,12 +21,14 @@ function evidenceDocuments(documents: SellerListingDocumentOut[]): EvidenceDocum
 interface SellerListingProps {
   listing: SellerListingDetailOut;
   reload: () => Promise<void>;
+  refreshProblem: Problem | null;
+  recordDocument: (change: DocumentChange) => void;
 }
 
 /** W-3, second half: the listing's status and what the seller can do in it. A draft or a
  * failed check, what is still missing (W-12). Checking, each document's progress (C-15).
  * Live, the badges as on the public page (W-2) and the nudges (C-13). */
-export function SellerListing({ listing, reload }: SellerListingProps) {
+export function SellerListing({ listing, reload, refreshProblem, recordDocument }: SellerListingProps) {
   const t = useTranslations("seller");
   const locale = useLocale();
   const { status } = listing;
@@ -58,9 +62,14 @@ export function SellerListing({ listing, reload }: SellerListingProps) {
           </p>
         </>
       )}
-      {/* Remounted on every status change, so its rows start from the fresh listing. */}
-      {status !== "checking" && status !== "closed" && (
-        <ListingFiles key={status} listing={listing} onSubmitted={reload} />
+      {refreshProblem && <DocumentRefreshProblem reload={reload} />}
+      {status !== "checking" && (status !== "closed" || listing.documents.length > 0) && (
+        <ListingFiles
+          listing={listing}
+          onSubmitted={reload}
+          reload={reload}
+          recordDocument={recordDocument}
+        />
       )}
     </>
   );

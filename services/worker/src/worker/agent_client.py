@@ -59,9 +59,14 @@ class AgentClient:
                 raise AiUnavailable(str(exc)) from exc
             raise
 
-    def read_document(self, listing: ListingRef, document: DocumentRef) -> dict[str, Any]:
+    def read_document(
+        self,
+        listing: ListingRef,
+        document: DocumentRef,
+        document_attempt: int | None = None,
+    ) -> dict[str, Any]:
         """The document's reading, passed on to listing-service as it is."""
-        body = {
+        body: dict[str, Any] = {
             "document_id": document.id,
             "listing_id": listing.id,
             "plate": listing.plate,
@@ -69,6 +74,8 @@ class AgentClient:
             "s3_key": document.s3_key,
             "content_type": document.content_type,
         }
+        if document_attempt is not None:
+            body["document_check_attempt"] = document_attempt
         response = self._request("POST", READ_PATH, json=body, timeout=READ_TIMEOUT_SECONDS)
         require_status(response, 200, f"POST {READ_PATH}")
         try:
@@ -77,6 +84,8 @@ class AgentClient:
             raise UnexpectedResponse("read response is not JSON") from exc
         if not isinstance(reading, dict):
             raise UnexpectedResponse("read response is not an object")
+        if document_attempt is None:
+            reading.pop("revision", None)
         return reading
 
     def store_listing_card(self, listing_id: str, text: str) -> None:
@@ -85,9 +94,24 @@ class AgentClient:
         )
         require_status(response, 200, f"PUT {LISTING_CARD_PATH}")
 
-    def delete_document_chunks(self, document_id: str) -> None:
+    def delete_document_chunks(
+        self,
+        document_id: str,
+        document_attempt: int | None = None,
+        revision: str | None = None,
+    ) -> None:
+        params = (
+            {}
+            if document_attempt is None
+            else {
+                "document_check_attempt": document_attempt,
+                "revision": revision,
+            }
+        )
         response = self._client.request(
-            "DELETE", DOCUMENT_CHUNKS_PATH.format(document_id=document_id)
+            "DELETE",
+            DOCUMENT_CHUNKS_PATH.format(document_id=document_id),
+            params=params,
         )
         require_status(response, 204, f"DELETE {DOCUMENT_CHUNKS_PATH}")
 

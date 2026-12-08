@@ -11,13 +11,23 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from listing import badge_rules
 from listing.badge_rules import BADGES
-from listing.models import Badge, Document, DocumentStatus, Fact, FactSource, FactStatus, ReadMethod
+from listing.models import (
+    Badge,
+    Document,
+    DocumentCheckStatus,
+    DocumentStatus,
+    Fact,
+    FactSource,
+    FactStatus,
+    ReadMethod,
+)
 from listing.schemas import (
     BadgeColourOut,
     BadgeOut,
@@ -97,18 +107,19 @@ def seller_badges(db: Session, listing_id: uuid.UUID) -> list[SellerBadgeOut]:
     ]
 
 
-def _documents_with_facts(db: Session, listing_id: uuid.UUID) -> list[tuple[Document, list[Fact]]]:
-    documents = db.scalars(
-        select(Document)
+def documents_with_facts(db: Session, listing_id: uuid.UUID) -> list[tuple[Document, list[Fact]]]:
+    rows = db.execute(
+        select(Document, Fact)
+        .outerjoin(Fact, Document.id == Fact.document_id)
         .where(Document.listing_id == listing_id)
-        .order_by(Document.created_at, Document.id)
-    ).all()
-    facts: dict[uuid.UUID, list[Fact]] = defaultdict(list)
-    for fact in db.scalars(
-        select(Fact).where(Fact.listing_id == listing_id, Fact.document_id.is_not(None))
-    ):
-        facts[fact.document_id].append(fact)
-    return [(document, facts[document.id]) for document in documents]
+        .order_by(Document.created_at, Document.id, Fact.name, Fact.id)
+    )
+    documents: dict[uuid.UUID, tuple[Document, list[Fact]]] = {}
+    for document, fact in rows:
+        _, facts = documents.setdefault(document.id, (document, []))
+        if fact is not None:
+            facts.append(fact)
+    return list(documents.values())
 
 
 def public_documents(db: Session, listing_id: uuid.UUID) -> list[ListingDocumentOut]:
@@ -125,26 +136,52 @@ def public_documents(db: Session, listing_id: uuid.UUID) -> list[ListingDocument
                 if f.status == FactStatus.verified.value
             ],
         )
-        for document, facts in _documents_with_facts(db, listing_id)
+        for document, facts in documents_with_facts(db, listing_id)
         if document.status == DocumentStatus.read.value
     ]
 
 
-def seller_documents(db: Session, listing_id: uuid.UUID) -> list[SellerListingDocumentOut]:
+def seller_document(
+    document: Document, facts: list[Fact], now: datetime
+) -> SellerListingDocumentOut:
+    status = document.check_status
+    failure = document.check_failure
+    if status in (
+        DocumentCheckStatus.pending,
+        DocumentCheckStatus.reading,
+    ) and not document.check_active(now):
+        status = DocumentCheckStatus.failed
+        failure = "service_failure"
+    if status == DocumentCheckStatus.failed and document.status == DocumentStatus.uploaded:
+        failure = failure or "service_failure"
+    return SellerListingDocumentOut(
+        id=document.id,
+        original_filename=document.original_filename,
+        status=document.status,
+        document_type=document.document_type,
+        issue_date=document.issue_date,
+        issue_date_found=document.issue_date_found,
+        unreadable_reason=document.unreadable_reason,
+        facts=[SellerDocumentFactOut.model_validate(f, from_attributes=True) for f in facts],
+        check_status=status,
+        check_attempt=document.check_attempt,
+        check_failure=failure,
+        prior_result=document.status == DocumentStatus.read
+        and (
+            status in (DocumentCheckStatus.pending, DocumentCheckStatus.reading)
+            or failure is not None
+        ),
+        summary=document.summary,
+    )
+
+
+def seller_documents(
+    db: Session, listing_id: uuid.UUID, now: datetime
+) -> list[SellerListingDocumentOut]:
     """Every document, whatever its status, with every fact (V-2)."""
     return [
-        SellerListingDocumentOut(
-            id=document.id,
-            original_filename=document.original_filename,
-            status=document.status,
-            document_type=document.document_type,
-            issue_date=document.issue_date,
-            issue_date_found=document.issue_date_found,
-            unreadable_reason=document.unreadable_reason,
-            facts=[SellerDocumentFactOut.model_validate(f, from_attributes=True) for f in facts],
-            check_status=document.check_status,
-        )
-        for document, facts in _documents_with_facts(db, listing_id)
+        seller_document(document, facts, now)
+        for document, facts in documents_with_facts(db, listing_id)
     ]
 
 

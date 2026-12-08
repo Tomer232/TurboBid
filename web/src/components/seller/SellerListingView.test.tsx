@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/request";
-import type { CarCard, SellerListingDetailOut, UserOut } from "@/lib/api/types";
+import type { CarCard, SellerListingDetailOut, SellerListingDocumentOut, UserOut } from "@/lib/api/types";
 import { uploadFile } from "@/lib/api/upload";
 import {
   asPublicView,
@@ -32,6 +32,9 @@ function withoutRegistryMileage(listing: SellerListingDetailOut, neverTested = t
 interface ApiState {
   listing: SellerListingDetailOut;
   onSubmit?: () => void;
+  onRead?: () => Response | Promise<Response> | undefined;
+  onDelete?: (id: string) => void;
+  onRecheck?: () => Promise<Response>;
 }
 
 /** Answers the seller page's calls from `state`, which a test can change between calls. */
@@ -42,13 +45,17 @@ function stubApi(state: ApiState) {
       state.onSubmit?.();
       return jsonResponse(202, state.listing);
     }
-    if (init?.method === "DELETE") return jsonResponse(204);
-    return jsonResponse(200, state.listing);
+    if (url.endsWith("/recheck") && state.onRecheck) return state.onRecheck();
+    if (init?.method === "DELETE") {
+      state.onDelete?.(url.split("/").at(-1)!);
+      return jsonResponse(204);
+    }
+    return state.onRead?.() ?? jsonResponse(200, state.listing);
   });
 }
 
-function listingReads(fetchMock: ReturnType<typeof stubApi>): number {
-  return fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith(`/listings/${LISTING_IDS.draft}`) && !init?.method).length;
+function listingReads(fetchMock: ReturnType<typeof stubApi>, id: string = LISTING_IDS.draft): number {
+  return fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith(`/listings/${id}`) && !init?.method).length;
 }
 
 /** An upload that waits until the test settles it, and reports progress when asked. */
@@ -282,6 +289,143 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
     expect(within(documents).getByText("לבן").closest("dd")).toHaveTextContent("(not verified)");
     expect(screen.queryByRole("region", { name: "Photos" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See the public page" })).toHaveAttribute("href", `/en/listings/${LISTING_IDS.live}`);
+  });
+});
+
+describe("live document checks (D-1, D-4, D-15, NF-24.a)", () => {
+  const reading = () => ({
+    ...sellerLiveListing(NOW).documents[0], original_filename: "new-licence.pdf", id: "d-new",
+    check_status: "done" as const, check_attempt: 1, check_failure: null, prior_result: false,
+  });
+
+  function receipt(): SellerListingDocumentOut {
+    return { ...reading(), status: "uploaded", document_type: null, facts: [], check_status: "pending" };
+  }
+
+  const status = (name: string) => within(section("Documents")).getByRole("status", { name });
+  const poll = (count = 1) => act(() => vi.advanceTimersByTimeAsync(count * CHECKING_POLL_INTERVAL_MS));
+
+  it("D-1, NF-24.a: merges a reading ready on the first owner read and keeps unrelated uploads and errors", async () => {
+    const listing = { ...sellerLiveListing(NOW), documents: [] };
+    const state: ApiState = { listing };
+    const fetchMock = stubApi(state);
+    const uploads = holdUploads();
+    renderSellerPage(listing);
+    await settle();
+
+    chooseFiles("Add documents", [pngFile("duplicate.png"), pngFile("still-sending.png"), pngFile("new-licence.pdf")]);
+    expect(status("new-licence.pdf")).toHaveTextContent("Uploading file");
+    state.listing = {
+      ...listing,
+      documents: [reading()],
+      badges: listing.badges.map((badge) => badge.badge === "identity" ? { ...badge, colour: "yellow" } : badge),
+    };
+    await act(async () => {
+      uploads[0].reject(new ApiError({ status: 409, code: "duplicate_document", request_id: null }));
+      uploads[2].resolve(receipt());
+    });
+
+    expect(status("new-licence.pdf")).toHaveTextContent("Read as: Vehicle licence");
+    expect(within(section("Documents")).getAllByText("new-licence.pdf")).toHaveLength(1);
+    expect(within(section("Documents")).getByRole("alert")).toHaveTextContent("This file is already on the listing.");
+    expect(screen.getByRole("progressbar", { name: "Uploading still-sending.png" })).toBeInTheDocument();
+    expect(document.querySelector('[data-badge="identity"] [data-colour="yellow"]')).toBeInTheDocument();
+    const reads = listingReads(fetchMock, listing.id);
+    await poll(3);
+    expect(listingReads(fetchMock, listing.id)).toBe(reads);
+  });
+
+  it("D-1, NF-24.a: resumes on open, keeps rows during a failed poll and shows the eventual wrong-vehicle result", async () => {
+    const state: ApiState = { listing: { ...sellerLiveListing(NOW), documents: [receipt()] } };
+    const fetchMock = stubApi(state);
+    renderSellerPage(state.listing);
+    await settle();
+    expect(status("new-licence.pdf")).toHaveTextContent("File saved. Waiting to be checked.");
+
+    state.onRead = () => jsonResponse(503, { status: 503, code: "internal_error", request_id: null });
+    await poll();
+    expect(status("new-licence.pdf")).toHaveTextContent("Waiting to be checked");
+    expect(screen.getByText(/latest check status could not be loaded/)).toBeVisible();
+
+    state.onRead = undefined;
+    state.listing.documents = [{ ...receipt(), check_status: "reading" }];
+    fireEvent.click(screen.getByRole("button", { name: "Refresh checks" }));
+    await settle();
+    expect(status("new-licence.pdf")).toHaveTextContent("Checking the document");
+    expect(screen.queryByText(/latest check status could not be loaded/)).not.toBeInTheDocument();
+    await poll(10);
+    expect(screen.getByText(/taking longer than usual/)).toBeInTheDocument();
+
+    state.listing.documents = [{ ...receipt(), status: "other_car", check_status: "done" }];
+    await poll();
+    expect(status("new-licence.pdf")).toHaveTextContent("This document is about another car. Add a document for this car.");
+    expect(screen.queryByText(/taking longer than usual/)).not.toBeInTheDocument();
+    const reads = listingReads(fetchMock, state.listing.id);
+    await poll(3);
+    expect(listingReads(fetchMock, state.listing.id)).toBe(reads);
+  });
+
+  it("D-4: posts a single recheck while the request is open and retains a labeled result after failure", async () => {
+    const listing = { ...sellerLiveListing(NOW), documents: [reading()] };
+    let accept: (response: Response) => void = () => undefined;
+    const onRecheck = vi.fn(() => new Promise<Response>((resolve) => { accept = resolve; }));
+    const state: ApiState = { listing, onRecheck };
+    const fetchMock = stubApi(state);
+    renderSellerPage(listing);
+    await settle();
+
+    const action = screen.getByRole("button", { name: "Check again: new-licence.pdf" });
+    fireEvent.click(action);
+    fireEvent.click(action);
+    expect(action).toBeDisabled();
+    expect(onRecheck).toHaveBeenCalledTimes(1);
+    const job = { ...reading(), check_attempt: 2, check_status: "pending" as const, prior_result: true };
+    state.listing.documents = [job];
+    await act(async () => accept(jsonResponse(202, job)));
+    expect(status("new-licence.pdf")).toHaveTextContent("Waiting to be checked");
+    expect(section("Documents")).toHaveTextContent("Previous result: Vehicle licence");
+
+    state.listing.documents = [{ ...job, check_status: "failed", check_failure: "service_failure" }];
+    await poll();
+    expect(status("new-licence.pdf")).toHaveTextContent("The check could not finish.");
+    expect(section("Documents")).toHaveTextContent("Previous result: Vehicle licence");
+    expect(section("Documents")).toHaveTextContent("(verified)");
+    fireEvent.click(screen.getByRole("button", { name: "Retry check: new-licence.pdf" }));
+    const finished = { ...reading(), check_attempt: 3 };
+    state.listing.documents = [finished];
+    await act(async () => accept(jsonResponse(202, { ...job, check_attempt: 3 })));
+    expect(status("new-licence.pdf")).toHaveTextContent("Read as: Vehicle licence");
+    expect(section("Documents")).not.toHaveTextContent("Previous result");
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/listing/listings/${listing.id}/documents/d-new/recheck`, expect.objectContaining({ method: "POST" }),
+    );
+    expect(screen.getByText("Live", { selector: "[data-status]" })).toBeInTheDocument();
+  });
+
+  it("D-15: a poll started before removal cannot bring the deleted row back", async () => {
+    const listing = { ...sellerLiveListing(NOW), documents: [receipt()] };
+    const state: ApiState = { listing, onDelete: () => { state.listing = { ...listing, documents: [] }; } };
+    stubApi(state);
+    renderSellerPage(listing);
+    await settle();
+
+    let returnOldSnapshot: (response: Response) => void = () => undefined;
+    state.onRead = () => new Promise((resolve) => { returnOldSnapshot = resolve; });
+    await poll();
+    state.onRead = undefined;
+    fireEvent.click(screen.getByRole("button", { name: "Delete new-licence.pdf" }));
+    await settle();
+    await act(async () => returnOldSnapshot(jsonResponse(200, listing)));
+    expect(section("Documents")).not.toHaveTextContent("new-licence.pdf");
+  });
+
+  it("D-4: closed listings show saved results without exposing write actions", async () => {
+    const listing = { ...sellerLiveListing(NOW), status: "closed" as const, documents: [reading()] };
+    stubApi({ listing });
+    renderSellerPage(listing);
+    await settle();
+    expect(status("new-licence.pdf")).toHaveTextContent("Read as: Vehicle licence");
+    expect(within(section("Documents")).queryByRole("button")).not.toBeInTheDocument();
   });
 });
 

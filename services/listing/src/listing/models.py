@@ -447,6 +447,17 @@ class Document(Base):
     check_status: Mapped[str] = mapped_column(
         String(8), server_default=DocumentCheckStatus.done.value
     )
+    check_attempt: Mapped[int] = mapped_column(Integer, server_default="0")
+    check_run: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    check_run_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    check_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    check_failure: Mapped[str | None] = mapped_column(String(24))
+    reading_revision: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+    def check_active(self, now: datetime) -> bool:
+        return self.check_status in (DocumentCheckStatus.pending, DocumentCheckStatus.reading) and (
+            self.check_deadline is None or self.check_deadline > now
+        )
 
 
 class Fact(Base):

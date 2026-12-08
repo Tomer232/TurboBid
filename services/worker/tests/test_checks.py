@@ -44,6 +44,7 @@ DOC_A = "a1a1a1a1-0000-4000-8000-000000000001"
 DOC_B = "b2b2b2b2-0000-4000-8000-000000000002"
 DOC_C = "c3c3c3c3-0000-4000-8000-000000000003"
 THIRD_ID = "9e8d7c6b-5a49-4382-a716-151413121110"
+REVISION = "3d3d362e-54cd-4bc5-9df8-a40bb692bf45"
 
 
 @pytest.fixture
@@ -466,6 +467,85 @@ def test_o16_document_added_twice_reads_once(services, check_deps):
     assert len(services.calls_to("store_card")) == 2
 
 
+def test_027_live_check_redelivery_finishes_index_cleanup_without_reading_again(
+    services: CheckServices,
+    check_deps: Deps,
+) -> None:
+    services.status = "live"
+    services.document_attempts[DOC_A] = 2
+    completed = False
+
+    def start(_request: httpx.Request) -> httpx.Response:
+        result = {"status": "done", "revision": REVISION} if completed else {"status": "reading"}
+        return httpx.Response(200, json=result)
+
+    def read(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content)["document_check_attempt"] == 2
+        return httpx.Response(200, json={**reading(DOC_A), "revision": REVISION})
+
+    def complete(request: httpx.Request) -> httpx.Response:
+        nonlocal completed
+        body = json.loads(request.content)
+        assert body["reading"] == reading(DOC_A)
+        assert body["revision"] == REVISION
+        completed = True
+        return start(request)
+
+    services.overrides.update(
+        start_document_check=start,
+        read_document=read,
+        complete_document_check=complete,
+        delete_chunks=lambda _request: problem(503, "unavailable"),
+    )
+    payload = {"listing_id": LISTING_ID, "document_id": DOC_A, "document_check_attempt": 2}
+    with pytest.raises(ServiceUnavailable):
+        run("document.recheck", check_deps, **payload)
+    del services.overrides["delete_chunks"]
+    run("document.recheck", check_deps, **payload)
+    assert services.calls_to("read_document") == [f"read_document {DOC_A}"]
+    assert services.calls_to("complete_document_check") == [f"complete_document_check {DOC_A}"]
+    assert services.cards
+    [last_cleanup] = [request for request in services.requests if request.method == "DELETE"][-1:]
+    assert dict(last_cleanup.url.params) == {"document_check_attempt": "2", "revision": REVISION}
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "failure"),
+    [(503, "ai_unavailable", "service_failure"), (404, "object_not_found", "file_missing")],
+)
+def test_027_live_check_reports_worker_failure(
+    services: CheckServices,
+    check_deps: Deps,
+    status: int,
+    code: str,
+    failure: str,
+) -> None:
+    services.status = "live"
+    services.document_attempts[DOC_A] = 1
+
+    def complete(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert body["failure"] == failure
+        assert body["reading"] is None
+        return httpx.Response(200, json={"status": "failed"})
+
+    services.overrides.update(
+        start_document_check=lambda _request: httpx.Response(200, json={"status": "reading"}),
+        read_document=lambda _request: problem(status, code),
+        complete_document_check=complete,
+    )
+    run(
+        "document.added",
+        check_deps,
+        listing_id=LISTING_ID,
+        document_id=DOC_A,
+        document_check_attempt=1,
+    )
+    assert services.calls_to("complete_document_check") == [f"complete_document_check {DOC_A}"]
+    assert not services.calls_to("evaluate")
+    assert not services.calls_to("delete_chunks")
+
+
 def test_ac13_document_removed_drops_chunks_then_evaluates(services, check_deps):
     """AC-13 / O-11, D-15: chunks deleted, then evaluate and card; no read, no transition."""
     services.status = "live"
@@ -479,12 +559,19 @@ def test_ac13_document_removed_drops_chunks_then_evaluates(services, check_deps)
     ]
 
 
-@pytest.mark.parametrize("event_type", ["document.added", "document.removed"])
-def test_ac14_document_event_for_a_closed_listing_only_loads_it(services, check_deps, event_type):
-    """AC-14 / O-10: a listing that is not live: no call beyond loading it."""
+def test_ac14_document_added_for_a_closed_listing_only_loads_it(services, check_deps) -> None:
+    """AC-14 / O-10: a closed listing does not start a document reading."""
     services.status = "closed"
-    run(event_type, check_deps, listing_id=LISTING_ID, document_id=DOC_A)
+    run("document.added", check_deps, listing_id=LISTING_ID, document_id=DOC_A)
     assert services.calls == [f"get_listing {LISTING_ID}"]
+
+
+def test_027_removal_still_drops_chunks_if_listing_closed_after_removal(
+    services: CheckServices, check_deps: Deps
+) -> None:
+    services.status = "closed"
+    run("document.removed", check_deps, listing_id=LISTING_ID, document_id=DOC_A)
+    assert services.calls == [f"get_listing {LISTING_ID}", f"delete_chunks {DOC_A}"]
 
 
 def test_o13_failure_on_a_live_listing_raises_and_keeps_it_live(services, check_deps):

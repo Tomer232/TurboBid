@@ -162,7 +162,10 @@ test("AC-24: the seller sees nudges, file names and unverified facts; the public
   await expect(documents).toContainText("(not verified)");
 
   await chooseFiles(page, "Upload: Garage invoice", [{ name: "invoice.pdf", mimeType: "application/pdf" }]);
-  await expect(documents.getByTestId("upload-row").filter({ hasText: "invoice.pdf" })).toContainText("Waiting to be read");
+  // On a live listing the check starts by itself (spec 027 step 1): saved and queued, then a result.
+  const invoiceRow = documents.getByTestId("upload-row").filter({ hasText: "invoice.pdf" });
+  await expect(invoiceRow).toContainText("File saved. Waiting to be checked.");
+  await expect(invoiceRow).toContainText("Read as:", { timeout: 10_000 });
 
   await page.goto(`/en/listings/${LISTING_IDS.live}`);
   await expect(page.locator("[data-badge]")).toHaveCount(3);

@@ -57,6 +57,8 @@ class Chunk(Base):
     kind: Mapped[str] = mapped_column(String(16))
     listing_id: Mapped[uuid.UUID | None] = mapped_column(UUID)
     document_id: Mapped[uuid.UUID | None] = mapped_column(UUID)
+    document_check_attempt: Mapped[int | None] = mapped_column(Integer)
+    document_revision: Mapped[uuid.UUID | None] = mapped_column(UUID)
     page: Mapped[int | None] = mapped_column(Integer)
     position: Mapped[int | None] = mapped_column(Integer)
     make_code: Mapped[str | None] = mapped_column(String(20))
@@ -124,3 +126,13 @@ class CorpusEmbedding(Base):
     )
 
     __table_args__ = (CheckConstraint("id = 1", name="single_row"),)
+
+
+class DocumentChunkState(Base):
+    """Fence revisions whose listing acceptance has been cleaned up, or a removed document."""
+
+    __tablename__ = "document_chunk_state"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True)
+    # A row with no attempt is a tombstone for a removed document.
+    pruned_through_attempt: Mapped[int | None] = mapped_column(Integer)

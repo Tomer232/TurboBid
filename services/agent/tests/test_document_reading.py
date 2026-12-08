@@ -28,6 +28,7 @@ from agent_testkit import (
     field,
     jpeg,
     scanned_pdf,
+    search,
     text_pdf,
     thinking_first,
     throttling_error,
@@ -65,6 +66,7 @@ def read(
     *,
     document_id: uuid.UUID | None = None,
     listing_id: uuid.UUID | None = None,
+    document_check_attempt: int | None = None,
     status: int = 200,
 ) -> dict[str, Any]:
     resp = client.post(
@@ -76,6 +78,11 @@ def read(
             "s3_bucket": BUCKET,
             "s3_key": key,
             "content_type": content_type,
+            **(
+                {"document_check_attempt": document_check_attempt}
+                if document_check_attempt is not None
+                else {}
+            ),
         },
     )
     assert resp.status_code == status, resp.text
@@ -675,7 +682,10 @@ def test_ac10_reading_again_makes_no_new_embedding_call(client, s3, bedrock, eng
 
 
 @pytest.mark.parametrize("document_type", ["vehicle_licence", "odometer_photo"])
-def test_ac10_licence_and_odometer_photo_have_no_chunks(client, s3, bedrock, engine, document_type):
+@pytest.mark.parametrize("attempt", [None, 1])
+def test_ac10_licence_and_odometer_photo_have_no_chunks(
+    client, s3, bedrock, engine, document_type: str, attempt: int | None
+) -> None:
     """AC-10 / CK-1: a licence and an odometer photo are facts only."""
     document_id = uuid.uuid4()
     key = put_file(s3, pdf(["Vehicle licence 1234567 odometer 123456"]), "application/pdf")
@@ -683,7 +693,9 @@ def test_ac10_licence_and_odometer_photo_have_no_chunks(client, s3, bedrock, eng
     reads = 2 if document_type == "odometer_photo" else 1
     bedrock.replies = [classified(document_type)] + [reply] * reads
 
-    assert read(client, key, document_id=document_id)["outcome"] == "read"
+    reading = read(client, key, document_id=document_id, document_check_attempt=attempt)
+    assert reading["outcome"] == "read"
+    assert ("revision" in reading) == (attempt is not None)
     assert chunks_of(engine, document_id) == []
     assert bedrock.calls == []
 
@@ -715,6 +727,93 @@ def test_ck2_embedding_failure_fails_the_read(client, s3, bedrock, engine):
     body = read(client, key, document_id=document_id, status=503)
 
     assert body["code"] == "embedding_unavailable"
+    assert chunks_of(engine, document_id) == []
+
+
+def test_o10_staged_reads_preserve_legacy_until_pruned(client, s3, bedrock, engine) -> None:
+    document_id, listing_id = uuid.uuid4(), uuid.uuid4()
+    key = put_file(s3, pdf(INSPECTION_PAGES), "application/pdf")
+    read_args = {"document_id": document_id, "listing_id": listing_id}
+    bedrock.replies = [classified("inspection_report"), inspection_reply()] * 3
+
+    assert "revision" not in read(client, key, **read_args)
+    (legacy_chunk,) = search(client, query="brakes", listing_id=listing_id, mode="fulltext")
+    revision = read(client, key, document_check_attempt=1, **read_args)["revision"]
+    newer = read(client, key, document_check_attempt=2, **read_args)["revision"]
+    assert uuid.UUID(revision) != uuid.UUID(newer)
+    assert len(bedrock.calls) == len(INSPECTION_PAGES)
+
+    def search_revisions(revisions: dict[str, str | None]) -> list[dict[str, Any]]:
+        return search(
+            client,
+            query="brakes",
+            listing_id=listing_id,
+            mode="fulltext",
+            document_revisions=revisions,
+        )
+
+    assert search_revisions({str(document_id): None}) == [legacy_chunk]
+    assert search_revisions({}) == []
+    (accepted_chunk,) = search_revisions({str(document_id): revision})
+    assert accepted_chunk["chunk_id"] != legacy_chunk["chunk_id"]
+
+    path = f"/internal/v1/chunks/documents/{document_id}"
+    assert client.delete(path, params={"revision": revision}).status_code == 422
+    cleanup = {"document_check_attempt": 1, "revision": revision}
+    assert client.delete(path, params=cleanup).status_code == 204
+    assert client.delete(path, params=cleanup).status_code == 204
+    assert search_revisions({str(document_id): None}) == []
+    assert search_revisions({str(document_id): revision}) == [accepted_chunk]
+    assert search_revisions({str(document_id): newer})
+
+    bedrock.replies = [classified("inspection_report"), inspection_reply()]
+    late = read(client, key, document_check_attempt=1, **read_args)["revision"]
+    assert search_revisions({str(document_id): late}) == []
+
+    assert (
+        client.delete(path, params={"document_check_attempt": 2, "revision": newer}).status_code
+        == 204
+    )
+    assert client.delete(path, params=cleanup).status_code == 204
+    assert search_revisions({str(document_id): revision}) == []
+    assert search_revisions({str(document_id): newer})
+
+    assert client.delete(path).status_code == 204
+    bedrock.replies = [classified("inspection_report"), inspection_reply()] * 2
+    read(client, key, document_check_attempt=3, **read_args)
+    read(client, key, **read_args)
+    assert chunks_of(engine, document_id) == []
+
+
+def test_o13_failure_keeps_accepted_chunks_and_empty_result_can_replace_them(
+    client, s3, bedrock, engine
+) -> None:
+    document_id, listing_id = uuid.uuid4(), uuid.uuid4()
+    key = put_file(s3, pdf(INSPECTION_PAGES), "application/pdf")
+    read_args = {"document_id": document_id, "listing_id": listing_id}
+    bedrock.replies = [classified("inspection_report"), inspection_reply()]
+    original = read(client, key, document_check_attempt=1, **read_args)["revision"]
+    path = f"/internal/v1/chunks/documents/{document_id}"
+    assert (
+        client.delete(path, params={"document_check_attempt": 1, "revision": original}).status_code
+        == 204
+    )
+
+    bedrock.messages_fail_always = throttling_error()
+    assert (
+        read(client, key, document_check_attempt=2, status=503, **read_args)["code"]
+        == "ai_unavailable"
+    )
+    assert {str(chunk.document_revision) for chunk in chunks_of(engine, document_id)} == {original}
+
+    bedrock.messages_fail_always = None
+    bedrock.replies = [classified("other", blank=True)]
+    empty = read(client, key, document_check_attempt=3, **read_args)
+    assert empty["outcome"] == "unreadable"
+    assert uuid.UUID(empty["revision"]) != uuid.UUID(original)
+    assert chunks_of(engine, document_id)
+    params = {"document_check_attempt": 3, "revision": empty["revision"]}
+    assert client.delete(path, params=params).status_code == 204
     assert chunks_of(engine, document_id) == []
 
 

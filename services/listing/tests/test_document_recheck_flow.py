@@ -1,0 +1,200 @@
+"""Spec 027 D-4 to D-15: exercise listing, relay, worker and agent with local dependencies."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Iterator
+from typing import Any
+
+import httpx
+import pytest
+from agent.app import create_app
+from agent.bedrock import BedrockClient, EmbeddingModel
+from agent.file_store import FileStore
+from agent.models import VECTOR_DIMENSION
+from agent.settings import Settings
+from agent.tracing import Tracer
+from agent_testkit import (
+    AWS_REGION,
+    DOCUMENT_MODEL_ID,
+    MODEL_ID,
+    FakeBedrockRuntime,
+    agent_database_url,
+    alembic_config,
+    classified,
+    ensure_database,
+    extracted,
+    field,
+    text_pdf,
+)
+from alembic import command
+from fastapi.testclient import TestClient
+from listing.relay import OutboxRelay
+from listing_testkit import add_document, make_live, object_keys, sign_up
+from worker.agent_client import AgentClient
+from worker.checks import run_live_document_check
+from worker.listing_client import ListingClient, LiveDocumentCheck
+from worker.service_client import ServiceClient
+
+
+def through_http(app_client: TestClient) -> ServiceClient:
+    def send(request: httpx.Request) -> httpx.Response:
+        response = app_client.request(
+            request.method,
+            request.url.raw_path.decode(),
+            content=request.content,
+            headers=request.headers,
+        )
+        return httpx.Response(
+            response.status_code, content=response.content, headers=response.headers
+        )
+
+    return ServiceClient("http://testserver", transport=httpx.MockTransport(send), retries=0)
+
+
+@pytest.fixture(scope="module")
+def agent_schema() -> str:
+    url = agent_database_url()
+    ensure_database(url)
+    command.upgrade(alembic_config(url), "head")
+    return url
+
+
+@pytest.fixture
+def reading_agent(agent_schema: str, aws) -> Iterator[tuple[TestClient, FakeBedrockRuntime]]:
+    app = create_app(
+        Settings(
+            database_url=agent_schema,
+            aws_region=AWS_REGION,
+            listing_service_url="http://listing.test",
+            document_model_id=DOCUMENT_MODEL_ID,
+        ),
+        configure_logs=False,
+    )
+    bedrock = FakeBedrockRuntime()
+    app.state.bedrock = BedrockClient(
+        bedrock,
+        Tracer(None),
+        EmbeddingModel(MODEL_ID, VECTOR_DIMENSION),
+        sleep=lambda _seconds: None,
+    )
+    app.state.file_store = FileStore(aws.s3)
+    with TestClient(app) as client:
+        yield client, bedrock
+    app.state.engine.dispose()
+
+
+def deliver_check(
+    relay: OutboxRelay, aws, event_type: str, handler: Callable[[LiveDocumentCheck], None]
+) -> None:
+    relay.relay_once()
+    messages = aws.sqs.receive_message(QueueUrl=aws.queue_url, MaxNumberOfMessages=10)["Messages"]
+    [payload] = [
+        event["payload"]
+        for event in (json.loads(message["Body"]) for message in messages)
+        if event["event_type"] == event_type
+    ]
+    handler(
+        LiveDocumentCheck(
+            payload["listing_id"],
+            payload["document_id"],
+            payload["document_check_attempt"],
+            payload["event_id"],
+        )
+    )
+
+
+def test_upload_recheck_retrieval_and_badges(
+    client,
+    make_client,
+    add_vehicle,
+    aws,
+    reading_agent,
+    monkeypatch,
+) -> None:
+    add_vehicle()
+    sign_up(client)
+    listing = make_live(client, mileage=95000)
+    listing_id = listing["id"]
+    listing_path = f"/api/v1/listings/{listing_id}"
+    assert client.post(f"/internal/v1/listings/{listing_id}/evaluate").status_code == 200
+    baseline_badges = client.get(listing_path).json()["badges"]
+    agent, model = reading_agent
+    listing_http = through_http(client)
+    agent_http = through_http(agent)
+    listing_client = ListingClient(listing_http)
+    agent_client = AgentClient(agent_http)
+    relay = OutboxRelay(client.app.state.sessionmaker, aws.sqs, aws.queue_url)
+
+    def process(check: LiveDocumentCheck) -> None:
+        run_live_document_check(check, listing_client, agent_client)
+
+    # The real answer wire supplies the same revision selector used by retrieval.
+    requests: list[dict[str, Any]] = []
+
+    def capture_answer(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={"outcome": "not_provided", "sentences": []})
+
+    buyer = make_client()
+    sign_up(buyer, email="buyer@example.com")
+    monkeypatch.setattr(
+        client.app.state.agent_client,
+        "_client",
+        httpx.Client(base_url="http://agent.test", transport=httpx.MockTransport(capture_answer)),
+    )
+
+    content = text_pdf(
+        [
+            "Test inspection report. Plate: 1234567. Odometer: 93000 km. "
+            "The synthetic inspection notes list a clutch inspection performed at the test garage."
+        ]
+    )
+    model.replies = [
+        classified("inspection_report"),
+        extracted(
+            [field("odometer", 93000, "Odometer: 93000 km")],
+            issue_date="2026-03-01",
+            issuer="Test garage",
+        ),
+    ]
+    upload = add_document(client, listing_id, content, "inspection.pdf")
+    assert (upload.status_code, upload.json()["check_status"]) == (201, "pending")
+    document_id = upload.json()["id"]
+    deliver_check(relay, aws, "document.added", process)
+    completed = client.get(listing_path).json()
+    [document] = completed["documents"]
+    assert (document["status"], document["check_status"]) == ("read", "done")
+    assert [fact["value"] for fact in document["facts"]] == [93000]
+    assert completed["mileage_label"] == "confirmed_by_document"
+    assert completed["badges"] != baseline_badges
+    ask = buyer.post(listing_path + "/questions", json={"text": "Was the clutch inspected?"})
+    assert ask.status_code == 201, ask.text
+    revisions = requests[-1]["listing"]["document_revisions"]
+    assert set(revisions) == {document_id} and revisions[document_id] is not None
+    query = {"listing_id": listing_id, "query": "clutch", "mode": "fulltext"}
+    search = "/internal/v1/retrieval/search"
+    results = agent.post(search, json={**query, "document_revisions": revisions}).json()["results"]
+    assert any(hit["document_id"] == document_id and "clutch" in hit["text"] for hit in results)
+
+    model.replies = [classified("other", blank=True)]
+    assert client.post(listing_path + f"/documents/{document_id}/recheck").status_code == 202
+    deliver_check(relay, aws, "document.recheck", process)
+    checked_again = client.get(listing_path).json()
+    [replacement] = checked_again["documents"]
+    assert (replacement["id"], replacement["status"], replacement["facts"]) == (
+        document_id,
+        "unreadable",
+        [],
+    )
+    assert checked_again["status"] == "live"
+    assert checked_again["ends_at"] == listing["ends_at"]
+    assert checked_again["badges"] == baseline_badges
+    assert len(object_keys(aws.s3, f"listings/{listing_id}/documents/")) == 1
+    ask = buyer.post(listing_path + "/questions", json={"text": "What about the clutch now?"})
+    assert ask.status_code == 201, ask.text
+    assert requests[-1]["listing"]["document_revisions"] == {}
+    pruned = agent.post(search, json={**query, "document_revisions": revisions}).json()
+    assert pruned["results"] == []
+    agent_http.close()
+    listing_http.close()

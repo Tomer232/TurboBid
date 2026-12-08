@@ -45,15 +45,16 @@ def require_current_attempt(listing: Listing, check_attempt: int | None) -> None
 def lock_document(db: Session, document_id: uuid.UUID, check_attempt: int | None) -> Document:
     """The document, row-locked; `404 document_not_found` when there is none.
 
-    With an attempt, the document's listing is locked and tested first (CA-3). Submit locks
-    the listing before it updates the listing's documents, so taking the locks in the same
-    order cannot deadlock against it.
+    Submit and live document jobs lock the listing first. Taking locks in the same order
+    also fences legacy worker writes when a live document begins its first managed check.
     """
     listing_id = db.scalar(select(Document.listing_id).where(Document.id == document_id))
-    if listing_id is not None and check_attempt is not None:
+    if listing_id is not None:
         listing = db.scalar(select(Listing).where(Listing.id == listing_id).with_for_update())
         require_current_attempt(listing, check_attempt)
     document = db.scalar(select(Document).where(Document.id == document_id).with_for_update())
     if document is None:
         raise ProblemError(404, "document_not_found", "No such document.")
+    if document.check_attempt > 0:
+        raise ProblemError(409, "stale_check", "This document uses live document checks.")
     return document

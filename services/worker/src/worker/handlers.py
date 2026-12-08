@@ -9,6 +9,7 @@ normally to have the message deleted; raise to have it redelivered (W-3).
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -20,9 +21,10 @@ from worker.checks import (
     recheck_removed_document,
     reevaluate_live_listings,
     run_checks,
+    run_live_document_check,
 )
 from worker.email_topic import EmailTopic
-from worker.listing_client import CloseOutcome, ListingClient, UnexpectedResponse
+from worker.listing_client import CloseOutcome, ListingClient, LiveDocumentCheck, UnexpectedResponse
 from worker.messages import InvalidPayload, Message, payload_id
 from worker.notifications import (
     handle_user_created,
@@ -131,16 +133,22 @@ def handle_listing_created(message: Message, deps: Deps) -> None:
 
 
 def handle_document_added(message: Message, deps: Deps) -> None:
-    """Spec 006c O-10 to O-13 (D-14): read a document added to a live listing, then refresh
-    its badges. The listing stays `live`.
+    """D-14: read a new or rechecked live document once per accepted attempt.
 
-    Twice is harmless (O-16): the document is read only while it is still `uploaded`;
-    storing a reading, evaluating and storing the card are safe to repeat.
+    Twice is harmless: listing-service fences the active execution and returns the accepted
+    revision for a completed attempt. Legacy uploads are read only while still uploaded.
     """
     listing_id = _listing_id(message)
     document_id = payload_id(message, "document_id")
+    attempt = message.payload.get("document_check_attempt")
     with keep_visible(message, deps.visibility_every_seconds):
-        recheck_added_document(listing_id, document_id, deps.listing, deps.agent)
+        if attempt is None and message.event_type == "document.added":
+            recheck_added_document(listing_id, document_id, deps.listing, deps.agent)
+            return
+        if type(attempt) is not int or attempt <= 0:
+            raise InvalidPayload("payload.document_check_attempt must be a positive integer")
+        check = LiveDocumentCheck(listing_id, document_id, attempt, str(uuid.uuid4()))
+        run_live_document_check(check, deps.listing, deps.agent)
 
 
 def handle_document_removed(message: Message, deps: Deps) -> None:
@@ -239,6 +247,7 @@ HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
     "auction.close": (handle_auction_close,),
     "listing.created": (handle_listing_created,),
     "document.added": (handle_document_added,),
+    "document.recheck": (handle_document_added,),
     "document.removed": (handle_document_removed,),
     "listing.photos_changed": (handle_photos_changed,),
     "badges.reevaluate": (handle_badges_reevaluate, refresh_model_stats_chunks),

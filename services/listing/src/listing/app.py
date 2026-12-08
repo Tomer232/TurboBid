@@ -24,6 +24,7 @@ from listing import (
     health,
     listing_text,
     listings,
+    live_documents,
     notifications,
     photos,
     questions,
@@ -117,6 +118,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(auction.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(listings.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(documents.internal_router, prefix=INTERNAL_PREFIX)
+    app.include_router(live_documents.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(registry_routes.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(facts.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(evaluation.internal_router, prefix=INTERNAL_PREFIX)

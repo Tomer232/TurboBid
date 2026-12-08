@@ -6,6 +6,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Added
 
+- Sellers can follow each document from upload to its result in the seller form and chat. Live listings can check the same stored file again. Previous evidence stays available during service failures, and new buyer answers use the latest accepted evidence (spec 027).
 - Buyer and seller listings show an exterior colour check across gallery photos, the verified licence and the transport registry, with source labels, photo references and any conflicting pair (spec 029, C-20). Evidence changes refresh the check and photo disagreement can add a yellow Identity reason.
 
 ### Fixed
