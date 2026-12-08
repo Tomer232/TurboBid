@@ -699,3 +699,115 @@ def test_qb1_request_validation(client, bedrock):
     assert resp.status_code == 422
     assert resp.json()["code"] == "validation_error"
     assert bedrock.message_calls == []
+
+
+# ---------- spec 031: a question the sources answer in part ----------
+
+TWO_PART_QUESTION = "How many owners has the car had, and when was the timing chain replaced?"
+NOTE = "The timing chain's replacement date is not in the documents."
+OWNERS_SENTENCE = sentence(
+    "The car has had 2 owners.", (f"fact:{OWNERS_FACT_ID}", "owner_count: 2")
+)
+
+
+def partly(
+    *sentences: dict[str, Any], note: str | None = NOTE, suggested: str | None = None
+) -> dict[str, Any]:
+    return {
+        "outcome": "partly_answered",
+        "sentences": list(sentences),
+        "suggested_document_type": suggested,
+        "unanswered_note": note,
+    }
+
+
+def test_spec031_ac1_cited_part_kept_and_the_rest_goes_to_the_seller(client, bedrock):
+    """Spec 031 AC-1 / PA-1, PA-2, PA-3: one sentence citing a returned fact, a note on what
+    is missing and the document that would answer the rest, all in one run (no extra call)."""
+    bedrock.replies = [call("get_facts"), partly(OWNERS_SENTENCE, suggested="garage_invoice")]
+
+    result = ask(client, question_body(uuid.uuid4(), text=TWO_PART_QUESTION))
+
+    assert result["outcome"] == "partly_answered"
+    (only,) = result["sentences"]
+    assert only["text"] == "The car has had 2 owners."
+    assert [c["quote"] for c in only["citations"]] == ["owner_count: 2"]
+    assert result["unanswered_note"] == NOTE
+    assert result["suggested_document_type"] == "garage_invoice"
+    assert len(bedrock.message_calls) == 2
+
+
+def test_spec031_ac2_no_sentence_passing_the_quote_check_gives_not_provided(client, bedrock):
+    """Spec 031 AC-2 / PA-1, Q-3: a quote that is not in its source leaves nothing cited, so
+    the outcome is not_provided as today, with no note; the seller is still asked."""
+    wrong_quote = sentence(
+        "The car has had 3 owners.", (f"fact:{OWNERS_FACT_ID}", "owner_count: 3")
+    )
+    bedrock.replies = [call("get_facts"), partly(wrong_quote, suggested="garage_invoice")]
+
+    result = ask(client, question_body(uuid.uuid4(), text=TWO_PART_QUESTION))
+
+    assert result == {
+        "outcome": "not_provided",
+        "sentences": [],
+        "suggested_document_type": "garage_invoice",
+    }
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "x" * 201,
+        "The plate 12345 is not in the documents.",
+        "Call 054-1234567 for the date.",
+        "The plate 12-345-67 is not in the documents.",
+        "   ",
+        None,
+    ],
+    ids=["too_long", "five_digits", "phone", "split_plate", "blank", "absent"],
+)
+def test_spec031_ac3_an_unsafe_or_missing_note_is_dropped(client, bedrock, note):
+    """Spec 031 AC-3 / PA-2, NF-24: a note over 200 characters or with a run of 5 digits is
+    dropped, and the outcome stays partly_answered."""
+    bedrock.replies = [call("get_facts"), partly(OWNERS_SENTENCE, note=note)]
+
+    result = ask(client, question_body(uuid.uuid4(), text=TWO_PART_QUESTION))
+
+    assert result["outcome"] == "partly_answered"
+    assert len(result["sentences"]) == 1
+    assert "unanswered_note" not in result
+
+
+def test_spec031_pa2_a_note_of_200_characters_with_a_year_is_kept(client, bedrock):
+    """PA-2: 200 characters is allowed, and a four-digit year is not a long number."""
+    note = "Whether the chain was replaced in 2025 is not in the documents. " * 4
+    note = note[:200]
+    bedrock.replies = [call("get_facts"), partly(OWNERS_SENTENCE, note=note)]
+
+    result = ask(client, question_body(uuid.uuid4(), text=TWO_PART_QUESTION))
+
+    assert len(note) == 200
+    assert result["unanswered_note"] == note.strip()
+
+
+def test_spec031_pa3_an_unknown_document_type_on_a_partial_answer_gives_null(client, bedrock):
+    """PA-3 / QB-4: the same document type rule as not_provided."""
+    bedrock.replies = [call("get_facts"), partly(OWNERS_SENTENCE, suggested="carfax_report")]
+
+    result = ask(client, question_body(uuid.uuid4(), text=TWO_PART_QUESTION))
+
+    assert result["outcome"] == "partly_answered"
+    assert result["suggested_document_type"] is None
+
+
+def test_spec031_pa7_the_model_is_offered_the_partial_outcome(client, bedrock):
+    """PA-7: the prompt offers `partly_answered`, and `ask_seller` stays for a question the
+    sources answer no part of."""
+    bedrock.replies = [final("declined")]
+
+    ask(client, question_body(uuid.uuid4()))
+
+    (first,) = bedrock.message_calls
+    assert "outcome `partly_answered`" in first["system"]
+    assert "answer no part of the question" in first["system"]
+    assert [tool["name"] for tool in first["tools"]] == ["get_facts", "search_chunks", "ask_seller"]
