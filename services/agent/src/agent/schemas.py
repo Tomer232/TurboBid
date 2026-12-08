@@ -388,10 +388,20 @@ class DroppedFilter(BaseModel):
     value: Any = Field(description="The value the model gave, as it gave it")
 
 
+class Intent(enum.StrEnum):
+    """Spec 024 SA-1: what the visitor's words are for."""
+
+    find = "find"
+    sell = "sell"
+
+
 class FindFiltersOut(BaseModel):
     filters: FindFilters
     query: str = Field(description="The words that are not a filter; may be empty")
     language: Language = Field(description="The language the request is written in")
+    intent: Intent = Field(
+        description="`sell` when the visitor talks about a car of their own; else `find`"
+    )
     dropped: list[DroppedFilter] = Field(description="Fields the model filled with a bad value")
 
 

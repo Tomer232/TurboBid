@@ -870,6 +870,10 @@
           "filters": {
             "$ref": "#/components/schemas/FindFilters"
           },
+          "intent": {
+            "$ref": "#/components/schemas/Intent",
+            "description": "`sell` when the visitor talks about a car of their own; else `find`"
+          },
           "language": {
             "$ref": "#/components/schemas/Language",
             "description": "The language the request is written in"
@@ -884,6 +888,7 @@
           "filters",
           "query",
           "language",
+          "intent",
           "dropped"
         ],
         "title": "FindFiltersOut",
@@ -922,6 +927,15 @@
         ],
         "title": "HealthOut",
         "type": "object"
+      },
+      "Intent": {
+        "description": "Spec 024 SA-1: what the visitor's words are for.",
+        "enum": [
+          "find",
+          "sell"
+        ],
+        "title": "Intent",
+        "type": "string"
       },
       "Language": {
         "enum": [
