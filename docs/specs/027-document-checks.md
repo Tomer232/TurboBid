@@ -26,3 +26,5 @@ Before this fix, the Audi remained live after its upload; four listing photos an
 | Leave while reading and reopen the seller page | Current server state is restored; the row reaches a terminal result without manually refreshing. |
 | Choose Check again on the original Audi licence | One job runs on the stored file, one row remains, the auction end time and bids stay unchanged, and the seller sees the resulting facts and badge reasons. |
 | Ask a buyer question covered by one extracted field | The live answer names the right value and its citation supports that value for this document. A stored reading alone cannot close this check. |
+
+Observed in production before implementation: a buyer asked in Chrome for the front tyre size recorded on the uploaded licence. The answer matched the listing's extracted front-tyre value and cited the vehicle licence, page 1. This passes one document-grounded question; recheck, recovery and result visibility remain open.
