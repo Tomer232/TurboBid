@@ -48,6 +48,7 @@ export const FACTS = {
   registryOriginalUse: "f0000000-0000-4000-8000-000000000005",
   sellerMileage: "f0000000-0000-4000-8000-000000000006",
   licenceColour: "f0000000-0000-4000-8000-000000000007",
+  registryFuel: "f0000000-0000-4000-8000-000000000008",
 };
 
 const MAZDA = {
@@ -127,6 +128,7 @@ function mazdaDocuments() {
 function mazdaFacts() {
   return [
     { id: FACTS.registryOriginalUse, source: "registry", name: "original_use", as_of: "2026-12-01" },
+    { id: FACTS.registryFuel, source: "registry", name: "fuel", as_of: "2026-12-01" },
     { id: FACTS.sellerMileage, source: "seller", name: "mileage", as_of: "2026-11-29" },
   ];
 }
@@ -630,10 +632,24 @@ export function liveListingQuestions(nowMs) {
   ];
 }
 
-/** What the mock assistant answers: a question about claims from the claims report; any
- * other is not provided, and a claims report would answer it. */
+/** An answer from the registry's fuel fact (spec 030), in the question's language: the
+ * sentence is translated, the quote keeps the stored code.
+ * @returns {SentenceOut[]} */
+function fuelAnswer(hebrew) {
+  return [
+    {
+      text: hebrew ? "הרכב מונע בבנזין." : "The car runs on petrol.",
+      citations: [{ source_id: `fact:${FACTS.registryFuel}`, kind: "fact", scope: "listing", quote: "fuel: petrol" }],
+    },
+  ];
+}
+
+/** What the mock assistant answers: a question about claims from the claims report, one
+ * about fuel from the registry; any other is not provided, and a claims report would
+ * answer it. */
 export function mockAnswer(text) {
   if (/claim|תביע/i.test(text)) return { status: "answered", sentences: CLAIMS_ANSWER, suggested: null };
+  if (/fuel|דלק/i.test(text)) return { status: "answered", sentences: fuelAnswer(/דלק/.test(text)), suggested: null };
   return { status: "not_provided", sentences: [], suggested: "claims_report" };
 }
 

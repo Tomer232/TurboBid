@@ -210,6 +210,40 @@ def test_qb6_get_facts_renders_facts_badges_and_statements(client, bedrock):
     assert "Yes, the timing belt was replaced in March 2026." in sent
 
 
+def test_spec030_ac4_ac5_a_registry_fuel_fact_answers_the_fuel_question(client, bedrock):
+    """Spec 030 AC-4, AC-5 / RA-2: the `fuel` registry fact is a source whose text is
+    `fuel: petrol` with the registry note; an answer citing it is answered, with one fact
+    citation and nothing for the seller."""
+    fuel_fact_id = uuid.uuid4()
+    fuel = {
+        "id": str(fuel_fact_id),
+        "source": "registry",
+        "name": "fuel",
+        "value": "petrol",
+        "as_of": "2026-12-01",
+    }
+    bedrock.replies = [
+        call("get_facts"),
+        answer(sentence("The car runs on petrol.", (f"fact:{fuel_fact_id}", "fuel: petrol"))),
+    ]
+
+    result = ask(
+        client,
+        question_body(uuid.uuid4(), text="What type of fuel does this car use?", facts=[fuel]),
+    )
+
+    sent = tool_results_sent(bedrock, 1)
+    assert (
+        f'<source id="fact:{fuel_fact_id}" kind="fact" scope="listing">\n'
+        "<note>From the national vehicle registry.</note>\n"
+        "<text>\nfuel: petrol\nas of 2026-12-01\n</text>"
+    ) in sent
+    assert result["outcome"] == "answered"
+    assert result["suggested_document_type"] is None
+    (only,) = result["sentences"]
+    assert [(c["kind"], c["quote"]) for c in only["citations"]] == [("fact", "fuel: petrol")]
+
+
 def test_ac12_answer_quoting_a_seller_statement(client, bedrock):
     """Q-9, QB-6: a published seller reply is a source; its text is the reply itself."""
     bedrock.replies = [

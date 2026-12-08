@@ -44,8 +44,8 @@ from listing.models import (
     Listing,
     ListingColourReview,
     ListingStatus,
-    ModelSpec,
 )
+from listing.registry import car_seat_count
 from listing.schemas import (
     BlockedOut,
     CoverageOut,
@@ -146,21 +146,6 @@ def store_badges(
                 evaluated_at=now,
             )
         )
-
-
-def _seats(db: Session, car: dict) -> int | None:
-    """Seat count is not on the car card; the spec sheet keeps it among its other columns."""
-    key = (
-        car.get("make_code"),
-        car.get("model_code"),
-        car.get("year"),
-        car.get("model_type") or "",
-    )
-    if None in key[:3]:
-        return None
-    spec = db.get(ModelSpec, key)
-    seats = (spec.extra or {}).get("mispar_moshavim") if spec else None
-    return badge_rules.as_int(seats)
 
 
 def badge_out(badge: badge_rules.BadgeResult) -> SellerBadgeOut:
@@ -279,7 +264,7 @@ def evaluate_in_transaction(db: Session, listing: Listing, now: datetime) -> Eva
     card_text = render_card(
         CardInputs(
             car=listing.car,
-            seats=_seats(db, listing.car),
+            seats=car_seat_count(db, listing.car),
             mileage=listing.mileage,
             mileage_label=result.mileage_label,
             price=listing.current_price or listing.starting_price,

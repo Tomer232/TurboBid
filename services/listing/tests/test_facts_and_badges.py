@@ -5,11 +5,12 @@ from __future__ import annotations
 import time
 import uuid
 from datetime import UTC, date, datetime
+from functools import partial
 
 import pytest
 from listing.badge_rules import BadgeResult, Coverage
 from listing.evaluation import store_badges
-from listing.models import Badge, Document, Fact, Listing, Mileage, Ownership
+from listing.models import Badge, Document, Fact, Listing, Mileage, ModelSpec, Ownership
 from listing_testkit import (
     add_document,
     create_listing,
@@ -124,8 +125,10 @@ def test_ac1_submit_stores_registry_and_seller_facts(client, add_vehicle, engine
         "make": "טויוטה יפן",
         "model": "ZRE211L",
         "commercial_name": "COROLLA",
+        "trim": "SUN",
         "year": 2019,
         "colour": "לבן",
+        "fuel": "petrol",
         "owner_type": "private",
         "owner_count": 1,
         "last_owner_since": "2019-04",
@@ -145,11 +148,69 @@ def test_ac1_submit_stores_registry_and_seller_facts(client, add_vehicle, engine
     assert (seller.name, seller.value, seller.as_of) == ("mileage", 85000, NOW.date())
 
 
+def add_model_spec(engine, **overrides) -> None:
+    """The spec sheet row of the default car (make 413, model 1092, 2019, type P)."""
+    row = {
+        "make_code": "413",
+        "model_code": "1092",
+        "year": 2019,
+        "model_type": "P",
+        "horsepower": 132,
+        "engine_cc": 1598,
+        "gearbox": "automatic",
+        "body_type_he": "סדאן",
+        "safety": {},
+        "extra": {"mispar_moshavim": "5"},
+    }
+    with Session(engine) as session:
+        session.add(ModelSpec(**(row | overrides)))
+        session.commit()
+
+
+SPEC_030_FACTS = {
+    "fuel": "petrol",
+    "trim": "SUN",
+    "engine_model": "2ZR",
+    "gearbox": "automatic",
+    "body_type": "סדאן",
+    "horsepower": 132,
+    "engine_cc": 1598,
+    "seats": 5,
+}
+
+
+def test_spec030_ac1_submit_stores_the_values_the_page_shows(client, add_vehicle, engine):
+    """Spec 030 AC-1 / F-2 (amended): all eight values of a full card become verified
+    registry facts with the card's data date."""
+    sign_up(client)
+    add_model_spec(engine)
+    listing_id, _ = draft(client, partial(add_vehicle, engine_model="2ZR"), engine)
+    submit(client, listing_id)
+    registry = {f.name: f for f in facts_of(engine, listing_id, "registry")}
+    assert {name: registry[name].value for name in SPEC_030_FACTS} == SPEC_030_FACTS
+    added = [registry[name] for name in SPEC_030_FACTS]
+    assert {(f.status, f.as_of) for f in added} == {("verified", date(2026, 12, 1))}
+
+
+def test_spec030_ac1_a_value_the_card_lacks_stores_no_row(client, add_vehicle, engine):
+    """Spec 030 AC-1: no horsepower on the spec sheet, no seat count that is a number and no
+    engine model on the card: no row for any of them, not a null one."""
+    sign_up(client)
+    add_model_spec(engine, horsepower=None, extra={"mispar_moshavim": "unknown"})
+    listing_id, _ = draft(client, add_vehicle, engine)
+    submit(client, listing_id)
+    names = {f.name for f in facts_of(engine, listing_id, "registry")}
+    assert {"fuel", "trim", "gearbox", "body_type", "engine_cc"} <= names
+    assert not {"horsepower", "seats", "engine_model"} & names
+
+
 def test_ac1_retry_replaces_registry_and_seller_facts_and_keeps_document_facts(
     client, add_vehicle, engine
 ):
-    """AC-1: a retry from check_failed replaces the submission facts only."""
+    """AC-1, spec 030 AC-2: a retry from check_failed replaces the submission facts, the
+    spec 030 ones among them, and only those."""
     sign_up(client)
+    add_model_spec(engine)
     listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
     submit(client, listing_id)
     resp = put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
@@ -164,6 +225,8 @@ def test_ac1_retry_replaces_registry_and_seller_facts_and_keeps_document_facts(
     registry = facts_of(engine, listing_id, "registry")
     assert len(registry) == len(first_registry)
     assert not first_registry & {f.id for f in registry}
+    names = [f.name for f in registry]
+    assert all(names.count(name) == 1 for name in ("fuel", "gearbox", "seats"))
     assert [f.value for f in facts_of(engine, listing_id, "seller")] == [90000]
     [document_fact] = facts_of(engine, listing_id, "document")
     assert (document_fact.name, document_fact.value) == ("claims_count", 0)

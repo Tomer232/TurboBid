@@ -16,7 +16,7 @@ from typing import Any
 import httpx
 import pytest
 from listing.agent_client import AgentClient
-from listing.models import Outbox, Question
+from listing.models import Fact, Outbox, Question
 from listing.questions import NEXT_STATUSES, can_move, store_answer
 from listing.schemas import AnswerResult
 from listing_testkit import (
@@ -267,6 +267,39 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
     assert "nudges" not in flat
     # A fact's status as a JSON value; the rule id `history.mileage_unverified` may be sent.
     assert '"unverified"' not in flat
+
+
+def test_spec030_ac4_ac5_the_fuel_fact_is_sent_and_an_answer_citing_it_is_kept(
+    client, add_vehicle, buyer, agent, db
+):
+    """Spec 030 AC-4, AC-5 / RA-2: the request carries the registry `fuel` fact; an answer
+    citing it is stored as answered and nothing is forwarded to the seller."""
+    listing = live_listing(client, add_vehicle)
+    fuel_fact_id = db.scalar(
+        select(Fact.id).where(Fact.listing_id == uuid.UUID(listing["id"]), Fact.name == "fuel")
+    )
+    citation = {
+        "source_id": f"fact:{fuel_fact_id}",
+        "kind": "fact",
+        "scope": "listing",
+        "quote": "fuel: petrol",
+        "document_id": None,
+        "page": None,
+    }
+    agent.body = {
+        "outcome": "answered",
+        "sentences": [{"text": "The car runs on petrol.", "citations": [citation]}],
+        "suggested_document_type": None,
+    }
+
+    body = ask(buyer, listing["id"], "What type of fuel does this car use?").json()
+
+    [fuel] = [f for f in agent.requests[-1]["facts"] if f["name"] == "fuel"]
+    assert (fuel["id"], fuel["source"], fuel["value"]) == (str(fuel_fact_id), "registry", "petrol")
+    assert body["status"] == "answered"
+    [stored] = stored_question(db, body["id"]).sentences[0]["citations"]
+    assert (stored["kind"], stored["source_id"]) == ("fact", f"fact:{fuel_fact_id}")
+    assert outbox_rows(db, "question.forwarded") == []
 
 
 def test_ac3_language_is_set_in_code(client, add_vehicle, buyer, agent, db):

@@ -31,6 +31,7 @@ from listing.models import (
     Listing,
     ListingStatus,
 )
+from listing.registry import car_seat_count
 from listing.schemas import DocumentReadingIn, ReadingStoredOut
 
 internal_router = APIRouter(tags=["internal"])
@@ -54,12 +55,23 @@ REGISTRY_FACT_FIELDS = {
     "original_use": "original_use",
     "tyre_front": "tyre_front",
     "tyre_rear": "tyre_rear",
+    # Spec 030 RA-2: the values the listing page shows, so the assistant can cite them.
+    "fuel": "fuel",
+    "trim": "trim",
+    "engine_model": "engine_model",
+}
+# Spec 030: registry fact name -> the field of the card's model spec sheet (`specs`).
+REGISTRY_SPEC_FACT_FIELDS = {
+    "gearbox": "gearbox",
+    "body_type": "body_type_he",
+    "horsepower": "horsepower",
+    "engine_cc": "engine_cc",
 }
 
 
-def registry_fact_values(card: dict[str, Any], plate: str) -> dict[str, Any]:
-    """F-2: the car card as fact names and values. A value the card does not have is
-    absent, never null."""
+def registry_fact_values(card: dict[str, Any], plate: str, seats: int | None) -> dict[str, Any]:
+    """F-2: the car card, and the seat count the listing card shows, as fact names and
+    values. A value the card does not have is absent, never null."""
     personal_import = card.get("status") == "personal_import"
     values: dict[str, Any] = {
         "lookup_outcome": "ok_personal_import" if personal_import else "ok",
@@ -68,6 +80,12 @@ def registry_fact_values(card: dict[str, Any], plate: str) -> dict[str, Any]:
     for name, card_field in REGISTRY_FACT_FIELDS.items():
         if card.get(card_field) is not None:
             values[name] = card[card_field]
+    specs = card.get("specs") or {}
+    for name, spec_field in REGISTRY_SPEC_FACT_FIELDS.items():
+        if specs.get(spec_field) is not None:
+            values[name] = specs[spec_field]
+    if seats is not None:
+        values["seats"] = seats
     owners = card.get("owners") or []
     if owners:
         values["last_owner_since"] = owners[-1]["start_month"]
@@ -97,7 +115,7 @@ def replace_submission_facts(db: Session, listing: Listing, now: datetime) -> No
     )
     data_date = _registry_data_date(db, listing.car)
     listing.registry_data_date = data_date
-    values = registry_fact_values(listing.car, listing.plate)
+    values = registry_fact_values(listing.car, listing.plate, car_seat_count(db, listing.car))
     rows = [
         (FactSource.registry, name, value, data_date or now.date())
         for name, value in values.items()
