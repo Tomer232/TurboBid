@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from listing.badge_rules import as_int
 from listing.models import (
     Dataset,
     Fuel,
@@ -149,6 +150,21 @@ def _specs(spec: ModelSpec) -> dict[str, Any]:
         "weight_kg": spec.weight_kg,
         "drive_technology_he": spec.drive_technology_he,
     }
+
+
+def car_seat_count(db: Session, car: dict[str, Any]) -> int | None:
+    """Seat count is not on the car card; the spec sheet keeps it among its other columns."""
+    key = (
+        car.get("make_code"),
+        car.get("model_code"),
+        car.get("year"),
+        car.get("model_type") or "",
+    )
+    if None in key[:3]:
+        return None
+    spec = db.get(ModelSpec, key)
+    seats = (spec.extra or {}).get("mispar_moshavim") if spec else None
+    return as_int(seats)
 
 
 def car_card(db: Session, vehicle: Vehicle, stale_days: int = DEFAULT_STALE_DAYS) -> dict:
