@@ -2,15 +2,27 @@
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from datetime import UTC, date, datetime
 from functools import partial
 
 import pytest
+from listing import listing_card
 from listing.badge_rules import BadgeResult, Coverage
 from listing.evaluation import store_badges
-from listing.models import Badge, Document, Fact, Listing, Mileage, ModelSpec, Ownership
+from listing.models import (
+    Badge,
+    Document,
+    Fact,
+    Listing,
+    ListPrice,
+    Mileage,
+    ModelSpec,
+    Ownership,
+)
+from listing.registry_sources import SAFETY_FLAGS
 from listing_testkit import (
     add_document,
     create_listing,
@@ -204,13 +216,88 @@ def test_spec030_ac1_a_value_the_card_lacks_stores_no_row(client, add_vehicle, e
     assert not {"horsepower", "seats", "engine_model"} & names
 
 
+def add_list_price(engine) -> None:
+    """The importer list price row of the default car."""
+    with Session(engine) as session:
+        session.add(
+            ListPrice(
+                make_code="413",
+                model_code="1092",
+                year=2019,
+                model_type="P",
+                price_nis=302600,
+                importer="יבואן בדוי בע״מ",
+            )
+        )
+        session.commit()
+
+
+EQUIPPED_SPEC = {
+    "airbags": 6,
+    "weight_kg": 1830,
+    "safety": {
+        "abs": True,
+        "reverse_camera": True,
+        "blind_spot_detection": True,
+        "lane_keeping": False,
+    },
+}
+SPEC_032_FACTS = {
+    "list_price_nis": 302600,
+    "importer": "יבואן בדוי בע״מ",
+    "airbags": 6,
+    "weight_kg": 1830,
+    "safety.abs": True,
+    "safety.blind_spot_detection": True,
+    "safety.reverse_camera": True,
+}
+
+
+def test_spec032_ac1_submit_stores_the_list_price_and_equipment(client, add_vehicle, engine):
+    """Spec 032 AC-1 / F-2 (amended): the list price, importer, airbags, weight and one
+    `safety.<code>` fact per system the model has, as verified registry facts with the
+    card's data date. A system the model lacks has no fact."""
+    sign_up(client)
+    add_model_spec(engine, **EQUIPPED_SPEC)
+    add_list_price(engine)
+    listing_id, _ = draft(client, add_vehicle, engine)
+    submit(client, listing_id)
+    registry = {f.name: f for f in facts_of(engine, listing_id, "registry")}
+    assert {name: registry[name].value for name in SPEC_032_FACTS} == SPEC_032_FACTS
+    assert "safety.lane_keeping" not in registry
+    added = [registry[name] for name in SPEC_032_FACTS]
+    assert {(f.status, f.as_of) for f in added} == {("verified", date(2026, 12, 1))}
+
+
+def test_spec032_ac1_a_card_without_list_price_or_specs_stores_none(client, add_vehicle, engine):
+    """Spec 032 AC-1: no list price row and no spec sheet row: none of the new facts."""
+    sign_up(client)
+    listing_id, _ = draft(client, add_vehicle, engine)
+    submit(client, listing_id)
+    names = {f.name for f in facts_of(engine, listing_id, "registry")}
+    assert not {"list_price_nis", "importer", "airbags", "weight_kg"} & names
+    assert not [name for name in names if name.startswith("safety.")]
+
+
+@pytest.mark.parametrize("locale", listing_card.LOCALES)
+def test_spec032_re5_every_new_fact_name_has_a_label(locale):
+    """Spec 032 RE-5: the web catalogue labels each new fact name and every safety code."""
+    path = listing_card.MESSAGES_DIR / "ui" / f"{locale}.json"
+    fact_names = json.loads(path.read_text("utf-8"))["fact_names"]
+    for name in ("list_price_nis", "importer", "airbags", "weight_kg"):
+        assert fact_names[name].strip()
+    assert set(fact_names["safety"]) == set(SAFETY_FLAGS)
+    assert all(label.strip() for label in fact_names["safety"].values())
+
+
 def test_ac1_retry_replaces_registry_and_seller_facts_and_keeps_document_facts(
     client, add_vehicle, engine
 ):
-    """AC-1, spec 030 AC-2: a retry from check_failed replaces the submission facts, the
-    spec 030 ones among them, and only those."""
+    """AC-1, spec 030 AC-2, spec 032 AC-2: a retry from check_failed replaces the submission
+    facts, the spec 030 and 032 ones among them, and only those."""
     sign_up(client)
-    add_model_spec(engine)
+    add_model_spec(engine, **EQUIPPED_SPEC)
+    add_list_price(engine)
     listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
     submit(client, listing_id)
     resp = put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
@@ -226,7 +313,10 @@ def test_ac1_retry_replaces_registry_and_seller_facts_and_keeps_document_facts(
     assert len(registry) == len(first_registry)
     assert not first_registry & {f.id for f in registry}
     names = [f.name for f in registry]
-    assert all(names.count(name) == 1 for name in ("fuel", "gearbox", "seats"))
+    assert all(
+        names.count(name) == 1
+        for name in ("fuel", "gearbox", "seats", "list_price_nis", "safety.reverse_camera")
+    )
     assert [f.value for f in facts_of(engine, listing_id, "seller")] == [90000]
     [document_fact] = facts_of(engine, listing_id, "document")
     assert (document_fact.name, document_fact.value) == ("claims_count", 0)
