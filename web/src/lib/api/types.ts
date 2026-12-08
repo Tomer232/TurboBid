@@ -17,7 +17,9 @@ export interface CarCard {
   make_he: string | null;
   make_en?: string | null;
   model_he: string | null;
+  model_code?: string | null;
   commercial_name: string | null;
+  trim?: string | null;
   year: number | null;
   vin: string | null;
   fuel: string | null;

@@ -60,7 +60,7 @@ Toyota Corolla Hybrid 2021     15px, weight 600
 ```
 
 - **CD-1** The pill shows the time left (`TimeLeftText`) and the current bid, or the starting price when there are no bids. A closed listing shows its outcome in the pill instead.
-- **CD-2** Name: `carName` and the year, as today. Facts line: mileage and gearbox, each left out when missing.
+- **CD-2** Name: make, commercial model, trim and year per [spec 026](026-buyer-listing-titles.md). Facts line: mileage and gearbox, each left out when missing.
 - **CD-3** Three badge pills in the fixed order identity, history, condition. Each is an icon and the badge name on the colour's tint (W-9): green `verified` tick, yellow `seller` dash, red `flag` X, grey `ink-muted` on `surface-2` with an empty circle. No badges yet: the existing "Checks not ready" line.
 - **CD-4** The whole card is one link to the car page. No border or background in rows and lists.
 - **CD-5** Result variant (HM-9): `surface-1`, 1px `line`, radius-md, 10px padding, and the "why" line under a hairline at the bottom.
@@ -98,7 +98,6 @@ Toyota Corolla Hybrid 2021     15px, weight 600
 │ │ [2d 4h  Bid ₪84,500]        │   photo 4    │ photo 5 [‹][›]│     │
 │ └─────────────────────────────┴──────────────┴──────────────┘      │
 │ Toyota Corolla Hybrid 2021  61,200 km · automatic  [✓][✓][✓]       │
-│ the seller's title                                                 │
 │                                                                    │
 │ Ending soon          See all │ Best documented          See all    │
 │ [card] [card] [card]         │ [card] [card] [card]                │
@@ -115,7 +114,7 @@ Toyota Corolla Hybrid 2021     15px, weight 600
 - **HM-2** Featured uses the responsive cover and side-photo layout defined in [spec 025](025-wide-photo-collage.md).
 - **HM-3** On the cover: a "Featured" label at the top inline start, which adds "all checks green" only when the three badges are green; and the CD-1 pill, with the word "Bid" before the price. The whole mosaic links to the car page.
 - **HM-4** Previous and next buttons, 44px, at the bottom inline end of the mosaic, shown when there is more than one featured car. The mosaic also advances by itself every 8 seconds. It pauses on hover, on focus inside it and while the tab is hidden, and it never advances by itself when the visitor prefers reduced motion. The arrows are mirrored in Hebrew (I-3).
-- **HM-5** Under the mosaic, one wrapping row: the car's name and year in `h1`, the facts line in mono, the three badge pills, then the seller's title in `ink-muted`, automatic direction (I-4).
+- **HM-5** Under the mosaic, one wrapping row holds the buyer-facing title from spec 026 in `h1`, the facts line in mono and the three badge pills.
 - **HM-6 Two rows**, side by side from 1,000px, stacked below it: "Ending soon" (`sort=ending`, 3 cards) and "Best documented" (`sort=rank`, 3 cards). Each has a "See all" link that sets the list's sort (HM-8) and scrolls to it. A car may appear in a row and in Featured.
 - **HM-7 All auctions.** Heading, then at the inline end a Filter button and a Sort button, each with an icon and a word. Cards 4 across from 1,000px, 3 from 700px, 2 from 480px, 1 below. 12 per page; the next page loads when the end of the list comes within 400px of the window, with a status line while it loads and "That is every live car" at the end.
 - **HM-8** Filter opens a panel with the fields `BrowseFilters` has today; the button shows how many are set. Sort offers "Best documented" (`rank`, the default) and "Ending soonest" (`ending`). Both keep their state in the URL query as today (`lib/browse-query.ts`), so a reload and the back button keep the list.
@@ -145,7 +144,6 @@ WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auc
 ```
 ┌ header ────────────────────────────────────────────────────────────┐
 │ Toyota Corolla Hybrid 2021                                         │
-│ the seller's title                                                 │
 │ ┌─────────────────────────────┬──────────────┬──────────────┐      │
 │ │        photo 1              │   photo 2    │   photo 3    │      │
 │ │                             ├──────────────┼──────────────┤      │
@@ -168,7 +166,7 @@ WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auc
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-- **CP-1** Title: the car's name and year in 36px display type; under it the seller's title in `ink-muted`, automatic direction.
+- **CP-1** The buyer-facing title from spec 026 appears in 36px display type. Seller text belongs in the description section.
 - **CP-2** The listing gallery shares the Featured photo layout defined in [spec 025](025-wide-photo-collage.md). Its photos open the viewer.
 - **CP-3** "All photos (n)" on the last cell, and a click on any photo, open a full-window viewer: one photo at a time, previous and next, the count, Escape and a close button, focus returned to the photo that opened it. Built on the native `<dialog>`; no new dependency.
 - **CP-4 Shield badges.** Three tiles in one row above the price bar (stacked under 700px), each on the colour's tint: a shield icon 44x50 filled with the badge colour, holding a tick (green), a dash (yellow), an X (red) or nothing (grey); then two lines: a headline in 17px display type and the first reason of that badge in 13px.
@@ -176,7 +174,7 @@ WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auc
 - **CP-6** A tile is a button. It opens a panel directly under the row with that badge's reasons, sources, coverage and missing items: the content `BadgeRow` renders today. One panel is open at a time; the tile carries `aria-expanded`. The large "Checks" section of today's page is removed.
 - **CP-7 Price bar**, `surface-1`, 1px `line`, radius-md, one wrapping row, values on a common baseline, in this order: the high bid in 34px mono `brand` with the label "High bid" ("Starting price" when there are no bids); time left; the number of bids; a "Reserve met" or "Reserve not met" pill when the listing has a reserve; and at the inline end the `brand` button "Place bid". It keeps updating as today (`useLiveListing`).
 - **CP-8** "Place bid" opens the existing bid form and the bid history in a panel under the bar. Signed out, it links to sign-in and comes back to this page. A closed listing shows `AuctionOutcome` in the bar and no button. All bid rules and messages are the ones of spec 002 and 010a (B-6, B-7).
-- **CP-9 Specs table**: label and value rows in two columns from 700px, on `surface-1` with hairlines between rows, labels in `ink-muted`, values at weight 600. Rows, each left out when empty: make, model, year, mileage with its source, fuel, gearbox, colour, owner type, number of owners, original use, plate, seller. Under it one line: "Source: Ministry of Transport registry, data of <date>" from `registry_data_date`.
+- **CP-9 Specs table**: label and value rows in two columns from 700px, on `surface-1` with hairlines between rows, labels in `ink-muted`, values at weight 600. Rows, each left out when empty: clean make, commercial model, trim, year, mileage with its source, fuel, gearbox, colour, owner type, number of owners, original use, seller. Plate and registry identifiers are grouped in the closed verification disclosure (spec 026). Under it one line: "Source: Ministry of Transport registry, data of <date>" from `registry_data_date`.
 - **CP-10** Below the table, in this order: "From the seller" (the description, as typed, I-12), the model statistics panel, the documents' verified facts, and "Questions and answers" (the published list and the seller's reply forms of 010c). The question box of today's Q&A section is removed; the chat bar replaces it.
 - **CP-11** Layout from 1,000px: a main column and a 280px sidebar; below it the sidebar moves under the main column. The price is never pinned on mobile; the chat bar is the only fixed element.
 - **CP-12 Sidebar** "Ending soon": up to 4 other live listings (`sort=ending`, this car left out) as compact cards (CD-6). Its first card's top edge is level with the top edge of the price bar. With no other live listing the sidebar is not rendered and the main column takes the width.

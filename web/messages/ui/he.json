@@ -175,6 +175,12 @@
     "owner_count": "מספר בעלים עד היום",
     "make": "יצרן",
     "model": "דגם",
+    "trim": "רמת גימור",
+    "registry_verification": "פרטי רישום לאימות",
+    "registered_make": "יצרן כפי שנרשם",
+    "registered_model": "דגם כפי שנרשם",
+    "model_code": "קוד דגם במרשם",
+    "vin": "מספר שלדה",
     "colour": "צבע",
     "original_use": "שימוש מקורי",
     "registry_source": "מקור: מאגר משרד התחבורה, נתונים מתאריך <ltr>{date}</ltr>",
@@ -191,6 +197,7 @@
     }
   },
   "model_stats": {
+    "vehicle_model": "דגם הרכב",
     "heading": "על <foreign>{name}</foreign> מודל <ltr>{year}</ltr> בישראל",
     "not_this_car": "נתונים על כל הרכבים מהדגם ומשנת הייצור האלה במאגר משרד התחבורה. הם מתארים את הדגם, לא את הרכב הזה.",
     "car_count": "רכבים במאגר",

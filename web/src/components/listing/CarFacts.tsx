@@ -1,10 +1,11 @@
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { BIDI_TAGS, Foreign, Ltr } from "@/components/text/Bidi";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { ListingDetailOut } from "@/lib/api/types";
-import { inPageLanguage, isPersonalImport } from "@/lib/car";
+import { buyerCarFields } from "@/lib/buyer-listing";
+import { isPersonalImport } from "@/lib/car";
 import { Mileage } from "./Mileage";
 
 // CP-9: hairlines between the rows, none under the last row of each column (two columns from
@@ -20,20 +21,18 @@ export function useEnumLabel(): (set: string, value: string | null | undefined) 
 
 type Row = [label: string, value: ReactNode];
 
-/** CP-9: the rows in their fixed order, each left out when the API has no value for it. A
- * personal import has no registry details, so only its mileage, plate and seller. */
+/** CP-9 and spec 026: a row for each buyer spec the listing has. */
 function useSpecRows(listing: ListingDetailOut): Row[] {
   const t = useTranslations("listing");
-  const locale = useLocale();
   const enumLabel = useEnumLabel();
   const car = isPersonalImport(listing.car) ? null : listing.car;
-  const make = car && inPageLanguage(locale, car.make_he, car.make_en);
-  const model = car && inPageLanguage(locale, car.model_he, car.commercial_name);
+  const names = car && buyerCarFields(car);
   const mileageSource = listing.mileage_label && t(`mileage_label.${listing.mileage_label}`);
 
   const rows: Row[] = [
-    [t("make"), make && <Foreign>{make}</Foreign>],
-    [t("model"), model && <Foreign>{model}</Foreign>],
+    [t("make"), names?.make && <Foreign>{names.make}</Foreign>],
+    [t("model"), names?.model && <Foreign>{names.model}</Foreign>],
+    [t("trim"), names?.trim && <Foreign>{names.trim}</Foreign>],
     [t("year"), car?.year && <Ltr>{car.year}</Ltr>],
     [
       t("mileage"),
@@ -48,10 +47,48 @@ function useSpecRows(listing: ListingDetailOut): Row[] {
     [t("owner_type"), enumLabel("owner_type", car?.owner_type)],
     [t("owner_count"), car?.owner_count != null && <Ltr>{car.owner_count}</Ltr>],
     [t("original_use"), enumLabel("original_use", car?.original_use)],
-    [t("plate"), <Ltr key="plate">{listing.plate}</Ltr>],
     [t("seller"), <Foreign key="seller">{listing.seller.display_name}</Foreign>],
   ];
   return rows.filter(([, value]) => value);
+}
+
+function SpecRows({ rows }: { rows: Row[] }) {
+  return (
+    <dl className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
+      {rows.map(([label, value]) => (
+        <div key={label} className={SPEC_ROW}>
+          <dt className="text-ink-muted">{label}</dt>
+          <dd className="text-end font-semibold wrap-anywhere">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function RegistryVerification({ listing }: { listing: ListingDetailOut }) {
+  const t = useTranslations("listing");
+  const car = isPersonalImport(listing.car) ? null : listing.car;
+  const make = car?.make_he?.trim();
+  const model = car?.model_he?.trim();
+  const code = car?.model_code?.trim();
+  const plate = listing.plate.trim();
+  const vin = car?.vin?.trim();
+  const rows: Row[] = [
+    [t("registered_make"), make && <Foreign>{make}</Foreign>],
+    [t("registered_model"), model && <Foreign>{model}</Foreign>],
+    [t("model_code"), code && <Ltr>{code}</Ltr>],
+    [t("plate"), plate && <Ltr>{plate}</Ltr>],
+    [t("vin"), vin && <Ltr>{vin}</Ltr>],
+  ];
+  const presentRows = rows.filter(([, value]) => value);
+  if (presentRows.length === 0) return null;
+
+  return (
+    <details className="rounded-md border border-line px-4">
+      <summary className="type-body-sm cursor-pointer py-2.5 font-semibold">{t("registry_verification")}</summary>
+      <SpecRows rows={presentRows} />
+    </details>
+  );
 }
 
 /** CP-9, C-8: the car's specs as label and value rows, two columns from 700px, with where the
@@ -68,20 +105,14 @@ export function CarFacts({ listing }: { listing: ListingDetailOut }) {
       </h2>
       {isPersonalImport(listing.car) && <p className="text-ink-muted">{t("personal_import")}</p>}
       <Card className="block px-4 py-0">
-        <dl className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
-          {rows.map(([label, value]) => (
-            <div key={label} className={SPEC_ROW}>
-              <dt className="text-ink-muted">{label}</dt>
-              <dd className="text-end font-semibold wrap-anywhere">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <SpecRows rows={rows} />
       </Card>
       {listing.registry_data_date && (
         <p className="type-body-sm text-ink-muted">
           {t.rich("registry_source", { date: formats.date(listing.registry_data_date), ...BIDI_TAGS })}
         </p>
       )}
+      <RegistryVerification listing={listing} />
     </section>
   );
 }

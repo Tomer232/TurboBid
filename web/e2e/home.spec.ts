@@ -119,7 +119,7 @@ test("AC-8 (HM-1 to HM-3): Featured is the first ranked car, as a 5-photo mosaic
   const mosaic = featured.getByRole("link").first();
   await expect(mosaic).toHaveAttribute("href", `/en/listings/${LISTING_IDS.live}`);
   await expect(mosaic.locator("img")).toHaveCount(5);
-  await expect(featured.getByRole("heading", { level: 1 })).toHaveText("Mazda 3 2019");
+  await expect(featured.getByRole("heading", { level: 1 })).toHaveText("Mazda 3 Sport 2019");
   await expect(mosaic).toContainText("Featured");
   await expect(mosaic).not.toContainText("all checks green");
 });
@@ -143,7 +143,7 @@ test("AC-10 (HM-6): each row shows 3 cards from its own sort; See all sorts the 
   await expect(ranked.getByRole("article")).toHaveCount(3);
   // The Toyota ends in 30 minutes, so it leads the ending row; rank puts the Mazda first.
   await expect(ending.getByRole("heading", { level: 3 }).first()).toHaveText("Toyota Corolla 2021");
-  await expect(ranked.getByRole("heading", { level: 3 }).first()).toHaveText("Mazda 3 2019");
+  await expect(ranked.getByRole("heading", { level: 3 }).first()).toHaveText("Mazda 3 Sport 2019");
 
   await ending.getByRole("link", { name: /^See all/ }).click();
   await expect(page).toHaveURL("/en?sort=ending");

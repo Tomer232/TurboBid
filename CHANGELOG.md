@@ -6,6 +6,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Changed
 
+- Buyer listing titles show the commercial make, model, trim and year in both languages. Seller text appears in the seller section, and registry identifiers sit in a collapsed verification section below the specs (spec 026).
 - The Featured banner and listing gallery use a wide desktop photo collage with the cover on the left in both languages and up to four side photos in upload order (spec 025, HM-2 and CP-2). On mobile the listing cover and All photos button open the full viewer.
 
 ## v0.6.0 - 2026-12-08

@@ -171,7 +171,7 @@ export function liveListing(nowMs) {
       en: "A family car, serviced at an authorised garage.\nNew tyres.",
     },
     plate: "8123456",
-    car: MAZDA,
+    car: { ...MAZDA, make_he: "מאזדה יפן", model_he: "BP3-TEST", model_code: "FIXTURE-BP3", trim: "Sport" },
     mileage: 86400,
     mileage_label: "confirmed_by_document",
     starting_price: 60000,

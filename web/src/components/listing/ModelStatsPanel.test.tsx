@@ -34,7 +34,7 @@ describe("the model's statistics beside the badges (AC-9, MS-4, C-19)", () => {
   it("AC-9, I-4.a: in Hebrew the title, figures and date are Hebrew around left-to-right numbers", () => {
     renderInApp(<ModelStatsPanel car={mazda.car} stats={mazda.model_stats} />, { locale: "he" });
 
-    expect(screen.getByRole("heading", { name: "על מאזדה 3 מודל 2019 בישראל" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "על Mazda 3 מודל 2019 בישראל" })).toBeInTheDocument();
     for (const text of ["2019", "4,821", "87,250", "1.12.2026"]) {
       const value = screen.getByText(text);
       expect(value).toHaveAttribute("dir", "ltr");
