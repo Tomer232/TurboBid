@@ -23,7 +23,7 @@ from pydantic import (
 from pydantic.json_schema import SkipJsonSchema
 
 from listing.models import BodyType, Fuel, Gearbox
-from listing.registry import LookupOutcome
+from listing.registry import LookupOutcome, normalize_plate
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -1090,7 +1090,13 @@ class FindResultOut(BaseModel):
     why: str = Field(description="Why it matches, in the request's language (FB-6)")
 
 
+FindIntent = Literal["find", "sell"]
+
+
 class FindOut(BaseModel):
+    intent: FindIntent = Field(
+        description="`sell`: the visitor wants to sell a car of their own, so nothing was searched"
+    )
     filters: FindFilters = Field(description="The filters that were applied")
     language: Locale = Field(description="The language the request is written in")
     ranking: Literal["blended", "trust_only"]
@@ -1110,6 +1116,8 @@ class FindFiltersResult(BaseModel):
     filters: FindFilters
     query: str
     language: Locale
+    # Spec 024 SA-1: an agent-service without the field is still a find.
+    intent: FindIntent = "find"
 
 
 class CardRankRequest(BaseModel):
@@ -1149,3 +1157,117 @@ class ListingTextFacts(BaseModel):
     car: dict[str, Any]
     mileage: int
     today: date = Field(description="Today in Israel time")
+
+
+# ---------- sell in chat (spec 024b) ----------
+
+SellField = Literal["plate", "mileage", "starting_price", "reserve_price", "duration"]
+RequiredSellField = Literal["plate", "mileage", "starting_price", "duration"]
+ChatDuration = Literal["10m", "1h", "24h", "7d", "30d"]
+PlateDigits = Annotated[StrictStr, Field(pattern=r"^[0-9]{7,8}$")]
+
+
+class SellDraft(RequestModel):
+    """The values the sell chat has collected; the browser carries it between turns (SL-4).
+    Unset fields are left out of the JSON."""
+
+    plate: (
+        Annotated[StrictStr, Field(description="7 or 8 digits; dashes and spaces are ignored")]
+        | None
+    ) = None
+    mileage: Mileage | None = None
+    starting_price: Price | None = None
+    reserve_price: Price | None = None
+    duration: ChatDuration | None = None
+
+    @field_validator("plate")
+    @classmethod
+    def _plate(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        digits = normalize_plate(value)
+        if digits is None:
+            raise ValueError("invalid_plate")
+        return digits
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_fields(self, handler: SerializerFunctionWrapHandler):
+        return {name: value for name, value in handler(self).items() if value is not None}
+
+
+class SellTurnIn(RequestModel):
+    text: Annotated[StrictStr, Field(description="0 to 500 characters after trimming")]
+    draft: SellDraft = Field(default_factory=SellDraft)
+    asked: Annotated[
+        list[SellField], Field(max_length=5, description="The fields the chat last asked for")
+    ] = Field(default_factory=list)
+    listing_id: uuid.UUID | None = Field(
+        default=None, description="The seller's own open listing the chat is about"
+    )
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        return _trimmed(value, 0, 500)
+
+
+class SellProblem(BaseModel):
+    field: SellField | None = Field(description="Null for a problem with no field")
+    code: str = Field(
+        description=(
+            "A plate lookup outcome, plate_already_listed, listing_limit_reached, "
+            "mileage_below_registry or reserve_below_start"
+        )
+    )
+
+
+class SellTurnOut(BaseModel):
+    draft: SellDraft
+    car: CarCard | PersonalImportCard | None = Field(
+        description="The registry card, as the plate lookup returns it"
+    )
+    listing: SellerListingOut | None = Field(
+        description="The caller's own open listing for this car"
+    )
+    missing: list[RequiredSellField] = Field(description="The fields still needed, in this order")
+    problems: list[SellProblem]
+    ready: bool
+
+
+class PlatePhotoOut(BaseModel):
+    plate: str | None = Field(description="Digits only; null when no plate could be read")
+
+
+# ---------- the calls to agent-service for selling (spec 024, section 4) ----------
+
+
+class MyCar(BaseModel):
+    """One of the seller's open listings as the model sees it: no plate, VIN or owners."""
+
+    ref: str
+    make: str | None
+    model: str | None
+    year: int | None
+    title: str
+
+
+class SellFieldsRequest(BaseModel):
+    text: str
+    asked: list[SellField]
+    my_cars: list[MyCar]
+
+
+class SellFieldsResult(BaseModel):
+    """agent-service's `200` body; its `dropped` list is not needed here."""
+
+    plate: PlateDigits | None = None
+    mileage: Mileage | None = None
+    starting_price: Price | None = None
+    reserve_price: Price | None = None
+    duration: ChatDuration | None = None
+    my_car: str | None = None
+
+
+class PlatePhotoResult(BaseModel):
+    plate: PlateDigits | None
+    seen: Literal["plate", "licence", "neither"]
