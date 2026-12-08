@@ -3,17 +3,27 @@
 | | |
 |---|---|
 | Last session | 2026-12-08 |
-| TurboBid `main` synced to | ba68cc8 (PR #147, spec 029). **Not deployed:** the keeper stopped the instance at 16:00 on 8 Dec; #142, #143, #145 and #147 are all waiting. Start the instance (Tomer's yes) and re-run the last Deploy; it carries listing migrations 0014 to 0016 and agent migration 0002. Last tag `v0.6.0` on a4445e7 |
+| TurboBid `main` synced to | b4d5086 (PR #148), deployed and verified from outside on 8 Dec 19:42 Israel time. Last tag `v0.6.0` on a4445e7 |
 | Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## First priority: functionality before visual polish (Tomer, 8 Dec)
 
-- [ ] **Deploy and verify the fuel fix (spec 030, PR #145, merged, not deployed).** Cause: fuel, trim, gearbox, body type, seats and engine values were never copied into `listing.facts`, the only registry source `get_facts` reads; true for every listing. Migration 0015 fills existing listings. Live check after deploy: the fuel question on the Audi in English and Hebrew and one gearbox question, with the `turbobid-ask-ai` skill; pass is the right value, a registry citation, and no seller notification. RA-3 (a coded value such as `petrol` named in the answer's language) can only be judged live.
-- [ ] **Deploy and verify seller document results and recheck (spec 027, PR #143, merged, not deployed).** On the Audi seller page: read the existing licence result, press "Check again" once, confirm one file remains, facts and badges refresh, the auction end time is unchanged, then ask a document-backed question and inspect the citation. Before this PR one such question already passed (front tyre size, cited to the licence, page 1). Test gap: the browser mock reads every live upload as a vehicle licence, so no browser test covers a live upload read as the type the seller chose.
-- [ ] **Deploy and verify the colour check (spec 028 PR #142 and spec 029 PR #147, both merged, not deployed; ADR 007).** First confirm the Audi's Identity badge is no longer red on white against ivory white. Then run the Audi smoke in spec 029: one `evaluate?review_colour=1` call from the instance (one real vision call, about $0.03), read the three labels on the buyer and seller pages in both languages, repeat the call and confirm no second generation. Watch for `502 photo_review_invalid`: the output cap is 1000 tokens because Sonnet's thinking counts against it, and that has not met a real call yet. 029's web half was accepted on its tests, not read line by line.
-- [ ] **Prove the missing-evidence round trip with a genuinely unanswered question.** Confirm the AI acknowledges the gap, the seller receives the notification and sees the question in their queue, the seller replies, the buyer is notified, and the reply remains in the public listing Q&A after refresh, labelled as the seller's answer.
-- [ ] **Check answer quality across representative questions.** Include registry facts, seller-reported claims, document facts, missing or conflicting evidence and out-of-scope questions in both languages. Verify claims against citations for the same car. Record pass, failure or unverified for each flow and repeat failures after fixes. Review the other core journeys (find, sell, bid and close) for functional blockers before resuming cosmetic work.
-- **Known, not fixed:** when nothing answers a question the assistant picks the document to suggest freely; on the fuel question it suggested a vehicle licence, which carries no fuel field. Decide after the live answer-quality pass.
+**Live results, 8 Dec 19:45 Israel time, release b4d5086 (PRs #142, #143, #145, #147 deployed; instance started with Tomer's yes, the keeper stops it at 01:00).** Asked through the public API as a demo account, not through Chrome: this session has no Chrome connection.
+
+| Check on the Audi | Result |
+|---|---|
+| Fuel, English and Hebrew | pass: "petrol" / "בנזין", registry fact cited, 3.1 s, no seller notification |
+| Gearbox (English), seats (Hebrew) | pass: automatic, 5, registry fact cited |
+| Rear tyre size from the licence | pass: 235/50 R19 99 V, cited to the licence document, page 1 |
+| Advice ("should I buy") | pass: declined |
+| Unanswerable ("how many keys", Hebrew) | pass so far: `not_provided`, seller notification created and sent within 0.1 s |
+| Colour check, one real vision call | pass: 3.6 s, photos "white", licence "לבן", registry "שנהב לבן", all three pairs compatible, status clear, four supporting photos. Identity went red to yellow (`identity.unconfirmed`: the licence reading has 5 fields and no plate, ownership date or validity date) |
+| Migration 0015 | pass: the Audi has fuel, trim, gearbox, body_type, horsepower, engine_cc, engine_model, seats |
+
+- [ ] **Compound question loses its answerable half (found live).** "What rear tyre size is on the vehicle licence, and until when is the licence valid?" came back `not_provided` and was forwarded to the seller, though the tyre half is answerable (the single question passes). Cause: `answer_of_run` in `services/agent/src/agent/assistant.py` returns `not_provided` whenever `ask_seller` was called and drops the cited sentences. Needs Tomer's call on the behaviour (keep the cited sentences and still forward the rest), then a spec.
+- [ ] **Seller side, needs Tomer's sign-in:** press "Check again" on the Audi's licence once (one file remains, facts and badges refresh, end time 15 Dec 13:24 unchanged), and reply to the "keys" question so the reply shows on the listing as the seller's statement and the buyer is notified.
+- [ ] **Not yet exercised live:** a new upload on a live listing progressing to a result without a reload; an unreadable or wrong-car upload; a photo change triggering a colour review; the second identical colour call making no new generation (it should reuse the stored review).
+- **Known, not fixed:** the licence has facts but no text chunks, so nothing outside its extracted fields is answerable from it; the worker logs two sweep errors at boot because it starts before the APIs listen (already listed below).
 
 ## Other open items and operating notes
 - **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; it is started by hand before each demo, the 13 Dec presentation and the 15 Dec review
