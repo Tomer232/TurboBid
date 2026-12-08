@@ -14,7 +14,7 @@ from registry_testkit import load
 
 
 @pytest.fixture
-def cars(client, engine, add_vehicle) -> dict[str, str]:
+def cars(client, engine, add_vehicle, no_listing_limit) -> dict[str, str]:
     """Eight live listings, each different on the filters, by a name for each."""
     sign_up(client)
 

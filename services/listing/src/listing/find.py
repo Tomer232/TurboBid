@@ -39,6 +39,7 @@ MAX_CANDIDATES = 200  # FB-3: spec 004's limit for card ranking
 MAX_RESULTS = 5
 RRF_CONSTANT = 60  # FB-5: as spec 004's R-4
 FIND_RETRY_AFTER_SECONDS = 10
+SELL_INTENT = "sell"
 
 
 # ---------- who is asking (FB-1) ----------
@@ -211,7 +212,13 @@ def find_cars(
             headers={"Retry-After": str(FIND_RETRY_AFTER_SECONDS)},
         ) from exc
 
-    candidates = candidates_in_trust_order(db, wanted.filters)
+    if wanted.intent == SELL_INTENT:
+        # Spec 024 SL-3: the visitor is selling, so nothing is searched and the web opens
+        # the sell chat; the request is still stored and counted.
+        wanted = wanted.model_copy(update={"filters": FindFilters(), "query": ""})
+        candidates = []
+    else:
+        candidates = candidates_in_trust_order(db, wanted.filters)
     ordered_ids, ranking = rank_candidates(agent, wanted.query, candidates)
     found = results(db, ordered_ids[:MAX_RESULTS], wanted, clock())
     store_results(db, find_request, wanted, found, ranking)
@@ -225,5 +232,9 @@ def find_cars(
         },
     )
     return FindOut(
-        filters=wanted.filters, language=wanted.language, ranking=ranking.value, results=found
+        intent=wanted.intent,
+        filters=wanted.filters,
+        language=wanted.language,
+        ranking=ranking.value,
+        results=found,
     )

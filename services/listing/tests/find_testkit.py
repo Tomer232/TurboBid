@@ -101,6 +101,7 @@ class FakeFindAgent:
         self.filters: dict[str, Any] = {}
         self.query = ""
         self.language = "en"
+        self.intent: str | None = None  # spec 024 SA-1; left out of the reply when None
         self.cards_status = 200
         self.card_order: list[str] = []
 
@@ -114,6 +115,8 @@ class FakeFindAgent:
                 "language": self.language,
                 "dropped": [],
             }
+            if self.intent is not None:
+                reply["intent"] = self.intent
             return httpx.Response(self.filters_status, json=reply)
         assert request.url.path == LISTING_CARDS_PATH
         self.card_requests.append(body)

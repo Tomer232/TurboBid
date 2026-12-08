@@ -662,6 +662,30 @@ class ListingTextRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class SellRequestKind(enum.StrEnum):
+    turn = "turn"
+    photo = "photo"
+
+
+class SellRequest(Base):
+    """One sell chat turn or plate photo (spec 024 SL-7), kept only so the hourly limit can
+    count it. Neither the text, the plate nor the photo is stored."""
+
+    __tablename__ = "sell_requests"
+    __table_args__ = (
+        CheckConstraint(f"kind IN ({_in(SellRequestKind)})", name="kind"),
+        Index("ix_sell_requests_user", "user_id", "created_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
+    )
+    kind: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Vehicle(Base):
     """registry.vehicles: one row per active car (loaded by spec 014)."""
 

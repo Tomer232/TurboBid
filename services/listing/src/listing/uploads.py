@@ -36,24 +36,32 @@ class UploadedFile:
     sha256: str
 
 
-def read_upload(upload: UploadFile, max_bytes: int, allowed: tuple[FileType, ...]) -> UploadedFile:
+def read_upload(
+    upload: UploadFile,
+    max_bytes: int,
+    allowed: tuple[FileType, ...],
+    *,
+    too_large_code: str = "file_too_large",
+    unsupported_code: str = "unsupported_file_type",
+) -> UploadedFile:
     """The file's bytes, refused with 413 as soon as they pass `max_bytes` (NF-28), and its
-    type decided from the first bytes, never from the name or declared type (D-2.a)."""
-    data = _read_at_most(upload, max_bytes)
+    type decided from the first bytes, never from the name or declared type (D-2.a). The
+    codes are the route's own (spec 024 SL-9 names its two differently)."""
+    data = _read_at_most(upload, max_bytes, too_large_code)
     file_type = next((t for t in allowed if data.startswith(t.signature)), None)
     if file_type is None:
-        raise ProblemError(415, "unsupported_file_type", _unsupported_detail(allowed))
+        raise ProblemError(415, unsupported_code, _unsupported_detail(allowed))
     return UploadedFile(data, file_type, hashlib.sha256(data).hexdigest())
 
 
-def _read_at_most(upload: UploadFile, max_bytes: int) -> bytes:
+def _read_at_most(upload: UploadFile, max_bytes: int, too_large_code: str) -> bytes:
     chunks: list[bytes] = []
     total = 0
     while chunk := upload.file.read(READ_CHUNK_BYTES):
         total += len(chunk)
         if total > max_bytes:
             raise ProblemError(
-                413, "file_too_large", f"Files here are limited to {max_bytes // MIB} MB."
+                413, too_large_code, f"Files here are limited to {max_bytes // MIB} MB."
             )
         chunks.append(chunk)
     return b"".join(chunks)

@@ -59,7 +59,9 @@ def stored_requests(db) -> list[FindRequest]:
 # ---------- candidates and the blend: AC-6 ----------
 
 
-def test_ac6_candidates_are_live_listings_matching_the_filters(client, engine, add_vehicle, agent):
+def test_ac6_candidates_are_live_listings_matching_the_filters(
+    client, engine, add_vehicle, agent, no_listing_limit
+):
     """AC-6 / FB-3: only live listings that pass the filters are sent for card ranking,
     best trust rank first."""
     sign_up(client)
@@ -147,6 +149,7 @@ def test_fb4_no_candidates_returns_no_results_and_no_card_call(client, agent, db
 
     assert resp.status_code == 200
     assert resp.json() == {
+        "intent": "find",
         "filters": {"max_price": 1000, "no_red": True},
         "language": "he",
         "ranking": "trust_only",
@@ -157,7 +160,51 @@ def test_fb4_no_candidates_returns_no_results_and_no_card_call(client, agent, db
     assert stored.status == "ok" and stored.result_ids == []
 
 
-def test_fb5_fb7_blended_top_five_with_browse_cards(client, engine, add_vehicle, agent, clock, db):
+# ---------- spec 024 AC-8 (SL-3): the sell intent ----------
+
+
+def test_024_ac8_a_sell_intent_searches_nothing_and_is_stored(
+    client, engine, add_vehicle, agent, db
+):
+    sign_up(client)
+    live_car(client, engine, add_vehicle, "1000001")
+    agent.intent = "sell"
+    agent.filters = {"make": "Audi"}
+    agent.query = "my audi"
+
+    resp = find_cars(client, "I want to sell my Audi")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {
+        "intent": "sell",
+        "filters": {},
+        "language": "en",
+        "ranking": "trust_only",
+        "results": [],
+    }
+    assert agent.card_requests == []
+    [stored] = stored_requests(db)
+    assert (stored.status, stored.filters, stored.result_ids) == ("ok", {}, [])
+    assert stored.text == "I want to sell my Audi"
+
+
+def test_024_ac8_a_find_intent_answers_as_before_with_intent(client, engine, add_vehicle, agent):
+    sign_up(client)
+    listing_id = live_car(client, engine, add_vehicle, "1000001")
+    agent.intent = "find"
+    agent.query = "family car"
+    agent.card_order = [listing_id]
+
+    body = find_cars(client).json()
+
+    assert body["intent"] == "find"
+    assert [result["listing"]["id"] for result in body["results"]] == [listing_id]
+    assert len(agent.card_requests) == 1
+
+
+def test_fb5_fb7_blended_top_five_with_browse_cards(
+    client, engine, add_vehicle, agent, clock, db, no_listing_limit
+):
     """FB-5, FB-7, FB-2: the top 5 by the blend, each with the browse card object; the
     request is stored with its filters, language, ranking and result ids in order."""
     sign_up(client)

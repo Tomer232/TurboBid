@@ -70,8 +70,10 @@ def test_ac7_unknown_plate_returns_plate_not_found(client):
 
 
 def test_ac8_reserve_below_start(client, add_vehicle):
-    """AC-8: reserve_price below starting_price -> 422 reserve_below_start."""
+    """AC-8: reserve_price below starting_price -> 422 reserve_below_start. Two cars, since
+    a seller has one open listing per car (spec 024 SL-2)."""
     add_vehicle()
+    add_vehicle("7654321")
     sign_up(client)
     resp = client.post(
         "/api/v1/listings", json=listing_body(starting_price=50000, reserve_price=49999)
@@ -82,14 +84,15 @@ def test_ac8_reserve_below_start(client, add_vehicle):
         "/api/v1/listings", json=listing_body(starting_price=50000, reserve_price=50000)
     )
     assert ok.status_code == 201
-    no_reserve = listing_body()
+    no_reserve = listing_body("7654321")
     del no_reserve["reserve_price"]
     assert client.post("/api/v1/listings", json=no_reserve).status_code == 201
 
 
 def test_l1a_field_rules(client, add_vehicle):
     """L-1.a, spec 021 LS-6: mileage 0-999,999, title 5-120 and description up to 5,000 in
-    each language, price >= 1, durations."""
+    each language, price >= 1, durations. One car per duration, since a seller has one open
+    listing per car (spec 024 SL-2)."""
     add_vehicle()
     sign_up(client)
     bad = [
@@ -107,8 +110,11 @@ def test_l1a_field_rules(client, add_vehicle):
         resp = client.post("/api/v1/listings", json=listing_body(**override))
         assert resp.status_code == 422, override
         assert resp.json()["code"] == "validation_error"
-    for duration in ("10m", "1h", "24h", "7d", "30d"):
-        assert create_listing(client, duration=duration, mileage=0)["duration"] == duration
+    for number, duration in enumerate(("10m", "1h", "24h", "7d", "30d")):
+        plate = f"765432{number}"
+        add_vehicle(plate)
+        created = create_listing(client, plate, duration=duration, mileage=0)
+        assert created["duration"] == duration
 
 
 def test_ac27_hebrew_text_round_trips_exactly(client, add_vehicle, db):

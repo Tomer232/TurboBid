@@ -9,7 +9,7 @@
 
 ## 2. Solution
 
-**Does:** the seller types a licence plate; the system pulls the car from Ministry of Transport open data, reads the uploaded documents, cross-checks the two and publishes three badges with their reasons and sources. Listings are sorted by the badges. A chat answers buyer questions with quotes or forwards them to the seller, and finds cars from a plain description. Runs a timed auction with an optional hidden reserve.
+**Does:** the seller types a licence plate; the system pulls the car from Ministry of Transport open data, reads the uploaded documents, cross-checks the two and publishes three badges with their reasons and sources. Listings are sorted by the badges. A chat answers buyer questions with quotes or forwards them to the seller, finds cars from a plain description, and takes a seller from a plate, typed or photographed, to a draft listing. Runs a timed auction with an optional hidden reserve.
 
 **Does not:** detect forged documents, show annual-test defects (not published), give history for cars registered before 2017 (the registry has none), list motorcycles, trucks, taxis or buses, take payments, or verify people's identity.
 
@@ -17,7 +17,7 @@
 
 | # | User | System |
 |---|---|---|
-| 1 | Seller creates an account (email, display name, password) and types the plate number | Looks the plate up in its copy of the registry and shows the car (model, year, owners, last test mileage). Off the road, scrapped, out-of-scope class or unknown: rejected with the reason |
+| 1 | Seller creates an account (email, display name, password) and types the plate number in the form or in the chat, where a photo of the plate or the licence also works | Looks the plate up in its copy of the registry and shows the car (model, year, owners, last test mileage). Off the road, scrapped, out-of-scope class or unknown: rejected with the reason |
 | 2 | Seller adds photos (required), confirms the mileage (prefilled from the registry when it has one), starting price, optional reserve, duration and documents. The model writes the title and description in Hebrew and English from the registry facts; the seller can edit them | Saves the listing, stores files in S3, emits `listing.created` |
 | 3 | | Status `checking`. Worker reads each document, validates the fields, cross-checks them against the registry, computes the badges and the price range, then sets the listing `live`, or `check_failed` with a reason. A licence whose VIN differs from the registry blocks the listing. The seller is told which document would turn which badge green; a new document re-runs the checks |
 | 4 | Buyer browses, or describes the car they need | Lists cars by trust rank; the assistant turns the description into filters |
@@ -71,7 +71,7 @@ flowchart LR
 
 | FR | |
 |---|---|
-| Accounts | Listing, bidding and asking need an account; browsing does not. One account sells and buys. No email verification or password reset in this proof of concept |
+| Accounts | Listing, bidding and asking need an account; browsing does not. One account sells and buys. No email verification or password reset in this proof of concept. A seller has at most 3 cars in checking or live, and one open listing per car. |
 | Plate lookup | Only active private and light-commercial cars can be listed; every other outcome has its own error code |
 | Extraction | Each field is stored with the text it was read from. A field that fails validation (plate, VIN, date, odometer) is stored as unverified, never corrected |
 | Badges | A badge is stored with at least one reason: source, value and date. No rule can produce red from missing data |
@@ -130,10 +130,11 @@ Beyond the course: Bedrock, SQS with a DLQ, SNS, EventBridge Scheduler. No RDS (
 
 | # | Job | Model | In → out | Guard |
 |---|---|---|---|---|
-| 1 | Document reader | Claude Sonnet (vision) | file → document type, then that type's fields | Structured output, validated in code. Odometer photo read twice, accepted only if both agree |
+| 1 | Document reader | Claude Sonnet (vision) | file → document type, then that type's fields | Structured output, validated in code. Odometer photo read twice, accepted only if both agree. The check also looks at the car's photos once: a mismatch with the registry or visible damage can only add a yellow reason. |
 | 2 | Ask about this car (LangGraph) | Embeddings, Claude Sonnet | buyer question → quoted answer or "not provided" | Tools: `get_facts`, `search_chunks`, `get_price_range`, `ask_seller`. Quote check in code |
 | 3 | Find me a car (same agent) | Embeddings, Claude Sonnet | description → ranked listings | Tool `search_listings(filters, text)`: typed filters, no generated SQL; results blended with trust rank |
-| 4 | Evaluation judge | Claude Sonnet, Nova as backup | answer and sources → faithful or not | 20 verdicts checked by hand; each verdict records its model |
+| 4 | Sell in chat | Claude Sonnet (vision for the photo) | the seller's words or a plate photo → typed draft fields | The model only returns typed values, each validated in code. The draft is created by the form's own route, on the seller's click |
+| 5 | Evaluation judge | Claude Sonnet, Nova as backup | answer and sources → faithful or not | 20 verdicts checked by hand; each verdict records its model |
 
 - **Models:** Claude Sonnet and Amazon Nova on Bedrock, within the staff's limit. **Badges use no LLM:** the model only reads documents; fixed rules in code set the colours.
 - **Listing text.** One Sonnet call writes each listing's title and description in both languages from registry facts only, under fixed style rules. The output is checked in code: any number in the text must come from the facts.

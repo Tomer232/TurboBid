@@ -28,6 +28,7 @@ from listing import (
     photos,
     questions,
     registry_routes,
+    sell_chat,
     users,
 )
 from listing.agent_client import AgentClient
@@ -52,6 +53,11 @@ UPLOAD_BODY_LIMITS = [
         photos.MAX_PHOTO_BYTES + MULTIPART_OVERHEAD_BYTES,
         "file_too_large",
     ),
+    PathBodyLimit(
+        re.compile(re.escape(API_PREFIX + sell_chat.PLATE_PHOTOS_PATH)),
+        sell_chat.MAX_PLATE_PHOTO_BYTES + MULTIPART_OVERHEAD_BYTES,
+        "payload_too_large",
+    ),
 ]
 
 
@@ -70,7 +76,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
             "bids and auction close (spec 002), photos and documents (spec 003), "
             "facts, badges and the trust rank (spec 006a), questions answered with quotes "
             "(spec 008a), email notification records (spec 009a), find me a car (spec 015b), "
-            "the generated listing text (spec 021b)."
+            "the generated listing text (spec 021b), sell in chat (spec 024b)."
         ),
     )
     app.state.settings = settings
@@ -101,6 +107,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(registry_routes.router, prefix=API_PREFIX)
     app.include_router(find.router, prefix=API_PREFIX)
     app.include_router(listing_text.router, prefix=API_PREFIX)
+    app.include_router(sell_chat.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
     app.include_router(auction.router, prefix=API_PREFIX)
     app.include_router(documents.router, prefix=API_PREFIX)
