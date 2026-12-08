@@ -114,7 +114,7 @@ flowchart TB
         SQS2[[SQS + DLQ: listing.created, bid.placed,<br/>auction.close, registry.sync]]
         EB[EventBridge Scheduler] -->|at ends_at, and nightly| SQS2
         SNS2[SNS: email per user]
-        BR2[Bedrock: Claude Sonnet, GPT,<br/>text embeddings]
+        BR2[Bedrock: Claude Sonnet, Nova,<br/>text embeddings]
     end
     EC2 --> S32
     EC2 <--> SQS2
@@ -133,9 +133,9 @@ Beyond the course: Bedrock, SQS with a DLQ, SNS, EventBridge Scheduler. No RDS (
 | 1 | Document reader | Claude Sonnet (vision) | file → document type, then that type's fields | Structured output, validated in code. Odometer photo read twice, accepted only if both agree |
 | 2 | Ask about this car (LangGraph) | Embeddings, Claude Sonnet | buyer question → quoted answer or "not provided" | Tools: `get_facts`, `search_chunks`, `get_price_range`, `ask_seller`. Quote check in code |
 | 3 | Find me a car (same agent) | Embeddings, Claude Sonnet | description → ranked listings | Tool `search_listings(filters, text)`: typed filters, no generated SQL; results blended with trust rank |
-| 4 | Evaluation judge | GPT | answer and sources → faithful or not | A different model family from the one it grades; 20 verdicts checked by hand |
+| 4 | Evaluation judge | Claude Sonnet, Nova as backup | answer and sources → faithful or not | 20 verdicts checked by hand; each verdict records its model |
 
-- **Models:** Claude Sonnet and GPT on Bedrock, within the staff's limit. **Badges use no LLM:** the model only reads documents; fixed rules in code set the colours.
+- **Models:** Claude Sonnet and Amazon Nova on Bedrock, within the staff's limit. **Badges use no LLM:** the model only reads documents; fixed rules in code set the colours.
 - **Listing text.** One Sonnet call writes each listing's title and description in both languages from registry facts only, under fixed style rules. The output is checked in code: any number in the text must come from the facts.
 - **Document types, all in Hebrew:** vehicle licence, insurers' claims report, inspection report, garage invoice; plus the odometer photo.
 - **RAG, built by us.** Corpus: each listing's document chunks, one generated card per listing for cross-listing search, and per-model statistics computed from the registry (recall campaigns, median mileage by age), shown as context only. Buyers see facts and quotes, not files, and one listing's documents are never retrievable from another. Query: vector similarity fused with Postgres full-text by reciprocal rank, in SQL. The embedding model, Titan Embed v2 or Cohere Embed v4, is chosen by recall@5 on our Hebrew questions.
