@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-08 |
-| TurboBid `main` synced to | 5e98ce3 (PR #151, spec 031), deployed 8 Dec about 21:30 Israel time; listing migration head 0017. Last tag `v0.6.0` on a4445e7; `Unreleased` holds 027 to 031 |
+| TurboBid `main` synced to | d9334e1 (PR #154, spec 032), deployed 8 Dec about 23:00 Israel time; listing migration head 0018. Last tag `v0.6.0` on a4445e7; `Unreleased` holds 027 to 032 |
 | Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## First priority: functionality before visual polish (Tomer, 8 Dec)
@@ -41,6 +41,17 @@
 | HE: list price when new? | **fail:** `not_provided`, suggested `other`. The registry card holds 302,600 NIS and the importer, but list price is not copied into the listing's facts. Same cause as the fuel defect spec 030 fixed; airbags, safety systems, weight and recalls are missing the same way |
 | EN: how reliable is this model compared with similar cars? | pass: `not_provided`; the listing has no model statistics |
 
+**Spec 032 live check, 8 Dec about 23:00 Israel time, release d9334e1 (PR #154, built by an Opus Builder; listing migration head 0018):**
+
+| Question | Result |
+|---|---|
+| HE: list price when new? | pass: 302,600 NIS, cited to registry fact `list_price_nis`, 4.8 s |
+| EN: does it have a reverse camera? | pass: yes, cited to `safety.reverse_camera`, 3.5 s |
+| HE: how many airbags? | pass: 6, cited to `airbags`, 3.4 s |
+| EN: until when is the vehicle licence valid? | pass: 2027-07-27, named as the registry's test validity date, 2.9 s |
+
+- Spec 032 closed the list-price failure above and the licence-validity gap below. Its Builder reported that the context grows by about 205 characters per safety system (about 3,500 for the Audi); latency stayed under 5 s.
+- Reported by the Builder, not fixed: a fact citation on the buyer page shows the raw quote (`safety.reverse_camera: true`) with the registry line, not the localized label; `weight_kg` is the gross weight, so a curb-weight question gets the gross figure.
 - The two-part question's unanswered half ("until when is the licence valid?") has a registry answer: `test_valid_until` 2027-07-27 is a fact. The assistant treated licence validity and test validity as different things. In Israel they are the same date, so a buyer would expect it answered.
 - [ ] **Answer quality pass, remaining:** conflicting evidence (no listing has any yet), and the other journeys (find, sell, bid, close) for functional blockers.
 - **Known, not fixed:** (1) the licence reader dropped `make` on a second reading of the same file; (2) the licence has facts but no text chunks, so nothing outside its extracted fields is answerable from it; (3) a deploy during a document check leaves the seller on "reading" for about 2 minutes; (4) the eval runner judges only `answered`, so `partly_answered` is neither judged nor counted as forwarded (`eval/src/eval/runner.py`); (5) the seller's awaiting-reply page shows a registry-cited quote without naming its source; (6) the worker logs two sweep errors at boot.
