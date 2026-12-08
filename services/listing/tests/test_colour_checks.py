@@ -10,6 +10,7 @@ from threading import Event
 import pytest
 from fastapi.testclient import TestClient
 from listing.agent_client import AgentUnavailable
+from listing.badge_rules import compare_paint_colours
 from listing.colour_checks import ColourEvidence, assess_colour, photo_disagrees
 from listing.models import Outbox
 from listing_testkit import (
@@ -22,7 +23,13 @@ from listing_testkit import (
     transition,
 )
 from sqlalchemy import select
-from tb_common.colour_review import ColourReviewIn, ColourReviewOut, PairJudgements, PhotoOutcome
+from tb_common.colour_review import (
+    PAINT_LABELS,
+    ColourReviewIn,
+    ColourReviewOut,
+    PairJudgements,
+    PhotoOutcome,
+)
 
 AGREES = PairJudgements(
     photos_licence="compatible", photos_registry="compatible", licence_registry="compatible"
@@ -34,12 +41,21 @@ def observed(paint: str) -> ColourReviewOut:
 
 
 @pytest.mark.nodb
+def test_c20_every_vision_label_has_a_deterministic_comparison() -> None:
+    assert {
+        paint for paint in PAINT_LABELS if compare_paint_colours(paint, paint) != "compatible"
+    } == set()
+
+
+@pytest.mark.nodb
 @pytest.mark.parametrize(
     ("paint", "licence", "registry", "conflicts"),
     [
         ("light red", "אדום", "red", set()),
         ("ivory white", "לבן", "white", set()),
         ("red", "white", "white", {("photos", "licence"), ("photos", "registry")}),
+        ("turquoise", "white", "לבן", {("photos", "licence"), ("photos", "registry")}),
+        ("turquoise", "טורקיז", "turquoise", set()),
         ("white", "red", "white", {("photos", "licence"), ("licence", "registry")}),
         ("white", "white", "red", {("photos", "registry"), ("licence", "registry")}),
         ("dark blue", "blue", "light blue", {("photos", "registry")}),

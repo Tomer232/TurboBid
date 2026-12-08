@@ -32,7 +32,6 @@ Source = Literal["photos", "licence", "registry"]
 BASES = (
     "black",
     "white",
-    "ivory white",
     "grey",
     "silver",
     "blue",
@@ -43,12 +42,13 @@ BASES = (
     "brown",
     "beige",
     "gold",
+    "bronze",
     "purple",
     "pink",
     "turquoise",
 )
 PAINT_LABELS = frozenset(
-    (*BASES, *(f"{shade} {base}" for base in BASES for shade in ("light", "dark")))
+    (*BASES, "ivory white", *(f"{shade} {base}" for base in BASES for shade in ("light", "dark")))
 )
 
 

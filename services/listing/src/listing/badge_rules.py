@@ -470,6 +470,8 @@ _PAINT_BASE_COLOURS = {
     "purple": "purple",
     "ורוד": "pink",
     "pink": "pink",
+    "טורקיז": "turquoise",
+    "turquoise": "turquoise",
 }
 _PAINT_SHADES = {
     "שנהב לבן": ("white", "ivory"),
