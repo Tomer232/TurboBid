@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-08 |
-| TurboBid `main` synced to | 6da398d (PR #123 merge), deployed. Last tag `v0.5.0` on f043f2c |
+| TurboBid `main` synced to | 8d5446d (PR #127 merge); 6da398d was the last deploy checked by hand. Last tag `v0.5.0` on f043f2c |
 | Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Next session, in order
@@ -12,7 +12,7 @@
 - **Spec 021 AC-30 and spec 022 AC-15:** Tomer runs both on the site (the generated text for his three cars; his own listing with a yellow History)
 1. **Listings.** One is live (Tomer's Audi Q3, ends 14 Dec). Tomer will give plates of friends' and family's cars, used with their agreement, as the basic listings
 2. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
-3. **Judge model (NF-19):** Tomer picks from what the account has (see "Done on 8 Dec"); then `JUDGE_MODEL_ID` and the instance role
+3. **Judge chain, `terraform apply`:** the code is merged (PR #127). The plan of 8 Dec is 2 to add, 1 to change: the instance policy gains the two Nova models, and SSM gains `JUDGE_MODEL_ID` and `JUDGE_BACKUP_MODEL_IDS`. The ids are already in the local `infra/terraform.tfvars`. Waits for Tomer's yes; then one real judge call from the instance for each of the three models
 4. **Real checks still open on spec 011** (Tomer's yes, 8 Dec): AC-9 (a broken commit leaves the previous release serving), AC-10 (each AWS service from the instance role), AC-11 (dead-letter queue), AC-13 (restore a dump)
 5. **Still no real call:** document reading (006b, needs real documents), an answer (008), a Titan embedding seen in a blended ranking
 6. Cut `v0.6.0`: `Unreleased` holds 017 to 023 and the instance change
@@ -24,7 +24,11 @@
 ### Done on 8 Dec, all CI green
 - **Instance started and `main` deployed (Tomer's yes).** Started at 09:52 Israel time; the Deploy run for 6da398d was re-run and passed. From outside: both health routes `200`, `/he` and `/en` `200`, `/internal/...` `404`
 - **First real Bedrock call from the instance: works.** `POST /api/listing/listings/find` in English and in Hebrew returned the right typed filters in 0.6 to 1.2 s. This proves the instance role's policy for `us.anthropic.claude-sonnet-5-5` and the find-filters request shape (015). A Hebrew body sent from Git Bash with `curl -d` arrives mangled and gives empty filters: send it from a UTF-8 file with `--data-binary`
-- **OpenAI models in the account (read 8 Dec), for the judge:** on demand `openai.gpt-oss-20b-1:0`, `openai.gpt-oss-120b-1:0` and the two `gpt-oss-safeguard` models; by inference profile GPT 5.4, 5.5, 5.6 (Luna, Terra, Sol), 6 (Luna, Sol, Astra), 6.1 (Terra, Sol), 6.2 (Sol, Astra). No GPT-4
+- **The judge is Claude Sonnet 5.5, with Nova Pro then Nova 2 Lite as backups (Tomer, ADR 005, PR #126; built in PR #127, spec 013 D-9 to D-15, AC-12 to AC-18 all met).** The staff's `students` group policy `RestrictBedrockToStandardModels` denies every model except Claude Sonnet 4.6, 5, 5.5, Haiku 4.5, 5.5 and Nova Pro, Lite, Micro, 2 Lite; a real call to GPT-6.2 Sol and GPT-6.1 Terra was refused. The deny binds student users, not the instance role; the role is not used to go around it
+  - Accepted in review: the report's "the judge wrote the answers" sentence appears only when `JUDGE_MODEL_ID` equals the product model id, otherwise it says the judge is not the writer
+  - For 013b: the judge's output cap is 1000 tokens and Sonnet 5.5's thinking counts against it; a verdict cut at the cap is malformed and goes to Nova Pro, which the per-model counts will show
+  - Prices read on 8 Dec (AWS Price List API, per million tokens): Sonnet 5.5 $2.20 in, $11.00 out; Nova Pro $0.80, $3.20; Nova 2 Lite $0.33, $2.75; Titan Embed v2 $0.02. `eval/src/eval/estimate.py` uses them
+- **OpenAI models in the account (read 8 Dec), none usable (see above):** on demand `openai.gpt-oss-20b-1:0`, `openai.gpt-oss-120b-1:0` and the two `gpt-oss-safeguard` models; by inference profile GPT 5.4, 5.5, 5.6 (Luna, Terra, Sol), 6 (Luna, Sol, Astra), 6.1 (Terra, Sol), 6.2 (Sol, Astra). No GPT-4
 - **The AWS connector is disconnected again** ("connection was invalidated"); this session used the `turbobid-course` CLI profile
 - **Spec 023, shadcn/ui and Tailwind: built (PRs #117 spec, #118 023a, #120 023c, #121 023b, #122 023d; #119 wordmark fix).** No CSS module is left and `check:styles` fails on one; Tailwind runs with its reset; every control is a shadcn component. What was decided in review is in spec 023 section 10. Not deployed yet (see "Next session")
 - **Tomer's PC went into standby twice on 7 Dec** (16:55 to 17:07, 19:23 to 00:56) and every Builder stopped with it. The app's keep-awake was on, so it was not an idle sleep: a closed lid or a manual Sleep. Long Builder runs need the lid open
