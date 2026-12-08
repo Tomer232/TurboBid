@@ -3,10 +3,17 @@
 | | |
 |---|---|
 | Last session | 2026-12-08 |
-| TurboBid `main` synced to | a4445e7 (PR #136 merge, the v0.6.0 cut); 37e1703 (spec 024c) is deployed and checked by hand. Last tag `v0.6.0` on a4445e7 |
+| TurboBid `main` synced to | 843add8 (PR #140, shared Chrome Q&A skill); 7d97032 (PR #139) verified on the live site. Last tag `v0.6.0` on a4445e7 |
 | Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
-## Next session, in order
+## First priority: functionality before visual polish (Tomer, 8 Dec)
+
+- [ ] **Fix the known Audi Q&A failure first.** The buyer page says Petrol. In Chrome, “What type of fuel does this Audi use?” requested a vehicle licence and forwarded the question to the seller. Find the cause, then verify a fresh question returns petrol with a supporting registry citation. Exercise Hebrew and English using the shared live Q&A skill.
+- [ ] **Prove document upload through to an answer.** Exercise the seller listing and chat upload controls with the supported file formats and document types. Check processing, extracted facts against the original, badge changes where applicable, and a buyer answer that cites the correct document and page. Verify a rejected or unreadable upload shows a useful outcome and the seller can recover. The Audi's four exterior photos passed the photo-only listing flow; document extraction and retrieval still need separate evidence.
+- [ ] **Prove the missing-evidence round trip with a genuinely unanswered question.** Confirm the AI acknowledges the gap, the seller receives the notification and sees the question in their queue, the seller replies, the buyer is notified, and the reply remains in the public listing Q&A after refresh, labelled as the seller's answer.
+- [ ] **Check answer quality across representative questions.** Include registry facts, seller-reported claims, document facts, missing or conflicting evidence and out-of-scope questions in both languages. Verify claims against citations for the same car. Record pass, failure or unverified for each flow and repeat failures after fixes. Review the other core journeys (find, sell, bid and close) for functional blockers before resuming cosmetic work.
+
+## Other open items and operating notes
 - **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; it is started by hand before each demo, the 13 Dec presentation and the 15 Dec review
 - **On hold (Tomer, 8 Dec, low on usage):** 024d (photo check, one Opus Builder; first part of 024 to drop) and spec 011 AC-9 (a broken commit leaves the previous release serving; a small Builder PR and its revert)
 - **Spec 024 AC-24:** Tomer runs it on the site. Needs a plate that is not listed yet: a typed plate in Hebrew, a plate photo from a phone, a licence photo, "my Audi", one draft taken to `checking` in the chat with a document from the attach icon
@@ -15,7 +22,7 @@
 1. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
 2. **Still no real call:** document reading (006b, needs real documents). 013b waits for the documents too; the judge chain is confirmed in the instance's environment
 3. Tomer reviews the Hebrew: the 7 Dec strings, and 024c's `sell_chat` and `errors` strings in `web/messages/ui/he.json`
-4. Tomer's Audi still has its own photos and the title "testing"; only he can change it
+4. The original Audi auction closed with zero bids. Its replacement is live with four real photos; buyer-facing title and gallery were verified on the deployed site (PRs #138 and #139).
 5. Small follow-ups, not started: `worker.service` starts before the two APIs listen after a boot (two messages fail once and succeed on redelivery; add `After=`); "hybrid family car under 60000" did not return the 2018 Niro hybrid (probably its registry fuel value; not checked)
 - Tomer's `agropilot-dev-tomer-k` (stopped 29 Nov) and `tomer-k-ragflow` (stopped 30 Nov) will be terminated by the keeper around 14 and 15 Dec unless started once
 

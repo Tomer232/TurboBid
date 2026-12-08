@@ -8,6 +8,10 @@ Solo project by Tomer, built with two Claude models in fixed roles. Read this fi
 - **Two bars:** the mid-project submission (mid-December 2026) is a solid proof of concept. The end-of-course submission is a finished, sharp product that Tomer presents to recruiters. Design for the second while building the first.
 - **Beyond the course:** going past the course scope is welcome when it makes the demo stronger and still fits the deadlines. The Architect proposes it, Tomer decides.
 
+## Current priority: prove the flows work
+
+Tomer, 8 Dec 2026: finish and verify the core user journeys on the deployed site before spending a sprint on styling, spacing or other visual polish. Start with listing Q&A, seller follow-up and document upload through retrieval. A UI defect that prevents someone from completing a flow is a functional bug and takes priority. Keep the next live check and its actual result in [project status](docs/status.md). Use real listing evidence to judge answer quality in Hebrew and English.
+
 ## Roles
 
 These roles hold for every piece of work: a feature, a bug, an incident, a refactor.
