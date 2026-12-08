@@ -18,6 +18,7 @@ import uuid
 
 import httpx
 from pydantic import BaseModel, ValidationError
+from tb_common.colour_review import REVIEW_TIMEOUT_SECONDS, ColourReviewIn, ColourReviewOut
 from tb_common.request_id import REQUEST_ID_HEADER, get_request_id, new_request_id
 
 from listing.schemas import (
@@ -117,6 +118,11 @@ class AgentClient:
         if response.status_code == 422:
             raise UnreadableImage
         return self._parse(SELL_PLATE_PHOTO_PATH, response, PlatePhotoResult)
+
+    def review_colour(self, evidence: ColourReviewIn) -> ColourReviewOut:
+        return self._post(
+            "/internal/v1/photos/review", evidence, ColourReviewOut, REVIEW_TIMEOUT_SECONDS
+        )
 
     def _post[Result: BaseModel](
         self,

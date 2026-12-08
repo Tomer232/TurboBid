@@ -54,6 +54,7 @@ from datetime import datetime
 from typing import Any
 
 import httpx
+from tb_common.colour_review import REVIEW_TIMEOUT_SECONDS
 
 from worker.service_client import (
     RejectedRequest,
@@ -256,11 +257,16 @@ class ListingClient:
         _raise_if_stale(response, f"PUT {READING_PATH}", check_attempt)
         require_status(response, 200, f"PUT {READING_PATH}")
 
-    def evaluate(self, listing_id: str, check_attempt: int | None = None) -> Evaluation:
+    def evaluate(
+        self, listing_id: str, check_attempt: int | None = None, *, review_colour: bool = False
+    ) -> Evaluation:
+        params = dict(_attempt_params(check_attempt))
+        options = {}
+        if review_colour:
+            params["review_colour"] = 1
+            options["timeout"] = REVIEW_TIMEOUT_SECONDS + 10
         response = self._client.request(
-            "POST",
-            EVALUATE_PATH.format(listing_id=listing_id),
-            params=_attempt_params(check_attempt),
+            "POST", EVALUATE_PATH.format(listing_id=listing_id), params=params, **options
         )
         _raise_if_stale(response, f"POST {EVALUATE_PATH}", check_attempt)
         require_status(response, 200, f"POST {EVALUATE_PATH}")

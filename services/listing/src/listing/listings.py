@@ -11,14 +11,17 @@ from fastapi import APIRouter, Query, Request
 from sqlalchemy import Select, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from tb_common.colour_review import ColourCheckOut
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 from tb_common.request_id import get_request_id
 
+from listing import badge_rules
 from listing.auction_rules import minimum_bid, reserve_met
 from listing.auth import DB, CurrentUser, OptionalUser
 from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
+from listing.colour_checks import colour_evidence, current_check, listing_photos, photo_disagrees
 from listing.facts import replace_submission_facts
 from listing.gallery import cover_refs, photo_refs
 from listing.listing_evidence import (
@@ -26,6 +29,9 @@ from listing.listing_evidence import (
     public_badges,
     public_documents,
     public_facts,
+    read_documents,
+    rule_document,
+    rule_fact,
     seller_badges,
     seller_documents,
 )
@@ -40,9 +46,11 @@ from listing.models import (
     DocumentCheckStatus,
     DocumentType,
     Duration,
+    Fact,
     Fuel,
     Gearbox,
     Listing,
+    ListingColourReview,
     ListingStatus,
     ListingStatusEvent,
     MileageLabel,
@@ -52,6 +60,7 @@ from listing.models import (
 from listing.registry import LISTABLE_OUTCOMES, LookupOutcome, lookup_plate, normalize_plate
 from listing.schemas import (
     BadgeColourOut,
+    BadgeOut,
     FindFilters,
     InternalListingOut,
     ListingCreateIn,
@@ -62,6 +71,7 @@ from listing.schemas import (
     ListingPatchIn,
     LocalizedText,
     PhotoRef,
+    SellerBadgeOut,
     SellerListingDetailOut,
     SellerListingOut,
     SellerListingPage,
@@ -102,6 +112,7 @@ INTERNAL_TRANSITIONS: dict[str, set[str]] = {
 LISTING_CREATED = "listing.created"
 LISTING_LIVE = "listing.live"
 LISTING_CHECK_FAILED = "listing.check_failed"
+PHOTOS_CHANGED = "listing.photos_changed"
 
 
 def utcnow() -> datetime:
@@ -193,21 +204,79 @@ def detail_view(
     """One listing with its evidence: the seller's view for the seller (spec 006a V-1, V-2)."""
     photos = photo_refs(db, listing.id)
     model_stats = listing_model_stats(db, listing.car)
+    colour_check, identity = _colour_detail(db, listing, photos, now)
     if viewer is not None and viewer.id == listing.seller_id:
         summary = seller_view(listing, seller, now, winner, photos=photos, badges=[])
+        badges = seller_badges(db, listing.id)
         return SellerListingDetailOut(
-            **_fields(summary) | {"badges": seller_badges(db, listing.id)},
+            **_fields(summary)
+            | {
+                "badges": [
+                    identity if identity and badge.badge == "identity" else badge
+                    for badge in badges
+                ]
+            },
             documents=seller_documents(db, listing.id),
+            colour_check=colour_check,
             facts=public_facts(db, listing.id),
             model_stats=model_stats,
             mileage_nudges=mileage_nudges(listing.mileage_label),
         )
     summary = public_view(listing, seller, now, winner, photos=photos, badges=[])
+    badges = public_badges(db, listing.id)
     return ListingDetailOut(
-        **_fields(summary) | {"badges": public_badges(db, listing.id)},
+        **_fields(summary)
+        | {
+            "badges": [
+                BadgeOut.model_validate(identity.model_dump())
+                if identity and badge.badge == "identity"
+                else badge
+                for badge in badges
+            ]
+        },
         documents=public_documents(db, listing.id),
+        colour_check=colour_check,
         facts=public_facts(db, listing.id),
         model_stats=model_stats,
+    )
+
+
+def _colour_detail(
+    db: Session, listing: Listing, photos: list[PhotoRef], now: datetime
+) -> tuple[ColourCheckOut | None, SellerBadgeOut | None]:
+    if listing.status == ListingStatus.draft.value:
+        return None, None
+    inputs = badge_rules.RuleInputs(
+        facts=tuple(
+            rule_fact(f) for f in db.scalars(select(Fact).where(Fact.listing_id == listing.id))
+        ),
+        documents=tuple(rule_document(d) for d in read_documents(db, listing.id)),
+        history=(),
+        licensed_stations=frozenset(),
+        today=now.date(),
+    )
+    evidence = badge_rules.Evidence(inputs)
+    sources = colour_evidence(evidence, sorted(photo.id for photo in photos))
+    cached = db.get(ListingColourReview, listing.id)
+    check = current_check(sources, cached)
+    if cached is None or cached.evidence == sources.key():
+        return check, None
+    # A photo or accepted licence changed after the last worker evaluation.
+    evidence.photo_colour_mismatch = photo_disagrees(check)
+    colour, reasons = badge_rules.combine("identity", badge_rules.identity_reasons(evidence))
+    coverage = badge_rules.coverage(evidence, "identity")
+    return check, SellerBadgeOut(
+        badge="identity",
+        colour=colour,
+        reasons=[
+            {"rule_id": r.rule_id, "params": r.params, "fact_ids": r.fact_ids} for r in reasons
+        ],
+        coverage={
+            "present": coverage.present,
+            "possible": coverage.possible,
+            "missing": coverage.missing,
+        },
+        nudges=badge_rules.nudges(evidence, "identity", colour, reasons),
     )
 
 
@@ -375,10 +444,28 @@ def add_event(db: Session, event_type: str, payload: dict[str, Any], now: dateti
     return event_id
 
 
+def announce_photo_change(db: Session, listing: Listing, now: datetime) -> None:
+    if listing.status == ListingStatus.live.value:
+        add_event(
+            db,
+            PHOTOS_CHANGED,
+            {
+                "listing_id": str(listing.id),
+                "request_id": get_request_id(),
+            },
+            now,
+        )
+
+
 def load_for_update(
     db: Session, listing_id: uuid.UUID, not_found_code: str = "listing_not_found"
 ) -> Listing:
-    listing = db.scalar(select(Listing).where(Listing.id == listing_id).with_for_update())
+    listing = db.scalar(
+        select(Listing)
+        .where(Listing.id == listing_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if listing is None:
         raise ProblemError(404, not_found_code, "No such listing.")
     return listing
@@ -803,6 +890,11 @@ def transition(
     listing.updated_at = now
     if body.to == ListingStatus.live.value:
         listing.ends_at = auction_end(listing, now)
+        cached = db.get(ListingColourReview, listing.id)
+        if cached is not None and cached.evidence["photo_ids"] != [
+            str(photo.id) for photo in listing_photos(db, listing.id)
+        ]:
+            announce_photo_change(db, listing, now)
         add_event(
             db,
             LISTING_LIVE,

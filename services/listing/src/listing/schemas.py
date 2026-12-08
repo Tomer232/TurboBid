@@ -21,6 +21,7 @@ from pydantic import (
     model_validator,
 )
 from pydantic.json_schema import SkipJsonSchema
+from tb_common.colour_review import ColourCheckOut
 
 from listing.models import BodyType, Fuel, Gearbox
 from listing.registry import LookupOutcome, normalize_plate
@@ -730,6 +731,7 @@ class ListingDetailOut(ListingOut):
 
     badges: list[BadgeOut] = Field(description="Empty until the listing is evaluated (V-3)")
     documents: list[ListingDocumentOut]
+    colour_check: ColourCheckOut | None = None
     facts: list[ListingFactOut] = Field(
         description="Registry and seller facts; document facts are under `documents`"
     )
@@ -743,6 +745,7 @@ class SellerListingDetailOut(SellerListingOut):
 
     badges: list[SellerBadgeOut] = Field(description="Empty until the listing is evaluated")
     documents: list[SellerListingDocumentOut]
+    colour_check: ColourCheckOut | None = None
     facts: list[ListingFactOut] = Field(
         description="Registry and seller facts; document facts are under `documents`"
     )

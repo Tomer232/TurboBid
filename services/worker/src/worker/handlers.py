@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from worker.agent_client import AgentClient
 from worker.checks import (
     recheck_added_document,
+    recheck_photos,
     recheck_removed_document,
     reevaluate_live_listings,
     run_checks,
@@ -155,6 +156,12 @@ def handle_document_removed(message: Message, deps: Deps) -> None:
         recheck_removed_document(listing_id, document_id, deps.listing, deps.agent)
 
 
+def handle_photos_changed(message: Message, deps: Deps) -> None:
+    """Review the current photos. Repeated deliveries reuse matching evidence."""
+    with keep_visible(message, deps.visibility_every_seconds):
+        recheck_photos(_listing_id(message), deps.listing, deps.agent)
+
+
 def handle_badges_reevaluate(message: Message, deps: Deps) -> None:
     """Spec 006c O-14 (C-17): re-evaluate every live listing once a night, so documents past
     their expiry lose their green.
@@ -233,6 +240,7 @@ HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
     "listing.created": (handle_listing_created,),
     "document.added": (handle_document_added,),
     "document.removed": (handle_document_removed,),
+    "listing.photos_changed": (handle_photos_changed,),
     "badges.reevaluate": (handle_badges_reevaluate, refresh_model_stats_chunks),
     "user.created": (handle_user_created,),
     "listing.check_failed": (notify_check_failed,),

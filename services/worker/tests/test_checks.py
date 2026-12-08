@@ -771,6 +771,30 @@ def test_016_ac7_late_check_result_409_is_acked_and_logged(
 
 # ---------- spec 017: a check writes only to its own submission ----------
 
+
+@pytest.mark.parametrize(
+    ("event_type", "status", "payload", "expected"),
+    [
+        ("listing.created", "checking", {"listing_id": LISTING_ID}, "1"),
+        ("listing.photos_changed", "live", {"listing_id": LISTING_ID}, "1"),
+        ("document.removed", "live", {"listing_id": LISTING_ID, "document_id": DOC_A}, "1"),
+        ("badges.reevaluate", "live", {}, None),
+    ],
+)
+def test_c20_only_evidence_events_opt_into_vision(
+    services, check_deps, event_type: str, status: str, payload: dict, expected: str | None
+) -> None:
+    services.status = status
+    services.live_ids = [LISTING_ID]
+    run(event_type, check_deps, **payload)
+    flags = [
+        request.url.params.get("review_colour")
+        for name, request in zip(services.calls, services.requests, strict=True)
+        if name.split(" ")[0] == "evaluate"
+    ]
+    assert flags == [expected]
+
+
 # The listing-service routes that take the check's attempt (017 CA-3).
 ATTEMPT_ROUTES = {"store_reading", "check_status", "evaluate", "transition"}
 STOPPED = "check belongs to an earlier submission; stopped"

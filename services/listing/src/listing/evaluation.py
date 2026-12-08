@@ -4,17 +4,18 @@ Only a licence that contradicts the registry stops a listing. A mileage nobody v
 not: it lowers the History badge instead (spec 022 MU-1).
 
 This module loads what the rules need and writes what they return; every decision is in
-`badge_rules`. No model call.
+`badge_rules`. An explicit evidence refresh may read exterior photos before evaluation.
 """
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date, datetime
 
-from fastapi import APIRouter
-from sqlalchemy import delete, select
+from fastapi import APIRouter, Request
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
@@ -23,20 +24,27 @@ from listing import badge_rules
 from listing.auth import DB
 from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
+from listing.colour_checks import (
+    colour_evidence,
+    current_check,
+    listing_photos,
+    photo_disagrees,
+    refresh_review,
+)
 from listing.listing_card import CardInputs, render_card
+from listing.listing_evidence import read_documents, rule_document, rule_fact
 from listing.listings import load_for_update
 from listing.model_stats import model_ref
 from listing.models import (
     Badge,
     Document,
-    DocumentStatus,
     Fact,
     History,
     LicensedGarage,
     Listing,
+    ListingColourReview,
     ListingStatus,
     ModelSpec,
-    ReadMethod,
 )
 from listing.schemas import (
     BlockedOut,
@@ -51,39 +59,6 @@ from listing.trust_rank import rank_key
 internal_router = APIRouter(tags=["internal"])
 
 NOT_EVALUABLE = {ListingStatus.draft.value, ListingStatus.closed.value}
-
-
-def _rule_fact(fact: Fact) -> badge_rules.Fact:
-    return badge_rules.Fact(
-        id=str(fact.id),
-        source=fact.source,
-        name=fact.name,
-        value=fact.value,
-        status=fact.status,
-        as_of=fact.as_of,
-        document_id=str(fact.document_id) if fact.document_id else None,
-    )
-
-
-def _rule_document(document: Document) -> badge_rules.Document:
-    return badge_rules.Document(
-        id=str(document.id),
-        document_type=document.document_type,
-        issue_date=document.issue_date,
-        issue_date_found=bool(document.issue_date_found),
-        uploaded_at=document.created_at,
-        read_method=document.read_method or ReadMethod.text.value,
-    )
-
-
-def _read_documents(db: Session, listing_id: uuid.UUID) -> list[Document]:
-    return list(
-        db.scalars(
-            select(Document).where(
-                Document.listing_id == listing_id, Document.status == DocumentStatus.read.value
-            )
-        )
-    )
 
 
 def _history(db: Session, plate: str) -> tuple[badge_rules.HistoryRow, ...]:
@@ -209,6 +184,43 @@ def _newest_document_date(documents: Sequence[Document]) -> date | None:
     return max((d.issue_date for d in documents), default=None)
 
 
+def _check_evaluable(listing: Listing, check_attempt: int | None) -> None:
+    require_current_attempt(listing, check_attempt)
+    if listing.status in NOT_EVALUABLE:
+        raise ProblemError(
+            409, "listing_not_evaluable", f"A listing in {listing.status} is not evaluated."
+        )
+
+
+def _prepare_colour_review(
+    listing_id: uuid.UUID, db: Session, check_attempt: int | None, request: Request, now: datetime
+) -> ListingColourReview | None:
+    # Serialize vision attempts without locking the auction row while waiting on Bedrock.
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"colour-review:{listing_id}"))))
+    listing = db.get(Listing, listing_id)
+    if listing is None:
+        raise ProblemError(404, "listing_not_found", "No such listing.")
+    _check_evaluable(listing, check_attempt)
+    facts = list(db.scalars(select(Fact).where(Fact.listing_id == listing_id)))
+    documents = read_documents(db, listing_id)
+    cached = db.get(ListingColourReview, listing_id)
+    if listing.status == ListingStatus.checking.value and _block(listing, facts, documents):
+        return cached
+    inputs = badge_rules.RuleInputs(
+        facts=tuple(rule_fact(f) for f in facts),
+        documents=tuple(rule_document(d) for d in documents),
+        history=(),
+        licensed_stations=frozenset(),
+        today=now.date(),
+    )
+    photos = listing_photos(db, listing_id)
+    evidence = colour_evidence(badge_rules.Evidence(inputs), [photo.id for photo in photos])
+    state = request.app.state
+    return refresh_review(
+        db, listing_id, photos, evidence, cached, state.agent_client, state.file_store.bucket, now
+    )
+
+
 @internal_router.post(
     "/listings/{listing_id}/evaluate",
     response_model=EvaluateOut,
@@ -217,35 +229,45 @@ def _newest_document_date(documents: Sequence[Document]) -> date | None:
     ),
 )
 def evaluate_listing(
-    listing_id: uuid.UUID, db: DB, clock: Clock, check_attempt: CheckAttempt = None
+    listing_id: uuid.UUID,
+    db: DB,
+    clock: Clock,
+    request: Request,
+    check_attempt: CheckAttempt = None,
+    review_colour: bool = False,
 ) -> EvaluateOut:
     """E-1: badges, rank_key and mileage_label in one transaction; the card text back.
     Safe to repeat: the same facts and date give the same result (NF-6). Spec 017 CA-3: a
     check's evaluate is refused once the listing has left that check."""
-    listing = load_for_update(db, listing_id)
-    require_current_attempt(listing, check_attempt)
-    if listing.status in NOT_EVALUABLE:
-        raise ProblemError(
-            409, "listing_not_evaluable", f"A listing in {listing.status} is not evaluated."
-        )
     now = clock()
+    cached = (
+        _prepare_colour_review(listing_id, db, check_attempt, request, now)
+        if review_colour
+        else None
+    )
+    listing = load_for_update(db, listing_id)
+    _check_evaluable(listing, check_attempt)
     facts = list(db.scalars(select(Fact).where(Fact.listing_id == listing.id)))
-    documents = _read_documents(db, listing.id)
+    documents = read_documents(db, listing.id)
     if listing.status == ListingStatus.checking.value:
         blocked = _block(listing, facts, documents)
         if blocked is not None:
             db.rollback()
             return EvaluateOut(blocked=blocked)
 
-    result = badge_rules.evaluate(
-        badge_rules.RuleInputs(
-            facts=tuple(_rule_fact(f) for f in facts),
-            documents=tuple(_rule_document(d) for d in documents),
-            history=_history(db, listing.plate),
-            licensed_stations=_licensed_stations(db, facts),
-            today=now.date(),
-        )
+    inputs = badge_rules.RuleInputs(
+        facts=tuple(rule_fact(f) for f in facts),
+        documents=tuple(rule_document(d) for d in documents),
+        history=_history(db, listing.plate),
+        licensed_stations=_licensed_stations(db, facts),
+        today=now.date(),
     )
+    photos = listing_photos(db, listing.id)
+    evidence = colour_evidence(badge_rules.Evidence(inputs), [photo.id for photo in photos])
+    if not review_colour:
+        cached = db.get(ListingColourReview, listing.id)
+    check = current_check(evidence, cached)
+    result = badge_rules.evaluate(replace(inputs, photo_colour_mismatch=photo_disagrees(check)))
     store_badges(db, listing.id, result.badges, now)
     listing.rank_key = rank_key(result.badges, _newest_document_date(documents))
     listing.mileage_label = result.mileage_label

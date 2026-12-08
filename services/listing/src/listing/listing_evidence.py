@@ -15,8 +15,9 @@ from collections.abc import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from listing import badge_rules
 from listing.badge_rules import BADGES
-from listing.models import Badge, Document, DocumentStatus, Fact, FactSource, FactStatus
+from listing.models import Badge, Document, DocumentStatus, Fact, FactSource, FactStatus, ReadMethod
 from listing.schemas import (
     BadgeColourOut,
     BadgeOut,
@@ -27,6 +28,39 @@ from listing.schemas import (
     SellerDocumentFactOut,
     SellerListingDocumentOut,
 )
+
+
+def rule_fact(fact: Fact) -> badge_rules.Fact:
+    return badge_rules.Fact(
+        id=str(fact.id),
+        source=fact.source,
+        name=fact.name,
+        value=fact.value,
+        status=fact.status,
+        as_of=fact.as_of,
+        document_id=str(fact.document_id) if fact.document_id else None,
+    )
+
+
+def rule_document(document: Document) -> badge_rules.Document:
+    return badge_rules.Document(
+        id=str(document.id),
+        document_type=document.document_type,
+        issue_date=document.issue_date,
+        issue_date_found=bool(document.issue_date_found),
+        uploaded_at=document.created_at,
+        read_method=document.read_method or ReadMethod.text.value,
+    )
+
+
+def read_documents(db: Session, listing_id: uuid.UUID) -> list[Document]:
+    return list(
+        db.scalars(
+            select(Document).where(
+                Document.listing_id == listing_id, Document.status == DocumentStatus.read.value
+            )
+        )
+    )
 
 
 def badges_of(db: Session, listing_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[Badge]]:

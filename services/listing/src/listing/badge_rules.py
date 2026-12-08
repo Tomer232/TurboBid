@@ -46,6 +46,7 @@ BADGES = ("identity", "history", "condition")
 # Rule id -> the colour it gives. The badge is the part before the dot.
 RULES: dict[str, str] = {
     "identity.colour_mismatch": RED,
+    "identity.photo_colour_mismatch": YELLOW,
     "identity.ownership_date_mismatch": RED,
     "identity.no_licence": YELLOW,
     "identity.personal_import": YELLOW,
@@ -156,6 +157,7 @@ class RuleInputs:
     history: tuple[HistoryRow, ...]
     licensed_stations: frozenset[str]  # station_number() values found in the licensed list
     today: date
+    photo_colour_mismatch: bool = False
 
 
 @dataclass(frozen=True)
@@ -314,6 +316,7 @@ class Evidence:
         self.documents = [DocumentEvidence(d, fields[d.id]) for d in newest_first]
         self.licensed_stations = inputs.licensed_stations
         self.today = inputs.today
+        self.photo_colour_mismatch = inputs.photo_colour_mismatch
         self.readings = mileage_readings(self, inputs.history)
 
     def newest(self, document_type: str) -> DocumentEvidence | None:
@@ -603,6 +606,8 @@ def _licence_matches(evidence: Evidence, licence: DocumentEvidence) -> list[Reas
 
 def identity_reasons(evidence: Evidence) -> list[Reason]:
     reasons = []
+    if evidence.photo_colour_mismatch:
+        reasons.append(_reason("identity.photo_colour_mismatch", []))
     outcome = evidence.registry.get("lookup_outcome")
     if outcome is not None and outcome.value == "ok_personal_import":
         reasons.append(_reason("identity.personal_import", [outcome]))
