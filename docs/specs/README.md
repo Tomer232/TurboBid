@@ -68,6 +68,7 @@ flowchart LR
 | [029](029-three-source-colour.md) | Compare the paint seen in the gallery with the accepted vehicle licence and transport registry. Buyer and seller see the original labels and any conflicting pair. | agent-service, listing-service, worker, web | C-20, C-6, C-10, C-12, L-11, D-14, D-15 | implementation and review | 027 and 028; listing migration follows 030 |
 | 030 | The assistant answers from every registry value the listing page shows: fuel, trim, gearbox, body type, seats and engine values become registry facts (amends 006a F-2), with a one-off fill for existing listings | listing, agent, web | C-1, Q-2, Q-3, Q-14 | ready (8 Dec) | none |
 | 031 | A question the sources answer in part keeps its cited part: new `partly_answered` outcome, the rest goes to the seller, whose reply is shown beside it | agent-service, listing-service, web | Q-2 to Q-5, Q-9 | ready (8 Dec) | none |
+| [032](032-registry-equipment-facts.md) | The assistant answers about list price, airbags, weight and safety systems: they become registry facts (amends 006a F-2), with a one-off fill for existing listings; licence validity is answered from the test validity date | listing, agent, web | C-1, Q-2, Q-3, Q-14 | ready (8 Dec) | 030; listing migration 0018 |
 
 After 001, three tracks run at the same time because each touches a different service: **A** listing-service (014, then 002, then 003), **B** agent-service (004), **C** worker (005). Two specs on the same service never run in parallel: they would collide on that service's contract file.
 
