@@ -2,7 +2,7 @@
 
 The full requirement set for the December build. `docs/spec.md` is the 4-page course view of this file; each `docs/specs/NNN-*.md` implements a slice of it and cites these IDs.
 
-**Status:** version 3, 2 Dec 2026. Matches the spec the course staff approved on 2 Dec 2026. Section 17 records the decisions; section 18 maps every ID from the 29 Nov version to this one.
+**Status:** version 3, 2 Dec 2026; sell in chat and the two seller rules added 8 Dec (ADR 006, spec 024). Matches the spec the course staff approved on 2 Dec 2026. Section 17 records the decisions; section 18 maps every ID from the 29 Nov version to this one.
 
 **What this build is for:** a demo that gets Tomer hired by the companies watching it. Requirements are judged by what an engineer reviewing the system will see and probe: architecture, correctness, failure handling, AI grounding, tests. Hardening for real customers (legal, consent, account recovery, abuse at scale) is out unless it is nearly free.
 
@@ -28,7 +28,7 @@ flowchart LR
     B -->|bid| AU[Timed auction] -->|close| W([Winner + seller])
 ```
 
-**In:** Hebrew and English throughout; Israeli private and light-commercial cars, found by licence plate; auction with an optional hidden reserve; five Hebrew document types plus an odometer photo; three rule-based badges; trust rank; an assistant that answers with quotes and finds cars from a description; price range; read-only MCP.
+**In:** Hebrew and English throughout; Israeli private and light-commercial cars, found by licence plate; auction with an optional hidden reserve; five Hebrew document types plus an odometer photo; three rule-based badges; trust rank; an assistant that answers with quotes and finds cars from a description; a chat that takes a seller from a plate to a draft (ADR 006); price range; read-only MCP.
 
 **Out for this build:** payments, identity verification of people, forgery detection, annual-test defects (not published), history for cars first registered before 2017 (the registry has none), motorcycles, trucks, taxis and buses, the police stolen-vehicle check (a web form, not a dataset), an agent that bids for a buyer, an agent that talks for the seller, MCP tools that write.
 
@@ -90,6 +90,8 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | L-15 | The title and description are written by the model from registry facts and the typed mileage, in Hebrew and English in one call, under one fixed set of style rules. The seller can edit either language or regenerate. Nothing the facts do not support may appear (spec 021) | M |
 | L-16 | When the registry holds a last-test mileage for the car, a listing's mileage cannot be lower than it (`mileage_below_registry`) (spec 021) | M |
 | L-17 | A listing stores its title and description in both languages; each reader sees their own (spec 021) | M |
+| L-18 | A seller has at most 3 listings in `checking` or `live` at once. Creating a draft or submitting past the limit is refused (`listing_limit_reached`). Counted under a per-seller lock, so two simultaneous requests cannot both pass (spec 024) | M |
+| L-19 | A seller has at most one open listing (`draft`, `checking`, `check_failed`, `live`) per car. Creating a second is refused (`car_already_yours`). A closed listing does not count, so a car can be listed again (spec 024) | M |
 
 ## 5. Documents (D)
 
@@ -179,7 +181,7 @@ An open recall of type "technical service campaign" is shown as a reason and doe
 
 ## 7. The assistant (Q)
 
-One LangGraph agent with two jobs: answer questions about a listing, and find listings from a description.
+One LangGraph agent with two jobs: answer questions about a listing, and find listings from a description. Sell in chat (Q-16 to Q-19) is not that agent: one structured call per message, with code in charge (ADR 006).
 
 | ID | Requirement | P |
 |---|---|---|
@@ -188,7 +190,7 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | Q-3 | **Quote check, in code.** Each quote must appear word for word in its cited source after whitespace is normalised. A sentence whose quote fails is dropped. If no factual sentence is left, the answer is "not provided" | M |
 | Q-4 | On "not provided" the assistant says which document would answer the question, and forwards the question to the seller | M |
 | Q-5 | The seller's reply is published on the listing, labelled as the seller's statement and not verified. Questions and answers are public on the listing | M |
-| Q-6 | The assistant declines anything that is not about this listing, its model or finding a car, and gives no buy, sell or bid advice | M |
+| Q-6 | The assistant declines anything that is not about this listing, its model, finding a car or listing the user's own car (Q-16), and gives no buy, sell or bid advice | M |
 | Q-7 | Retrieval for a listing reads only that listing's facts, chunks and seller statements, plus statistics for its model. Another listing's documents can never be retrieved | M |
 | Q-8 | Rate limit: 10 questions per user per listing per hour, else `429` | S |
 | Q-9 | Published seller replies become retrievable for later questions, at the "seller's statement" level | S |
@@ -198,6 +200,10 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | Q-13 | Statements from per-model statistics are worded as about the model, never about this car | M |
 | Q-14 | The assistant answers in the language of the question, Hebrew or English, whatever the page's locale (I-10) | M |
 | Q-15 | Tools: `get_facts`, `search_chunks`, `ask_seller`, `search_listings`, and `get_price_range` once the price range is resumed. No others | M |
+| Q-16 | **Sell in chat.** In the home chat bar a signed-in user says they want to sell a car and gives its plate. The same model call that fills the find filters (Q-11) also says whether the message is about finding a car or about the user's own car. The chat shows the registry car and collects mileage, starting price, optional reserve and duration over as many messages as it takes (spec 024) | S |
+| Q-17 | In the sell chat the model only returns typed values: plate, mileage, prices, duration, and which of the seller's own cars is meant. Code validates each with the sell form's rules and decides what is still missing. The draft is created, or an existing draft changed, by the form's own routes and only when the seller presses the button on the summary. The model has no tool that writes | S |
+| Q-18 | The plate can be given as a photo of the car's plate or of the vehicle licence (JPEG or PNG, up to 10 MB). One model call reads the plate or says it cannot; it never guesses a digit. The photo is not stored | S |
+| Q-19 | A car the seller already has open (L-19) is recognised in the chat by its plate or by words naming it. The chat then continues with that listing: a draft can be changed from the chat, a listing in `checking` or `live` is shown with its links and cannot be changed (L-8). No second listing is created | S |
 
 ## 8. Bidding and auction (B)
 
@@ -289,6 +295,7 @@ Not a separate service: listing-service mounts the endpoint on its own app (ADR 
 | W-10 | Every page exists in Hebrew and English with a language switch, and follows section 14 (I-1 to I-13) | M |
 | W-11 | Switching language on the sell form keeps the plate, the looked-up car and every typed field (spec 021) | M |
 | W-12 | A draft's page says it is a draft that buyers cannot see, and lists what is missing before it can be submitted (spec 021) | M |
+| W-13 | The home chat bar has an attach button and, on phones and tablets, a camera button, for the plate photo (Q-18). The sell chat replaces the browsing view the way search results do (spec 024) | S |
 
 ## 14. Languages (I)
 
@@ -391,7 +398,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 
 ## 16. Cut order if time runs short
 
-First every should and could item above. Then: 1. the MCP endpoint 2. find me a car (Q-11, Q-12). The price range is already on hold (section 10). The registry, the documents, the badges, the trust rank, questions with quotes and the auction stay. Only Tomer triggers a cut.
+First every should and could item above. Then: 1. sell in chat (Q-16 to Q-19, W-13; L-18 and L-19 stay) 2. the MCP endpoint 3. find me a car (Q-11, Q-12). The price range is already on hold (section 10). The registry, the documents, the badges, the trust rank, questions with quotes and the auction stay. Only Tomer triggers a cut.
 
 ## 17. Decisions
 
@@ -440,6 +447,8 @@ First every should and could item above. Then: 1. the MCP endpoint 2. find me a 
 | Is the licensed-garage list a must? | Yes, because the Condition green rule needs it (G-12), with an ADR if the dataset cannot be loaded |
 | Liens and pledges | **Not checked at all** (Tomer, 6 Dec, ADR 004): no lien report, no lien field, no lien rule. A lien report a seller uploads is read as `other` |
 | Price range | **On hold** (section 10). Not built until Tomer picks a source of asking prices |
+| Selling from the chat | **In** (Tomer, 8 Dec, ADR 006): plate typed or photographed, the chat collects the details and the seller's click creates the draft. Built before 12 Dec; first in the cut order |
+| How many cars can one seller sell? | **3 at once** (`checking` or `live`), and one open listing per car; a car already listed is continued in the chat, never listed twice (Tomer, 8 Dec; L-18, L-19, Q-19) |
 
 **Open items**
 

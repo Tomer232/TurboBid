@@ -33,6 +33,8 @@ flowchart LR
     S20 --> S21[021 sell form +<br/>listing text]
     S21 --> S22[022 unverified mileage]
     S22 --> S23[023 shadcn + Tailwind]
+    S23 --> S24[024 sell in chat]
+    S15 --> S24
 ```
 
 **State on 5 Dec 2026.** Requirements are at version 3 (Israel). "Ready" means the spec matches them and can be built. "Stale" means it still describes the US build and must not be handed to the Builder.
@@ -62,6 +64,7 @@ flowchart LR
 | 021 | Sell form: mileage prefilled from the registry with a floor, title and description written by the model in both languages, 30-day and custom durations, language switch keeps the form, draft strip (021a agent, 021b listing, 021c web) | agent-service, listing-service, web | L-1, L-4, L-15 to L-17, I-12, W-11, W-12, NF-13, NF-29 | **built**, PRs #112, #114 and #113 merged 7 Dec | done |
 | 022 | Unverified mileage is marked down, not blocked: a listing with no mileage source goes live with a yellow History badge (`history.mileage_unverified`); replaces 019's `mileage_evidence_missing` block (one PR: listing-service, worker tests, web wording) | listing, worker, web | L-14, C-6, C-8, C-13 | **built**, PR #115 merged 7 Dec | done |
 | 023 | Web UI on shadcn/ui and Tailwind: every control a shadcn component, every CSS module replaced by Tailwind classes, same look and layout, tokens stay the single source (023a foundation and shell, 023b public pages, 023c account and seller pages, 023d cleanup) | web | W-1 to W-12, I-1 to I-5, I-13 | built (8 Dec), AC-16 open | 023a first; 023b and 023c in parallel; 023d last |
+| 024 | Sell in chat (ADR 006): the home bar routes "sell my car" to a chat that reads the plate (typed or from a photo), collects the details and creates the draft on the seller's click; a seller sells at most 3 cars and has one open listing per car (024a agent, 024b listing, 024c web) | agent-service, listing-service, web | Q-16 to Q-19, L-18, L-19, W-13, Q-6, NF-24, NF-25, NF-29 | ready (8 Dec) | all three parts at once |
 
 After 001, three tracks run at the same time because each touches a different service: **A** listing-service (014, then 002, then 003), **B** agent-service (004), **C** worker (005). Two specs on the same service never run in parallel: they would collide on that service's contract file.
 
