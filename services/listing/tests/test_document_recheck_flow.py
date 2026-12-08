@@ -32,7 +32,7 @@ from fastapi.testclient import TestClient
 from listing.relay import OutboxRelay
 from listing_testkit import add_document, make_live, object_keys, sign_up
 from worker.agent_client import AgentClient
-from worker.checks import run_live_document_check
+from worker.checks import recheck_removed_document, run_live_document_check
 from worker.listing_client import ListingClient, LiveDocumentCheck
 from worker.service_client import ServiceClient
 
@@ -196,5 +196,76 @@ def test_upload_recheck_retrieval_and_badges(
     assert requests[-1]["listing"]["document_revisions"] == {}
     pruned = agent.post(search, json={**query, "document_revisions": revisions}).json()
     assert pruned["results"] == []
+    agent_http.close()
+    listing_http.close()
+
+
+def test_c20_live_licence_revision_refreshes_actual_photo_evidence(
+    client, add_vehicle, aws, reading_agent, monkeypatch
+) -> None:
+    sign_up(client)
+    add_vehicle()
+    listing_id = make_live(client)["id"]
+    path = f"/api/v1/listings/{listing_id}"
+    agent, model = reading_agent
+    listing_http = through_http(client)
+    agent_http = through_http(agent)
+    listing_client = ListingClient(listing_http)
+    agent_client = AgentClient(agent_http)
+    monkeypatch.setattr(client.app.state.agent_client, "_client", agent_http._client)
+    relay = OutboxRelay(client.app.state.sessionmaker, aws.sqs, aws.queue_url)
+    checks: list[LiveDocumentCheck] = []
+
+    def process(check: LiveDocumentCheck) -> None:
+        checks.append(check)
+        run_live_document_check(check, listing_client, agent_client)
+
+    def model_licence(label: str) -> dict[str, Any]:
+        return extracted(
+            [field("colour", label, f"Paint: {label}")],
+            issue_date="2026-03-01",
+            issuer="Test registry",
+        )
+
+    review = {
+        "outcome": "usable",
+        "paint": "white",
+        "photo_indices": [1],
+        "pairs": {
+            "photos_licence": "compatible",
+            "photos_registry": "compatible",
+            "licence_registry": "compatible",
+        },
+    }
+    pdf = text_pdf(["Synthetic licence test. Paint: white. Paint: red."])
+    upload = add_document(client, listing_id, pdf, "synthetic-licence.pdf")
+    assert upload.status_code == 201, upload.text
+    document_id = upload.json()["id"]
+    model.replies = [classified("vehicle_licence"), model_licence("white"), review]
+    deliver_check(relay, aws, "document.added", process)
+    check = client.get(path).json()["colour_check"]
+    assert check["status"] == "clear"
+    assert check["licence"]["label"] == "white"
+
+    recheck = client.post(path + f"/documents/{document_id}/recheck")
+    assert recheck.status_code == 202
+    assert client.get(path).json()["colour_check"] == check
+    model.replies = [classified("vehicle_licence"), model_licence("red"), review]
+    deliver_check(relay, aws, "document.recheck", process)
+    rechecked = client.get(path).json()["colour_check"]
+    assert rechecked["licence"]["label"] == "red"
+    assert rechecked["status"] == "discrepancy"
+    assert len(model.message_calls) == 6
+
+    run_live_document_check(checks[-1], listing_client, agent_client)
+    assert len(model.message_calls) == 6
+    assert client.delete(path + f"/documents/{document_id}").status_code == 204
+    assert client.get(path).json()["colour_check"]["photo_outcome"] == "pending"
+    model.replies = [review]
+    recheck_removed_document(listing_id, document_id, listing_client, agent_client)
+    removed = client.get(path).json()["colour_check"]
+    assert removed["licence"]["label"] is None
+    assert removed["status"] == "incomplete"
+    assert len(model.message_calls) == 7
     agent_http.close()
     listing_http.close()

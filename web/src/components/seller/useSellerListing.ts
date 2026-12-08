@@ -14,6 +14,7 @@ import type {
 import { isSellerView } from "./seller-owner";
 
 export const CHECKING_POLL_INTERVAL_MS = 3_000;
+const COLOUR_REVIEW_POLLS = 12;
 
 export type DocumentChange =
   | { kind: "added" | "rechecked"; document: SellerListingDocumentOut }
@@ -87,14 +88,16 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
   const live = listing?.status === "live";
   const checking = listing?.status === "checking" ||
     (live && isSellerView(listing) && listing.documents.some(documentCheckActive));
+  const pendingColour = live && isSellerView(listing) && listing.colour_check?.photo_outcome === "pending";
   useEffect(() => {
-    if (!checking) return;
+    if (!checking && !pendingColour) return;
     let stopped = false;
+    let remainingColourPolls = COLOUR_REVIEW_POLLS;
     let timer: ReturnType<typeof setTimeout>;
     function schedule() {
       timer = setTimeout(async () => {
         await reload();
-        if (!stopped) schedule();
+        if (!stopped && (checking || --remainingColourPolls > 0)) schedule();
       }, CHECKING_POLL_INTERVAL_MS);
     }
     schedule();
@@ -102,7 +105,7 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [checking, reload]);
+  }, [checking, pendingColour, reload]);
 
   function recordDocument(change: DocumentChange) {
     const owner = reads.current;
