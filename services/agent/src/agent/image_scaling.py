@@ -33,7 +33,7 @@ class ModelImage:
     media_type: str
 
 
-def fit_image(data: bytes, media_type: str) -> ModelImage:
+def fit_image(data: bytes, media_type: str, *, long_edge: int | None = None) -> ModelImage:
     """The image as it is when it is inside the limits, otherwise a JPEG scaled down to a
     long edge of SCALED_LONG_EDGE_PIXELS."""
     try:
@@ -41,14 +41,15 @@ def fit_image(data: bytes, media_type: str) -> ModelImage:
         width, height = image.size
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ImageCannotBeOpened from exc
-    if fits(data) and max(width, height) <= MAX_EDGE_PIXELS:
+    if long_edge is None and fits(data) and max(width, height) <= MAX_EDGE_PIXELS:
         return ModelImage(data, media_type)
     try:
         # Phone photos store their rotation as EXIF; apply it before the pixels are resampled.
         scaled = ImageOps.exif_transpose(image).convert("RGB")
     except OSError as exc:
         raise ImageCannotBeOpened from exc
-    scaled.thumbnail((SCALED_LONG_EDGE_PIXELS, SCALED_LONG_EDGE_PIXELS), Image.Resampling.LANCZOS)
+    edge = long_edge or SCALED_LONG_EDGE_PIXELS
+    scaled.thumbnail((edge, edge), Image.Resampling.LANCZOS)
     for quality in JPEG_QUALITIES:
         buffer = io.BytesIO()
         scaled.save(buffer, format="JPEG", quality=quality)

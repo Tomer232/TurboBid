@@ -71,6 +71,7 @@ class ModelCall:
     reply_schema: dict[str, Any]
     max_tokens: int
     effort: str
+    trace_content: bool = True
 
 
 @dataclass(frozen=True)
@@ -166,7 +167,13 @@ class BedrockClient:
             "output_config": _output_config(call.reply_schema, call.effort),
         }
         return self._ask(
-            call.model_id, body, _traceable_prompt(call), {"effort": call.effort}, trace, name
+            call.model_id,
+            body,
+            _traceable_prompt(call) if call.trace_content else None,
+            {"effort": call.effort},
+            trace,
+            name,
+            trace_content=call.trace_content,
         )
 
     def ask_with_tools(self, step: ToolStep, trace: Any | None, name: str) -> ModelReply:
@@ -194,6 +201,8 @@ class BedrockClient:
         metadata: Mapping[str, Any],
         trace: Any | None,
         name: str,
+        *,
+        trace_content: bool = True,
     ) -> ModelReply:
         generation = self.tracer.start_generation(
             trace, name, model_id=model_id, prompt=prompt, metadata=metadata
@@ -210,7 +219,9 @@ class BedrockClient:
             generation,
             input_tokens=reply.input_tokens,
             output_tokens=reply.output_tokens,
-            output=reply.output if reply.output is not None else reply.content,
+            output=(reply.output if reply.output is not None else reply.content)
+            if trace_content
+            else None,
             metadata={"stop_reason": reply.stop_reason},
         )
         return reply

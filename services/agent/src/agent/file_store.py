@@ -30,9 +30,18 @@ class FileStore:
     def __init__(self, s3: Any) -> None:
         self.s3 = s3
 
-    def read(self, bucket: str, key: str) -> bytes:
+    def read(self, bucket: str, key: str, *, max_bytes: int | None = None) -> bytes:
         try:
-            return self.s3.get_object(Bucket=bucket, Key=key)["Body"].read()
+            body = self.s3.get_object(Bucket=bucket, Key=key)["Body"]
+            try:
+                if max_bytes is None:
+                    return body.read()
+                data = body.read(max_bytes + 1)
+                if len(data) > max_bytes:
+                    raise ObjectNotFound(key)
+                return data
+            finally:
+                body.close()
         except ClientError as error:
             code = error.response.get("Error", {}).get("Code")
             if code in MISSING_OBJECT_CODES:
