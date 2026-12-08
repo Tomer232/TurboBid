@@ -29,7 +29,14 @@ Cross-check exterior body paint in the seller's gallery, the accepted vehicle li
 ## Targeted Audi smoke after deployment
 
 1. As the listing owner, open the existing Audi and note the current licence check status and gallery in My listings. Open the same detail page as a buyer in Hebrew and English. Record only the displayed colour labels and outcomes.
-2. From the instance, request one evaluation for that Audi through the loopback listing service using its listing UUID and `POST /internal/v1/listings/{id}/evaluate?review_colour=1`. Use the owner view to obtain the ID and avoid putting photo URLs, plates or document details in shared logs. If absent from the cache, expect one exterior vision generation. Check the single `exterior_colour_review` trace and inspect the current three labels, supporting photos, and any conflict or uncertainty. The targeted endpoint updates badges. Normal worker checks also refresh the search card.
+2. From the instance, request one evaluation through the loopback listing service. Enter the listing UUID from the owner view. If the current evidence has yet to be reviewed, expect one exterior vision generation. Check the `exterior_colour_review` trace and inspect the current labels, supporting photos and flagged pairs in the UI. The targeted endpoint updates badges. The normal worker flow also refreshes the search card.
+
+   ```bash
+   read -r -p 'Audi listing UUID: ' listing_id
+   curl --fail-with-body --silent --show-error --output /dev/null --request POST \
+     "http://127.0.0.1:8001/internal/v1/listings/${listing_id}/evaluate?review_colour=1"
+   ```
+
 3. Repeat the identical call after a successful review and reload both pages. Expect the same outcome and no added generation. If the real evidence is inconsistent or unusable, verify the actual discrepancy or incomplete result. Leave the Audi's real evidence in place.
 
 ## Out of scope

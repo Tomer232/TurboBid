@@ -777,6 +777,7 @@ def test_016_ac7_late_check_result_409_is_acked_and_logged(
     [
         ("listing.created", "checking", {"listing_id": LISTING_ID}, "1"),
         ("listing.photos_changed", "live", {"listing_id": LISTING_ID}, "1"),
+        ("document.added", "live", {"listing_id": LISTING_ID, "document_id": DOC_A}, "1"),
         ("document.removed", "live", {"listing_id": LISTING_ID, "document_id": DOC_A}, "1"),
         ("badges.reevaluate", "live", {}, None),
     ],

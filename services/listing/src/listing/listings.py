@@ -21,7 +21,7 @@ from listing.auction_rules import minimum_bid, reserve_met
 from listing.auth import DB, CurrentUser, OptionalUser
 from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
-from listing.colour_checks import colour_evidence, current_check, listing_photos, photo_disagrees
+from listing.colour_checks import colour_evidence, current_check, listing_photos
 from listing.facts import replace_submission_facts
 from listing.gallery import cover_refs, photo_refs
 from listing.listing_evidence import (
@@ -262,7 +262,6 @@ def _colour_detail(
     if cached is None or cached.evidence == sources.key():
         return check, None
     # A photo or accepted licence changed after the last worker evaluation.
-    evidence.photo_colour_mismatch = photo_disagrees(check)
     colour, reasons = badge_rules.combine("identity", badge_rules.identity_reasons(evidence))
     coverage = badge_rules.coverage(evidence, "identity")
     return check, SellerBadgeOut(
