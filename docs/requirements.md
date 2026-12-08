@@ -138,7 +138,7 @@ The model reads documents. Code decides everything in this section.
 | C-7 | **Mileage timeline.** All dated readings are put on one line: the registry's last test, `registry_history`, inspection reports, garage invoices, the odometer photo and the seller's typed mileage (dated at submission). Any reading lower than an earlier-dated one is a red History reason naming both readings | M |
 | C-8 | **Never-tested cars.** With no registry reading, the listing shows the mileage as "seller-reported". It becomes "confirmed by document" when a dated inspection report or garage invoice carries a reading that fits the timeline | M |
 | C-9 | A badge is stored with at least one reason. Each reason has the rule id, the facts it used, and their sources and dates. A badge without a reason is rejected on write, in code | M |
-| C-10 | Badge code takes validated evidence in and gives colours and reasons out. It has no Bedrock dependency | M |
+| C-10 | No model output can set a badge green or red. Badge code takes validated evidence in and gives colours and reasons out, and has no Bedrock dependency. The one model-derived input is the exterior colour review (C-20): its paint label is compared in code and can only add a yellow Identity reason (ADR 007) | M |
 | C-11 | The listing shows the registry data date and each document's type and issue date | M |
 | C-12 | **Coverage.** Each badge shows how many of its possible sources were present ("based on 2 of 4 sources") and names the missing ones | M |
 | C-13 | **Seller nudge.** For each badge that is not green, the seller sees which document would improve it. Computed from the rules, not by a model | M |

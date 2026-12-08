@@ -41,7 +41,7 @@ def test_c20_multiple_angles_are_reviewed_once_and_confidential_content_is_not_t
     blocks = call["messages"][0]["content"]
     assert json.loads(blocks[0]["text"]) == {"licence": None, "registry": "לבן"}
     assert [block["type"] for block in blocks].count("image") == 2
-    assert call["max_tokens"] == 512
+    assert call["max_tokens"] == 1000
     assert "ONE source" in call["system"]
     (parent,) = trace.observations
     (generation,) = parent.children

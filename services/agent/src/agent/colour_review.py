@@ -148,7 +148,7 @@ def _review(
         system=SYSTEM,
         content=content,
         reply_schema=REPLY_SCHEMA,
-        max_tokens=512,
+        max_tokens=1000,
         effort="low",
         trace_content=False,
     )
