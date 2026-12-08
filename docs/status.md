@@ -3,26 +3,29 @@
 | | |
 |---|---|
 | Last session | 2026-12-08 |
-| TurboBid `main` synced to | fb2213c (PR #122 merge). Last tag `v0.5.0` on f043f2c |
-| Course repo synced to | bda534a (6 Dec: README links the Langfuse tutorial as lesson 21; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
+| TurboBid `main` synced to | 6da398d (PR #123 merge), deployed. Last tag `v0.5.0` on f043f2c |
+| Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Next session, in order
-- **Start the instance, then deploy `main`.** The keeper stopped it at 01:01 on 8 Dec; the Deploy runs for a43a414 and fb2213c failed with an SSH timeout, so the site still serves the build before 023b. Starting it needs Tomer's yes. Then re-run the last Deploy
-- **Spec 023 AC-16:** Tomer looks at the deployed site in both languages
-0. **Real runs still open from 7 Dec:** spec 021 AC-30 (Tomer reads the generated text for his three cars: the first real Bedrock call from the instance, which also proves the role's policy for the `us.` Sonnet profile) and spec 022 AC-15 (his own listing, failed with `mileage_evidence_missing`, submitted again, goes live with a yellow History)
-   - **Ask staff before 13 Dec:** the budget keeper (below) stops the instance at 08:00 and 16:00, in the middle of a presentation or the 15 Dec review. Only the lecturers can exempt an instance
-   - Tomer's `agropilot-dev-tomer-k` (stopped 29 Nov) and `tomer-k-ragflow` (stopped 30 Nov) will be terminated by the keeper around 14 and 15 Dec unless started once
-1. **Listings on the instance.** The registry is loaded (see "Done on 7 Dec"); the site has no listings yet. They need Tomer's real cars and documents
+- **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; Tomer decided on 8 Dec not to ask staff for an exemption, so it is started by hand before each demo, the 13 Dec presentation and the 15 Dec review
+- **Spec 023 AC-16:** Tomer looks at the deployed site in both languages (deployed on 8 Dec, 6da398d)
+- **Spec 021 AC-30 and spec 022 AC-15:** Tomer runs both on the site (the generated text for his three cars; his own listing with a yellow History)
+1. **Listings.** One is live (Tomer's Audi Q3, ends 14 Dec). Tomer will give plates of friends' and family's cars, used with their agreement, as the basic listings
 2. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
-3. **First real Bedrock call** (J-3 smoke script, or one real listing with documents). Costs model calls: Tomer's yes first. It also proves the instance role's policy for the `us.` profile
-4. **Real checks still open on spec 011:** AC-9 (a broken commit leaves the previous release serving), AC-10 (each AWS service from the instance role), AC-11 (dead-letter queue), AC-13 (restore a dump), AC-14 (reboot)
-5. Still with staff: which OpenAI model may be the judge (the account has no GPT-4)
+3. **Judge model (NF-19):** Tomer picks from what the account has (see "Done on 8 Dec"); then `JUDGE_MODEL_ID` and the instance role
+4. **Real checks still open on spec 011** (Tomer's yes, 8 Dec): AC-9 (a broken commit leaves the previous release serving), AC-10 (each AWS service from the instance role), AC-11 (dead-letter queue), AC-13 (restore a dump)
+5. **Still no real call:** document reading (006b, needs real documents), an answer (008), a Titan embedding seen in a blended ranking
 6. Cut `v0.6.0`: `Unreleased` holds 017 to 023 and the instance change
 7. Tomer reviews the Hebrew added on 7 Dec: `web/messages/ui/he.json` (020a home and chat bar, 020b car page and badge headlines, 019b mileage warnings), `web/messages/he.json` (`history.mileage_photo_mismatch`) and `web/messages/email/he.json` (`mileage_evidence_missing`)
+- Tomer's `agropilot-dev-tomer-k` (stopped 29 Nov) and `tomer-k-ragflow` (stopped 30 Nov) will be terminated by the keeper around 14 and 15 Dec unless started once
 
 ## In progress
 
 ### Done on 8 Dec, all CI green
+- **Instance started and `main` deployed (Tomer's yes).** Started at 09:52 Israel time; the Deploy run for 6da398d was re-run and passed. From outside: both health routes `200`, `/he` and `/en` `200`, `/internal/...` `404`
+- **First real Bedrock call from the instance: works.** `POST /api/listing/listings/find` in English and in Hebrew returned the right typed filters in 0.6 to 1.2 s. This proves the instance role's policy for `us.anthropic.claude-sonnet-5-5` and the find-filters request shape (015). A Hebrew body sent from Git Bash with `curl -d` arrives mangled and gives empty filters: send it from a UTF-8 file with `--data-binary`
+- **OpenAI models in the account (read 8 Dec), for the judge:** on demand `openai.gpt-oss-20b-1:0`, `openai.gpt-oss-120b-1:0` and the two `gpt-oss-safeguard` models; by inference profile GPT 5.4, 5.5, 5.6 (Luna, Terra, Sol), 6 (Luna, Sol, Astra), 6.1 (Terra, Sol), 6.2 (Sol, Astra). No GPT-4
+- **The AWS connector is disconnected again** ("connection was invalidated"); this session used the `turbobid-course` CLI profile
 - **Spec 023, shadcn/ui and Tailwind: built (PRs #117 spec, #118 023a, #120 023c, #121 023b, #122 023d; #119 wordmark fix).** No CSS module is left and `check:styles` fails on one; Tailwind runs with its reset; every control is a shadcn component. What was decided in review is in spec 023 section 10. Not deployed yet (see "Next session")
 - **Tomer's PC went into standby twice on 7 Dec** (16:55 to 17:07, 19:23 to 00:56) and every Builder stopped with it. The app's keep-awake was on, so it was not an idle sleep: a closed lid or a manual Sleep. Long Builder runs need the lid open
 
