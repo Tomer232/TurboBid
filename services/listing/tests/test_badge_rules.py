@@ -592,6 +592,113 @@ def test_ac13_identity_red_yellow_and_green_together_is_red():
     assert [r.rule_id for r in identity.reasons] == ["identity.colour_mismatch"]
 
 
+@pytest.mark.parametrize(
+    ("licence_colour", "registry_colour"),
+    [
+        ("לבן", "שנהב לבן"),
+        ("שנהב לבן", "לבן"),
+        ("  PEARL   WHITE ", "שנהב לבן"),
+        ("לבן פנינה", "ivory white"),
+        ("ivory white", "שנהב לבן"),
+        ("אדום", "אדום בהיר"),
+        ("light red", "red"),
+        ("אדום בהיר", "light red metallic"),
+        ("dark gray metallic", "אפור כהה מטלי"),
+        ("אפור", "אפור מטל"),
+        ("silver", "כסוף כהה מטלי"),
+        ("blue", "תכלת מטאלי"),
+        ("שחור", "שחור פנינה"),
+        ("  Custom Paint  ", "custom paint"),
+    ],
+)
+@pytest.mark.parametrize("change_flag", [False, True])
+def test_028_vc1_equivalent_paint_colours_agree(
+    licence_colour: str, registry_colour: str, change_flag: bool
+) -> None:
+    inputs = scenario(
+        licence(**MATCHING_LICENCE, colour=licence_colour),
+        facts=registry(colour=registry_colour, **{"flag.colour_changed": change_flag}),
+    )
+    identity = badge(inputs, "identity")
+    assert identity.colour == "green"
+    assert [r.rule_id for r in identity.reasons] == ["identity.licence_matches"]
+
+
+@pytest.mark.parametrize(
+    ("licence_colour", "registry_colour"),
+    [
+        ("אדום מטל", "שנהב לבן"),
+        ("אדום כהה", "אדום בהיר"),
+        ("light red", "dark red"),
+        ("light gray metallic", "אפור כהה מטלי"),
+        ("רב גווני", "לבן"),
+        ("multicolour", "white"),
+        ("לבן", "לבן ושחור"),
+        ("לבן", "לא ידוע"),
+        ("white", "white custom metallic"),
+        ("white", "whitewash"),
+        ("אפור", "אפור כחול מטלי"),
+        ("silver", "gray metallic"),
+    ],
+)
+def test_028_vc2_distinct_or_unrecognized_paint_still_differs(
+    licence_colour: str, registry_colour: str
+) -> None:
+    inputs = scenario(licence(colour=licence_colour), facts=registry(colour=registry_colour))
+    identity = badge(inputs, "identity")
+    assert identity.colour == "red"
+    assert [r.rule_id for r in identity.reasons] == ["identity.colour_mismatch"]
+
+
+@pytest.mark.parametrize(
+    ("change_flag", "expected_colour", "reason_id"),
+    [
+        (False, "red", "identity.colour_mismatch"),
+        (True, "yellow", "identity.mismatch_explained"),
+        (None, "green", "identity.licence_matches"),
+    ],
+)
+def test_028_vc2_vc3_colour_difference_keeps_flag_semantics_and_raw_evidence(
+    change_flag: bool | None, expected_colour: str, reason_id: str
+) -> None:
+    inputs = scenario(
+        licence(**MATCHING_LICENCE, colour="  Red Metallic "),
+        facts=registry(colour="שנהב לבן", **{"flag.colour_changed": change_flag}),
+    )
+    identity = badge(inputs, "identity")
+    assert identity.colour == expected_colour
+    (reason,) = identity.reasons
+    assert reason.rule_id == reason_id
+    if change_flag is not None:
+        assert reason.params == {
+            "field": "colour",
+            "licence": "  Red Metallic ",
+            "registry": "שנהב לבן",
+        }
+        assert reason.fact_ids == (
+            "vehicle_licence:colour",
+            "registry:colour",
+            "registry:flag.colour_changed",
+        )
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "expected"),
+    [
+        ("Red", "אדום בהיר", "compatible"),
+        ("אדום כהה", "light red", "conflict"),
+        ("שנהב לבן", "אדום", "conflict"),
+        ("רב גווני", "white", "uncertain"),
+        ("unknown", "unknown", "uncertain"),
+    ],
+)
+def test_028_vc1_vc2_paint_comparison_distinguishes_conflict_from_uncertainty(
+    first: str, second: str, expected: str
+) -> None:
+    assert badge_rules.compare_paint_colours(first, second) == expected
+    assert badge_rules.compare_paint_colours(second, first) == expected
+
+
 def test_grey_only_when_nothing_else_fires():
     """A pre-2017 car with a registry reading and no documents is grey; with a business
     owner it is yellow."""

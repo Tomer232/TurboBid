@@ -33,7 +33,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
 from itertools import groupby
-from typing import Any
+from typing import Any, Literal
 
 RED = "red"
 YELLOW = "yellow"
@@ -433,6 +433,88 @@ def mileage_label(evidence: Evidence) -> str:
 # ---------- identity (C-3) ----------
 
 
+_PAINT_BASE_COLOURS = {
+    "לבן": "white",
+    "white": "white",
+    "שחור": "black",
+    "black": "black",
+    "אפור": "grey",
+    "grey": "grey",
+    "gray": "grey",
+    "כסף": "silver",
+    "כסוף": "silver",
+    "silver": "silver",
+    "אדום": "red",
+    "red": "red",
+    "כחול": "blue",
+    "blue": "blue",
+    "ירוק": "green",
+    "green": "green",
+    "צהוב": "yellow",
+    "yellow": "yellow",
+    "כתום": "orange",
+    "orange": "orange",
+    "חום": "brown",
+    "brown": "brown",
+    "בז": "beige",
+    "beige": "beige",
+    "זהב": "gold",
+    "זהוב": "gold",
+    "gold": "gold",
+    "ברונזה": "bronze",
+    "bronze": "bronze",
+    "סגול": "purple",
+    "purple": "purple",
+    "ורוד": "pink",
+    "pink": "pink",
+}
+_PAINT_SHADES = {
+    "שנהב לבן": ("white", "ivory"),
+    "לבן שנהב": ("white", "ivory"),
+    "ivory white": ("white", "ivory"),
+    "ivory-white": ("white", "ivory"),
+    "שן פיל": ("white", "ivory"),
+    "תכלת": ("blue", "light"),
+    "אפור פלדה": ("grey", "steel"),
+    "steel grey": ("grey", "steel"),
+    "steel gray": ("grey", "steel"),
+}
+_PAINT_SHADE_MODIFIERS = {"בהיר": "light", "light": "light", "כהה": "dark", "dark": "dark"}
+_PAINT_FINISHES = frozenset({"מטל", "מטלי", "מטאלי", "פנינה", "metallic", "pearl"})
+
+
+def _paint_colour(label: str) -> tuple[str, str | None] | None:
+    """Recognize a whole single-colour label after removing known finish words."""
+    label = " ".join(word for word in label.split() if word not in _PAINT_FINISHES)
+    if label in _PAINT_SHADES:
+        return _PAINT_SHADES[label]
+    base, _, modifier = label.partition(" ")
+    if base in _PAINT_SHADE_MODIFIERS:
+        base, modifier = modifier, base
+    family = _PAINT_BASE_COLOURS.get(base)
+    shade = _PAINT_SHADE_MODIFIERS.get(modifier)
+    if family is None or (modifier and shade is None):
+        return None
+    return family, shade
+
+
+def compare_paint_colours(
+    first: str, second: str
+) -> Literal["compatible", "conflict", "uncertain"]:
+    """Compare two paint labels without inferring a family for unknown or mixed colours."""
+    first_paint = _paint_colour(normalize_text(first))
+    second_paint = _paint_colour(normalize_text(second))
+    if first_paint is None or second_paint is None:
+        return "uncertain"
+    first_family, first_shade = first_paint
+    second_family, second_shade = second_paint
+    if first_family == second_family and (
+        first_shade is None or second_shade is None or first_shade == second_shade
+    ):
+        return "compatible"
+    return "conflict"
+
+
 def _same(name: str, licence_value: Any, registry_value: Any) -> bool:
     if name == "plate":
         return normalize_plate(licence_value) == normalize_plate(registry_value)
@@ -442,7 +524,11 @@ def _same(name: str, licence_value: Any, registry_value: Any) -> bool:
         return as_int(licence_value) == as_int(registry_value)
     if name.endswith("_date"):
         return as_date(licence_value) == as_date(registry_value)
-    return normalize_text(licence_value) == normalize_text(registry_value)
+    licence_label = normalize_text(licence_value)
+    registry_label = normalize_text(registry_value)
+    return licence_label == registry_label or (
+        name == "colour" and compare_paint_colours(licence_label, registry_label) == "compatible"
+    )
 
 
 def _explained_or_contradicted(
