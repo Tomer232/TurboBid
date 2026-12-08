@@ -39,6 +39,8 @@ Cross-check exterior body paint in the seller's gallery, the accepted vehicle li
 
 3. Repeat the identical call after a successful review and reload both pages. Expect the same outcome and no added generation. If the real evidence is inconsistent or unusable, verify the actual discrepancy or incomplete result. Leave the Audi's real evidence in place.
 
+If the first review reports unavailable and its trace shows a timeout, wait for the five-minute cooldown and retry this Audi once. Bedrock's first use of a structured schema can include a compilation step that outlasts the listing request budget. [Bedrock structured output request workflow](https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html)
+
 ## Out of scope
 
 Damage, body type, make or model inspection, new cloud infrastructure, backfill and deployment.
