@@ -114,7 +114,7 @@ Toyota Corolla Hybrid 2021     15px, weight 600
 - **HM-2** Featured uses the responsive cover and side-photo layout defined in [spec 025](025-wide-photo-collage.md).
 - **HM-3** On the cover: a "Featured" label at the top inline start, which adds "all checks green" only when the three badges are green; and the CD-1 pill, with the word "Bid" before the price. The whole mosaic links to the car page.
 - **HM-4** Previous and next buttons, 44px, at the bottom inline end of the mosaic, shown when there is more than one featured car. The mosaic also advances by itself every 8 seconds. It pauses on hover, on focus inside it and while the tab is hidden, and it never advances by itself when the visitor prefers reduced motion. The arrows are mirrored in Hebrew (I-3).
-- **HM-5** Under the mosaic, one wrapping row: the car's name and year in `h1`, the facts line in mono, the three badge pills, then the seller's title in `ink-muted`, automatic direction (I-4).
+- **HM-5** Under the mosaic, one wrapping row holds the buyer-facing title from spec 026 in `h1`, the facts line in mono and the three badge pills.
 - **HM-6 Two rows**, side by side from 1,000px, stacked below it: "Ending soon" (`sort=ending`, 3 cards) and "Best documented" (`sort=rank`, 3 cards). Each has a "See all" link that sets the list's sort (HM-8) and scrolls to it. A car may appear in a row and in Featured.
 - **HM-7 All auctions.** Heading, then at the inline end a Filter button and a Sort button, each with an icon and a word. Cards 4 across from 1,000px, 3 from 700px, 2 from 480px, 1 below. 12 per page; the next page loads when the end of the list comes within 400px of the window, with a status line while it loads and "That is every live car" at the end.
 - **HM-8** Filter opens a panel with the fields `BrowseFilters` has today; the button shows how many are set. Sort offers "Best documented" (`rank`, the default) and "Ending soonest" (`ending`). Both keep their state in the URL query as today (`lib/browse-query.ts`), so a reload and the back button keep the list.
@@ -166,7 +166,7 @@ WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auc
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-- **CP-1** Title: the car's name and year in 36px display type; under it the seller's title in `ink-muted`, automatic direction.
+- **CP-1** The buyer-facing title from spec 026 appears in 36px display type. Seller text belongs in the description section.
 - **CP-2** The listing gallery shares the Featured photo layout defined in [spec 025](025-wide-photo-collage.md). Its photos open the viewer.
 - **CP-3** "All photos (n)" on the last cell, and a click on any photo, open a full-window viewer: one photo at a time, previous and next, the count, Escape and a close button, focus returned to the photo that opened it. Built on the native `<dialog>`; no new dependency.
 - **CP-4 Shield badges.** Three tiles in one row above the price bar (stacked under 700px), each on the colour's tint: a shield icon 44x50 filled with the badge colour, holding a tick (green), a dash (yellow), an X (red) or nothing (grey); then two lines: a headline in 17px display type and the first reason of that badge in 13px.
