@@ -165,6 +165,8 @@ def test_c20_current_evidence_reused_and_replaced_in_seller_and_buyer_views(
     _store_licence(client, licence_id, "לבן שנהב")
     path = f"/api/v1/listings/{listing_id}"
     assert client.get(path).json()["colour_check"]["photo_outcome"] == "pending"
+    _evaluate(client, listing_id, review=False)
+    badges_without_vision = client.get(path).json()["badges"]
     _evaluate(client, listing_id)
     _evaluate(client, listing_id)
     assert transition(client, listing_id, "live").status_code == 200
@@ -175,6 +177,8 @@ def test_c20_current_evidence_reused_and_replaced_in_seller_and_buyer_views(
         assert buyer.get(path).json()["colour_check"] == owner["colour_check"]
     assert owner["colour_check"]["status"] == "clear"
     assert owner["colour_check"]["photos"]["photo_ids"] == [first_photo]
+    assert owner["badges"] == badges_without_vision
+    assert next(b for b in owner["badges"] if b["badge"] == "identity")["colour"] == "yellow"
 
     added = add_photo(client, listing_id, png_bytes(seed=123)).json()["id"]
     assert client.delete(f"{path}/photos/{first_photo}").status_code == 204
