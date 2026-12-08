@@ -3,15 +3,17 @@
 | | |
 |---|---|
 | Last session | 2026-12-08 |
-| TurboBid `main` synced to | 843add8 (PR #140, shared Chrome Q&A skill); 7d97032 (PR #139) verified on the live site. Last tag `v0.6.0` on a4445e7 |
+| TurboBid `main` synced to | 3a18fa1 (PR #145, spec 030). **Not deployed:** the instance was stopped by the keeper at 16:00 on 8 Dec, so the Deploy runs for ef2bd71 (#143) and 3a18fa1 (#145) failed or will fail; start the instance (Tomer's yes) and re-run Deploy. Live site is still on 26c1d1c or earlier. Last tag `v0.6.0` on a4445e7 |
 | Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## First priority: functionality before visual polish (Tomer, 8 Dec)
 
-- [ ] **Fix the known Audi Q&A failure first.** The buyer page says Petrol. In Chrome, “What type of fuel does this Audi use?” requested a vehicle licence and forwarded the question to the seller. Find the cause, then verify a fresh question returns petrol with a supporting registry citation. Exercise Hebrew and English using the shared live Q&A skill.
-- [ ] **Prove document upload through to an answer.** Exercise the seller listing and chat upload controls with the supported file formats and document types. Check processing, extracted facts against the original, badge changes where applicable, and a buyer answer that cites the correct document and page. Verify a rejected or unreadable upload shows a useful outcome and the seller can recover. The Audi's four exterior photos passed the photo-only listing flow; document extraction and retrieval still need separate evidence.
+- [ ] **Deploy and verify the fuel fix (spec 030, PR #145, merged, not deployed).** Cause: fuel, trim, gearbox, body type, seats and engine values were never copied into `listing.facts`, the only registry source `get_facts` reads; true for every listing. Migration 0015 fills existing listings. Live check after deploy: the fuel question on the Audi in English and Hebrew and one gearbox question, with the `turbobid-ask-ai` skill; pass is the right value, a registry citation, and no seller notification. RA-3 (a coded value such as `petrol` named in the answer's language) can only be judged live.
+- [ ] **Deploy and verify seller document results and recheck (spec 027, PR #143, merged, not deployed).** On the Audi seller page: read the existing licence result, press "Check again" once, confirm one file remains, facts and badges refresh, the auction end time is unchanged, then ask a document-backed question and inspect the citation. Before this PR one such question already passed (front tyre size, cited to the licence, page 1). Test gap: the browser mock reads every live upload as a vehicle licence, so no browser test covers a live upload read as the type the seller chose.
+- [ ] **Colour check, three sources (spec 029).** Text comparison (028, PR #142) is merged and not yet confirmed on the live Audi badge (white against ivory white should no longer be red). The three-source check is built on `feat/029-three-source-colour` by the Builder of the earlier session (not Opus); its PR opens after it chains its migration (0016) onto 0015. Review against spec 029, then the Audi smoke in the spec. One real vision call per listing: part of the checks Tomer already runs, no new resource.
 - [ ] **Prove the missing-evidence round trip with a genuinely unanswered question.** Confirm the AI acknowledges the gap, the seller receives the notification and sees the question in their queue, the seller replies, the buyer is notified, and the reply remains in the public listing Q&A after refresh, labelled as the seller's answer.
 - [ ] **Check answer quality across representative questions.** Include registry facts, seller-reported claims, document facts, missing or conflicting evidence and out-of-scope questions in both languages. Verify claims against citations for the same car. Record pass, failure or unverified for each flow and repeat failures after fixes. Review the other core journeys (find, sell, bid and close) for functional blockers before resuming cosmetic work.
+- **Known, not fixed:** when nothing answers a question the assistant picks the document to suggest freely; on the fuel question it suggested a vehicle licence, which carries no fuel field. Decide after the live answer-quality pass.
 
 ## Other open items and operating notes
 - **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; it is started by hand before each demo, the 13 Dec presentation and the 15 Dec review
@@ -27,6 +29,12 @@
 - Tomer's `agropilot-dev-tomer-k` (stopped 29 Nov) and `tomer-k-ragflow` (stopped 30 Nov) will be terminated by the keeper around 14 and 15 Dec unless started once
 
 ## In progress
+
+### Done on 8 Dec, evening session
+- **Merged, all CI green, none deployed (instance stopped):** PR #142 (028 colour text comparison), #143 (027 document results and recheck; backend reviewed against the spec line by line, web accepted on its tests), #144 (spec 030), #145 (030 built by an Opus Builder).
+- **027 review notes:** document chunks are now staged per check attempt and selected by `reading_revision`; `POST /internal/v1/search/listing` without `document_revisions` returns legacy chunks only, so any caller other than the answer route (eval harness) must send the map. A seller's own listing read takes a shared row lock (`listings.py: get_listing`), so it waits behind an in-flight bid or upload on that listing.
+- **Local tests:** the listing suite must run against the default `turbobid_test` database name; with a custom name `test_document_recheck_flow` cannot create the `vector` extension in its `_agent` database. A full run dies with hundreds of errors if WSL stops mid-run: hold it awake.
+- `docs/spec.md` and `docs/requirements.md` still describe the registry facts without the eight added by 030; spec 006a F-2 points to 030.
 
 ### Done on 8 Dec, second session, all CI green
 - **Spec 024 a, b, c built, merged and deployed (PRs #132, #135, #134).** Real calls on the instance: find returns `intent: sell` for "I want to sell my car" in Hebrew and English (0.9 to 1.2 s) and `find` for a search; a turn naming the seller's own live car returns that listing and an empty draft (2.5 s); a Hebrew turn with another seller's live plate reads mileage and price and reports `plate_already_listed` (0.9 s); a button turn 0.15 s; signed out `401`. Not yet done on the instance: a draft from a new plate, a plate photo, uploads in the chat (AC-24)
