@@ -165,7 +165,9 @@ def handle_document_removed(message: Message, deps: Deps) -> None:
 
 
 def handle_photos_changed(message: Message, deps: Deps) -> None:
-    """Review the current photos. Repeated deliveries reuse matching evidence."""
+    """Queue processing reviews the current photos. Twice is harmless because matching
+    evidence is reused.
+    """
     with keep_visible(message, deps.visibility_every_seconds):
         recheck_photos(_listing_id(message), deps.listing, deps.agent)
 
