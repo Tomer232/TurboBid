@@ -25,6 +25,7 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "users",
         "listings",
         "listing_status_events",
+        "listing_colour_reviews",
         "outbox",
         "alembic_version",
     }

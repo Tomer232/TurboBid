@@ -163,14 +163,15 @@ def test_l11d_unknown_photo_or_wrong_listing_is_404(client, add_vehicle):
 def test_ac19_delete_photo_rules(client, add_vehicle, db, aws):
     """AC-19 / L-11.e: deleting one of two photos on a live listing is 204 and the other
     becomes the cover; deleting the last one is 409 photo_required. On a draft, deleting
-    the last photo is 204. No event is emitted for photos."""
+    the last photo is 204. Only changes on the live listing announce a review (C-20)."""
     add_vehicle("1111111")
     sign_up(client)
     live = make_live(client, "1111111")
     lid = live["id"]
     first = live["photos"][0]["id"]
     second = add_photo(client, lid, png_bytes(seed=5)).json()["id"]
-    events_before = len(db.scalars(select(Outbox)).all())
+    photo_events = select(Outbox).where(Outbox.event_type == "listing.photos_changed")
+    assert len(db.scalars(photo_events).all()) == 1
 
     assert client.delete(f"/api/v1/listings/{lid}/photos/{first}").status_code == 204
     assert _photo_ids(client.get(f"/api/v1/listings/{lid}").json()) == [second]
@@ -180,12 +181,13 @@ def test_ac19_delete_photo_rules(client, add_vehicle, db, aws):
     last = client.delete(f"/api/v1/listings/{lid}/photos/{second}")
     assert last.status_code == 409
     assert last.json()["code"] == "photo_required"
-    assert len(db.scalars(select(Outbox)).all()) == events_before
+    assert len(db.scalars(photo_events).all()) == 2
 
     draft = _draft_without_photo(client, add_vehicle, "2222222")
     only = add_photo(client, draft).json()["id"]
     assert client.delete(f"/api/v1/listings/{draft}/photos/{only}").status_code == 204
     assert client.get(f"/api/v1/listings/{draft}").json()["photos"] == []
+    assert len(db.scalars(photo_events).all()) == 2
 
 
 def test_l11e_photo_changes_on_checking_and_closed(client, add_vehicle, engine):

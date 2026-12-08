@@ -204,6 +204,12 @@ RULE_CASES = [
         scenario(licence(colour=" לבן ")),
     ),
     (
+        "identity.photo_colour_mismatch",
+        "yellow",
+        replace(scenario(licence()), photo_colour_mismatch=True),
+        scenario(licence()),
+    ),
+    (
         "identity.ownership_date_mismatch",
         "red",
         scenario(licence(ownership_date="2021-03-01")),
