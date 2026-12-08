@@ -4,6 +4,8 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+## v0.6.0 - 2026-12-08
+
 ### Added
 
 - Sell in the chat, web part (spec 024c): the home chat bar gains an attach icon and, on phones and tablets only, a camera icon. Words about selling one's own car (find's `intent: sell`) or a chosen photo open a sell view in place of the browsing view, and the bar then posts to `POST /sell/turns` (a photo first to `POST /sell/plate-photos`). The log shows the seller's messages and photo thumbnails, the plate read, the registry card with the never-tested warning or the last-test mileage, each problem's sentence, what is still missing (the optional reserve mentioned once) and the five lengths as buttons. Every line comes from the catalogues in the page's language. When ready, a summary with the written title and description creates the draft, and the chat then shows the draft page's photos, documents, missing list and Submit; "Continue in the form" fills the sell form instead. A car the seller already has is shown with its status: a draft's changed values are saved with `PATCH`, a listing being checked or live only links to its pages. Signed out, the bar says to sign in. `429`, `503`, `listing_limit_reached` and `car_already_yours` have sentences, the last two with a link to My listings in the chat and in the sell form. The browser-test mock API answers the new routes and rules
