@@ -194,7 +194,7 @@ def _check_evaluable(listing: Listing, check_attempt: int | None) -> None:
 
 def _prepare_colour_review(
     listing_id: uuid.UUID, db: Session, check_attempt: int | None, request: Request, now: datetime
-) -> ListingColourReview | None:
+) -> None:
     # Serialize vision attempts without locking the auction row while waiting on Bedrock.
     db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"colour-review:{listing_id}"))))
     listing = db.get(Listing, listing_id)
@@ -205,7 +205,7 @@ def _prepare_colour_review(
     documents = read_documents(db, listing_id)
     cached = db.get(ListingColourReview, listing_id)
     if listing.status == ListingStatus.checking.value and _block(listing, facts, documents):
-        return cached
+        return
     inputs = badge_rules.RuleInputs(
         facts=tuple(rule_fact(f) for f in facts),
         documents=tuple(rule_document(d) for d in documents),
@@ -216,7 +216,7 @@ def _prepare_colour_review(
     photos = listing_photos(db, listing_id)
     evidence = colour_evidence(badge_rules.Evidence(inputs), [photo.id for photo in photos])
     state = request.app.state
-    return refresh_review(
+    refresh_review(
         db, listing_id, photos, evidence, cached, state.agent_client, state.file_store.bucket, now
     )
 
@@ -240,19 +240,26 @@ def evaluate_listing(
     Safe to repeat: the same facts and date give the same result (NF-6). Spec 017 CA-3: a
     check's evaluate is refused once the listing has left that check."""
     now = clock()
-    cached = (
+    if review_colour:
         _prepare_colour_review(listing_id, db, check_attempt, request, now)
-        if review_colour
-        else None
-    )
     listing = load_for_update(db, listing_id)
     _check_evaluable(listing, check_attempt)
+    db.flush()
+    result = evaluate_in_transaction(db, listing, now)
+    if result.blocked is not None:
+        db.rollback()
+    else:
+        db.commit()
+    return result
+
+
+def evaluate_in_transaction(db: Session, listing: Listing, now: datetime) -> EvaluateOut:
+    """Evaluate the current evidence while the caller holds the listing lock."""
     facts = list(db.scalars(select(Fact).where(Fact.listing_id == listing.id)))
     documents = read_documents(db, listing.id)
     if listing.status == ListingStatus.checking.value:
         blocked = _block(listing, facts, documents)
         if blocked is not None:
-            db.rollback()
             return EvaluateOut(blocked=blocked)
 
     inputs = badge_rules.RuleInputs(
@@ -264,9 +271,7 @@ def evaluate_listing(
     )
     photos = listing_photos(db, listing.id)
     evidence = colour_evidence(badge_rules.Evidence(inputs), [photo.id for photo in photos])
-    if not review_colour:
-        cached = db.get(ListingColourReview, listing.id)
-    check = current_check(evidence, cached)
+    check = current_check(evidence, db.get(ListingColourReview, listing.id))
     result = badge_rules.evaluate(replace(inputs, photo_colour_mismatch=photo_disagrees(check)))
     store_badges(db, listing.id, result.badges, now)
     listing.rank_key = rank_key(result.badges, _newest_document_date(documents))
@@ -281,7 +286,6 @@ def evaluate_listing(
             badges=result.badges,
         )
     )
-    db.commit()
     return EvaluateOut(
         blocked=None,
         badges=[badge_out(b) for b in result.badges],

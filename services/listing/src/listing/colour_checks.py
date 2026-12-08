@@ -158,17 +158,17 @@ def refresh_review(
     agent: AgentClient,
     bucket: str,
     now: datetime,
-) -> ListingColourReview | None:
+) -> None:
     """The caller serializes reviews so concurrent deliveries reuse this result."""
     key = evidence.key()
     if not photos:
-        return cached
+        return
     if (
         cached is not None
         and cached.evidence == key
         and (cached.review is not None or now - cached.attempted_at < RETRY_AFTER)
     ):
-        return cached
+        return
     body = ColourReviewIn(
         bucket=bucket,
         photos=[ReviewPhoto(key=p.s3_key, content_type=p.content_type) for p in photos],
@@ -185,4 +185,3 @@ def refresh_review(
     cached.evidence = key
     cached.review = review
     cached.attempted_at = now
-    return cached
