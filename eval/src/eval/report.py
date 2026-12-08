@@ -21,6 +21,7 @@ class RunInfo:
     embedding_model_id: str | None
     product_model_id: str | None
     judge_model_id: str | None
+    judge_backup_model_ids: list[str]
     registry_data_dates: list[str]
     langfuse: bool
 
@@ -79,17 +80,23 @@ def render_report(
         "|---|---|",
         f"| Embedding model | `{info.embedding_model_id}` |",
         f"| Product model | `{info.product_model_id}` |",
-        f"| Judge model | `{info.judge_model_id}` |",
+        f"| Judge model | {judge_models(info)} |",
         f"| Registry data date | {', '.join(info.registry_data_dates) or 'unknown'} |",
         "",
         *targets_section(summary),
         *extraction_section(summary["extraction"]),
         *retrieval_section(summary["retrieval"]),
         *answers_section(summary["answers"]),
-        *judge_section(summary["judge"]),
+        *judge_section(summary["judge"], info.product_model_id),
         *failing_section(results),
     ]
     return "\n".join(lines) + "\n"
+
+
+def judge_models(info: RunInfo) -> str:
+    """D-12: the main judge, then the backups in the order they are tried."""
+    backups = ", ".join(f"`{model_id}`" for model_id in info.judge_backup_model_ids) or "none"
+    return f"`{info.judge_model_id}`; backups, in order: {backups}"
 
 
 def number(value: float | None, digits: int = 2) -> str:
@@ -163,18 +170,35 @@ def answers_section(answers: dict[str, Any]) -> list[str]:
     ]
 
 
-def judge_section(judge: dict[str, Any]) -> list[str]:
+def judge_section(judge: dict[str, Any], product_model_id: str | None) -> list[str]:
     if judge["status"] != "run":
         return ["## Faithfulness (R-9)", "", "Not run: JUDGE_MODEL_ID is empty.", ""]
+    verdicts = [
+        f"  - `{model_id}`: {count}" for model_id, count in judge["verdicts_by_model"].items()
+    ]
     return [
         "## Faithfulness (R-9)",
         "",
+        writer_sentence(judge["model_id"], product_model_id),
+        "",
         f"- Judged faithful: {judge['faithful']} of {judge['judged']} answered "
         f"({number(judge['faithful_share'])}); failed judgements: {judge['failed_judgements']}.",
+        "- Verdicts per judge model:",
+        *verdicts,
         f"- Agreement with the hand verdicts: {number(judge['agreement'])} "
         f"on {judge['agreement_cases']} answers.",
         "",
     ]
+
+
+def writer_sentence(judge_model_id: str, product_model_id: str | None) -> str:
+    """D-13: a judge that wrote the answers shares their blind spots, so the report says so."""
+    if judge_model_id != product_model_id:
+        return f"The main judge, `{judge_model_id}`, is not the model that wrote the answers."
+    return (
+        f"The main judge, `{judge_model_id}`, is the model that wrote the answers (ADR 005): "
+        "the agreement with the hand verdicts below is the check on it."
+    )
 
 
 def failing_section(results: list[CaseResult]) -> list[str]:

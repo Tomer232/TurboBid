@@ -110,14 +110,16 @@ def known_verdicts(results: Iterable[CaseResult]) -> dict[str, bool]:
 
 def judge_summary(
     results: list[CaseResult],
-    model_id: str | None,
+    judge_chain: list[str],
     review: list[JudgeReviewCase],
     earlier_verdicts: dict[str, bool],
 ) -> dict[str, Any]:
     """EV-11. Agreement compares Tomer's verdicts with the judge's on the same answers,
-    found in this run or in an earlier run's results file."""
-    if model_id is None:
+    found in this run or in an earlier run's results file. `judge_chain` is the main judge
+    then the backups; empty when the judge did not run."""
+    if not judge_chain:
         return {"status": "not run", "model_id": None}
+    main_model_id, *backup_model_ids = judge_chain
     judged = [r for r in results if r.judge is not None]
     verdicts = {**earlier_verdicts, **known_verdicts(results)}
     pairs = [
@@ -129,7 +131,15 @@ def judge_summary(
     faithful = sum(bool(r.judge and r.judge.get("faithful")) for r in judged)
     return {
         "status": "run",
-        "model_id": model_id,
+        "model_id": main_model_id,
+        "backup_model_ids": backup_model_ids,
+        # D-12: how many verdicts each model of the chain gave, so a backup's share shows.
+        "verdicts_by_model": {
+            model_id: sum(
+                bool(r.judge and r.judge.get("judge_model_id") == model_id) for r in judged
+            )
+            for model_id in judge_chain
+        },
         "judged": len(judged),
         "faithful": faithful,
         "failed_judgements": sum(bool(r.judge and "error" in r.judge) for r in judged),

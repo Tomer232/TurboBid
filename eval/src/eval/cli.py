@@ -17,6 +17,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
+from tb_common.settings import SettingsError
+
 from eval.estimate import estimate_run
 from eval.judge import Judge
 from eval.report import (
@@ -110,8 +112,8 @@ def connect(settings: EvalSettings) -> Connections:
         services=Services(settings.listing_service_url, settings.agent_service_url),
         traces=traces_from_settings(settings),
         judge=(
-            Judge.on_bedrock(settings.aws_region, settings.judge_model_id)
-            if settings.judge_model_id
+            Judge.on_bedrock(settings.aws_region, settings.judge_chain)
+            if settings.judge_chain
             else None
         ),
     )
@@ -154,6 +156,7 @@ def run(
         embedding_model_id=settings.embedding_model_id,
         product_model_id=settings.product_model_id,
         judge_model_id=settings.judge_model_id,
+        judge_backup_model_ids=list(settings.judge_backup_model_ids),
         registry_data_dates=sorted(
             {
                 listing.registry_data_date
@@ -267,7 +270,7 @@ def summarise(
         case_types = {case.id: case.type for case in sets.answers}
         summary["answers"] = answers_summary(of["answers"], case_types)
         summary["judge"] = judge_summary(
-            of["answers"], settings.judge_model_id, sets.judge_review, earlier_verdicts
+            of["answers"], settings.judge_chain, sets.judge_review, earlier_verdicts
         )
     summary["targets"] = target_rows(targets(summary))
     return summary
@@ -294,4 +297,9 @@ def current_commit(repo: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     options = parse_options(sys.argv[1:] if argv is None else argv)
-    return run(options, EvalSettings.from_env(), Path.cwd())
+    try:
+        settings = EvalSettings.from_env()
+    except SettingsError as invalid:
+        print(f"The settings are not valid; nothing was run: {invalid}")
+        return NOT_VALID
+    return run(options, settings, Path.cwd())

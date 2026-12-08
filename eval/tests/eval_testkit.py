@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from botocore.exceptions import ClientError
 from eval.judge import Judge
 from eval.services import Services
 from eval.settings import EvalSettings
@@ -21,7 +22,8 @@ AGENT_URL = "http://agent.test"
 LISTING_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")
 LICENCE_ID = "00000000-0000-4000-8000-0000000000d1"
 INSPECTION_ID = "00000000-0000-4000-8000-0000000000d2"
-JUDGE_MODEL_ID = "openai.gpt-test-judge"
+JUDGE_MODEL_ID = "us.anthropic.claude-sonnet-5-5"
+JUDGE_BACKUP_MODEL_IDS = ("us.amazon.nova-pro-v1:0", "us.amazon.nova-2-lite-v1:0")
 SETTINGS = EvalSettings(
     listing_service_url=LISTING_URL,
     agent_service_url=AGENT_URL,
@@ -206,18 +208,27 @@ class FakeServices:
 
 
 class FakeJudgeRuntime:
-    """Bedrock's Converse for the judge; `replies` are returned in order."""
+    """Bedrock's Converse for the judge; `replies` are returned in order, and a reply that is
+    an exception is raised instead. With none left, the main judge's reply is a verdict."""
 
-    def __init__(self, *replies: dict[str, Any]) -> None:
+    def __init__(self, *replies: dict[str, Any] | Exception) -> None:
         self.replies = list(replies)
         self.requests: list[dict[str, Any]] = []
 
     def converse(self, **request: Any) -> dict[str, Any]:
         self.requests.append(request)
-        return self.replies.pop(0) if self.replies else verdict_reply(True)
+        reply = self.replies.pop(0) if self.replies else verdict_reply(True)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    @property
+    def models_called(self) -> list[str]:
+        return [request["modelId"] for request in self.requests]
 
 
 def verdict_reply(faithful: bool, unsupported: list[str] | None = None) -> dict[str, Any]:
+    """The main judge's reply: Claude's verdict as JSON in a text block."""
     verdict = {"faithful": faithful, "unsupported": unsupported or []}
     return {
         "stopReason": "end_turn",
@@ -225,8 +236,26 @@ def verdict_reply(faithful: bool, unsupported: list[str] | None = None) -> dict[
     }
 
 
-def fake_judge(*replies: dict[str, Any]) -> Judge:
-    return Judge(FakeJudgeRuntime(*replies), JUDGE_MODEL_ID)
+def nova_verdict_reply(faithful: bool, unsupported: list[str] | None = None) -> dict[str, Any]:
+    """A backup's reply: Nova's verdict as the input of its forced `verdict` tool call."""
+    verdict = {"faithful": faithful, "unsupported": unsupported or []}
+    tool_use = {"toolUseId": "tooluse-1", "name": "verdict", "input": verdict}
+    return {
+        "stopReason": "tool_use",
+        "output": {"message": {"role": "assistant", "content": [{"toolUse": tool_use}]}},
+    }
+
+
+def bedrock_error(code: str = "ServiceUnavailableException") -> ClientError:
+    """What botocore raises once its retries are spent."""
+    return ClientError({"Error": {"Code": code, "Message": "made up"}}, "Converse")
+
+
+MALFORMED_REPLY = {"stopReason": "end_turn", "output": {"message": {"content": [{"text": "?"}]}}}
+
+
+def fake_judge(*replies: dict[str, Any] | Exception, model_ids: list[str] | None = None) -> Judge:
+    return Judge(FakeJudgeRuntime(*replies), model_ids or [JUDGE_MODEL_ID])
 
 
 class FakeTraces:
