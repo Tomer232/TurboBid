@@ -74,7 +74,7 @@
             "title": "Seller Reply"
           },
           "sentences": {
-            "description": "Empty unless the status is `answered`",
+            "description": "Empty unless the status is `answered` or `partly_answered`, or `answered_by_seller` after `partly_answered`",
             "items": {
               "$ref": "#/components/schemas/SentenceOut"
             },
@@ -84,6 +84,7 @@
           "status": {
             "enum": [
               "answered",
+              "partly_answered",
               "not_provided",
               "declined",
               "failed",
@@ -114,6 +115,18 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "unanswered_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`partly_answered` only: what is still unanswered, in the assistant's words and the question's language. Kept after the seller replies",
+            "title": "Unanswered Note"
           }
         },
         "required": [
@@ -126,6 +139,7 @@
           "status",
           "sentences",
           "suggested_document_type",
+          "unanswered_note",
           "seller_reply",
           "seller_replied_at",
           "listing_title"
@@ -4254,7 +4268,7 @@
             "title": "Seller Reply"
           },
           "sentences": {
-            "description": "Empty unless the status is `answered`",
+            "description": "Empty unless the status is `answered` or `partly_answered`, or `answered_by_seller` after `partly_answered`",
             "items": {
               "$ref": "#/components/schemas/SentenceOut"
             },
@@ -4264,6 +4278,7 @@
           "status": {
             "enum": [
               "answered",
+              "partly_answered",
               "not_provided",
               "declined",
               "failed",
@@ -4294,6 +4309,18 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "unanswered_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`partly_answered` only: what is still unanswered, in the assistant's words and the question's language. Kept after the seller replies",
+            "title": "Unanswered Note"
           }
         },
         "required": [
@@ -4306,6 +4333,7 @@
           "status",
           "sentences",
           "suggested_document_type",
+          "unanswered_note",
           "seller_reply",
           "seller_replied_at"
         ],
@@ -7775,7 +7803,7 @@
     },
     "/api/v1/questions/{question_id}/reply": {
       "post": {
-        "description": "QA-8: the listing's seller answers a not_provided question, once.",
+        "description": "QA-8, spec 031 PA-4: the listing's seller answers a not_provided or partly_answered\nquestion, once. A partly answered question keeps its cited sentences.",
         "operationId": "reply_to_question_api_v1_questions__question_id__reply_post",
         "parameters": [
           {
@@ -8560,7 +8588,7 @@
     },
     "/api/v1/users/me/questions/awaiting-reply": {
       "get": {
-        "description": "QA-10: the seller's not_provided questions across their listings, oldest first.",
+        "description": "QA-10, spec 031 PA-5: the seller's questions waiting for a reply across their\nlistings, oldest first.",
         "operationId": "awaiting_reply_api_v1_users_me_questions_awaiting_reply_get",
         "responses": {
           "200": {

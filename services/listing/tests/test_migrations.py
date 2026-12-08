@@ -118,6 +118,8 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "status",
         "sentences",
         "suggested_document_type",
+        # Spec 031 PA-2.
+        "unanswered_note",
         "seller_reply",
         "seller_replied_at",
         "created_at",
@@ -501,6 +503,64 @@ def test_030_ac3_existing_listings_get_the_registry_facts_the_page_shows(databas
 
     command.downgrade(cfg, "0014")
     assert _facts_030(engine) == before
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def _question_031(conn: Connection, listing_id: uuid.UUID, status: str) -> uuid.UUID:
+    question_id = uuid.uuid4()
+    conn.execute(
+        text(
+            "INSERT INTO listing.questions (id, listing_id, asker_id, text, language, status) "
+            "SELECT :id, id, seller_id, 'Two things?', 'en', :status FROM listing.listings "
+            "WHERE id = :listing"
+        ),
+        {"id": question_id, "listing": listing_id, "status": status},
+    )
+    return question_id
+
+
+def _questions_031(engine: Engine) -> list[tuple]:
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT id, status, sentences FROM listing.questions ORDER BY id"))
+        return [tuple(row) for row in rows]
+
+
+def test_031_existing_questions_keep_their_status_and_partly_answered_is_allowed(
+    database_url,
+):
+    """Spec 031 section 3: 0017 changes no row; it allows `partly_answered` and a note, and
+    its downgrade removes both."""
+    url, engine = _scratch_database(database_url, "_mig031")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0016")
+    seller_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'q@example.com', 'Mig', 'x')"
+            ),
+            {"id": seller_id},
+        )
+        listing_id = _listing_030(conn, seller_id, "1000031", "live")
+        _question_031(conn, listing_id, "not_provided")
+        _question_031(conn, listing_id, "answered")
+    before = _questions_031(engine)
+
+    command.upgrade(cfg, "0017")
+    assert _questions_031(engine) == before
+    with engine.begin() as conn:
+        partly = _question_031(conn, listing_id, "partly_answered")
+        conn.execute(text("UPDATE listing.questions SET unanswered_note = 'Not in the documents.'"))
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM listing.questions WHERE id = :id"), {"id": partly})
+
+    command.downgrade(cfg, "0016")
+    columns = {c["name"] for c in inspect(engine).get_columns("questions", schema="listing")}
+    assert "unanswered_note" not in columns
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        _question_031(conn, listing_id, "partly_answered")
     command.upgrade(cfg, "head")
     engine.dispose()
 

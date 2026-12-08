@@ -541,11 +541,12 @@ class Photo(Base):
 
 
 class QuestionStatus(enum.StrEnum):
-    """Spec 008 QA-3: `pending` until agent-service answers; `not_provided` until the
-    seller replies."""
+    """Spec 008 QA-3: `pending` until agent-service answers; `not_provided` and
+    `partly_answered` (spec 031) until the seller replies."""
 
     pending = "pending"
     answered = "answered"
+    partly_answered = "partly_answered"
     not_provided = "not_provided"
     declined = "declined"
     failed = "failed"
@@ -581,6 +582,8 @@ class Question(Base):
     status: Mapped[str] = mapped_column(String(24))
     sentences: Mapped[list] = mapped_column(JSONB, default=list)
     suggested_document_type: Mapped[str | None] = mapped_column(String(24))
+    # Spec 031 PA-2: what a partly answered question still asks, in the assistant's words.
+    unanswered_note: Mapped[str | None] = mapped_column(Text)
     seller_reply: Mapped[str | None] = mapped_column(Text)
     seller_replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
