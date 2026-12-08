@@ -10,16 +10,12 @@ from dataclasses import dataclass
 
 from eval.sets import LoadedSets
 
-# On-demand prices in US dollars per million tokens, from the Amazon Bedrock pricing page
-# (aws.amazon.com/bedrock/pricing, us-east-1): Claude Sonnet's and Titan Text Embeddings V2's
-# standard rates. They are assumptions of this estimate, not settings: check them there before
-# a paid run.
-CLAUDE_SONNET_INPUT_PER_MILLION = 3.00
-CLAUDE_SONNET_OUTPUT_PER_MILLION = 15.00
+# Standard on-demand prices in US dollars per million tokens, us-east-1, read from the AWS Price
+# List API on 8 Dec 2026 (spec 013 D-14): Claude Sonnet 5.5 and Titan Text Embeddings V2. They
+# are assumptions of this estimate, not settings: check them again before a paid run.
+CLAUDE_SONNET_INPUT_PER_MILLION = 2.20
+CLAUDE_SONNET_OUTPUT_PER_MILLION = 11.00
 TITAN_EMBED_V2_INPUT_PER_MILLION = 0.02
-# The judge's model is not named yet (NF-19); this is a GPT-class price on Bedrock.
-JUDGE_INPUT_PER_MILLION = 0.15
-JUDGE_OUTPUT_PER_MILLION = 0.60
 
 
 @dataclass(frozen=True)
@@ -52,7 +48,11 @@ ANSWER_STEP_CALL = CallProfile(
     6_000, 800, CLAUDE_SONNET_INPUT_PER_MILLION, CLAUDE_SONNET_OUTPUT_PER_MILLION
 )
 ANSWER_STEP_CALLS = 3
-JUDGE_CALL = CallProfile(2_000, 300, JUDGE_INPUT_PER_MILLION, JUDGE_OUTPUT_PER_MILLION)
+# Every judge call is priced at the main judge's rate, Claude Sonnet 5.5: an upper estimate,
+# since the Nova backups cost less (D-14).
+JUDGE_CALL = CallProfile(
+    2_000, 300, CLAUDE_SONNET_INPUT_PER_MILLION, CLAUDE_SONNET_OUTPUT_PER_MILLION
+)
 
 
 @dataclass(frozen=True)
