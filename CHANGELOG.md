@@ -29,6 +29,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Fixed
 
+- The deploy stops, before writing anything, when an SSM parameter under `/turbobid/` has a name that is not a variable name (for example `/turbobid/demo/seller-1-password`), and names that parameter (never its value). It used to write a line the shell cannot read into `/etc/turbobid/turbobid.env`, which broke the migrations step and every later unit start
 - The "TurboBid" wordmark in the header is set in Archivo 800 as the design says, in both languages; it rendered at 700 because the heading style won over the wordmark's weight
 - The model statistics rebuild (spec 014, G-13) no longer runs a query per model group: recall campaigns are counted once per make, model and year in a single pass, so the first full registry load finishes instead of running for hours. The stored values are unchanged
 
