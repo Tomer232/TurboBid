@@ -21,7 +21,7 @@ from listing.auction_rules import minimum_bid, reserve_met
 from listing.auth import DB, CurrentUser, OptionalUser
 from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
-from listing.colour_checks import colour_evidence, current_check, listing_photos
+from listing.colour_checks import current_check, listing_photos, load_colour_evidence
 from listing.facts import replace_submission_facts
 from listing.gallery import cover_refs, photo_refs
 from listing.listing_evidence import (
@@ -29,9 +29,6 @@ from listing.listing_evidence import (
     public_badges,
     public_documents,
     public_facts,
-    read_documents,
-    rule_document,
-    rule_fact,
     seller_badges,
     seller_documents,
 )
@@ -46,7 +43,6 @@ from listing.models import (
     DocumentCheckStatus,
     DocumentType,
     Duration,
-    Fact,
     Fuel,
     Gearbox,
     Listing,
@@ -246,22 +242,15 @@ def _colour_detail(
 ) -> tuple[ColourCheckOut | None, SellerBadgeOut | None]:
     if listing.status == ListingStatus.draft.value:
         return None, None
-    inputs = badge_rules.RuleInputs(
-        facts=tuple(
-            rule_fact(f) for f in db.scalars(select(Fact).where(Fact.listing_id == listing.id))
-        ),
-        documents=tuple(rule_document(d) for d in read_documents(db, listing.id)),
-        history=(),
-        licensed_stations=frozenset(),
-        today=now.date(),
+    sources, inputs = load_colour_evidence(
+        db, listing.id, now.date(), photo_ids=(photo.id for photo in photos)
     )
-    evidence = badge_rules.Evidence(inputs)
-    sources = colour_evidence(evidence, sorted(photo.id for photo in photos))
     cached = db.get(ListingColourReview, listing.id)
     check = current_check(sources, cached)
     if cached is None or cached.evidence == sources.key():
         return check, None
     # A photo or accepted licence changed after the last worker evaluation.
+    evidence = badge_rules.Evidence(inputs)
     colour, reasons = badge_rules.combine("identity", badge_rules.identity_reasons(evidence))
     coverage = badge_rules.coverage(evidence, "identity")
     return check, SellerBadgeOut(

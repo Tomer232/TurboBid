@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -23,7 +24,8 @@ from tb_common.colour_review import (
 
 from listing import badge_rules
 from listing.agent_client import AgentClient, AgentUnavailable
-from listing.models import ListingColourReview, Photo
+from listing.listing_evidence import read_documents, rule_document, rule_fact
+from listing.models import Document, Fact, ListingColourReview, Photo
 
 RETRY_AFTER = timedelta(minutes=5)
 
@@ -54,15 +56,39 @@ class ColourEvidence:
         }
 
 
-def colour_evidence(evidence: badge_rules.Evidence, photo_ids: list[uuid.UUID]) -> ColourEvidence:
+def load_colour_evidence(
+    db: Session,
+    listing_id: uuid.UUID,
+    today: date,
+    *,
+    facts: Sequence[Fact] | None = None,
+    documents: Sequence[Document] | None = None,
+    photo_ids: Iterable[uuid.UUID] | None = None,
+) -> tuple[ColourEvidence, badge_rules.RuleInputs]:
+    """Select the same accepted licence and verified registry facts as the Identity rules."""
+    if facts is None:
+        facts = list(db.scalars(select(Fact).where(Fact.listing_id == listing_id)))
+    if documents is None:
+        documents = read_documents(db, listing_id)
+    if photo_ids is None:
+        photo_ids = db.scalars(select(Photo.id).where(Photo.listing_id == listing_id)).all()
+    inputs = badge_rules.RuleInputs(
+        facts=tuple(rule_fact(fact) for fact in facts),
+        documents=tuple(rule_document(document) for document in documents),
+        history=(),
+        licensed_stations=frozenset(),
+        today=today,
+    )
+    evidence = badge_rules.Evidence(inputs)
     licence = evidence.newest("vehicle_licence")
-    return ColourEvidence(
-        tuple(photo_ids),
+    sources = ColourEvidence(
+        tuple(sorted(photo_ids)),
         licence.document.id if licence else None,
         _label(licence.field("colour") if licence else None),
         _label(evidence.registry.get("colour")),
         evidence.value("flag.colour_changed") is True,
     )
+    return sources, inputs
 
 
 def _compare(left: str | None, right: str | None) -> Comparison:

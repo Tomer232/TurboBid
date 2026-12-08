@@ -25,14 +25,14 @@ from listing.auth import DB
 from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
 from listing.colour_checks import (
-    colour_evidence,
     current_check,
     listing_photos,
+    load_colour_evidence,
     photo_disagrees,
     refresh_review,
 )
 from listing.listing_card import CardInputs, render_card
-from listing.listing_evidence import read_documents, rule_document, rule_fact
+from listing.listing_evidence import read_documents
 from listing.listings import load_for_update
 from listing.model_stats import model_ref
 from listing.models import (
@@ -191,15 +191,15 @@ def _prepare_colour_review(
     cached = db.get(ListingColourReview, listing_id)
     if listing.status == ListingStatus.checking.value and _block(listing, facts, documents):
         return
-    inputs = badge_rules.RuleInputs(
-        facts=tuple(rule_fact(f) for f in facts),
-        documents=tuple(rule_document(d) for d in documents),
-        history=(),
-        licensed_stations=frozenset(),
-        today=now.date(),
-    )
     photos = listing_photos(db, listing_id)
-    evidence = colour_evidence(badge_rules.Evidence(inputs), [photo.id for photo in photos])
+    evidence, _ = load_colour_evidence(
+        db,
+        listing_id,
+        now.date(),
+        facts=facts,
+        documents=documents,
+        photo_ids=(photo.id for photo in photos),
+    )
     state = request.app.state
     refresh_review(
         db, listing_id, photos, evidence, cached, state.agent_client, state.file_store.bucket, now
@@ -229,7 +229,9 @@ def evaluate_listing(
         _prepare_colour_review(listing_id, db, check_attempt, request, now)
     listing = load_for_update(db, listing_id)
     _check_evaluable(listing, check_attempt)
-    db.flush()
+    if review_colour:
+        # Autoflush is off. Make a newly created review visible to the following lookup.
+        db.flush()
     result = evaluate_in_transaction(db, listing, now)
     if result.blocked is not None:
         db.rollback()
@@ -247,17 +249,18 @@ def evaluate_in_transaction(db: Session, listing: Listing, now: datetime) -> Eva
         if blocked is not None:
             return EvaluateOut(blocked=blocked)
 
-    inputs = badge_rules.RuleInputs(
-        facts=tuple(rule_fact(f) for f in facts),
-        documents=tuple(rule_document(d) for d in documents),
-        history=_history(db, listing.plate),
-        licensed_stations=_licensed_stations(db, facts),
-        today=now.date(),
+    evidence, inputs = load_colour_evidence(
+        db, listing.id, now.date(), facts=facts, documents=documents
     )
-    photos = listing_photos(db, listing.id)
-    evidence = colour_evidence(badge_rules.Evidence(inputs), [photo.id for photo in photos])
     check = current_check(evidence, db.get(ListingColourReview, listing.id))
-    result = badge_rules.evaluate(replace(inputs, photo_colour_mismatch=photo_disagrees(check)))
+    result = badge_rules.evaluate(
+        replace(
+            inputs,
+            history=_history(db, listing.plate),
+            licensed_stations=_licensed_stations(db, facts),
+            photo_colour_mismatch=photo_disagrees(check),
+        )
+    )
     store_badges(db, listing.id, result.badges, now)
     listing.rank_key = rank_key(result.badges, _newest_document_date(documents))
     listing.mileage_label = result.mileage_label
