@@ -122,6 +122,18 @@
         "title": "AnswerSentence",
         "type": "object"
       },
+      "AuctionDuration": {
+        "description": "The fixed auction lengths; the form's custom end time is not offered in the chat.",
+        "enum": [
+          "10m",
+          "1h",
+          "24h",
+          "7d",
+          "30d"
+        ],
+        "title": "AuctionDuration",
+        "type": "string"
+      },
       "BadgeColour": {
         "enum": [
           "green",
@@ -1562,6 +1574,41 @@
         "title": "PageIn",
         "type": "object"
       },
+      "PlatePhotoOut": {
+        "properties": {
+          "plate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "7 or 8 digits; null when none could be read in full",
+            "title": "Plate"
+          },
+          "seen": {
+            "$ref": "#/components/schemas/PlateSeen",
+            "description": "A plate on a car, the vehicle licence's plate field, or neither"
+          }
+        },
+        "required": [
+          "plate",
+          "seen"
+        ],
+        "title": "PlatePhotoOut",
+        "type": "object"
+      },
+      "PlateSeen": {
+        "enum": [
+          "plate",
+          "licence",
+          "neither"
+        ],
+        "title": "PlateSeen",
+        "type": "string"
+      },
       "Problem": {
         "properties": {
           "code": {
@@ -1738,6 +1785,205 @@
         "title": "SearchMode",
         "type": "string"
       },
+      "SellField": {
+        "description": "The draft fields the chat can ask for (SA-2).",
+        "enum": [
+          "plate",
+          "mileage",
+          "starting_price",
+          "reserve_price",
+          "duration"
+        ],
+        "title": "SellField",
+        "type": "string"
+      },
+      "SellFieldsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "asked": {
+            "description": "The fields the chat last asked for, in order",
+            "items": {
+              "$ref": "#/components/schemas/SellField"
+            },
+            "maxItems": 5,
+            "title": "Asked",
+            "type": "array"
+          },
+          "my_cars": {
+            "items": {
+              "$ref": "#/components/schemas/SellerCar"
+            },
+            "maxItems": 10,
+            "title": "My Cars",
+            "type": "array"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "asked",
+          "my_cars"
+        ],
+        "title": "SellFieldsIn",
+        "type": "object"
+      },
+      "SellFieldsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "dropped": {
+            "description": "Fields the model filled with a bad value",
+            "items": {
+              "$ref": "#/components/schemas/DroppedFilter"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuctionDuration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mileage": {
+            "anyOf": [
+              {
+                "description": "km",
+                "maximum": 999999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mileage"
+          },
+          "my_car": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `ref` of the car the text names",
+            "title": "My Car"
+          },
+          "plate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "7 or 8 digits",
+            "title": "Plate"
+          },
+          "reserve_price": {
+            "anyOf": [
+              {
+                "description": "NIS",
+                "maximum": 1000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Price"
+          },
+          "starting_price": {
+            "anyOf": [
+              {
+                "description": "NIS",
+                "maximum": 1000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starting Price"
+          }
+        },
+        "required": [
+          "dropped"
+        ],
+        "title": "SellFieldsOut",
+        "type": "object"
+      },
+      "SellerCar": {
+        "additionalProperties": false,
+        "description": "One of the seller's own open listings, as the model may see it: no plate, VIN or\nowner data (extra fields are refused).",
+        "properties": {
+          "make": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Make"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "ref": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "ref",
+          "title"
+        ],
+        "title": "SellerCar",
+        "type": "object"
+      },
       "SellerStatementIn": {
         "additionalProperties": false,
         "description": "A seller's published reply to an earlier question on this listing (Q-9).",
@@ -1786,7 +2032,7 @@
     }
   },
   "info": {
-    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 006b); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a); writing a listing's title and description (spec 021a).",
+    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 006b); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a); writing a listing's title and description (spec 021a); reading a seller's chat message and plate photo (spec 024a).",
     "title": "TurboBid agent-service",
     "version": "0.1.0"
   },
@@ -2489,6 +2735,147 @@
         "summary": "Search Listing",
         "tags": [
           "retrieval"
+        ]
+      }
+    },
+    "/internal/v1/sell/fields": {
+      "post": {
+        "description": "The draft values the seller's message states, with one model call (SA-2 to SA-4).",
+        "operationId": "read_sell_fields_internal_v1_sell_fields_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellFieldsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellFieldsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "sell_model_invalid"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "sell_unavailable"
+          }
+        },
+        "summary": "Read Sell Fields",
+        "tags": [
+          "sell"
+        ]
+      }
+    },
+    "/internal/v1/sell/plate-photo": {
+      "post": {
+        "description": "The plate in a photo of a car or of the vehicle licence, with one vision call (SA-5).",
+        "operationId": "read_plate_photo_internal_v1_sell_plate_photo_post",
+        "requestBody": {
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatePhotoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "payload_too_large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "unsupported_image"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error, unreadable_image"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "sell_unavailable"
+          }
+        },
+        "summary": "Read Plate Photo",
+        "tags": [
+          "sell"
         ]
       }
     }
