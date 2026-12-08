@@ -182,6 +182,15 @@ def test_ac11_question_events_notify_seller_and_asker(deps, service, fake_sns):
     assert forwarded["listing_id"] == answered["listing_id"] == LISTING_ID
 
 
+def test_spec033_qm4_a_question_removed_before_its_email_is_dropped(deps, service, fake_sns):
+    """Spec 033 QM-4, NF-24: listing-service refuses the record of a removed question with
+    404 question_not_found; the message ends without an email and without a retry."""
+    service.removed_questions.add(QUESTION)
+    question = {"question_id": QUESTION, "listing_id": LISTING_ID, "seller_id": SELLER}
+    run("question.forwarded", deps, **question)
+    assert fake_sns.calls == [] and service.records == {}
+
+
 def test_nb3_check_failed_notifies_the_seller(deps, service, fake_sns):
     """NB-3: `listing.check_failed` sends `check_failed` to the seller."""
     run(
