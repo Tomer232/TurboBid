@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import type { CarCard } from "./api/types";
+import { buyerListingTitle } from "./buyer-listing";
+
+const car: CarCard = {
+  make_en: "Audi",
+  make_he: "אאודי גרמניה",
+  model_he: "F3-TEST",
+  commercial_name: " Q3  ",
+  trim: " S LINE ",
+  year: 2024,
+  vin: null,
+  fuel: null,
+  owner_type: null,
+};
+const title = { en: "Inspected in May", he: "נבדקה במאי" };
+
+describe("buyer listing names (spec 026, CD-2, HM-5, CP-1)", () => {
+  it.each(["en", "he"] as const)("uses the same clean components in /%s", (locale) => {
+    expect(buyerListingTitle({ car, title }, locale)).toBe("Audi Q3 S-Line 2024");
+  });
+
+  it.each([
+    ["AUDI Q3 (S-LINE) 2024", "Audi Q3 (S-Line) 2024"],
+    ["Audi Q3 S LINE", "Audi Q3 S-Line 2024"],
+    ["Audi Q3 2024", "Audi Q3 S-Line 2024"],
+    ["AUDIQ3", "Audi AUDIQ3 S-Line 2024"],
+    ["Q32024", "Audi Q32024 S-Line 2024"],
+  ])("protects whole words and real model digits in %s", (commercial_name, expected) => {
+    expect(buyerListingTitle({ car: { ...car, commercial_name }, title }, "en")).toBe(expected);
+  });
+
+  it("keeps acronyms and multiword makes", () => {
+    expect(buyerListingTitle({
+      car: { ...car, make_en: "Land Rover", commercial_name: "LAND ROVER DEFENDER", trim: "V8" }, title,
+    }, "en")).toBe("Land Rover DEFENDER V8 2024");
+    expect(buyerListingTitle({ car: { ...car, make_en: "BMW", commercial_name: "iX3", trim: "M" }, title }, "en"))
+      .toBe("BMW iX3 M 2024");
+  });
+
+  it("uses only available clean fields in old snapshots", () => {
+    const old = { ...car, make_en: undefined, trim: undefined, year: null };
+    expect(buyerListingTitle({ car: old, title }, "en")).toBe("Q3");
+    expect(buyerListingTitle({ car: { ...old, commercial_name: null }, title }, "he")).toBeNull();
+    expect(buyerListingTitle({ car: { ...old, commercial_name: null, year: 2024 }, title }, "he")).toBe("2024");
+  });
+
+  it("retains the seller's localized title for personal imports", () => {
+    const personalImport = { plate: "", status: "personal_import" as const };
+    expect(buyerListingTitle({ car: personalImport, title }, "he")).toBe(title.he);
+    expect(buyerListingTitle({ car: personalImport, title: { ...title, en: "" } }, "en")).toBe(title.he);
+  });
+});

@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { PriceBar } from "@/components/auction/PriceBar";
 import { BadgeTiles } from "@/components/badges/BadgeTiles";
-import { CarNameAndYear } from "@/components/card/CarSummary";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
+import { BuyerListingName } from "@/components/listing/BuyerListingName";
 import { CarFacts } from "@/components/listing/CarFacts";
 import { DocumentFacts } from "@/components/listing/DocumentFacts";
 import { ENDING_SOON_COUNT, EndingSoon } from "@/components/listing/EndingSoon";
@@ -17,13 +17,14 @@ import type { Locale } from "@/i18n/routing";
 import { fetchBids, fetchListing, fetchListings, fetchQuestions } from "@/lib/api/listing-server";
 import { problemOf } from "@/lib/api/request";
 import type { BidOut, ListingDetailOut, ListingOut, Problem, QuestionOut } from "@/lib/api/types";
-import { carName } from "@/lib/car";
+import { buyerListingTitle } from "@/lib/buyer-listing";
+import { isPersonalImport } from "@/lib/car";
 import { inLocale } from "@/lib/localized-text";
 import { cn } from "@/lib/utils";
 
 const PAGE = "flex flex-col gap-6 px-4 pt-6 pb-12";
 
-// CP-1: the car's name and year in 36px display type.
+// CP-1: the car's name in 36px display type.
 const CAR_NAME = "font-display text-[36px] leading-[42px] font-extrabold tracking-[-0.01em] wrap-anywhere";
 
 // CP-11: one column under 1,000px, the sidebar after the main column. From 1,000px a 280px
@@ -67,7 +68,11 @@ async function loadEndingFirst(): Promise<ListingOut[] | Problem> {
 export async function generateMetadata({ params }: ListingPageProps): Promise<Metadata> {
   const { locale, id } = await params;
   const result = await loadListing(id);
-  return "listing" in result ? { title: inLocale(result.listing.title, locale) } : {};
+  if ("problem" in result) return {};
+  const title = buyerListingTitle(result.listing, locale);
+  if (title) return { title };
+  const t = await getTranslations({ locale, namespace: "listing" });
+  return { title: t("car_heading") };
 }
 
 /** W-2, U-1.a, CP-1 to CP-14: the car's name, its photos, the three badges, the price bar,
@@ -88,21 +93,15 @@ export default async function ListingPage({ params }: ListingPageProps) {
   }
   const { listing, bids, questions } = result;
   const live = listing.status === "live";
+  const sellerTitle = isPersonalImport(listing.car) ? "" : inLocale(listing.title, locale);
 
   return (
     // SH-3: on a live car, room for the last content to scroll clear of the chat bar.
     <div className={cn(PAGE, live && "pb-40")}>
       <CarQuestions listingId={listing.id} sellerId={listing.seller.id} live={live} initialQuestions={questions}>
-        <div className="flex flex-col gap-1">
-          <h1 className={CAR_NAME}>
-            <CarNameAndYear listing={listing} />
-          </h1>
-          {carName(listing.car, locale) && (
-            <p dir="auto" className="foreign text-ink-muted wrap-anywhere">
-              {inLocale(listing.title, locale)}
-            </p>
-          )}
-        </div>
+        <h1 className={CAR_NAME}>
+          <BuyerListingName listing={listing} />
+        </h1>
         <Gallery photos={listing.photos} />
         <div className={LAYOUT}>
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
@@ -117,6 +116,9 @@ export default async function ListingPage({ params }: ListingPageProps) {
               <h2 id="description-heading" className="type-h2">
                 {t("description_heading")}
               </h2>
+              {sellerTitle && (
+                <p dir="auto" className="foreign font-semibold wrap-anywhere">{sellerTitle}</p>
+              )}
               <p dir="auto" className="foreign whitespace-pre-line wrap-anywhere">
                 {inLocale(listing.description, locale)}
               </p>

@@ -29,9 +29,9 @@ describe("the listing card (CD-1 to CD-5)", () => {
     expect(pill(screen.getByRole("article"))).toHaveTextContent(/^Sold$/);
   });
 
-  it("AC-3 (CD-2): the name and year, then mileage and gearbox", () => {
+  it("AC-3 (CD-2), spec 026: the commercial title, then mileage and gearbox", () => {
     renderInApp(<ListingCard listing={asCard(liveListing(NOW))} />);
-    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("Mazda 3 2019");
+    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("Mazda 3 Sport 2019");
     expect(screen.getByText(/86,400/).closest("p")).toHaveTextContent("86,400 km · Automatic");
   });
 
@@ -61,7 +61,7 @@ describe("the listing card (CD-1 to CD-5)", () => {
 
   it("CD-4: the card links to its car page", () => {
     renderInApp(<ListingCard listing={asCard(liveListing(NOW))} />);
-    expect(screen.getByRole("link", { name: "Mazda 3 2019" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Mazda 3 Sport 2019" })).toHaveAttribute(
       "href",
       `/en/listings/${liveListing(NOW).id}`,
     );
@@ -74,9 +74,9 @@ describe("the listing card (CD-1 to CD-5)", () => {
     expect(why).toHaveAttribute("dir", "rtl");
   });
 
-  it("I-4, I-8.a: on the Hebrew page the name is Hebrew and the mileage reads left to right", () => {
+  it("I-4, spec 026: on the Hebrew page the commercial name is isolated and mileage reads left to right", () => {
     renderInApp(<ListingCard listing={asCard(endingSoonListing(NOW))} />, { locale: "he" });
-    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("טויוטה קורולה 2021");
+    expect(screen.getByText("Toyota Corolla 2021")).toHaveAttribute("dir", "auto");
     expect(screen.getByText("41,000")).toHaveAttribute("dir", "ltr");
   });
 

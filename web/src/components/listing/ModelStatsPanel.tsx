@@ -1,11 +1,12 @@
 import { Car } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { BIDI_TAGS, Ltr } from "@/components/text/Bidi";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { CarCard, ModelStatsOut, PersonalImportCard } from "@/lib/api/types";
-import { carName, isPersonalImport } from "@/lib/car";
+import { buyerCarFields, buyerModelName } from "@/lib/buyer-listing";
+import { isPersonalImport } from "@/lib/car";
 import { Mileage } from "./Mileage";
 import { FACT_LIST } from "./fact-list";
 
@@ -19,11 +20,10 @@ interface ModelStatsPanelProps {
  * car. Nothing when there are no figures. */
 export function ModelStatsPanel({ car, stats }: ModelStatsPanelProps) {
   const t = useTranslations("model_stats");
-  const locale = useLocale();
   const formats = useFormats();
   if (!stats || isPersonalImport(car)) return null;
-  const name = carName(car, locale);
-  if (!name || car.year === null) return null;
+  const name = buyerModelName(buyerCarFields(car)) || t("vehicle_model");
+  if (car.year === null) return null;
 
   const noFigure = <span className="text-ink-muted">{t("no_figure")}</span>;
   const rows: [string, ReactNode][] = [

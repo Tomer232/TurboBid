@@ -50,7 +50,7 @@ test.describe("016 AC-9 (MS-4): the model's statistics beside the badges", () =>
 
   test("in Hebrew the panel reads right to left with left-to-right numbers", async ({ page }) => {
     await page.goto(`/he/listings/${LISTING_IDS.live}`);
-    const panel = page.getByRole("region", { name: "על מאזדה 3 מודל 2019 בישראל" });
+    const panel = page.getByRole("region", { name: "על Mazda 3 מודל 2019 בישראל" });
     await expect(panel).toBeVisible();
     expect(await panel.evaluate((element) => getComputedStyle(element).direction)).toBe("rtl");
     await expect(panel.locator('[dir="ltr"]').filter({ hasText: "4,821" })).toHaveCount(1);

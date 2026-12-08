@@ -46,10 +46,10 @@ afterEach(() => {
 describe("Featured (HM-1 to HM-5)", () => {
   it("spec 025 (HM-2): the band shows up to five photos, the cover first", () => {
     renderInApp(<Featured cars={TWO_CARS} />);
-    const link = screen.getByRole("link", { name: /Mazda 3 2019/ });
+    const link = screen.getByRole("link", { name: /Mazda 3 Sport 2019/ });
     expect(link).toHaveAttribute("href", `/en/listings/${MAZDA.id}`);
     expect(link.querySelectorAll("img")).toHaveLength(5);
-    expect(link.querySelector("img")).toHaveAttribute("alt", "Mazda 3 2019");
+    expect(link.querySelector("img")).toHaveAttribute("alt", "Mazda 3 Sport 2019");
   });
 
   it("spec 025 (HM-2): a partial band includes every available photo", () => {
@@ -65,17 +65,18 @@ describe("Featured (HM-1 to HM-5)", () => {
     expect(screen.getByText("Featured · all checks green")).toBeInTheDocument();
   });
 
-  it("HM-3, HM-5: the pill says Bid before the price; under the photos the name, facts, badges and title", () => {
+  it("HM-3, HM-5, spec 026: the pill says Bid and the heading shows the commercial title", () => {
     renderInApp(<Featured cars={TWO_CARS} />);
     expect(screen.getByText("Bid")).toBeInTheDocument();
-    expect(shownName()).toBe("Mazda 3 2019");
-    expect(screen.getByText("Mazda 3, test valid until May")).toHaveAttribute("dir", "auto");
+    expect(shownName()).toBe("Mazda 3 Sport 2019");
+    expect(screen.queryByText("Mazda 3, test valid until May")).not.toBeInTheDocument();
     expect(document.querySelectorAll("[data-colour]")).toHaveLength(3);
   });
 
-  it("AC-28 (spec 021): the seller's title is the page language's one", () => {
+  it("spec 026: in Hebrew the entire commercial title is directionally isolated", () => {
     renderInApp(<Featured cars={TWO_CARS} />, { locale: "he" });
-    expect(screen.getByText("מאזדה 3 שמורה, טסט עד מאי")).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("Mazda 3 Sport 2019")).toHaveAttribute("dir", "auto");
+    expect(screen.queryByText("מאזדה 3 שמורה, טסט עד מאי")).not.toBeInTheDocument();
     expect(screen.queryByText("Mazda 3, test valid until May")).not.toBeInTheDocument();
   });
 
@@ -84,7 +85,7 @@ describe("Featured (HM-1 to HM-5)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next featured car" }));
     expect(shownName()).toBe("Toyota Corolla 2021");
     fireEvent.click(screen.getByRole("button", { name: "Previous featured car" }));
-    expect(shownName()).toBe("Mazda 3 2019");
+    expect(shownName()).toBe("Mazda 3 Sport 2019");
     unmount();
     renderInApp(<Featured cars={[TWO_CARS[0]]} />);
     expect(screen.queryByRole("button")).toBeNull();
@@ -93,7 +94,7 @@ describe("Featured (HM-1 to HM-5)", () => {
   it("AC-9: advances by itself after 8 seconds", () => {
     renderInApp(<Featured cars={TWO_CARS} />);
     act(() => vi.advanceTimersByTime(7999));
-    expect(shownName()).toBe("Mazda 3 2019");
+    expect(shownName()).toBe("Mazda 3 Sport 2019");
     act(() => vi.advanceTimersByTime(1));
     expect(shownName()).toBe("Toyota Corolla 2021");
   });
@@ -103,18 +104,18 @@ describe("Featured (HM-1 to HM-5)", () => {
     const featured = screen.getByRole("region", { name: "Featured" });
     fireEvent.pointerEnter(featured);
     act(() => vi.advanceTimersByTime(20000));
-    expect(shownName()).toBe("Mazda 3 2019");
+    expect(shownName()).toBe("Mazda 3 Sport 2019");
     fireEvent.pointerLeave(featured);
     fireEvent.focus(screen.getByRole("button", { name: "Next featured car" }));
     act(() => vi.advanceTimersByTime(20000));
-    expect(shownName()).toBe("Mazda 3 2019");
+    expect(shownName()).toBe("Mazda 3 Sport 2019");
   });
 
   it("AC-9: never under prefers-reduced-motion", () => {
     preferReducedMotion(true);
     renderInApp(<Featured cars={TWO_CARS} />);
     act(() => vi.advanceTimersByTime(60000));
-    expect(shownName()).toBe("Mazda 3 2019");
+    expect(shownName()).toBe("Mazda 3 Sport 2019");
   });
 
   it("I-3 (LG-2): in Hebrew the arrows are the mirrored ones", () => {

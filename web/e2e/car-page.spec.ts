@@ -10,19 +10,41 @@ test.beforeEach(async ({ request }) => {
   await resetApi(request);
 });
 
-test("AC-28 (spec 021): the seller's title and description are the page language's ones", async ({ page }) => {
-  const listing = liveListing(Date.now());
-  await page.goto(`/en${LIVE_LISTING}`);
-  await expect(page.locator("main")).toContainText(listing.title.en);
-  await expect(page.locator("main")).toContainText(listing.description.en.split("\n")[0]);
-  await expect(page.locator("main")).not.toContainText(listing.title.he);
-  await expect(page).toHaveTitle(new RegExp(listing.title.en));
+for (const [locale, verificationLabel, sellerLabel, sellerTitle, description] of [
+  ["en", "Registry details for verification", "From the seller", "Audi Q3, inspected in May", "Serviced in May."],
+  ["he", "פרטי רישום לאימות", "מהמוכר", "אאודי Q3, נבדקה במאי", "טופלה במאי."],
+] as const) {
+  test(`spec 026 (CD-2, HM-5, CP-1, CP-9): commercial title and keyboard verification on /${locale}`, async ({ page, request }) => {
+    await resetApi(request, { audiListing: true });
+    const title = "Audi Q3 S-Line 2024";
+    await page.goto(`/${locale}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(page.getByText(sellerTitle)).toHaveCount(0);
+    await page.getByRole("link", { name: title, exact: true }).first().click();
 
-  await page.goto(`/he${LIVE_LISTING}`);
-  await expect(page.locator("main")).toContainText(listing.title.he);
-  await expect(page.locator("main")).toContainText(listing.description.he.split("\n")[0]);
-  await expect(page.locator("main")).not.toContainText(listing.title.en);
-});
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toHaveText(title);
+    await expect(page).toHaveTitle(new RegExp(title));
+    await expect(page.locator("html")).toHaveAttribute("dir", locale === "he" ? "rtl" : "ltr");
+    await expect(heading.locator("bdi")).toHaveCSS("direction", "ltr");
+    await expect(heading.locator("bdi")).toHaveCSS("unicode-bidi", "isolate");
+
+    const summary = page.locator("summary").filter({ hasText: verificationLabel });
+    const verification = page.locator("details").filter({ has: summary });
+    const { plate, car } = liveListing(Date.now());
+    if (!("vin" in car) || !car.vin) throw new Error("The registered-car fixture must have a VIN");
+    const rawValues = ["אאודי גרמניה", "F3-TEST", "FIXTURE-F3", plate, car.vin];
+    for (const value of rawValues) await expect(verification.getByText(value, { exact: true })).toBeHidden();
+    await summary.press("Enter");
+    for (const value of rawValues) await expect(verification.getByText(value, { exact: true })).toBeVisible();
+    await summary.press("Space");
+    await expect(verification).not.toHaveAttribute("open");
+
+    const seller = page.getByRole("region", { name: sellerLabel });
+    await expect(seller.getByText(sellerTitle)).toBeVisible();
+    await expect(seller.getByText(description)).toBeVisible();
+  });
+}
 
 test.describe("AC-4 (CB-1): the chat bar on a car page", () => {
   test("is there on a live car", async ({ page }) => {

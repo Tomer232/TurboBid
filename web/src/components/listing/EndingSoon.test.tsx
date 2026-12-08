@@ -19,7 +19,7 @@ describe("the Ending soon sidebar (CP-12)", () => {
     const sidebar = screen.getByRole("complementary", { name: "Ending soon" });
     const cards = within(sidebar).getAllByRole("article");
     expect(cards).toHaveLength(4);
-    expect(within(sidebar).queryByText("Mazda 3")).toBeNull();
+    expect(within(sidebar).queryByText("Mazda 3 Sport 2019")).toBeNull();
     expect(cards.map((card) => within(card).getByRole("link").getAttribute("href"))).toEqual([
       "/en/listings/other-0",
       "/en/listings/other-1",
@@ -53,6 +53,7 @@ describe("the compact card (CD-6)", () => {
   it("shows the current bid and the cover when there is one, in Hebrew", () => {
     renderInApp(<EndingSoon endingFirst={[MAZDA]} listingId={LISTING_IDS.endingSoon} />, { locale: "he" });
     const card = screen.getByRole("article");
+    expect(within(card).getByRole("link")).toHaveTextContent("Mazda 3 Sport 2019");
     expect(card).toHaveTextContent("הצעה נוכחית");
     expect(within(card).getByText(/72,500/)).toHaveAttribute("dir", "ltr");
     expect(card.querySelector("img")).toHaveAttribute("loading", "lazy");

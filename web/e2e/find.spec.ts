@@ -80,14 +80,15 @@ test("AC-16: no match shows the chips and the sentence; 429 and 503 show theirs 
   await expect(alert(page)).toHaveText("Finding cars by description is not available right now. Try again later.");
 });
 
-test("FC-4: an English request on the Hebrew page gets English why lines and Hebrew cards, right to left", async ({ page }) => {
+test("FC-4, spec 026: English why lines and commercial titles in Hebrew search results", async ({ page }) => {
   await find(page, "he", "family car");
 
   const why = page.locator("main p[lang='en']").first();
   await expect(why).toHaveText("₪72,500 · Hatchback · Automatic · No red check");
   await expect(why).toHaveAttribute("dir", "ltr");
   const results = page.getByRole("list", { name: "2 רכבים במכירה מתאימים, הטובים ביותר ראשונים" });
-  await expect(results.getByRole("heading", { level: 3 }).last()).toHaveText("טויוטה קורולה 2021");
+  await expect(results.getByRole("heading", { level: 3 }).first()).toHaveText("Mazda 3 Sport 2019");
+  await expect(results.getByRole("heading", { level: 3 }).last()).toHaveText("Toyota Corolla 2021");
   expect(await results.evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
 });
 

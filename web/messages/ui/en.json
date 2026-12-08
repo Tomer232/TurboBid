@@ -175,6 +175,12 @@
     "owner_count": "Owners so far",
     "make": "Make",
     "model": "Model",
+    "trim": "Trim",
+    "registry_verification": "Registry details for verification",
+    "registered_make": "Registered manufacturer",
+    "registered_model": "Registered model",
+    "model_code": "Registry model code",
+    "vin": "VIN",
     "colour": "Colour",
     "original_use": "Original use",
     "registry_source": "Source: Ministry of Transport registry, data of <ltr>{date}</ltr>",
@@ -191,6 +197,7 @@
     }
   },
   "model_stats": {
+    "vehicle_model": "vehicle model",
     "heading": "About the <ltr>{year}</ltr> <foreign>{name}</foreign> in Israel",
     "not_this_car": "Figures for every car of this model and year in the Ministry of Transport registry. They describe the model, not this car.",
     "car_count": "Cars in the registry",

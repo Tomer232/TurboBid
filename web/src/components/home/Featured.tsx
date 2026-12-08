@@ -5,16 +5,17 @@ import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import { useEffect, useState, useSyncExternalStore, type FocusEvent } from "react";
 import { CardBadges } from "@/components/card/CardBadges";
-import { CarNameAndYear, FactsLine, nameAndYear } from "@/components/card/CarSummary";
+import { FactsLine } from "@/components/card/CarSummary";
 import { PricePill } from "@/components/card/PricePill";
+import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
 import { PHOTO_BAND_WIDTH, PhotoCollage } from "@/components/PhotoCollage";
+import { Foreign } from "@/components/text/Bidi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { DIRECTIONS } from "@/i18n/routing";
 import { photoSource } from "@/lib/api/listing-browser";
 import type { ListingOut } from "@/lib/api/types";
-import { inLocale } from "@/lib/localized-text";
 import { cn } from "@/lib/utils";
 import type { FeaturedCar } from "./featured-cars";
 
@@ -54,7 +55,7 @@ function FeaturedPills({ listing }: { listing: ListingOut }) {
 }
 
 /** HM-1 to HM-5: the best ranked live cars, one at a time, each as a photo mosaic that links
- * to its page, then its name, facts, badges and the seller's title. The next car comes every
+ * to its page, then its name, facts and badges. The next car comes every
  * 8 seconds, except while the visitor points at or works inside it, while the tab is hidden,
  * and never under reduced motion. */
 export function Featured({ cars }: { cars: FeaturedCar[] }) {
@@ -77,7 +78,7 @@ export function Featured({ cars }: { cars: FeaturedCar[] }) {
   }
 
   const { listing, photos } = cars[index];
-  const { name, year } = nameAndYear(listing, locale);
+  const name = useBuyerListingTitle(listing);
 
   return (
     <section
@@ -102,7 +103,7 @@ export function Featured({ cars }: { cars: FeaturedCar[] }) {
               <div key={photo.id} className={className} dir={DIRECTIONS[locale]}>
                 <Image
                   src={photoSource(photo.url)}
-                  alt={index === 0 ? (year ? `${name} ${year}` : name) : ""}
+                  alt={index === 0 ? name : ""}
                   fill
                   preload={index === 0}
                   unoptimized
@@ -131,13 +132,10 @@ export function Featured({ cars }: { cars: FeaturedCar[] }) {
       {/* HM-5: one wrapping row under the mosaic. */}
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
         <h1 className="type-h1 wrap-anywhere">
-          <CarNameAndYear listing={listing} />
+          <Foreign>{name}</Foreign>
         </h1>
         <FactsLine listing={listing} className="font-mono text-[14px] text-ink-muted" />
         <CardBadges badges={listing.badges} />
-        <p dir="auto" className="foreign basis-full text-ink-muted wrap-anywhere">
-          {inLocale(listing.title, locale)}
-        </p>
       </div>
     </section>
   );

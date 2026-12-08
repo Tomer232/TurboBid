@@ -151,7 +151,7 @@ describe("home after a search (HM-13 to HM-18)", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("2 live cars match, best first");
     const results = screen.getByRole("list", { name: "2 live cars match, best first" });
     const cards = within(results).getAllByRole("article");
-    expect(cards.map((card) => within(card).getByRole("heading").textContent)).toEqual(["Mazda 3 2019", "Toyota Corolla 2021"]);
+    expect(cards.map((card) => within(card).getByRole("heading").textContent)).toEqual(["Mazda 3 Sport 2019", "Toyota Corolla 2021"]);
     expect(cards[0]).toHaveTextContent("₪72,500 · Hatchback · Automatic · No red check");
   });
 
