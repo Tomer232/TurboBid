@@ -3,10 +3,11 @@
 | | |
 |---|---|
 | Last session | 2026-12-08 |
-| TurboBid `main` synced to | 8d5446d (PR #127 merge); 6da398d was the last deploy checked by hand. Last tag `v0.5.0` on f043f2c |
+| TurboBid `main` synced to | c648228 (PR #128 merge, spec 024); 6da398d was the last deploy checked by hand. Last tag `v0.5.0` on f043f2c |
 | Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Next session, in order
+- **Spec 024, sell in chat (ADR 006): written 8 Dec, not built.** Three Builders at once: 024a agent-service, 024b listing-service (also the 3-car limit and one open listing per car), 024c web. Target: merged by 10 Dec, AC-24 on the instance on 11 Dec. Open for Tomer: the camera icon shows on phones and tablets only (a desktop webcam needs HTTPS); the chat's own lines follow the page's language
 - **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; Tomer decided on 8 Dec not to ask staff for an exemption, so it is started by hand before each demo, the 13 Dec presentation and the 15 Dec review
 - **Spec 023 AC-16:** Tomer looks at the deployed site in both languages (deployed on 8 Dec, 6da398d)
 - **Spec 021 AC-30 and spec 022 AC-15:** Tomer runs both on the site (the generated text for his three cars; his own listing with a yellow History)
