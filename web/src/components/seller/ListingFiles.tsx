@@ -1,5 +1,6 @@
 "use client";
 
+import { useImperativeHandle, type Ref } from "react";
 import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
 import { deleteDocument, deletePhoto, uploadDocument, uploadPhoto } from "@/lib/api/listing-browser";
 import type { DocumentType, PhotoRef, SellerListingDetailOut } from "@/lib/api/types";
@@ -12,9 +13,16 @@ import { PhotoUploads } from "./PhotoUploads";
 import { SubmitListing } from "./SubmitListing";
 import { useUploads } from "./useUploads";
 
+/** What a page around the files can do to them: the sell chat sends a file chosen with its
+ * bar's icons to the documents (spec 024 SW-14). */
+export interface ListingFilesHandle {
+  addDocuments: (files: File[]) => void;
+}
+
 interface ListingFilesProps {
   listing: SellerListingDetailOut;
   onSubmitted: () => Promise<void>;
+  ref?: Ref<ListingFilesHandle>;
 }
 
 /** Spec 022 MU-10: a car with no registry mileage keeps its warning until it is submitted,
@@ -32,7 +40,7 @@ function hasType(document: SellerDocument | null, type: DocumentType): boolean {
 
 /** W-3: photos and documents while the listing can still change, then submit. Once live,
  * only documents can be added, from the documents list or from a nudge. */
-export function ListingFiles({ listing, onSubmitted }: ListingFilesProps) {
+export function ListingFiles({ listing, onSubmitted, ref }: ListingFilesProps) {
   const listingId = listing.id;
   const photos = useUploads<PhotoRef>(listing.photos, {
     rules: PHOTO_RULES,
@@ -44,6 +52,7 @@ export function ListingFiles({ listing, onSubmitted }: ListingFilesProps) {
     upload: (file, onProgress) => uploadDocument(listingId, file, onProgress),
     remove: (documentId) => deleteDocument(listingId, documentId),
   });
+  useImperativeHandle(ref, () => ({ addDocuments: documents.add }));
   const editable = listing.status === "draft" || listing.status === "check_failed";
   const uploading = [...photos.rows, ...documents.rows].some((row) => row.progress !== null);
   const hasPhoto = photos.rows.some((row) => row.item !== null);

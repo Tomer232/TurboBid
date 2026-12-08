@@ -14,6 +14,8 @@ export const DOCUMENT_RULES: FileRules = {
   maxBytes: 10 * MIB,
 };
 export const MAX_PHOTOS = 8;
+/** Spec 024 SL-9: a photo of the plate or the licence, read once and not kept. */
+export const PLATE_PHOTO_RULES: FileRules = { types: ["image/jpeg", "image/png"], maxBytes: 10 * MIB };
 
 /** The problem code the server would answer for this file, or null when it would accept it. */
 export function fileProblem(file: File, rules: FileRules): string | null {

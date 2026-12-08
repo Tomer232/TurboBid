@@ -11,7 +11,7 @@ test.beforeEach(async ({ request }) => {
 });
 
 function chatBar(page: Page) {
-  return page.locator("#chat-bar input");
+  return page.locator('#chat-bar input[type="text"]');
 }
 
 /** Opens home and sends the words from the chat bar, once the page's scripts have taken over. */

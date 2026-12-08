@@ -21,6 +21,7 @@ import {
   mockAnswer,
   myBid,
   plateLookup,
+  PLATES,
   question,
   sellerLiveListing,
   soldListing,
@@ -68,8 +69,11 @@ function extraLiveListings(now, count) {
 }
 
 /** Restores the fixtures. `extraLive` adds that many live cars after them, `noLive` leaves the
- * live ones out, and `failRank` makes the rank list answer 500 (spec 020 HM-19). */
-function reset({ extraLive = 0, noLive = false, failRank = false } = {}) {
+ * live ones out, and `failRank` makes the rank list answer 500 (spec 020 HM-19).
+ * `listingLimit` is spec 024's L-18: the fixtures' seller already has 3 cars checking or live,
+ * so the limit holds only when a test asks for it, and the older selling tests can still create
+ * and submit. */
+function reset({ extraLive = 0, noLive = false, failRank = false, listingLimit = Infinity } = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, 5) };
   const sold = asSellerView(soldListing(now));
@@ -77,6 +81,7 @@ function reset({ extraLive = 0, noLive = false, failRank = false } = {}) {
   state = {
     listings: [...liveListings, sold, draftListing(now), checkFailedListing(now), checkingListing(now)],
     failRank,
+    listingLimit,
     bids: {
       [live.id]: liveListingBids(now),
       [sold.id]: [{ id: "b-sold", amount: 74000, created_at: new Date(now - 3 * 60 * 60 * 1000).toISOString(), bidder: { display_name: "Avi Buyer" } }],
@@ -145,7 +150,7 @@ async function readUpload(request) {
   const head = (await readBody(request)).toString("latin1");
   return {
     name: /filename="([^"]*)"/.exec(head)?.[1] ?? "file",
-    type: /filename="[^"]*"\r\nContent-Type: ([^\r\n]+)/.exec(head)?.[1] ?? "application/octet-stream",
+    type: /filename="[^"]*"\r\nContent-Type: ([^\r\n]+)/i.exec(head)?.[1] ?? "application/octet-stream",
   };
 }
 
@@ -228,6 +233,8 @@ async function createListing(request, response, user) {
   const lookup = plateLookup(plate);
   if (!LISTABLE_OUTCOMES.has(lookup.outcome)) return problem(response, 422, lookup.outcome);
   if (belowRegistry(lookup.car, body.mileage)) return mileageBelowRegistry(response, lookup.car);
+  if (atListingLimit(user)) return problem(response, 409, "listing_limit_reached");
+  if (openListingsOf(user).some((own) => own.plate === plate)) return problem(response, 409, "car_already_yours");
   const listing = {
     ...draftListing(Date.now()),
     id: newId("0b5e7a10"),
@@ -320,9 +327,10 @@ function advanceCheck(listing) {
   });
 }
 
-function submit(response, listing) {
-  if (!["draft", "check_failed"].includes(listing.status)) return problem(response, 409, "invalid_transition");
+function submit(response, listing, user) {
+  if (!EDITABLE_STATUSES.has(listing.status)) return problem(response, 409, "invalid_transition");
   if (listing.photos.length === 0) return problem(response, 409, "photo_required");
+  if (atListingLimit(user)) return problem(response, 409, "listing_limit_reached");
   Object.assign(listing, {
     status: "checking",
     status_reason: null,
@@ -389,6 +397,165 @@ function myBids(response, user) {
     ];
   });
   send(response, 200, { items, page: 1, page_size: 100, total: items.length });
+}
+
+// ---------- the listing rules and the sell chat (spec 024) ----------
+
+const EDITABLE_STATUSES = new Set(["draft", "check_failed"]);
+const OPEN_STATUSES = new Set(["draft", "checking", "check_failed", "live"]);
+const COUNTED_STATUSES = new Set(["checking", "live"]);
+// SL-5.4: which of several open listings of one car the chat is about.
+const STATUS_ORDER = ["live", "checking", "check_failed", "draft"];
+const REQUIRED_SELL_FIELDS = ["plate", "mileage", "starting_price", "duration"];
+const NUMBER_FIELDS = ["mileage", "starting_price", "reserve_price"];
+const PATCHABLE_FIELDS = [...NUMBER_FIELDS, "duration"];
+const DURATION_WORDS = [
+  [/\bhour\b|שעה/, "1h"],
+  [/\bday\b|יום/, "24h"],
+  [/\bweek\b|שבוע/, "7d"],
+  [/\bmonth\b|חודש/, "30d"],
+];
+
+function openListingsOf(user) {
+  return state.listings.filter((listing) => listing.seller.id === user.id && OPEN_STATUSES.has(listing.status));
+}
+
+/** L-18: at most `listingLimit` cars checking or live per seller. */
+function atListingLimit(user) {
+  return state.listings.filter((listing) => listing.seller.id === user.id && COUNTED_STATUSES.has(listing.status)).length >= state.listingLimit;
+}
+
+/** SL-5.4: the seller's own open listing of a plate, live first and a draft last. */
+function ownListingOf(user, plate) {
+  const own = openListingsOf(user).filter((listing) => listing.plate === plate);
+  return own.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status))[0] ?? null;
+}
+
+/** The model's part of a turn (SA-2), faked from the words: 7 or 8 digits are a plate, "<n> km"
+ * the mileage, "start <n>" the starting price, "reserve <n>" the reserve, "a week" and the like
+ * a length, and a bare number answers the first field asked that takes one. "my <word>" names
+ * the seller's own open listing whose English title has that word. */
+function fakeSellFields(text, asked, myCars) {
+  const said = {};
+  const lower = text.toLowerCase();
+  const plate = text
+    .match(/\d[\d-]{5,9}\d/g)
+    ?.map((digits) => digits.replace(/-/g, ""))
+    .find((digits) => /^\d{7,8}$/.test(digits));
+  if (plate) said.plate = plate;
+  const kilometres = /(\d+)\s*(?:km|ק"מ|ק״מ)/.exec(lower);
+  if (kilometres) said.mileage = Number(kilometres[1]);
+  const start = /(?:start|פתיחה)\D{0,5}(\d+)/.exec(lower);
+  if (start) said.starting_price = Number(start[1]);
+  const reserve = /(?:reserve|מינימום)\D{0,5}(\d+)/.exec(lower);
+  if (reserve) said.reserve_price = Number(reserve[1]);
+  const duration = DURATION_WORDS.find(([words]) => words.test(lower))?.[1];
+  if (duration) said.duration = duration;
+  const bare = /^\s*(\d+)\s*$/.exec(text);
+  const answers = asked.find((field) => NUMBER_FIELDS.includes(field) && said[field] === undefined);
+  if (bare && !said.plate && answers) said[answers] = Number(bare[1]);
+  const named = /\bmy (\w+)/.exec(lower)?.[1];
+  const myCar = named && myCars.find((listing) => listing.title.en.toLowerCase().split(/\W+/).includes(named));
+  if (myCar) said.my_car = myCar.id;
+  return said;
+}
+
+/** SL-5.5: a draft's own values, with what was typed in the chat on top; a custom length is
+ * left out. The plate is the listing's. */
+function draftOfListing(listing, typed) {
+  const values = Object.fromEntries(NUMBER_FIELDS.filter((field) => listing[field] != null).map((field) => [field, listing[field]]));
+  if (listing.duration !== "custom") values.duration = listing.duration;
+  return { ...values, ...typed, plate: listing.plate };
+}
+
+function changesListing(listing, draft) {
+  return PATCHABLE_FIELDS.some((field) => draft[field] !== undefined && draft[field] !== listing[field]);
+}
+
+/** SL-5.7, SL-5.8: the registry's card for a car the seller has no listing of, with the problems
+ * of its plate and of the values. A value that fails is taken out of the draft. */
+function checkNewCar(user, draft, problems) {
+  if (!draft.plate) return null;
+  const lookup = plateLookup(draft.plate);
+  if (!LISTABLE_OUTCOMES.has(lookup.outcome)) {
+    problems.push({ field: "plate", code: lookup.outcome });
+    delete draft.plate;
+    return null;
+  }
+  const takenByOther = state.listings.some(
+    (listing) => listing.plate === draft.plate && listing.seller.id !== user.id && COUNTED_STATUSES.has(listing.status),
+  );
+  if (takenByOther) problems.push({ field: "plate", code: "plate_already_listed" });
+  if (atListingLimit(user)) problems.push({ field: null, code: "listing_limit_reached" });
+  if (draft.mileage !== undefined && belowRegistry(lookup.car, draft.mileage)) {
+    problems.push({ field: "mileage", code: "mileage_below_registry" });
+    delete draft.mileage;
+  }
+  return lookup.car;
+}
+
+/** `POST /sell/turns` (SL-4, SL-5), with the model faked: "limit" is over the rate limit and
+ * "down" is agent-service failing. Nothing is written. */
+async function sellTurn(request, response, user) {
+  const { text = "", draft: sent = {}, asked = [], listing_id: listingId } = await readJson(request);
+  if (text.includes("limit")) return problem(response, 429, "rate_limited", {}, { "Retry-After": "1500" });
+  if (text.includes("down")) return problem(response, 503, "sell_unavailable", {}, { "Retry-After": "30" });
+  const myCars = openListingsOf(user);
+  const { my_car: myCar, ...said } = text.trim() ? fakeSellFields(text, asked, myCars) : {};
+  let named = null;
+  if (listingId) {
+    named = state.listings.find((listing) => listing.id === listingId);
+    if (!named || !OPEN_STATUSES.has(named.status)) return problem(response, 404, "listing_not_found");
+    if (named.seller.id !== user.id) return problem(response, 403, "not_owner");
+  }
+  const draft = { ...sent, ...said };
+  draft.plate = said.plate ?? myCars.find((listing) => listing.id === myCar)?.plate ?? named?.plate ?? draft.plate;
+  if (!draft.plate) delete draft.plate;
+  const own = draft.plate ? ownListingOf(user, draft.plate) : null;
+  const problems = [];
+  let answerDraft = draft;
+  let car = null;
+  if (own && EDITABLE_STATUSES.has(own.status)) {
+    answerDraft = draftOfListing(own, draft);
+  } else if (own) {
+    answerDraft = {};
+  } else {
+    car = checkNewCar(user, draft, problems);
+  }
+  const { starting_price: start, reserve_price: reserve } = answerDraft;
+  if (start !== undefined && reserve !== undefined && reserve < start) {
+    problems.push({ field: "reserve_price", code: "reserve_below_start" });
+    delete answerDraft.reserve_price;
+  }
+  const missing = own && !EDITABLE_STATUSES.has(own.status) ? [] : REQUIRED_SELL_FIELDS.filter((field) => answerDraft[field] === undefined);
+  const editableChange = own ? EDITABLE_STATUSES.has(own.status) && changesListing(own, answerDraft) : true;
+  send(response, 200, {
+    draft: answerDraft,
+    car,
+    listing: own && asCard(withServerTime(own)),
+    missing,
+    problems,
+    ready: missing.length === 0 && problems.length === 0 && editableChange,
+  });
+}
+
+/** `POST /sell/plate-photos` (SL-9), with the model faked: a file whose name has "blank" in it
+ * shows no plate; any other shows the plate of the registry's Mazda. */
+async function readPlatePhoto(request, response) {
+  const head = (await readBody(request)).toString("latin1");
+  const type = /name="image"; filename="[^"]*"\r\nContent-Type: ([^\r\n]+)/i.exec(head)?.[1];
+  if (!type) return problem(response, 422, "validation_error");
+  if (!["image/jpeg", "image/png"].includes(type)) return problem(response, 415, "unsupported_image");
+  send(response, 200, { plate: /filename="[^"]*blank/.test(head) ? null : PLATES.ok });
+}
+
+/** `PATCH /listings/{id}`: a draft's mileage, prices and length. */
+async function updateListing(request, response, listing) {
+  if (!EDITABLE_STATUSES.has(listing.status)) return problem(response, 409, "listing_not_editable");
+  const body = await readJson(request);
+  for (const field of PATCHABLE_FIELDS) if (body[field] !== undefined) listing[field] = body[field];
+  listing.has_reserve = listing.reserve_price != null;
+  send(response, 200, asCard(withServerTime(listing)));
 }
 
 // ---------- questions ----------
@@ -459,8 +626,13 @@ const HEBREW_LETTER = /[֐-׿]/;
 // The filters of "two filters": two chips to take off one at a time (spec 020 AC-15).
 const TWO_FILTERS = { max_price: 100000, gearbox: "automatic" };
 
+// Spec 024 SA-1: words about selling one's own car, or a plate number alone.
+const SELL_WORDS = /\bsell\b|\bmy car\b|למכור|מוכר/i;
+const PLATE_ALONE = /^\s*\d[\d\s-]{5,9}\d\s*$/;
+
 /** `POST /listings/find`, faked from the words: "nothing" finds no live car, "limit" is over
  * the rate limit, "down" is agent-service failing, "two filters" applies two filters only;
+ * selling words or a plate alone are the `sell` intent, with no filters and no cars (SL-3);
  * anything else finds the two live cars. */
 async function find(request, response) {
   const text = String((await readJson(request)).text ?? "");
@@ -468,6 +640,9 @@ async function find(request, response) {
   if (text.includes("limit")) return problem(response, 429, "rate_limited", {}, { "Retry-After": "1500" });
   if (text.includes("down")) return problem(response, 503, "find_unavailable");
   const answer = findAnswer(Date.now(), language);
+  if (SELL_WORDS.test(text) || PLATE_ALONE.test(text)) {
+    return send(response, 200, { ...answer, intent: "sell", filters: {}, results: [] });
+  }
   if (text.includes("nothing")) return send(response, 200, { ...answer, results: [] });
   if (text.includes("two filters")) return send(response, 200, { ...answer, filters: TWO_FILTERS });
   send(response, 200, answer);
@@ -496,9 +671,13 @@ async function listingRoute(request, response, apiPath) {
   if (part) {
     if (!user) return problem(response, 401, "not_authenticated");
     if (!isSeller) return problem(response, 403, "not_owner");
-    if (part === "submit") return submit(response, listing);
+    if (part === "submit") return submit(response, listing, user);
     if (method === "DELETE") return removeFile(response, listing, part, fileId);
     return part === "photos" ? addPhoto(request, response, listing) : addDocument(request, response, listing);
+  }
+  if (method === "PATCH") {
+    if (!user) return problem(response, 401, "not_authenticated");
+    return isSeller ? updateListing(request, response, listing) : problem(response, 403, "not_owner");
   }
   if (isSeller && listing.status === "checking") advanceCheck(listing);
   return send(response, 200, withServerTime(isSeller ? listing : asPublicView(listing)));
@@ -525,6 +704,12 @@ async function route(request, response) {
   }
   if (apiPath === "/listings" && method === "POST") {
     return user ? createListing(request, response, user) : problem(response, 401, "not_authenticated");
+  }
+  if (apiPath === "/sell/turns" && method === "POST") {
+    return user ? sellTurn(request, response, user) : problem(response, 401, "not_authenticated");
+  }
+  if (apiPath === "/sell/plate-photos" && method === "POST") {
+    return user ? readPlatePhoto(request, response) : problem(response, 401, "not_authenticated");
   }
   if (apiPath.startsWith("/registry/plates/")) return lookUp(decodeURIComponent(apiPath.split("/").pop()), response);
   if (apiPath === "/users" && method === "POST") return signUp(request, response);
