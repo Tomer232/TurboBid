@@ -226,6 +226,13 @@ def test_c20_failure_is_incomplete_and_explicit_retry_after_cooldown(
     assert identity["colour"] == "yellow"
     assert any(r["rule_id"] == "identity.photo_colour_mismatch" for r in identity["reasons"])
 
+    assert add_photo(client, listing_id, png_bytes(seed=42)).status_code == 201
+    changed = client.get(path).json()
+    assert changed["colour_check"]["photo_outcome"] == "pending"
+    identity = next(b for b in changed["badges"] if b["badge"] == "identity")
+    assert all(r["rule_id"] != "identity.photo_colour_mismatch" for r in identity["reasons"])
+    assert calls == 2
+
 
 def test_c20_replacing_photos_during_review_discards_stale_answer(
     client, app, add_vehicle, monkeypatch, db
