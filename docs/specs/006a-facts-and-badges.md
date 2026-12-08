@@ -37,7 +37,7 @@ flowchart LR
 
 - **E-1** "Evaluate" reads the listing's facts, the registry's `history` rows for the plate, the licensed-garage list and today's date, and writes the three badges, the listing's `rank_key` and `mileage_label` in one transaction. It returns the badges and the listing card text. It is safe to repeat and gives the same result for the same facts and date.
 - **E-2** Block (C-2): while the listing is `checking`, if a read `vehicle_licence` has a verified plate or VIN that differs from the registry after normalisation, evaluate writes nothing and returns `blocked` with the differing field names and both values of each.
-- **E-3** Normalisation for every comparison: plates as digits only; VINs upper-cased with everything but letters and digits removed; text values compared ignoring case and surrounding whitespace.
+- **E-3** Normalisation: plates as digits only; VINs upper-cased with everything but letters and digits removed; text values compared ignoring case and surrounding whitespace. Identity paint-colour comparison also recognizes base colours and compatible shades (spec 028).
 - **E-4** Only `verified` facts are used by the rules. `unverified` facts are stored and shown to the seller, and count as "not provided" for the badges.
 
 **Badge rules (C-3 to C-8, C-17)**
@@ -46,7 +46,7 @@ The colour tables are in `docs/requirements.md` section 6 and are not repeated h
 
 | Rule id | Badge | Colour | Fires when |
 |---|---|---|---|
-| `identity.colour_mismatch` | identity | red | licence colour differs from the registry and the colour-change flag is off |
+| `identity.colour_mismatch` | identity | red | licence and registry paint colours differ after comparison of recognized base colours and explicit shades (literal comparison for other labels), and the colour-change flag is off |
 | `identity.ownership_date_mismatch` | identity | red | licence ownership date differs from the start of the last owner period |
 | `identity.no_licence` | identity | yellow | no read licence |
 | `identity.personal_import` | identity | yellow | lookup outcome `ok_personal_import` |

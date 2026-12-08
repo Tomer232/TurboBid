@@ -4,6 +4,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+### Fixed
+
+- The Identity badge recognizes equivalent paint-colour labels such as white and ivory white while retaining the original licence and registry evidence (spec 028, C-3).
+
 ### Changed
 
 - Buyer listing titles show the commercial make, model, trim and year in both languages. Seller text appears in the seller section, and registry identifiers sit in a collapsed verification section below the specs (spec 026).
