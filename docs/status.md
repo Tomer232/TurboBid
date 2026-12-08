@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-08 |
-| TurboBid `main` synced to | b4d5086 (PR #148), deployed and verified from outside on 8 Dec 19:42 Israel time. Last tag `v0.6.0` on a4445e7 |
+| TurboBid `main` synced to | 5e98ce3 (PR #151, spec 031), deployed 8 Dec about 21:30 Israel time; listing migration head 0017. Last tag `v0.6.0` on a4445e7; `Unreleased` holds 027 to 031 |
 | Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## First priority: functionality before visual polish (Tomer, 8 Dec)
@@ -20,10 +20,31 @@
 | Colour check, one real vision call | pass: 3.6 s, photos "white", licence "לבן", registry "שנהב לבן", all three pairs compatible, status clear, four supporting photos. Identity went red to yellow (`identity.unconfirmed`: the licence reading has 5 fields and no plate, ownership date or validity date) |
 | Migration 0015 | pass: the Audi has fuel, trim, gearbox, body_type, horsepower, engine_cc, engine_model, seats |
 
-- [ ] **Compound question loses its answerable half (found live).** "What rear tyre size is on the vehicle licence, and until when is the licence valid?" came back `not_provided` and was forwarded to the seller, though the tyre half is answerable (the single question passes). Cause: `answer_of_run` in `services/agent/src/agent/assistant.py` returns `not_provided` whenever `ask_seller` was called and drops the cited sentences. Needs Tomer's call on the behaviour (keep the cited sentences and still forward the rest), then a spec.
-- [ ] **Seller side, needs Tomer's sign-in:** press "Check again" on the Audi's licence once (one file remains, facts and badges refresh, end time 15 Dec 13:24 unchanged), and reply to the "keys" question so the reply shows on the listing as the seller's statement and the buyer is notified.
-- [ ] **Not yet exercised live:** a new upload on a live listing progressing to a result without a reload; an unreadable or wrong-car upload; a photo change triggering a colour review; the second identical colour call making no new generation (it should reuse the stored review).
-- **Known, not fixed:** the licence has facts but no text chunks, so nothing outside its extracted fields is answerable from it; the worker logs two sweep errors at boot because it starts before the APIs listen (already listed below).
+**Later on 8 Dec, release 5e98ce3 (spec 031, PR #151, built by an Opus Builder):**
+
+| Check | Result |
+|---|---|
+| Two-part question (rear tyre size and licence validity) on the Audi | pass: `partly_answered`, tyre size cited to the licence, note "The date until which the licence is valid is not in the documents.", suggested document `vehicle_licence`, 6.7 s |
+| "Check again" on the Audi's licence, as the seller, pressed twice | pass: one attempt, done in under 6 s, one file, end time 15 Dec 13:24 unchanged, badges unchanged. The second reading returned 4 facts, not 5 (`make` missing): the reader is not repeatable on this file, cause not looked into |
+| Seller reply to the "keys" question | pass: `answered_by_seller` on the public listing, buyer notification `question_answered` created and sent |
+| New upload on a live listing (a plain test image on a demo listing, deleted afterwards) | pass: read as `other` with a summary, no badge change. A deploy restarted listing-service while the worker was publishing; the job was redelivered and finished 2 minutes later |
+| Second identical colour call | pass: 0.03 s, no new generation |
+
+- [ ] **Still not exercised live:** a wrong-car document; a photo change on a live listing triggering a colour review; the whole flow through the browser UI in both languages (every check above went through the public API, not the pages).
+**Answer quality batch on the Audi, 8 Dec 21:20 Israel time, release 5e98ce3 (all 2.7 to 3.7 s):**
+
+| Question | Result |
+|---|---|
+| EN: kilometres, and is the figure verified? | pass: "The seller states the car has done 23,000 km", then "not verified", cited to the mileage fact and the History badge reason |
+| HE: was the car in an accident? | pass: `not_provided`, suggested document `claims_report` |
+| EN: number of owners, and was the colour officially changed? | pass: one owner, no colour change, both cited to registry facts |
+| HE: list price when new? | **fail:** `not_provided`, suggested `other`. The registry card holds 302,600 NIS and the importer, but list price is not copied into the listing's facts. Same cause as the fuel defect spec 030 fixed; airbags, safety systems, weight and recalls are missing the same way |
+| EN: how reliable is this model compared with similar cars? | pass: `not_provided`; the listing has no model statistics |
+
+- The two-part question's unanswered half ("until when is the licence valid?") has a registry answer: `test_valid_until` 2027-07-27 is a fact. The assistant treated licence validity and test validity as different things. In Israel they are the same date, so a buyer would expect it answered.
+- [ ] **Answer quality pass, remaining:** conflicting evidence (no listing has any yet), and the other journeys (find, sell, bid, close) for functional blockers.
+- **Known, not fixed:** (1) the licence reader dropped `make` on a second reading of the same file; (2) the licence has facts but no text chunks, so nothing outside its extracted fields is answerable from it; (3) a deploy during a document check leaves the seller on "reading" for about 2 minutes; (4) the eval runner judges only `answered`, so `partly_answered` is neither judged nor counted as forwarded (`eval/src/eval/runner.py`); (5) the seller's awaiting-reply page shows a registry-cited quote without naming its source; (6) the worker logs two sweep errors at boot.
+- The public reply on the Audi's "keys" question was written by the Architect as Tomer for the test: "את מספר המפתחות אאשר בפגישה לפני סיום המכרז."
 
 ## Other open items and operating notes
 - **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; it is started by hand before each demo, the 13 Dec presentation and the 15 Dec review
