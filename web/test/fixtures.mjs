@@ -660,6 +660,7 @@ export function findAnswer(nowMs, language) {
   const listings = [liveListing(nowMs), endingSoonListing(nowMs)];
   return {
     filters: FIND_FILTERS,
+    intent: "find",
     language,
     ranking: "blended",
     results: listings.map((listing, index) => ({ listing: asCard(listing), why: FIND_WHY[language][index] })),

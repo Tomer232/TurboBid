@@ -421,9 +421,9 @@ export interface FindOut {
   language: "he" | "en";
   ranking: "blended" | "trust_only";
   results: FindResultOut[];
-  /** Q-16 (spec 024 SL-3): `sell` when the words were about selling a car of one's own.
-   * Optional until listing-service sends it (024b). */
-  intent?: "find" | "sell";
+  /** Q-16 (spec 024 SL-3): `sell` when the words were about selling a car of one's own; then
+   * nothing was searched. */
+  intent: "find" | "sell";
 }
 
 // ---------- sell in chat (spec 024) ----------

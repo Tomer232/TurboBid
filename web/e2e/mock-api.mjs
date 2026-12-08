@@ -639,7 +639,7 @@ async function find(request, response) {
   const language = HEBREW_LETTER.test(text) ? "he" : "en";
   if (text.includes("limit")) return problem(response, 429, "rate_limited", {}, { "Retry-After": "1500" });
   if (text.includes("down")) return problem(response, 503, "find_unavailable");
-  const answer = { ...findAnswer(Date.now(), language), intent: "find" };
+  const answer = findAnswer(Date.now(), language);
   if (SELL_WORDS.test(text) || PLATE_ALONE.test(text)) {
     return send(response, 200, { ...answer, intent: "sell", filters: {}, results: [] });
   }
