@@ -215,7 +215,7 @@ The turn answer:
 18. **AC-18 (SW-1, SW-2)** The home bar has the attach button and, with a coarse pointer, the camera button, each with its label in both locales; with a fine pointer there is no camera button; the car page's bar has neither.
 19. **AC-19 (SW-3, SW-4)** Choosing a JPEG calls the photo route and then a turn with the plate in the draft; a 12 MB file or a GIF calls nothing and shows its sentence; signed out, a `sell` intent or a chosen photo shows the sign-in line and calls no sell route.
 20. **AC-20 (SW-4 to SW-7)** A find answer with `intent: "sell"` opens the sell view and posts the same text as a turn; the next message goes to the turn route, not to find; the log shows the car card, the problem sentences and the missing-fields line; a duration button posts a turn with empty text.
-21. **AC-21 (SW-8, SW-9)** `ready` requests the listing text and shows the summary; "Create draft" posts the draft with the text and navigates on `201`; when the text request fails only "Continue in the form" is offered, and the sell form opens with the plate, the car and the fields filled.
+21. **AC-21 (SW-8, SW-9)** `ready` requests the listing text and shows the summary; "Create draft" posts the draft with the text and, on `201`, the chat stays open on that draft (SW-8, AC-25); when the text request fails only "Continue in the form" is offered, and the sell form opens with the plate, the car and the fields filled.
 22. **AC-22 (SW-10)** An own draft shows its values, "Open draft" and, after a changed value, "Save changes" calling `PATCH` with only the changed fields; an own live listing shows the two links and no buttons that write.
 23. **AC-23 (SW-11, SW-12)** `429` and `503` keep the typed text and the draft; both `409` sentences appear in the chat and in the sell form; in Hebrew the view is RTL with plates left to right and the I-13 test passes.
 
@@ -265,3 +265,10 @@ Prompt wording within SA-1, SA-3 and SA-5; the layout of the log, the summary an
 | Price estimate from similar verified listings | Not in: the site has too few listings to compare, and the price range (007) is on hold until a source of asking prices exists |
 | An eval set for document extraction | Already planned: spec 013, 25 real documents, exact match per field. Waits for the documents |
 
+## 11. Decided in review (8 Dec)
+
+- **024a, a bad reply on the plate-photo route:** a reply that is not a JSON object, or has an unknown `seen`, answers `200 {plate: null, seen: "neither"}` and ends the trace with the error `sell_model_invalid`; section 4 gives the route no `502`. The seller is asked to type the plate.
+- **024a, an image whose bytes do not match its header** reaches Bedrock and ends as `503 sell_unavailable`. listing-service reads the type from the file's first bytes (SL-9), so the public route does not get there.
+- **024b, an own draft with a `custom` end:** `duration` is left out of the draft (SL-5.5) and also out of `missing`, so such a draft can become `ready`.
+- **024b:** on create, `car_already_yours` is checked before `listing_limit_reached`. The `my_cars` refs are "1" to "10", newest first, mapped back in code. Both sell calls to agent-service give up after 15 s.
+- **024c:** AC-21 said the page navigates on `201`; SW-8 and AC-25 win, and AC-21 now says so. The car card is shown once per car. The log's `role="log"` is on a wrapper around the list. `429` and `503` show in the thin card above the bar.
