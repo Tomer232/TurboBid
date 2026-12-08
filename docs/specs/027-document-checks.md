@@ -12,3 +12,6 @@ A seller can upload evidence, see when it has been processed, inspect what was f
 
 ## Scope
 No cosmetic redesign, broad Q&A rewrite, or change to which evidence makes a badge green. Existing photos are distinct from documents. Use current accepted formats and size limits. Surface actionable feedback if the seller must replace a bad source instead of retrying it.
+
+## Implementation decision
+The extraction service currently writes search chunks before the listing service accepts the reading. An obsolete or failed run could therefore replace searchable evidence even if the seller still sees the prior reading. Stage new chunks under the processing attempt. The listing service selects the successful revision alongside the accepted reading, and buyer retrieval uses that selection over the existing service interface. Preserve legacy evidence until its first successful replacement. Clean obsolete revisions after promotion or removal without exposing unpublished results. No cross-service database permissions.
