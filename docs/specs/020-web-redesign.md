@@ -112,7 +112,7 @@ Toyota Corolla Hybrid 2021     15px, weight 600
 
 - **HM-1 Featured.** The first 5 listings of `GET /listings?status=live&sort=rank`. One is shown at a time.
 - **HM-1.a Their photos.** A list response carries only each listing's cover (`ListingOut.photos`: "Lists carry the cover only"), so the list alone cannot tell a 5-photo car from a 1-photo car. The home page therefore reads `GET /listings/{id}` for each featured listing, at most 5 requests, sent together with the page's other requests, and builds the mosaic from that answer's `photos`. Until a listing's answer arrives, and if it fails, that car shows the single-cover layout from the list response; a failed detail request shows no error. No contract change.
-- **HM-2** Mosaic: a 4-column grid with 6px gaps inside one radius-lg clip. The cover spans 2 columns and 2 rows and is at least 420px tall; photos 2 to 5 fill the other four cells. A listing with fewer than 5 photos shows its cover alone, full width, 16:9, at most 420px tall.
+- **HM-2** Featured uses the responsive cover and side-photo layout defined in [spec 025](025-wide-photo-collage.md).
 - **HM-3** On the cover: a "Featured" label at the top inline start, which adds "all checks green" only when the three badges are green; and the CD-1 pill, with the word "Bid" before the price. The whole mosaic links to the car page.
 - **HM-4** Previous and next buttons, 44px, at the bottom inline end of the mosaic, shown when there is more than one featured car. The mosaic also advances by itself every 8 seconds. It pauses on hover, on focus inside it and while the tab is hidden, and it never advances by itself when the visitor prefers reduced motion. The arrows are mirrored in Hebrew (I-3).
 - **HM-5** Under the mosaic, one wrapping row: the car's name and year in `h1`, the facts line in mono, the three badge pills, then the seller's title in `ink-muted`, automatic direction (I-4).
@@ -169,7 +169,7 @@ WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auc
 ```
 
 - **CP-1** Title: the car's name and year in 36px display type; under it the seller's title in `ink-muted`, automatic direction.
-- **CP-2** Gallery: the HM-2 mosaic, cover at least 400px tall, with no link and no pill. A listing with 2 to 4 photos shows the cover and the others as a row of thumbnails under it.
+- **CP-2** The listing gallery shares the Featured photo layout defined in [spec 025](025-wide-photo-collage.md). Its photos open the viewer.
 - **CP-3** "All photos (n)" on the last cell, and a click on any photo, open a full-window viewer: one photo at a time, previous and next, the count, Escape and a close button, focus returned to the photo that opened it. Built on the native `<dialog>`; no new dependency.
 - **CP-4 Shield badges.** Three tiles in one row above the price bar (stacked under 700px), each on the colour's tint: a shield icon 44x50 filled with the badge colour, holding a tick (green), a dash (yellow), an X (red) or nothing (grey); then two lines: a headline in 17px display type and the first reason of that badge in 13px.
 - **CP-5** The headline is one catalogue string per badge and colour, twelve in each language. English: Identity verified / unconfirmed / mismatch / not checked; History clean / partial / flagged / not checked; Condition verified / partial / flagged / not checked. The reason line is rendered from the reason's rule id as on today's badge list (I-6).
@@ -187,7 +187,7 @@ WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auc
 ### 4.7 Languages (both parts)
 
 - **LG-1** Every new string is in `web/messages/ui/he.json` and `en.json` (I-1). The Hebrew is the Builder's draft; Tomer reviews it.
-- **LG-2** Logical CSS properties only (I-3). In Hebrew the mosaic's cover is at the inline start (the right), the arrows and their order are mirrored, and the price bar starts with the high bid at the right.
+- **LG-2** Spec 025 keeps the photo order fixed with the cover on the physical left in both languages. Other layout follows I-3: in Hebrew the arrows and their order mirror, and the price bar starts with the high bid at the right.
 - **LG-3** Prices, time left, mileage, plates and years read left to right inside Hebrew text (I-4), formatted by `useFormats` (I-5).
 
 ## 5. Non-functional requirements
@@ -226,7 +226,7 @@ API mocked in every test, as in 010. "Both locales" means the test runs in `he` 
 5. **AC-5 (CB-2, CB-4)** The bar contains exactly one input and one button; the placeholder and the button text match the page, both locales.
 6. **AC-6 (CB-3)** The bar's own opacity is 1 and a card scrolled under the bar is not visible through it.
 7. **AC-7 (CB-5 to CB-7)** A too-short text is not sent and its reason shows in the thin card; a pending request disables the button; `429` shows the minutes to wait; after each of these the typed text is still in the input.
-8. **AC-8 (HM-1 to HM-3)** Featured shows the first listing of the rank list, with its photos read from that listing's own route (HM-1.a; at most 5 such requests for the page, and a failed one leaves the single cover with no error): a 5-cell mosaic for a listing with 5 photos or more, a single 16:9 cover for one with fewer; "all checks green" appears only when the three badges are green.
+8. **AC-8 (HM-1 to HM-3)** Featured shows the first listing of the rank list, with its photos read from that listing's own route (HM-1.a; at most 5 such requests for the page, and a failed one leaves the single cover with no error): the responsive photo layout in spec 025, including partial sets and the single-cover fallback; "all checks green" appears only when the three badges are green.
 9. **AC-9 (HM-4)** Next and previous change the featured car; it advances by itself after 8 seconds; it does not while hovered, and never under `prefers-reduced-motion`.
 10. **AC-10 (HM-6)** The two rows show 3 cards each from their own sort; "See all" sets the list's sort and moves focus to the list.
 11. **AC-11 (HM-7)** The list shows 12 cards, loads the next 12 when scrolled to its end, and shows the end line after the last page.
@@ -235,7 +235,7 @@ API mocked in every test, as in 010. "Both locales" means the test runs in `he` 
 14. **AC-14 (HM-13, HM-14, HM-16)** After Find, Featured, the rows and the list are gone, the chips match the returned filters, the heading carries the count, up to 5 result cards each show their "why" line, and the text is still in the bar. "Back to all auctions" restores the browsing view and empties the bar.
 15. **AC-15 (HM-15)** Removing one of two chips requests `GET /listings` with the remaining filter and shows plain cards; removing the last one restores the browsing view.
 16. **AC-16 (HM-17)** A search with no match shows the chips and the no-match sentence.
-17. **AC-17 (I-13, LG-1 to LG-3)** The I-13 page test covers home in its three states (browsing, results, closed) in both locales. In Hebrew the cover is at the right of the mosaic and a price inside the pill reads left to right.
+17. **AC-17 (I-13, LG-1 to LG-3)** The I-13 page test covers home in its three states (browsing, results, closed) in both locales. In Hebrew the cover stays on the physical left per spec 025 and a price inside the pill reads left to right.
 18. **AC-18 (NFR)** axe finds no serious or critical violation on home, browsing and results, both locales.
 
 **020b**

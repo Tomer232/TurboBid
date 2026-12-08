@@ -214,13 +214,9 @@ test.describe("AC-28 (HM-19): home has exactly one h1 without Featured", () => {
   }
 });
 
-test("AC-17 (LG-2, LG-3): in Hebrew the cover is at the right and the price in the pill reads left to right", async ({ page }) => {
+test("AC-17 (LG-3): in Hebrew the price in the pill reads left to right", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/he");
-  const images = page.getByRole("region", { name: "מומלץ" }).locator("img");
-  await expect(images).toHaveCount(5);
-  const [cover, ...others] = await images.evaluateAll((all) => all.map((image) => image.getBoundingClientRect().right));
-  for (const right of others) expect(cover).toBeGreaterThan(right);
   const price = page.locator("#all-auctions article").first().locator("p").first().locator('[dir="ltr"]').last();
   await expect(price).toHaveText(/72,500/);
   expect(await price.evaluate((node) => getComputedStyle(node).direction)).toBe("ltr");

@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 describe("Featured (HM-1 to HM-5)", () => {
-  it("AC-8 (HM-2): five photos or more make the mosaic, the cover first", () => {
+  it("spec 025 (HM-2): the band shows up to five photos, the cover first", () => {
     renderInApp(<Featured cars={TWO_CARS} />);
     const link = screen.getByRole("link", { name: /Mazda 3 2019/ });
     expect(link).toHaveAttribute("href", `/en/listings/${MAZDA.id}`);
@@ -52,9 +52,9 @@ describe("Featured (HM-1 to HM-5)", () => {
     expect(link.querySelector("img")).toHaveAttribute("alt", "Mazda 3 2019");
   });
 
-  it("AC-8 (HM-2): fewer than five photos show the cover alone", () => {
+  it("spec 025 (HM-2): a partial band includes every available photo", () => {
     renderInApp(<Featured cars={[{ listing: MAZDA, photos: photos(4) }]} />);
-    expect(screen.getByRole("link").querySelectorAll("img")).toHaveLength(1);
+    expect(screen.getByRole("link").querySelectorAll("img")).toHaveLength(4);
   });
 
   it("AC-8 (HM-3): the label says all checks green only when the three badges are green", () => {
