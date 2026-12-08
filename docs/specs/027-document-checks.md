@@ -15,3 +15,14 @@ No cosmetic redesign, broad Q&A rewrite, or change to which evidence makes a bad
 
 ## Implementation decision
 The extraction service currently writes search chunks before the listing service accepts the reading. An obsolete or failed run could therefore replace searchable evidence even if the seller still sees the prior reading. Stage new chunks under the processing attempt. The listing service selects the successful revision alongside the accepted reading, and buyer retrieval uses that selection over the existing service interface. Preserve legacy evidence until its first successful replacement. Clean obsolete revisions after promotion or removal without exposing unpublished results. No cross-service database permissions.
+
+## Live baseline and repeatable acceptance
+Before this fix, the Audi remained live after its upload; four listing photos and one processed vehicle licence were present. The public badge reported a colour mismatch between the licence's white and the registry's ivory white. This records the system's decision, not a conclusion that the sources contradict. Review colour matching separately against the source document. A functional acceptance run must show when a badge is unchanged and must not require a green badge to pass.
+
+| Seller action | Observable pass condition |
+|---|---|
+| Add a supported file to a draft, including through chat | The same file appears once, saved for the next submission. A rejected file explains how to recover. |
+| Add a document while the auction is live | A receipt appears immediately and progresses automatically to a result with type, facts and verification status, or an actionable failure. |
+| Leave while reading and reopen the seller page | Current server state is restored; the row reaches a terminal result without manually refreshing. |
+| Choose Check again on the original Audi licence | One job runs on the stored file, one row remains, the auction end time and bids stay unchanged, and the seller sees the resulting facts and badge reasons. |
+| Ask a buyer question covered by one extracted field | The live answer names the right value and its citation supports that value for this document. A stored reading alone cannot close this check. |
