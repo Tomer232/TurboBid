@@ -1,4 +1,5 @@
-"""Find me a car, the filters route: spec 015a, AC-3 to AC-5 (FA-1 to FA-5).
+"""Find me a car, the filters route: spec 015a, AC-3 to AC-5 (FA-1 to FA-5), and its
+`intent`: spec 024a AC-1 (SA-1).
 
 Bedrock and Langfuse are fakes (NF-34); nothing is stored, so no table is read.
 """
@@ -35,8 +36,10 @@ F1_FIELDS = {
 }
 
 
-def model_reply(query: str = "", language: str = "en", **filters: Any) -> dict[str, Any]:
-    return {**filters, "query": query, "language": language}
+def model_reply(
+    query: str = "", language: str = "en", intent: str = "find", **filters: Any
+) -> dict[str, Any]:
+    return {**filters, "query": query, "language": language, "intent": intent}
 
 
 def find(client, text: str = "family car, automatic, up to 80 thousand") -> dict[str, Any]:
@@ -46,16 +49,18 @@ def find(client, text: str = "family car, automatic, up to 80 thousand") -> dict
 
 
 def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
-    """AC-3 / FA-1: one InvokeModel Messages call whose structured output schema is F-1
-    plus `query` and `language`, with no `tool_choice` and no sampling parameters."""
+    """AC-3 / FA-1, 024 AC-1: one InvokeModel Messages call whose structured output schema
+    is F-1 plus `query`, `language` and `intent`, with no `tool_choice` and no sampling
+    parameters."""
     bedrock.replies = [model_reply(gearbox="automatic")]
 
     find(client)
 
     (call,) = bedrock.message_calls
     (schema,) = bedrock.reply_schemas()
-    assert set(schema["properties"]) == F1_FIELDS | {"query", "language"}
-    assert schema["required"] == ["query", "language"]
+    assert set(schema["properties"]) == F1_FIELDS | {"query", "language", "intent"}
+    assert schema["required"] == ["query", "language", "intent"]
+    assert schema["properties"]["intent"]["enum"] == ["find", "sell"]
     assert schema["additionalProperties"] is False
     assert "tool_choice" not in call and "tools" not in call
     assert "temperature" not in call and "top_p" not in call and "thinking" not in call
@@ -144,7 +149,13 @@ def test_fa3_valid_filters_are_returned_as_given(client, bedrock):
 
     result = find(client)
 
-    assert result == {"filters": filters, "query": "שקט ונוח", "language": "he", "dropped": []}
+    assert result == {
+        "filters": filters,
+        "query": "שקט ונוח",
+        "language": "he",
+        "intent": "find",
+        "dropped": [],
+    }
 
 
 def test_fa3_no_filter_gives_empty_filters(client, bedrock):
@@ -154,7 +165,13 @@ def test_fa3_no_filter_gives_empty_filters(client, bedrock):
 
     result = find(client, "a reliable car")
 
-    assert result == {"filters": {}, "query": "a reliable car", "language": "en", "dropped": []}
+    assert result == {
+        "filters": {},
+        "query": "a reliable car",
+        "language": "en",
+        "intent": "find",
+        "dropped": [],
+    }
 
 
 def test_ac4_invalid_field_is_dropped_and_named(client, bedrock, caplog):
@@ -221,6 +238,48 @@ def test_ac4_reply_outside_the_schema_is_find_model_invalid(client, bedrock, rep
     assert resp.headers["content-type"].startswith("application/problem+json")
     assert resp.json()["code"] == "find_model_invalid"
     assert len(bedrock.message_calls) == 1
+
+
+def test_024_ac1_sell_intent_is_returned(client, bedrock):
+    """024 AC-1 / SA-1: a reply with `intent: "sell"` returns it."""
+    bedrock.replies = [model_reply("", "he", intent="sell")]
+
+    result = find(client, "אני רוצה למכור את הרכב שלי")
+
+    assert result["intent"] == "sell"
+    assert len(bedrock.message_calls) == 1
+
+
+@pytest.mark.parametrize(
+    "intent",
+    [None, "buy", "", 1, ["sell"], {"intent": "sell"}],
+    ids=["missing", "unknown", "empty", "number", "list", "object"],
+)
+def test_024_ac1_missing_or_unknown_intent_is_find(client, bedrock, intent):
+    """024 AC-1 / SA-1: a reply without `intent`, or with another value, is `find` and
+    200, never an error; the filters are kept."""
+    reply = model_reply(max_price=80000)
+    if intent is None:
+        del reply["intent"]
+    else:
+        reply["intent"] = intent
+    bedrock.replies = [reply]
+
+    result = find(client)
+
+    assert result["intent"] == "find"
+    assert result["filters"] == {"max_price": 80000}
+    assert result["dropped"] == []
+
+
+def test_024_sa1_prompt_describes_the_sell_intent(client, bedrock):
+    """SA-1: the prompt says when the words are about selling a car of one's own."""
+    bedrock.replies = [model_reply()]
+
+    find(client)
+
+    system = bedrock.message_calls[0]["system"]
+    assert "`intent`" in system and "`sell`" in system and "plate" in system
 
 
 def test_fa5_bedrock_down_gives_find_unavailable(client, bedrock):
@@ -293,6 +352,7 @@ def test_ac5_one_find_filters_trace(client, bedrock, install_bedrock):
         "filters": {"max_price": 80000},
         "query": "quiet",
         "language": "en",
+        "intent": "find",
         "dropped": [{"field": "gearbox", "value": "cvt"}],
     }
     (generation,) = trace.children

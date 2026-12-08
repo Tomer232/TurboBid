@@ -388,11 +388,95 @@ class DroppedFilter(BaseModel):
     value: Any = Field(description="The value the model gave, as it gave it")
 
 
+class Intent(enum.StrEnum):
+    """Spec 024 SA-1: what the visitor's words are for."""
+
+    find = "find"
+    sell = "sell"
+
+
 class FindFiltersOut(BaseModel):
     filters: FindFilters
     query: str = Field(description="The words that are not a filter; may be empty")
     language: Language = Field(description="The language the request is written in")
+    intent: Intent = Field(
+        description="`sell` when the visitor talks about a car of their own; else `find`"
+    )
     dropped: list[DroppedFilter] = Field(description="Fields the model filled with a bad value")
+
+
+# ---------- sell in chat (spec 024a) ----------
+
+
+class SellField(enum.StrEnum):
+    """The draft fields the chat can ask for (SA-2)."""
+
+    plate = "plate"
+    mileage = "mileage"
+    starting_price = "starting_price"
+    reserve_price = "reserve_price"
+    duration = "duration"
+
+
+class AuctionDuration(enum.StrEnum):
+    """The fixed auction lengths; the form's custom end time is not offered in the chat."""
+
+    ten_minutes = "10m"
+    one_hour = "1h"
+    one_day = "24h"
+    one_week = "7d"
+    one_month = "30d"
+
+
+class SellerCar(RequestModel):
+    """One of the seller's own open listings, as the model may see it: no plate, VIN or
+    owner data (extra fields are refused)."""
+
+    ref: Annotated[StrictStr, Field(min_length=1, max_length=64)]
+    make: Annotated[StrictStr, Field(max_length=100)] | None = None
+    model: Annotated[StrictStr, Field(max_length=100)] | None = None
+    year: StrictInt | None = None
+    title: Annotated[StrictStr, Field(max_length=200)]
+
+
+class SellFieldsIn(RequestModel):
+    text: Annotated[StrictStr, Field(min_length=1, max_length=500)]
+    asked: Annotated[list[SellField], Field(max_length=len(SellField))] = Field(
+        description="The fields the chat last asked for, in order"
+    )
+    my_cars: Annotated[list[SellerCar], Field(max_length=10)]
+
+
+SellPrice = Annotated[StrictInt, Field(ge=1, le=1_000_000_000, description="NIS")]
+
+
+class SellFields(RequestModel):
+    """SA-4: the bounds of each value the model may return. `plate` and `my_car` are
+    checked in code: one is normalised first, the other must be a given ref."""
+
+    mileage: Annotated[StrictInt, Field(ge=0, le=999_999, description="km")] | None = None
+    starting_price: SellPrice | None = None
+    reserve_price: SellPrice | None = None
+    duration: AuctionDuration | None = None
+
+
+class SellFieldsOut(SellFields):
+    plate: str | None = Field(default=None, description="7 or 8 digits")
+    my_car: str | None = Field(default=None, description="The `ref` of the car the text names")
+    dropped: list[DroppedFilter] = Field(description="Fields the model filled with a bad value")
+
+
+class PlateSeen(enum.StrEnum):
+    plate = "plate"
+    licence = "licence"
+    neither = "neither"
+
+
+class PlatePhotoOut(BaseModel):
+    plate: str | None = Field(description="7 or 8 digits; null when none could be read in full")
+    seen: PlateSeen = Field(
+        description="A plate on a car, the vehicle licence's plate field, or neither"
+    )
 
 
 # ---------- listing text (spec 021a) ----------

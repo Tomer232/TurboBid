@@ -25,6 +25,10 @@ Every source a tool returns gets a code-made id (`fact:`, `badge:`, `statement:`
 
 `POST /internal/v1/listing-texts` takes the lookup's car card (without plate, VIN and owners, which it refuses), the typed mileage and today's date, and makes one model call on `LISTING_TEXT_MODEL_ID` (else the document model) whose structured output is the title and description in Hebrew and English. The house rules are the system prompt (`prompts/listing_text.md`); the facts go in the user message inside `<facts>`, as JSON, with the age band (`new`, `mid`, `older`) computed in `listing_text.py` from the first registration. Card fields the text must not use (the registry's mileage, recalls, the list price) are dropped before the call. The reply is checked in code: lengths, no emoji, `!`, currency sign or 7-digit run, and every number of 4 or more digits must appear in the facts the model saw. A reply that fails is asked for once more, with the reasons; a second failure is `502 listing_text_invalid`, a Bedrock error `503 model_unavailable`. Nothing is stored.
 
+## Sell in chat (spec 024a)
+
+The find route also returns `intent`: `sell` sends the visitor to the seller's chat, and a missing or unknown value is `find`. `POST /internal/v1/sell/fields` reads the draft values one chat message states, and `POST /internal/v1/sell/plate-photo` reads the plate in a JPEG or PNG sent as the body (scaled as `image_scaling.py` scales a document photo). Both are one structured-output call on the find model (`sell.py`, `prompts/sell_fields.md`, `prompts/sell_plate_photo.md`); every value is checked in code, a plate becomes 7 or 8 digits or nothing, and no plate or image byte is logged.
+
 ## The `vector` extension (NF-41)
 
 The migration runs `CREATE EXTENSION IF NOT EXISTS vector`. In the Docker Postgres and in CI the `turbobid` role is a superuser, so nothing else is needed. Where it is not (a local Postgres, the instance), a superuser creates the extension once per database before the first migration:

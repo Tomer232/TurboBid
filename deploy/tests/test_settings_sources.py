@@ -130,6 +130,30 @@ def test_u7_langfuse_keys_at_their_placeholder_are_written_empty() -> None:
     assert environment["LANGFUSE_SECRET_KEY"] == ""
 
 
+def test_h4_a_parameter_that_is_not_a_variable_name_stops_the_deploy_before_any_write(
+    capsys, monkeypatch, tmp_path
+) -> None:
+    existing = b"SESSION_SECRET='from the last deploy'\n"
+    (tmp_path / "turbobid.env").write_bytes(existing)
+    (tmp_path / "proxy.env").write_bytes(b"")
+    response = ssm_response(**SECRETS)
+    response["Parameters"].append(
+        {"Name": "/turbobid/demo/seller-1-password", "Value": "value-that-must-not-print"}
+    )
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(response)))
+
+    status = write_environment.main(
+        ["--settings", str(REPO / "deploy" / "settings.env"), "--output-dir", str(tmp_path)]
+    )
+
+    captured = capsys.readouterr()
+    assert status == 1
+    assert "/turbobid/demo/seller-1-password" in captured.err
+    assert "value-that-must-not-print" not in captured.err
+    assert (tmp_path / "turbobid.env").read_bytes() == existing
+    assert (tmp_path / "proxy.env").read_bytes() == b""
+
+
 def test_h4_a_value_with_a_quote_is_refused() -> None:
     with pytest.raises(write_environment.DeployEnvironmentError):
         write_environment.render({"NAME": "it's"})
