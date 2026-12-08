@@ -66,6 +66,14 @@ REGISTRY_SPEC_FACT_FIELDS = {
     "body_type": "body_type_he",
     "horsepower": "horsepower",
     "engine_cc": "engine_cc",
+    # Spec 032 F-2: the equipment buyers ask about.
+    "airbags": "airbags",
+    "weight_kg": "weight_kg",
+}
+# Spec 032: registry fact name -> the field of the card's importer list price (`list_price`).
+REGISTRY_LIST_PRICE_FACT_FIELDS = {
+    "list_price_nis": "price_nis",
+    "importer": "importer",
 }
 
 
@@ -84,6 +92,13 @@ def registry_fact_values(card: dict[str, Any], plate: str, seats: int | None) ->
     for name, spec_field in REGISTRY_SPEC_FACT_FIELDS.items():
         if specs.get(spec_field) is not None:
             values[name] = specs[spec_field]
+    list_price = card.get("list_price") or {}
+    for name, price_field in REGISTRY_LIST_PRICE_FACT_FIELDS.items():
+        if list_price.get(price_field) is not None:
+            values[name] = list_price[price_field]
+    # The card lists only the systems the model has, so no system is ever stored as false.
+    for code in specs.get("safety_systems") or []:
+        values[f"safety.{code}"] = True
     if seats is not None:
         values["seats"] = seats
     owners = card.get("owners") or []

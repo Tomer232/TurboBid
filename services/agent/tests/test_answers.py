@@ -244,6 +244,53 @@ def test_spec030_ac4_ac5_a_registry_fuel_fact_answers_the_fuel_question(client, 
     assert [(c["kind"], c["quote"]) for c in only["citations"]] == [("fact", "fuel: petrol")]
 
 
+def test_spec032_ac4_ac5_a_registry_safety_fact_answers_the_reverse_camera_question(
+    client, bedrock
+):
+    """Spec 032 AC-4, AC-5 / RE-2: the `safety.reverse_camera` registry fact is a source whose
+    text is `safety.reverse_camera: true` with the registry note; an answer citing it is
+    answered, with one fact citation and nothing for the seller."""
+    camera_fact_id = uuid.uuid4()
+    camera = {
+        "id": str(camera_fact_id),
+        "source": "registry",
+        "name": "safety.reverse_camera",
+        "value": True,
+        "as_of": "2026-12-01",
+    }
+    quote = "safety.reverse_camera: true"
+    bedrock.replies = [
+        call("get_facts"),
+        answer(sentence("The car has a reverse camera.", (f"fact:{camera_fact_id}", quote))),
+    ]
+
+    result = ask(
+        client,
+        question_body(uuid.uuid4(), text="Does it have a reverse camera?", facts=[camera]),
+    )
+
+    sent = tool_results_sent(bedrock, 1)
+    assert (
+        f'<source id="fact:{camera_fact_id}" kind="fact" scope="listing">\n'
+        "<note>From the national vehicle registry.</note>\n"
+        f"<text>\n{quote}\nas of 2026-12-01\n</text>"
+    ) in sent
+    assert result["outcome"] == "answered"
+    assert result["suggested_document_type"] is None
+    (only,) = result["sentences"]
+    assert [(c["kind"], c["quote"]) for c in only["citations"]] == [("fact", quote)]
+
+
+def test_spec032_ac6_the_prompt_says_the_licence_is_valid_until_the_test_validity_date():
+    """Spec 032 AC-6 / RE-4: the answer prompt ties the licence's validity to
+    `test_valid_until`."""
+    assert (
+        "In Israel the vehicle licence is valid until the test validity date, so answer a "
+        "question about how long the licence is valid from the `test_valid_until` fact and say "
+        "that this date is the test validity date in the registry."
+    ) in agent.assistant.SYSTEM_PROMPT
+
+
 def test_ac12_answer_quoting_a_seller_statement(client, bedrock):
     """Q-9, QB-6: a published seller reply is a source; its text is the reply itself."""
     bedrock.replies = [

@@ -16,7 +16,7 @@ from typing import Any
 import httpx
 import pytest
 from listing.agent_client import AgentClient
-from listing.models import Fact, Outbox, Question
+from listing.models import Fact, ModelSpec, Outbox, Question
 from listing.questions import NEXT_STATUSES, can_move, store_answer
 from listing.schemas import AnswerResult
 from listing_testkit import (
@@ -299,6 +299,56 @@ def test_spec030_ac4_ac5_the_fuel_fact_is_sent_and_an_answer_citing_it_is_kept(
     assert body["status"] == "answered"
     [stored] = stored_question(db, body["id"]).sentences[0]["citations"]
     assert (stored["kind"], stored["source_id"]) == ("fact", f"fact:{fuel_fact_id}")
+    assert outbox_rows(db, "question.forwarded") == []
+
+
+def test_spec032_ac4_ac5_the_reverse_camera_fact_is_sent_and_an_answer_citing_it_is_kept(
+    client, add_vehicle, buyer, agent, db
+):
+    """Spec 032 AC-4, AC-5 / RE-2: the request carries the registry `safety.reverse_camera`
+    fact; an answer citing it is stored as answered and nothing is forwarded to the seller."""
+    db.add(
+        ModelSpec(
+            make_code="413",
+            model_code="1092",
+            year=2019,
+            model_type="P",
+            safety={"reverse_camera": True},
+            extra={},
+        )
+    )
+    db.commit()
+    listing = live_listing(client, add_vehicle)
+    camera_fact_id = db.scalar(
+        select(Fact.id).where(
+            Fact.listing_id == uuid.UUID(listing["id"]), Fact.name == "safety.reverse_camera"
+        )
+    )
+    citation = {
+        "source_id": f"fact:{camera_fact_id}",
+        "kind": "fact",
+        "scope": "listing",
+        "quote": "safety.reverse_camera: true",
+        "document_id": None,
+        "page": None,
+    }
+    agent.body = {
+        "outcome": "answered",
+        "sentences": [{"text": "The car has a reverse camera.", "citations": [citation]}],
+        "suggested_document_type": None,
+    }
+
+    body = ask(buyer, listing["id"], "Does it have a reverse camera?").json()
+
+    [camera] = [f for f in agent.requests[-1]["facts"] if f["name"] == "safety.reverse_camera"]
+    assert (camera["id"], camera["source"], camera["value"]) == (
+        str(camera_fact_id),
+        "registry",
+        True,
+    )
+    assert body["status"] == "answered"
+    [stored] = stored_question(db, body["id"]).sentences[0]["citations"]
+    assert (stored["kind"], stored["source_id"]) == ("fact", f"fact:{camera_fact_id}")
     assert outbox_rows(db, "question.forwarded") == []
 
 

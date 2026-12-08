@@ -97,6 +97,50 @@ for (const locale of LOCALES) {
   });
 }
 
+/** Spec 032 AC-7: a list price and a reverse camera question in each language, with the quote
+ * each answer cites. */
+const EQUIPMENT_QUESTIONS = {
+  en: {
+    askLabel: "Ask about this car",
+    askButton: "Ask",
+    registry: "Ministry of Transport registry, data as of",
+    questions: [
+      { question: "What was the list price when new?", sentence: "The list price when new was ₪302,600.", quote: "list_price_nis: 302600" },
+      { question: "Does it have a reverse camera?", sentence: "The car has a reverse camera.", quote: "safety.reverse_camera: true" },
+    ],
+  },
+  he: {
+    askLabel: "שאלה על הרכב",
+    askButton: "שליחת השאלה",
+    registry: "מאגר משרד התחבורה, נתונים מתאריך",
+    questions: [
+      { question: "מה היה מחיר המחירון כשהרכב היה חדש?", sentence: "מחיר המחירון כחדש היה 302,600 ₪.", quote: "list_price_nis: 302600" },
+      { question: "יש לרכב מצלמת רוורס?", sentence: "לרכב יש מצלמת רוורס.", quote: "safety.reverse_camera: true" },
+    ],
+  },
+};
+
+for (const locale of LOCALES) {
+  test(`spec 032 AC-7: answers from the list price and reverse camera facts name the registry in ${locale}`, async ({
+    page,
+  }) => {
+    const equipment = EQUIPMENT_QUESTIONS[locale];
+    await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
+    for (const { question, sentence, quote } of equipment.questions) {
+      await page.getByLabel(equipment.askLabel).fill(question);
+      await page.getByRole("button", { name: equipment.askButton, exact: true }).click();
+
+      const answered = questionItem(page, question);
+      await expect(answered).toHaveAttribute("data-question-status", "answered");
+      await expect(answered).toContainText(sentence);
+      const citation = answered.locator('li[data-kind="fact"]');
+      await expect(citation).toHaveCount(1);
+      await expect(citation).toContainText(quote);
+      await expect(citation).toContainText(equipment.registry);
+    }
+  });
+}
+
 /** Spec 031 AC-6: a two-part question the vehicle licence answers in part, in each language. */
 const TYRE_QUESTIONS = {
   en: {
