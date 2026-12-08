@@ -13,7 +13,19 @@ from collections.abc import Mapping
 from typing import Any
 
 from fastapi import APIRouter, Request
-from sqlalchemy import ColumnElement, Integer, Row, and_, cast, exists, func, null, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Integer,
+    Row,
+    and_,
+    cast,
+    exists,
+    false,
+    func,
+    null,
+    or_,
+    select,
+)
 from sqlalchemy.orm import Session
 from tb_common.openapi import errors
 
@@ -26,6 +38,7 @@ from agent.schemas import (
     CardSearchHit,
     CardSearchIn,
     CardSearchResults,
+    DocumentRevisions,
     ListingSearchHit,
     ListingSearchIn,
     ListingSearchResults,
@@ -51,7 +64,7 @@ def search_listing(body: ListingSearchIn, request: Request, db: DB) -> ListingSe
     rows = rank_chunks(
         db,
         request.app.state.bedrock,
-        listing_candidates(body.listing_id, body.model),
+        listing_candidates(body.listing_id, body.model, body.document_revisions),
         body.query,
         body.top_k,
         body.mode,
@@ -104,9 +117,26 @@ def search_listing_cards(body: CardSearchIn, request: Request, db: DB) -> CardSe
     )
 
 
-def listing_candidates(listing_id: uuid.UUID, model: ModelKey | None) -> ColumnElement[bool]:
+def listing_candidates(
+    listing_id: uuid.UUID,
+    model: ModelKey | None,
+    document_revisions: DocumentRevisions | None = None,
+) -> ColumnElement[bool]:
     """Q-7.a: the listing's document chunks, and its model's statistics chunk when given."""
-    candidates = and_(Chunk.kind == ChunkKind.document, Chunk.listing_id == listing_id)
+    revision_filter = (
+        Chunk.document_revision.is_(None)
+        if document_revisions is None
+        else or_(
+            false(),
+            *(
+                and_(Chunk.document_id == document_id, Chunk.document_revision == revision)
+                for document_id, revision in document_revisions.items()
+            ),
+        )
+    )
+    candidates = and_(
+        Chunk.kind == ChunkKind.document, Chunk.listing_id == listing_id, revision_filter
+    )
     if model is None:
         return candidates
     return or_(

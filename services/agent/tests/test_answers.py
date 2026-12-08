@@ -12,8 +12,10 @@ from typing import Any
 import agent.assistant
 import pytest
 from agent.answer_sources import chunk_source
+from agent.documents import DocumentRevision, store_document
 from agent.models import Chunk, ChunkKind
 from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
+from agent.schemas import DocumentIn, DocumentRevisions, ModelKey
 from agent.tracing import Tracer
 from agent_testkit import (
     BrokenLangfuse,
@@ -25,7 +27,7 @@ from agent_testkit import (
     throttling_error,
 )
 from botocore.exceptions import ClientError
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import Session
 
 MODEL = {"make_code": "413", "model_code": "1092", "year": 2019}
@@ -269,6 +271,45 @@ def test_ac13_a_sentence_keeps_only_its_passing_citations(client, bedrock):
     assert [c["quote"] for c in kept["citations"]] == ["owner_count: 2"]
 
 
+def test_o12_buyer_answer_uses_only_accepted_document_revision(client, bedrock, engine) -> None:
+    listing_id, document_id = uuid.uuid4(), uuid.uuid4()
+    accepted = DocumentRevision(1, uuid.uuid4())
+    staged = DocumentRevision(2, uuid.uuid4())
+    with Session(engine) as db:
+        store_document(
+            db,
+            client.app.state.bedrock,
+            document_id,
+            DocumentIn.model_validate(document_body(listing_id, ["Brakes: rear pads worn"])),
+            accepted,
+        )
+        store_document(
+            db,
+            client.app.state.bedrock,
+            document_id,
+            DocumentIn.model_validate(document_body(listing_id, ["Brakes: rear pads replaced"])),
+            staged,
+        )
+    (accepted_chunk,) = chunk_ids(engine, document_revision=accepted.revision)
+    (staged_chunk,) = chunk_ids(engine, document_revision=staged.revision)
+    bedrock.replies = [
+        call("search_chunks", query="brakes"),
+        answer(
+            sentence("Rear pads are worn.", (f"chunk:{accepted_chunk}", "rear pads worn")),
+            sentence("Rear pads were replaced.", (f"chunk:{staged_chunk}", "rear pads replaced")),
+        ),
+    ]
+    body = question_body(listing_id)
+    body["listing"]["document_revisions"] = {str(document_id): str(accepted.revision)}
+
+    result = ask(client, body)
+
+    assert "rear pads replaced" not in tool_results_sent(bedrock, 1)
+    (kept,) = result["sentences"]
+    assert kept["citations"][0]["document_id"] == str(document_id)
+    assert kept["citations"][0]["quote"] == "rear pads worn"
+
+
 def test_ac15_ids_no_tool_returned_in_this_run_fail(client, bedrock, engine):
     """AC-15 / QB-5: an invented id, a real chunk of another listing, and a fact id whose
     fact was never returned (no get_facts call) all fail, though each quote is real."""
@@ -386,9 +427,11 @@ def test_ac19_search_is_pinned_to_this_listing_and_model(
     searched = []
     real_candidates = agent.assistant.listing_candidates
 
-    def spy(listing, model):
+    def spy(
+        listing: uuid.UUID, model: ModelKey | None, revisions: DocumentRevisions | None
+    ) -> ColumnElement[bool]:
         searched.append((listing, model))
-        return real_candidates(listing, model)
+        return real_candidates(listing, model, revisions)
 
     monkeypatch.setattr(agent.assistant, "listing_candidates", spy)
     bedrock.replies = [

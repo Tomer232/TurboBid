@@ -277,7 +277,7 @@ class Assistant:
             rows = rank_chunks(
                 self._db,
                 self._bedrock,
-                listing_candidates(listing.id, listing.model_key),
+                listing_candidates(listing.id, listing.model_key, listing.document_revisions),
                 query,
                 SEARCH_TOP_K,
                 SearchMode.fused,
