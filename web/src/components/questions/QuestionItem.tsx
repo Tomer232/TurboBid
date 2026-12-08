@@ -11,6 +11,7 @@ import { Answer } from "./Answer";
 import { NotProvided } from "./NotProvided";
 import { ReplyForm } from "./ReplyForm";
 import { SellerReply } from "./SellerReply";
+import { UnansweredNote } from "./UnansweredNote";
 
 /** CP-14: the id of a question in a list, for a link that scrolls to it. */
 export function questionAnchor(questionId: string): string {
@@ -27,8 +28,10 @@ interface QuestionItemProps {
   context?: ReactNode;
 }
 
-/** Q-5.a, Q-4.a, Q-4.b: one question, who asked it and when, and what answered it: the
- * listing's sources, nobody yet, or the seller. */
+/** Q-5.a, Q-4.a, Q-4.b, spec 031 PA-6: one question, who asked it and when, and what answered
+ * it: the listing's sources, nobody yet, or the seller. A partly answered question shows its
+ * cited sentences and the note on what is still unanswered, then, once the seller replies,
+ * the cited sentences and the reply. */
 export function QuestionItem({ question, factSources, canReply, onReplied, context }: QuestionItemProps) {
   const t = useTranslations("questions");
   const formats = useFormats();
@@ -46,10 +49,17 @@ export function QuestionItem({ question, factSources, canReply, onReplied, conte
         <p dir="auto" className="foreign font-semibold whitespace-pre-line wrap-anywhere">
           {question.text}
         </p>
-        {question.status === "answered" && <Answer sentences={question.sentences} factSources={factSources} />}
-        {question.status === "not_provided" && (
+        {question.sentences.length > 0 && <Answer sentences={question.sentences} factSources={factSources} />}
+        {question.status === "partly_answered" && question.unanswered_note && (
+          <UnansweredNote note={question.unanswered_note} language={question.language} />
+        )}
+        {(question.status === "not_provided" || question.status === "partly_answered") && (
           <>
-            <NotProvided language={question.language} suggestedDocumentType={question.suggested_document_type} />
+            <NotProvided
+              language={question.language}
+              suggestedDocumentType={question.suggested_document_type}
+              answeredInPart={question.status === "partly_answered"}
+            />
             {canReply && <ReplyForm questionId={question.id} onReplied={onReplied} />}
           </>
         )}

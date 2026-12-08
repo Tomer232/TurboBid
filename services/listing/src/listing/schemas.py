@@ -843,7 +843,9 @@ class HealthOut(BaseModel):
 
 # ---------- questions (spec 008a) ----------
 
-QuestionStatusCode = Literal["answered", "not_provided", "declined", "failed", "answered_by_seller"]
+QuestionStatusCode = Literal[
+    "answered", "partly_answered", "not_provided", "declined", "failed", "answered_by_seller"
+]
 CitationKind = Literal["fact", "badge", "statement", "document", "model_stats"]
 CitationScope = Literal["listing", "model"]
 
@@ -901,8 +903,15 @@ class QuestionOut(BaseModel):
     language: Locale
     created_at: datetime
     status: QuestionStatusCode
-    sentences: list[SentenceOut] = Field(description="Empty unless the status is `answered`")
+    sentences: list[SentenceOut] = Field(
+        description="Empty unless the status is `answered` or `partly_answered`, or "
+        "`answered_by_seller` after `partly_answered`"
+    )
     suggested_document_type: DocumentTypeCode | None
+    unanswered_note: str | None = Field(
+        description="`partly_answered` only: what is still unanswered, in the assistant's "
+        "words and the question's language. Kept after the seller replies"
+    )
     seller_reply: str | None
     seller_replied_at: datetime | None
 
@@ -992,9 +1001,10 @@ class AnswerSentence(BaseModel):
 class AnswerResult(BaseModel):
     """agent-service's `200` body. listing-service adds each citation's document type."""
 
-    outcome: Literal["answered", "not_provided", "declined"]
+    outcome: Literal["answered", "partly_answered", "not_provided", "declined"]
     sentences: list[AnswerSentence] = Field(default_factory=list)
     suggested_document_type: DocumentTypeCode | None = None
+    unanswered_note: str | None = None
 
 
 # ---------- notifications (spec 009a) ----------

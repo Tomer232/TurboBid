@@ -356,7 +356,13 @@ export interface Problem {
 // ---------- questions (spec 008a) ----------
 
 export type QuestionLanguage = "he" | "en";
-export type QuestionStatus = "answered" | "not_provided" | "declined" | "failed" | "answered_by_seller";
+export type QuestionStatus =
+  | "answered"
+  | "partly_answered"
+  | "not_provided"
+  | "declined"
+  | "failed"
+  | "answered_by_seller";
 export type CitationKind = "fact" | "badge" | "statement" | "document" | "model_stats";
 
 /** Where a sentence of an answer comes from; `quote` is found word for word in that source.
@@ -386,6 +392,8 @@ export interface QuestionOut {
   status: QuestionStatus;
   sentences: SentenceOut[];
   suggested_document_type: DocumentType | null;
+  /** `partly_answered` only (spec 031 PA-2): what is still unanswered, in the assistant's words. */
+  unanswered_note: string | null;
   seller_reply: string | null;
   seller_replied_at: string | null;
 }

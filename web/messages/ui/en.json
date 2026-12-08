@@ -684,6 +684,7 @@
     "empty": "No questions about this car yet.",
     "asked_by": "Asked by <foreign>{name}</foreign>, <ltr>{date}</ltr>",
     "answered_from_sources": "Answered from this listing's sources",
+    "assistant_note": "Assistant's note",
     "seller_statement": "Seller's statement, not verified",
     "source_document_unknown": "The seller's document",
     "source_badge": "TurboBid's checks",
@@ -708,6 +709,7 @@
   },
   "question_language": {
     "not_provided": "This listing's documents do not answer this. The question was sent to the seller.",
+    "rest_sent_to_seller": "The part not answered was sent to the seller.",
     "would_answer": "A document that would answer it: {type}."
   }
 }

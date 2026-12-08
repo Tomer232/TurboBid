@@ -329,12 +329,15 @@ def test_qa4_a_result_for_a_question_no_longer_pending_changes_nothing(
 
 @pytest.mark.nodb
 def test_qa3_status_machine():
-    """QA-3: pending to one of four outcomes; not_provided to answered_by_seller; nothing else."""
+    """QA-3, spec 031 PA-4: pending to one of five outcomes; not_provided and
+    partly_answered to answered_by_seller; nothing else."""
     assert {
-        "pending": {"answered", "not_provided", "declined", "failed"},
+        "pending": {"answered", "partly_answered", "not_provided", "declined", "failed"},
+        "partly_answered": {"answered_by_seller"},
         "not_provided": {"answered_by_seller"},
     } == NEXT_STATUSES
     assert can_move("not_provided", "answered_by_seller")
+    assert can_move("partly_answered", "answered_by_seller")
     assert not can_move("answered", "answered_by_seller")
     assert not can_move("answered_by_seller", "answered_by_seller")
     assert not can_move("failed", "answered")
@@ -627,3 +630,94 @@ def test_ac11_awaiting_reply_lists_not_provided_questions_oldest_first(
     }
     assert all(q["status"] == "not_provided" for q in items)
     assert make_client().get("/api/v1/users/me/questions/awaiting-reply").status_code == 401
+
+
+# ---------- spec 031: a question the sources answer in part ----------
+
+NOTE = "The licence's validity date is not in the documents."
+PARTLY_ANSWERED = {
+    **ANSWERED,
+    "outcome": "partly_answered",
+    "suggested_document_type": "inspection_report",
+    "unanswered_note": NOTE,
+}
+
+
+def test_spec031_ac4_partly_answered_is_stored_and_forwarded_once(
+    client, add_vehicle, seller, buyer, agent, db
+):
+    """Spec 031 AC-4 / PA-1, PA-2, PA-3: the cited sentences and the note are stored and
+    shown; one question.forwarded row, which gives the seller one notification."""
+    listing = live_listing(client, add_vehicle)
+    agent.body = PARTLY_ANSWERED
+    body = ask(buyer, listing["id"], "Any claims, and until when is the licence valid?").json()
+
+    assert body["status"] == "partly_answered"
+    assert body["sentences"][0]["text"] == "The report lists no claims."
+    assert (body["unanswered_note"], body["suggested_document_type"]) == (
+        NOTE,
+        "inspection_report",
+    )
+    question = stored_question(db, body["id"])
+    assert (question.status, question.unanswered_note) == ("partly_answered", NOTE)
+    assert question.sentences == body["sentences"]
+    (row,) = outbox_rows(db, "question.forwarded")
+    assert row.payload["question_id"] == body["id"]
+    assert row.payload["seller_id"] == seller["id"]
+    (listed,) = public_list(client, listing["id"])["items"]
+    assert (listed["status"], listed["unanswered_note"]) == ("partly_answered", NOTE)
+
+    # What the worker does with the row (worker.notifications.notify_question_for_seller).
+    notice = {
+        "event_id": row.payload["event_id"],
+        "user_id": seller["id"],
+        "kind": "question_for_seller",
+        "listing_id": listing["id"],
+        "params": {"question_id": body["id"]},
+    }
+    assert client.post("/internal/v1/notifications", json=notice).status_code in (200, 201)
+    notifications = client.get("/api/v1/users/me/notifications").json()
+    assert [n["kind"] for n in notifications["items"]] == ["question_for_seller"]
+
+
+def test_spec031_pa1_other_outcomes_store_no_note(client, add_vehicle, buyer, agent, db):
+    """PA-7: answered and not_provided keep their shape; a note sent with them is not kept."""
+    listing = live_listing(client, add_vehicle)
+    for outcome in (ANSWERED, NOT_PROVIDED):
+        agent.body = {**outcome, "unanswered_note": NOTE}
+        body = ask(buyer, listing["id"], f"Question {outcome['outcome']}?").json()
+        assert (body["status"], body["unanswered_note"]) == (outcome["outcome"], None)
+    assert len(outbox_rows(db, "question.forwarded")) == 1
+
+
+def test_spec031_ac5_seller_replies_and_the_cited_part_stays(client, add_vehicle, buyer, agent, db):
+    """Spec 031 AC-5 / PA-4, PA-5, Q-9: the question waits in the seller's list; after the
+    reply it is answered_by_seller with its sentences and note, the buyer is notified
+    (question.answered), and the reply is a statement for the next question."""
+    listing = live_listing(client, add_vehicle)
+    agent.body = PARTLY_ANSWERED
+    asked = ask(buyer, listing["id"], "Any claims, and until when is the licence valid?").json()
+
+    waiting = client.get("/api/v1/users/me/questions/awaiting-reply").json()["items"]
+    assert [(q["id"], q["status"]) for q in waiting] == [(asked["id"], "partly_answered")]
+
+    resp = reply(client, asked["id"], "The licence is valid until March.")
+    assert resp.status_code == 200, resp.text
+    replied = resp.json()
+    assert replied["status"] == "answered_by_seller"
+    assert replied["sentences"] == asked["sentences"]
+    assert replied["unanswered_note"] == NOTE
+    assert replied["seller_reply"] == "The licence is valid until March."
+    (answered_row,) = outbox_rows(db, "question.answered")
+    assert answered_row.payload["asker_id"] == str(stored_question(db, asked["id"]).asker_id)
+    assert client.get("/api/v1/users/me/questions/awaiting-reply").json()["items"] == []
+    (listed,) = public_list(client, listing["id"])["items"]
+    assert listed["sentences"] == asked["sentences"]
+
+    agent.body = ANSWERED
+    assert ask(buyer, listing["id"], "When does the licence expire?").status_code == 201
+    (statement,) = agent.requests[-1]["statements"]
+    assert (statement["question_id"], statement["reply_text"]) == (
+        asked["id"],
+        "The licence is valid until March.",
+    )

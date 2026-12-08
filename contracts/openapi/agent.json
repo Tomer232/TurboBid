@@ -64,7 +64,7 @@
             "$ref": "#/components/schemas/AnswerOutcome"
           },
           "sentences": {
-            "description": "Empty unless the outcome is answered",
+            "description": "Empty unless the outcome is answered or partly_answered",
             "items": {
               "$ref": "#/components/schemas/AnswerSentence"
             },
@@ -80,7 +80,19 @@
                 "type": "null"
               }
             ],
-            "description": "Only for not_provided: the document that would answer the question"
+            "description": "Only for not_provided and partly_answered: the document that would answer the question"
+          },
+          "unanswered_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for partly_answered: what is still unanswered, in the question's language. No fact and no citation (spec 031 PA-2)",
+            "title": "Unanswered Note"
           }
         },
         "required": [
@@ -94,6 +106,7 @@
       "AnswerOutcome": {
         "enum": [
           "answered",
+          "partly_answered",
           "not_provided",
           "declined"
         ],

@@ -9,6 +9,7 @@ the sentences whose quotes are found in those sources (QB-5).
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any, Literal, TypedDict
 
@@ -21,7 +22,15 @@ from agent.bedrock import BedrockClient, EmbeddingUnavailable, ModelUnavailable,
 from agent.document_model import load_prompt
 from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
 from agent.retrieval import listing_candidates, rank_chunks
-from agent.schemas import AnswerIn, AnswerOut, AnswerOutcome, DocumentType, Language, SearchMode
+from agent.schemas import (
+    AnswerIn,
+    AnswerOut,
+    AnswerOutcome,
+    AnswerSentence,
+    DocumentType,
+    Language,
+    SearchMode,
+)
 
 log = logging.getLogger("agent.assistant")
 
@@ -31,6 +40,11 @@ MAX_TOOL_STEPS = 5
 SEARCH_TOP_K = 8
 MAX_QUERY_CHARACTERS = 500
 LANGUAGE_NAMES = {Language.he: "Hebrew", Language.en: "English"}
+# Spec 031 PA-2, NF-24: the note of a partly answered question.
+MAX_NOTE_CHARACTERS = 200
+# Five or more digits in a row, also when split by spaces or hyphens as plates and phone
+# numbers are written: a note must not carry a plate, a VIN fragment or a phone number.
+LONG_NUMBER = re.compile(r"\d(?:[- ]?\d){4,}")
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -57,8 +71,8 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "ask_seller",
         "description": (
-            "End without an answer: the sources do not answer the question, so it is passed "
-            "to the seller. Name the document type that would answer it, if one would."
+            "End without an answer: the sources answer no part of the question, so it is "
+            "passed to the seller. Name the document type that would answer it, if one would."
         ),
         "input_schema": {
             "type": "object",
@@ -79,7 +93,10 @@ TOOLS: list[dict[str, Any]] = [
 ANSWER_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "outcome": {"type": "string", "enum": ["answer", "not_provided", "declined"]},
+        "outcome": {
+            "type": "string",
+            "enum": ["answer", "partly_answered", "not_provided", "declined"],
+        },
         "sentences": {
             "type": "array",
             "items": {
@@ -104,8 +121,9 @@ ANSWER_SCHEMA: dict[str, Any] = {
             },
         },
         "suggested_document_type": TOOLS[2]["input_schema"]["properties"]["document_type"],
+        "unanswered_note": {"anyOf": [{"type": "string"}, {"type": "null"}]},
     },
-    "required": ["outcome", "sentences", "suggested_document_type"],
+    "required": ["outcome", "sentences", "suggested_document_type", "unanswered_note"],
     "additionalProperties": False,
 }
 
@@ -133,9 +151,10 @@ class FinalSentence(BaseModel):
 class FinalAnswer(BaseModel):
     """The final answer as the model must send it (QB-4)."""
 
-    outcome: Literal["answer", "not_provided", "declined"]
+    outcome: Literal["answer", "partly_answered", "not_provided", "declined"]
     sentences: list[FinalSentence] = []
     suggested_document_type: str | None = None
+    unanswered_note: str | None = None
 
 
 class AssistantState(TypedDict):
@@ -335,6 +354,8 @@ def answer_of_run(state: AssistantState) -> AnswerOut:
         for s in final.sentences
     ]
     sentences = checked_sentences(proposed, state["sources"])
+    if final.outcome == "partly_answered":
+        return partly_answered(sentences, final)
     if not sentences:
         return not_provided(None)
     return AnswerOut(
@@ -342,11 +363,38 @@ def answer_of_run(state: AssistantState) -> AnswerOut:
     )
 
 
+def partly_answered(sentences: list[AnswerSentence], final: FinalAnswer) -> AnswerOut:
+    """Spec 031 PA-1, PA-2: the cited sentences, the seller asked about the rest. With no
+    sentence left after the quote check, nothing is answered and the seller is asked about
+    all of it."""
+    if not sentences:
+        return not_provided(final.suggested_document_type)
+    return AnswerOut(
+        outcome=AnswerOutcome.partly_answered,
+        sentences=sentences,
+        suggested_document_type=known_document_type(final.suggested_document_type),
+        unanswered_note=buyer_safe_note(final.unanswered_note),
+    )
+
+
+def buyer_safe_note(note: str | None) -> str | None:
+    """PA-2, NF-24: the note is model text without a quote behind it, so it is shown only
+    when short and free of long numbers; otherwise it is dropped and the outcome stands."""
+    note = (note or "").strip()
+    if not note or len(note) > MAX_NOTE_CHARACTERS or LONG_NUMBER.search(note):
+        return None
+    return note
+
+
 def not_provided(document_type: Any) -> AnswerOut:
-    """QB-4: a document type that is not one of 006's types becomes null."""
-    known = document_type in {t.value for t in DocumentType}
     return AnswerOut(
         outcome=AnswerOutcome.not_provided,
         sentences=[],
-        suggested_document_type=DocumentType(document_type) if known else None,
+        suggested_document_type=known_document_type(document_type),
     )
+
+
+def known_document_type(document_type: Any) -> DocumentType | None:
+    """QB-4: a document type that is not one of 006's types becomes null."""
+    known = document_type in {t.value for t in DocumentType}
+    return DocumentType(document_type) if known else None

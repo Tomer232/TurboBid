@@ -309,6 +309,8 @@ class AnswerIn(RequestModel):
 
 class AnswerOutcome(enum.StrEnum):
     answered = "answered"
+    # Spec 031 PA-1: some sentences are cited, the rest of the question goes to the seller.
+    partly_answered = "partly_answered"
     not_provided = "not_provided"
     declined = "declined"
 
@@ -344,9 +346,18 @@ class AnswerSentence(BaseModel):
 
 class AnswerOut(BaseModel):
     outcome: AnswerOutcome
-    sentences: list[AnswerSentence] = Field(description="Empty unless the outcome is answered")
+    sentences: list[AnswerSentence] = Field(
+        description="Empty unless the outcome is answered or partly_answered"
+    )
     suggested_document_type: DocumentType | None = Field(
-        description="Only for not_provided: the document that would answer the question"
+        description="Only for not_provided and partly_answered: the document that would "
+        "answer the question"
+    )
+    unanswered_note: str | None = Field(
+        default=None,
+        exclude_if=lambda note: note is None,
+        description="Only for partly_answered: what is still unanswered, in the question's "
+        "language. No fact and no citation (spec 031 PA-2)",
     )
 
 

@@ -626,7 +626,8 @@ async function updateListing(request, response, listing) {
 
 // ---------- questions ----------
 
-const PUBLISHED_QUESTION_STATUSES = new Set(["answered", "not_provided", "answered_by_seller"]);
+const AWAITING_REPLY_STATUSES = new Set(["partly_answered", "not_provided"]);
+const PUBLISHED_QUESTION_STATUSES = new Set(["answered", ...AWAITING_REPLY_STATUSES, "answered_by_seller"]);
 
 function listQuestions(response, listing) {
   const items = state.questions.filter(
@@ -653,6 +654,7 @@ async function ask(request, response, listing, user) {
       status: answer.status,
       sentences: answer.sentences,
       suggested: answer.suggested,
+      note: answer.note,
     }),
     listing_id: listing.id,
     asker_display_name: user.display_name,
@@ -667,16 +669,16 @@ async function reply(request, response, questionId, user) {
   if (!asked) return problem(response, 404, "question_not_found");
   const listing = state.listings.find((candidate) => candidate.id === asked.listing_id);
   if (listing.seller.id !== user.id) return problem(response, 403, "not_owner");
-  if (asked.status !== "not_provided") return problem(response, 409, "question_not_awaiting_reply");
+  if (!AWAITING_REPLY_STATUSES.has(asked.status)) return problem(response, 409, "question_not_awaiting_reply");
   const { text } = await readJson(request);
   Object.assign(asked, { status: "answered_by_seller", seller_reply: String(text).trim(), seller_replied_at: new Date().toISOString() });
   send(response, 200, asked);
 }
 
-/** The seller's `not_provided` questions on all their listings, oldest first. */
+/** The seller's questions waiting for a reply on all their listings, oldest first. */
 function awaitingReply(response, user) {
   const items = state.questions
-    .filter((candidate) => candidate.status === "not_provided")
+    .filter((candidate) => AWAITING_REPLY_STATUSES.has(candidate.status))
     .flatMap((candidate) => {
       const listing = state.listings.find((own) => own.id === candidate.listing_id && own.seller.id === user.id);
       return listing ? [{ ...candidate, listing_title: listing.title }] : [];

@@ -48,27 +48,40 @@ AI_RETRY_AFTER_SECONDS = 10
 
 HEBREW_LETTER = re.compile("[א-ת]")
 
-# QA-3: the only status changes a question can make.
+# QA-3, spec 031 PA-4: the only status changes a question can make.
 NEXT_STATUSES: dict[str, set[str]] = {
     QuestionStatus.pending.value: {
         QuestionStatus.answered.value,
+        QuestionStatus.partly_answered.value,
         QuestionStatus.not_provided.value,
         QuestionStatus.declined.value,
         QuestionStatus.failed.value,
     },
+    QuestionStatus.partly_answered.value: {QuestionStatus.answered_by_seller.value},
     QuestionStatus.not_provided.value: {QuestionStatus.answered_by_seller.value},
 }
 
 OUTCOME_STATUSES = {
     "answered": QuestionStatus.answered.value,
+    "partly_answered": QuestionStatus.partly_answered.value,
     "not_provided": QuestionStatus.not_provided.value,
     "declined": QuestionStatus.declined.value,
 }
 
+# QA-7, spec 031 PA-3, PA-5: the statuses that send the question to the seller and wait
+# for the reply.
+AWAITING_REPLY_STATUSES = (
+    QuestionStatus.partly_answered.value,
+    QuestionStatus.not_provided.value,
+)
+
+# QA-4, spec 031 PA-1: the statuses whose answer has sentences cited to the sources.
+CITED_STATUSES = (QuestionStatus.answered.value, QuestionStatus.partly_answered.value)
+
 # QA-9: pending, declined and failed questions are never listed.
 PUBLIC_QUESTION_STATUSES = (
     QuestionStatus.answered.value,
-    QuestionStatus.not_provided.value,
+    *AWAITING_REPLY_STATUSES,
     QuestionStatus.answered_by_seller.value,
 )
 
@@ -93,6 +106,7 @@ def question_view(question: Question, asker_display_name: str) -> QuestionOut:
         status=question.status,
         sentences=question.sentences,
         suggested_document_type=question.suggested_document_type,
+        unanswered_note=question.unanswered_note,
         seller_reply=question.seller_reply,
         seller_replied_at=question.seller_replied_at,
     )
@@ -196,7 +210,9 @@ def sentences_with_document_types(
 def store_answer(
     db: Session, question_id: uuid.UUID, result: AnswerResult, now: datetime
 ) -> Question:
-    """QA-4, QA-7: in a new transaction. A question no longer pending is left as it is."""
+    """QA-4, QA-7, spec 031 PA-3: in a new transaction. A question no longer pending is left
+    as it is. A partly answered question keeps its cited sentences and is forwarded to the
+    seller like a not provided one."""
     question = locked_question(db, question_id)
     status = OUTCOME_STATUSES[result.outcome]
     if not can_move(question.status, status):
@@ -204,9 +220,11 @@ def store_answer(
         return question
     question.status = status
     question.answered_at = now
-    if status == QuestionStatus.answered.value:
+    if status in CITED_STATUSES:
         question.sentences = sentences_with_document_types(db, question.listing_id, result)
-    if status == QuestionStatus.not_provided.value:
+    if status == QuestionStatus.partly_answered.value:
+        question.unanswered_note = result.unanswered_note
+    if status in AWAITING_REPLY_STATUSES:
         question.suggested_document_type = result.suggested_document_type
         seller_id = db.scalar(select(Listing.seller_id).where(Listing.id == question.listing_id))
         add_event(db, QUESTION_FORWARDED, question_event(question, seller_id), now)
@@ -311,7 +329,8 @@ def list_questions(
 def reply_to_question(
     question_id: uuid.UUID, body: ReplyIn, user: CurrentUser, db: DB, clock: Clock
 ) -> QuestionOut:
-    """QA-8: the listing's seller answers a not_provided question, once."""
+    """QA-8, spec 031 PA-4: the listing's seller answers a not_provided or partly_answered
+    question, once. A partly answered question keeps its cited sentences."""
     question = locked_question(db, question_id)
     seller_id = db.scalar(select(Listing.seller_id).where(Listing.id == question.listing_id))
     if seller_id != user.id:
@@ -337,14 +356,15 @@ def reply_to_question(
     responses=errors((401, "not_authenticated")),
 )
 def awaiting_reply(user: CurrentUser, db: DB) -> AwaitingReplyList:
-    """QA-10: the seller's not_provided questions across their listings, oldest first."""
+    """QA-10, spec 031 PA-5: the seller's questions waiting for a reply across their
+    listings, oldest first."""
     rows = db.execute(
         select(Question, User.display_name, Listing.title_he, Listing.title_en)
         .join(Listing, Listing.id == Question.listing_id)
         .join(User, User.id == Question.asker_id)
         .where(
             Listing.seller_id == user.id,
-            Question.status == QuestionStatus.not_provided.value,
+            Question.status.in_(AWAITING_REPLY_STATUSES),
         )
         .order_by(Question.created_at, Question.id)
     ).all()
