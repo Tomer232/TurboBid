@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import uuid
+from datetime import date
 
 import pytest
 from alembic import command
 from listing_testkit import alembic_config, recreate_database
-from sqlalchemy import Engine, create_engine, inspect, text
+from sqlalchemy import Connection, Engine, create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
@@ -394,6 +396,110 @@ def test_021_ac16_the_title_is_copied_into_both_languages(database_url):
     with engine.begin() as conn:
         title = conn.execute(text("SELECT title FROM listing.listings")).scalar_one()
     assert title == "testing"
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+CARD_030 = {
+    "make_code": "413",
+    "model_code": "1092",
+    "model_type": "P",
+    "year": 2019,
+    "fuel": "petrol",
+    "trim": None,
+    "specs": {"gearbox": "automatic", "horsepower": None},
+}
+
+
+def _listing_030(conn: Connection, seller_id: uuid.UUID, plate: str, status: str) -> uuid.UUID:
+    listing_id = uuid.uuid4()
+    conn.execute(
+        text(
+            "INSERT INTO listing.listings (id, seller_id, plate, car, car_year, mileage, "
+            "title_he, title_en, starting_price, duration, status) VALUES (:id, :seller, "
+            ":plate, :car, 2019, 1000, 'a car', 'a car', 100, '24h', :status)"
+        ),
+        {
+            "id": listing_id,
+            "seller": seller_id,
+            "plate": plate,
+            "car": json.dumps(CARD_030),
+            "status": status,
+        },
+    )
+    return listing_id
+
+
+def _registry_fact_030(conn: Connection, listing_id: uuid.UUID) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO listing.facts (id, listing_id, source, name, value, status, as_of) "
+            "VALUES (:id, :listing, 'registry', 'lookup_outcome', '\"ok\"', 'verified', "
+            "'2026-12-01')"
+        ),
+        {"id": uuid.uuid4(), "listing": listing_id},
+    )
+
+
+def _facts_030(engine: Engine) -> list[tuple]:
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT l.plate, f.name, f.value, f.status, f.as_of FROM listing.facts AS f "
+                "JOIN listing.listings AS l ON l.id = f.listing_id ORDER BY l.plate, f.name"
+            )
+        )
+        return [tuple(row) for row in rows]
+
+
+def test_030_ac3_existing_listings_get_the_registry_facts_the_page_shows(database_url):
+    """Spec 030 AC-3 / RA-1: a live listing gets `fuel`, `gearbox` and `seats` from its card
+    and the spec sheet, dated like its registry facts; a null on the card adds no row; a
+    closed listing and a draft without registry facts are untouched; a second run adds
+    nothing; the downgrade removes only what it added."""
+    url, engine = _scratch_database(database_url, "_mig030")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0014")
+    seller_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'm@example.com', 'Mig', 'x')"
+            ),
+            {"id": seller_id},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO registry.model_specs (make_code, model_code, year, model_type, "
+                "safety, extra) VALUES ('413', '1092', 2019, 'P', '{}', :extra)"
+            ),
+            {"extra": json.dumps({"mispar_moshavim": "5"})},
+        )
+        live = _listing_030(conn, seller_id, "1000001", "live")
+        _registry_fact_030(conn, live)
+        closed = _listing_030(conn, seller_id, "1000002", "closed")
+        _registry_fact_030(conn, closed)
+        _listing_030(conn, seller_id, "1000003", "draft")
+    before = _facts_030(engine)
+
+    command.upgrade(cfg, "0015")
+    after = _facts_030(engine)
+    added = sorted(set(after) - set(before))
+    december_first = date(2026, 12, 1)
+    assert added == [
+        ("1000001", "fuel", "petrol", "verified", december_first),
+        ("1000001", "gearbox", "automatic", "verified", december_first),
+        ("1000001", "seats", 5, "verified", december_first),
+    ]
+    assert len(after) == len(before) + 3
+
+    command.stamp(cfg, "0014")
+    command.upgrade(cfg, "0015")
+    assert _facts_030(engine) == after
+
+    command.downgrade(cfg, "0014")
+    assert _facts_030(engine) == before
     command.upgrade(cfg, "head")
     engine.dispose()
 

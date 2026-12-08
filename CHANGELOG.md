@@ -11,6 +11,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 ### Fixed
 
 - The Identity badge recognizes equivalent paint-colour labels such as white and ivory white while retaining the original licence and registry evidence (spec 028, C-3).
+- The assistant answers questions about the fuel, trim, gearbox, body type, horsepower, engine size, engine model and seats the listing page shows, with a registry citation, instead of forwarding them to the seller. Submission stores them as registry facts, and migration 0015 adds them to listings that are not closed (spec 030, F-2, RA-1).
 
 ### Changed
 
