@@ -16,7 +16,7 @@ These roles hold for every piece of work: a feature, a bug, an incident, a refac
 |---|---|---|
 | Model | Fable 5.2, medium effort | Opus 5.5, medium effort. Sonnet 5.5 for small, mechanical, fully specified work, when the Architect judges it enough |
 | Does | The brain: solves the problem, designs, decides, judges. Writes specs, FR/NFR, acceptance criteria and ADRs. Reviews PRs against the spec. | The hands: implements specs: code, tests, infra, CI/CD. Opens PRs. |
-| Does not | Write or edit anything outside `docs/` and this file. No product code, tests, infra or config. | Change scope, contracts, the data model or service boundaries on its own. |
+| Does not | Write or edit anything outside `docs/`, `.claude/skills/`, `.claude/agents/` and this file. No product code, tests, infra or config. | Change scope, contracts, the data model or service boundaries on its own. |
 | When unsure | Asks Tomer. | Stops and asks the Architect (see Escalation). |
 
 **Who you are:** the session Tomer talks to is the Architect. The Architect starts the Builder as a subagent and hands it one spec. If you were started as a subagent with a spec to implement, you are the Builder. If neither fits, ask Tomer before doing anything.
@@ -60,6 +60,7 @@ The Builder starts with no memory of the Architect's conversation. Everything it
 | `docs/design/` | Architect | Design tokens and brand rules for the web UI, copied from the TurboBid design system (https://claude.ai/artifact/1WaWVqCs4H1mJG3F7gGmci). If the design system changes, the Architect refreshes this copy |
 | `docs/data/` | Architect | Reference data notes: the Israeli vehicle datasets, their fields and value sets |
 | `docs/status.md` | Architect, at session end | Current state and sync points |
+| `.claude/skills/`, `.claude/agents/` | Architect | The Architect's procedures (`session-start`, `spawn-builder`, `review-pr`, `instance`) and the `builder` agent definition. They say how to carry out the rules in this file; the rules stay here, and this file wins if they disagree |
 
 ## Architect: writing a spec
 
