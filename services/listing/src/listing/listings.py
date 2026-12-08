@@ -68,6 +68,11 @@ from listing.schemas import (
     TransitionIn,
     WinnerRef,
 )
+from listing.seller_rules import (
+    lock_seller,
+    require_below_listing_limit,
+    require_car_not_already_yours,
+)
 
 router = APIRouter(tags=["listings"])
 internal_router = APIRouter(tags=["internal"])
@@ -257,15 +262,27 @@ def listable_car(db: Session, plate: str, stale_days: int) -> dict[str, Any]:
     return result.car or {}
 
 
+def below_registry_reading(car: dict[str, Any], mileage: int) -> bool:
+    """Spec 021 LS-8 (L-16), shared with the sell chat (spec 024 SL-5.8)."""
+    last_test_km = car.get("last_test_km")
+    return last_test_km is not None and mileage < last_test_km
+
+
+def reserve_below_start(starting_price: int, reserve_price: int | None) -> bool:
+    return reserve_price is not None and reserve_price < starting_price
+
+
 def check_mileage_against_registry(car: dict[str, Any], mileage: int) -> None:
     """Spec 021 LS-8 (L-16): a mileage below the registry's last test reading is refused."""
-    last_test_km = car.get("last_test_km")
-    if last_test_km is not None and mileage < last_test_km:
+    if below_registry_reading(car, mileage):
         raise ProblemError(
             422,
             "mileage_below_registry",
             "The mileage is below the registry's reading at the last test.",
-            extra={"last_test_km": last_test_km, "last_test_date": car.get("last_test_date")},
+            extra={
+                "last_test_km": car["last_test_km"],
+                "last_test_date": car.get("last_test_date"),
+            },
         )
 
 
@@ -318,7 +335,7 @@ def auction_end(listing: Listing, live_at: datetime) -> datetime:
 
 
 def _check_reserve(starting_price: int, reserve_price: int | None) -> None:
-    if reserve_price is not None and reserve_price < starting_price:
+    if reserve_below_start(starting_price, reserve_price):
         raise ProblemError(
             422, "reserve_below_start", "reserve_price must be at least starting_price."
         )
@@ -416,17 +433,23 @@ def _plate_taken_error() -> ProblemError:
         (422, "mileage_below_registry"),
         (422, "custom_end_out_of_range"),
         *[(422, o.value) for o in LookupOutcome if o not in LISTABLE_OUTCOMES],
+        (409, "car_already_yours"),
+        (409, "listing_limit_reached"),
     ),
 )
 def create_listing(
     body: ListingCreateIn, user: CurrentUser, db: DB, request: Request, clock: Clock
 ) -> SellerListingOut:
+    settings = request.app.state.settings
     plate = plate_or_422(body.plate)
     _check_reserve(body.starting_price, body.reserve_price)
     require_custom_end_matches(body.duration, body.custom_ends_at)
     if body.custom_ends_at is not None:
         check_custom_end_in_range(body.custom_ends_at, clock(), 422)
-    car = listable_car(db, plate, request.app.state.settings.registry_stale_days)
+    lock_seller(db, user.id)  # SL-1, SL-2: held until the listing is committed
+    require_car_not_already_yours(db, user.id, plate)
+    require_below_listing_limit(db, user.id, settings.seller_listing_limit)
+    car = listable_car(db, plate, settings.registry_stale_days)
     check_mileage_against_registry(car, body.mileage)
     now = utcnow()
     listing = Listing(
@@ -517,16 +540,20 @@ def patch_listing(
         (409, "photo_required"),
         (409, "plate_already_listed"),
         (409, "custom_end_out_of_range"),
+        (409, "listing_limit_reached"),
     ),
 )
 def submit_listing(
-    listing_id: uuid.UUID, user: CurrentUser, db: DB, clock: Clock
+    listing_id: uuid.UUID, user: CurrentUser, db: DB, request: Request, clock: Clock
 ) -> SellerListingOut:
-    return submit(db, listing_id, user, clock())
+    return submit(db, listing_id, user, clock(), request.app.state.settings.seller_listing_limit)
 
 
-def submit(db: Session, listing_id: uuid.UUID, user: User, now: datetime) -> SellerListingOut:
+def submit(
+    db: Session, listing_id: uuid.UUID, user: User, now: datetime, listing_limit: int
+) -> SellerListingOut:
     """L-6.a: status, status event and outbox row in one transaction (ADR 001)."""
+    lock_seller(db, user.id)  # SL-1: before the listing's row lock, held until the commit
     listing = owned_for_update(db, listing_id, user)
     if listing.status not in SUBMITTABLE_STATUSES:
         raise ProblemError(
@@ -537,6 +564,7 @@ def submit(db: Session, listing_id: uuid.UUID, user: User, now: datetime) -> Sel
     photos = photo_refs(db, listing.id)
     if not photos:  # L-11.b
         raise ProblemError(409, "photo_required", "Add at least one photo before submitting.")
+    require_below_listing_limit(db, user.id, listing_limit)
     if _plate_taken(db, listing.plate, listing.id):
         raise _plate_taken_error()
     old = listing.status

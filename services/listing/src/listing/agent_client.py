@@ -4,10 +4,11 @@
 - `POST /internal/v1/find/filters`: turn a visitor's words into the F-1 filters.
 - `POST /internal/v1/retrieval/listing-cards`: rank listing cards by a query (spec 004).
 - `POST /internal/v1/listing-texts`: write a listing's title and description (spec 021).
+- `POST /internal/v1/sell/fields` and `/sell/plate-photo`: the sell chat (spec 024).
 
 No retries: a failed question is stored as such and the buyer can send it again (QA-11),
-a failed find is the visitor's to retry (FB-8), and a seller without generated text types
-it (spec 021 WS-4).
+a failed find is the visitor's to retry (FB-8), a seller without generated text types
+it (spec 021 WS-4), and the sell chat's draft stays in the browser (spec 024 SL-8).
 """
 
 from __future__ import annotations
@@ -28,12 +29,22 @@ from listing.schemas import (
     FindFiltersResult,
     ListingTextFacts,
     ListingTextOut,
+    MyCar,
+    PlatePhotoResult,
+    SellField,
+    SellFieldsRequest,
+    SellFieldsResult,
 )
 
 ANSWERS_PATH = "/internal/v1/answers"
 FIND_FILTERS_PATH = "/internal/v1/find/filters"
 LISTING_CARDS_PATH = "/internal/v1/retrieval/listing-cards"
 LISTING_TEXTS_PATH = "/internal/v1/listing-texts"
+SELL_FIELDS_PATH = "/internal/v1/sell/fields"
+SELL_PLATE_PHOTO_PATH = "/internal/v1/sell/plate-photo"
+# Spec 024 NFR: a turn answers within 4 s and a photo within 6 s at p95; past this, the
+# seller is better served by "try again".
+SELL_TIMEOUT_SECONDS = 15
 # Spec 021 LS-4: the seller waits at most this long for the generated text.
 LISTING_TEXT_TIMEOUT_SECONDS = 20
 # Spec 004 caps card ranking at 20 results a call.
@@ -45,6 +56,10 @@ log = logging.getLogger("listing.agent_client")
 class AgentUnavailable(RuntimeError):
     """agent-service gave no usable answer: `503`, a timeout, no connection, or a response
     that is not the agreed `200` body."""
+
+
+class UnreadableImage(RuntimeError):
+    """agent-service answered `422 unreadable_image`: the bytes are not a readable image."""
 
 
 class AgentClient:
@@ -86,6 +101,23 @@ class AgentClient:
             LISTING_TEXTS_PATH, facts, ListingTextOut, timeout_seconds=LISTING_TEXT_TIMEOUT_SECONDS
         )
 
+    def sell_fields(
+        self, text: str, asked: list[SellField], my_cars: list[MyCar]
+    ) -> SellFieldsResult:
+        """SL-8: `502 sell_model_invalid`, `503 sell_unavailable` and a timeout all raise
+        AgentUnavailable."""
+        request = SellFieldsRequest(text=text, asked=asked, my_cars=my_cars)
+        return self._post(
+            SELL_FIELDS_PATH, request, SellFieldsResult, timeout_seconds=SELL_TIMEOUT_SECONDS
+        )
+
+    def read_plate_photo(self, image: bytes, content_type: str) -> PlatePhotoResult:
+        """SL-9: the image is passed on as the request body, byte for byte."""
+        response = self._send(SELL_PLATE_PHOTO_PATH, image, content_type, SELL_TIMEOUT_SECONDS)
+        if response.status_code == 422:
+            raise UnreadableImage
+        return self._parse(SELL_PLATE_PHOTO_PATH, response, PlatePhotoResult)
+
     def _post[Result: BaseModel](
         self,
         path: str,
@@ -93,14 +125,24 @@ class AgentClient:
         result_type: type[Result],
         timeout_seconds: float | None = None,
     ) -> Result:
+        response = self._send(path, body.model_dump_json(), "application/json", timeout_seconds)
+        return self._parse(path, response, result_type)
+
+    def _send(
+        self,
+        path: str,
+        content: str | bytes,
+        content_type: str,
+        timeout_seconds: float | None,
+    ) -> httpx.Response:
         headers = {
             REQUEST_ID_HEADER: get_request_id() or new_request_id(),
-            "Content-Type": "application/json",
+            "Content-Type": content_type,
         }
         try:
-            response = self._client.post(
+            return self._client.post(
                 path,
-                content=body.model_dump_json(),
+                content=content,
                 headers=headers,
                 timeout=timeout_seconds or self._timeout_seconds,
             )
@@ -109,6 +151,10 @@ class AgentClient:
                 "agent-service call failed", extra={"path": path, "error": type(exc).__name__}
             )
             raise AgentUnavailable(type(exc).__name__) from exc
+
+    def _parse[Result: BaseModel](
+        self, path: str, response: httpx.Response, result_type: type[Result]
+    ) -> Result:
         if response.status_code != 200:
             # 503 is expected when Bedrock is down and 502 when the model's answer fails
             # agent-service's checks; anything else is a bug.

@@ -1,0 +1,519 @@
+"""Sell in chat, the listing-service part: spec 024 SL-4 to SL-9, AC-9 to AC-17.
+
+agent-service is mocked at the HTTP boundary (NF-34): `FakeSellAgent` plays the fields
+call and the plate photo call. Postgres and the registry copy are real; S3 is moto.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Iterator
+from datetime import date, timedelta
+from typing import Any
+
+import httpx
+import pytest
+from listing import sell_chat
+from listing.agent_client import AgentClient
+from listing.models import Mileage, PlateStatusRow, SellRequest
+from listing_testkit import (
+    close_now,
+    create_listing,
+    jpeg_bytes,
+    make_live,
+    object_keys,
+    pdf_bytes,
+    png_bytes,
+    sign_up,
+)
+from sell_testkit import FakeSellAgent, ref_of
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
+
+PLATE = "3000001"
+OTHER_PLATE = "3000002"
+REGISTRY_KM = 100_000
+FULL_DRAFT = {"plate": PLATE, "mileage": 120_000, "starting_price": 50_000, "duration": "7d"}
+TITLE_A = {"he": "המכונית הראשונה", "en": "The first car"}
+TITLE_B = {"he": "המכונית השנייה", "en": "The second car"}
+
+
+@pytest.fixture
+def agent(app) -> Iterator[FakeSellAgent]:
+    fake = FakeSellAgent()
+    original = app.state.agent_client
+    app.state.agent_client = AgentClient(
+        "http://agent.test", 5, transport=httpx.MockTransport(fake)
+    )
+    yield fake
+    app.state.agent_client = original
+
+
+def turn(
+    client,
+    text: str = "",
+    draft: dict[str, Any] | None = None,
+    asked: list[str] | None = None,
+    listing_id: str | None = None,
+):
+    body: dict[str, Any] = {"text": text, "draft": draft or {}, "asked": asked or []}
+    if listing_id is not None:
+        body["listing_id"] = listing_id
+    return client.post("/api/v1/sell/turns", json=body)
+
+
+def send_photo(client, data: bytes, filename: str = "plate.jpg", content_type: str = "image/jpeg"):
+    return client.post("/api/v1/sell/plate-photos", files={"image": (filename, data, content_type)})
+
+
+def answer(resp) -> dict[str, Any]:
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def add_registry_reading(engine, plate: str = PLATE) -> None:
+    with Session(engine) as session:
+        session.add(
+            Mileage(
+                plate=plate,
+                last_test_km=REGISTRY_KM,
+                never_tested=False,
+                first_registered=date(2019, 4, 1),
+                structural_change=False,
+                lpg_added=False,
+                colour_changed=False,
+                tyre_changed=False,
+            )
+        )
+        session.commit()
+
+
+def add_plate_status(engine, plate: str, status: str) -> None:
+    with Session(engine) as session:
+        session.add(PlateStatusRow(plate=plate, status=status))
+        session.commit()
+
+
+# ---------- AC-9 (SL-4, SL-7): who may ask, and how often ----------
+
+
+def test_ac9_signed_out_both_routes_are_401(client, agent):
+    for resp in (turn(client, "I want to sell my car"), send_photo(client, jpeg_bytes())):
+        assert resp.status_code == 401
+        assert resp.json()["code"] == "not_authenticated"
+    assert agent.field_requests == [] and agent.photo_requests == []
+
+
+def test_ac9_the_31st_request_in_an_hour_is_429(client, agent, db):
+    """Turns and photos count together; every request counts, whatever its outcome."""
+    sign_up(client)
+    for _ in range(20):
+        assert turn(client).status_code == 200
+    for _ in range(10):
+        assert send_photo(client, jpeg_bytes()).status_code == 200
+
+    refused = turn(client)
+
+    assert refused.status_code == 429
+    assert refused.json()["code"] == "rate_limited"
+    assert int(refused.headers["Retry-After"]) > 0
+    assert send_photo(client, jpeg_bytes()).status_code == 429
+    kinds = db.execute(select(SellRequest.kind, func.count()).group_by(SellRequest.kind)).all()
+    assert dict(kinds) == {"turn": 20, "photo": 10}
+
+
+def test_sl4_text_over_500_characters_is_422(client, agent):
+    sign_up(client)
+    resp = turn(client, "a" * 501)
+    assert resp.status_code == 422
+    assert agent.field_requests == []
+
+
+# ---------- AC-10 (SL-5.1, SL-5.2): the model call and the merge ----------
+
+
+def test_ac10_empty_text_makes_no_agent_call(client, agent, add_vehicle):
+    add_vehicle(PLATE)
+    sign_up(client)
+    body = answer(turn(client, "   ", draft={"plate": PLATE}))
+    assert agent.field_requests == []
+    assert body["draft"] == {"plate": PLATE}
+
+
+def test_ac10_model_values_replace_the_same_fields_of_the_draft(client, agent, add_vehicle):
+    add_vehicle(PLATE)
+    sign_up(client)
+    agent.fields = {"mileage": 90_000, "starting_price": 45_000}
+
+    body = answer(
+        turn(
+            client,
+            "90 thousand km, start at 45k",
+            draft={"plate": PLATE, "mileage": 80_000, "duration": "7d"},
+            asked=["mileage", "starting_price"],
+        )
+    )
+
+    assert body["draft"] == {
+        "plate": PLATE,
+        "mileage": 90_000,
+        "starting_price": 45_000,
+        "duration": "7d",
+    }
+    [request] = agent.field_requests
+    assert request["text"] == "90 thousand km, start at 45k"
+    assert request["asked"] == ["mileage", "starting_price"]
+
+
+def test_ac10_my_cars_are_the_open_listings_without_plates(client, agent, add_vehicle, engine):
+    for plate in (PLATE, OTHER_PLATE, "3000003"):
+        add_vehicle(plate)
+    sign_up(client)
+    create_listing(client, PLATE, title=TITLE_A)
+    make_live(client, OTHER_PLATE, title=TITLE_B)
+    closed = make_live(client, "3000003")
+    close_now(client, engine, closed["id"])
+
+    answer(turn(client, "my Toyota"))
+
+    [request] = agent.field_requests
+    assert [car["title"] for car in request["my_cars"]] == [TITLE_B["he"], TITLE_A["he"]]
+    assert set(request["my_cars"][0]) == {"ref", "make", "model", "year", "title"}
+    assert request["my_cars"][0]["make"] == "Toyota"
+    assert request["my_cars"][0]["year"] == 2019
+    sent = json.dumps(request)
+    for plate in (PLATE, OTHER_PLATE, "3000003"):
+        assert plate not in sent
+    assert "TESTVIN" not in sent
+
+
+# ---------- AC-11 (SL-5.7): a car the seller has not listed ----------
+
+
+def test_ac11_a_listable_plate_returns_the_car(client, agent, add_vehicle):
+    add_vehicle(PLATE)
+    sign_up(client)
+    agent.fields = {"plate": PLATE}
+
+    body = answer(turn(client, "I want to sell 30-000-01"))
+
+    assert body["car"]["commercial_name"] == "COROLLA"
+    assert body["listing"] is None
+    assert body["missing"] == ["mileage", "starting_price", "duration"]
+    assert body["problems"] == []
+    assert body["draft"] == {"plate": PLATE}
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        ("motorcycle", "vehicle_class_not_supported"),
+        ("inactive", "vehicle_inactive"),
+        ("cancelled", "vehicle_cancelled"),
+        (None, "plate_not_found"),
+    ],
+)
+def test_ac11_a_plate_that_cannot_be_listed_is_a_problem(client, agent, engine, status, code):
+    if status is not None:
+        add_plate_status(engine, PLATE, status)
+    sign_up(client)
+
+    body = answer(turn(client, draft={"plate": PLATE, "mileage": 50_000}))
+
+    assert body["problems"] == [{"field": "plate", "code": code}]
+    assert body["draft"] == {"mileage": 50_000}
+    assert body["car"] is None
+    assert body["missing"][0] == "plate"
+    assert body["ready"] is False
+
+
+def test_ac11_a_personal_import_is_listable(client, agent, engine):
+    add_plate_status(engine, PLATE, "personal_import")
+    sign_up(client)
+    body = answer(turn(client, draft={"plate": PLATE}))
+    assert body["car"] == {"plate": PLATE, "status": "personal_import"}
+    assert body["problems"] == []
+
+
+def test_ac11_another_sellers_live_plate_is_already_listed(client, make_client, agent, add_vehicle):
+    add_vehicle(PLATE)
+    other = make_client()
+    sign_up(other)
+    make_live(other, PLATE)
+    sign_up(client)
+
+    body = answer(turn(client, draft=FULL_DRAFT))
+
+    assert body["problems"] == [{"field": "plate", "code": "plate_already_listed"}]
+    assert body["car"]["commercial_name"] == "COROLLA"
+    assert body["draft"]["plate"] == PLATE
+    assert body["ready"] is False
+
+
+def test_ac11_a_seller_at_the_limit_is_told_so(client, agent, add_vehicle):
+    for plate in (PLATE, "3000011", "3000012", "3000013"):
+        add_vehicle(plate)
+    sign_up(client)
+    for plate in ("3000011", "3000012", "3000013"):
+        make_live(client, plate)
+
+    body = answer(turn(client, draft=FULL_DRAFT))
+
+    assert body["problems"] == [{"field": None, "code": "listing_limit_reached"}]
+    assert body["ready"] is False
+
+
+# ---------- AC-12 (SL-5.8): the form's value rules ----------
+
+
+def test_ac12_a_mileage_under_the_registry_reading_is_removed(client, agent, add_vehicle, engine):
+    add_vehicle(PLATE)
+    add_registry_reading(engine)
+    sign_up(client)
+    agent.fields = {"mileage": REGISTRY_KM - 1}
+
+    body = answer(turn(client, "99,999 km", draft={**FULL_DRAFT, "mileage": REGISTRY_KM + 1}))
+
+    assert body["problems"] == [{"field": "mileage", "code": "mileage_below_registry"}]
+    assert "mileage" not in body["draft"]
+    assert body["missing"] == ["mileage"]
+    assert body["ready"] is False
+
+
+def test_ac12_a_reserve_under_the_start_is_removed(client, agent, add_vehicle):
+    add_vehicle(PLATE)
+    sign_up(client)
+
+    body = answer(turn(client, draft={**FULL_DRAFT, "reserve_price": 40_000}))
+
+    assert body["problems"] == [{"field": "reserve_price", "code": "reserve_below_start"}]
+    assert "reserve_price" not in body["draft"]
+    assert body["missing"] == []
+    assert body["ready"] is False
+
+
+# ---------- AC-13 (SL-5.9): what is missing, and ready ----------
+
+
+def test_ac13_missing_keeps_its_order(client, agent, add_vehicle):
+    add_vehicle(PLATE)
+    sign_up(client)
+    empty = answer(turn(client))
+    assert empty["missing"] == ["plate", "mileage", "starting_price", "duration"]
+    partial = answer(turn(client, draft={"duration": "1h", "starting_price": 1000}))
+    assert partial["missing"] == ["plate", "mileage"]
+    assert empty["ready"] is False and partial["ready"] is False
+
+
+def test_ac13_ready_once_nothing_is_missing_and_no_problem(client, agent, add_vehicle):
+    """The reserve is optional."""
+    add_vehicle(PLATE)
+    sign_up(client)
+    body = answer(turn(client, draft=FULL_DRAFT))
+    assert body["missing"] == [] and body["problems"] == []
+    assert body["ready"] is True
+
+
+# ---------- AC-14 (SL-5.3 to SL-5.6, Q-19): a car the seller already has ----------
+
+
+@pytest.fixture
+def two_cars(client, add_vehicle) -> dict[str, dict[str, Any]]:
+    """A draft of PLATE (A) and a live listing of OTHER_PLATE (B), from one seller."""
+    add_vehicle(PLATE)
+    add_vehicle(OTHER_PLATE, make_en="Audi", commercial_name="A4")
+    sign_up(client)
+    draft = create_listing(client, PLATE, title=TITLE_A)
+    live = make_live(client, OTHER_PLATE, title=TITLE_B)
+    return {"A": draft, "B": live}
+
+
+A_VALUES = {
+    "plate": PLATE,
+    "mileage": 85_000,
+    "starting_price": 50_000,
+    "reserve_price": 60_000,
+    "duration": "24h",
+}
+
+
+def names_b(request: dict[str, Any]) -> dict[str, Any]:
+    return {"my_car": ref_of(request["my_cars"], TITLE_B["he"])}
+
+
+def test_ac14_typing_an_own_draft_plate_returns_that_draft(client, agent, two_cars):
+    agent.fields = {"plate": PLATE}
+
+    body = answer(turn(client, "I want to sell 3000001"))
+
+    assert body["listing"]["id"] == two_cars["A"]["id"]
+    assert body["listing"]["status"] == "draft"
+    assert body["draft"] == A_VALUES
+    assert body["missing"] == [] and body["problems"] == []
+    assert body["ready"] is False  # nothing changed yet
+
+
+def test_ac14_naming_an_own_live_car_returns_it_with_an_empty_draft(client, agent, two_cars):
+    agent.fields = names_b
+
+    body = answer(turn(client, "my Audi", draft={"mileage": 1_000}))
+
+    assert body["listing"]["id"] == two_cars["B"]["id"]
+    assert body["listing"]["status"] == "live"
+    assert body["car"]["commercial_name"] == "A4"
+    assert body["draft"] == {}
+    assert body["missing"] == [] and body["problems"] == []
+    assert body["ready"] is False
+
+
+def test_ac14_a_new_mileage_for_the_draft_is_ready(client, agent, two_cars):
+    agent.fields = {"mileage": 90_000}
+
+    body = answer(turn(client, "it has 90k now", draft=A_VALUES, listing_id=two_cars["A"]["id"]))
+
+    assert body["listing"]["id"] == two_cars["A"]["id"]
+    assert body["draft"] == {**A_VALUES, "mileage": 90_000}
+    assert body["ready"] is True
+
+
+def test_ac14_a_typed_plate_beats_my_car_which_beats_listing_id(client, agent, two_cars):
+    agent.fields = lambda request: {"plate": PLATE, **names_b(request)}
+    assert answer(turn(client, "3000001, my Audi"))["listing"]["id"] == two_cars["A"]["id"]
+
+    agent.fields = names_b
+    named = answer(turn(client, "my Audi", listing_id=two_cars["A"]["id"]))
+    assert named["listing"]["id"] == two_cars["B"]["id"]
+
+    by_id = answer(turn(client, draft={"plate": OTHER_PLATE}, listing_id=two_cars["A"]["id"]))
+    assert by_id["listing"]["id"] == two_cars["A"]["id"]
+
+
+def test_ac14_the_plate_of_an_own_listing_cannot_change(client, agent, two_cars):
+    body = answer(
+        turn(client, draft={**A_VALUES, "plate": "3000009"}, listing_id=two_cars["A"]["id"])
+    )
+    assert body["draft"]["plate"] == PLATE
+
+
+def test_ac14_another_users_listing_id_is_403(client, make_client, agent, add_vehicle):
+    add_vehicle(PLATE)
+    other = make_client()
+    sign_up(other)
+    theirs = create_listing(other, PLATE)
+    sign_up(client)
+
+    resp = turn(client, listing_id=theirs["id"])
+
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "not_owner"
+
+
+def test_ac14_a_closed_or_unknown_listing_id_is_404(client, agent, add_vehicle, engine):
+    add_vehicle(PLATE)
+    sign_up(client)
+    closed = make_live(client, PLATE)
+    close_now(client, engine, closed["id"])
+
+    for listing_id in (closed["id"], "00000000-0000-0000-0000-000000000000"):
+        resp = turn(client, listing_id=listing_id)
+        assert resp.status_code == 404
+        assert resp.json()["code"] == "listing_not_found"
+
+
+def test_sl5_a_custom_end_is_left_to_the_form(client, agent, add_vehicle, clock):
+    add_vehicle(PLATE)
+    sign_up(client)
+    ends_at = (clock() + timedelta(days=2)).isoformat()
+    draft = create_listing(client, PLATE, duration="custom", custom_ends_at=ends_at)
+
+    body = answer(turn(client, draft={"plate": PLATE, "duration": "7d"}, listing_id=draft["id"]))
+
+    assert "duration" not in body["draft"]
+    assert body["missing"] == []
+    assert body["ready"] is False
+
+
+# ---------- AC-15 (SL-6): nothing is written ----------
+
+
+def test_ac15_turns_never_change_the_listings_table(client, agent, two_cars, engine):
+    def listings_table() -> list[Any]:
+        with engine.connect() as connection:
+            return list(connection.execute(text("SELECT * FROM listing.listings ORDER BY id")))
+
+    before = listings_table()
+    agent.fields = {"mileage": 90_000, "starting_price": 1_000, "duration": "1h"}
+    for listing_id in (two_cars["A"]["id"], two_cars["B"]["id"], None):
+        answer(turn(client, "90k, start 1000, an hour", draft=A_VALUES, listing_id=listing_id))
+    agent.fields = {"plate": "3000099", "mileage": 5}
+    answer(turn(client, "sell 3000099"))
+
+    assert listings_table() == before
+
+
+# ---------- AC-16 (SL-9): the plate photo ----------
+
+
+def test_ac16_a_jpeg_is_passed_on_byte_for_byte(client, agent, aws, caplog):
+    sign_up(client)
+    image = jpeg_bytes(seed=7)
+    agent.photo = {"plate": PLATE, "seen": "licence"}
+
+    with caplog.at_level(logging.DEBUG):
+        body = answer(send_photo(client, image))
+
+    assert body == {"plate": PLATE}
+    assert agent.photo_requests == [("image/jpeg", image)]
+    assert object_keys(aws.s3) == []
+    assert all(PLATE not in str(vars(record)) for record in caplog.records)
+
+
+def test_ac16_a_png_keeps_its_type_and_no_plate_is_null(client, agent):
+    sign_up(client)
+    image = png_bytes(seed=3)
+    assert answer(send_photo(client, image, "car.png", "image/png")) == {"plate": None}
+    assert agent.photo_requests == [("image/png", image)]
+
+
+def test_ac16_a_pdf_is_415(client, agent):
+    sign_up(client)
+    resp = send_photo(client, pdf_bytes(), "licence.pdf", "image/jpeg")
+    assert resp.status_code == 415
+    assert resp.json()["code"] == "unsupported_image"
+    assert agent.photo_requests == []
+
+
+def test_sl9_a_photo_over_the_limit_is_413(client, agent, monkeypatch):
+    monkeypatch.setattr(sell_chat, "MAX_PLATE_PHOTO_BYTES", 100)
+    sign_up(client)
+    resp = send_photo(client, jpeg_bytes() + b"\x00" * 200)
+    assert resp.status_code == 413
+    assert resp.json()["code"] == "payload_too_large"
+    assert agent.photo_requests == []
+
+
+def test_sl9_an_image_agent_service_cannot_read_is_422(client, agent):
+    sign_up(client)
+    agent.photo_status = 422
+    agent.photo = {"code": "unreadable_image"}
+    resp = send_photo(client, jpeg_bytes())
+    assert resp.status_code == 422
+    assert resp.json()["code"] == "unreadable_image"
+
+
+# ---------- AC-17 (SL-8): agent-service down ----------
+
+
+@pytest.mark.parametrize("status", [502, 503])
+def test_ac17_agent_failure_is_sell_unavailable_on_both_routes(client, agent, status):
+    sign_up(client)
+    agent.fields_status = status
+    agent.fields = {"code": "sell_unavailable"}
+    agent.photo_status = status
+    agent.photo = {"code": "sell_unavailable"}
+
+    for resp in (turn(client, "sell my car"), send_photo(client, jpeg_bytes())):
+        assert resp.status_code == 503
+        assert resp.json()["code"] == "sell_unavailable"
+        assert int(resp.headers["Retry-After"]) > 0

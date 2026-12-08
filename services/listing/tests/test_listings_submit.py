@@ -167,12 +167,15 @@ def test_ac13_database_enforces_plate_lock_without_precheck(
     assert resp.json()["code"] == "plate_already_listed"
 
 
-def test_ac13_index_rejects_two_active_rows(client, add_vehicle, engine):
-    """AC-13: the partial unique index rejects a second checking/live row for a plate."""
+def test_ac13_index_rejects_two_active_rows(client, make_client, add_vehicle, engine):
+    """AC-13: the partial unique index rejects a second checking/live row for a plate. The
+    drafts are two sellers', since one seller has one open listing per car (spec 024 SL-2)."""
     add_vehicle()
     sign_up(client)
     a = create_listing(client)
-    b = create_listing(client)
+    other = make_client()
+    sign_up(other)
+    b = create_listing(other)
     with Session(engine) as s:
         s.execute(
             text("UPDATE listing.listings SET status='checking' WHERE id=:id"), {"id": a["id"]}
