@@ -84,6 +84,13 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "unreadable_reason",
         # Spec 016a CP-1: progress in the current check.
         "check_status",
+        # Spec 027: live jobs and the accepted evidence revision.
+        "check_attempt",
+        "check_run",
+        "check_run_until",
+        "check_deadline",
+        "check_failure",
+        "reading_revision",
     }
     assert {"facts", "badges"} <= set(insp.get_table_names(schema="listing"))
     assert {"mileage_label", "registry_data_date"} <= listing_columns
@@ -237,8 +244,10 @@ def test_016a_cp1_existing_documents_read_as_done_and_downgrade_cleanly(database
     command.upgrade(cfg, "head")
     with engine.begin() as conn:
         conn.execute(insert_document, {"id": uuid.uuid4(), "listing": listing_id, "sha": "b" * 64})
-        statuses = conn.execute(text("SELECT check_status FROM listing.documents")).scalars()
-        assert list(statuses) == ["done", "done"]
+        checks = conn.execute(
+            text("SELECT check_status, check_attempt, reading_revision FROM listing.documents")
+        ).all()
+        assert checks == [("done", 0, None), ("done", 0, None)]
 
     command.downgrade(cfg, "0008")
     columns = {c["name"] for c in inspect(engine).get_columns("documents", schema="listing")}
