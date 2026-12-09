@@ -112,9 +112,13 @@ def test_va2_quote_on_another_page_or_a_missing_page_is_unverified() -> None:
         ("Q-3", "-3Q", "verified"),
         ("Q-3", "Q   3", "verified"),
         ("Q-3", "3B", "unverified"),
+        ("Q-3", "3Q", "unverified"),
         ("Q-3", "3 טקסט Q", "unverified"),
         ("WVWZZZ1KZAW123456", "KZAW123456 WVWZZZ1", "verified"),
+        ("WVWZZZ1KZAW123456", "KZAW123456WVWZZZ1", "unverified"),
         ("WVWZZZ1KZAW123456", "KZA WVWZZZ1 W123456", "unverified"),
+        ("1234567", "3456712", "unverified"),
+        ("120000", "000120", "unverified"),
         ("שלדה Q-3", "שלדה -3Q", "unverified"),
     ],
 )

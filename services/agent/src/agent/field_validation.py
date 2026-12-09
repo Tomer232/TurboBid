@@ -12,6 +12,7 @@ import unicodedata
 from collections import deque
 from dataclasses import dataclass
 from datetime import date
+from itertools import accumulate
 
 from agent.document_fields import ENUM_VALUES, TEXT_LIMITS, FieldKind, field_kind
 from agent.schemas import FieldStatus, ReadField
@@ -139,9 +140,6 @@ def reordered_latin_quote(quote: str, page_text: str) -> bool:
     expected = "".join(LATIN_RUN.findall(quote))
     if not expected or not all(layout_separator(char) for char in LATIN_RUN.sub("", quote)):
         return False
-    # Swapping two adjacent runs rotates their concatenation. One cycle of the doubled
-    # quote covers every split while keeping the characters within each run in order.
-    rotations = expected + expected
     window: deque[str] = deque()
     length, previous_end = 0, 0
     for match in LATIN_RUN.finditer(page_text):
@@ -154,9 +152,30 @@ def reordered_latin_quote(quote: str, page_text: str) -> bool:
         previous_end = match.end()
         while length > len(expected):
             length -= len(window.popleft())
-        if length == len(expected) and "".join(window) in rotations:
+        if length == len(expected) and adjacent_runs_match(expected, window):
             return True
-    return False
+    return swapped_punctuated_pair(quote, page_text)
+
+
+def adjacent_runs_match(expected: str, runs: deque[str]) -> bool:
+    stored = "".join(runs)
+    if stored == expected:
+        return True
+    return any(
+        stored[split:] + stored[:split] == expected
+        for split in accumulate(map(len, runs))
+        if split < len(stored)
+    )
+
+
+def swapped_punctuated_pair(quote: str, page_text: str) -> bool:
+    # The punctuation can travel with a run, as when "Q-3" is stored as "-3Q".
+    pair = re.fullmatch(r"([A-Za-z0-9]+)\s*([^\w\s]+)\s*([A-Za-z0-9]+)", quote)
+    if pair is None:
+        return False
+    first, separator, second = pair.groups()
+    swapped = rf"{re.escape(separator)}\s*{second}\s*{first}"
+    return re.search(rf"(?<![A-Za-z0-9]){swapped}(?![A-Za-z0-9])", page_text) is not None
 
 
 def layout_separator(char: str) -> bool:
