@@ -32,13 +32,20 @@ from agent.db import make_engine, make_sessionmaker
 from agent.file_store import FileStore, s3_client
 from agent.problems import install_agent_error_handlers
 from agent.registry_client import RegistryClient
+from agent.schemas import MAX_LISTING_FACTS
 from agent.settings import Settings, required
 from agent.tracing import tracer_from_settings
 
 MAX_BODY_BYTES = 64 * 1024
 
-# A question carries the listing's facts and every published seller reply (spec 008b).
-MAX_ANSWER_BODY_BYTES = 1024 * 1024
+# A question carries every verified fact of the listing and every published seller reply
+# (spec 008b, 037 QA-6). A verified fact quotes at most 300 characters (037a VA-2) and holds a
+# value of at most 200 (a note or work line); in Hebrew each takes two UTF-8 bytes, so with its
+# ids, name and JSON keys one fact stays within 2 KiB.
+MAX_FACT_JSON_BYTES = 2 * 1024
+# The question, the listing, two badges and up to 200 seller replies of 1,500 characters.
+MAX_ANSWER_CONTEXT_BYTES = 1024 * 1024
+MAX_ANSWER_BODY_BYTES = MAX_LISTING_FACTS * MAX_FACT_JSON_BYTES + MAX_ANSWER_CONTEXT_BYTES
 
 ANSWER_BODY_LIMIT = PathBodyLimit(
     re.compile(re.escape(INTERNAL_PREFIX) + r"/answers"),

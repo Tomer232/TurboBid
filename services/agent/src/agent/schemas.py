@@ -277,7 +277,7 @@ class SellerStatementIn(RequestModel):
     replied_at: datetime
 
 
-# Every verified fact of a listing: up to 10 read documents of at most 284 catalogue fields
+# Every verified fact of a listing: up to 10 read documents of at most 283 catalogue fields
 # each (spec 037), plus its registry and seller facts with room for open recalls.
 MAX_LISTING_FACTS = 3000
 

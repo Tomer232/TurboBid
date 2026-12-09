@@ -253,14 +253,14 @@ def agent_answer_limits() -> dict[str, Any]:
     ]["properties"]
 
 
-def service_visits_reading(document_id: str, first_km: int) -> dict:
+def service_visits_reading(document_id: str, invoice_number: int) -> dict:
     """A garage invoice read into the 037 catalogue: twenty visits of six fields each."""
     fields = []
     for visit in range(1, 21):
         prefix = f"service_visit.{visit}"
         fields += [
             field(f"{prefix}.date", f"2024-{(visit - 1) % 12 + 1:02d}-{visit:02d}"),
-            field(f"{prefix}.odometer", first_km + visit * 1000),
+            field(f"{prefix}.odometer", invoice_number * 20_000 + visit * 1000),
             field(f"{prefix}.garage_name", "Garage"),
             field(f"{prefix}.garage_licence_number", f"G-{visit}"),
             field(f"{prefix}.work", "Oil and filters"),
@@ -277,6 +277,16 @@ def service_visits_reading(document_id: str, first_km: int) -> dict:
     }
 
 
+def store_live_reading(client, listing_id: str, reading: dict) -> None:
+    """A document added to a live listing is read through its first live check (spec 035)."""
+    check = f"/internal/v1/listings/{listing_id}/documents/{reading['document_id']}/checks/1"
+    run = str(uuid.uuid4())
+    assert client.post(f"{check}/start", json={"run": run}).status_code == 200
+    result = {"run": run, "revision": str(uuid.uuid4()), "reading": reading}
+    stored = client.put(f"{check}/result", json=result)
+    assert stored.status_code == 200, stored.text
+
+
 def test_037_every_verified_fact_of_five_invoices_reaches_the_agent(
     client, add_vehicle, buyer, agent: FakeAgent
 ) -> None:
@@ -288,9 +298,7 @@ def test_037_every_verified_fact_of_five_invoices_reaches_the_agent(
         upload = add_document(client, listing["id"], pdf_bytes(seed=100 + number))
         assert upload.status_code == 201, upload.text
         document_id = upload.json()["id"]
-        reading = service_visits_reading(document_id, first_km=number * 20_000)
-        stored = client.put(f"/internal/v1/documents/{document_id}/reading", json=reading)
-        assert stored.status_code == 200, stored.text
+        store_live_reading(client, listing["id"], service_visits_reading(document_id, number))
         document_ids.append(document_id)
 
     assert ask(buyer, listing["id"]).status_code == 201

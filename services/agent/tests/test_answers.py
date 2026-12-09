@@ -6,6 +6,7 @@ Postgres (for chunks) are real (NF-34).
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -15,10 +16,21 @@ import agent.assistant
 import agent.tracing
 import pytest
 from agent.answer_sources import chunk_source
+from agent.app import MAX_ANSWER_BODY_BYTES, MAX_BODY_BYTES
+from agent.document_fields import (
+    ENUM_VALUES,
+    FIELDS,
+    INDEXED_FIELDS,
+    SHORT_TEXT_LIMIT,
+    TEXT_LIMITS,
+    FieldKind,
+    field_kind,
+)
 from agent.documents import DocumentRevision
+from agent.field_validation import QUOTE_LIMIT
 from agent.models import Chunk, ChunkKind
 from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
-from agent.schemas import MAX_LISTING_FACTS, DocumentRevisions, ModelKey
+from agent.schemas import MAX_LISTING_FACTS, AnswerIn, DocumentRevisions, ModelKey
 from agent.tracing import Tracer
 from agent_testkit import (
     BrokenLangfuse,
@@ -40,6 +52,8 @@ OWNERS_FACT_ID = uuid.uuid4()
 ODOMETER_FACT_ID = uuid.uuid4()
 INSPECTION_ID = uuid.uuid4()
 STATEMENT_QUESTION_ID = uuid.uuid4()
+ANSWERS_PATH = "/internal/v1/answers"
+FIND_PATH = "/internal/v1/find/filters"
 
 FACTS = [
     {
@@ -448,28 +462,122 @@ def test_037a_ac14_invalid_badge_names_and_counts_return_422(client: TestClient)
         assert result["code"] == "validation_error"
 
 
-def garage_invoice_facts(document_count: int, fields_per_document: int) -> list[dict[str, Any]]:
-    """Garage invoices read into the 037 catalogue: six fields for each service visit."""
-    names = ("date", "km", "garage", "work", "parts", "note")
+# Listing-service's MAX_DOCUMENTS (D-1): a listing holds at most ten documents.
+MOST_DOCUMENTS = 10
+HEBREW_WORK = 'הוחלפו רפידות בלמים קדמיות, שמן מנוע ומסנן אוויר בטיפול 60,000 ק"מ. '
+LONGEST_VALUES: dict[FieldKind, str | int] = {
+    FieldKind.plate: "12345678",
+    FieldKind.vin: "JTDKB3FU303000001",
+    FieldKind.vin_ending: "FU303000001",
+    FieldKind.date: "2026-03-01",
+    FieldKind.date_may_be_future: "2027-03-01",
+    FieldKind.odometer: 123456,
+    FieldKind.count: 3,
+    FieldKind.percent: 15,
+    FieldKind.year: 2019,
+}
+
+
+def hebrew(length: int) -> str:
+    return (HEBREW_WORK * (length // len(HEBREW_WORK) + 1))[:length]
+
+
+def longest_value(kind: FieldKind) -> str | int:
+    """The longest value the catalogue verifies for a kind, in Hebrew where it is text."""
+    if kind in ENUM_VALUES:
+        return ENUM_VALUES[kind][0]
+    if kind in TEXT_LIMITS:
+        return hebrew(TEXT_LIMITS[kind])
+    return LONGEST_VALUES.get(kind, hebrew(SHORT_TEXT_LIMIT))
+
+
+def catalogue_names() -> list[str]:
+    """Every field name of the 037 catalogue, each indexed field up to its limit."""
+    names = list(FIELDS)
+    for prefix, (limit, parts) in INDEXED_FIELDS.items():
+        names += [f"{prefix}.{index}{part}" for index in range(1, limit + 1) for part in parts]
+    return names
+
+
+def document_fact(document_id: str, name: str, value: str | int, quote: str) -> dict[str, Any]:
+    return {
+        "id": str(uuid.uuid4()),
+        "source": "document",
+        "name": name,
+        "value": value,
+        "as_of": "2026-03-01",
+        "document_id": document_id,
+        "document_type": "inspection_report",
+        "quote": quote,
+        "page": 100,
+    }
+
+
+def full_catalogue_facts(document_count: int) -> list[dict[str, Any]]:
+    """Documents read to every catalogue field, with Hebrew text and quotes at their limits."""
     facts = []
     for _ in range(document_count):
         document_id = str(uuid.uuid4())
-        for index in range(fields_per_document):
-            visit, name = index // len(names) + 1, names[index % len(names)]
-            facts.append(
-                {
-                    "id": str(uuid.uuid4()),
-                    "source": "document",
-                    "name": f"service_visit.{visit}.{name}",
-                    "value": f"{name} {visit}",
-                    "as_of": "2026-03-01",
-                    "document_id": document_id,
-                    "document_type": "garage_invoice",
-                    "quote": f"{name}: {visit}",
-                    "page": min(visit, 20),
-                }
-            )
+        facts += [
+            document_fact(document_id, name, longest_value(field_kind(name)), hebrew(QUOTE_LIMIT))
+            for name in catalogue_names()
+        ]
     return facts
+
+
+def garage_invoice_facts(document_count: int, visits_per_document: int) -> list[dict[str, Any]]:
+    """Garage invoices read into the 037 catalogue: six fields for each service visit."""
+    visit = {
+        ".date": "2026-03-01",
+        ".odometer": 123456,
+        ".garage_name": "מוסך הצפון",
+        ".garage_licence_number": "12345",
+        ".work": "החלפת שמן ומסננים",
+        ".kind": "routine",
+    }
+    facts = []
+    for _ in range(document_count):
+        document_id = str(uuid.uuid4())
+        for index in range(1, visits_per_document + 1):
+            for part, value in visit.items():
+                name = f"service_visit.{index}{part}"
+                facts.append(document_fact(document_id, name, value, f"{value}"))
+    return facts
+
+
+def registry_facts(count: int) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": str(uuid.uuid4()),
+            "source": "registry",
+            "name": "owner_count",
+            "value": 2,
+            "as_of": "2026-11-01",
+        }
+        for _ in range(count)
+    ]
+
+
+def longest_statements() -> list[dict[str, Any]]:
+    """The most seller replies the agent takes, question and reply at their limits."""
+    return [
+        {
+            "question_id": str(uuid.uuid4()),
+            "question_text": hebrew(500),
+            "reply_text": hebrew(1000),
+            "replied_at": "2026-11-20T09:30:00Z",
+        }
+        for _ in range(200)
+    ]
+
+
+def post_raw(client, path: str, content: bytes) -> Any:
+    """Send the bytes as listing-service does: UTF-8 JSON, not escaped to ASCII."""
+    return client.post(path, content=content, headers={"Content-Type": "application/json"})
+
+
+def utf8_json(body: dict[str, Any]) -> bytes:
+    return json.dumps(body, ensure_ascii=False).encode()
 
 
 def test_037_a_listing_with_more_than_500_document_facts_is_answered_from_all_of_them(
@@ -477,7 +585,7 @@ def test_037_a_listing_with_more_than_500_document_facts_is_answered_from_all_of
 ) -> None:
     """Spec 037 / QA-6: five invoices of twenty visits give 600 verified facts; agent-service
     takes them all and `get_facts` hands every one to the model, within NF-18's steps."""
-    document_facts = garage_invoice_facts(document_count=5, fields_per_document=20 * 6)
+    document_facts = garage_invoice_facts(document_count=5, visits_per_document=20)
     revisions = {fact["document_id"]: None for fact in document_facts}
     body = question_body(
         uuid.uuid4(),
@@ -494,15 +602,49 @@ def test_037_a_listing_with_more_than_500_document_facts_is_answered_from_all_of
 
 
 def test_037_the_fact_cap_holds_a_full_catalogue_and_refuses_one_more(client, bedrock) -> None:
-    """Ten documents of 284 catalogue fields each are taken with the registry facts; past
+    """Ten documents read to every catalogue field are taken with the registry facts; past
     the cap is a 422, never a silent cut."""
-    full = [*FACTS, *garage_invoice_facts(document_count=10, fields_per_document=284)]
+    full = [*FACTS, *full_catalogue_facts(MOST_DOCUMENTS)]
     bedrock.replies = [final("declined")]
     assert ask(client, question_body(uuid.uuid4(), facts=full))["outcome"] == "declined"
 
-    beyond = full + garage_invoice_facts(1, MAX_LISTING_FACTS - len(full) + 1)
+    beyond = full + registry_facts(MAX_LISTING_FACTS - len(full) + 1)
     result = ask(client, question_body(uuid.uuid4(), facts=beyond), status=422)
     assert result["code"] == "validation_error"
+
+
+@pytest.mark.nodb
+def test_037_the_answer_body_limit_holds_every_fact_and_reply_at_their_longest() -> None:
+    """The body limit is finite and still fits the fact cap filled with full Hebrew catalogue
+    facts and the most seller replies at their longest."""
+    facts = [*FACTS, *full_catalogue_facts(MOST_DOCUMENTS + 1)][:MAX_LISTING_FACTS]
+    body = question_body(uuid.uuid4(), facts=facts, statements=longest_statements())
+    AnswerIn.model_validate(body)
+    assert len(utf8_json(body)) <= MAX_ANSWER_BODY_BYTES
+
+
+def test_037_a_full_hebrew_catalogue_over_one_mib_passes_the_body_limit(client, bedrock) -> None:
+    """Spec 037 / QA-6 through the real middleware: ten full Hebrew catalogues make a body
+    over 1 MiB, and the question is answered rather than refused with 413."""
+    body = question_body(
+        uuid.uuid4(), language="he", facts=[*FACTS, *full_catalogue_facts(MOST_DOCUMENTS)]
+    )
+    content = utf8_json(body)
+    assert len(content) > 1024 * 1024
+    bedrock.replies = [final("declined")]
+
+    resp = post_raw(client, ANSWERS_PATH, content)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["outcome"] == "declined"
+
+
+def test_037_bodies_over_the_limits_are_413(client) -> None:
+    """Past the answers limit is still 413; every other route keeps the 64 KiB limit."""
+    for path, limit in ((ANSWERS_PATH, MAX_ANSWER_BODY_BYTES), (FIND_PATH, MAX_BODY_BYTES)):
+        resp = post_raw(client, path, b" " * (limit + 1))
+        assert resp.status_code == 413, path
+        assert resp.json()["code"] == "payload_too_large"
 
 
 def test_037a_as3_document_cost_follows_the_seller_path(client, bedrock) -> None:
