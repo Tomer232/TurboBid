@@ -71,6 +71,7 @@ def bedrock_reader(bedrock: BedrockClient, settings: Settings, plate: str | None
             settings.document_max_output_tokens,
             settings.document_effort,
             trace,
+            document_id,
         )
         try:
             reading = read_file(data, content_type, document_id, plate, model, today_utc())

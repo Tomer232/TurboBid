@@ -62,6 +62,7 @@ def read_document(body: ReadDocumentIn, request: Request, db: DB) -> DocumentRea
             state.settings.document_max_output_tokens,
             state.settings.document_effort,
             trace,
+            body.document_id,
         )
         reading = read_file(
             data, body.content_type, body.document_id, body.plate, model, today_utc()

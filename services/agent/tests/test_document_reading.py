@@ -827,6 +827,8 @@ def test_ac10_trace_and_logs_hold_no_transcript_or_dropped_facts(
         "document_id": str(document_id),
     }
     assert generation.started["input"]["system"]
+    assert generation.started["input"]["document_id"] == str(document_id)
+    assert generation.started["input"]["content_type"] == "image/jpeg"
     assert generation.started["input"]["page_count"] == 1
     assert generation.started["model"] == DOCUMENT_MODEL_ID
     assert {"usage_details": {"input": 1200, "output": 300}} in generation.updates

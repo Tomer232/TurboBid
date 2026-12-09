@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -132,12 +133,14 @@ class DocumentModel:
         max_tokens: int,
         effort: str,
         trace: Any | None,
+        document_id: uuid.UUID,
     ) -> None:
         self._bedrock = bedrock
         self._model_id = model_id
         self._max_tokens = max_tokens
         self._effort = effort
         self._trace = trace
+        self._document_id = document_id
         self._retry_left = True
         self.input_tokens = 0
         self.output_tokens = 0
@@ -154,7 +157,13 @@ class DocumentModel:
             self._max_tokens,
             self._effort,
             trace_content=False,
-            trace_input={"system": EXTRACT_PROMPT, "task": task, "page_count": source.page_count},
+            trace_input={
+                "system": EXTRACT_PROMPT,
+                "task": task,
+                "document_id": str(self._document_id),
+                "content_type": source.file_block["source"]["media_type"],
+                "page_count": source.page_count,
+            },
         )
         reply = parse_extraction(self._ask(call, "extract"), source, read_method)
         if reply is None and self._retry_left:
