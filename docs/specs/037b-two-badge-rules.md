@@ -115,7 +115,7 @@ A badge's colour is the worst colour any firing rule gives (red, yellow, then gr
 
 ## 4. Interfaces
 
-No new public route. Changed shapes: `BadgeName`, `BadgeOut.reasons[].level`, `BadgeColourOut.has_notice`, `DocumentTypeCode`, `FindFilters.green`, the answer context. Upload accepts 10-page PDFs. The injected date reaches the window function the way it reaches the rules today.
+No new public route. Changed shapes: `BadgeName`, `BadgeOut.reasons[].level`, `BadgeColourOut.has_notice`, `DocumentTypeCode`, `FindFilters.green`, the answer context. Upload accepts 20-page PDFs. The injected date reaches the window function the way it reaches the rules today.
 
 ## 5. Acceptance criteria
 
