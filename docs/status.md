@@ -3,8 +3,24 @@
 | | |
 |---|---|
 | Last session | 2026-12-09 |
-| TurboBid `main` synced to | 6dce2e4 (PR #179, `ask_seller` no longer ends the run), deployed 9 Dec 15:45 Israel time; listing migration head 0022. Last tag `v0.7.0` on 1642188; `Unreleased` holds the #179 fix |
+| TurboBid `main` synced to | 4a453c5 (PR #181, ADR 008; docs only since 6dce2e4, PR #179, which is the code deployed 9 Dec 15:45 Israel time); listing migration head 0022. Last tag `v0.7.0` on 1642188; `Unreleased` holds the #179 fix |
 | Course repo synced to | 9c2c6ec (unchanged on 9 Dec; 8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
+
+## Sprint to 13 Dec: ADR 008, spec 037 (9 Dec, evening)
+
+Tomer supplied fifteen real documents for two cars on 9 Dec and decided the rework: any document is read as a whole file into a fixed fact catalogue, nothing private is stored, and the three badges become two, Seller and Car, judged over the seller's own ownership period (ADR 008, PR #181 merged). 13 Dec is a feedback run with the instructors; the real presentation is 16 Dec.
+
+- [x] ADR 008 merged
+- [ ] Spec 037 (overview, 037a reader, 037b rules, 037c web): docs PR #183
+- [ ] Three Builders in parallel, each with a PR into the integration branch `feat/037-two-badges`; then one PR to `main`
+- [ ] After the deploy: the one stored document (the Audi licence) is re-read automatically; check the two badges on every listing
+- [ ] Tomer uploads the Audi documents as the seller; the Architect checks types, facts, both badges and questions in Hebrew and English. Needs the instance up
+- [ ] One hand run of `python -m agent.read_folder` on the real folder, with Tomer's yes, to record the token cost per document (037a)
+- [ ] Next spec: Google sign-in and Gmail import, for 16 Dec, started only when 037 is live
+- [ ] Tomer has not yet reacted to the four details at the end of ADR 008, to D-1 going from 5 to 10 pages per PDF (his own policy schedule has 7), or to the Hebrew badge names "שקיפות" and "הרכב"
+- [ ] Is the Polo listed on the site the car in Tomer's Polo documents? Not checked yet
+
+The real documents make the first "Waiting on Tomer" item below partly done: the Audi has a licence, the Har HaBituach report, two job cards and insurance papers. 013b can use them once 037 is live.
 
 ## To do, as of 9 Dec 16:00
 
