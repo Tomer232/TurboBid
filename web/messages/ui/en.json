@@ -173,7 +173,6 @@
       "seller": "Notices for Seller",
       "car": "Notices for Car"
     },
-    "reason_unavailable": "Reason unavailable.",
     "unchecked_headline": "Checks pending",
     "uncovered_periods": "Uncovered periods",
     "date_range": "<ltr>{from}</ltr> to <ltr>{to}</ltr>",

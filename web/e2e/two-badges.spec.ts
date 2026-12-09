@@ -3,9 +3,18 @@ import { LISTING_IDS } from "../test/fixtures.mjs";
 import { LOCALES, openSignedIn, resetApi, SELLER_ACCOUNT } from "./helpers";
 
 const listingPath = `/listings/${LISTING_IDS.live}`;
+const endingSoonPath = `/listings/${LISTING_IDS.endingSoon}`;
 const copy = {
   en: {
     notice: "Notices for Car", notices: "Notices", seller: "Disclosure complete", car: "Findings to review",
+    sellerReason: "The seller provided the required evidence for 01/05/2024 to 09/11/2026",
+    carReason: "Insurance claims were reported",
+    noticeReasons: ["The car originally had commercial or fleet use", "Open service campaign"],
+    cleanReason: "No claims were found for 01/05/2024 to 09/11/2026",
+    emptyCleanReason: "No adverse findings in the evidence provided.",
+    windowDates: ["01/05/2024", "09/11/2026"],
+    uncoveredReason: "Claims history was not shown for the whole period from 01/05/2024 to 09/11/2026",
+    gapsHeading: "Uncovered periods", gapRange: "01/05/2024 to 09/11/2026",
     grey: "Too little evidence to judge", featured: "Featured", allGreen: "all checks green",
     documents: "Documents", publicDocuments: "Facts verified in documents", visits: "Service visits", addDocuments: "Add documents",
     fields: ["Date", "Odometer", "Garage", "Work", "Visit kind"], registered: "Garage registered with the Ministry of Transport: North Auto Service",
@@ -15,6 +24,14 @@ const copy = {
   },
   he: {
     notice: "הערות לתג הרכב", notices: "הערות", seller: "כל האסמכתאות הוצגו", car: "יש ממצאים שכדאי לבדוק",
+    sellerReason: "המוכר הציג את כל האסמכתאות הנדרשות לתקופה מ־1.5.2024 עד 9.11.2026",
+    carReason: "דווח על תביעות ביטוח",
+    noticeReasons: ["הרכב שימש במקור לצרכים מסחריים או כחלק מצי רכב", "קריאת שירות שטרם בוצעה"],
+    cleanReason: "לא נמצאו תביעות בתקופה מ־1.5.2024 עד 9.11.2026",
+    emptyCleanReason: "לא נמצאו ממצאים חריגים במידע שהוצג.",
+    windowDates: ["1.5.2024", "9.11.2026"],
+    uncoveredReason: "היסטוריית התביעות לא הוצגה לכל התקופה מ־1.5.2024 עד 9.11.2026",
+    gapsHeading: "תקופות ללא כיסוי", gapRange: "מ־1.5.2024 עד 9.11.2026",
     grey: "אין מספיק מידע להערכה", featured: "מומלץ", allGreen: "כל הבדיקות ירוקות",
     documents: "מסמכים", publicDocuments: "עובדות שאומתו במסמכים", visits: "ביקורים במוסך", addDocuments: "הוספת מסמכים",
     fields: ["תאריך", "קילומטראז׳", "מוסך", "עבודה", "סוג הביקור"], registered: "מוסך רשום במשרד התחבורה: North Auto Service",
@@ -40,9 +57,11 @@ for (const locale of LOCALES) {
     await expect(seller).toHaveAttribute("data-badge", "seller");
     await expect(seller).toHaveAttribute("data-colour", "green");
     await expect(seller).toContainText(labels.seller);
+    await expect(seller).toContainText(labels.sellerReason);
     await expect(car).toHaveAttribute("data-badge", "car");
     await expect(car).toHaveAttribute("data-colour", "yellow");
     await expect(car).toContainText(labels.car);
+    await expect(car).toContainText(labels.carReason);
     const first = (await seller.boundingBox())!;
     const second = (await car.boundingBox())!;
     expect(first.y).toBe(second.y);
@@ -52,6 +71,7 @@ for (const locale of LOCALES) {
     const panel = page.locator("#badge-panel-car");
     await expect(panel).toBeVisible();
     await expect(panel.locator(":scope > div > ul").first().locator(":scope > li")).toHaveCount(1);
+    await expect(panel.getByText(labels.carReason, { exact: true })).toBeVisible();
 
     await page.setViewportSize({ width: 375, height: 780 });
     const upper = (await seller.boundingBox())!;
@@ -69,14 +89,14 @@ for (const locale of LOCALES) {
     const notice = page.getByRole("button", { name: labels.notice });
     const popup = page.getByRole("list", { name: labels.notices, exact: true });
     await notice.hover();
-    await expect(popup.getByRole("listitem")).toHaveCount(2);
+    await expect(popup.getByRole("listitem")).toHaveText(labels.noticeReasons);
     await page.keyboard.press("Escape");
     await expect(popup).toHaveCount(0);
 
     await car.focus();
     await page.keyboard.press("Tab");
     await expect(notice).toBeFocused();
-    await expect(popup.getByRole("listitem")).toHaveCount(2);
+    await expect(popup.getByRole("listitem")).toHaveText(labels.noticeReasons);
     await page.keyboard.press("Escape");
     await expect(notice).toBeFocused();
     await expect(popup).toHaveCount(0);
@@ -86,7 +106,7 @@ for (const locale of LOCALES) {
     await notice.click();
     await expect(notice).toHaveAttribute("aria-expanded", "false");
     await notice.press("Enter");
-    await expect(popup.getByRole("listitem")).toHaveCount(2);
+    await expect(popup.getByRole("listitem")).toHaveText(labels.noticeReasons);
     await notice.press("Space");
     await expect(popup).toHaveCount(0);
 
@@ -119,11 +139,44 @@ for (const locale of LOCALES) {
       await page.waitForLoadState("networkidle");
       const mark = page.getByRole("button", { name: labels.notice });
       await mark.tap();
-      await expect(page.getByRole("list", { name: labels.notices, exact: true }).getByRole("listitem")).toHaveCount(2);
+      await expect(page.getByRole("list", { name: labels.notices, exact: true }).getByRole("listitem"))
+        .toHaveText(labels.noticeReasons);
       await expect(page.locator('#checks-heading + ul [data-badge="car"]')).toHaveAttribute("data-colour", "yellow");
       await page.locator("#checks-heading + ul [data-badge=seller]").tap();
       await expect(mark).toHaveAttribute("aria-expanded", "false");
     });
+  });
+
+  test(`037c AC-4: ${locale} Car clean explains its covered period with isolated dates`, async ({ page, request }) => {
+    await resetApi(request);
+    await page.goto(`/${locale}${endingSoonPath}`);
+    const car = page.locator('#checks-heading + ul [data-badge="car"]');
+    await expect(car).toHaveAttribute("data-colour", "green");
+    await expect(car).toContainText(labels.cleanReason);
+    await expect(car.locator('[dir="ltr"]')).toHaveText(labels.windowDates);
+  });
+
+  test(`037c AC-4: ${locale} Car clean explains an empty ownership window`, async ({ page, request }) => {
+    await resetApi(request, { endingSoonHasEmptyOwnershipWindow: true });
+    await page.goto(`/${locale}${endingSoonPath}`);
+    const car = page.locator('#checks-heading + ul [data-badge="car"]');
+    await expect(car).toHaveAttribute("data-colour", "green");
+    await expect(car).toContainText(labels.emptyCleanReason);
+    await expect(car.locator('[dir="ltr"]')).toHaveCount(0);
+  });
+
+  test(`037c TB-4, C-12: ${locale} Seller explains the claims period and lists its gaps`, async ({ page, request }) => {
+    await resetApi(request, { endingSoonHasUncoveredClaims: true });
+    await page.goto(`/${locale}${endingSoonPath}`);
+    await page.waitForLoadState("networkidle");
+    const seller = page.locator('#checks-heading + ul [data-badge="seller"]');
+    await seller.click();
+    const panel = page.locator("#badge-panel-seller");
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText(labels.uncoveredReason);
+    const gaps = panel.getByText(labels.gapsHeading, { exact: true }).locator("..").getByRole("listitem");
+    await expect(gaps).toHaveText([labels.gapRange]);
+    await expect(gaps.locator('[dir="ltr"]')).toHaveText(labels.windowDates);
   });
 
   test(`037c AC-6: ${locale} Featured requires two green badges`, async ({ page, request }) => {
