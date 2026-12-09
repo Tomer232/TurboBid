@@ -71,6 +71,33 @@ def test_ac3_relay_listens_on_nothing() -> None:
     assert "listing.relay" in command
 
 
+def test_ac14_worker_starts_after_both_api_units() -> None:
+    """Boot and deploy order the worker after both API start jobs (spec 011 AC-14)."""
+    worker = unit_file("worker")
+    api_units = {"listing-api.service", "agent-api.service"}
+
+    assert api_units.issubset(" ".join(worker["After"]).split())
+    assert api_units.issubset(" ".join(worker["Wants"]).split())
+
+
+def test_ac14_worker_waits_for_both_api_health_checks_with_a_deadline() -> None:
+    """Spec 011 AC-14: run both probes before starting, even if an API needs time to listen."""
+    (pre_start,) = unit_file("worker")["ExecStartPre"]
+    timeout, duration, shell, flag, script = shlex.split(pre_start)
+    assert (timeout, duration, shell, flag) == ("-/usr/bin/timeout", "30s", "/bin/sh", "-c")
+
+    condition, retry_loop = script.split(";", maxsplit=1)
+    health_checks = [
+        service.health_check for service in SERVICES if service.unit in {"listing-api", "agent-api"}
+    ]
+    assert condition.startswith("until ")
+    assert retry_loop.strip() == "do sleep 1; done"
+    assert [shlex.split(probe) for probe in condition.removeprefix("until ").split("&&")] == [
+        ["/usr/bin/curl", "--fail", "--silent", "--max-time", "2", "--output", "/dev/null", url]
+        for url in health_checks
+    ]
+
+
 def test_h5_postgres_listens_on_localhost_only() -> None:
     bootstrap = (DEPLOY / "bootstrap.sh").read_text(encoding="utf-8")
     assert re.search(r"listen_addresses = 'localhost'", bootstrap)

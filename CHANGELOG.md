@@ -14,6 +14,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Fixed
 
+- The queue worker waits up to 30 seconds for listing-service and agent-service to report healthy before polling SQS or sweeping after a boot or deploy (spec 011, AC-14).
 - The evaluation runner keeps its session when asking questions over loopback HTTP with a Secure session cookie (spec 013, EV-10).
 - An answer citing the test validity date, owner count, owner type, original use, mileage or any other fact the listing stores now reads as its label and value, such as "Owners: 1", in Hebrew and English instead of the raw quote; a test fails when a stored fact name has no label (spec 033, CL-1).
 - The Identity badge recognizes equivalent paint-colour labels such as white and ivory white while retaining the original licence and registry evidence (spec 028, C-3).
