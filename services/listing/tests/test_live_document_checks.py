@@ -9,10 +9,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from listing.badge_catalogue_upgrade import refresh_badge_catalogue
 from listing.live_documents import CHECK_DEADLINE, RUN_LEASE
 from listing.models import Badge, Fact, Outbox
 from listing_testkit import (
     FILES_BUCKET,
+    FakeClock,
     add_document,
     close_now,
     create_listing,
@@ -112,6 +114,51 @@ def test_035_ac6_newly_read_document_is_announced_once(
         assert change["documents_added"] == ["claims_report"]
         assert change["documents_removed"] == []
         assert change["event_id"] and change["request_id"] and change["occurred_at"]
+
+
+def test_037b_mg2_upgrade_reread_announces_badge_changes_without_a_document_addition(
+    client: TestClient, add_vehicle: Any, db: Session, clock: FakeClock
+) -> None:
+    clock.set(datetime(2026, 12, 9, tzinfo=UTC))
+    listing_id, document = upload_live(client, add_vehicle)
+    document_id = document["id"]
+
+    def finish(attempt: int, reading: dict[str, Any]) -> None:
+        path = check_path(listing_id, document_id, attempt)
+        complete_reading(client, path, start_check(client, path), document_id, reading)
+
+    finish(1, CLAIMS_READING)
+    [added] = listing_changes(db)
+    assert added["documents_added"] == ["claims_report"]
+
+    db.execute(text("INSERT INTO listing.badge_catalogue_upgrade (id) VALUES (1)"))
+    refresh_badge_catalogue(db, clock())
+    db.commit()
+    [upgrade_job] = db.scalars(select(Outbox).where(Outbox.event_type == "document.recheck"))
+    assert upgrade_job.payload["catalogue_reread"] is True
+    finish(
+        2,
+        {
+            **CLAIMS_READING,
+            "fields": [
+                {
+                    "name": "claim.1.damage_type",
+                    "value": "partial",
+                    "quote": "Partial damage",
+                    "page": 1,
+                    "status": "verified",
+                }
+            ],
+        },
+    )
+    [changed] = [event for event in listing_changes(db) if event != added]
+    assert changed["documents_added"] == []
+    assert changed["badge_changes"] == [{"badge": "car", "from": "grey", "to": "yellow"}]
+
+    for attempt, reading in ((3, UNREADABLE), (4, CLAIMS_READING)):
+        assert client.post(recheck_path(listing_id, document_id)).status_code == 202
+        finish(attempt, reading)
+    assert sum(event["documents_added"] == ["claims_report"] for event in listing_changes(db)) == 2
 
 
 @pytest.mark.parametrize("removal", ["delete", "unreadable", "other_car"])

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Path
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
@@ -18,11 +19,19 @@ from listing.evaluation import evaluate_in_transaction
 from listing.events import add_event, read_document_type
 from listing.facts import ensure_reading_document, replace_document_reading
 from listing.listings import load_for_update
-from listing.models import Document, DocumentCheckStatus, DocumentStatus, Listing, ListingStatus
+from listing.models import (
+    Document,
+    DocumentCheckStatus,
+    DocumentStatus,
+    Listing,
+    ListingStatus,
+    Outbox,
+)
 from listing.schemas import CompleteDocumentCheckIn, LiveDocumentCheckOut, StartDocumentCheckIn
 
 internal_router = APIRouter(tags=["internal"])
 CHECK_PATH = "/listings/{listing_id}/documents/{document_id}/checks/{document_attempt}"
+DOCUMENT_RECHECK = "document.recheck"
 DocumentAttempt = Annotated[int, Path(ge=1)]
 # The seller can retry work that never reaches a terminal state after queue redelivery.
 CHECK_DEADLINE = timedelta(minutes=15)
@@ -37,24 +46,43 @@ def find_document(db: Session, listing: Listing, document_id: uuid.UUID) -> Docu
     return document
 
 
-def queue_document_check(db: Session, document: Document, event_type: str, now: datetime) -> None:
+def queue_document_check(
+    db: Session,
+    document: Document,
+    event_type: str,
+    now: datetime,
+    *,
+    catalogue_reread: bool = False,
+) -> None:
     document.check_attempt += 1
     document.check_status = DocumentCheckStatus.pending
     document.check_run = None
     document.check_run_until = None
     document.check_deadline = now + CHECK_DEADLINE
     document.check_failure = None
-    add_event(
-        db,
-        event_type,
-        {
-            "listing_id": str(document.listing_id),
-            "document_id": str(document.id),
-            "document_check_attempt": document.check_attempt,
-            "request_id": get_request_id(),
-        },
-        now,
+    payload = {
+        "listing_id": str(document.listing_id),
+        "document_id": str(document.id),
+        "document_check_attempt": document.check_attempt,
+        "request_id": get_request_id(),
+    }
+    if catalogue_reread:
+        payload["catalogue_reread"] = True
+    add_event(db, event_type, payload, now)
+
+
+def _is_catalogue_reread(db: Session, document: Document) -> bool:
+    matching = select(Outbox.id).where(
+        Outbox.event_type == DOCUMENT_RECHECK,
+        Outbox.payload.contains(
+            {
+                "document_id": str(document.id),
+                "document_check_attempt": document.check_attempt,
+                "catalogue_reread": True,
+            }
+        ),
     )
+    return bool(db.scalar(select(matching.exists())))
 
 
 def _stale_check() -> ProblemError:
@@ -158,13 +186,20 @@ def complete_document_check(
         document.reading_revision = body.revision
         if status == DocumentStatus.read:
             document.check_status = DocumentCheckStatus.done
+        document_after = read_document_type(document)
+        if (
+            document_before is None
+            and document_after is not None
+            and _is_catalogue_reread(db, document)
+        ):
+            document_after = None
         db.flush()
         evaluate_in_transaction(
             db,
             listing,
             now,
             document_before=document_before,
-            document_after=read_document_type(document),
+            document_after=document_after,
         )
     db.commit()
     return _check_out(document)

@@ -12,7 +12,7 @@ from listing import badge_rules
 from listing.evaluation import evaluate_in_transaction, store_badges
 from listing.events import add_event
 from listing.listing_evidence import rule_fact
-from listing.live_documents import queue_document_check
+from listing.live_documents import DOCUMENT_RECHECK, queue_document_check
 from listing.models import Document, DocumentStatus, Fact, FactSource, Listing, ListingStatus
 
 
@@ -29,7 +29,7 @@ def _queue_rereads(db: Session, listing: Listing, now: datetime) -> None:
         document.issuer = None
         document.unreadable_reason = None
         document.reading_revision = None
-        queue_document_check(db, document, "document.recheck", now)
+        queue_document_check(db, document, DOCUMENT_RECHECK, now, catalogue_reread=True)
 
 
 def _evaluate_closed(db: Session, listing: Listing, now: datetime) -> None:

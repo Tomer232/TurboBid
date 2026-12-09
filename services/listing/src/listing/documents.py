@@ -25,7 +25,7 @@ from listing.events import add_event, read_document_type
 from listing.file_store import FileStore, document_key
 from listing.listing_evidence import documents_with_facts, seller_document
 from listing.listings import owned_for_update
-from listing.live_documents import find_document, queue_document_check
+from listing.live_documents import DOCUMENT_RECHECK, find_document, queue_document_check
 from listing.models import (
     Document,
     DocumentCheckStatus,
@@ -63,7 +63,6 @@ DOCUMENT_TYPES = (PDF, JPEG, PNG)
 DOCUMENTS_PATH = "/listings/{listing_id}/documents"
 
 DOCUMENT_ADDED = "document.added"
-DOCUMENT_RECHECK = "document.recheck"
 DOCUMENT_REMOVED = "document.removed"
 
 # D-up: documents may change while the listing is not being checked and not closed.
