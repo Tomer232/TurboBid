@@ -176,7 +176,7 @@ A pre-purchase inspection is optional: it raises coverage and is never required.
 | Colour | Rule |
 |---|---|
 | Red | A mileage reading lower than an earlier one (C-7); a total-loss or theft claim; an open recall of type "serial safety defect"; an inspection fault in chassis and body, engine, gearbox or airbags; the licence contradictions that make Seller red |
-| Yellow | Any claim found; a structural-change or LPG flag; a body repair among the service visits; more than 15 months in the window with no routine service; minor inspection findings; an inspection that does not match the car |
+| Yellow | Any claim found; a structural-change or LPG flag; a body repair among the service visits; more than 15 months in the window with no routine service; minor inspection findings |
 | Green | The ownership window's claims are covered by counted evidence showing none, and nothing red or yellow fires |
 | Grey | The window's claims are not fully covered and nothing was found: not enough shown to judge |
 

@@ -71,7 +71,6 @@ A badge's colour is the worst colour any firing rule gives (red, yellow, then gr
 | `car.body_repair` | car | yellow | a verified service visit of kind `body_repair`. Params: its date |
 | `car.service_overdue` | car | yellow | at least one verified service visit lies in the service window, and the window holds a stretch of more than 15 months (457 days) with no visit of kind `routine`. Stretches run between the window start, each routine visit and today |
 | `car.minor_findings` | car | yellow | an inspection has only `minor` findings, or a `fault` outside the four safety sections |
-| `car.inspection_mismatch` | car | yellow | the inspection's chassis number differs from the registry, or its odometer does not fit the timeline |
 | `car.personal_import` | car | notice | lookup outcome `ok_personal_import` |
 | `car.licence_mismatch_explained` | car | notice | a licence value differs and a change flag explains it |
 | `car.commercial_origin` | car | notice | original use is leasing, rental, driving school, state fleet or tourism |
@@ -80,7 +79,7 @@ A badge's colour is the worst colour any firing rule gives (red, yellow, then gr
 | `car.not_enough_shown` | car | grey | the window is not covered and no red or yellow Car rule fires |
 
 - **RU-1** Every rule id of 006a, 016, 022 and 029 not in this table is removed, with its label. `history.owner_is_business`, `condition.invoices_only`, `condition.no_evidence`, the three `.unconfirmed` fallbacks and `history.document_expired` have no successor: the two-badge table always gives each badge a colour reason.
-- **RU-2** Red needs a fact (C-6): covered for every red rule with each input removed in turn (NF-40). An inspection that is expired or from an unlisted station (the two notices) fires no Car rule and adds nothing to coverage.
+- **RU-2** Red needs a fact (C-6): covered for every red rule with each input removed in turn (NF-40). An inspection that is expired or from an unlisted station (the two notices) contributes none of its findings and adds nothing to coverage; its dated, verified odometer still joins the timeline (overview, details of 9 Dec).
 - **RU-3** The rules stay one module of pure functions importing nothing that talks to a database, a network or Bedrock (C-10). `INFO` becomes `notice`.
 
 **Coverage, nudges, rank, card**

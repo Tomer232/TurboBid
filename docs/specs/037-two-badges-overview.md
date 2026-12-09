@@ -109,6 +109,13 @@ Nudges: "seller only" is the audience. Both badge objects carry `nudges` in the 
 
 Labels: 037b owns `badge_rules.*` in `web/messages/he.json` and `en.json` and the email catalogues. 037c owns the fact labels and fact-group names the web shows, in `web/messages/ui/*.json`, including a Use group for `use`. This narrows 037b SF-2's last sentence to the names listing-service renders itself.
 
+Rules (037b):
+
+- `car.inspection_mismatch` is removed. It could not be reached: a chassis mismatch makes the document `other_car` (SR-2) and an odometer that does not fit is `car.mileage_rollback`.
+- RU-2 is narrowed. An inspection older than 90 days or from an unlisted station contributes none of its findings and does not count in coverage. Its dated, verified odometer is still a fact: it joins the mileage timeline and counts as mileage evidence.
+- The Seller badge's mileage item needs the registry reading, a dated verified document reading that fits the timeline, or a verified odometer photo (ADR 008, over 022 MU-2). The C-8 mileage label is unchanged.
+- "Seller yellow, Car grey" for a listing with no document facts is the typical outcome, not a rule. The migration applies the common rules: a short window can be green, and a registry finding takes precedence.
+
 ## 4. Migration, with no manual step
 
 After the deploy that carries this spec:
