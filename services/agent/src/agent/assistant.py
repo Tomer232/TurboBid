@@ -1,9 +1,9 @@
 """The listing assistant (spec 008b): a LangGraph loop of a model node and a tool node.
 
 The model may take at most MAX_TOOL_STEPS tool-capable steps. If it has not answered by
-then, one more call that may not use tools gives the final answer (QB-2). The run only
-collects the final answer and the sources the tools returned; `answer_of_run` then keeps
-the sentences whose quotes are found in those sources (QB-5).
+then, one more call that may not use tools gives the final answer (QB-2). `answer_of_run`
+keeps the sentences whose quotes are found in the sources the tools returned (QB-5)
+and uses the seller request's document type as a fallback (PA-9).
 """
 
 from __future__ import annotations
@@ -26,7 +26,6 @@ from agent.schemas import (
     AnswerIn,
     AnswerOut,
     AnswerOutcome,
-    AnswerSentence,
     DocumentType,
     Language,
     SearchMode,
@@ -45,6 +44,12 @@ MAX_NOTE_CHARACTERS = 200
 # Five or more digits in a row, also when split by spaces or hyphens as plates and phone
 # numbers are written: a note must not carry a plate, a VIN fragment or a phone number.
 LONG_NUMBER = re.compile(r"\d(?:[- ]?\d){4,}")
+
+ASK_SELLER_RESULT = (
+    "The unanswered part will be passed to the seller. Now give your final answer. "
+    "Use `partly_answered` with cited sentences if the sources returned so far answer part "
+    "of the question, `not_provided` if they answer none, or `answer` if they answer it all."
+)
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -71,8 +76,8 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "ask_seller",
         "description": (
-            "End without an answer: the sources answer no part of the question, so it is "
-            "passed to the seller. Name the document type that would answer it, if one would."
+            "Report that the sources leave something unanswered. Name the document type "
+            "that would answer it, if one would. Give your final answer after this call."
         ),
         "input_schema": {
             "type": "object",
@@ -192,7 +197,7 @@ class Assistant:
         graph.add_node("tools", self.tool_step)
         graph.add_edge(START, "model")
         graph.add_conditional_edges("model", self.after_model_step, ["tools", END])
-        graph.add_conditional_edges("tools", self.after_tool_step, ["model", END])
+        graph.add_edge("tools", "model")
         start: AssistantState = {
             "messages": [{"role": "user", "content": self.question_message()}],
             "sources": {},
@@ -240,21 +245,24 @@ class Assistant:
 
     def tool_step(self, state: AssistantState) -> dict[str, Any]:
         calls = [b for b in state["messages"][-1]["content"] if b.get("type") == "tool_use"]
-        ask_seller = next((c for c in calls if c["name"] == "ask_seller"), None)
-        if ask_seller is not None:
-            tool_input = ask_seller.get("input") or {}
-            observation = self._bedrock.tracer.start_tool_call(
-                self._trace, "ask_seller", as_type="tool", input_data=tool_input
-            )
-            self._bedrock.tracer.end(observation)
-            return {
-                "done": True,
-                "asked_seller": True,
-                "asked_document_type": tool_input.get("document_type"),
-            }
+        asked_seller = state["asked_seller"]
+        asked_document_type = state["asked_document_type"]
         sources = dict(state["sources"])
         results = []
         for call in calls:
+            if call["name"] == "ask_seller":
+                tool_input = call.get("input") or {}
+                observation = self._bedrock.tracer.start_tool_call(
+                    self._trace, "ask_seller", as_type="tool", input_data=tool_input
+                )
+                self._bedrock.tracer.end(observation)
+                if not asked_seller:
+                    asked_seller = True
+                    asked_document_type = tool_input.get("document_type")
+                results.append(
+                    {"type": "tool_result", "tool_use_id": call["id"], "content": ASK_SELLER_RESULT}
+                )
+                continue
             returned = self.traced_tool_call(call)
             if returned is None:
                 results.append(tool_error(call["id"], f"There is no tool named {call['name']}."))
@@ -264,13 +272,12 @@ class Assistant:
         return {
             "messages": [*state["messages"], {"role": "user", "content": results}],
             "sources": sources,
+            "asked_seller": asked_seller,
+            "asked_document_type": asked_document_type,
         }
 
     def after_model_step(self, state: AssistantState) -> str:
         return END if state["done"] else "tools"
-
-    def after_tool_step(self, state: AssistantState) -> str:
-        return END if state["done"] else "model"
 
     # ---------- tools ----------
 
@@ -319,7 +326,7 @@ class Assistant:
 
 
 def tool_result(tool_use_id: str, sources: list[Source]) -> dict[str, Any]:
-    """QB-10: tool output reaches the model only inside a marked data block."""
+    """QB-10: listing data reaches the model only inside a marked data block."""
     body = "\n".join(render_source(source) for source in sources) or "Nothing was found."
     return {
         "type": "tool_result",
@@ -344,43 +351,39 @@ def render_source(source: Source) -> str:
 def answer_of_run(state: AssistantState) -> AnswerOut:
     """The outcome the caller gets. Only sentences that pass the quote check are kept; with
     none left, the outcome is `not_provided` (QB-5). A final answer that does not fit the
-    schema is treated as one with no sentences."""
-    if state["asked_seller"]:
-        return not_provided(state["asked_document_type"])
+    schema is treated as one with no sentences. The seller request supplies a fallback
+    document type (PA-9)."""
+    asked_document_type = state["asked_document_type"]
     try:
         final = FinalAnswer.model_validate(state["final_reply"])
     except ValidationError:
         log.warning("final answer does not fit the schema")
-        return not_provided(None)
+        return not_provided(asked_document_type)
     if final.outcome == "declined":
         return AnswerOut(outcome=AnswerOutcome.declined, sentences=[], suggested_document_type=None)
+    suggested_document_type = final.suggested_document_type
+    if suggested_document_type is None:
+        suggested_document_type = asked_document_type
     if final.outcome == "not_provided":
-        return not_provided(final.suggested_document_type)
+        return not_provided(suggested_document_type)
     proposed = [
         ProposedSentence(s.text, [ProposedCitation(c.source_id, c.quote) for c in s.citations])
         for s in final.sentences
     ]
     sentences = checked_sentences(proposed, state["sources"])
-    if final.outcome == "partly_answered":
-        return partly_answered(sentences, final)
     if not sentences:
-        return not_provided(None)
+        if state["asked_seller"] or final.outcome == "answer":
+            return not_provided(asked_document_type)
+        return not_provided(suggested_document_type)
+    if final.outcome == "partly_answered":
+        return AnswerOut(
+            outcome=AnswerOutcome.partly_answered,
+            sentences=sentences,
+            suggested_document_type=known_document_type(suggested_document_type),
+            unanswered_note=buyer_safe_note(final.unanswered_note),
+        )
     return AnswerOut(
         outcome=AnswerOutcome.answered, sentences=sentences, suggested_document_type=None
-    )
-
-
-def partly_answered(sentences: list[AnswerSentence], final: FinalAnswer) -> AnswerOut:
-    """Spec 031 PA-1, PA-2: the cited sentences, the seller asked about the rest. With no
-    sentence left after the quote check, nothing is answered and the seller is asked about
-    all of it."""
-    if not sentences:
-        return not_provided(final.suggested_document_type)
-    return AnswerOut(
-        outcome=AnswerOutcome.partly_answered,
-        sentences=sentences,
-        suggested_document_type=known_document_type(final.suggested_document_type),
-        unanswered_note=buyer_safe_note(final.unanswered_note),
     )
 
 

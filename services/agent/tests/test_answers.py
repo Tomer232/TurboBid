@@ -22,6 +22,7 @@ from agent.schemas import DocumentIn, DocumentRevisions, ModelKey
 from agent.tracing import Tracer
 from agent_testkit import (
     BrokenLangfuse,
+    FakeBedrockRuntime,
     FakeLangfuse,
     FakeMessage,
     document_body,
@@ -30,6 +31,7 @@ from agent_testkit import (
     throttling_error,
 )
 from botocore.exceptions import ClientError
+from fastapi.testclient import TestClient
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import Session
 
@@ -431,8 +433,8 @@ def test_ac16_every_sentence_failing_gives_not_provided(client, bedrock):
 
 
 def test_ac17_ask_seller_names_the_document(client, bedrock):
-    """AC-17 / QB-3, Q-4: ask_seller ends the run with the document that would answer."""
-    bedrock.replies = [call("ask_seller", document_type="claims_report")]
+    """AC-17 / QB-3, Q-4: ask_seller supplies the document that would answer."""
+    bedrock.replies = [call("ask_seller", document_type="claims_report"), final("not_provided")]
 
     result = ask(client, question_body(uuid.uuid4()))
 
@@ -441,14 +443,14 @@ def test_ac17_ask_seller_names_the_document(client, bedrock):
         "sentences": [],
         "suggested_document_type": "claims_report",
     }
-    assert len(bedrock.message_calls) == 1
+    assert len(bedrock.message_calls) == 2
 
 
 @pytest.mark.parametrize("script", ["ask_seller", "final_answer"])
 def test_ac17_unknown_document_type_gives_null(client, bedrock, script):
     """AC-17 / QB-4: a document type that is not one of 006's types is dropped to null."""
     if script == "ask_seller":
-        bedrock.replies = [call("ask_seller", document_type="carfax_report")]
+        bedrock.replies = [call("ask_seller", document_type="carfax_report"), final("not_provided")]
     else:
         bedrock.replies = [final("not_provided", "carfax_report")]
 
@@ -731,6 +733,7 @@ def test_ac24_one_trace_per_question(client, bedrock, traced):
     bedrock.replies = [
         tool_calls(("get_facts", {}), ("search_chunks", {"query": "clutch"})),
         call("ask_seller", document_type="garage_invoice"),
+        final("not_provided"),
     ]
     body = question_body(listing_id)
 
@@ -755,6 +758,7 @@ def test_ac24_one_trace_per_question(client, bedrock, traced):
         ("retriever", "search_chunks"),
         ("generation", "step 2"),
         ("tool", "ask_seller"),
+        ("generation", "step 3"),
     ]
     search_call = trace.children[2]
     assert [c.started["as_type"] for c in search_call.children] == ["embedding"]
@@ -922,3 +926,124 @@ def test_spec031_pa7_the_model_is_offered_the_partial_outcome(client, bedrock):
     assert "outcome `partly_answered`" in first["system"]
     assert "answer no part of the question" in first["system"]
     assert [tool["name"] for tool in first["tools"]] == ["get_facts", "search_chunks", "ask_seller"]
+
+
+def test_spec031_ac10_ask_seller_keeps_the_partial_answer(
+    client: TestClient, bedrock: FakeBedrockRuntime
+) -> None:
+    """AC-10 / PA-8, PA-9: keep the cited part, note and seller request's document type."""
+    bedrock.replies = [
+        call("get_facts"),
+        call("ask_seller", document_type="vehicle_licence"),
+        partly(OWNERS_SENTENCE),
+    ]
+
+    result = ask(client, question_body(uuid.uuid4(), text=TWO_PART_QUESTION))
+
+    assert result["outcome"] == "partly_answered"
+    (only,) = result["sentences"]
+    assert only["text"] == OWNERS_SENTENCE["text"]
+    assert [c["quote"] for c in only["citations"]] == ["owner_count: 2"]
+    assert result["unanswered_note"] == NOTE
+    assert result["suggested_document_type"] == "vehicle_licence"
+
+
+@pytest.mark.parametrize(
+    ("suggested", "expected"), [(None, "claims_report"), ("garage_invoice", "garage_invoice")]
+)
+def test_spec031_ac11_missing_final_document_type_comes_from_ask_seller(
+    client: TestClient, bedrock: FakeBedrockRuntime, suggested: str | None, expected: str
+) -> None:
+    """AC-11 / PA-9: the final answer's document type takes priority when supplied."""
+    bedrock.replies = [
+        call("ask_seller", document_type="claims_report"),
+        final("not_provided", suggested),
+    ]
+
+    assert ask(client, question_body(uuid.uuid4())) == {
+        "outcome": "not_provided",
+        "sentences": [],
+        "suggested_document_type": expected,
+    }
+
+
+def test_spec031_ac12_invalid_final_answer_uses_ask_seller_document_type(
+    client: TestClient, bedrock: FakeBedrockRuntime
+) -> None:
+    """AC-12 / PA-9: there is still a seller request if the final answer is malformed."""
+    bedrock.replies = [call("ask_seller", document_type="claims_report"), {"outcome": "invalid"}]
+
+    assert ask(client, question_body(uuid.uuid4())) == {
+        "outcome": "not_provided",
+        "sentences": [],
+        "suggested_document_type": "claims_report",
+    }
+
+
+def test_spec031_ac13_failed_quote_check_uses_ask_seller_document_type(
+    client: TestClient, bedrock: FakeBedrockRuntime
+) -> None:
+    """AC-13 / PA-9: a rejected partial answer cannot change the seller request's type."""
+    wrong_quote = sentence(
+        "The car has had 3 owners.", (f"fact:{OWNERS_FACT_ID}", "owner_count: 3")
+    )
+    bedrock.replies = [
+        call("get_facts"),
+        call("ask_seller", document_type="garage_invoice"),
+        partly(wrong_quote, suggested="vehicle_licence"),
+    ]
+
+    assert ask(client, question_body(uuid.uuid4(), text=TWO_PART_QUESTION)) == {
+        "outcome": "not_provided",
+        "sentences": [],
+        "suggested_document_type": "garage_invoice",
+    }
+
+
+def test_spec031_ac14_ask_seller_returns_a_result_alongside_other_tools(
+    client: TestClient, bedrock: FakeBedrockRuntime, traced: tuple[FakeLangfuse, SessionRecorder]
+) -> None:
+    """AC-14 / PA-8, PA-9: the next call sees both results and can answer fully."""
+    langfuse, _ = traced
+    turn = tool_calls(("ask_seller", {"document_type": "vehicle_licence"}), ("get_facts", {}))
+    bedrock.replies = [turn, answer(OWNERS_SENTENCE)]
+
+    result = ask(client, question_body(uuid.uuid4()))
+
+    assert result["outcome"] == "answered"
+    assert result["suggested_document_type"] is None
+    _, follow_up = bedrock.message_calls
+    result_turn = follow_up["messages"][-1]
+    assert result_turn["role"] == "user"
+    seller_result, facts_result = result_turn["content"]
+    assert seller_result == {
+        "type": "tool_result",
+        "tool_use_id": turn.content[0]["id"],
+        "content": agent.assistant.ASK_SELLER_RESULT,
+    }
+    assert "<tool_data>" not in seller_result["content"]
+    assert "partly_answered" in seller_result["content"]
+    assert "not_provided" in seller_result["content"]
+    assert facts_result["tool_use_id"] == turn.content[1]["id"]
+    assert facts_result["content"].startswith("<tool_data>")
+    (trace,) = langfuse.observations
+    (seller_observation,) = [c for c in trace.children if c.started["name"] == "ask_seller"]
+    assert seller_observation.started["as_type"] == "tool"
+    assert seller_observation.ended
+
+
+def test_spec031_pa10_ask_seller_at_step_cap_gets_a_forced_final_answer(
+    client: TestClient, bedrock: FakeBedrockRuntime
+) -> None:
+    """PA-10: the turn after a fifth tool-capable step cannot call tools."""
+    bedrock.replies = [
+        *(call("get_facts") for _ in range(4)),
+        call("ask_seller", document_type="vehicle_licence"),
+        final("not_provided"),
+    ]
+
+    result = ask(client, question_body(uuid.uuid4()))
+
+    assert result["suggested_document_type"] == "vehicle_licence"
+    assert len(bedrock.message_calls) == 6
+    assert bedrock.message_calls[-1]["tool_choice"] == {"type": "none"}
