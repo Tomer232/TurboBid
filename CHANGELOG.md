@@ -4,6 +4,8 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+## v0.7.0 - 2026-12-09
+
 ### Added
 
 - Claude and ChatGPT can search live auctions and read badge reasons, sources and coverage in Hebrew or English through the read-only `/mcp` endpoint (spec 012).
