@@ -108,6 +108,7 @@ export function BadgeTiles({ badges, documents, facts }: BadgeTilesProps) {
           );
         })}
       </ul>
+      {badges.length > 0 && <p className="type-body-sm text-ink-muted">{t("not_checked")}</p>}
       {BADGE_ORDER.map((name) => {
         const badge = byName.get(name);
         return (
