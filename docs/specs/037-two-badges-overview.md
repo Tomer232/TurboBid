@@ -90,6 +90,25 @@ nudges[]   document types that would improve it          (seller only)
 
 A `notice` reason changes no colour. Every badge keeps at least one reason of level `colour` (C-9). List responses (`ListingOut`) carry `badge`, `colour` and `has_notice` only. The rule ids are listed in 037b section 2 and are part of the contract; 037c needs a label for each in both languages.
 
+### Details fixed on 9 Dec, after Builder questions
+
+Reason params (dates as `YYYY-MM-DD`):
+
+| Rule | Params |
+|---|---|
+| `seller.complete`, `car.clean`, `car.not_enough_shown`, `seller.claims_report_not_original` | `from`, `to`: the ownership window. Both absent for an empty window |
+| `seller.claims_not_covered` | `from`, `to`, `gaps: [{from, to}]` |
+| `car.body_repair` | `date` |
+| `car.service_overdue` | `from`, `to`: the stretch with no routine service |
+| `seller.no_service_records` | `from`, `to`: the service window |
+| every rule that existed before 037 | the params it had, under its new id |
+
+Registered garage (037b SF-5): the fact entry named `service_visit.N.garage_licence_number` carries two optional keys, `garage_registered: true` and `registered_garage_name`, in the public and seller listing responses. Absent when not registered.
+
+Nudges: "seller only" is the audience. Both badge objects carry `nudges` in the seller's view.
+
+Labels: 037b owns `badge_rules.*` in `web/messages/he.json` and `en.json` and the email catalogues. 037c owns the fact labels and fact-group names the web shows, in `web/messages/ui/*.json`, including a Use group for `use`. This narrows 037b SF-2's last sentence to the names listing-service renders itself.
+
 ## 4. Migration, with no manual step
 
 After the deploy that carries this spec:
