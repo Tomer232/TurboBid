@@ -22,7 +22,7 @@ Requirements: W-1 to W-4, C-11 to C-13, C-15, L-10, I-1 to I-6.
 - **TB-9a** A service visit with `garage_registered` shows a small "registered garage" mark with the registered name, on the seller's page and the public page. A visit without it shows nothing extra.
 - **TB-10** The public listing's document list shows the same grouping for verified facts, with the quote and page of each. No file, no file name.
 - **TB-11** The fixed notice of what is not checked (C-14) gains one sentence: the Car badge speaks for the current owner's period, at most three years, and not for earlier owners.
-- **TB-12** The upload hint says a PDF may have up to 10 pages.
+- **TB-12** The upload hint says a PDF may have up to 20 pages.
 - **TB-13** Catalogues: this part owns `web/messages/ui/*.json`. `web/messages/he.json`, `en.json` and `web/messages/email/*` are written by 037b; do not edit them here. Until 037b lands in the integration branch, tests use fixture labels.
 
 ## 3. Non-functional requirements

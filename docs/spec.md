@@ -5,7 +5,7 @@
 - **Product:** an online used-car auction for Israel. A narrow slice of Yad2, the country's main used-car board, run as an auction.
 - **Users:** private buyers with little car knowledge; private sellers. **Revenue:** commission on the closing price.
 - **Problem:** on a listing board, owner count, mileage and history are whatever the seller types. The state vehicle registry is public, but nobody checks the seller's claims and documents against it, so an honest seller gains nothing.
-- **Edge:** each listing's facts are cross-checked between the registry and the seller's documents. The result is three colour badges, and the badges decide the ranking.
+- **Edge:** each listing's facts are cross-checked between the registry and the seller's documents. The result is two colour badges, one for the seller's disclosure and one for the car, and the badges decide the ranking.
 
 ## 2. Solution
 

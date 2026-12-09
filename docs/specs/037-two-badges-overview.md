@@ -90,6 +90,50 @@ nudges[]   document types that would improve it          (seller only)
 
 A `notice` reason changes no colour. Every badge keeps at least one reason of level `colour` (C-9). List responses (`ListingOut`) carry `badge`, `colour` and `has_notice` only. The rule ids are listed in 037b section 2 and are part of the contract; 037c needs a label for each in both languages.
 
+### Details fixed on 9 Dec, after Builder questions
+
+Reason params (dates as `YYYY-MM-DD`):
+
+| Rule | Params |
+|---|---|
+| `seller.complete`, `car.clean`, `car.not_enough_shown`, `seller.claims_report_not_original` | `from`, `to`: the ownership window. Both absent for an empty window |
+| `seller.claims_not_covered` | `from`, `to`, `gaps: [{from, to}]` |
+| `car.body_repair` | `date` |
+| `car.service_overdue` | `from`, `to`: the stretch with no routine service |
+| `seller.no_service_records` | `from`, `to`: the service window |
+| every rule that existed before 037 | the params it had, under its new id |
+
+Registered garage (037b SF-5): the fact entry named `service_visit.N.garage_licence_number` carries two optional keys, `garage_registered: true` and `registered_garage_name`, in the public and seller listing responses. Absent when not registered.
+
+Nudges: "seller only" is the audience. Both badge objects carry `nudges` in the seller's view.
+
+Labels: 037b owns `badge_rules.*` in `web/messages/he.json` and `en.json` and the email catalogues. 037c owns the fact labels and fact-group names the web shows, in `web/messages/ui/*.json`, including a Use group for `use`. This narrows 037b SF-2's last sentence to the names listing-service renders itself.
+
+Coverage source ids, also used in `coverage.missing[]`: Seller `vehicle_licence`, `claims_report`, `mileage`, `service_records`, `inspection_report`; Car `registry`, `claims_report`, `service_records`, `inspection_report`. Nudges stay document types.
+
+Rule labels: `badge_rules.<rule_id>` is one leaf per rule with the placeholders `from` and `to`. The web renders `gaps` as its own list and owns the wording for a reason with no period, under `badges.empty_period` in the ui catalogues.
+
+Rules (037b):
+
+- `car.inspection_mismatch` is removed. It could not be reached: a chassis mismatch makes the document `other_car` (SR-2) and an odometer that does not fit is `car.mileage_rollback`.
+- RU-2 is narrowed. An inspection older than 90 days or from an unlisted station contributes none of its findings and does not count in coverage. Its dated, verified odometer is still a fact: it joins the mileage timeline and counts as mileage evidence.
+- The Seller badge's mileage item needs the registry reading, a dated verified document reading that fits the timeline, or a verified odometer photo (ADR 008, over 022 MU-2). The C-8 mileage label is unchanged.
+- "Seller yellow, Car grey" for a listing with no document facts is the typical outcome, not a rule. The migration applies the common rules: a short window can be green, and a registry finding takes precedence.
+
+- Listing cards after the migration: the startup step writes one existing `badges.reevaluate` event; its handler evaluates each live listing again and stores its card. No new route or event.
+- `car.body_repair` needs a verified visit date. A visit with a verified date and no verified kind counts as a service visit for `seller.no_service_records` and coverage; it is not `routine` and not a body repair.
+
+### Details fixed on 9 Dec, after reading more real documents
+
+Three more sets of real papers were read (two comprehensive policy schedules, an ownership-change confirmation, a tracking-company protection certificate, a roadside-service receipt, an anti-theft referral form).
+
+- **`other` may carry fields.** This replaces the last sentence of the paragraph on `document_type` above. A document that fits no named type is `other` and yields every catalogue fact it carries: a protection certificate gives `equipment.N`, an ownership-change confirmation gives `plate`, `vin`, `colour`, `year`. `other` with empty `fields` is only the document with no catalogue fact at all.
+- **`vehicle_licence` is only the licence itself** (רישיון רכב). An ownership-change confirmation, a policy or any other paper that prints the plate and chassis number is never typed `vehicle_licence`, and the transfer date on an ownership-change confirmation is not `ownership_date`: the seller's ownership start comes from the registry and the licence only.
+- **A PDF may have up to 20 pages** (was 10; 037b SR-3, D-1, 037c TB-12). Both comprehensive schedules have 11.
+- **Reordered text layers** (037a VA-2). In a Hebrew PDF the text layer can store a run of Latin letters and digits in a different order from the page: a chassis number with its halves swapped, "Q-3" stored as "-3Q". A quote made only of Latin letters, digits and punctuation that fails the word-for-word check is `verified` when the same characters, ignoring whitespace and punctuation, are found on its page as one run in the stored order or as two adjacent runs in swapped order. Hebrew quotes keep the word-for-word check. The half-of-quotes test in RD-3 counts quotes after this rule.
+- **A claims table inside a policy schedule** is read as `claims_period` with the basis the page states. "As declared by the insured" is `declaration`; a table that mixes the insured's statement with certificates and does not mark a row as the insurer's own record is `not_verified`. Neither counts as coverage (037b CV), so the Har HaBituach report stays the counting evidence.
+- **A partial chassis number of nine digits** (printed on some schedules) is `vin_ending` and must survive the scrub: SC-1 removes an ID number only where it is not the value of a `vin` or `vin_ending` field.
+
 ## 4. Migration, with no manual step
 
 After the deploy that carries this spec:
