@@ -30,6 +30,10 @@ def ui_catalogue(locale: str) -> dict[str, Any]:
     return json.loads((MESSAGES_DIR / "ui" / f"{locale}.json").read_text(encoding="utf-8"))
 
 
+def badge_name(locale: str, badge: str) -> str:
+    return ui_label(locale, f"badges.{badge}")
+
+
 def ui_label(locale: str, key: str) -> str:
     """A UI catalogue entry by its dotted key, for example `enums.gearbox.automatic`."""
     entry: Any = ui_catalogue(locale)
@@ -39,7 +43,7 @@ def ui_label(locale: str, key: str) -> str:
 
 
 def label(locale: str, key: str) -> str:
-    """A catalogue entry by its dotted key, for example `badge_rules.history.clean`."""
+    """A catalogue entry by its dotted key, for example `badge_rules.car.clean`."""
     entry: Any = catalogue(locale)
     for part in key.split("."):
         entry = entry[part]
@@ -108,15 +112,21 @@ def _car_lines(car: dict[str, Any], seats: int | None) -> list[str | None]:
 
 def reason_text(locale: str, rule_id: str, params: dict[str, Any]) -> str:
     """Fill the values a reason's sentence names (spec 019 MM-5, spec 012 MC-3)."""
+    if "from" not in params:
+        badge, rule = rule_id.split(".", 1)
+        empty = ui_catalogue(locale)["badges"]["empty_period"].get(badge, {}).get(rule)
+        if empty is not None:
+            return empty.removesuffix(".")
     return label(locale, f"badge_rules.{rule_id}").format_map(params)
 
 
 def _badge_line(badge: BadgeResult) -> str:
+    names = " / ".join(badge_name(locale, badge.badge) for locale in LOCALES)
     reasons = "; ".join(
         " / ".join(reason_text(locale, reason.rule_id, reason.params) for locale in LOCALES)
         for reason in badge.reasons
     )
-    return f"{badge.badge.capitalize()}: {_both(f'badge_colours.{badge.colour}')}. {reasons}."
+    return f"{names}: {_both(f'badge_colours.{badge.colour}')}. {reasons}."
 
 
 def render_card(inputs: CardInputs) -> str:

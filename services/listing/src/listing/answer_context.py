@@ -88,7 +88,10 @@ def badge_reasons(db: Session, listing_id: uuid.UUID) -> list[ContextBadge]:
         ContextBadge(
             badge=badge.badge,
             colour=badge.colour,
-            reasons=[ContextReason(rule_id=r.rule_id, params=r.params) for r in badge.reasons],
+            reasons=[
+                ContextReason(rule_id=r.rule_id, level=r.level, params=r.params)
+                for r in badge.reasons
+            ],
         )
         for badge in public_badges(db, listing_id)
     ]

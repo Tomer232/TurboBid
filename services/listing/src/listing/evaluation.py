@@ -33,15 +33,18 @@ from listing.colour_checks import (
 )
 from listing.events import announce_listing_change
 from listing.listing_card import CardInputs, render_card
-from listing.listing_evidence import badge_colours, read_documents
+from listing.listing_evidence import (
+    badge_colours,
+    badge_out,
+    read_documents,
+    with_registry_history,
+)
 from listing.listings import load_for_update
 from listing.model_stats import model_ref
 from listing.models import (
     Badge,
     Document,
     Fact,
-    History,
-    LicensedGarage,
     Listing,
     ListingColourReview,
     ListingStatus,
@@ -49,43 +52,14 @@ from listing.models import (
 from listing.registry import car_seat_count
 from listing.schemas import (
     BlockedOut,
-    CoverageOut,
     EvaluateOut,
     LicenceMismatchOut,
-    ReasonOut,
-    SellerBadgeOut,
 )
 from listing.trust_rank import rank_key
 
 internal_router = APIRouter(tags=["internal"])
 
 NOT_EVALUABLE = {ListingStatus.draft.value, ListingStatus.closed.value}
-
-
-def _history(db: Session, plate: str) -> tuple[badge_rules.HistoryRow, ...]:
-    rows = db.scalars(
-        select(History).where(
-            History.plate == plate, History.field.in_(["last_test_km", "last_test_date"])
-        )
-    )
-    return tuple(badge_rules.HistoryRow(r.field, r.old_value, r.seen_until) for r in rows)
-
-
-def _licensed_stations(db: Session, facts: Sequence[Fact]) -> frozenset[str]:
-    """The inspection stations named in the facts that are on the ministry list (G-12)."""
-    numbers = {
-        badge_rules.station_number(fact.value)
-        for fact in facts
-        if fact.name == "station_licence_number"
-    } - {None}
-    if not numbers:
-        return frozenset()
-    found = db.scalars(
-        select(LicensedGarage.licence_number).where(
-            LicensedGarage.licence_number.in_([int(n) for n in numbers])
-        )
-    )
-    return frozenset(str(number) for number in found)
 
 
 def _licence_block(
@@ -125,8 +99,8 @@ def store_badges(
 ) -> None:
     """B-5 / C-9: a badge without a reason is refused here, and again by the database."""
     for badge in badges:
-        if not badge.reasons:
-            raise ValueError(f"the {badge.badge} badge has no reason")
+        if not any(reason.level == "colour" for reason in badge.reasons):
+            raise ValueError(f"the {badge.badge} badge has no colour reason")
     db.execute(delete(Badge).where(Badge.listing_id == listing_id))
     for badge in badges:
         db.add(
@@ -135,7 +109,12 @@ def store_badges(
                 badge=badge.badge,
                 colour=badge.colour,
                 reasons=[
-                    {"rule_id": r.rule_id, "params": r.params, "fact_ids": list(r.fact_ids)}
+                    {
+                        "rule_id": r.rule_id,
+                        "level": r.level,
+                        "params": r.params,
+                        "fact_ids": list(r.fact_ids),
+                    }
                     for r in badge.reasons
                 ],
                 coverage={
@@ -147,23 +126,6 @@ def store_badges(
                 evaluated_at=now,
             )
         )
-
-
-def badge_out(badge: badge_rules.BadgeResult) -> SellerBadgeOut:
-    return SellerBadgeOut(
-        badge=badge.badge,
-        colour=badge.colour,
-        reasons=[
-            ReasonOut(rule_id=r.rule_id, params=r.params, fact_ids=list(r.fact_ids))
-            for r in badge.reasons
-        ],
-        coverage=CoverageOut(
-            present=badge.coverage.present,
-            possible=badge.coverage.possible,
-            missing=list(badge.coverage.missing),
-        ),
-        nudges=list(badge.nudges),
-    )
 
 
 def _newest_document_date(documents: Sequence[Document]) -> date | None:
@@ -274,9 +236,7 @@ def evaluate_in_transaction(
     check = current_check(evidence, db.get(ListingColourReview, listing.id))
     result = badge_rules.evaluate(
         replace(
-            inputs,
-            history=_history(db, listing.plate),
-            licensed_stations=_licensed_stations(db, facts),
+            with_registry_history(db, listing.plate, inputs),
             photo_colour_mismatch=photo_disagrees(check),
         )
     )

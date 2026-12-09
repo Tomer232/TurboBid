@@ -16,6 +16,7 @@ from listing.models import (
     Badge,
     Document,
     Fact,
+    LicensedGarage,
     Listing,
     ListPrice,
     Mileage,
@@ -325,7 +326,9 @@ def test_ac1_spec036_ac3_retry_replaces_registry_and_seller_facts_and_keeps_docu
     add_list_price(engine)
     listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
     submit(client, listing_id)
-    resp = put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
+    resp = put_reading(
+        client, reading(document_id, "claims_report", [field("claims_period.1.claims_count", 0)])
+    )
     assert resp.status_code == 200, resp.text
     first_registry = {f.id for f in facts_of(engine, listing_id, "registry")}
     assert transition(client, listing_id, "check_failed").status_code == 200
@@ -351,26 +354,30 @@ def test_ac1_spec036_ac3_retry_replaces_registry_and_seller_facts_and_keeps_docu
     )
     assert [f.value for f in facts_of(engine, listing_id, "seller")] == [90000]
     [document_fact] = facts_of(engine, listing_id, "document")
-    assert (document_fact.name, document_fact.value) == ("claims_count", 0)
+    assert (document_fact.name, document_fact.value) == ("claims_period.1.claims_count", 0)
 
 
 def test_ac2_second_reading_replaces_the_first(client, add_vehicle, engine, db):
     """AC-2 / F-3: only the second set of facts remains, and the row carries the reading."""
     sign_up(client)
     listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
-    first = reading(document_id, "claims_report", [field("claims_count", 0), field("plate", PLATE)])
+    first = reading(
+        document_id,
+        "claims_report",
+        [field("claims_period.1.claims_count", 0), field("plate", PLATE)],
+    )
     assert put_reading(client, first).json() == {"status": "read"}
     second = reading(
         document_id,
         "claims_report",
-        [field("claims_count", 1)],
+        [field("claims_period.1.claims_count", 1)],
         issue_date="2026-11-20",
         issuer="Claims clearing house",
         read_method="image",
     )
     assert put_reading(client, second).json() == {"status": "read"}
     assert [(f.name, f.value) for f in facts_of(engine, listing_id) if f.source == "document"] == [
-        ("claims_count", 1)
+        ("claims_period.1.claims_count", 1)
     ]
     row = db.get(Document, uuid.UUID(document_id))
     assert (row.document_type, row.read_method, row.issuer) == (
@@ -385,7 +392,9 @@ def test_ac2_reading_without_issue_date_uses_the_upload_date(client, add_vehicle
     """AC-2 / D-9: no issue date in the content: the upload date, marked as not found."""
     sign_up(client)
     _listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
-    body = reading(document_id, "claims_report", [field("claims_count", 0)], issue_date=None)
+    body = reading(
+        document_id, "claims_report", [field("claims_period.1.claims_count", 0)], issue_date=None
+    )
     assert put_reading(client, body).status_code == 200
     row = db.get(Document, uuid.UUID(document_id))
     assert (row.issue_date, row.issue_date_found) == (NOW.date(), False)
@@ -426,7 +435,9 @@ def test_ac3_deleting_a_document_deletes_its_facts(client, add_vehicle, engine):
     """AC-3 / F-4 / D-15: the database removes the facts with the document."""
     sign_up(client)
     listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
-    put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
+    put_reading(
+        client, reading(document_id, "claims_report", [field("claims_period.1.claims_count", 0)])
+    )
     assert facts_of(engine, listing_id, "document")
     resp = client.delete(f"/api/v1/listings/{listing_id}/documents/{document_id}")
     assert resp.status_code == 204
@@ -468,7 +479,7 @@ def test_ac4_vin_differing_only_by_case_spaces_or_dashes_does_not_block(
     )
     body = evaluate(client, listing_id).json()
     assert body["blocked"] is None
-    assert [b["badge"] for b in body["badges"]] == ["identity", "history", "condition"]
+    assert [b["badge"] for b in body["badges"]] == ["seller", "car"]
 
 
 def test_ac5_contradicting_licence_on_a_live_listing_is_another_cars(client, add_vehicle, engine):
@@ -483,7 +494,7 @@ def test_ac5_contradicting_licence_on_a_live_listing_is_another_cars(client, add
     result = evaluate(client, listing_id).json()
     assert result["blocked"] is None
     identity = result["badges"][0]
-    assert [r["rule_id"] for r in identity["reasons"]] == ["identity.no_licence"]
+    assert "seller.no_licence" in {r["rule_id"] for r in identity["reasons"]}
 
 
 # ---------- evaluate (E-1, B-5) ----------
@@ -495,14 +506,14 @@ def test_ac14_badge_without_a_reason_is_refused_in_code_and_by_the_database(
     """AC-14 / C-9 / B-5."""
     sign_up(client)
     listing_id, _ = draft(client, add_vehicle, engine)
-    empty = BadgeResult("identity", "yellow", (), Coverage(1, 2, ("vehicle_licence",)), ())
-    with Session(engine) as session, pytest.raises(ValueError, match="no reason"):
+    empty = BadgeResult("seller", "yellow", (), Coverage(1, 2, ("vehicle_licence",)), ())
+    with Session(engine) as session, pytest.raises(ValueError, match="no colour reason"):
         store_badges(session, uuid.UUID(listing_id), [empty], NOW)
     with Session(engine) as session, pytest.raises(IntegrityError, match="reasons_not_empty"):
         session.add(
             Badge(
                 listing_id=uuid.UUID(listing_id),
-                badge="identity",
+                badge="seller",
                 colour="yellow",
                 reasons=[],
                 coverage={},
@@ -522,9 +533,10 @@ def test_ac18_card_text_holds_the_car_and_every_badge_and_is_stable(client, add_
     text = first["card_text"]
     for expected in ("Toyota", "COROLLA", "טויוטה יפן", "ZRE211L", "2019", "85000 km", "50000 NIS"):
         assert expected in text
-    assert "Identity: צהוב / Yellow." in text
-    assert "Condition: אפור / Grey." in text
-    assert "History:" in text
+    assert (
+        "\u05e9\u05e7\u05d9\u05e4\u05d5\u05ea / Seller: \u05e6\u05d4\u05d5\u05d1 / Yellow." in text
+    )
+    assert "\u05d4\u05e8\u05db\u05d1 / Car: \u05d0\u05e4\u05d5\u05e8 / Grey." in text
     assert evaluate(client, listing_id).json()["card_text"] == text
     assert first["model"] == {"make_code": "413", "model_code": "1092", "year": 2019}
 
@@ -579,7 +591,13 @@ def test_ac20_evaluating_twice_gives_equal_badges(client, add_vehicle, engine, d
     sign_up(client)
     listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
     submit(client, listing_id)
-    put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
+    report_fields = [
+        field("claims_period.1.from", "2023-12-03"),
+        field("claims_period.1.to", "2026-11-30"),
+        field("claims_period.1.claims_count", 0),
+        field("claims_period.1.basis", "official_report"),
+    ]
+    put_reading(client, reading(document_id, "claims_report", report_fields))
     first = evaluate(client, listing_id).json()
     second = evaluate(client, listing_id).json()
     assert first == second
@@ -598,7 +616,10 @@ def live_with_evidence(client, add_vehicle, engine) -> tuple[str, list[str]]:
     claims = reading(
         documents[0],
         "claims_report",
-        [field("claims_count", 0), field("plate", "9999999", status="unverified", page=2)],
+        [
+            field("claims_period.1.claims_count", 0),
+            field("plate", "9999999", status="unverified", page=2),
+        ],
     )
     put_reading(client, claims)
     unreadable = {
@@ -619,20 +640,129 @@ def test_ac19_public_listing_shows_verified_evidence_only(client, make_client, a
     resp = make_client().get(f"/api/v1/listings/{listing_id}")
     assert resp.status_code == 200
     body = resp.json()
-    assert [b["badge"] for b in body["badges"]] == ["identity", "history", "condition"]
+    assert [b["badge"] for b in body["badges"]] == ["seller", "car"]
     assert all("nudges" not in b and b["reasons"] and b["coverage"] for b in body["badges"])
+    assert all(r["level"] == "colour" for b in body["badges"] for r in b["reasons"])
     [document] = body["documents"]
     assert document["id"] == documents[0]
     assert (document["document_type"], document["issue_date"]) == ("claims_report", "2026-11-30")
     assert document["issue_date_found"] is True
     assert [(f["name"], f["value"], f["quote"], f["page"]) for f in document["facts"]] == [
-        ("claims_count", 0, "claims_count: 0", 1)
+        ("claims_period.1.claims_count", 0, "claims_period.1.claims_count: 0", 1)
     ]
     assert body["registry_data_date"] == "2026-12-01"
     assert body["mileage_label"] == "registry"
     assert "original_filename" not in resp.text
     assert "rank_key" not in resp.text
     assert "s3_key" not in resp.text
+
+
+@pytest.mark.parametrize(
+    ("kind", "name", "value", "status", "stored"),
+    [
+        ("garage_invoice", "vin_ending", "0000-1", "verified", "read"),
+        ("garage_invoice", "vin_ending", "0000-9", "verified", "other_car"),
+        ("other", "vin_ending", "0000-9", "unverified", "read"),
+        ("other", "vin", "OTHERVIN000000009", "verified", "other_car"),
+        ("insurance_policy", "colour", "red", "verified", "read"),
+    ],
+)
+def test_037b_ac14_store_catalogue_readings_by_chassis(
+    client, add_vehicle, engine, kind: str, name: str, value: str, status: str, stored: str
+) -> None:
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    facts = [field(name, value, status=status), field("equipment.1", "Synthetic equipment")]
+    original_badges = evaluate(client, listing_id).json()["badges"]
+    response = put_reading(client, reading(document_id, kind, facts, summary="Old reader summary"))
+    assert response.json() == {"status": stored}
+    assert len(facts_of(engine, listing_id, "document")) == (2 if stored == "read" else 0)
+    seller_view = client.get(f"/api/v1/listings/{listing_id}").json()
+    assert seller_view["documents"][0]["summary"] is None
+    assert evaluate(client, listing_id).json()["badges"] == original_badges
+
+
+@pytest.mark.parametrize("managed", [False, True], ids=["submission", "managed"])
+def test_037b_sr1_internal_reading_accepts_large_catalogue_payloads(
+    client, add_vehicle, engine, managed: bool
+) -> None:
+    sign_up(client)
+    listing_id, documents = draft(client, add_vehicle, engine, documents=0 if managed else 1)
+    submit(client, listing_id)
+    if managed:
+        assert transition(client, listing_id, "live").status_code == 200
+        uploaded = add_document(client, listing_id, pdf_bytes())
+        assert uploaded.status_code == 201, uploaded.text
+        document_id = uploaded.json()["id"]
+        path = f"/internal/v1/listings/{listing_id}/documents/{document_id}/checks/1"
+        run = str(uuid.uuid4())
+        assert client.post(path + "/start", json={"run": run}).status_code == 200
+        path += "/result"
+    else:
+        [document_id] = documents
+        path = f"/internal/v1/documents/{document_id}/reading"
+    visit = {
+        "date": "2026-11-29",
+        "odometer": 82000,
+        "garage_name": "Test garage",
+        "garage_licence_number": "42",
+        "work": "בדיקת רכב",
+        "kind": "routine",
+    }
+    fields = [
+        field(f"service_visit.{index}.{name}", value) | {"quote": str(value) + " " + "בדיקה " * 44}
+        for index in range(1, 21)
+        for name, value in visit.items()
+    ]
+    document = reading(document_id, "garage_invoice", fields)
+    payload = (
+        {"run": run, "revision": str(uuid.uuid4()), "reading": document} if managed else document
+    )
+    body = json.dumps(payload, ensure_ascii=False).encode()
+    assert 64 * 1024 < len(body) < 512 * 1024
+    headers = {"Content-Type": "application/json"}
+    oversized = body.ljust(512 * 1024 + 1, b" ")
+    refused = client.put(path, content=oversized, headers=headers)
+    assert refused.status_code == 413
+    assert refused.json()["code"] == "payload_too_large"
+    accepted = client.put(path, content=body, headers=headers)
+    assert accepted.status_code == 200, accepted.text
+    assert len(facts_of(engine, listing_id, "document")) == len(fields)
+
+
+def test_037b_ac22_registered_garage_added_to_public_and_seller_facts(
+    client, make_client, add_vehicle, engine, db
+) -> None:
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    visits = [
+        field("service_visit.1.date", "2026-11-30"),
+        field("service_visit.1.garage_licence_number", "0042"),
+        field("service_visit.2.date", "2026-03-01"),
+        field("service_visit.2.garage_licence_number", "88"),
+        field("service_visit.3.date", "2026-01-01"),
+    ]
+    assert put_reading(client, reading(document_id, "garage_invoice", visits)).status_code == 200
+    first = evaluate(client, listing_id).json()["badges"]
+    assert transition(client, listing_id, "live").status_code == 200
+    db.add(LicensedGarage(licence_number=42, name="Test garage", trades_he=[]))
+    db.commit()
+    for viewer in (client, make_client()):
+        listing = viewer.get(f"/api/v1/listings/{listing_id}").json()
+        [document] = listing["documents"]
+        facts = {fact["name"]: fact for fact in document["facts"]}
+        assert facts["service_visit.1.garage_licence_number"]["garage_registered"] is True
+        assert (
+            facts["service_visit.1.garage_licence_number"]["registered_garage_name"]
+            == "Test garage"
+        )
+        for fact in facts.values():
+            if fact["name"] != "service_visit.1.garage_licence_number":
+                assert "garage_registered" not in fact
+                assert "registered_garage_name" not in fact
+    assert evaluate(client, listing_id).json()["badges"] == first
 
 
 def test_c12a_public_listing_names_registry_and_seller_facts_by_source(
@@ -664,12 +794,12 @@ def test_ac19_seller_sees_nudges_every_document_and_unverified_facts(client, add
     body = resp.json()
     assert "rank_key" not in resp.text
     assert all("nudges" in b for b in body["badges"])
-    assert body["badges"][2]["nudges"] == ["inspection_report"]
+    assert body["badges"][1]["nudges"] == ["claims_report"]
     by_id = {d["id"]: d for d in body["documents"]}
     assert by_id[documents[1]]["status"] == "unreadable"
     assert by_id[documents[1]]["unreadable_reason"] == "empty"
     assert {(f["name"], f["status"]) for f in by_id[documents[0]]["facts"]} == {
-        ("claims_count", "verified"),
+        ("claims_period.1.claims_count", "verified"),
         ("plate", "unverified"),
     }
     assert by_id[documents[0]]["original_filename"] == "licence.pdf"
@@ -706,7 +836,10 @@ def test_ac21_browse_follows_the_trust_rank(client, add_vehicle, engine):
     yellow_id, _ = draft(client, add_vehicle, engine, plate="7654321", duration="24h")
     submit(client, red_id)
     submit(client, yellow_id)
-    total_loss = [field("claims_count", 1), field("claim.1.damage_type", "total_loss")]
+    total_loss = [
+        field("claims_period.1.claims_count", 1),
+        field("claim.1.damage_type", "total_loss"),
+    ]
     put_reading(client, reading(claims_id, "claims_report", total_loss))
     for listing_id in (red_id, yellow_id):
         assert transition(client, listing_id, "live").status_code == 200
@@ -716,7 +849,7 @@ def test_ac21_browse_follows_the_trust_rank(client, add_vehicle, engine):
         assert evaluate(client, listing_id).status_code == 200
     items = client.get("/api/v1/listings").json()["items"]
     assert [i["id"] for i in items] == [yellow_id, red_id]
-    assert items[1]["badges"][1] == {"badge": "history", "colour": "red"}
+    assert items[1]["badges"][1] == {"badge": "car", "colour": "red", "has_notice": False}
 
 
 # ---------- internal reads for the worker ----------
@@ -751,21 +884,100 @@ def test_live_ids_lists_live_listings_only(client, add_vehicle, engine):
 def test_internal_document_list_carries_type_and_status(client, add_vehicle, engine):
     sign_up(client)
     listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
-    put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
+    put_reading(
+        client, reading(document_id, "claims_report", [field("claims_period.1.claims_count", 0)])
+    )
     [item] = client.get(f"/internal/v1/listings/{listing_id}/documents").json()["items"]
     assert (item["document_type"], item["status"]) == ("claims_report", "read")
 
 
-def test_nf_evaluate_one_listing_under_200_ms(client, add_vehicle, engine):
-    """Spec 006a performance: one evaluate, best of three, under 200 ms."""
+def test_nf_evaluate_one_listing_under_200_ms(client, add_vehicle, engine) -> None:
+    """037b performance: one evaluation under 200 ms."""
     sign_up(client)
     listing_id, documents = draft(client, add_vehicle, engine, documents=3)
     submit(client, listing_id)
     for document_id in documents:
-        put_reading(client, reading(document_id, "claims_report", [field("claims_count", 0)]))
+        put_reading(
+            client,
+            reading(document_id, "claims_report", [field("claims_period.1.claims_count", 0)]),
+        )
     timings = []
     for _ in range(3):
         started = time.perf_counter()
         assert evaluate(client, listing_id).status_code == 200
         timings.append(time.perf_counter() - started)
     assert min(timings) < 0.2
+
+
+def test_037b_evaluate_200_live_listings_under_30_seconds(client, db: Session) -> None:
+    """037b performance: the 200-listing pass includes IO and card rendering."""
+    seller = sign_up(client)
+    ids = [uuid.uuid4() for _ in range(200)]
+    for index, listing_id in enumerate(ids):
+        listing = Listing(
+            id=listing_id,
+            seller_id=uuid.UUID(seller["id"]),
+            plate=f"{index:07d}",
+            car={"year": 2020},
+            mileage=30000,
+            starting_price=50000,
+            duration="24h",
+            title_he="Synthetic listing",
+            title_en="Synthetic listing",
+            status="live",
+        )
+        db.add(listing)
+    db.flush()
+    for listing_id in ids:
+        for name, value in (
+            ("lookup_outcome", "ok"),
+            ("last_owner_since", "2024-01"),
+            ("last_test_km", 25000),
+            ("last_test_date", "2025-08-01"),
+        ):
+            db.add(
+                Fact(
+                    id=uuid.uuid4(),
+                    listing_id=listing_id,
+                    source="registry",
+                    name=name,
+                    value=value,
+                    status="verified",
+                    as_of=NOW.date(),
+                )
+            )
+    db.commit()
+    started = time.perf_counter()
+    for listing_id in ids:
+        response = evaluate(client, str(listing_id))
+        assert response.status_code == 200, response.text
+        assert len(response.json()["badges"]) == 2
+    elapsed = time.perf_counter() - started
+    assert elapsed < 30, f"200 live listings took {elapsed:.2f}s"
+
+
+def test_037b_ac10_browse_badges_carry_derived_notice_flag(
+    client, add_vehicle, engine, db: Session
+) -> None:
+    sign_up(client)
+    listing_id, _ = draft(client, add_vehicle, engine)
+    submit(client, listing_id)
+    db.add(
+        Fact(
+            id=uuid.uuid4(),
+            listing_id=listing_id,
+            source="registry",
+            name="original_use",
+            value="leasing",
+            status="verified",
+            as_of=NOW.date(),
+        )
+    )
+    db.commit()
+    assert evaluate(client, listing_id).status_code == 200
+    assert transition(client, listing_id, "live").status_code == 200
+    [summary] = client.get("/api/v1/listings").json()["items"]
+    assert summary["badges"] == [
+        {"badge": "seller", "colour": "yellow", "has_notice": False},
+        {"badge": "car", "colour": "grey", "has_notice": True},
+    ]

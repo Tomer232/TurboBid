@@ -154,6 +154,7 @@ def test_spec036_ac7_nightly_reevaluation_rebuilds_a_legacy_hybrid_card(
         ).one()
     assert rebuilt_card != old_card
     assert "Drive: היברידי / Hybrid." in rebuilt_card
+    assert " / Seller:" in rebuilt_card and " / Car:" in rebuilt_card
     assert client.get(listing_path).json()["badges"] == old_badges
     assert model.message_calls == []
 
@@ -236,6 +237,7 @@ def test_upload_recheck_retrieval_and_badges(
     assert ask.status_code == 201, ask.text
     revisions = requests[-1]["listing"]["document_revisions"]
     assert set(revisions) == {document_id} and revisions[document_id] is not None
+    assert any(fact["name"] == "note.1" for fact in requests[-1]["facts"])
     query = {"listing_id": listing_id, "query": "clutch", "mode": "fulltext"}
     search = "/internal/v1/retrieval/search"
     results = agent.post(search, json={**query, "document_revisions": revisions}).json()["results"]
@@ -258,6 +260,7 @@ def test_upload_recheck_retrieval_and_badges(
     ask = buyer.post(listing_path + "/questions", json={"text": "What about the clutch now?"})
     assert ask.status_code == 201, ask.text
     assert requests[-1]["listing"]["document_revisions"] == {}
+    assert not any(fact["name"] == "note.1" for fact in requests[-1]["facts"])
     pruned = agent.post(search, json={**query, "document_revisions": revisions}).json()
     assert pruned["results"] == []
     agent_http.close()

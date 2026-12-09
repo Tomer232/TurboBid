@@ -194,7 +194,7 @@ def test_c20_current_evidence_reused_and_replaced_in_seller_and_buyer_views(
     assert owner["colour_check"]["status"] == "clear"
     assert owner["colour_check"]["photos"]["photo_ids"] == [first_photo]
     assert owner["badges"] == badges_without_vision
-    assert next(b for b in owner["badges"] if b["badge"] == "identity")["colour"] == "yellow"
+    assert next(b for b in owner["badges"] if b["badge"] == "seller")["colour"] == "yellow"
 
     added = add_photo(client, listing_id, png_bytes(seed=123)).json()["id"]
     assert client.delete(f"{path}/photos/{first_photo}").status_code == 204
@@ -242,15 +242,15 @@ def test_c20_failure_is_incomplete_and_explicit_retry_after_cooldown(
     _evaluate(client, listing_id)
     state = client.get(path).json()
     assert state["colour_check"]["status"] == "discrepancy"
-    identity = next(b for b in state["badges"] if b["badge"] == "identity")
+    identity = next(b for b in state["badges"] if b["badge"] == "seller")
     assert identity["colour"] == "yellow"
-    assert any(r["rule_id"] == "identity.photo_colour_mismatch" for r in identity["reasons"])
+    assert any(r["rule_id"] == "seller.photo_colour_mismatch" for r in identity["reasons"])
 
     assert add_photo(client, listing_id, png_bytes(seed=42)).status_code == 201
     changed = client.get(path).json()
     assert changed["colour_check"]["photo_outcome"] == "pending"
-    identity = next(b for b in changed["badges"] if b["badge"] == "identity")
-    assert all(r["rule_id"] != "identity.photo_colour_mismatch" for r in identity["reasons"])
+    identity = next(b for b in changed["badges"] if b["badge"] == "seller")
+    assert all(r["rule_id"] != "seller.photo_colour_mismatch" for r in identity["reasons"])
     assert calls == 2
 
 

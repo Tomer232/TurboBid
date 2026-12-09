@@ -47,9 +47,8 @@
   "documents_removed_section": "Documents removed:\n{lines}",
   "badge_changes_section": "Badge changes:\n{lines}",
   "badge_names": {
-    "identity": "Identity",
-    "history": "History",
-    "condition": "Condition"
+    "seller": "Seller",
+    "car": "Car"
   },
   "check_failed_reasons": {
     "licence_mismatch": "The vehicle licence does not match the registry. Upload this car's licence, then submit again.",

@@ -154,9 +154,8 @@ def _read_and_store_reading(
     listings: ListingClient,
     agent: AgentClient,
     check_attempt: int | None,
-) -> Any:
-    """O-2, O-3: an `unreadable` or `other_car` reading is stored like any other. Returns the
-    reading's outcome."""
+) -> str:
+    """037b SR-2: listing-service may reject a read after comparing the chassis number."""
     with logged_step("read_document", listing.id, document_id=document.id):
         reading = agent.read_document(listing, document)
     log.info(
@@ -168,8 +167,7 @@ def _read_and_store_reading(
         },
     )
     with logged_step("store_reading", listing.id, document_id=document.id):
-        listings.store_reading(document.id, reading, check_attempt)
-    return reading.get("outcome")
+        return listings.store_reading(document.id, reading, check_attempt)
 
 
 def _read_uploaded_documents(

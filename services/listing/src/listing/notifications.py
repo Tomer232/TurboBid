@@ -18,7 +18,7 @@ from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
 from listing.auth import DB, CurrentUser
-from listing.email_text import render
+from listing.email_text import omit_removed_badge_lines, render
 from listing.listings import PageNo, PageSize, utcnow
 from listing.models import Listing, Notification, User
 from listing.notification_content import kind_values, notification_link
@@ -41,7 +41,7 @@ def _out(notification: Notification) -> NotificationOut:
         id=notification.id,
         sent=notification.sent_at is not None,
         subject=notification.subject,
-        body=notification.body,
+        body=omit_removed_badge_lines(notification.kind, notification.body),
     )
 
 
@@ -178,7 +178,7 @@ def my_notifications(
             kind=row.kind,
             listing_id=row.listing_id,
             subject=row.subject,
-            body=row.body,
+            body=omit_removed_badge_lines(row.kind, row.body),
             read=row.read_at is not None,
             created_at=row.created_at,
         )

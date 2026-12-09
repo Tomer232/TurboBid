@@ -130,7 +130,10 @@ def live_listing(client, add_vehicle, plate: str = PLATE) -> dict:
         "read_method": "text",
         "issue_date": "2026-11-30",
         "issuer": "Clearing center",
-        "fields": [field("claims_count", 0), field("period_from", "2020-01-01", "unverified")],
+        "fields": [
+            field("claims_period.1.claims_count", 0) | {"quote": "claims_count: 0"},
+            field("claims_period.1.from", "2020-01-01", "unverified"),
+        ],
     }
     resp = client.put(f"/internal/v1/documents/{document_id}/reading", json=reading)
     assert resp.status_code == 200, resp.text
@@ -246,7 +249,7 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
         {
             "id": document_facts[0]["id"],
             "source": "document",
-            "name": "claims_count",
+            "name": "claims_period.1.claims_count",
             "value": 0,
             "as_of": "2026-11-30",
             "document_id": listing["document_id"],
@@ -255,17 +258,17 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
             "page": 1,
         }
     ]
-    assert "period_from" not in {f["name"] for f in sent["facts"]}
+    assert "claims_period.1.from" not in {f["name"] for f in sent["facts"]}
     assert {f["source"] for f in sent["facts"]} == {"registry", "seller", "document"}
-    assert [b["badge"] for b in sent["badges"]] == ["identity", "history", "condition"]
+    assert [b["badge"] for b in sent["badges"]] == ["seller", "car"]
     for badge in sent["badges"]:
         assert set(badge) == {"badge", "colour", "reasons"}
-        assert all(set(reason) == {"rule_id", "params"} for reason in badge["reasons"])
+        assert all(set(reason) == {"rule_id", "level", "params"} for reason in badge["reasons"])
     assert sent["statements"] == []
     flat = json.dumps(sent)
     assert "s3_key" not in flat
     assert "nudges" not in flat
-    # A fact's status as a JSON value; the rule id `history.mileage_unverified` may be sent.
+    # A fact's status as a JSON value; the rule id `seller.mileage_unverified` may be sent.
     assert '"unverified"' not in flat
 
 

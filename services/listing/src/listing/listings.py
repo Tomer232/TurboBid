@@ -27,11 +27,13 @@ from listing.facts import replace_submission_facts
 from listing.gallery import cover_refs, photo_refs
 from listing.listing_evidence import (
     badge_colours,
+    badge_out,
     public_badges,
     public_documents,
     public_facts,
     seller_badges,
     seller_documents,
+    with_registry_history,
 )
 from listing.listing_filters import contains, filter_conditions
 from listing.model_stats import listing_model_stats, model_ref
@@ -201,18 +203,13 @@ def detail_view(
     """One listing with its evidence: the seller's view for the seller (spec 006a V-1, V-2)."""
     photos = photo_refs(db, listing.id)
     model_stats = listing_model_stats(db, listing.car)
-    colour_check, identity = _colour_detail(db, listing, photos, now)
+    colour_check, refreshed_badges = _colour_detail(db, listing, photos, now)
     if viewer is not None and viewer.id == listing.seller_id:
         summary = seller_view(listing, seller, now, winner, photos=photos, badges=[])
         badges = seller_badges(db, listing.id)
         return SellerListingDetailOut(
             **_fields(summary)
-            | {
-                "badges": [
-                    identity if identity and badge.badge == "identity" else badge
-                    for badge in badges
-                ]
-            },
+            | {"badges": refreshed_badges if badges and refreshed_badges is not None else badges},
             documents=seller_documents(db, listing.id, now),
             colour_check=colour_check,
             facts=public_facts(db, listing.id),
@@ -221,16 +218,10 @@ def detail_view(
         )
     summary = public_view(listing, seller, now, winner, photos=photos, badges=[])
     badges = public_badges(db, listing.id)
+    if badges and refreshed_badges is not None:
+        badges = [BadgeOut.model_validate(badge.model_dump()) for badge in refreshed_badges]
     return ListingDetailOut(
-        **_fields(summary)
-        | {
-            "badges": [
-                BadgeOut.model_validate(identity.model_dump())
-                if identity and badge.badge == "identity"
-                else badge
-                for badge in badges
-            ]
-        },
+        **_fields(summary) | {"badges": badges},
         documents=public_documents(db, listing.id),
         colour_check=colour_check,
         facts=public_facts(db, listing.id),
@@ -240,7 +231,7 @@ def detail_view(
 
 def _colour_detail(
     db: Session, listing: Listing, photos: list[PhotoRef], now: datetime
-) -> tuple[ColourCheckOut | None, SellerBadgeOut | None]:
+) -> tuple[ColourCheckOut | None, list[SellerBadgeOut] | None]:
     if listing.status == ListingStatus.draft.value:
         return None, None
     sources, inputs = load_colour_evidence(
@@ -248,25 +239,11 @@ def _colour_detail(
     )
     cached = db.get(ListingColourReview, listing.id)
     check = current_check(sources, cached)
-    if cached is None or cached.evidence == sources.key():
+    if cached is None or cached.evidence == sources.key() or listing.status == ListingStatus.closed:
         return check, None
     # A photo or accepted licence changed after the last worker evaluation.
-    evidence = badge_rules.Evidence(inputs)
-    colour, reasons = badge_rules.combine("identity", badge_rules.identity_reasons(evidence))
-    coverage = badge_rules.coverage(evidence, "identity")
-    return check, SellerBadgeOut(
-        badge="identity",
-        colour=colour,
-        reasons=[
-            {"rule_id": r.rule_id, "params": r.params, "fact_ids": r.fact_ids} for r in reasons
-        ],
-        coverage={
-            "present": coverage.present,
-            "possible": coverage.possible,
-            "missing": coverage.missing,
-        },
-        nudges=badge_rules.nudges(evidence, "identity", colour, reasons),
-    )
+    result = badge_rules.evaluate(with_registry_history(db, listing.plate, inputs))
+    return check, [badge_out(badge) for badge in result.badges]
 
 
 def winners_of(db: Session, listings: list[Listing]) -> dict[uuid.UUID, User]:

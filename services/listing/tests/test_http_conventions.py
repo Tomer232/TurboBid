@@ -9,6 +9,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 from listing.app import create_app
+from listing.db import make_engine, make_sessionmaker
 from listing.settings import Settings
 from listing_testkit import (
     AWS_REGION,
@@ -206,20 +207,18 @@ def test_nf31_healthz(client):
     assert resp.json() == {"status": "ok"}
 
 
-def test_nf31_healthz_unhealthy_when_db_down():
+def test_nf31_healthz_unhealthy_when_db_down(settings: Settings) -> None:
     """NF-31: GET /healthz returns 503 unhealthy when the database is unreachable."""
-    app = create_app(
-        Settings(
-            database_url="postgresql+psycopg://nobody:x@127.0.0.1:1/none",
-            session_secret="z" * 40,
-            files_bucket=FILES_BUCKET,
-            aws_region=AWS_REGION,
-            address_hash_salt="test-salt",
-        ),
-        configure_logs=False,
-    )
-    with TestClient(app) as c:
-        resp = c.get("/healthz")
+    app = create_app(settings, configure_logs=False)
+    down = make_engine("postgresql+psycopg://nobody:x@127.0.0.1:1/none")
+    # MG-2 needs the database during startup. Simulate the connection failing afterwards.
+    try:
+        with TestClient(app) as client:
+            app.state.sessionmaker = make_sessionmaker(down)
+            resp = client.get("/healthz")
+    finally:
+        down.dispose()
+        app.state.engine.dispose()
     assert resp.status_code == 503
     assert _assert_problem(resp)["code"] == "unhealthy"
 

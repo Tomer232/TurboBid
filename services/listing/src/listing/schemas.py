@@ -307,6 +307,7 @@ DocumentCheckStatusCode = Literal["pending", "reading", "done", "failed"]
 DocumentTypeCode = Literal[
     "vehicle_licence",
     "claims_report",
+    "insurance_policy",
     "inspection_report",
     "garage_invoice",
     "odometer_photo",
@@ -316,13 +317,15 @@ DocumentTypeCode = Literal[
 
 FactValue = StrictBool | StrictInt | StrictStr
 FactStatusCode = Literal["verified", "unverified"]
-BadgeNameCode = Literal["identity", "history", "condition"]
+BadgeNameCode = Literal["seller", "car"]
 BadgeColourCode = Literal["green", "yellow", "red", "grey"]
+ReasonLevelCode = Literal["colour", "notice"]
 MileageLabelCode = Literal["registry", "confirmed_by_document", "seller_reported"]
 
 
 class ReasonOut(BaseModel):
     rule_id: str = Field(description="Labelled by `badge_rules.<rule_id>` in web/messages")
+    level: ReasonLevelCode
     params: dict[str, Any]
     fact_ids: list[uuid.UUID]
 
@@ -330,15 +333,18 @@ class ReasonOut(BaseModel):
 class CoverageOut(BaseModel):
     present: int
     possible: int
-    missing: list[str] = Field(description="`registry` or a document type")
+    missing: list[str] = Field(description="Codes for the missing sources of this badge")
 
 
 class BadgeColourOut(BaseModel):
     badge: BadgeNameCode
     colour: BadgeColourCode
+    has_notice: bool
 
 
-class BadgeOut(BadgeColourOut):
+class BadgeOut(BaseModel):
+    badge: BadgeNameCode
+    colour: BadgeColourCode
     reasons: list[ReasonOut] = Field(min_length=1)
     coverage: CoverageOut
 
@@ -632,6 +638,10 @@ class DueListingsOut(BaseModel):
 
 # ---------- facts and badges (spec 006a) ----------
 
+# 037 catalogue: identity, claims periods, claims, use, mileage, visits, inspection,
+# equipment and notes at their per-document limits.
+MAX_CATALOGUE_FIELDS = 11 + 50 + 60 + 1 + 1 + 120 + 10 + 20 + 10
+
 
 class ReadingFieldIn(RequestModel):
     """One extracted field (overview section 3). Dates are YYYY-MM-DD strings."""
@@ -644,7 +654,7 @@ class ReadingFieldIn(RequestModel):
 
 
 class DocumentReadingIn(RequestModel):
-    """What agent-service read from one document (spec 006 overview, section 3)."""
+    """What agent-service read from one document (spec 037 overview, section 3)."""
 
     document_id: uuid.UUID
     outcome: Literal["read", "unreadable", "other_car"]
@@ -653,12 +663,12 @@ class DocumentReadingIn(RequestModel):
     issue_date: date | None = None
     issuer: Annotated[StrictStr, Field(max_length=200)] | None = None
     summary: Annotated[StrictStr, Field(max_length=2000)] | None = Field(
-        default=None, description="Only for `other`"
+        default=None, description="Always null in catalogue readings; never stored"
     )
     unreadable_reason: Literal["illegible", "empty", "extraction_invalid"] | None = Field(
         default=None, description="Only when unreadable"
     )
-    fields: list[ReadingFieldIn] = Field(default_factory=list, max_length=200)
+    fields: list[ReadingFieldIn] = Field(default_factory=list, max_length=MAX_CATALOGUE_FIELDS)
 
     @model_validator(mode="after")
     def _consistent(self) -> DocumentReadingIn:
@@ -666,7 +676,7 @@ class DocumentReadingIn(RequestModel):
             raise ValueError("document_type_required")
         if self.outcome == "unreadable" and self.unreadable_reason is None:
             raise ValueError("unreadable_reason_required")
-        if self.fields and (self.outcome != "read" or self.document_type == "other"):
+        if self.fields and self.outcome != "read":
             raise ValueError("fields_not_allowed")
         return self
 
@@ -707,6 +717,13 @@ class DocumentFactOut(BaseModel):
     value: FactValue
     quote: str | None
     page: int | None
+    garage_registered: Literal[True] | SkipJsonSchema[None] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    registered_garage_name: str | SkipJsonSchema[None] = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
 
 
 class SellerDocumentFactOut(DocumentFactOut):
@@ -981,6 +998,7 @@ class ContextFact(BaseModel):
 
 class ContextReason(BaseModel):
     rule_id: str
+    level: ReasonLevelCode
     params: dict[str, Any]
 
 
@@ -1067,6 +1085,18 @@ class ListingChangedParams(RequestModel):
     documents_added: list[DocumentTypeCode]
     documents_removed: list[DocumentTypeCode]
     badge_changes: list[BadgeChange]
+
+    @field_validator("badge_changes", mode="before")
+    @classmethod
+    def _discard_removed_badges(cls, changes: Any) -> Any:
+        if not isinstance(changes, list):
+            return changes
+        removed = ("identity", "history", "condition")
+        return [
+            change
+            for change in changes
+            if not isinstance(change, dict) or change.get("badge") not in removed
+        ]
 
 
 class QuestionParams(RequestModel):

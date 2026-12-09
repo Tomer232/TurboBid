@@ -47,9 +47,8 @@
   "documents_removed_section": "מסמכים שהוסרו:\n{lines}",
   "badge_changes_section": "עדכונים בתגי הבדיקה:\n{lines}",
   "badge_names": {
-    "identity": "זהות",
-    "history": "היסטוריה",
-    "condition": "מצב"
+    "seller": "שקיפות",
+    "car": "הרכב"
   },
   "check_failed_reasons": {
     "licence_mismatch": "רישיון הרכב לא תואם למאגר משרד התחבורה. צריך להעלות את הרישיון של הרכב הזה ולשלוח שוב.",
