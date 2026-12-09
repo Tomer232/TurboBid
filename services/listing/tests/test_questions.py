@@ -131,7 +131,7 @@ def live_listing(client, add_vehicle, plate: str = PLATE) -> dict:
         "issue_date": "2026-11-30",
         "issuer": "Clearing center",
         "fields": [
-            field("claims_period.1.claims_count", 0),
+            field("claims_period.1.claims_count", 0) | {"quote": "claims_count: 0"},
             field("claims_period.1.from", "2020-01-01", "unverified"),
         ],
     }
