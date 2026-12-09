@@ -994,3 +994,299 @@ def test_035_ac18_notification_kind_upgrade_and_downgrade_keep_old_rows(database
     with pytest.raises(IntegrityError, match="ck_notifications_kind"), engine.begin() as conn:
         conn.execute(insert_notification, new_rows[0])
     engine.dispose()
+
+
+CUTOVER = datetime(2026, 12, 9, 9, tzinfo=UTC)
+BEFORE_CUTOVER = datetime(2026, 12, 8, 12, tzinfo=UTC)
+AFTER_CUTOVER = datetime(2026, 12, 9, 10, tzinfo=UTC)
+TYRE_QUOTE = "205/55 R16"
+
+
+def _citation(source_id: str, kind: str, quote: str, document_id: str | None = None) -> dict:
+    return {
+        "source_id": source_id,
+        "kind": kind,
+        "scope": "model" if kind == "model_stats" else "listing",
+        "quote": quote,
+        "document_id": document_id,
+        "document_type": "vehicle_licence" if document_id else None,
+        "page": 1 if document_id else None,
+    }
+
+
+def _sentence(text_: str, *citations: dict) -> dict:
+    return {"text": text_, "citations": list(citations)}
+
+
+REGISTRY_SENTENCE = _sentence(
+    "It is a 2019 car.", _citation(f"fact:{uuid.uuid4()}", "fact", "2019")
+)
+STATEMENT_SENTENCE = _sentence(
+    "The seller says it was garaged.",
+    _citation(f"statement:{uuid.uuid4()}", "statement", "garaged"),
+)
+STATS_SENTENCE = _sentence(
+    "Most cars of this model pass the test.",
+    _citation(f"chunk:{uuid.uuid4()}", "model_stats", "pass rate"),
+)
+
+
+def _document_sentence(document_id: uuid.UUID) -> dict:
+    return _sentence(
+        f"The front tyres are {TYRE_QUOTE}.",
+        _citation(f"chunk:{uuid.uuid4()}", "document", TYRE_QUOTE, str(document_id)),
+    )
+
+
+def _mixed_sentence(document_id: uuid.UUID) -> dict:
+    """One claim cited to the registry and to a document's reading."""
+    return _sentence(
+        "The licence and the registry agree on the colour.",
+        _citation(f"fact:{uuid.uuid4()}", "fact", "colour: white"),
+        _citation(f"fact:{uuid.uuid4()}", "fact", "colour: white", str(document_id)),
+    )
+
+
+LEGACY_BADGE_SENTENCE = _sentence(
+    "The history badge is green.", _citation("badge:history", "badge", "history badge: green")
+)
+
+
+def _question_0024(
+    conn: Connection,
+    listing_id: uuid.UUID,
+    status: str,
+    sentences: list[dict],
+    answered_at: datetime,
+    **columns: object,
+) -> uuid.UUID:
+    question_id = uuid.uuid4()
+    values = {
+        "id": question_id,
+        "listing": listing_id,
+        "status": status,
+        "sentences": json.dumps(sentences),
+        "answered_at": answered_at,
+        "note": columns.get("unanswered_note"),
+        "reply": columns.get("seller_reply"),
+        "replied_at": answered_at if columns.get("seller_reply") else None,
+        "suggested": columns.get("suggested_document_type"),
+    }
+    conn.execute(
+        text(
+            "INSERT INTO listing.questions (id, listing_id, asker_id, text, language, status, "
+            "sentences, answered_at, unanswered_note, seller_reply, seller_replied_at, "
+            "suggested_document_type) SELECT :id, id, seller_id, 'What tyres?', 'en', :status, "
+            "CAST(:sentences AS jsonb), :answered_at, :note, :reply, :replied_at, :suggested "
+            "FROM listing.listings WHERE id = :listing"
+        ),
+        values,
+    )
+    return question_id
+
+
+def _question_rows_0024(engine: Engine) -> dict[uuid.UUID, dict]:
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT id, text, status, sentences, unanswered_note, seller_reply, "
+                "seller_replied_at, suggested_document_type, answered_at FROM listing.questions"
+            )
+        ).mappings()
+        return {row["id"]: dict(row) for row in rows}
+
+
+def _seed_listing_0024(engine: Engine, plate: str) -> tuple[uuid.UUID, uuid.UUID]:
+    seller_id = uuid.uuid4()
+    document_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, :email, 'Mig', 'x')"
+            ),
+            {"id": seller_id, "email": f"{plate}@example.com"},
+        )
+        listing_id = _listing_030(conn, seller_id, plate, "live")
+        conn.execute(
+            text(
+                "INSERT INTO listing.documents (id, listing_id, s3_key, original_filename, "
+                "content_type, size_bytes, sha256, status) VALUES (:id, :listing, 'k', "
+                "'licence.pdf', 'application/pdf', 1, :sha, 'uploaded')"
+            ),
+            {"id": document_id, "listing": listing_id, "sha": "0" * 64},
+        )
+    return listing_id, document_id
+
+
+def _apply_catalogue_cutover(engine: Engine, document_id: uuid.UUID, at: datetime) -> None:
+    """What the listing service does with 0023's marker on its first start."""
+    payload = {"document_id": str(document_id), "catalogue_reread": True}
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM listing.badge_catalogue_upgrade"))
+        conn.execute(
+            text(
+                "INSERT INTO listing.outbox (id, event_type, payload, created_at) "
+                "VALUES (:id, 'document.recheck', CAST(:payload AS jsonb), :at)"
+            ),
+            {"id": uuid.uuid4(), "payload": json.dumps(payload), "at": at},
+        )
+
+
+def _counts_0024(engine: Engine) -> tuple[int, int]:
+    with engine.connect() as conn:
+        outbox = conn.scalar(text("SELECT count(*) FROM listing.outbox"))
+        notifications = conn.scalar(text("SELECT count(*) FROM listing.notifications"))
+    return outbox, notifications
+
+
+def test_0024_retires_legacy_document_sentences_and_keeps_the_rest(database_url):
+    """Tomer, 9 Dec 2026: answers from before the catalogue cutover lose the sentences that
+    rest on a document; everything else, and every later answer, stays."""
+    url, engine = _scratch_database(database_url, "_mig0024")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0023")
+    listing_id, document_id = _seed_listing_0024(engine, "1000024")
+    current_fact_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.facts (id, listing_id, source, document_id, name, value, "
+                "status, as_of) VALUES (:id, :listing, 'document', :document, 'tyre_front', "
+                "'\"205/55 R16\"', 'verified', '2026-12-09')"
+            ),
+            {"id": current_fact_id, "listing": listing_id, "document": document_id},
+        )
+    _apply_catalogue_cutover(engine, document_id, CUTOVER)
+    document = _document_sentence(document_id)
+    mixed = _mixed_sentence(document_id)
+    # A citation to a document fact that lacks its document id is still a document's.
+    bare_document_fact = _sentence(
+        "The tyre size was read.", _citation(f"fact:{current_fact_id}", "fact", TYRE_QUOTE)
+    )
+    with engine.begin() as conn:
+        pure = _question_0024(conn, listing_id, "answered", [document], BEFORE_CUTOVER)
+        blocks = _question_0024(
+            conn,
+            listing_id,
+            "answered",
+            [
+                REGISTRY_SENTENCE,
+                document,
+                STATEMENT_SENTENCE,
+                mixed,
+                bare_document_fact,
+                STATS_SENTENCE,
+            ],
+            BEFORE_CUTOVER,
+        )
+        partly = _question_0024(
+            conn,
+            listing_id,
+            "partly_answered",
+            [LEGACY_BADGE_SENTENCE],
+            BEFORE_CUTOVER,
+            unanswered_note="The service dates are not in the documents.",
+            suggested_document_type="garage_invoice",
+        )
+        partly_kept = _question_0024(
+            conn,
+            listing_id,
+            "partly_answered",
+            [document, REGISTRY_SENTENCE],
+            BEFORE_CUTOVER,
+            unanswered_note="The mileage is not in the documents.",
+        )
+        replied = _question_0024(
+            conn,
+            listing_id,
+            "answered_by_seller",
+            [document],
+            BEFORE_CUTOVER,
+            unanswered_note="The rest.",
+            seller_reply="New tyres in 2025.",
+        )
+        accepted = _question_0024(
+            conn,
+            listing_id,
+            "accepted_by_seller",
+            [mixed],
+            BEFORE_CUTOVER,
+            unanswered_note="The rest.",
+        )
+        not_provided = _question_0024(conn, listing_id, "not_provided", [], BEFORE_CUTOVER)
+        current = _question_0024(conn, listing_id, "answered", [document], AFTER_CUTOVER)
+    before = _question_rows_0024(engine)
+    counts = _counts_0024(engine)
+
+    command.upgrade(cfg, "0024")
+    after = _question_rows_0024(engine)
+
+    assert after[pure]["status"] == "not_provided"
+    assert after[pure]["sentences"] == []
+    assert after[blocks]["status"] == "answered"
+    assert after[blocks]["sentences"] == [REGISTRY_SENTENCE, STATEMENT_SENTENCE, STATS_SENTENCE]
+    assert after[partly]["status"] == "not_provided"
+    assert after[partly]["sentences"] == []
+    assert after[partly]["unanswered_note"] is None
+    assert after[partly]["suggested_document_type"] == "garage_invoice"
+    assert after[partly_kept] == {**before[partly_kept], "sentences": [REGISTRY_SENTENCE]}
+    assert after[replied] == {**before[replied], "sentences": []}
+    assert after[accepted]["status"] == "not_provided"
+    assert after[accepted]["sentences"] == []
+    assert after[not_provided] == before[not_provided]
+    assert after[current] == before[current]
+    for question_id in after:
+        unchanged = ("text", "seller_reply", "seller_replied_at", "answered_at")
+        assert {k: after[question_id][k] for k in unchanged} == {
+            k: before[question_id][k] for k in unchanged
+        }
+    assert _counts_0024(engine) == counts
+
+    command.downgrade(cfg, "0023")
+    assert _question_rows_0024(engine) == after
+    command.upgrade(cfg, "head")
+    assert _question_rows_0024(engine) == after
+    engine.dispose()
+
+
+def test_0024_with_the_marker_pending_every_stored_answer_is_legacy(database_url):
+    """0023 and 0024 run in one upgrade, before the service has applied the marker."""
+    url, engine = _scratch_database(database_url, "_mig0024p")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0022")
+    listing_id, document_id = _seed_listing_0024(engine, "1000124")
+    with engine.begin() as conn:
+        legacy = _question_0024(
+            conn,
+            listing_id,
+            "answered",
+            [_document_sentence(document_id), REGISTRY_SENTENCE],
+            AFTER_CUTOVER,
+        )
+
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM listing.badge_catalogue_upgrade")) == 1
+    row = _question_rows_0024(engine)[legacy]
+    assert row["status"] == "answered"
+    assert row["sentences"] == [REGISTRY_SENTENCE]
+    engine.dispose()
+
+
+def test_0024_without_a_marker_or_cutover_event_changes_nothing(database_url):
+    """With no way to place the cutover, a current answer must not be taken for a legacy one."""
+    url, engine = _scratch_database(database_url, "_mig0024n")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0023")
+    listing_id, document_id = _seed_listing_0024(engine, "1000224")
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM listing.badge_catalogue_upgrade"))
+        _question_0024(
+            conn, listing_id, "answered", [_document_sentence(document_id)], BEFORE_CUTOVER
+        )
+    before = _question_rows_0024(engine)
+
+    command.upgrade(cfg, "0024")
+    assert _question_rows_0024(engine) == before
+    engine.dispose()
