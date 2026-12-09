@@ -231,11 +231,13 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 
 | ID | Event | To | P |
 |---|---|---|---|
-| N-1 | Listing live with its badges, or check failed | Seller | M |
-| N-2 | Outbid | Previous highest bidder | M |
+| N-1 | Listing live with its badges and the documents that would improve them, or check failed | Seller | M |
+| N-2 | Outbid, with the minimum next bid | Previous highest bidder | M |
 | N-3 | Question forwarded | Seller | M |
 | N-4 | Seller replied | The asker | M |
-| N-5 | Auction closed: sold, or not sold because there were no bids or the reserve was not met | Winner and seller, each given the other's email; seller only if not sold | M |
+| N-5 | Auction closed: sold, or not sold because there were no bids or the reserve was not met | Winner and seller, each given the other's display name and email; seller only if not sold | M |
+| N-9 | A bid was placed: the amount, the bidder's display name, whether the reserve is met | Seller, for every bid | S |
+| N-10 | A live listing changed in a way a buyer sees: a document was read or removed, or a badge changed colour | Everyone who bid on it | S |
 
 | ID | Requirement | P |
 |---|---|---|
