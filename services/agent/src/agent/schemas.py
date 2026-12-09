@@ -28,9 +28,10 @@ class RequestModel(BaseModel):
 
 
 class DocumentType(enum.StrEnum):
-    """D-4. `vehicle_licence` is accepted by the schema and refused by the route (R-2.c)."""
+    """The catalogue reader's display labels (D-4)."""
 
     claims_report = "claims_report"
+    insurance_policy = "insurance_policy"
     inspection_report = "inspection_report"
     garage_invoice = "garage_invoice"
     odometer_photo = "odometer_photo"
@@ -50,32 +51,6 @@ DocumentCheckAttempt = Annotated[StrictInt, Field(ge=1, le=2_147_483_647)]
 
 
 # ---------- writes ----------
-
-
-class PageIn(RequestModel):
-    page: Annotated[StrictInt, Field(ge=1, le=10_000)]
-    text: Annotated[StrictStr, Field(max_length=100_000)]
-
-
-class DocumentIn(RequestModel):
-    listing_id: uuid.UUID
-    document_type: DocumentType
-    issue_date: date | None = None
-    issuer: Annotated[StrictStr, Field(max_length=200)] | None = None
-    pages: Annotated[list[PageIn], Field(max_length=500)]
-
-    @field_validator("pages")
-    @classmethod
-    def _page_numbers_unique(cls, pages: list[PageIn]) -> list[PageIn]:
-        numbers = [p.page for p in pages]
-        if len(numbers) != len(set(numbers)):
-            raise ValueError("page numbers must be unique")
-        return pages
-
-
-class DocumentStored(BaseModel):
-    chunks: int = Field(description="Chunks of this document now stored")
-    embedded: int = Field(description="Embedding calls made by this request")
 
 
 class ListingCardIn(RequestModel):
@@ -154,7 +129,7 @@ class CardSearchResults(BaseModel):
     results: list[CardSearchHit]
 
 
-# ---------- document reading (spec 006b) ----------
+# ---------- document reading (spec 037a) ----------
 
 
 class ContentType(enum.StrEnum):
@@ -204,7 +179,7 @@ class ReadField(BaseModel):
 
 
 class DocumentReading(BaseModel):
-    """006 overview, section 3."""
+    """037 overview, section 3."""
 
     document_id: uuid.UUID
     outcome: ReadOutcome
@@ -212,7 +187,7 @@ class DocumentReading(BaseModel):
     read_method: ReadMethod
     issue_date: date | None = None
     issuer: str | None = None
-    summary: str | None = Field(default=None, description="Only for document_type other")
+    summary: None = Field(default=None, description="Document summaries are never stored")
     unreadable_reason: UnreadableReason | None = None
     fields: list[ReadField] = Field(default_factory=list)
     revision: uuid.UUID | None = Field(
@@ -237,9 +212,13 @@ class FactSource(enum.StrEnum):
 
 
 class BadgeName(enum.StrEnum):
-    identity = "identity"
-    history = "history"
-    condition = "condition"
+    seller = "seller"
+    car = "car"
+
+
+class BadgeReasonLevel(enum.StrEnum):
+    colour = "colour"
+    notice = "notice"
 
 
 class BadgeColour(enum.StrEnum):
@@ -279,6 +258,7 @@ class FactIn(RequestModel):
 
 class BadgeReasonIn(RequestModel):
     rule_id: ShortText
+    level: BadgeReasonLevel
     params: dict[str, Any]
 
 
@@ -303,7 +283,7 @@ class AnswerIn(RequestModel):
     language: Language
     listing: ListingContextIn
     facts: Annotated[list[FactIn], Field(max_length=500)]
-    badges: Annotated[list[BadgeIn], Field(max_length=3)]
+    badges: Annotated[list[BadgeIn], Field(max_length=2)]
     statements: Annotated[list[SellerStatementIn], Field(max_length=200)]
 
 

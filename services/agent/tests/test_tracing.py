@@ -8,7 +8,7 @@ import uuid
 import pytest
 from agent.settings import Settings
 from agent.tracing import Tracer, tracer_from_settings
-from agent_testkit import AWS_REGION, FakeLangfuse, document_body, put_document
+from agent_testkit import AWS_REGION, FakeLangfuse, seed_document_chunks
 
 
 def test_ac17_one_trace_per_embedding_call_with_ids(client, bedrock, install_bedrock):
@@ -18,11 +18,9 @@ def test_ac17_one_trace_per_embedding_call_with_ids(client, bedrock, install_bed
     install_bedrock(bedrock, Tracer(langfuse))
     document_id, listing_id = uuid.uuid4(), uuid.uuid4()
 
-    result = put_document(
-        client, document_id, document_body(listing_id, ["Clutch replaced.", "Oil.", "Tyres."])
-    )
+    seed_document_chunks(client, document_id, listing_id, ["Clutch replaced.", "Oil.", "Tyres."])
 
-    assert len(langfuse.observations) == result["embedded"] == len(bedrock.calls) == 3
+    assert len(langfuse.observations) == len(bedrock.calls) == 3
     for observation in langfuse.observations:
         assert observation.started["as_type"] == "embedding"
         assert observation.started["model"] == "amazon.titan-embed-text-v2:0"

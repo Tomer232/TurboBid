@@ -35,6 +35,17 @@ def test_ev6_valid_cases_load(tmp_path: Path) -> None:
     assert [case.id for case in loaded.extraction] == ["x-1", "x-2"]
 
 
+def test_037a_ev1_accepts_insurance_policy(tmp_path: Path) -> None:
+    policy = extraction_case(
+        "x-1", document={"document_type": "insurance_policy", "issue_date": "2026-01-01"}
+    )
+    write_set(tmp_path, "extraction.jsonl", [policy])
+
+    loaded = load_sets(sets_dir(tmp_path), ["extraction"], partial=True)
+
+    assert loaded.extraction[0].document.document_type == "insurance_policy"
+
+
 def test_ac2_a_case_not_reviewed_is_refused_by_name(tmp_path: Path) -> None:
     write_set(tmp_path, "extraction.jsonl", [extraction_case("x-1", reviewed=False)])
     assert problems_of(tmp_path, ["extraction"]) == [

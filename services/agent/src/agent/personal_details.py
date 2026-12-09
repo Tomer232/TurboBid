@@ -1,18 +1,15 @@
-"""Removing an owner's personal details from page text before it becomes chunks (spec 016
-D-13, PD-1, PD-2).
-
-Two layers: every occurrence of each string the reading model listed as a name, ID number,
-address or phone number, then a pattern pass for the Israeli ID and phone numbers the model
-missed. The car's plate and VIN are facts, never personal details, and are always kept.
-"""
+"""Remove private details from catalogue fields and quotes (037a SC-1 to SC-3)."""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable
 
+from agent.schemas import FieldStatus, ReadField
+
 REMOVED_HEBREW = "[הוסר]"
 REMOVED_OTHER = "[removed]"
+Span = tuple[int, int]
 
 _HEBREW_LETTER = re.compile(r"[א-ת]")
 _LATIN_LETTER = re.compile(r"[A-Za-z]")
@@ -21,36 +18,92 @@ _LATIN_LETTER = re.compile(r"[A-Za-z]")
 _NOT_AFTER = r"(?<![0-9A-Za-z+])"
 _NOT_BEFORE = r"(?![0-9A-Za-z])"
 
-# Nine digits, alone or in the two ways they are commonly split. Eight-digit IDs are not
-# padded: eight digits are also how plates and invoice numbers are written.
-ISRAELI_ID = re.compile(
-    rf"{_NOT_AFTER}(?:\d{{9}}|\d{{8}}[- ]\d|\d{{3}}[- ]\d{{3}}[- ]\d{{3}}){_NOT_BEFORE}"
-)
+# Eight-digit IDs are not padded: eight digits are also how plates and invoices are written.
+ISRAELI_ID = re.compile(rf"{_NOT_AFTER}(?<!\d[- ])\d(?:[- ]?\d){{8}}{_NOT_BEFORE}(?![- ]\d)")
 
-# Mobile and 07x numbers have a two-digit area code, landlines one digit. With +972 the
+# Mobile and 07x numbers can have separators between any digits. With +972 the
 # leading 0 is dropped.
 ISRAELI_PHONE = re.compile(
-    rf"{_NOT_AFTER}(?:\+972[- ]?|0)"
-    r"(?:[57]\d|[2-489])[- ]?\d{3}[- ]?\d{4}"
+    rf"{_NOT_AFTER}(?:\+972|0)[- ]*"
+    r"(?:[57](?:[- ]*\d){8}|[2-489][- ]?\d{3}[- ]?\d{4})"
     rf"{_NOT_BEFORE}"
 )
 
-# Shorter strings (a lone letter or digit) would wipe text that is not about the owner.
-MIN_LISTED_LENGTH = 2
+EMAIL = re.compile(r"[\w.!#$%&'*+/=?^_-]+@[\w-]+(?:\.[\w-]+)+")
+_AMOUNT = r"[+-]?[0-9]+(?:[,.][0-9]+)*"
+_CURRENCY_WORD = r'(?<![^\W\d])(?:ש["״]ח|שח|שקל|שקלים|USD|EUR|NIS|ILS)(?![^\W\d])'
+_CURRENCY = rf"(?:[₪$€]|{_CURRENCY_WORD})"
+MONEY = re.compile(rf"(?:{_CURRENCY}\s*{_AMOUNT}|{_AMOUNT}\s*{_CURRENCY})", re.IGNORECASE)
+
+
+def scrub_fields(
+    fields: list[ReadField], personal_details: Iterable[str], listing_plate: str | None
+) -> list[ReadField]:
+    """Drop fields with private values and redact private spans in surviving quotes."""
+    details = tuple(personal_details)
+    identified_fields = [(field, nine_digit_chassis_number(field)) for field in fields]
+    kept = [listing_plate] if listing_plate else []
+    kept.extend(
+        str(field.value)
+        for field, chassis_number in identified_fields
+        if chassis_number is None
+        and field.status == FieldStatus.verified
+        and field.name in {"plate", "vin", "vin_ending"}
+    )
+    return [
+        field.model_copy(
+            update={
+                "quote": remove_personal_details(
+                    field.quote, details, kept, chassis_number=chassis_number
+                )
+            }
+        )
+        for field, chassis_number in identified_fields
+        if not private_spans(str(field.value), details, kept, chassis_number=chassis_number)
+    ]
+
+
+def nine_digit_chassis_number(field: ReadField) -> str | None:
+    if field.name not in {"vin", "vin_ending"}:
+        return None
+    number = re.sub(r"[- ]", "", str(field.value))
+    return number if re.fullmatch(r"[0-9]{9}", number) else None
+
+
+def private_spans(
+    text: str,
+    personal_details: Iterable[str],
+    kept_values: Iterable[str] = (),
+    *,
+    chassis_number: str | None = None,
+) -> list[Span]:
+    kept = _kept_spans(text, kept_values)
+    chassis_spans = set(_kept_spans(text, [chassis_number])) if chassis_number else set()
+    id_candidates = _listed_spans(text, personal_details) + _id_spans(text)
+    matches = [span for span in id_candidates if span not in chassis_spans]
+    matches.extend(
+        match.span()
+        for pattern in (ISRAELI_PHONE, EMAIL, MONEY)
+        for match in pattern.finditer(text)
+    )
+    return [
+        (start, end)
+        for start, end in matches
+        if not any(left <= start and end <= right for left, right in kept)
+    ]
 
 
 def remove_personal_details(
-    text: str, personal_details: Iterable[str], kept_values: Iterable[str]
+    text: str,
+    personal_details: Iterable[str],
+    kept_values: Iterable[str],
+    *,
+    chassis_number: str | None = None,
 ) -> str:
     """`text` with each personal detail replaced by the removal mark of its script.
     `kept_values` (the plate, the VIN) are never removed, whatever separators they are
     written with."""
-    kept = _kept_spans(text, kept_values)
-    spans = [
-        span
-        for span in _listed_spans(text, personal_details) + _pattern_spans(text)
-        if not any(_overlap(span, kept_span) for kept_span in kept)
-    ]
+    spans = private_spans(text, personal_details, kept_values, chassis_number=chassis_number)
     if not spans:
         return text
     mark = removal_mark(text)
@@ -65,7 +118,7 @@ def remove_personal_details(
 
 
 def removal_mark(text: str) -> str:
-    """PD-1: the mark in the page's dominant script."""
+    """Choose the removal mark in the text's dominant script."""
     hebrew = len(_HEBREW_LETTER.findall(text))
     latin = len(_LATIN_LETTER.findall(text))
     return REMOVED_HEBREW if hebrew > latin else REMOVED_OTHER
@@ -74,7 +127,7 @@ def removal_mark(text: str) -> str:
 def is_valid_israeli_id(digits: str) -> bool:
     """The ID check digit: digits weighted 1, 2, 1, 2 ..., each product's digits summed,
     the total a multiple of 10."""
-    if len(digits) != 9 or not digits.isdigit():
+    if len(digits) != 9 or not digits.isdecimal():
         return False
     total = 0
     for index, digit in enumerate(digits):
@@ -83,25 +136,20 @@ def is_valid_israeli_id(digits: str) -> bool:
     return total % 10 == 0
 
 
-Span = tuple[int, int]
-
-
 def _listed_spans(text: str, personal_details: Iterable[str]) -> list[Span]:
     spans: list[Span] = []
-    for detail in {d.strip() for d in personal_details}:
-        if len(detail) >= MIN_LISTED_LENGTH:
-            spans.extend(match.span() for match in re.finditer(re.escape(detail), text))
+    for words in {tuple(detail.split()) for detail in personal_details} - {()}:
+        pattern = r"\s+".join(re.escape(word) for word in words)
+        spans.extend(match.span() for match in re.finditer(pattern, text))
     return spans
 
 
-def _pattern_spans(text: str) -> list[Span]:
-    ids = [
+def _id_spans(text: str) -> list[Span]:
+    return [
         match.span()
         for match in ISRAELI_ID.finditer(text)
         if is_valid_israeli_id(re.sub(r"\D", "", match.group()))
     ]
-    phones = [match.span() for match in ISRAELI_PHONE.finditer(text)]
-    return ids + phones
 
 
 def _kept_spans(text: str, kept_values: Iterable[str]) -> list[Span]:
@@ -117,10 +165,6 @@ def _kept_spans(text: str, kept_values: Iterable[str]) -> list[Span]:
         whole = rf"(?<![0-9A-Za-z])(?<!\d[- ]){pattern}(?![0-9A-Za-z])(?![- ]\d)"
         spans.extend(match.span() for match in re.finditer(whole, text, re.IGNORECASE))
     return spans
-
-
-def _overlap(first: Span, second: Span) -> bool:
-    return first[0] < second[1] and second[0] < first[1]
 
 
 def _merged(spans: list[Span]) -> list[Span]:

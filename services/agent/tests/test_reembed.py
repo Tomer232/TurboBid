@@ -4,19 +4,20 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
 from agent.models import Chunk, CorpusEmbedding
 from agent.reembed import reembed
 from agent.tracing import Tracer
 from agent_testkit import (
     FakeBedrockRuntime,
     FakeLangfuse,
-    document_body,
     put_card,
-    put_document,
+    seed_document_chunks,
     stats_row,
 )
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from tb_common.errors import ProblemError
 
 NEW_MODEL = "cohere.embed-v4:0"
 KEY = {"make_code": "413", "model_code": "1092", "year": 2019}
@@ -37,7 +38,7 @@ class StopsAfter(FakeBedrockRuntime):
 
 def store_corpus(client, listing_service) -> uuid.UUID:
     listing_id = uuid.uuid4()
-    put_document(client, uuid.uuid4(), document_body(listing_id, ["Clutch replaced.", "Oil."]))
+    seed_document_chunks(client, uuid.uuid4(), listing_id, ["Clutch replaced.", "Oil."])
     put_card(client, listing_id, "Toyota Corolla 2019")
     listing_service.add(stats_row(**KEY))
     assert client.put("/internal/v1/chunks/model-stats", json=KEY).status_code == 200
@@ -71,10 +72,6 @@ def test_ac15_changed_model_refuses_writes_and_search_until_reembed(
             "/internal/v1/retrieval/listing-cards",
             json={"query": "corolla", "listing_ids": [str(listing_id)]},
         ),
-        client.put(
-            f"/internal/v1/chunks/documents/{uuid.uuid4()}",
-            json=document_body(listing_id, ["New page."]),
-        ),
         client.put(f"/internal/v1/chunks/listing-cards/{listing_id}", json={"text": "New card"}),
         client.put("/internal/v1/chunks/model-stats", json=KEY),
         client.post("/internal/v1/chunks/model-stats/refresh"),
@@ -82,6 +79,9 @@ def test_ac15_changed_model_refuses_writes_and_search_until_reembed(
     for resp in refused:
         assert resp.status_code == 409, resp.text
         assert resp.json()["code"] == "embedding_model_mismatch"
+    with pytest.raises(ProblemError) as exc:
+        seed_document_chunks(client, uuid.uuid4(), listing_id, ["New note."])
+    assert exc.value.code == "embedding_model_mismatch"
     assert runtime.calls == []
 
     assert reembed(app.state.sessionmaker, bedrock, Tracer(None)) == len(before)
