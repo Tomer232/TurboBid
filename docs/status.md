@@ -6,6 +6,49 @@
 | TurboBid `main` synced to | 6dce2e4 (PR #179, `ask_seller` no longer ends the run), deployed 9 Dec 15:45 Israel time; listing migration head 0022. Last tag `v0.7.0` on 1642188; `Unreleased` holds the #179 fix |
 | Course repo synced to | 9c2c6ec (unchanged on 9 Dec; 8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
+## To do, as of 9 Dec 16:00
+
+Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The instance is started by hand (Tomer's yes each time); the keeper stops it at 01:00, 08:00 and 16:00.
+
+**Waiting on Tomer**
+
+- [ ] Real documents for the demo cars: a vehicle licence and an insurers' claims report for each, plus any inspection report or garage invoices. Blocks 013b, the only must-level gap, and every green badge
+- [ ] About an hour on the 40 evaluation questions, once they are drafted (013)
+- [ ] MCP from Claude (012 AC-8): add `https://turbobid.oz-ai.click/mcp` as a custom connector and ask for a family car under 80,000 shekels; works only while the instance is up
+- [ ] Hebrew review: `web/messages/ui/he.json` (the 7 Dec strings, 024c's `sell_chat` and `errors`, and today's `badges.not_checked`, `badges.source_coverage`, `enums.drive_technology`, `listing.drive_technology`) and `web/messages/email/he.json` (009, 035)
+- [ ] Sell in chat on the site with a plate that is not listed yet (024 AC-24)
+- [ ] Seller-side controls on the Audi with Tomer's login: edit a reply, remove a question, Publish as is (033, 034)
+- [ ] Look at the site: 023 AC-16 in both languages, 021 AC-30, 022 AC-15, the sell view (024c), the real photos on the ten listings
+- [ ] `docs/spec.md` is still 4 pages after 024b's 120 words
+- [ ] Langfuse, Settings, Models: add a price for `amazon.titan-embed-text-v2:0` (NF-20)
+- [ ] Decide what the next Builder takes: the notifications list (N-7, W-8) or only the small fixes below
+
+**Architect, when the instance is next up**
+
+- [ ] The worker after a real stop and start: no failed first messages, no sweep errors (PR #171)
+- [ ] The 035 emails not yet seen in a mailbox: `listing_changed`, `listing_live`, the sold emails
+- [ ] A wrong-car document, and a photo change that triggers a colour review
+- [ ] The whole sell flow in the browser, both languages
+- [ ] 013b as soon as the documents arrive: sets, the real run (Tomer's yes for the Bedrock cost, with an estimate), the three-way retrieval table, 20 hand verdicts, the Titan against Cohere ADR (R-3)
+
+**Buildable without Tomer, not started (all should-level or small)**
+
+- [ ] In-app notifications list with an unread count (N-7, W-8, 009 N-7.a and AC-13): needs a short spec first
+- [ ] The MCP server reports the service description as its `version`
+- [ ] The sign-up page does not say that emails need the SNS confirmation link
+- [ ] A too-low bid is stopped by the browser's validation bubble, in the browser's language
+- [ ] The eval runner judges only `answered`; `partly_answered` is neither judged nor counted as forwarded (`eval/src/eval/runner.py`). Needs a decision in spec 013 before 013b
+- [ ] The assistant does not read `hybrid` as "not plug-in" (031 section 8, out of scope there)
+- [ ] The nightly `registry.sync` (02:00) and `badges.reevaluate` (04:00) fire while the instance is stopped and run at the next start: decide whether to move them
+- [ ] `docs/spec.md` and `docs/requirements.md` still list the registry facts without those of 030, 032 and 036
+- [ ] `docs/design/` is still the US-era copy: refresh it from the design system
+- [ ] 011 AC-9 (a broken commit leaves the previous release serving) and 024d (photo check in the sell chat): on hold since 8 Dec
+- [ ] R-10 trigram matching: only if 013b shows it raises recall@5
+
+**On hold:** the price range (007), since 2 Dec: no source of asking prices.
+
+**Done on 9 Dec:** 012 MCP endpoint, 033, 034, 035, 036, the worker start order, the C-14 notice, two-part answers (031 section 8), release `v0.7.0`. Detail is in the next section.
+
 ## First priority: functionality before visual polish (Tomer, 8 Dec)
 
 **9 Dec, afternoon session. Builders were GPT 6.2 Sol at high effort (Tomer's instruction), the Architect reviewed and merged.**
@@ -325,34 +368,15 @@ The course account, us-east-1, shared by the whole class. Tomer has two stopped 
 - **MCP:** no separate mcp-server. listing-service mounts the endpoint itself and exposes two read-only operations by allow-list (ADR 002)
 - **Accounts:** sellers (and bidders) must create an account, kept as lean as possible for a proof of concept: email, display name, password. No email verification, no password reset, no profile page. This is what U-1 to U-7 and spec 001 already say
 
-## To do, in order
-1. [x] Realign `docs/requirements.md` to spec v3: done 2 Dec, version 3. Hebrew and English are both first-class (section 14, decided 2 Dec). Tomer approved the Architect's choices. Open items O-1 to O-4 are in its section 17
-2. [ ] Rewrite the stale build specs, using the ID map in requirements section 18. Done: everything except 013 (waits for Tomer: documents and the judge model). 007 is on hold. `docs/specs/README.md` has the state of each
-3. [x] Spec 001 built and merged (PR #17, 2 Dec): 96 tests, CI green, all 27 acceptance criteria met
-   - Spec 002 (bids and close) built and merged (PR #24, 2 Dec): all 18 acceptance criteria met
-   - Spec 005 (worker) built and merged (PR #20, 2 Dec): all 18 acceptance criteria met
-   - Spec 003 (photos, documents, relay) built and merged (PR #31, 3 Dec): all 21 acceptance criteria met
-   - Spec 004 (chunks and retrieval) built and merged (PR #35, 3 Dec): all 19 acceptance criteria met
-   - Spec 006a (facts and badges, PR #38), 006b (document reading, PR #40) and 006c (check orchestration, PR #34) built and merged on 3 Dec: every acceptance criterion met with Bedrock, S3 and the other services mocked
-   - Spec 014 (registry) built and merged (PR #21, 2 Dec): 20 of 22 acceptance criteria met. data.gov.il refuses the bulk files to our client, so the load pages through the datastore API (ADR 003); the mileage dataset, 2.5 million rows, downloaded in 101 s. AC-18 and AC-19 (a real full load and a real plate lookup under 300 ms, both on the instance) are open until the instance is released
-4. [ ] Spec 011: built and merged (PR #65). Applying it waits for staff's answer on the RAGFlow instance; then `infra/README.md` start to finish
-5. [ ] Day one on the instance: test data.gov.il file downloads from us-east-1, and check free disk (40 GB needed)
-6. [ ] Confirm with staff which GPT model id on Bedrock is within their limit
-7. [ ] Then the parallel tracks: bids, documents, registry load, price model
+## To do, in order (2 Dec, superseded)
+
+Every step of the 2 Dec list is done except 013b and the price range. The current list is "To do, as of 9 Dec" at the top of this file.
 
 ## On hold
 - **Price range** (pricing-service, spec 007): Tomer, 2 Dec. Yad2 has no official API; waits for a source of asking prices. Nothing else depends on it
 
 ## Blocked
-- Nothing. Specs 003 to 013 wait for step 2 above
+- 013b: waits for the real documents.
 
 ## Needs Tomer
-1. Two questions for staff: (a) may the RAGFlow instance be overwritten with TurboBid, and from when; (b) which GPT model id on Bedrock may be the evaluation judge, since the account has no GPT-4 (NF-19). Spec 011 waits for (a)
-2. **Resolved.** See [HTTPS deployment](#https-deployment). The HTTPS precondition for spec 012 (MCP) is met. Building it is Tomer's call.
-3. A Langfuse project (cloud) and its two keys, set as secrets on the instance: agreed
-5. Demo documents for the real cars: vehicle licence and an insurers' claims report for each, plus any inspection report or garage invoices
-6. About an hour to review the 40 evaluation questions (spec 013)
-7. Review the Hebrew in `web/messages/ui/he.json` (010a to 010c, and now the 015c chips: SUV is רכב פנאי-שטח, MPV is מיניוואן) and `web/messages/email/he.json` (009)
-8. For spec 013: when the real cars' documents arrive and how many cars; which GPT model id staff allow as judge
-9. Before the next deploy, set by hand once Terraform creates them: `/turbobid/ADDRESS_HASH_SALT` (without it the deploy stops before switching releases) and `/turbobid/EVAL_USER_PASSWORD` (`infra/README.md`, section 2)
-10. The `EC2_HOST` and `EC2_SSH_KEY` GitHub secrets, after staff's answer on the instance
+See "Waiting on Tomer" at the top of this file. The 2 Dec list is closed: the instance, the judge model, HTTPS, Langfuse and the GitHub secrets are all settled.
