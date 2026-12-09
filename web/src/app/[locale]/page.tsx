@@ -116,14 +116,8 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
 
   return (
     <HomeSearch>
-      {"code" in ranked ? (
-        <>
-          {pageHeading}
-          <ProblemMessage problem={ranked} />
-        </>
-      ) : (
-        <Featured cars={featured} />
-      )}
+      {featured.length > 0 ? <Featured cars={featured} /> : pageHeading}
+      {"code" in ranked && <ProblemMessage problem={ranked} />}
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-6">
         <ListingRow title={t("ending_title")} sort="ending" listings={itemsOrProblem(ending)} listQuery={query.toString()} />
         <ListingRow title={t("ranked_title")} sort="rank" listings={itemsOrProblem(ranked)} listQuery={query.toString()} />

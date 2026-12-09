@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from listing.badge_catalogue_upgrade import refresh_badge_catalogue
 from listing.live_documents import CHECK_DEADLINE, RUN_LEASE
-from listing.models import Badge, Outbox
+from listing.models import Badge, Fact, Outbox
 from listing_testkit import (
     FILES_BUCKET,
+    FakeClock,
     add_document,
     close_now,
     create_listing,
@@ -114,11 +116,70 @@ def test_035_ac6_newly_read_document_is_announced_once(
         assert change["event_id"] and change["request_id"] and change["occurred_at"]
 
 
+def test_037b_mg2_upgrade_reread_announces_badge_changes_without_a_document_addition(
+    client: TestClient, add_vehicle: Any, db: Session, clock: FakeClock
+) -> None:
+    clock.set(datetime(2026, 12, 9, tzinfo=UTC))
+    listing_id, document = upload_live(client, add_vehicle)
+    document_id = document["id"]
+
+    def finish(attempt: int, reading: dict[str, Any]) -> None:
+        path = check_path(listing_id, document_id, attempt)
+        complete_reading(client, path, start_check(client, path), document_id, reading)
+
+    finish(1, CLAIMS_READING)
+    [added] = listing_changes(db)
+    assert added["documents_added"] == ["claims_report"]
+
+    db.execute(text("INSERT INTO listing.badge_catalogue_upgrade (id) VALUES (1)"))
+    refresh_badge_catalogue(db, clock())
+    db.commit()
+    [upgrade_job] = db.scalars(select(Outbox).where(Outbox.event_type == "document.recheck"))
+    assert upgrade_job.payload["catalogue_reread"] is True
+    finish(
+        2,
+        {
+            **CLAIMS_READING,
+            "fields": [
+                {
+                    "name": "claim.1.damage_type",
+                    "value": "partial",
+                    "quote": "Partial damage",
+                    "page": 1,
+                    "status": "verified",
+                }
+            ],
+        },
+    )
+    [changed] = [event for event in listing_changes(db) if event != added]
+    assert changed["documents_added"] == []
+    assert changed["badge_changes"] == [{"badge": "car", "from": "grey", "to": "yellow"}]
+
+    for attempt, reading in ((3, UNREADABLE), (4, CLAIMS_READING)):
+        assert client.post(recheck_path(listing_id, document_id)).status_code == 202
+        finish(attempt, reading)
+    assert sum(event["documents_added"] == ["claims_report"] for event in listing_changes(db)) == 2
+
+
 @pytest.mark.parametrize("removal", ["delete", "unreadable", "other_car"])
 def test_035_ac7_document_removal_and_badge_change_share_one_event(
-    client: TestClient, add_vehicle: Any, db: Session, removal: str
+    client: TestClient, add_vehicle: Any, db: Session, removal: str, clock
 ) -> None:
+    clock.set(datetime(2026, 12, 9, tzinfo=UTC))
     listing_id, document = upload_live(client, add_vehicle)
+    for name, value in (("last_owner_since", "2026-11"), ("last_test_km", 80000)):
+        db.add(
+            Fact(
+                id=uuid.uuid4(),
+                listing_id=listing_id,
+                source="registry",
+                name=name,
+                value=value,
+                status="verified",
+                as_of=clock().date(),
+            )
+        )
+    db.commit()
     document_id = document["id"]
     reading_path = check_path(listing_id, document_id, 1)
     complete_reading(
@@ -153,7 +214,7 @@ def test_035_ac7_document_removal_and_badge_change_share_one_event(
     (removed,) = [event for event in listing_changes(db) if event != added]
     assert removed["documents_removed"] == ["vehicle_licence"]
     assert removed["documents_added"] == []
-    assert removed["badge_changes"] == [{"badge": "identity", "from": "green", "to": "yellow"}]
+    assert removed["badge_changes"] == [{"badge": "seller", "from": "green", "to": "yellow"}]
 
 
 def test_035_ac7_removing_an_unread_document_is_silent(
@@ -176,14 +237,14 @@ def test_035_ac8_live_evaluation_only_announces_changed_colours(
     assert listing_changes(db) == []
     db.execute(
         update(Badge)
-        .where(Badge.listing_id == listing_id, Badge.badge == "identity")
+        .where(Badge.listing_id == listing_id, Badge.badge == "seller")
         .values(colour="green")
     )
     db.commit()
     for _ in range(2):
         assert client.post(path).status_code == 200
         [change] = listing_changes(db)
-        assert change["badge_changes"] == [{"badge": "identity", "from": "green", "to": "yellow"}]
+        assert change["badge_changes"] == [{"badge": "seller", "from": "green", "to": "yellow"}]
         assert change["documents_added"] == change["documents_removed"] == []
 
 
@@ -266,7 +327,7 @@ def test_concurrent_rechecks_keep_one_attempt_and_prior_facts(client, add_vehicl
             "document_type": "claims_report",
             "fields": [
                 {
-                    "name": "claims_count",
+                    "name": "claims_period.1.claims_count",
                     "value": 0,
                     "quote": "No claims",
                     "page": 1,

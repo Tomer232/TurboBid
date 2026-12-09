@@ -177,7 +177,7 @@ def test_035_ac3_a_failed_outbid_still_sends_the_seller_notice(
 LISTING_CHANGE = {
     "documents_added": ["vehicle_licence"],
     "documents_removed": [],
-    "badge_changes": [{"badge": "identity", "from": "yellow", "to": "green"}],
+    "badge_changes": [{"badge": "seller", "from": "yellow", "to": "green"}],
 }
 
 

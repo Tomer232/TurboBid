@@ -120,6 +120,7 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
+                  "insurance_policy",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -174,9 +175,8 @@
         "properties": {
           "badge": {
             "enum": [
-              "identity",
-              "history",
-              "condition"
+              "seller",
+              "car"
             ],
             "title": "Badge",
             "type": "string"
@@ -190,20 +190,24 @@
             ],
             "title": "Colour",
             "type": "string"
+          },
+          "has_notice": {
+            "title": "Has Notice",
+            "type": "boolean"
           }
         },
         "required": [
           "badge",
-          "colour"
+          "colour",
+          "has_notice"
         ],
         "title": "BadgeColourOut",
         "type": "object"
       },
       "BadgeName": {
         "enum": [
-          "identity",
-          "history",
-          "condition"
+          "seller",
+          "car"
         ],
         "title": "BadgeName",
         "type": "string"
@@ -212,9 +216,8 @@
         "properties": {
           "badge": {
             "enum": [
-              "identity",
-              "history",
-              "condition"
+              "seller",
+              "car"
             ],
             "title": "Badge",
             "type": "string"
@@ -1031,6 +1034,7 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
+                  "insurance_policy",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -1283,7 +1287,7 @@
       "CoverageOut": {
         "properties": {
           "missing": {
-            "description": "`registry` or a document type",
+            "description": "Codes for the missing sources of this badge",
             "items": {
               "type": "string"
             },
@@ -1455,6 +1459,11 @@
       },
       "DocumentFactOut": {
         "properties": {
+          "garage_registered": {
+            "const": true,
+            "title": "Garage Registered",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1485,6 +1494,10 @@
               }
             ],
             "title": "Quote"
+          },
+          "registered_garage_name": {
+            "title": "Registered Garage Name",
+            "type": "string"
           },
           "value": {
             "anyOf": [
@@ -1582,6 +1595,7 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
+                  "insurance_policy",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -1718,7 +1732,7 @@
       },
       "DocumentReadingIn": {
         "additionalProperties": false,
-        "description": "What agent-service read from one document (spec 006 overview, section 3).",
+        "description": "What agent-service read from one document (spec 037 overview, section 3).",
         "properties": {
           "document_id": {
             "format": "uuid",
@@ -1731,6 +1745,7 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
+                  "insurance_policy",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -1749,7 +1764,7 @@
             "items": {
               "$ref": "#/components/schemas/ReadingFieldIn"
             },
-            "maxItems": 200,
+            "maxItems": 283,
             "title": "Fields",
             "type": "array"
           },
@@ -1811,7 +1826,7 @@
                 "type": "null"
               }
             ],
-            "description": "Only for `other`",
+            "description": "Always null in catalogue readings; never stored",
             "title": "Summary"
           },
           "unreadable_reason": {
@@ -1982,9 +1997,8 @@
                 "description": "Each named badge is green",
                 "items": {
                   "enum": [
-                    "identity",
-                    "history",
-                    "condition"
+                    "seller",
+                    "car"
                   ],
                   "type": "string"
                 },
@@ -2228,6 +2242,7 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
+                  "insurance_policy",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -2774,6 +2789,7 @@
             "enum": [
               "vehicle_licence",
               "claims_report",
+              "insurance_policy",
               "inspection_report",
               "garage_invoice",
               "odometer_photo",
@@ -4382,6 +4398,7 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
+                  "insurance_policy",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -4546,6 +4563,14 @@
             "title": "Fact Ids",
             "type": "array"
           },
+          "level": {
+            "enum": [
+              "colour",
+              "notice"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
           "params": {
             "additionalProperties": true,
             "title": "Params",
@@ -4559,6 +4584,7 @@
         },
         "required": [
           "rule_id",
+          "level",
           "params",
           "fact_ids"
         ],
@@ -4832,9 +4858,8 @@
         "properties": {
           "badge": {
             "enum": [
-              "identity",
-              "history",
-              "condition"
+              "seller",
+              "car"
             ],
             "title": "Badge",
             "type": "string"
@@ -4858,6 +4883,7 @@
               "enum": [
                 "vehicle_licence",
                 "claims_report",
+                "insurance_policy",
                 "inspection_report",
                 "garage_invoice",
                 "odometer_photo",
@@ -4889,6 +4915,11 @@
       },
       "SellerDocumentFactOut": {
         "properties": {
+          "garage_registered": {
+            "const": true,
+            "title": "Garage Registered",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -4919,6 +4950,10 @@
               }
             ],
             "title": "Quote"
+          },
+          "registered_garage_name": {
+            "title": "Registered Garage Name",
+            "type": "string"
           },
           "status": {
             "enum": [
@@ -5110,6 +5145,7 @@
               "enum": [
                 "vehicle_licence",
                 "claims_report",
+                "insurance_policy",
                 "inspection_report",
                 "garage_invoice",
                 "odometer_photo",
@@ -5325,6 +5361,7 @@
                 "enum": [
                   "vehicle_licence",
                   "claims_report",
+                  "insurance_policy",
                   "inspection_report",
                   "garage_invoice",
                   "odometer_photo",
@@ -9194,6 +9231,16 @@
             },
             "description": "stale_check"
           },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "payload_too_large"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -9579,6 +9626,16 @@
               }
             },
             "description": "stale_document_check"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "payload_too_large"
           },
           "422": {
             "content": {

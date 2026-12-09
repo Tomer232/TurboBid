@@ -26,7 +26,7 @@ def cars(client, engine, add_vehicle, no_listing_limit) -> dict[str, str]:
             "1000001",
             price=70_000,
             year=2019,
-            badges={"identity": "green", "history": "green", "condition": "green"},
+            badges={"seller": "green", "car": "green"},
         ),
         "hatchback": car(
             "1000002",
@@ -37,7 +37,7 @@ def cars(client, engine, add_vehicle, no_listing_limit) -> dict[str, str]:
             make_en="Hyundai",
             merkav="הצ'בק",
             gearbox="manual",
-            badges={"history": "red"},
+            badges={"car": "red"},
         ),
         "suv": car(
             "1000003",
@@ -48,7 +48,7 @@ def cars(client, engine, add_vehicle, no_listing_limit) -> dict[str, str]:
             make_en="Kia",
             merkav="פנאי-שטח",
             seats="7",
-            badges={"identity": "green", "history": "yellow", "condition": "green"},
+            badges={"seller": "green", "car": "yellow"},
         ),
         "minivan_no_seats": car("1000004", price=90_000, year=2020, merkav="MPV", seats=None),
         "unknown_body": car(
@@ -69,7 +69,7 @@ def cars(client, engine, add_vehicle, no_listing_limit) -> dict[str, str]:
             make_en="Isuzu",
             merkav="תא כפול",
             gearbox="manual",
-            badges={"condition": "red"},
+            badges={"car": "red"},
         ),
         "station": car(
             "1000007",
@@ -121,8 +121,8 @@ def test_ac1_each_filter_keeps_exactly_the_matching_listings(client, cars):
     assert names(("make", "קיה")) == {"suv"}
     assert names(("no_red", "true")) == set(cars) - {"hatchback", "pickup"}
     assert names(("no_red", "false")) == set(cars)
-    assert names(("green", "history")) == {"sedan"}
-    assert names(("green", "identity"), ("green", "condition")) == {"sedan", "suv"}
+    assert names(("green", "car")) == {"sedan"}
+    assert names(("green", "seller")) == {"sedan", "suv"}
     assert names(("fuel", "petrol"), ("gearbox", "automatic"), ("max_price", "100000")) == {
         "sedan",
         "minivan_no_seats",
@@ -138,6 +138,7 @@ def test_f3_list_filters_reject_unknown_values(client):
         {"min_seats": "1"},
         {"min_seats": "10"},
         {"green": "price"},
+        {"green": "identity"},
     ):
         resp = client.get("/api/v1/listings", params=params)
         assert resp.status_code == 422, params

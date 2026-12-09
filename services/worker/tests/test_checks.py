@@ -754,6 +754,18 @@ def test_016_cp2_other_car_reading_ends_failed(services, check_deps):
     assert services.check_statuses(DOC_A) == ["reading", "failed"]
 
 
+def test_037b_sr2_uses_the_outcome_stored_by_listing_service(services, check_deps) -> None:
+    """The reader cannot compare a chassis suffix with the registry."""
+    services.documents = {DOC_A: "uploaded"}
+    services.overrides["store_reading"] = lambda _request: httpx.Response(
+        200,
+        json={"status": "other_car"},
+    )
+    created(check_deps)
+    assert services.check_statuses(DOC_A) == ["reading", "failed"]
+    assert services.went_live()
+
+
 def test_016_cp2_errored_read_ends_failed_and_the_check_fails_as_before(services, check_deps):
     """CP-2: a read that errored (ai_unavailable) is `failed`; the listing still fails with
     ai_unavailable (006c O-4)."""

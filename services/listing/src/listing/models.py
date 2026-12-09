@@ -366,6 +366,7 @@ class DocumentType(enum.StrEnum):
 
     vehicle_licence = "vehicle_licence"
     claims_report = "claims_report"
+    insurance_policy = "insurance_policy"
     inspection_report = "inspection_report"
     garage_invoice = "garage_invoice"
     odometer_photo = "odometer_photo"
@@ -395,9 +396,8 @@ class FactStatus(enum.StrEnum):
 
 
 class BadgeName(enum.StrEnum):
-    identity = "identity"
-    history = "history"
-    condition = "condition"
+    seller = "seller"
+    car = "car"
 
 
 class BadgeColour(enum.StrEnum):

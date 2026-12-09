@@ -19,7 +19,11 @@ interface RenderOptions {
 export function renderInApp(ui: ReactElement, { locale = "en", user = null }: RenderOptions = {}) {
   const setUser = vi.fn();
   const result = render(
-    <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone={TIME_ZONE}>
+    <NextIntlClientProvider
+      locale={locale}
+      messages={MESSAGES[locale]}
+      timeZone={TIME_ZONE}
+    >
       <SessionContext.Provider value={{ user, setUser }}>
         <QuestionLanguageProvider catalogues={QUESTION_LANGUAGE_MESSAGES}>{ui}</QuestionLanguageProvider>
       </SessionContext.Provider>

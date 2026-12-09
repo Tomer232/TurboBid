@@ -1,10 +1,10 @@
-"""Removing personal details from page text: spec 016 D-13, PD-1, PD-2, AC-6. Pure code,
-no database and no Bedrock (PD-4)."""
+"""Catalogue field scrubbing (037a SC-1 to SC-3, AC-7), including 016's ID and phone patterns."""
 
 from __future__ import annotations
 
 import pytest
-from agent.personal_details import is_valid_israeli_id, remove_personal_details
+from agent.personal_details import is_valid_israeli_id, remove_personal_details, scrub_fields
+from agent.schemas import ReadField
 
 pytestmark = pytest.mark.nodb
 
@@ -69,15 +69,14 @@ def test_pd2_overlapping_details_give_one_mark():
     assert removed(page, ["Dana Levi", "Dana Levi 052-1234567"]) == "[removed]"
 
 
-def test_pd2_one_character_strings_are_ignored():
-    page = "A garage invoice for Dana"
-    assert removed(page, ["a", " ", ""]) == page
+def test_sc1_blank_details_are_ignored() -> None:
+    assert removed("A garage invoice", [" ", ""]) == "A garage invoice"
 
 
 @pytest.mark.parametrize(
     "written",
-    ["123456782", "12345678-2", "123-456-782", "123 456 782"],
-    ids=["plain", "check_digit_apart", "three_threes", "spaces"],
+    ["123456782", "12345678-2", "123-456-782", "123 456 782", "12-345678-2"],
+    ids=["plain", "check_digit_apart", "three_threes", "spaces", "mixed_groups"],
 )
 def test_pd2_valid_id_with_or_without_separators_is_removed(written):
     assert removed(f"ID {written}.") == "ID [removed]."
@@ -101,9 +100,12 @@ def test_pd2_digits_inside_a_longer_number_or_code_are_kept():
         "052-1234567",
         "052-123-4567",
         "052 123 4567",
+        "050 123 45 67",
+        "0 50-1 23-45 67",
         "+972521234567",
         "+972-52-1234567",
         "+972 52 123 4567",
+        "+972 50-1-23 45-67",
         "02-6234567",
         "036123456",
         "+972-4-8123456",
@@ -130,3 +132,91 @@ def test_pd2_text_with_nothing_personal_is_unchanged():
 )
 def test_pd2_israeli_id_check_digit(digits, valid):
     assert is_valid_israeli_id(digits) is valid
+
+
+def test_ac7_scrub_drops_values_and_redacts_quotes_preserving_identifiers() -> None:
+    quote = (
+        f"Request: Oil changed; {VALID_ID}, 052-1234567, example@example.test, 1,250 ₪; "
+        f"reference {INVALID_ID}; plate 12-345-67; VIN {VIN}; ending 000000018."
+    )
+    fields = [
+        ReadField(
+            name="service_visit.1.work",
+            value="Fictional Person asked for oil",
+            quote="Oil changed",
+            page=1,
+            status="verified",
+        ),
+        ReadField(
+            name="service_visit.1.kind", value="routine", quote=quote, page=1, status="verified"
+        ),
+        ReadField(name="vin", value=VIN, quote=VIN, page=1, status="verified"),
+        ReadField(
+            name="vin_ending", value="000000018", quote="000000018", page=1, status="verified"
+        ),
+        ReadField(
+            name="service_visit.2.work",
+            value="Total ILS 120",
+            quote="Total ILS 120",
+            page=1,
+            status="unverified",
+        ),
+    ]
+
+    kind, vin, ending = scrub_fields(fields, ["Fictional\nPerson", VIN], PLATE)
+
+    assert kind.value == "routine"
+    assert kind.quote == (
+        f"Request: Oil changed; [removed], [removed], [removed], [removed]; "
+        f"reference {INVALID_ID}; plate 12-345-67; VIN {VIN}; ending [removed]."
+    )
+    assert vin == fields[2]
+    assert ending == fields[3]
+    assert fields[1].quote == quote
+
+
+@pytest.mark.parametrize("name", ["vin", "vin_ending"])
+@pytest.mark.parametrize("status", ["verified", "unverified"])
+def test_sc1_nine_digit_chassis_exemption_stays_in_its_field(name: str, status: str) -> None:
+    digits = "123 456 782"
+    chassis = ReadField(name=name, value=VALID_ID, quote=f"Chassis {digits}", page=1, status=status)
+    note = ReadField(
+        name="note.1",
+        value="Oil changed",
+        quote=f"Oil changed, ID {digits}",
+        page=1,
+        status="verified",
+    )
+    private_value = note.model_copy(update={"name": "note.2", "value": VALID_ID})
+
+    kept, redacted = scrub_fields([chassis, note, private_value], [digits], PLATE)
+
+    assert kept == chassis
+    assert redacted.quote == "Oil changed, ID [removed]"
+
+
+@pytest.mark.parametrize(
+    "amount",
+    [
+        "₪ 1,250.50",
+        '500 ש"ח',
+        "ש״ח 30",
+        "90 שח",
+        "90שח",
+        "שקל 1",
+        "2 שקלים",
+        "NIS 94",
+        "3.50 ILS",
+        "$40",
+        "75 €",
+        "USD 55",
+        "65 EUR",
+    ],
+)
+def test_sc1_money_patterns_accept_both_currency_orders(amount: str) -> None:
+    assert removed(f"Total: {amount}") == "Total: [removed]"
+
+
+@pytest.mark.parametrize("text", ["100 שחיקים", "100 שחוקים", "שחוקים 100", "NISSAN 90"])
+def test_sc1_currency_codes_must_be_whole_words(text: str) -> None:
+    assert removed(text) == text

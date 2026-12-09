@@ -270,7 +270,7 @@ class ListingClient:
 
     def store_reading(
         self, document_id: str, reading: dict[str, Any], check_attempt: int | None = None
-    ) -> None:
+    ) -> str:
         response = self._client.request(
             "PUT",
             READING_PATH.format(document_id=document_id),
@@ -279,6 +279,10 @@ class ListingClient:
         )
         _raise_if_stale(response, f"PUT {READING_PATH}", check_attempt)
         require_status(response, 200, f"PUT {READING_PATH}")
+        status = response_json(response).get("status")
+        if status not in ("read", "unreadable", "other_car"):
+            raise UnexpectedResponse("stored reading response has an invalid status")
+        return status
 
     def start_document_check(self, check: LiveDocumentCheck) -> DocumentCheckResult:
         return self._document_check("POST", "start", check, {})

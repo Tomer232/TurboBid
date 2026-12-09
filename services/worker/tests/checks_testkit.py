@@ -107,17 +107,33 @@ def blocked_on_mileage() -> httpx.Response:
 
 
 def unverified_mileage(request: httpx.Request) -> httpx.Response:
-    """Spec 022 MU-2: the same car evaluated today, live with a yellow History badge."""
+    """037b: a car without verified mileage can go live with a yellow Seller badge."""
     listing_id = request.url.path.split("/")[-2]
-    history = {
-        "badge": "history",
+    seller = {
+        "badge": "seller",
         "colour": "yellow",
         "reasons": [
-            {"rule_id": "history.mileage_unverified", "params": {"mileage": 31000}, "fact_ids": []}
+            {
+                "rule_id": "seller.mileage_unverified",
+                "level": "colour",
+                "params": {"mileage": 31000},
+                "fact_ids": [],
+            }
         ],
-        "nudges": ["claims_report", "odometer_photo"],
+        "coverage": {
+            "present": 0,
+            "possible": 5,
+            "missing": [
+                "vehicle_licence",
+                "claims_report",
+                "mileage",
+                "service_records",
+                "inspection_report",
+            ],
+        },
+        "nudges": ["odometer_photo", "garage_invoice"],
     }
-    body = {"blocked": None, "badges": [history], "card_text": f"card of {listing_id}"}
+    body = {"blocked": None, "badges": [seller], "card_text": f"card of {listing_id}"}
     return httpx.Response(200, json={**body, "model": None})
 
 
@@ -224,7 +240,7 @@ class CheckServices:
             200,
             json={
                 "blocked": None,
-                "badges": [{"badge": "identity", "colour": "green", "reasons": []}],
+                "badges": [{"badge": "seller", "colour": "green", "reasons": []}],
                 "card_text": f"card of {listing_id}",
                 "model": None,
             },

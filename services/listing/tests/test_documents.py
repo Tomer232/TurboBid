@@ -117,14 +117,16 @@ def test_ac3_document_of_exactly_10_mb_is_accepted(client, add_vehicle):
     assert add_document(client, lid, data, "big.png").status_code == 201
 
 
-def test_ac3_six_page_pdf_is_422(client, add_vehicle, aws):
-    """AC-3 / D-1.a: a 6-page PDF is 422 too_many_pages; 5 pages is fine."""
+def test_037b_ac21_pdf_limit(client, add_vehicle, aws) -> None:
+    """SR-3, D-1: accept schedules up to 20 pages."""
     lid = _draft(client, add_vehicle)
-    resp = add_document(client, lid, pdf_bytes(pages=6))
+    resp = add_document(client, lid, pdf_bytes(pages=21))
     assert resp.status_code == 422
     assert resp.json()["code"] == "too_many_pages"
+    assert resp.json()["max_pages"] == 20
     assert object_keys(aws.s3, f"listings/{lid}/documents/") == []
-    assert add_document(client, lid, pdf_bytes(pages=5)).status_code == 201
+    assert add_document(client, lid, pdf_bytes(pages=11)).status_code == 201
+    assert add_document(client, lid, pdf_bytes(pages=20)).status_code == 201
 
 
 def test_ac4_eleventh_document_and_duplicates_are_409(client, add_vehicle):

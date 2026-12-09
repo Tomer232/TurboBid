@@ -17,7 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from find_testkit import live_car
 from listing.app import create_app
-from listing.listing_card import label, ui_catalogue
+from listing.listing_card import badge_name, label, reason_text, ui_catalogue
 from listing.models import Badge, Document, Fact, Listing
 from listing.settings import Settings
 from listing_testkit import create_listing, sign_up
@@ -115,7 +115,7 @@ async def test_ac2_search_matches_filtered_rest_order(
         add_vehicle,
         "1000001",
         price=70_000,
-        badges={"identity": "green", "history": "yellow", "condition": "grey"},
+        badges={"seller": "green", "car": "grey"},
     )
     second = live_car(
         client,
@@ -123,7 +123,7 @@ async def test_ac2_search_matches_filtered_rest_order(
         add_vehicle,
         "1000002",
         price=75_000,
-        badges={"identity": "green", "history": "yellow", "condition": "grey"},
+        badges={"seller": "green", "car": "grey"},
     )
     live_car(client, db.bind, add_vehicle, "1000003", price=90_001)
     listing = db.get(Listing, uuid.UUID(second))
@@ -139,7 +139,7 @@ async def test_ac2_search_matches_filtered_rest_order(
         "min_seats": 5,
         "make": "Toyota",
         "no_red": True,
-        "green": ["identity"],
+        "green": ["seller"],
     }
     rest = client.get("/api/v1/listings", params=filters).json()["items"]
     assert {item["id"] for item in rest} == {first, second}
@@ -188,7 +188,7 @@ def listing_with_evidence(client: TestClient, db: Session, add_vehicle: Any) -> 
         db.bind,
         add_vehicle,
         "1000001",
-        badges={"identity": "green", "history": "yellow", "condition": "grey"},
+        badges={"seller": "green", "car": "grey"},
     )
     key = uuid.UUID(listing_id)
     listing = db.get(Listing, key)
@@ -230,24 +230,35 @@ def listing_with_evidence(client: TestClient, db: Session, add_vehicle: Any) -> 
         (fact.source, fact.name): str(fact.id)
         for fact in db.scalars(select(Fact).where(Fact.listing_id == key))
     }
-    identity = db.get(Badge, (key, "identity"))
-    identity.reasons = [
+    seller = db.get(Badge, (key, "seller"))
+    seller.colour = "yellow"
+    seller.coverage = {
+        "present": 3,
+        "possible": 5,
+        "missing": ["mileage", "service_records"],
+    }
+    seller.reasons = [
         {
-            "rule_id": "identity.licence_matches",
-            "params": {},
-            "fact_ids": [str(licence), facts["registry", "plate"]],
-        }
-    ]
-    history = db.get(Badge, (key, "history"))
-    history.reasons = [
-        {
-            "rule_id": "history.mileage_unverified",
+            "rule_id": "seller.mileage_unverified",
+            "level": "colour",
             "params": {"mileage": listing.mileage},
-            "fact_ids": [facts["seller", "mileage"]],
+            "fact_ids": [str(licence), facts["registry", "plate"], facts["seller", "mileage"]],
         }
     ]
-    condition = db.get(Badge, (key, "condition"))
-    condition.reasons = [{"rule_id": "condition.no_evidence", "params": {}, "fact_ids": []}]
+    car = db.get(Badge, (key, "car"))
+    car.coverage = {
+        "present": 2,
+        "possible": 4,
+        "missing": ["registry", "inspection_report"],
+    }
+    car.reasons = [
+        {
+            "rule_id": "car.not_enough_shown",
+            "level": "colour",
+            "params": {"from": "2025-01-01", "to": "2026-11-09"},
+            "fact_ids": [],
+        }
+    ]
     db.commit()
     return listing_id
 
@@ -283,25 +294,43 @@ async def test_ac3_ac4_ac6_detail_localizes_public_evidence(
     assert english["registry_data_date"] == hebrew["registry_data_date"] == "2026-12-01"
     assert hebrew["url"] == f"{SITE_URL}/he/listings/{listing_id}"
     for lang, result in (("en", english), ("he", hebrew)):
-        assert [badge["colour"] for badge in result["badges"]] == ["green", "yellow", "grey"]
+        messages = ui_catalogue(lang)
+        coverage_labels = messages["badges"]["coverage_sources"]
+        seller_coverage, car_coverage = [badge["coverage"] for badge in result["badges"]]
+        assert seller_coverage["missing"] == [
+            coverage_labels["mileage"],
+            coverage_labels["service_records"],
+        ]
+        assert car_coverage["missing"] == [
+            coverage_labels["registry"],
+            messages["document_types"]["inspection_report"],
+        ]
+        assert [badge["colour"] for badge in result["badges"]] == ["yellow", "grey"]
         for badge in result["badges"]:
             assert "present" in badge["coverage"]
             assert badge["colour_label"] == label(lang, f"badge_colours.{badge['colour']}")
             assert badge["reasons"][0]["sources"]
-        identity, history, condition = [badge["reasons"][0] for badge in result["badges"]]
-        assert identity["text"] == label(lang, "badge_rules.identity.licence_matches") + "."
-        assert identity["sources"][0]["date"] == "2026-12-02"
-        assert identity["sources"][0]["date_kind"] == "document_issued"
-        assert identity["sources"][1]["date"] == "2026-12-01"
-        assert str(result["mileage"]) in history["text"]
-        assert condition["sources"][0]["date"] is None
-        assert condition["sources"][0]["label"] == ui_catalogue(lang)["badges"]["source_coverage"]
+        seller, car = [badge["reasons"][0] for badge in result["badges"]]
+        assert [badge["label"] for badge in result["badges"]] == [
+            badge_name(lang, "seller"),
+            badge_name(lang, "car"),
+        ]
+        assert (
+            seller["text"]
+            == reason_text(lang, "seller.mileage_unverified", {"mileage": result["mileage"]}) + "."
+        )
+        assert seller["level"] == car["level"] == "colour"
+        assert seller["sources"][0]["date"] == "2026-12-02"
+        assert seller["sources"][0]["date_kind"] == "document_issued"
+        assert seller["sources"][1]["date"] == "2026-12-01"
+        assert car["sources"][0]["date"] is None
+        assert car["sources"][0]["label"] == ui_catalogue(lang)["badges"]["source_coverage"]
         assert list(result)[-1] == "not_checked"
         assert result["not_checked"] == ui_catalogue(lang)["badges"]["not_checked"]
     closed_source = closed["badges"][0]["reasons"][0]["sources"][0]
     assert closed_source["date"] == "2026-12-02"
     assert closed_source["date_kind"] == "document_uploaded"
-    assert "not verified" in english["badges"][1]["reasons"][0]["sources"][0]["label"]
+    assert "not verified" in english["badges"][0]["reasons"][0]["sources"][2]["label"]
     assert "document authenticity" in english["not_checked"]
     assert english["not_checked"] != hebrew["not_checked"]
     displayed = json.dumps([search, english, hebrew, closed])

@@ -2,10 +2,10 @@
 
 The key is written in decimal places, most important first:
 
-    no red badge (0 or 1) | green badges (0-3) | sources present (0-7) | newest document day
+    no red badge (0 or 1) | green badges (0-2) | sources present (0-9) | newest document day
 
 The last part is the newest read document's issue date in days since 1970-01-01, five
-digits until the year 2243. Every key is below 14 000 000, so it fits the integer column.
+digits until the year 2243. Every key is below 13 000 000, so it fits the integer column.
 """
 
 from __future__ import annotations

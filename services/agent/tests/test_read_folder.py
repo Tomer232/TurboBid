@@ -18,7 +18,6 @@ from agent_testkit import (
     DOCUMENT_MODEL_ID,
     JPEG_BYTES,
     FakeBedrockRuntime,
-    classified,
     extracted,
 )
 
@@ -48,15 +47,15 @@ def test_smoke_script_prints_each_reading_with_its_timing(tmp_path):
     """NF-12: one line per document with the seconds its reading took."""
     seen: list[tuple[bytes, ContentType]] = []
 
-    def fake_read(data: bytes, content_type: ContentType) -> DocumentReading:
+    def fake_read(data: bytes, content_type: ContentType) -> tuple[DocumentReading, int, int]:
         seen.append((data, content_type))
-        return DocumentReading(
+        reading = DocumentReading(
             document_id=uuid.UUID(int=len(seen)),
             outcome="read",
             document_type="other",
             read_method="image",
-            summary="x",
         )
+        return reading, 1200, 300
 
     ticks = count(step=1.5)
     lines = read_folder(make_folder(tmp_path), fake_read, clock=lambda: next(ticks))
@@ -66,20 +65,24 @@ def test_smoke_script_prints_each_reading_with_its_timing(tmp_path):
         ["b-invoice.PDF", "1.5s"],
         ["c-licence.png", "1.5s"],
     ]
-    assert json.loads(lines[0].split("\t")[2])["outcome"] == "read"
+    assert lines[0].split("\t")[2:4] == ["input_tokens=1200", "output_tokens=300"]
+    assert json.loads(lines[0].split("\t")[4])["outcome"] == "read"
     assert seen[0] == (JPEG_BYTES, ContentType.jpeg)
 
 
 def test_smoke_script_reader_uses_the_document_model(tmp_path):
     """The script's reader runs the same reading as the route, on the configured model."""
     runtime = FakeBedrockRuntime()
-    runtime.replies = [classified("other"), extracted(summary="A photo.", transcript=["x"])]
+    runtime.replies = [extracted("other", transcript=["x"])]
     bedrock = BedrockClient(runtime, Tracer(None), EmbeddingModel("embed", 1024))
     settings = Settings(
         database_url="unused", aws_region=AWS_REGION, document_model_id=DOCUMENT_MODEL_ID
     )
 
-    reading = bedrock_reader(bedrock, settings, None)(JPEG_BYTES, ContentType.jpeg)
+    reading, input_tokens, output_tokens = bedrock_reader(bedrock, settings, None)(
+        JPEG_BYTES, ContentType.jpeg
+    )
 
-    assert (reading.outcome, reading.summary) == ("read", "A photo.")
-    assert [c["modelId"] for c in runtime.message_calls] == [DOCUMENT_MODEL_ID] * 2
+    assert (reading.outcome, reading.summary) == ("read", None)
+    assert (input_tokens, output_tokens) == (1200, 300)
+    assert [c["modelId"] for c in runtime.message_calls] == [DOCUMENT_MODEL_ID]

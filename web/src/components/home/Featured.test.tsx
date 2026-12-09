@@ -1,19 +1,16 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BadgeColourOut, ListingOut, PhotoRef } from "@/lib/api/types";
-import { asCard, endingSoonListing, liveListing } from "../../../test/fixtures.mjs";
+import type { ListingOut, PhotoRef } from "@/lib/api/types";
+import { asCard, endingSoonListing, greenBadges, liveListing } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
 import { Featured } from "./Featured";
-import type { FeaturedCar } from "./featured-cars";
+import { qualifiesForFeatured, type FeaturedCar } from "./featured-cars";
 
 const NOW = Date.parse("2026-12-06T10:00:00Z");
 const MAZDA = asCard(liveListing(NOW)) as ListingOut;
 const TOYOTA = asCard(endingSoonListing(NOW)) as ListingOut;
-const ALL_GREEN: BadgeColourOut[] = [
-  { badge: "identity", colour: "green" },
-  { badge: "history", colour: "green" },
-  { badge: "condition", colour: "green" },
-];
+const GREEN_MAZDA = asCard({ ...liveListing(NOW), badges: greenBadges() });
+const GREEN_TOYOTA = asCard({ ...endingSoonListing(NOW), badges: greenBadges() });
 
 function photos(count: number): PhotoRef[] {
   return Array.from({ length: count }, (_, index) => ({ id: `p-${index}`, url: `/api/v1/listings/x/photos/p-${index}` }));
@@ -29,8 +26,8 @@ function preferReducedMotion(reduce: boolean) {
 }
 
 const TWO_CARS: FeaturedCar[] = [
-  { listing: MAZDA, photos: photos(5) },
-  { listing: TOYOTA, photos: [] },
+  { listing: GREEN_MAZDA, photos: photos(5) },
+  { listing: GREEN_TOYOTA, photos: [] },
 ];
 
 beforeEach(() => {
@@ -53,15 +50,16 @@ describe("Featured (HM-1 to HM-5)", () => {
   });
 
   it("spec 025 (HM-2): a partial band includes every available photo", () => {
-    renderInApp(<Featured cars={[{ listing: MAZDA, photos: photos(4) }]} />);
+    renderInApp(<Featured cars={[{ listing: GREEN_MAZDA, photos: photos(4) }]} />);
     expect(screen.getByRole("link").querySelectorAll("img")).toHaveLength(4);
   });
 
-  it("AC-8 (HM-3): the label says all checks green only when the three badges are green", () => {
-    const { unmount } = renderInApp(<Featured cars={TWO_CARS} />);
-    expect(screen.getByText("Featured")).toBeInTheDocument();
-    unmount();
-    renderInApp(<Featured cars={[{ listing: { ...MAZDA, badges: ALL_GREEN }, photos: [] }]} />);
+  it("037c AC-6 (TB-6): requires a green Seller and Car badge before featuring", () => {
+    expect(qualifiesForFeatured(MAZDA)).toBe(false);
+    expect(qualifiesForFeatured(TOYOTA)).toBe(false);
+    expect(qualifiesForFeatured({ ...GREEN_MAZDA, badges: GREEN_MAZDA.badges.slice(0, 1) })).toBe(false);
+    expect(qualifiesForFeatured(GREEN_MAZDA)).toBe(true);
+    renderInApp(<Featured cars={[TWO_CARS[0]]} />);
     expect(screen.getByText("Featured · all checks green")).toBeInTheDocument();
   });
 
@@ -70,7 +68,7 @@ describe("Featured (HM-1 to HM-5)", () => {
     expect(screen.getByText("Bid")).toBeInTheDocument();
     expect(shownName()).toBe("Mazda 3 Sport 2019");
     expect(screen.queryByText("Mazda 3, test valid until May")).not.toBeInTheDocument();
-    expect(document.querySelectorAll("[data-colour]")).toHaveLength(3);
+    expect(document.querySelectorAll("[data-colour]")).toHaveLength(2);
   });
 
   it("spec 026: in Hebrew the entire commercial title is directionally isolated", () => {

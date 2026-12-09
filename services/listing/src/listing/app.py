@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from tb_common.errors import install_error_handlers
@@ -33,6 +36,7 @@ from listing import (
     users,
 )
 from listing.agent_client import AgentClient
+from listing.badge_catalogue_upgrade import refresh_badge_catalogue
 from listing.clock import system_clock
 from listing.db import make_engine, make_sessionmaker
 from listing.file_store import FileStore, aws_client
@@ -42,9 +46,10 @@ from listing.settings import Settings, required
 from listing.uploads import MULTIPART_OVERHEAD_BYTES
 
 MAX_BODY_BYTES = 64 * 1024
+MAX_READING_BODY_BYTES = 512 * 1024
 
-# NF-28: uploads get room for one file plus the multipart framing, and nothing more.
-UPLOAD_BODY_LIMITS = [
+# NF-28: uploads get one file plus framing. The internal reader can send the full catalogue.
+PATH_BODY_LIMITS = [
     PathBodyLimit(
         re.compile(re.escape(API_PREFIX) + r"/listings/[^/]+/documents"),
         documents.MAX_DOCUMENT_BYTES + MULTIPART_OVERHEAD_BYTES,
@@ -60,7 +65,29 @@ UPLOAD_BODY_LIMITS = [
         sell_chat.MAX_PLATE_PHOTO_BYTES + MULTIPART_OVERHEAD_BYTES,
         "payload_too_large",
     ),
+    PathBodyLimit(
+        re.compile(re.escape(INTERNAL_PREFIX) + r"/documents/[^/]+/reading"),
+        MAX_READING_BODY_BYTES,
+        "payload_too_large",
+    ),
+    PathBodyLimit(
+        re.compile(
+            re.escape(INTERNAL_PREFIX) + r"/listings/[^/]+/documents/[^/]+/checks/[0-9]+/result"
+        ),
+        MAX_READING_BODY_BYTES,
+        "payload_too_large",
+    ),
 ]
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    def upgrade_badges() -> None:
+        with app.state.sessionmaker.begin() as db:
+            refresh_badge_catalogue(db, app.state.clock())
+
+    await asyncio.to_thread(upgrade_badges)
+    yield
 
 
 def create_app(settings: Settings | None = None, *, configure_logs: bool = True) -> FastAPI:
@@ -73,6 +100,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app = FastAPI(
         title="TurboBid listing-service",
         version="0.1.0",
+        lifespan=lifespan,
         description=(
             "Users, sessions, listings (spec 001), the registry copy (spec 014), "
             "bids and auction close (spec 002), photos and documents (spec 003), "
@@ -100,7 +128,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     install_error_handlers(app)
     install_problem_openapi(app)
     app.add_middleware(
-        BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES, path_limits=UPLOAD_BODY_LIMITS
+        BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES, path_limits=PATH_BODY_LIMITS
     )
     app.add_middleware(RequestIdMiddleware)  # added last, so it runs first
 

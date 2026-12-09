@@ -65,10 +65,10 @@ def test_ac6_candidates_are_live_listings_matching_the_filters(
     """AC-6 / FB-3: only live listings that pass the filters are sent for card ranking,
     best trust rank first."""
     sign_up(client)
-    automatic = live_car(client, engine, add_vehicle, "1000001", badges={"history": "green"})
+    automatic = live_car(client, engine, add_vehicle, "1000001", badges={"car": "green"})
     manual = live_car(client, engine, add_vehicle, "1000002", gearbox="manual")
     better_automatic = live_car(
-        client, engine, add_vehicle, "1000003", badges={"history": "green", "identity": "green"}
+        client, engine, add_vehicle, "1000003", badges={"car": "green", "seller": "green"}
     )
     with engine.begin() as conn:
         conn.exec_driver_sql(
@@ -419,7 +419,17 @@ def test_fb1_client_address_is_the_entry_the_proxy_appended():
 
 
 def badge(name: str, colour: str, rule_id: str) -> Badge:
-    return Badge(badge=name, colour=colour, reasons=[{"rule_id": rule_id, "params": {}}])
+    return Badge(
+        badge=name,
+        colour=colour,
+        reasons=[
+            {
+                "rule_id": rule_id,
+                "level": "colour",
+                "params": {"from": "2025-01-01", "to": "2026-11-09"},
+            }
+        ],
+    )
 
 
 CAR = {
@@ -430,9 +440,8 @@ CAR = {
     "specs": {"gearbox": "automatic", "body_type_he": "סדאן"},
 }
 BADGES = [
-    badge("identity", "yellow", "identity.unconfirmed"),
-    badge("history", "green", "history.clean"),
-    badge("condition", "green", "condition.inspection_ok"),
+    badge("seller", "yellow", "seller.licence_incomplete"),
+    badge("car", "green", "car.clean"),
 ]
 FACTS = ListingFacts(car=CAR, price=72_000, seats=5, badges=BADGES)
 
@@ -442,24 +451,22 @@ def test_ac9_why_names_the_matched_filter_facts_in_f1_order():
     """AC-9 / FB-6: one fact per filter that was set, in F-1's order, in the request's
     language; prices formatted by Babel."""
     filters = FindFilters(
-        gearbox="automatic", max_price=80_000, min_year=2018, green=["history"], fuel=["petrol"]
+        gearbox="automatic", max_price=80_000, min_year=2018, green=["car"], fuel=["petrol"]
     )
-    assert why_line("en", filters, FACTS) == (
-        "₪72,000 · 2019 · Petrol · Automatic · History: green"
-    )
-    assert why_line("he", filters, FACTS) == "72,000 ₪ · 2019 · בנזין · אוטומטית · היסטוריה: ירוק"
+    assert why_line("en", filters, FACTS) == ("₪72,000 · 2019 · Petrol · Automatic · Car: green")
+    assert why_line("he", filters, FACTS) == "72,000 ₪ · 2019 · בנזין · אוטומטית · הרכב: ירוק"
 
 
 @pytest.mark.nodb
 def test_ac9_why_covers_every_filter():
     filters = FindFilters(
-        body_type=["sedan"], min_seats=5, make="toyota", no_red=True, green=["condition"]
+        body_type=["sedan"], min_seats=5, make="toyota", no_red=True, green=["car"]
     )
     assert why_line("en", filters, FACTS) == (
-        "Sedan · 5 seats · Toyota · no red checks · Condition: green"
+        "Sedan · 5 seats · Toyota · no red checks · Car: green"
     )
     assert why_line("he", filters, FACTS) == (
-        "סדאן · 5 מושבים · טויוטה יפן · בלי בדיקה אדומה · מצב: ירוק"
+        "סדאן · 5 מושבים · טויוטה יפן · בלי בדיקה אדומה · הרכב: ירוק"
     )
 
 
@@ -467,9 +474,11 @@ def test_ac9_why_covers_every_filter():
 def test_ac9_without_filters_the_best_badge_reason():
     """AC-9 / FB-6: no filter, or fewer than two facts: the first green badge's first
     reason, from the badge catalogue."""
-    assert why_line("en", FindFilters(), FACTS) == "No claims, registry records consistent"
+    assert (
+        why_line("en", FindFilters(), FACTS) == "No claims were found for 2025-01-01 to 2026-11-09"
+    )
     assert why_line("en", FindFilters(min_year=2018), FACTS) == (
-        "2019 · No claims, registry records consistent"
+        "2019 · No claims were found for 2025-01-01 to 2026-11-09"
     )
     no_green = ListingFacts(car=CAR, price=72_000, seats=5, badges=BADGES[:1])
     assert why_line("en", FindFilters(), no_green) == ""
@@ -479,7 +488,7 @@ def test_ac9_why_is_in_the_request_language(client, engine, add_vehicle, agent):
     """AC-9 / FB-6, FC-4: the line follows the request's language, with no model call
     beyond the filters call."""
     sign_up(client)
-    live_car(client, engine, add_vehicle, "1000001", badges={"history": "green"})
+    live_car(client, engine, add_vehicle, "1000001", badges={"car": "green"})
     agent.filters = {"gearbox": "automatic", "min_year": 2018}
     agent.language = "he"
 

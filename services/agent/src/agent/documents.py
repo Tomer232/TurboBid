@@ -7,19 +7,17 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Query, Response
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
 from agent.bedrock import BedrockClient
-from agent.chunking import cut_document
+from agent.chunking import DocumentPiece
 from agent.corpus import check_corpus_model, record_corpus_model
 from agent.db import DB, lock_for_transaction
 from agent.models import Chunk, ChunkKind, DocumentChunkState
-from agent.problems import EMBEDDING_ERROR_CODES
-from agent.schemas import DocumentIn, DocumentStored, DocumentType
 
 router = APIRouter(tags=["chunks"])
 
@@ -28,24 +26,6 @@ router = APIRouter(tags=["chunks"])
 class DocumentRevision:
     attempt: int
     revision: uuid.UUID
-
-
-@router.put(
-    "/chunks/documents/{document_id}",
-    response_model=DocumentStored,
-    responses=errors(*EMBEDDING_ERROR_CODES, (422, "document_type_not_chunked")),
-)
-def put_document_chunks(
-    document_id: uuid.UUID, body: DocumentIn, request: Request, db: DB
-) -> DocumentStored:
-    """R-2: replace all chunks of this document. Safe to repeat (NF-6)."""
-    if body.document_type == DocumentType.vehicle_licence:
-        raise ProblemError(
-            422,
-            "document_type_not_chunked",
-            "The vehicle licence is stored as facts, not as chunks.",
-        )
-    return store_document(db, request.app.state.bedrock, document_id, body)
 
 
 @router.delete(
@@ -120,16 +100,16 @@ def store_document(
     db: Session,
     bedrock: BedrockClient,
     document_id: uuid.UUID,
-    document: DocumentIn,
+    listing_id: uuid.UUID,
+    pieces: list[DocumentPiece],
     revision: DocumentRevision | None = None,
-) -> DocumentStored:
+) -> None:
     """Reuse unchanged embeddings and stage managed revisions without mutating prior chunks."""
-    pieces = cut_document(document)
-    trace_metadata = {"listing_id": str(document.listing_id), "document_id": str(document_id)}
+    trace_metadata = {"listing_id": str(listing_id), "document_id": str(document_id)}
     with db.begin():
         lock_for_transaction(db, f"document:{document_id}")
         if revision_was_pruned(db, document_id, revision):
-            return DocumentStored(chunks=0, embedded=0)
+            return
         check_corpus_model(db, bedrock.model)
         unused_rows: defaultdict[str, list[Chunk]] = defaultdict(list)
         existing_vectors: dict[str, list[float]] = {}
@@ -139,11 +119,10 @@ def store_document(
             if revision is None and row.document_revision is None:
                 unused_rows[row.embedded_text].append(row)
             existing_vectors[row.embedded_text] = row.embedding
-        embedded = 0
         for piece in pieces:
             if unused_rows[piece.embedded_text]:
                 row = unused_rows[piece.embedded_text].pop(0)
-                row.listing_id = document.listing_id
+                row.listing_id = listing_id
                 row.page = piece.page
                 row.position = piece.position
                 continue
@@ -151,11 +130,10 @@ def store_document(
                 existing_vectors[piece.embedded_text] = bedrock.embed(
                     piece.embedded_text, trace_metadata
                 ).vector
-                embedded += 1
             db.add(
                 Chunk(
                     kind=ChunkKind.document,
-                    listing_id=document.listing_id,
+                    listing_id=listing_id,
                     document_id=document_id,
                     document_check_attempt=revision.attempt if revision else None,
                     document_revision=revision.revision if revision else None,
@@ -172,4 +150,3 @@ def store_document(
                 db.delete(row)
         if pieces:
             record_corpus_model(db, bedrock.model)
-    return DocumentStored(chunks=len(pieces), embedded=embedded)

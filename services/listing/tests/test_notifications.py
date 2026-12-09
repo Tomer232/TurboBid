@@ -15,7 +15,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from listing import openapi
-from listing.email_text import email_catalogue, format_date_time, render
+from listing.email_text import badge_lines, email_catalogue, format_date_time, render
+from listing.listing_card import reason_text
 from listing.models import Badge, Listing, Notification, Outbox, Question
 from listing_testkit import (
     bid,
@@ -46,7 +47,7 @@ KINDS = (
 LISTING_CHANGES = {
     "documents_added": ["vehicle_licence"],
     "documents_removed": [],
-    "badge_changes": [{"badge": "identity", "from": "yellow", "to": "green"}],
+    "badge_changes": [{"badge": "seller", "from": "yellow", "to": "green"}],
 }
 
 
@@ -69,13 +70,16 @@ def create(
 
 
 def add_badges(db: Session, listing_id: str) -> None:
-    for badge, colour in (("identity", "green"), ("history", "yellow"), ("condition", "grey")):
+    for badge, colour, rule in (
+        ("seller", "green", "seller.complete"),
+        ("car", "yellow", "car.claims_found"),
+    ):
         db.add(
             Badge(
                 listing_id=listing_id,
                 badge=badge,
                 colour=colour,
-                reasons=[{"rule_id": "x"}],
+                reasons=[{"rule_id": rule, "level": "colour", "params": {}, "fact_ids": []}],
                 coverage={},
                 nudges=[],
                 evaluated_at=datetime.now(UTC),
@@ -245,7 +249,7 @@ def test_n8a_unknown_user_listing_and_params_that_do_not_fit_the_kind(client, so
         ("listing_changed", {**LISTING_CHANGES, "documents_added": ["not_a_document"]}),
         (
             "listing_changed",
-            {**LISTING_CHANGES, "badge_changes": [{"badge": "identity", "to": "green"}]},
+            {**LISTING_CHANGES, "badge_changes": [{"badge": "seller", "to": "green"}]},
         ),
         ("listing_changed", {**LISTING_CHANGES, "other_email": "other@example.com"}),
     ):
@@ -389,12 +393,88 @@ def test_ac15_english_date_pattern(client, sold, db):
     assert re.search(r"\d{2}/\d{2}/\d{4}, \d{2}:\d{2}", text["body"])
 
 
-def test_n1a_listing_live_lists_the_badges_in_the_recipients_language(client, sold):
-    """N-1.a: each badge as its name and colour word, in the recipient's language."""
-    world = sold(seller_locale="he")
+@pytest.mark.parametrize(
+    ("locale", "seller", "car"),
+    [
+        ("he", "שקיפות: ירוק", "הרכב: צהוב"),
+        ("en", "Seller: Green", "Car: Yellow"),
+    ],
+)
+def test_037b_ac18_live_email_lists_badges_and_reasons(
+    client, sold, locale: str, seller: str, car: str
+) -> None:
+    world = sold(seller_locale=locale)
     text = create(client, world["seller"]["id"], "listing_live", world["listing"]["id"]).json()
-    assert "זהות: ירוק" in text["body"]
-    assert "היסטוריה: צהוב" in text["body"]
+    assert seller in text["body"]
+    assert car in text["body"]
+    assert reason_text(locale, "seller.complete", {}) in text["body"]
+    assert reason_text(locale, "car.claims_found", {}) in text["body"]
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(
+    ("locale", "no_licence", "inspection_expired"),
+    [
+        ("en", "No readable vehicle licence", "No inspection dated within the last 90 days"),
+        ("he", "אין רישיון רכב קריא", "אין בדיקת רכב מ־90 הימים האחרונים"),
+    ],
+)
+def test_037b_ac18_email_explains_missing_readable_licence_and_recent_inspection(
+    locale: str, no_licence: str, inspection_expired: str
+) -> None:
+    seller = Badge(
+        badge="seller",
+        colour="yellow",
+        reasons=[
+            {"rule_id": "seller.no_licence", "params": {}},
+            {"rule_id": "seller.inspection_expired", "params": {}},
+        ],
+    )
+    body = badge_lines(locale, [seller])
+    assert no_licence in body
+    assert inspection_expired in body
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(
+    ("locale", "window_start", "window_end", "repair_date"),
+    [
+        ("en", "01/07/2024", "09/11/2026", "02/03/2026"),
+        ("he", "1.7.2024", "9.11.2026", "2.3.2026"),
+    ],
+)
+def test_037b_ac18_badge_reason_email_dates_follow_the_recipient_locale(
+    locale: str, window_start: str, window_end: str, repair_date: str
+) -> None:
+    period = {"from": "2024-07-01", "to": "2026-11-09"}
+    seller = Badge(
+        badge="seller",
+        colour="yellow",
+        reasons=[
+            {"rule_id": "seller.claims_not_covered", "params": period},
+        ],
+    )
+    car = Badge(
+        badge="car",
+        colour="yellow",
+        reasons=[
+            {"rule_id": "car.body_repair", "params": {"date": "2026-03-02"}},
+        ],
+    )
+    body = badge_lines(locale, [seller, car])
+    assert (
+        reason_text(
+            locale,
+            "seller.claims_not_covered",
+            {
+                "from": window_start,
+                "to": window_end,
+            },
+        )
+        in body
+    )
+    assert reason_text(locale, "car.body_repair", {"date": repair_date}) in body
+    assert period == {"from": "2024-07-01", "to": "2026-11-09"}
 
 
 def test_035_ac5_ac16_account_emails_only_in_sale_messages(
@@ -460,10 +540,10 @@ def test_035_ac4_bid_receipt_describes_its_event_after_a_later_bid(
         (
             "en",
             "Documents added:\nVehicle licence",
-            "Identity: was Yellow, now Green",
+            "Seller: was Yellow, now Green",
             "Documents removed",
         ),
-        ("he", "מסמכים שנוספו:\nרישיון רכב", "זהות: קודם צהוב, עכשיו ירוק", "מסמכים שהוסרו"),
+        ("he", "מסמכים שנוספו:\nרישיון רכב", "שקיפות: קודם צהוב, עכשיו ירוק", "מסמכים שהוסרו"),
     ],
 )
 def test_035_ac13_change_email_uses_localized_nonempty_sections(
@@ -484,6 +564,25 @@ def test_035_ac13_change_email_uses_localized_nonempty_sections(
     assert added in body and badge in body
     assert removed_heading not in body
     assert body.endswith(f"{SITE}/{locale}/listings/{listing_id}")
+
+
+def test_037b_ac18_legacy_badge_events_and_saved_email_drop_the_old_line(client, sold, db) -> None:
+    world = sold(buyer_locale="en")
+    listing_id = world["listing"]["id"]
+    event_id = str(uuid.uuid4())
+    changed = {"badge": "history", "from": "yellow", "to": "green"}
+    params = {**LISTING_CHANGES, "badge_changes": [changed, *LISTING_CHANGES["badge_changes"]]}
+    arguments = (client, world["buyer"]["id"], "listing_changed", listing_id)
+    response = create(*arguments, event_id=event_id, params=params)
+    assert response.status_code == 201
+    assert "History:" not in response.json()["body"]
+    assert "Seller: was Yellow, now Green" in response.json()["body"]
+    stored = db.get(Notification, uuid.UUID(response.json()["id"]))
+    stored.body = stored.body.replace("Seller: was", "History: was Yellow, now Green\nSeller: was")
+    db.commit()
+    retry = create(*arguments, event_id=event_id, params=params)
+    assert retry.status_code == 200
+    assert "History:" not in retry.json()["body"]
 
 
 @pytest.mark.parametrize(

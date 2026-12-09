@@ -82,7 +82,7 @@ def test_ac3_enums_in_the_schema_are_f1s_value_sets(client, bedrock):
         "petrol", "diesel", "electric", "hybrid_petrol", "hybrid_diesel", "lpg",
     ]  # fmt: skip
     assert properties["gearbox"]["enum"] == ["automatic", "manual"]
-    assert properties["green"]["items"]["enum"] == ["identity", "history", "condition"]
+    assert properties["green"]["items"]["enum"] == ["seller", "car"]
     assert sorted(properties["language"]["enum"]) == ["en", "he"]
 
 
@@ -143,7 +143,7 @@ def test_fa3_valid_filters_are_returned_as_given(client, bedrock):
         "min_seats": 7,
         "make": "טויוטה",
         "no_red": True,
-        "green": ["history"],
+        "green": ["car", "seller"],
     }
     bedrock.replies = [model_reply("שקט ונוח", "he", **filters)]
 

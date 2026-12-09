@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import type { FactSource } from "@/components/badges/ReasonSources";
-import { CLAIM_FIELD, useFactLabel } from "@/components/listing/FactValue";
+import { factEnumKey, useFactLabel } from "@/components/listing/FactValue";
 import { Foreign } from "@/components/text/Bidi";
 import type { CitationOut } from "@/lib/api/types";
 
@@ -19,10 +19,8 @@ function CitedValue({ name, value }: { name: string; value: boolean | number | s
   const enums = useTranslations("enums");
   if (typeof value === "boolean") return values(value ? "yes" : "no");
   if (enums.has(`${name}.${value}`)) return enums(`${name}.${value}`);
-  if (name.startsWith("finding.") && values.has(`finding.${value}`)) return values(`finding.${value}`);
-  if (CLAIM_FIELD.exec(name)?.[2] === "damage_type" && values.has(`damage_type.${value}`)) {
-    return values(`damage_type.${value}`);
-  }
+  const enumKey = factEnumKey(name, value);
+  if (enumKey && values.has(enumKey)) return values(enumKey);
   return <Foreign>{String(value)}</Foreign>;
 }
 

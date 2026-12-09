@@ -32,21 +32,21 @@ from agent.db import make_engine, make_sessionmaker
 from agent.file_store import FileStore, s3_client
 from agent.problems import install_agent_error_handlers
 from agent.registry_client import RegistryClient
+from agent.schemas import MAX_LISTING_FACTS
 from agent.settings import Settings, required
 from agent.tracing import tracer_from_settings
 
 MAX_BODY_BYTES = 64 * 1024
-# A document's pages arrive as text in one body; a long scanned report is well under this.
-MAX_DOCUMENT_BODY_BYTES = 4 * 1024 * 1024
 
-# A question carries the listing's facts and every published seller reply (spec 008b).
-MAX_ANSWER_BODY_BYTES = 1024 * 1024
+# A question carries every verified fact of the listing and every published seller reply
+# (spec 008b, 037 QA-6). A verified fact quotes at most 300 characters (037a VA-2) and holds a
+# value of at most 200 (a note or work line); in Hebrew each takes two UTF-8 bytes, so with its
+# ids, name and JSON keys one fact stays within 2 KiB.
+MAX_FACT_JSON_BYTES = 2 * 1024
+# The question, the listing, two badges and up to 200 seller replies of 1,500 characters.
+MAX_ANSWER_CONTEXT_BYTES = 1024 * 1024
+MAX_ANSWER_BODY_BYTES = MAX_LISTING_FACTS * MAX_FACT_JSON_BYTES + MAX_ANSWER_CONTEXT_BYTES
 
-DOCUMENT_BODY_LIMIT = PathBodyLimit(
-    re.compile(re.escape(INTERNAL_PREFIX) + r"/chunks/documents/[^/]+"),
-    MAX_DOCUMENT_BODY_BYTES,
-    "payload_too_large",
-)
 ANSWER_BODY_LIMIT = PathBodyLimit(
     re.compile(re.escape(INTERNAL_PREFIX) + r"/answers"),
     MAX_ANSWER_BODY_BYTES,
@@ -68,13 +68,15 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     settings = settings or Settings.from_env()
     if configure_logs:
         configure_logging(SERVICE_NAME, settings.log_level)
+    # Botocore's debug logs can include request and response bodies.
+    logging.getLogger("botocore").setLevel(logging.INFO)
 
     app = FastAPI(
         title="TurboBid agent-service",
         version="0.1.0",
         description=(
             "Document chunks, listing cards, model statistics and retrieval (spec 004); "
-            "reading uploaded documents (spec 006b); answering questions on a listing "
+            "reading uploaded documents (spec 037a); answering questions on a listing "
             "(spec 008b); turning a visitor's words into search filters (spec 015a); "
             "writing a listing's title and description (spec 021a); reading a seller's chat "
             "message and plate photo (spec 024a)."
@@ -108,7 +110,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.add_middleware(
         BodySizeLimitMiddleware,
         max_bytes=MAX_BODY_BYTES,
-        path_limits=[DOCUMENT_BODY_LIMIT, ANSWER_BODY_LIMIT, PLATE_PHOTO_BODY_LIMIT],
+        path_limits=[ANSWER_BODY_LIMIT, PLATE_PHOTO_BODY_LIMIT],
     )
     app.add_middleware(RequestIdMiddleware)  # added last, so it runs first
 

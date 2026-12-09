@@ -235,17 +235,17 @@ describe("submit and the check (AC-23)", () => {
 });
 
 describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () => {
-  it("AC-24: shows the three badges as on the listing page, with each reason's sources", async () => {
+  it("AC-24: shows the two badges as on the listing page, with each reason's sources", async () => {
     stubApi({ listing: sellerLiveListing(NOW) });
     renderSellerPage(sellerLiveListing(NOW));
     await settle();
 
     const rows = [...document.querySelectorAll<HTMLElement>("[data-badge]")];
-    expect(rows.map((row) => row.dataset.badge)).toEqual(["identity", "history", "condition"]);
-    const history = rows[1];
-    fireEvent.click(within(history).getByText("History"));
-    expect(history).toHaveTextContent("Ministry of Transport registry, data as of 01/12/2026");
-    expect(history).toHaveTextContent("Insurance claims report, page 2");
+    expect(rows.map((row) => row.dataset.badge)).toEqual(["seller", "car"]);
+    const car = rows[1];
+    fireEvent.click(within(car).getByText("Car"));
+    expect(car).toHaveTextContent("Ministry of Transport registry, data as of 01/12/2026");
+    expect(car).toHaveTextContent("Insurance claims report, page 2");
   });
 
   it("AC-24: each nudge names its document type and has an upload action", async () => {
@@ -256,7 +256,7 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
 
     const nudges = within(section("Improve your checks")).getAllByRole("listitem");
     expect(nudges.map((nudge) => nudge.querySelector("p")?.textContent)).toEqual([
-      "A document of type Garage invoice would improve: Condition.",
+      "Add a document of type Garage invoice.",
     ]);
     expect(within(nudges[0]).getByRole("button", { name: "Upload: Garage invoice" })).toBeInTheDocument();
 
@@ -265,7 +265,7 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
     expect(within(section("Documents")).getByText("invoice.pdf")).toBeInTheDocument();
   });
 
-  it("AC-24: a History badge without a claims report nudges for one", async () => {
+  it("AC-24: AC-9 (TB-8): a missing claims report prompts the seller for Har HaBituach", async () => {
     const withoutClaims = asSellerView(endingSoonListing(NOW));
     stubApi({ listing: withoutClaims });
     renderSellerPage(withoutClaims);
@@ -273,7 +273,7 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
 
     const nudges = within(section("Improve your checks")).getAllByRole("listitem");
     expect(nudges.map((nudge) => nudge.querySelector("p")?.textContent)).toContain(
-      "A document of type Insurance claims report would improve: History.",
+      "Get the Har HaBituach insurance history report. It covers every insurer for three years.",
     );
   });
 
@@ -347,7 +347,7 @@ describe("live document checks (D-1, D-4, D-15, NF-24.a)", () => {
     state.listing = {
       ...listing,
       documents: [reading()],
-      badges: listing.badges.map((badge) => badge.badge === "identity" ? { ...badge, colour: "yellow" } : badge),
+      badges: listing.badges.map((badge) => badge.badge === "seller" ? { ...badge, colour: "yellow" } : badge),
     };
     await act(async () => {
       uploads[0].reject(new ApiError({ status: 409, code: "duplicate_document", request_id: null }));
@@ -358,7 +358,7 @@ describe("live document checks (D-1, D-4, D-15, NF-24.a)", () => {
     expect(within(section("Documents")).getAllByText("new-licence.pdf")).toHaveLength(1);
     expect(within(section("Documents")).getByRole("alert")).toHaveTextContent("This file is already on the listing.");
     expect(screen.getByRole("progressbar", { name: "Uploading still-sending.png" })).toBeInTheDocument();
-    expect(document.querySelector('[data-badge="identity"] [data-colour="yellow"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-badge="seller"] [data-colour="yellow"]')).toBeInTheDocument();
     const reads = listingReads(fetchMock, listing.id);
     await poll(3);
     expect(listingReads(fetchMock, listing.id)).toBe(reads);
@@ -487,7 +487,7 @@ describe("a draft says it is a draft (spec 021 W-12, WS-6)", () => {
 
     expect(checklistRows()).toEqual([
       "At least one photo (Done)Required",
-      "A photo of the odometer, under Documents: without it the History badge is yellow at best (To do)Recommended",
+      "A photo of the odometer, under Documents: without it the Seller badge is yellow at best (To do)Recommended",
       "Send for checks (To do)",
     ]);
   });
@@ -570,7 +570,7 @@ describe("a car with no registry mileage (spec 022 MU-10, MU-11; spec 019 ME-13)
     const warning = screen.getByRole("note");
     expect(warning).toHaveTextContent("The registry has no mileage for this car");
     expect(warning).toHaveTextContent("The listing can go live without proof");
-    expect(warning).toHaveTextContent("its History badge is yellow at best");
+    expect(warning).toHaveTextContent("its Seller badge is yellow at best");
     expect(warning).not.toHaveTextContent("To publish");
     expect(warning.compareDocumentPosition(section("Documents")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send for checks" })).toBeEnabled();
@@ -652,7 +652,7 @@ describe("a car with no registry mileage (spec 022 MU-10, MU-11; spec 019 ME-13)
     expect(within(items[0]).getByRole("button", { name: "Upload: Garage invoice" })).toBeInTheDocument();
     expect(within(items[1]).getByRole("button", { name: "Upload: Inspection report" })).toBeInTheDocument();
     // The badge nudges stay as they were, above the mileage ones.
-    expect(nudges).toHaveTextContent("A document of type Garage invoice would improve: Condition.");
+    expect(nudges).toHaveTextContent("Add a document of type Garage invoice.");
 
     chooseFiles("Upload: Inspection report", [new File(["%PDF"], "bdika.pdf", { type: "application/pdf" })]);
     expect(uploads[0].url).toBe(`/api/listing/listings/${LISTING_IDS.live}/documents`);

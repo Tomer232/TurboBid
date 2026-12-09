@@ -11,14 +11,16 @@ import socket
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from listing.agent_client import AgentClient
-from listing.models import Fact, ModelSpec, Outbox, Question
+from listing.documents import MAX_DOCUMENTS
+from listing.models import Badge, Fact, ModelSpec, Outbox, Question, Recall
 from listing.questions import NEXT_STATUSES, can_move, store_answer
-from listing.schemas import AnswerResult
+from listing.schemas import MAX_CATALOGUE_FIELDS, AnswerResult
 from listing_testkit import (
     add_document,
     close_now,
@@ -30,6 +32,7 @@ from listing_testkit import (
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+AGENT_CONTRACT = Path(__file__).resolve().parents[3] / "contracts" / "openapi" / "agent.json"
 PLATE = "1234567"
 OTHER_PLATE = "7654321"
 
@@ -72,7 +75,10 @@ class FakeAgent:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/internal/v1/answers"
-        self.requests.append(json.loads(request.content))
+        body = json.loads(request.content)
+        self.requests.append(body)
+        if any(len(badge["reasons"]) > 50 for badge in body["badges"]):
+            return httpx.Response(422)
         if self.during_call is not None:
             self.during_call()
         return httpx.Response(self.status, json=self.body)
@@ -130,7 +136,10 @@ def live_listing(client, add_vehicle, plate: str = PLATE) -> dict:
         "read_method": "text",
         "issue_date": "2026-11-30",
         "issuer": "Clearing center",
-        "fields": [field("claims_count", 0), field("period_from", "2020-01-01", "unverified")],
+        "fields": [
+            field("claims_period.1.claims_count", 0) | {"quote": "claims_count: 0"},
+            field("claims_period.1.from", "2020-01-01", "unverified"),
+        ],
     }
     resp = client.put(f"/internal/v1/documents/{document_id}/reading", json=reading)
     assert resp.status_code == 200, resp.text
@@ -210,6 +219,105 @@ def test_ac1_seller_closed_listing_and_no_session_are_refused(
     assert agent.requests == []
 
 
+def test_qa6_many_open_recalls_leave_room_for_the_colour_reason(
+    client, add_vehicle, buyer, agent: FakeAgent, db: Session
+) -> None:
+    db.add_all(
+        Recall(plate=PLATE, recall_id=index, recall_type="service_campaign")
+        for index in range(1, 61)
+    )
+    db.commit()
+    listing = live_listing(client, add_vehicle)
+    car = db.get(Badge, (uuid.UUID(listing["id"]), "car"))
+    assert car is not None
+    colour, *notices = car.reasons
+    assert colour["level"] == "colour"
+    assert len(notices) == 60
+    assert all(reason["rule_id"] == "car.service_recall_open" for reason in notices)
+    car.reasons = [*notices, colour]
+    db.commit()
+
+    response = ask(buyer, listing["id"])
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "answered"
+    sent = next(badge for badge in agent.requests[0]["badges"] if badge["badge"] == "car")
+    assert len(sent["reasons"]) == 50
+    assert sent["reasons"][0]["rule_id"] == colour["rule_id"]
+    assert [r["params"] for r in sent["reasons"][1:]] == [r["params"] for r in notices[:49]]
+
+
+def agent_answer_limits() -> dict[str, Any]:
+    """agent-service's committed `AnswerIn` schema: what its answers endpoint accepts."""
+    return json.loads(AGENT_CONTRACT.read_text(encoding="utf-8"))["components"]["schemas"][
+        "AnswerIn"
+    ]["properties"]
+
+
+def service_visits_reading(document_id: str, invoice_number: int) -> dict:
+    """A garage invoice read into the 037 catalogue: twenty visits of six fields each."""
+    fields = []
+    for visit in range(1, 21):
+        prefix = f"service_visit.{visit}"
+        fields += [
+            field(f"{prefix}.date", f"2024-{(visit - 1) % 12 + 1:02d}-{visit:02d}"),
+            field(f"{prefix}.odometer", invoice_number * 20_000 + visit * 1000),
+            field(f"{prefix}.garage_name", "Garage"),
+            field(f"{prefix}.garage_licence_number", f"G-{visit}"),
+            field(f"{prefix}.work", "Oil and filters"),
+            field(f"{prefix}.kind", "routine"),
+        ]
+    return {
+        "document_id": document_id,
+        "outcome": "read",
+        "document_type": "garage_invoice",
+        "read_method": "text",
+        "issue_date": "2025-01-31",
+        "issuer": "Garage",
+        "fields": fields,
+    }
+
+
+def store_live_reading(client, listing_id: str, reading: dict) -> None:
+    """A document added to a live listing is read through its first live check (spec 035)."""
+    check = f"/internal/v1/listings/{listing_id}/documents/{reading['document_id']}/checks/1"
+    run = str(uuid.uuid4())
+    assert client.post(f"{check}/start", json={"run": run}).status_code == 200
+    result = {"run": run, "revision": str(uuid.uuid4()), "reading": reading}
+    stored = client.put(f"{check}/result", json=result)
+    assert stored.status_code == 200, stored.text
+
+
+def test_037_every_verified_fact_of_five_invoices_reaches_the_agent(
+    client, add_vehicle, buyer, agent: FakeAgent
+) -> None:
+    """Spec 037 / QA-6: five read invoices of twenty visits give 600 document facts, all sent
+    in one request that agent-service's committed contract accepts."""
+    listing = live_listing(client, add_vehicle)
+    document_ids = [listing["document_id"]]
+    for number in range(5):
+        upload = add_document(client, listing["id"], pdf_bytes(seed=100 + number))
+        assert upload.status_code == 201, upload.text
+        document_id = upload.json()["id"]
+        store_live_reading(client, listing["id"], service_visits_reading(document_id, number))
+        document_ids.append(document_id)
+
+    assert ask(buyer, listing["id"]).status_code == 201
+
+    sent = agent.requests[0]
+    invoice_facts = [f for f in sent["facts"] if f["document_type"] == "garage_invoice"]
+    assert len(invoice_facts) == 5 * 20 * 6
+    assert set(sent["listing"]["document_revisions"]) == set(document_ids)
+    assert len(sent["facts"]) <= agent_answer_limits()["facts"]["maxItems"]
+
+
+@pytest.mark.nodb
+def test_037_agent_contract_takes_a_full_catalogue_on_every_document() -> None:
+    """The most verified facts a listing can hold: every document read to the catalogue's
+    limit, with room left for the registry and seller facts."""
+    most_document_facts = MAX_DOCUMENTS * MAX_CATALOGUE_FIELDS
+    assert agent_answer_limits()["facts"]["maxItems"] >= most_document_facts + 100
+
+
 def test_qa1_unknown_or_unpublished_listing_and_bad_text(client, add_vehicle, buyer, agent):
     """QA-1: 404 for an unknown or draft listing; text is 3 to 500 characters after trimming."""
     assert ask(buyer, str(uuid.uuid4())).json()["code"] == "listing_not_found"
@@ -246,7 +354,7 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
         {
             "id": document_facts[0]["id"],
             "source": "document",
-            "name": "claims_count",
+            "name": "claims_period.1.claims_count",
             "value": 0,
             "as_of": "2026-11-30",
             "document_id": listing["document_id"],
@@ -255,17 +363,17 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
             "page": 1,
         }
     ]
-    assert "period_from" not in {f["name"] for f in sent["facts"]}
+    assert "claims_period.1.from" not in {f["name"] for f in sent["facts"]}
     assert {f["source"] for f in sent["facts"]} == {"registry", "seller", "document"}
-    assert [b["badge"] for b in sent["badges"]] == ["identity", "history", "condition"]
+    assert [b["badge"] for b in sent["badges"]] == ["seller", "car"]
     for badge in sent["badges"]:
         assert set(badge) == {"badge", "colour", "reasons"}
-        assert all(set(reason) == {"rule_id", "params"} for reason in badge["reasons"])
+        assert all(set(reason) == {"rule_id", "level", "params"} for reason in badge["reasons"])
     assert sent["statements"] == []
     flat = json.dumps(sent)
     assert "s3_key" not in flat
     assert "nudges" not in flat
-    # A fact's status as a JSON value; the rule id `history.mileage_unverified` may be sent.
+    # A fact's status as a JSON value; the rule id `seller.mileage_unverified` may be sent.
     assert '"unverified"' not in flat
 
 
