@@ -35,6 +35,17 @@ def upgrade() -> None:
     op.execute("DELETE FROM listing.badges")
     op.execute("DELETE FROM listing.facts WHERE source = 'document'")
     op.execute("UPDATE listing.documents SET summary = NULL WHERE summary IS NOT NULL")
+    # The submission worker only reads uploaded documents. A later retry must re-read
+    # these files, including a vehicle licence that blocked the previous submission.
+    op.execute("""
+        UPDATE listing.documents AS d
+        SET status = 'uploaded', check_status = 'pending', document_type = NULL,
+            read_method = NULL, issue_date = NULL, issue_date_found = NULL,
+            issuer = NULL, unreadable_reason = NULL, reading_revision = NULL
+        FROM listing.listings AS l
+        WHERE l.id = d.listing_id AND d.status = 'read'
+          AND l.status IN ('draft', 'checking', 'check_failed')
+    """)
     _badge_constraint("'seller', 'car'")
     _document_constraints(OLD_DOCUMENT_TYPES + ", 'insurance_policy'")
     op.create_table(

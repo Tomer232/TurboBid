@@ -17,10 +17,12 @@ from listing.settings import Settings
 from listing_testkit import (
     add_document,
     alembic_config,
+    create_listing,
     make_live,
     pdf_bytes,
     recreate_database,
     sign_up,
+    transition,
     vehicle_row,
 )
 from sqlalchemy import Connection, Engine, create_engine, inspect, text
@@ -45,7 +47,7 @@ def test_037b_ac20_migration_and_first_service_start(
     engine = app.state.engine
     try:
         with Session(engine) as db:
-            db.add_all(Vehicle(**vehicle_row(plate)) for plate in ("1234567", "7654321"))
+            db.add_all(Vehicle(**vehicle_row(plate)) for plate in ("1234567", "7654321", "1111111"))
             db.commit()
         # Set up the old database before starting the new app's lifespan.
         client = TestClient(app)
@@ -53,6 +55,10 @@ def test_037b_ac20_migration_and_first_service_start(
         live_id = uuid.UUID(make_live(client, "1234567")["id"])
         closed_id = uuid.UUID(make_live(client, "7654321")["id"])
         document_id = uuid.UUID(add_document(client, str(live_id), pdf_bytes()).json()["id"])
+        failed_id = create_listing(client, "1111111")["id"]
+        failed_document_id = add_document(client, failed_id, pdf_bytes()).json()["id"]
+        assert client.post(f"/api/v1/listings/{failed_id}/submit").status_code == 202
+        assert transition(client, failed_id, "check_failed", "licence_mismatch").status_code == 200
         with Session(engine) as db:
             db.get(Listing, closed_id).status = "closed"
             db.get(Listing, closed_id).rank_key = 17
@@ -60,6 +66,10 @@ def test_037b_ac20_migration_and_first_service_start(
             document.status = "read"
             document.document_type = "vehicle_licence"
             document.summary = "An invalidated synthetic reading."
+            failed_document = db.get(Document, uuid.UUID(failed_document_id))
+            failed_document.status = "read"
+            failed_document.document_type = "vehicle_licence"
+            failed_document.check_status = "done"
             db.add(
                 Fact(
                     id=uuid.uuid4(),
@@ -68,6 +78,18 @@ def test_037b_ac20_migration_and_first_service_start(
                     source="document",
                     name="model",
                     value="A synthetic model",
+                    status="verified",
+                    as_of=now.date(),
+                )
+            )
+            db.add(
+                Fact(
+                    id=uuid.uuid4(),
+                    listing_id=uuid.UUID(failed_id),
+                    document_id=uuid.UUID(failed_document_id),
+                    source="document",
+                    name="vin",
+                    value="OTHERVIN000000009",
                     status="verified",
                     as_of=now.date(),
                 )
@@ -87,6 +109,7 @@ def test_037b_ac20_migration_and_first_service_start(
                     )
             db.execute(text("DELETE FROM listing.outbox"))
             db.commit()
+        original_cookies = dict(client.cookies)
         client.close()
 
         command.upgrade(cfg, "0023")
@@ -109,8 +132,44 @@ def test_037b_ac20_migration_and_first_service_start(
                 [recheck] = db.query(Outbox).filter_by(event_type="document.recheck").all()
                 assert recheck.payload["document_id"] == str(document_id)
                 assert db.query(Outbox).filter_by(event_type="badges.reevaluate").count() == 1
+        with TestClient(app) as client:
+            client.cookies.update(original_cookies)
+            _assert_invalidated_licence_still_blocks(client, failed_id, failed_document_id)
     finally:
         engine.dispose()
+
+
+def _assert_invalidated_licence_still_blocks(
+    client: TestClient, listing_id: str, document_id: str
+) -> None:
+    assert client.post(f"/api/v1/listings/{listing_id}/submit").status_code == 202
+    listing_path = f"/internal/v1/listings/{listing_id}"
+    [document] = client.get(listing_path + "/documents").json()["items"]
+    assert (document["id"], document["status"], document["document_type"]) == (
+        document_id,
+        "uploaded",
+        None,
+    )
+    reread = client.put(
+        f"/internal/v1/documents/{document_id}/reading",
+        json={
+            "document_id": document_id,
+            "outcome": "read",
+            "document_type": "vehicle_licence",
+            "read_method": "text",
+            "fields": [
+                {
+                    "name": "vin",
+                    "value": "OTHERVIN000000009",
+                    "quote": "OTHERVIN000000009",
+                    "page": 1,
+                    "status": "verified",
+                }
+            ],
+        },
+    )
+    assert reread.status_code == 200, reread.text
+    assert client.post(listing_path + "/evaluate").json()["blocked"]["code"] == "licence_mismatch"
 
 
 def test_ac22_migrations_from_empty_to_head_and_back(database_url):
