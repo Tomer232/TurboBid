@@ -29,9 +29,12 @@ export function BadgeList({ badges, documents, facts }: BadgeListProps) {
       {explained.length === 0 ? (
         <p className="text-ink-muted">{t("not_evaluated")}</p>
       ) : (
-        inBadgeOrder(explained).map((badge) => (
-          <BadgeRow key={badge.badge} badge={badge} factSources={factSources} />
-        ))
+        <>
+          {inBadgeOrder(explained).map((badge) => (
+            <BadgeRow key={badge.badge} badge={badge} factSources={factSources} />
+          ))}
+          <p className="type-body-sm text-ink-muted">{t("not_checked")}</p>
+        </>
       )}
     </section>
   );

@@ -1,11 +1,13 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { BadgeOut, ListingDetailOut } from "@/lib/api/types";
+import en from "../../../messages/ui/en.json";
 import { liveListing } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
 import { BadgeTiles } from "./BadgeTiles";
 
 const listing: ListingDetailOut = liveListing(Date.parse("2026-12-04T10:00:00Z"));
+const notice = en.badges.not_checked;
 
 function renderTiles(locale: "en" | "he", badges: BadgeOut[] = listing.badges) {
   return renderInApp(<BadgeTiles badges={badges} documents={listing.documents} facts={listing.facts} />, { locale });
@@ -46,6 +48,22 @@ describe("the shield tiles (CP-4, CP-5)", () => {
       "היסטוריה חלקית",
       "נמצאה בעיה במצב הרכב",
     ]);
+  });
+
+  it.each(["mixed colours", "all grey"] as const)("C-14: shows one notice directly after the tiles with %s", (colours) => {
+    const badges = colours === "all grey"
+      ? listing.badges.map((badge): BadgeOut => ({ ...badge, colour: "grey" }))
+      : listing.badges;
+    renderTiles("en", badges);
+
+    const message = screen.getByText(notice);
+    expect(message).toBeVisible();
+    expect(message.previousElementSibling).toBe(screen.getByRole("list"));
+  });
+
+  it("C-14: leaves out the notice when checks have not run", () => {
+    renderTiles("en", []);
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
   });
 
   it("AC-20: a listing with no badges shows three grey tiles with nothing to open", () => {
