@@ -11,6 +11,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import datetime
 
 from sqlalchemy import select
@@ -26,7 +27,8 @@ from listing.models import (
     Fact,
     FactSource,
     FactStatus,
-    ReadMethod,
+    History,
+    LicensedGarage,
 )
 from listing.schemas import (
     BadgeColourOut,
@@ -34,6 +36,7 @@ from listing.schemas import (
     DocumentFactOut,
     ListingDocumentOut,
     ListingFactOut,
+    ReasonOut,
     SellerBadgeOut,
     SellerDocumentFactOut,
     SellerListingDocumentOut,
@@ -59,7 +62,7 @@ def rule_document(document: Document) -> badge_rules.Document:
         issue_date=document.issue_date,
         issue_date_found=bool(document.issue_date_found),
         uploaded_at=document.created_at,
-        read_method=document.read_method or ReadMethod.text.value,
+        read_method=document.read_method,
     )
 
 
@@ -86,7 +89,14 @@ def badge_colours(
 ) -> dict[uuid.UUID, list[BadgeColourOut]]:
     """For lists: each listing's badge colours, in one query."""
     return {
-        listing_id: [BadgeColourOut(badge=b.badge, colour=b.colour) for b in badges]
+        listing_id: [
+            BadgeColourOut(
+                badge=b.badge,
+                colour=b.colour,
+                has_notice=any(reason["level"] == "notice" for reason in b.reasons),
+            )
+            for b in badges
+        ]
         for listing_id, badges in badges_of(db, listing_ids).items()
     }
 
@@ -107,6 +117,63 @@ def seller_badges(db: Session, listing_id: uuid.UUID) -> list[SellerBadgeOut]:
     ]
 
 
+def badge_out(badge: badge_rules.BadgeResult) -> SellerBadgeOut:
+    return SellerBadgeOut(
+        badge=badge.badge,
+        colour=badge.colour,
+        reasons=[
+            ReasonOut(
+                rule_id=reason.rule_id,
+                level=reason.level,
+                params=reason.params,
+                fact_ids=list(reason.fact_ids),
+            )
+            for reason in badge.reasons
+        ],
+        coverage={
+            "present": badge.coverage.present,
+            "possible": badge.coverage.possible,
+            "missing": list(badge.coverage.missing),
+        },
+        nudges=list(badge.nudges),
+    )
+
+
+def _registered_garages(db: Session, values: Iterable[object]) -> dict[str, str | None]:
+    numbers = {badge_rules.station_number(value) for value in values}
+    keys = [int(number) for number in numbers if number is not None and int(number) <= 2**63 - 1]
+    if not keys:
+        return {}
+    rows = db.execute(
+        select(LicensedGarage.licence_number, LicensedGarage.name).where(
+            LicensedGarage.licence_number.in_(keys)
+        )
+    )
+    return {str(number): name for number, name in rows}
+
+
+def with_registry_history(
+    db: Session, plate: str, inputs: badge_rules.RuleInputs
+) -> badge_rules.RuleInputs:
+    rows = db.scalars(
+        select(History).where(
+            History.plate == plate, History.field.in_(["last_test_km", "last_test_date"])
+        )
+    )
+    history = tuple(
+        badge_rules.HistoryRow(row.field, row.old_value, row.seen_until) for row in rows
+    )
+    stations = _registered_garages(
+        db,
+        (
+            fact.value
+            for fact in inputs.facts
+            if fact.status == "verified" and fact.name == "inspection.station_licence_number"
+        ),
+    )
+    return replace(inputs, history=history, licensed_stations=frozenset(stations))
+
+
 def documents_with_facts(db: Session, listing_id: uuid.UUID) -> list[tuple[Document, list[Fact]]]:
     rows = db.execute(
         select(Document, Fact)
@@ -122,8 +189,32 @@ def documents_with_facts(db: Session, listing_id: uuid.UUID) -> list[tuple[Docum
     return list(documents.values())
 
 
+def _garage_licence(fact: Fact) -> bool:
+    return fact.status == FactStatus.verified and badge_rules.is_garage_licence_field(fact.name)
+
+
+def _garage_names(
+    db: Session, documents: list[tuple[Document, list[Fact]]]
+) -> dict[str, str | None]:
+    return _registered_garages(
+        db, (fact.value for _, facts in documents for fact in facts if _garage_licence(fact))
+    )
+
+
+def _document_fact[DocumentFactModel: DocumentFactOut](
+    model: type[DocumentFactModel], fact: Fact, garages: dict[str, str | None]
+) -> DocumentFactModel:
+    result = model.model_validate(fact, from_attributes=True)
+    if _garage_licence(fact) and (number := badge_rules.station_number(fact.value)) in garages:
+        result.garage_registered = True
+        result.registered_garage_name = garages[number]
+    return result
+
+
 def public_documents(db: Session, listing_id: uuid.UUID) -> list[ListingDocumentOut]:
     """Read documents only, with their verified facts (V-1)."""
+    documents = documents_with_facts(db, listing_id)
+    garages = _garage_names(db, documents)
     return [
         ListingDocumentOut(
             id=document.id,
@@ -131,18 +222,21 @@ def public_documents(db: Session, listing_id: uuid.UUID) -> list[ListingDocument
             issue_date=document.issue_date,
             issue_date_found=document.issue_date_found,
             facts=[
-                DocumentFactOut.model_validate(f, from_attributes=True)
+                _document_fact(DocumentFactOut, f, garages)
                 for f in facts
                 if f.status == FactStatus.verified.value
             ],
         )
-        for document, facts in documents_with_facts(db, listing_id)
+        for document, facts in documents
         if document.status == DocumentStatus.read.value
     ]
 
 
 def seller_document(
-    document: Document, facts: list[Fact], now: datetime
+    document: Document,
+    facts: list[Fact],
+    now: datetime,
+    garages: dict[str, str | None] | None = None,
 ) -> SellerListingDocumentOut:
     status = document.check_status
     failure = document.check_failure
@@ -162,7 +256,7 @@ def seller_document(
         issue_date=document.issue_date,
         issue_date_found=document.issue_date_found,
         unreadable_reason=document.unreadable_reason,
-        facts=[SellerDocumentFactOut.model_validate(f, from_attributes=True) for f in facts],
+        facts=[_document_fact(SellerDocumentFactOut, fact, garages or {}) for fact in facts],
         check_status=status,
         check_attempt=document.check_attempt,
         check_failure=failure,
@@ -179,10 +273,9 @@ def seller_documents(
     db: Session, listing_id: uuid.UUID, now: datetime
 ) -> list[SellerListingDocumentOut]:
     """Every document, whatever its status, with every fact (V-2)."""
-    return [
-        seller_document(document, facts, now)
-        for document, facts in documents_with_facts(db, listing_id)
-    ]
+    documents = documents_with_facts(db, listing_id)
+    garages = _garage_names(db, documents)
+    return [seller_document(document, facts, now, garages) for document, facts in documents]
 
 
 def public_facts(db: Session, listing_id: uuid.UUID) -> list[ListingFactOut]:

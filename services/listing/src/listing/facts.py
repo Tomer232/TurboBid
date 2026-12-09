@@ -18,7 +18,7 @@ from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
 from listing.auth import DB
-from listing.badge_rules import licence_mismatches
+from listing.badge_rules import licence_mismatches, normalize_vin
 from listing.check_attempts import CheckAttempt, lock_document
 from listing.clock import Clock
 from listing.models import (
@@ -155,17 +155,25 @@ def replace_submission_facts(db: Session, listing: Listing, now: datetime) -> No
 
 
 def _stored_status(listing: Listing, reading: DocumentReadingIn) -> DocumentStatus:
-    """F-5: on a live listing a licence that contradicts the registry is kept as another
-    car's document, because a live listing cannot be blocked (overview, section 4)."""
-    if (
-        listing.status == ListingStatus.live.value
-        and reading.outcome == "read"
-        and reading.document_type == "vehicle_licence"
-    ):
-        licence = {f.name: f.value for f in reading.fields if f.status == "verified"}
-        if licence_mismatches(licence, listing.plate, listing.car.get("vin")):
+    """SR-2 and F-5: keep a document for another car without publishing its facts."""
+    if reading.outcome != "read":
+        return DocumentStatus(reading.outcome)
+    fields = {field.name: field.value for field in reading.fields if field.status == "verified"}
+    registry_vin = listing.car.get("vin")
+    if reading.document_type == "vehicle_licence":
+        if listing.status == ListingStatus.live and licence_mismatches(
+            fields, listing.plate, registry_vin
+        ):
             return DocumentStatus.other_car
-    return DocumentStatus(reading.outcome)
+    elif registry_vin:
+        expected = normalize_vin(registry_vin)
+        vin = fields.get("vin")
+        ending = fields.get("vin_ending")
+        if (vin is not None and normalize_vin(vin) != expected) or (
+            ending is not None and not expected.endswith(normalize_vin(ending))
+        ):
+            return DocumentStatus.other_car
+    return DocumentStatus.read
 
 
 def _update_document(document: Document, reading: DocumentReadingIn, status: str) -> None:
@@ -176,7 +184,7 @@ def _update_document(document: Document, reading: DocumentReadingIn, status: str
     document.issue_date = reading.issue_date or document.created_at.date()
     document.issue_date_found = reading.issue_date is not None
     document.issuer = reading.issuer
-    document.summary = reading.summary
+    document.summary = None
     document.unreadable_reason = reading.unreadable_reason
 
 

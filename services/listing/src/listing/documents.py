@@ -58,7 +58,7 @@ internal_router = APIRouter(tags=["internal"])
 
 MAX_DOCUMENTS = 10
 MAX_DOCUMENT_BYTES = 10 * MIB
-MAX_PDF_PAGES = 5
+MAX_PDF_PAGES = 20
 DOCUMENT_TYPES = (PDF, JPEG, PNG)
 DOCUMENTS_PATH = "/listings/{listing_id}/documents"
 
@@ -89,7 +89,10 @@ def _read_document(file: UploadFile) -> tuple[UploadedFile, int | None]:
     page_count = count_pdf_pages(upload.data)
     if page_count > MAX_PDF_PAGES:
         raise ProblemError(
-            422, "too_many_pages", f"A PDF document has at most {MAX_PDF_PAGES} pages."
+            422,
+            "too_many_pages",
+            f"A PDF document has at most {MAX_PDF_PAGES} pages.",
+            extra={"max_pages": MAX_PDF_PAGES},
         )
     return upload, page_count
 

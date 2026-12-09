@@ -21,10 +21,15 @@ describe("catalogue check (I-1.a)", () => {
     );
   });
 
-  it("keeps the keys listing-service reads (badge_colours, badge_rules)", () => {
+  it("037b SF-2: keeps the two badge groups listing-service reads", () => {
     const en = readCatalogue("en");
     expect(Object.keys(en.badge_colours)).toEqual(["green", "yellow", "red", "grey"]);
-    expect(Object.keys(en.badge_rules)).toEqual(["identity", "history", "condition"]);
+    expect(Object.keys(en.badge_rules)).toEqual(["seller", "car"]);
+    expect(Object.keys(en.badge_rules.seller)).toHaveLength(12);
+    expect(Object.keys(en.badge_rules.car)).toHaveLength(17);
+    for (const locale of ["he", "en"]) {
+      expect(Object.keys(readEmailCatalogue(locale).badge_names)).toEqual(["seller", "car"]);
+    }
   });
 
   it("spec 009 I-9.a: the email catalogues have the same keys and no empty value", () => {

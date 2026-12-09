@@ -1,118 +1,78 @@
-"""Badge rules (C-3 to C-8, C-12, C-13, C-17): facts in, badges out.
-
-Pure functions only (B-8, C-10). This module imports nothing that reaches a database, the
-network or Bedrock: the caller loads the facts, the registry history rows and the licensed
-station lookup, and passes today's date. The colour tables are in `docs/requirements.md`
-section 6; each row is one rule id in `RULES`.
-
-Four readings of those tables are fixed here, so the rules can always give a badge:
-
-- A badge on which no colour rule fires gets `<badge>.unconfirmed` (yellow), because a
-  badge is never stored without a reason (C-9). This happens, for example, when a licence
-  was read but its model field is missing.
-- `history.no_claims_report` does not fire when `history.nothing_to_judge` does, so the
-  grey History badge of a pre-2017 car with no documents can be reached.
-- An adverse finding in a claims report is red at any age; only green needs a report that
-  is still valid (C-6, C-17, spec 006a B-2).
-- A claims report that is a scan or photo cannot back a green History badge (C-18): where
-  `history.clean` would fire, `history.report_not_original` fires instead, and the nudge
-  asks for that report again. A scan still counts as evidence of a problem, so its red
-  rules fire as usual.
-- A dashboard photo whose reading is far from the typed mileage keeps History from green
-  (spec 019 MM-1, MM-2): `history.mileage_photo_mismatch` is yellow, so `history.clean`
-  cannot fire beside it.
-- A mileage with nothing behind it but the seller's word keeps History from green and from
-  grey (spec 022 MU-2 to MU-4): `history.mileage_unverified` is yellow, and while it fires
-  `history.nothing_to_judge` does not.
-"""
+"""Evaluate verified catalogue and registry facts without I/O (037b, C-10)."""
 
 from __future__ import annotations
 
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime
-from itertools import groupby
+from datetime import date, datetime, timedelta
+from itertools import groupby, pairwise
 from typing import Any, Literal
 
 RED = "red"
 YELLOW = "yellow"
 GREEN = "green"
 GREY = "grey"
-INFO = "info"  # added to the reasons, changes no colour
+NOTICE = "notice"
+BADGES = ("seller", "car")
 
-BADGES = ("identity", "history", "condition")
-
-# Rule id -> the colour it gives. The badge is the part before the dot.
 RULES: dict[str, str] = {
-    "identity.colour_mismatch": RED,
-    "identity.photo_colour_mismatch": YELLOW,
-    "identity.ownership_date_mismatch": RED,
-    "identity.no_licence": YELLOW,
-    "identity.personal_import": YELLOW,
-    "identity.mismatch_explained": YELLOW,
-    "identity.unconfirmed": YELLOW,
-    "identity.licence_matches": GREEN,
-    "history.mileage_rollback": RED,
-    "history.total_loss_or_theft": RED,
-    "history.safety_recall_open": RED,
-    "history.commercial_origin": YELLOW,
-    "history.owner_is_business": YELLOW,
-    "history.structure_or_lpg": YELLOW,
-    "history.partial_claims": YELLOW,
-    "history.no_claims_report": YELLOW,
-    "history.document_expired": YELLOW,
-    "history.report_not_original": YELLOW,
-    "history.mileage_photo_mismatch": YELLOW,
-    "history.mileage_unverified": YELLOW,
-    "history.unconfirmed": YELLOW,
-    "history.clean": GREEN,
-    "history.service_recall_open": INFO,
-    "history.nothing_to_judge": GREY,
-    "condition.safety_fault": RED,
-    "condition.inspection_expired": YELLOW,
-    "condition.minor_findings": YELLOW,
-    "condition.invoices_only": YELLOW,
-    "condition.station_not_licensed": YELLOW,
-    "condition.inspection_mismatch": YELLOW,
-    "condition.unconfirmed": YELLOW,
-    "condition.inspection_ok": GREEN,
-    "condition.no_evidence": GREY,
+    "seller.licence_colour_mismatch": RED,
+    "seller.licence_ownership_date_mismatch": RED,
+    "seller.no_licence": YELLOW,
+    "seller.licence_incomplete": YELLOW,
+    "seller.photo_colour_mismatch": YELLOW,
+    "seller.claims_not_covered": YELLOW,
+    "seller.claims_report_not_original": YELLOW,
+    "seller.mileage_unverified": YELLOW,
+    "seller.no_service_records": YELLOW,
+    "seller.inspection_expired": NOTICE,
+    "seller.station_not_licensed": NOTICE,
+    "seller.complete": GREEN,
+    "car.licence_colour_mismatch": RED,
+    "car.licence_ownership_date_mismatch": RED,
+    "car.mileage_rollback": RED,
+    "car.total_loss_or_theft": RED,
+    "car.safety_recall_open": RED,
+    "car.safety_fault": RED,
+    "car.claims_found": YELLOW,
+    "car.structure_or_lpg": YELLOW,
+    "car.body_repair": YELLOW,
+    "car.service_overdue": YELLOW,
+    "car.minor_findings": YELLOW,
+    "car.personal_import": NOTICE,
+    "car.licence_mismatch_explained": NOTICE,
+    "car.commercial_origin": NOTICE,
+    "car.service_recall_open": NOTICE,
+    "car.clean": GREEN,
+    "car.not_enough_shown": GREY,
 }
 
 COLOUR_PRECEDENCE = (RED, YELLOW, GREEN, GREY)
-
-# C-17: how long a document counts from its issue date.
-REPORT_VALID_DAYS = 30
-INSPECTION_GREEN_DAYS = 90
-
-# C-12: the possible sources of each badge.
-COVERAGE_SOURCES: dict[str, tuple[str, ...]] = {
-    "identity": ("registry", "vehicle_licence"),
-    "history": ("registry", "claims_report"),
-    "condition": ("inspection_report", "garage_invoice"),
-}
-
-# C-13: the documents that let a better rule fire, and how long each one stays current.
-NUDGES: dict[str, tuple[tuple[str, int | None], ...]] = {
-    "identity": (("vehicle_licence", None),),
-    "history": (("claims_report", REPORT_VALID_DAYS),),
-    "condition": (("inspection_report", INSPECTION_GREEN_DAYS),),
-}
-
+CLAIMS_LAG_DAYS = 30
+ALLOWED_GAP_DAYS = 31
+SERVICE_INTERVAL_DAYS = 457
+INSPECTION_VALID_DAYS = 90
+COUNTED_BASES = {"official_report", "insurer_report", "insurer_record", "previous_insurer_letter"}
 COMMERCIAL_ORIGINS = {"leasing", "rental", "driving_school", "state_fleet", "tourism"}
-BUSINESS_OWNERS = {"dealer", "company"}
 SAFETY_SECTIONS = ("chassis_body", "engine", "gearbox", "airbags")
 OTHER_SECTIONS = ("brakes", "suspension")
-FIRST_YEAR_WITH_HISTORY = 2017
-# C-18: reports that give green on History only as the issuer's original PDF.
-ORIGINAL_REQUIRED = ("claims_report",)
-SCANNED = "image"  # the read_method of a scan or photo (spec 006b RD-2)
-# Spec 019 MM-1: how far the typed mileage may be from the dashboard photo's reading.
-PHOTO_MISMATCH_KM = 1000
-# MM-4, spec 022 MU-5: History reasons that a dashboard photo clears.
-CLEARED_BY_ODOMETER_PHOTO = ("history.mileage_photo_mismatch", "history.mileage_unverified")
-_DAMAGE_TYPE = re.compile(r"^claim\.\d+\.damage_type$")
+_DAMAGE_TYPE = re.compile(r"claim\.[1-9][0-9]*\.damage_type")
+_CLAIMS_COUNT = re.compile(r"claims_period\.[1-9][0-9]*\.claims_count")
+_VISIT_DATE = re.compile(r"service_visit\.[1-9][0-9]*\.date")
+_GARAGE_LICENCE = re.compile(r"service_visit\.[1-9][0-9]*\.garage_licence_number")
+NUDGES = {
+    "seller.licence_colour_mismatch": ("vehicle_licence",),
+    "seller.licence_ownership_date_mismatch": ("vehicle_licence",),
+    "seller.no_licence": ("vehicle_licence",),
+    "seller.licence_incomplete": ("vehicle_licence",),
+    "seller.photo_colour_mismatch": ("vehicle_licence",),
+    "seller.claims_not_covered": ("claims_report",),
+    "seller.claims_report_not_original": ("claims_report",),
+    "seller.mileage_unverified": ("odometer_photo", "garage_invoice"),
+    "seller.no_service_records": ("garage_invoice",),
+    "car.not_enough_shown": ("claims_report",),
+}
 
 
 # ---------- inputs and outputs ----------
@@ -138,7 +98,7 @@ class Document:
     issue_date: date
     issue_date_found: bool
     uploaded_at: datetime
-    read_method: str = "text"  # text | image (a scan or photo)
+    read_method: str | None = "text"  # text | image (a scan or photo)
 
 
 @dataclass(frozen=True)
@@ -165,6 +125,10 @@ class Reason:
     rule_id: str
     params: dict[str, Any]
     fact_ids: tuple[str, ...]
+
+    @property
+    def level(self) -> Literal["colour", "notice"]:
+        return "notice" if RULES[self.rule_id] == NOTICE else "colour"
 
 
 @dataclass(frozen=True)
@@ -264,12 +228,12 @@ class DocumentEvidence:
     def field(self, name: str) -> Fact | None:
         return self.fields.get(name)
 
-    def is_current(self, today: date, days: int) -> bool:
-        """B-2: a document whose issue date was not found is never current."""
-        return self.document.issue_date_found and (today - self.document.issue_date).days <= days
+    def value(self, name: str) -> Any:
+        fact = self.field(name)
+        return fact.value if fact is not None else None
 
-    def is_scan(self) -> bool:
-        return self.document.read_method == SCANNED
+    def dated(self, name: str) -> date | None:
+        return as_date(self.value(name))
 
     def describe(self) -> dict[str, Any]:
         return {
@@ -326,17 +290,27 @@ class Evidence:
         fact = self.registry.get(name)
         return fact.value if fact is not None else None
 
-    def has_registry_history(self) -> bool:
-        """History's registry source: mileage (a reading, or "never tested") and owners."""
-        has_mileage = "last_test_km" in self.registry or self.value("never_tested") is True
-        return has_mileage and (as_int(self.value("owner_count")) or 0) > 0
-
     def has_registry_reading(self) -> bool:
         return any(reading.source == "registry" for reading in self.readings)
 
-    def has_document_odometer(self) -> bool:
-        """A verified odometer reading on any read document, dated or not."""
-        return any(document.field("odometer") is not None for document in self.documents)
+    def mileage_evidence(self) -> Reading | None:
+        registry = next(
+            (reading for reading in self.readings if reading.source == "registry"), None
+        )
+        if registry is not None:
+            return registry
+        return next(
+            (
+                reading
+                for reading in self.readings
+                if reading.document is not None
+                and (
+                    reading.document.document_type == "odometer_photo"
+                    or fits_timeline(reading, self.readings)
+                )
+            ),
+            None,
+        )
 
 
 def _reason(rule_id: str, facts: list[Fact | None], **params: Any) -> Reason:
@@ -361,35 +335,48 @@ def _history_readings(history: tuple[HistoryRow, ...]) -> list[Reading]:
     return readings
 
 
-def _dated_well_enough(document: Document) -> bool:
-    """B-3: an inspection or invoice without a found issue date stays off the timeline,
-    because its upload day could place an old reading after a newer one (C-6). An odometer
-    photo is dated by its upload day, which is when it was taken."""
-    undated = not document.issue_date_found
-    return not (undated and document.document_type in ("inspection_report", "garage_invoice"))
+def _document_readings(document: DocumentEvidence) -> list[Reading]:
+    metadata = document.document
+    issue_date = metadata.issue_date if metadata.issue_date_found else None
+    odometer_date = (
+        metadata.uploaded_at.date() if metadata.document_type == "odometer_photo" else issue_date
+    )
+    dates = {
+        "odometer": odometer_date,
+        "inspection.odometer": document.dated("inspection.date") or issue_date,
+    }
+    dates.update(
+        {
+            name.removesuffix(".date") + ".odometer": as_date(fact.value)
+            for name, fact in document.fields.items()
+            if _VISIT_DATE.fullmatch(name)
+        }
+    )
+    readings = []
+    for name, on in dates.items():
+        odometer = document.field(name)
+        km = as_int(odometer.value) if odometer else None
+        if on is not None and odometer is not None and km is not None and km > 0:
+            date_fact = document.field(name.removesuffix(".odometer") + ".date")
+            fact_ids = (odometer.id, date_fact.id) if date_fact is not None else (odometer.id,)
+            readings.append(Reading(km, on, "document", fact_ids, metadata))
+    return readings
 
 
 def mileage_readings(evidence: Evidence, history: tuple[HistoryRow, ...]) -> list[Reading]:
-    readings = []
+    readings = _history_readings(history)
     km_fact = evidence.registry.get("last_test_km")
     date_fact = evidence.registry.get("last_test_date")
+    km = as_int(km_fact.value) if km_fact else None
     test_date = as_date(date_fact.value) if date_fact else None
-    if km_fact is not None and as_int(km_fact.value) and test_date is not None:
-        readings.append(
-            Reading(as_int(km_fact.value), test_date, "registry", (km_fact.id, date_fact.id))
-        )
-    readings += _history_readings(history)
+    if km_fact is not None and date_fact is not None and km is not None and km > 0 and test_date:
+        readings.append(Reading(km, test_date, "registry", (km_fact.id, date_fact.id)))
     for document in evidence.documents:
-        if not _dated_well_enough(document.document):
-            continue
-        odometer = document.field("odometer")
-        km = as_int(odometer.value) if odometer else None
-        if km is not None:
-            on = document.document.issue_date
-            readings.append(Reading(km, on, "document", (odometer.id,), document.document))
+        readings.extend(_document_readings(document))
     seller = evidence.seller.get("mileage")
-    if seller is not None and as_int(seller.value) is not None:
-        readings.append(Reading(as_int(seller.value), seller.as_of, "seller", (seller.id,)))
+    seller_km = as_int(seller.value) if seller else None
+    if seller is not None and seller_km is not None:
+        readings.append(Reading(seller_km, seller.as_of, "seller", (seller.id,)))
     return readings
 
 
@@ -426,7 +413,6 @@ def mileage_label(evidence: Evidence) -> str:
         if (
             document is not None
             and document.document_type in ("inspection_report", "garage_invoice")
-            and document.issue_date_found
             and fits_timeline(reading, evidence.readings)
         ):
             return "confirmed_by_document"
@@ -536,48 +522,7 @@ def _same(name: str, licence_value: Any, registry_value: Any) -> bool:
     )
 
 
-def _explained_or_contradicted(
-    evidence: Evidence, licence: DocumentEvidence, name: str, flag_name: str
-) -> list[Reason]:
-    """A licence value that differs from the registry: explained when the change flag is
-    on; for the colour, red when the flag is off. An unknown flag gives neither (C-6)."""
-    licence_fact = licence.field(name)
-    registry_fact = evidence.registry.get(name)
-    flag = evidence.registry.get(flag_name)
-    if licence_fact is None or registry_fact is None or flag is None:
-        return []
-    if _same(name, licence_fact.value, registry_fact.value):
-        return []
-    used = [licence_fact, registry_fact, flag]
-    values = {"field": name, "licence": licence_fact.value, "registry": registry_fact.value}
-    if flag.value is True:
-        return [_reason("identity.mismatch_explained", used, **values)]
-    if name == "colour":
-        return [_reason("identity.colour_mismatch", used, **values)]
-    return []
-
-
-def _ownership_date_mismatch(evidence: Evidence, licence: DocumentEvidence) -> list[Reason]:
-    """The registry keeps owner periods by month, so the licence date is compared by month."""
-    licence_fact = licence.field("ownership_date")
-    registry_fact = evidence.registry.get("last_owner_since")
-    licence_date = as_date(licence_fact.value) if licence_fact else None
-    if licence_date is None or registry_fact is None:
-        return []
-    if licence_date.strftime("%Y-%m") == registry_fact.value:
-        return []
-    return [
-        _reason(
-            "identity.ownership_date_mismatch",
-            [licence_fact, registry_fact],
-            licence=licence_date.isoformat(),
-            registry=registry_fact.value,
-        )
-    ]
-
-
-# Licence field -> the registry facts it may match (spec 006a, identity.licence_matches).
-LICENCE_MATCHES: dict[str, tuple[str, ...]] = {
+LICENCE_MATCHES = {
     "plate": ("plate",),
     "vin": ("vin",),
     "model": ("model", "commercial_name"),
@@ -586,347 +531,451 @@ LICENCE_MATCHES: dict[str, tuple[str, ...]] = {
 }
 
 
-def _licence_matches(evidence: Evidence, licence: DocumentEvidence) -> list[Reason]:
-    used: list[Fact] = []
+def _licence_matches(evidence: Evidence, licence: DocumentEvidence) -> list[Fact]:
+    matched = []
     for name, registry_names in LICENCE_MATCHES.items():
-        licence_fact = licence.field(name)
+        field = licence.field(name)
+        if field is None:
+            return []
         match = next(
             (
-                evidence.registry[r]
-                for r in registry_names
-                if r in evidence.registry
-                and licence_fact is not None
-                and _same(name, licence_fact.value, evidence.registry[r].value)
+                evidence.registry[key]
+                for key in registry_names
+                if key in evidence.registry
+                and _same(name, field.value, evidence.registry[key].value)
             ),
             None,
         )
         if match is None:
             return []
-        used += [licence_fact, match]
-    return [_reason("identity.licence_matches", used, document_id=licence.document.id)]
+        matched.extend((field, match))
+    return matched
 
 
-def identity_reasons(evidence: Evidence) -> list[Reason]:
+def _licence_findings(evidence: Evidence, licence: DocumentEvidence) -> list[Reason]:
     reasons = []
-    if evidence.photo_colour_mismatch:
-        reasons.append(_reason("identity.photo_colour_mismatch", []))
+    for name, flag_name in (
+        ("colour", "flag.colour_changed"),
+        ("tyre_front", "flag.tyre_changed"),
+        ("tyre_rear", "flag.tyre_changed"),
+    ):
+        field = licence.field(name)
+        registry = evidence.registry.get(name)
+        flag = evidence.registry.get(flag_name)
+        if (
+            field is None
+            or registry is None
+            or flag is None
+            or _same(name, field.value, registry.value)
+        ):
+            continue
+        values = {"field": name, "licence": field.value, "registry": registry.value}
+        if flag.value is True:
+            reasons.append(
+                _reason("car.licence_mismatch_explained", [field, registry, flag], **values)
+            )
+        elif name == "colour" and flag.value is False:
+            reasons.extend(
+                _reason(f"{badge}.licence_colour_mismatch", [field, registry, flag], **values)
+                for badge in BADGES
+            )
+
+    owner = evidence.registry.get("last_owner_since")
+    ownership = licence.field("ownership_date")
+    on = licence.dated("ownership_date")
+    if owner is not None and on is not None and on.strftime("%Y-%m") != owner.value:
+        reasons.extend(
+            _reason(
+                f"{badge}.licence_ownership_date_mismatch",
+                [ownership, owner],
+                licence=on.isoformat(),
+                registry=owner.value,
+            )
+            for badge in BADGES
+        )
+    return reasons
+
+
+@dataclass(frozen=True)
+class Window:
+    start: date
+    end: date
+
+    @property
+    def days(self) -> int:
+        return (self.end - self.start).days
+
+    def params(self) -> dict[str, str]:
+        if self.days <= 0:
+            return {}
+        return {"from": self.start.isoformat(), "to": self.end.isoformat()}
+
+
+def ownership_window(today: date, registry_month: Any, licence_date: date | None) -> Window:
+    """OW-1: cap ownership at three calendar years, including a leap-day evaluation."""
+    year = today.year - 3
+    limit = date(year, 2, 28) if (today.month, today.day) == (2, 29) else today.replace(year=year)
+    since = as_date(f"{registry_month}-01") or licence_date or limit
+    return Window(max(since, limit), today - timedelta(days=CLAIMS_LAG_DAYS))
+
+
+@dataclass(frozen=True)
+class ClaimsPeriod:
+    window: Window
+    facts: tuple[Fact, ...]
+    original: bool
+
+
+def _claims_periods(evidence: Evidence, window: Window) -> list[ClaimsPeriod]:
+    periods = []
+    for document in evidence.documents:
+        metadata = document.document
+        if not metadata.issue_date_found or metadata.read_method not in ("text", "image"):
+            continue
+        for name, count in document.fields.items():
+            if not _CLAIMS_COUNT.fullmatch(name) or type(count.value) is not int or count.value < 0:
+                continue
+            prefix = name.removesuffix(".claims_count")
+            start = document.field(f"{prefix}.from")
+            end = document.field(f"{prefix}.to")
+            basis = document.field(f"{prefix}.basis")
+            if start is None or end is None or basis is None or basis.value not in COUNTED_BASES:
+                continue
+            stated_start = as_date(start.value)
+            stated_end = as_date(end.value)
+            if stated_start is None or stated_end is None:
+                continue
+            covered = Window(
+                max(window.start, stated_start),
+                min(window.end, stated_end, metadata.issue_date),
+            )
+            if covered.days >= 0:
+                periods.append(
+                    ClaimsPeriod(
+                        covered, (start, end, count, basis), metadata.read_method == "text"
+                    )
+                )
+    return periods
+
+
+def _uncovered(window: Window, covered: list[Window]) -> list[Window]:
+    gaps = []
+    cursor = window.start
+    for period in sorted(covered, key=lambda period: period.start):
+        if (period.start - cursor).days > ALLOWED_GAP_DAYS:
+            gaps.append(Window(cursor, period.start))
+        cursor = max(cursor, period.end)
+    if (window.end - cursor).days > ALLOWED_GAP_DAYS:
+        gaps.append(Window(cursor, window.end))
+    return gaps
+
+
+def _claims_coverage(evidence: Evidence, window: Window) -> tuple[list[Fact], Reason | None]:
+    periods = _claims_periods(evidence, window)
+    originals = [period for period in periods if period.original]
+    gaps = _uncovered(window, [period.window for period in originals])
+    facts = [fact for period in originals for fact in period.facts]
+    if not gaps:
+        return facts, None
+    if not _uncovered(window, [period.window for period in periods]):
+        examined = [fact for period in periods for fact in period.facts]
+        return facts, _reason("seller.claims_report_not_original", examined, **window.params())
+    return facts, _reason(
+        "seller.claims_not_covered", facts, **window.params(), gaps=[gap.params() for gap in gaps]
+    )
+
+
+def _claims_findings(evidence: Evidence) -> list[Reason]:
+    reasons = []
+    for document in evidence.documents:
+        damage = [fact for name, fact in document.fields.items() if _DAMAGE_TYPE.fullmatch(name)]
+        severe = [fact for fact in damage if fact.value in ("total_loss", "theft")]
+        claims = [fact for fact in damage if fact.value == "partial"]
+        claims.extend(
+            fact
+            for name, fact in document.fields.items()
+            if _CLAIMS_COUNT.fullmatch(name) and (as_int(fact.value) or 0) > 0
+        )
+        if severe:
+            reasons.append(_reason("car.total_loss_or_theft", severe, **document.describe()))
+        if claims:
+            reasons.append(_reason("car.claims_found", claims, **document.describe()))
+    return reasons
+
+
+@dataclass(frozen=True)
+class ServiceVisit:
+    on: date
+    date_fact: Fact
+    kind: Fact | None
+
+
+def _service_visits(evidence: Evidence) -> list[ServiceVisit]:
+    visits = []
+    for document in evidence.documents:
+        for name, found in document.fields.items():
+            if _VISIT_DATE.fullmatch(name) and (on := as_date(found.value)):
+                kind = document.field(name.removesuffix(".date") + ".kind")
+                visits.append(ServiceVisit(on, found, kind))
+    return visits
+
+
+def is_garage_licence_field(name: str) -> bool:
+    return _GARAGE_LICENCE.fullmatch(name) is not None
+
+
+def _service_findings(
+    visits: list[ServiceVisit], in_window: list[ServiceVisit], window: Window
+) -> list[Reason]:
+    reasons = [
+        _reason("car.body_repair", [visit.date_fact, visit.kind], date=visit.on.isoformat())
+        for visit in visits
+        if visit.kind is not None and visit.kind.value == "body_repair"
+    ]
+    if not in_window:
+        return reasons
+    routine = [
+        visit for visit in in_window if visit.kind is not None and visit.kind.value == "routine"
+    ]
+    dates = [window.start, *sorted(visit.on for visit in routine), window.end]
+    longest = max((Window(start, end) for start, end in pairwise(dates)), key=lambda gap: gap.days)
+    if longest.days > SERVICE_INTERVAL_DAYS:
+        used = [fact for visit in in_window for fact in (visit.date_fact, visit.kind)]
+        reasons.append(_reason("car.service_overdue", used, **longest.params()))
+    return reasons
+
+
+def _registry_findings(evidence: Evidence) -> list[Reason]:
+    reasons = []
     outcome = evidence.registry.get("lookup_outcome")
     if outcome is not None and outcome.value == "ok_personal_import":
-        reasons.append(_reason("identity.personal_import", [outcome]))
-    licence = evidence.newest("vehicle_licence")
-    if licence is None:
-        return [*reasons, _reason("identity.no_licence", [])]
-    reasons += _explained_or_contradicted(evidence, licence, "colour", "flag.colour_changed")
-    for tyre in ("tyre_front", "tyre_rear"):
-        reasons += _explained_or_contradicted(evidence, licence, tyre, "flag.tyre_changed")
-    reasons += _ownership_date_mismatch(evidence, licence)
-    reasons += _licence_matches(evidence, licence)
-    return reasons
-
-
-# ---------- history (C-4) ----------
-
-
-def _registry_history_reasons(evidence: Evidence) -> list[Reason]:
-    reasons = []
+        reasons.append(_reason("car.personal_import", [outcome]))
     origin = evidence.registry.get("original_use")
     if origin is not None and origin.value in COMMERCIAL_ORIGINS:
-        reasons.append(_reason("history.commercial_origin", [origin], original_use=origin.value))
-    owner = evidence.registry.get("owner_type")
-    if owner is not None and owner.value in BUSINESS_OWNERS:
-        reasons.append(_reason("history.owner_is_business", [owner], owner_type=owner.value))
-    for flag_name in ("flag.structural_change", "flag.lpg_added"):
-        flag = evidence.registry.get(flag_name)
+        reasons.append(_reason("car.commercial_origin", [origin], original_use=origin.value))
+    for name in ("flag.structural_change", "flag.lpg_added"):
+        flag = evidence.registry.get(name)
         if flag is not None and flag.value is True:
-            reasons.append(_reason("history.structure_or_lpg", [flag], flag=flag_name))
+            reasons.append(_reason("car.structure_or_lpg", [flag], flag=name))
+    recalls = {
+        "safety_defect": "car.safety_recall_open",
+        "service_campaign": "car.service_recall_open",
+    }
     for name, fact in evidence.registry.items():
-        if name.startswith("recall.") and fact.value == "safety_defect":
-            reasons.append(_reason("history.safety_recall_open", [fact], recall_id=name[7:]))
-        if name.startswith("recall.") and fact.value == "service_campaign":
-            reasons.append(_reason("history.service_recall_open", [fact], recall_id=name[7:]))
+        if name.startswith("recall.") and fact.value in recalls:
+            reasons.append(_reason(recalls[fact.value], [fact], recall_id=name[7:]))
     return reasons
 
 
-def _nothing_to_judge(evidence: Evidence) -> bool:
-    first = evidence.registry.get("first_registration")
-    year = as_int(str(first.value)[:4]) if first else None
-    return year is not None and year < FIRST_YEAR_WITH_HISTORY and not evidence.documents
+def _inspection_date(inspection: DocumentEvidence) -> date | None:
+    document = inspection.document
+    return inspection.dated("inspection.date") or (
+        document.issue_date if document.issue_date_found else None
+    )
 
 
-def _expired(document: DocumentEvidence, today: date, days: int) -> list[Reason]:
-    if document.is_current(today, days):
-        return []
-    return [Reason("history.document_expired", document.describe(), ())]
-
-
-def _claims_reasons(evidence: Evidence) -> list[Reason]:
-    report = evidence.newest("claims_report")
-    if report is None:
-        no_report = not _nothing_to_judge(evidence)
-        return [_reason("history.no_claims_report", [])] if no_report else []
-    damage = [f for name, f in report.fields.items() if _DAMAGE_TYPE.match(name)]
-    severe = [f for f in damage if f.value in ("total_loss", "theft")]
-    partial = [f for f in damage if f.value == "partial"]
-    reasons = []
-    if severe:
-        reasons.append(_reason("history.total_loss_or_theft", severe, **report.describe()))
-    if partial:
-        reasons.append(_reason("history.partial_claims", partial, **report.describe()))
-    return reasons + _expired(report, evidence.today, REPORT_VALID_DAYS)
-
-
-def _clean(evidence: Evidence, reasons: list[Reason]) -> list[Reason]:
-    """Green: registry history, a valid claims report with zero claims, nothing adverse."""
-    if any(RULES[r.rule_id] in (RED, YELLOW) for r in reasons):
-        return []
-    report = evidence.newest("claims_report")
-    if report is None or not evidence.has_registry_history():
-        return []
-    count = report.field("claims_count")
-    has_claims = any(_DAMAGE_TYPE.match(name) for name in report.fields)
-    zero_claims = count is not None and as_int(count.value) == 0 and not has_claims
-    if not zero_claims or not report.is_current(evidence.today, REPORT_VALID_DAYS):
-        return []
-    scans = _scanned_reports(evidence)
-    if scans:
-        return [_reason("history.report_not_original", [], **scan.describe()) for scan in scans]
-    used = [count, evidence.registry.get("owner_count"), evidence.registry.get("last_test_km")]
-    return [_reason("history.clean", used, **report.describe())]
-
-
-def _scanned_reports(evidence: Evidence) -> list[DocumentEvidence]:
-    """C-18: the newest reports of the types in ORIGINAL_REQUIRED that are a scan or photo."""
-    newest = [evidence.newest(document_type) for document_type in ORIGINAL_REQUIRED]
-    return [report for report in newest if report is not None and report.is_scan()]
-
-
-def _newest_photo_reading(evidence: Evidence) -> Fact | None:
-    """MM-1: the verified reading of the most recently uploaded odometer photo that has one."""
-    photos = [
-        d
-        for d in evidence.documents
-        if d.document.document_type == "odometer_photo" and d.field("odometer") is not None
-    ]
-    newest = max(photos, key=lambda d: d.document.uploaded_at, default=None)
-    return newest.field("odometer") if newest is not None else None
-
-
-def _mileage_photo_mismatch(evidence: Evidence) -> list[Reason]:
-    """MM-1, MM-6: the typed mileage against the dashboard photo only. Invoices and
-    inspections are older than the listing and are judged by the timeline instead."""
-    typed = evidence.seller.get("mileage")
-    photo = _newest_photo_reading(evidence)
-    typed_km = as_int(typed.value) if typed else None
-    photo_km = as_int(photo.value) if photo else None
-    if typed_km is None or photo_km is None or abs(typed_km - photo_km) <= PHOTO_MISMATCH_KM:
-        return []
-    return [
-        _reason(
-            "history.mileage_photo_mismatch",
-            [typed, photo],
-            typed_km=typed_km,
-            photo_km=photo_km,
-        )
-    ]
-
-
-def _mileage_unverified(evidence: Evidence) -> list[Reason]:
-    """Spec 022 MU-2, MU-3: on any car, tested or not, a typed mileage that neither the
-    registry nor a document backs is the seller's word only."""
-    if evidence.has_registry_reading() or evidence.has_document_odometer():
-        return []
-    typed = evidence.seller.get("mileage")
-    typed_km = as_int(typed.value) if typed else None
-    return [_reason("history.mileage_unverified", [typed], mileage=typed_km)]
-
-
-def history_reasons(evidence: Evidence) -> list[Reason]:
-    reasons = []
-    rollback = find_rollback(evidence.readings)
-    if rollback is not None:
-        higher, lower = rollback
-        reasons.append(
-            Reason(
-                "history.mileage_rollback",
-                {"higher": higher.describe(), "lower": lower.describe()},
-                higher.fact_ids + lower.fact_ids,
-            )
-        )
-    reasons += _mileage_photo_mismatch(evidence)
-    unverified = _mileage_unverified(evidence)
-    reasons += unverified
-    reasons += _registry_history_reasons(evidence)
-    reasons += _claims_reasons(evidence)
-    if _nothing_to_judge(evidence) and not unverified:
-        reasons.append(
-            _reason("history.nothing_to_judge", [evidence.registry.get("first_registration")])
-        )
-    return reasons + _clean(evidence, reasons)
-
-
-# ---------- condition (C-5) ----------
+def _newest_inspection(evidence: Evidence) -> DocumentEvidence | None:
+    return max(
+        (
+            document
+            for document in evidence.documents
+            if document.document.document_type == "inspection_report"
+            or any(name.startswith("inspection.") for name in document.fields)
+        ),
+        key=lambda inspection: _inspection_date(inspection) or date.min,
+        default=None,
+    )
 
 
 def _findings(inspection: DocumentEvidence, sections: tuple[str, ...], level: str) -> list[Fact]:
-    found = [inspection.field(f"finding.{section}") for section in sections]
+    found = [inspection.field(f"inspection.finding.{section}") for section in sections]
     return [fact for fact in found if fact is not None and fact.value == level]
 
 
-def _station_licensed(evidence: Evidence, inspection: DocumentEvidence) -> bool:
-    number = inspection.field("station_licence_number")
-    return number is not None and station_number(number.value) in evidence.licensed_stations
-
-
-def _odometer_fits(evidence: Evidence, inspection: DocumentEvidence) -> bool | None:
-    """None when the inspection carries no verified odometer reading."""
-    reading = next((r for r in evidence.readings if r.document == inspection.document), None)
-    return None if reading is None else fits_timeline(reading, evidence.readings)
-
-
-def _inspection_mismatch(evidence: Evidence, inspection: DocumentEvidence) -> list[Reason]:
-    vin = inspection.field("vin")
-    registry_vin = evidence.registry.get("vin")
-    odometer = inspection.field("odometer")
-    vin_differs = (
-        vin is not None
-        and registry_vin is not None
-        and not _same("vin", vin.value, registry_vin.value)
-    )
-    odometer_off = _odometer_fits(evidence, inspection) is False
-    if not vin_differs and not odometer_off:
-        return []
-    return [
-        _reason(
-            "condition.inspection_mismatch",
-            [vin, registry_vin, odometer],
-            vin_differs=vin_differs,
-            odometer_off_timeline=odometer_off,
-            **inspection.describe(),
-        )
-    ]
-
-
-def _matches_registry(evidence: Evidence, inspection: DocumentEvidence, name: str) -> bool:
-    document_fact = inspection.field(name)
-    registry_fact = evidence.registry.get(name)
-    if document_fact is None or registry_fact is None:
-        return False
-    return _same(name, document_fact.value, registry_fact.value)
-
-
-def _inspection_ok(evidence: Evidence, inspection: DocumentEvidence) -> list[Reason]:
-    if (
-        not inspection.is_current(evidence.today, INSPECTION_GREEN_DAYS)
-        or not _station_licensed(evidence, inspection)
-        or not _matches_registry(evidence, inspection, "plate")
-        or not _matches_registry(evidence, inspection, "vin")
-        or _odometer_fits(evidence, inspection) is not True
-        or _findings(inspection, SAFETY_SECTIONS, "fault")
-    ):
-        return []
-    used_names = ("plate", "vin", "odometer", "station_licence_number")
-    used = [inspection.field(name) for name in used_names]
-    return [_reason("condition.inspection_ok", used, **inspection.describe())]
-
-
-def condition_reasons(evidence: Evidence) -> list[Reason]:
-    inspection = evidence.newest("inspection_report")
-    if inspection is None:
-        if evidence.newest("garage_invoice") is not None:
-            return [_reason("condition.invoices_only", [])]
-        return [_reason("condition.no_evidence", [])]
+def _inspection_findings(
+    evidence: Evidence, inspection: DocumentEvidence
+) -> tuple[bool, list[Reason]]:
+    notices = []
     described = inspection.describe()
-    reasons = []
+    on = _inspection_date(inspection)
+    if on is None or (evidence.today - on).days > INSPECTION_VALID_DAYS:
+        notices.append(
+            _reason("seller.inspection_expired", [inspection.field("inspection.date")], **described)
+        )
+    station = inspection.field("inspection.station_licence_number")
+    if station is None or station_number(station.value) not in evidence.licensed_stations:
+        notices.append(_reason("seller.station_not_licensed", [station], **described))
+    if notices:
+        return False, notices
+
     faults = _findings(inspection, SAFETY_SECTIONS, "fault")
     if faults:
-        sections = [f.name.removeprefix("finding.") for f in faults]
-        reasons.append(_reason("condition.safety_fault", faults, sections=sections, **described))
-    if not inspection.is_current(evidence.today, INSPECTION_GREEN_DAYS):
-        reasons.append(_reason("condition.inspection_expired", [], **described))
+        sections = [fact.name.removeprefix("inspection.finding.") for fact in faults]
+        return True, [
+            _reason("car.safety_fault", [*faults, station], sections=sections, **described)
+        ]
     lesser = _findings(inspection, SAFETY_SECTIONS + OTHER_SECTIONS, "minor")
     lesser += _findings(inspection, OTHER_SECTIONS, "fault")
     if lesser:
-        reasons.append(_reason("condition.minor_findings", lesser, **described))
-    if not _station_licensed(evidence, inspection):
-        station = inspection.field("station_licence_number")
-        reasons.append(_reason("condition.station_not_licensed", [station], **described))
-    reasons += _inspection_mismatch(evidence, inspection)
-    return reasons + _inspection_ok(evidence, inspection)
+        return True, [_reason("car.minor_findings", [*lesser, station], **described)]
+    return True, []
 
 
-# ---------- combining: colour, coverage, nudges ----------
-
-
-def coverage(evidence: Evidence, badge: str) -> Coverage:
-    present_registry = {
-        "identity": "lookup_outcome" in evidence.registry,
-        "history": evidence.has_registry_history(),
-    }
-    missing = [
-        source
-        for source in COVERAGE_SOURCES[badge]
-        if not (
-            present_registry.get(badge, False)
-            if source == "registry"
-            else evidence.newest(source) is not None
+def _rollback_reason(evidence: Evidence) -> list[Reason]:
+    rollback = find_rollback(evidence.readings)
+    if rollback is None:
+        return []
+    higher, lower = rollback
+    return [
+        Reason(
+            "car.mileage_rollback",
+            {"higher": higher.describe(), "lower": lower.describe()},
+            higher.fact_ids + lower.fact_ids,
         )
     ]
-    possible = len(COVERAGE_SOURCES[badge])
-    return Coverage(possible - len(missing), possible, tuple(missing))
 
 
-def nudges(
-    evidence: Evidence, badge: str, colour: str, reasons: tuple[Reason, ...]
-) -> tuple[str, ...]:
-    """C-13: documents that are missing, or no longer current, for a badge that is not green.
-    MM-4, spec 022 MU-5: a dashboard photo that agrees clears a disagreeing photo or a
-    mileage nobody verified."""
-    if colour == GREEN:
-        return ()
-
-    def wanted(document_type: str, valid_days: int | None) -> bool:
-        document = evidence.newest(document_type)
-        if document is None:
-            return True
-        if document_type in ORIGINAL_REQUIRED and document.is_scan():
-            return True  # C-18: the original PDF from the issuer
-        return valid_days is not None and not document.is_current(evidence.today, valid_days)
-
-    wanted_documents = tuple(name for name, valid_days in NUDGES[badge] if wanted(name, valid_days))
-    if any(r.rule_id in CLEARED_BY_ODOMETER_PHOTO for r in reasons):
-        wanted_documents += ("odometer_photo",)
-    return wanted_documents
-
-
-def combine(badge: str, fired: list[Reason]) -> tuple[str, tuple[Reason, ...]]:
-    """The worst colour any firing rule gives; its reasons, plus the informational ones."""
+def _badge(badge: str, fired: list[Reason], sources: dict[str, bool]) -> BadgeResult:
     colours = {RULES[reason.rule_id] for reason in fired}
-    colour = next((c for c in COLOUR_PRECEDENCE if c in colours), None)
-    if colour is None:
-        fired = [Reason(f"{badge}.unconfirmed", {}, ()), *fired]
-        colour = YELLOW
-    return colour, tuple(r for r in fired if RULES[r.rule_id] in (colour, INFO))
+    colour = next(colour for colour in COLOUR_PRECEDENCE if colour in colours)
+    reasons = (
+        *(reason for reason in fired if RULES[reason.rule_id] == colour),
+        *(reason for reason in fired if reason.level == NOTICE),
+    )
+    missing = tuple(name for name, present in sources.items() if not present)
+    coverage = Coverage(len(sources) - len(missing), len(sources), missing)
+    nudges = tuple(
+        dict.fromkeys(document for reason in reasons for document in NUDGES.get(reason.rule_id, ()))
+    )
+    return BadgeResult(badge, colour, reasons, coverage, nudges)
 
 
-BADGE_RULES = {
-    "identity": identity_reasons,
-    "history": history_reasons,
-    "condition": condition_reasons,
-}
+@dataclass(frozen=True)
+class BadgeEvidence:
+    window: Window
+    service_window: Window
+    ownership: Fact | None
+    licence: DocumentEvidence | None
+    licence_matches: list[Fact]
+    claims: list[Fact]
+    claims_gap: Reason | None
+    visits: list[ServiceVisit]
+    visits_in_window: list[ServiceVisit]
+    mileage: Reading | None
+    inspection_shown: bool
+    findings: list[Reason]
+
+
+def _badge_evidence(evidence: Evidence) -> BadgeEvidence:
+    licence = evidence.newest("vehicle_licence")
+    ownership = evidence.registry.get("last_owner_since") or (
+        licence.field("ownership_date") if licence else None
+    )
+    window = ownership_window(
+        evidence.today,
+        evidence.value("last_owner_since"),
+        licence.dated("ownership_date") if licence else None,
+    )
+    service_window = Window(window.start, evidence.today)
+    claims, gap = _claims_coverage(evidence, window)
+    visits = _service_visits(evidence)
+    in_window = [
+        visit for visit in visits if service_window.start <= visit.on <= service_window.end
+    ]
+    inspection = _newest_inspection(evidence)
+    inspection_shown, findings = (
+        _inspection_findings(evidence, inspection) if inspection else (False, [])
+    )
+    if licence is not None:
+        findings += _licence_findings(evidence, licence)
+    return BadgeEvidence(
+        window,
+        service_window,
+        ownership,
+        licence,
+        _licence_matches(evidence, licence) if licence else [],
+        claims,
+        gap,
+        visits,
+        in_window,
+        evidence.mileage_evidence(),
+        inspection_shown,
+        findings,
+    )
+
+
+def _seller_badge(evidence: Evidence, checked: BadgeEvidence) -> BadgeResult:
+    reasons = [reason for reason in checked.findings if reason.rule_id.startswith("seller.")]
+    if checked.licence is None:
+        reasons.append(_reason("seller.no_licence", []))
+    elif not checked.licence_matches and not any(
+        RULES[reason.rule_id] == RED for reason in reasons
+    ):
+        reasons.append(_reason("seller.licence_incomplete", [], **checked.licence.describe()))
+    if evidence.photo_colour_mismatch:
+        reasons.append(_reason("seller.photo_colour_mismatch", []))
+    if checked.claims_gap is not None:
+        reasons.append(checked.claims_gap)
+    if checked.mileage is None:
+        mileage = evidence.seller.get("mileage")
+        reasons.append(
+            _reason(
+                "seller.mileage_unverified", [mileage], mileage=mileage.value if mileage else None
+            )
+        )
+    sources = {
+        "vehicle_licence": bool(checked.licence_matches),
+        "claims_report": checked.claims_gap is None,
+        "mileage": checked.mileage is not None,
+    }
+    if checked.service_window.days >= SERVICE_INTERVAL_DAYS:
+        sources["service_records"] = bool(checked.visits_in_window)
+        if not checked.visits_in_window:
+            reasons.append(
+                _reason(
+                    "seller.no_service_records",
+                    [checked.ownership],
+                    **checked.service_window.params(),
+                )
+            )
+    sources["inspection_report"] = checked.inspection_shown
+    if all(RULES[reason.rule_id] == NOTICE for reason in reasons):
+        sources_used = [checked.ownership, *checked.licence_matches, *checked.claims]
+        sources_used.extend(visit.date_fact for visit in checked.visits_in_window)
+        ids = tuple(fact.id for fact in sources_used if fact is not None)
+        if checked.mileage is not None:
+            ids += checked.mileage.fact_ids
+        reasons.append(Reason("seller.complete", checked.window.params(), ids))
+    return _badge("seller", reasons, sources)
+
+
+def _car_badge(evidence: Evidence, checked: BadgeEvidence) -> BadgeResult:
+    reasons = [reason for reason in checked.findings if reason.rule_id.startswith("car.")]
+    reasons += _registry_findings(evidence)
+    reasons += _rollback_reason(evidence)
+    reasons += _claims_findings(evidence)
+    reasons += _service_findings(checked.visits, checked.visits_in_window, checked.service_window)
+    claims_covered = checked.claims_gap is None
+    if all(RULES[reason.rule_id] == NOTICE for reason in reasons):
+        rule = "car.clean" if claims_covered else "car.not_enough_shown"
+        reasons.append(
+            _reason(rule, [checked.ownership, *checked.claims], **checked.window.params())
+        )
+    return _badge(
+        "car",
+        reasons,
+        {
+            "registry": "lookup_outcome" in evidence.registry,
+            "claims_report": claims_covered,
+            "service_records": bool(checked.visits_in_window),
+            "inspection_report": checked.inspection_shown,
+        },
+    )
 
 
 def evaluate(inputs: RuleInputs) -> Evaluation:
     evidence = Evidence(inputs)
-    badges = []
-    for badge in BADGES:
-        colour, reasons = combine(badge, BADGE_RULES[badge](evidence))
-        badges.append(
-            BadgeResult(
-                badge,
-                colour,
-                reasons,
-                coverage(evidence, badge),
-                nudges(evidence, badge, colour, reasons),
-            )
-        )
-    return Evaluation(tuple(badges), mileage_label(evidence))
+    checked = _badge_evidence(evidence)
+    return Evaluation(
+        (_seller_badge(evidence, checked), _car_badge(evidence, checked)), mileage_label(evidence)
+    )

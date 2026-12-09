@@ -47,9 +47,8 @@
   "documents_removed_section": "Documents removed:\n{lines}",
   "badge_changes_section": "Badge changes:\n{lines}",
   "badge_names": {
-    "identity": "Identity",
-    "history": "History",
-    "condition": "Condition"
+    "seller": "Seller",
+    "car": "Car"
   },
   "check_failed_reasons": {
     "licence_mismatch": "The vehicle licence does not match the registry. Upload this car's licence, then submit again.",
@@ -67,5 +66,14 @@
   "unsold_outcomes": {
     "no_bids": "There were no bids.",
     "reserve_not_met": "The highest bid did not reach your reserve price."
+  },
+  "evidence_names": {
+    "mileage": "Mileage evidence",
+    "service_records": "Service records",
+    "insurance_policy": "Insurance policy"
+  },
+  "empty_window_reasons": {
+    "seller.complete": "The seller provided the required evidence for this listing",
+    "car.clean": "No claims were found and the ownership window is empty"
   }
 }

@@ -16,7 +16,7 @@ NOW = datetime(2026, 12, 3, 9, 0, tzinfo=UTC)
 PLATE = "1234567"
 VIN = "TESTVIN0000000001"
 MILEAGE_NUDGES = ["garage_invoice", "inspection_report"]
-UNVERIFIED = "history.mileage_unverified"
+UNVERIFIED = "seller.mileage_unverified"
 
 
 @pytest.fixture(autouse=True)
@@ -96,12 +96,12 @@ def mileage_label(engine, listing_id: str) -> str | None:
         return session.get(Listing, uuid.UUID(listing_id)).mileage_label
 
 
-def history(result: dict) -> dict:
-    return next(b for b in result["badges"] if b["badge"] == "history")
+def seller_badge(result: dict) -> dict:
+    return next(b for b in result["badges"] if b["badge"] == "seller")
 
 
-def history_rule_ids(result: dict) -> list[str]:
-    return [reason["rule_id"] for reason in history(result)["reasons"]]
+def seller_rule_ids(result: dict) -> list[str]:
+    return [reason["rule_id"] for reason in seller_badge(result)["reasons"]]
 
 
 # ---------- no mileage source: goes live with History yellow (spec 022 MU-1 to MU-6) ----------
@@ -112,10 +112,10 @@ def test_022_ac1_never_tested_without_documents_is_not_blocked(client, add_vehic
     listing_id, _ = submitted(client, add_vehicle, engine)
     result = evaluate(client, listing_id)
     assert result["blocked"] is None
-    assert history(result)["colour"] == "yellow"
-    reason = next(r for r in history(result)["reasons"] if r["rule_id"] == UNVERIFIED)
+    assert seller_badge(result)["colour"] == "yellow"
+    reason = next(r for r in seller_badge(result)["reasons"] if r["rule_id"] == UNVERIFIED)
     assert reason["params"] == {"mileage": 31000}
-    assert "odometer_photo" in history(result)["nudges"]
+    assert "odometer_photo" in seller_badge(result)["nudges"]
     assert mileage_label(engine, listing_id) == "seller_reported"
 
 
@@ -125,7 +125,7 @@ def test_022_ac2_odometer_photo_stops_the_rule(client, add_vehicle, engine):
     put_reading(client, photo, "odometer_photo", [field("odometer", 31200)])
     result = evaluate(client, listing_id)
     assert result["blocked"] is None
-    assert UNVERIFIED not in history_rule_ids(result)
+    assert UNVERIFIED not in seller_rule_ids(result)
     assert mileage_label(engine, listing_id) == "seller_reported"
 
 
@@ -135,7 +135,7 @@ def test_022_mu2_dated_garage_invoice_stops_the_rule_and_confirms_the_mileage(
     """MU-2 / MU-5: any document type with a verified reading counts."""
     listing_id, [invoice] = submitted(client, add_vehicle, engine, documents=1)
     put_reading(client, invoice, "garage_invoice", [field("odometer", 29000)])
-    assert UNVERIFIED not in history_rule_ids(evaluate(client, listing_id))
+    assert UNVERIFIED not in seller_rule_ids(evaluate(client, listing_id))
     assert mileage_label(engine, listing_id) == "confirmed_by_document"
 
 
@@ -157,13 +157,13 @@ def test_022_ac3_a_reading_that_does_not_count_leaves_the_rule_firing(
         assert resp.json() == {"status": outcome}
     result = evaluate(client, listing_id)
     assert result["blocked"] is None
-    assert UNVERIFIED in history_rule_ids(result)
+    assert UNVERIFIED in seller_rule_ids(result)
 
 
 def test_022_ac4_tested_car_without_documents_has_no_such_reason(client, add_vehicle, engine):
     """AC-4 / MU-2: a car with a registry reading."""
     listing_id, _ = submitted(client, add_vehicle, engine, never_tested=False)
-    assert UNVERIFIED not in history_rule_ids(evaluate(client, listing_id))
+    assert UNVERIFIED not in seller_rule_ids(evaluate(client, listing_id))
     assert mileage_label(engine, listing_id) == "registry"
 
 
@@ -172,7 +172,7 @@ def test_022_ac5_car_without_a_mileage_row_gets_the_reason(client, add_vehicle, 
     listing_id, _ = submitted(client, add_vehicle, engine, never_tested=None)
     result = evaluate(client, listing_id)
     assert result["blocked"] is None
-    assert UNVERIFIED in history_rule_ids(result)
+    assert UNVERIFIED in seller_rule_ids(result)
 
 
 def test_022_ac9_licence_block_still_stops_a_never_tested_listing(client, add_vehicle, engine):
@@ -196,13 +196,13 @@ def test_022_ac11_live_listing_whose_photo_is_removed_stays_live_with_the_reason
     """AC-11 / MU-6."""
     listing_id, [photo] = submitted(client, add_vehicle, engine, documents=1)
     put_reading(client, photo, "odometer_photo", [field("odometer", 31200)])
-    assert UNVERIFIED not in history_rule_ids(evaluate(client, listing_id))
+    assert UNVERIFIED not in seller_rule_ids(evaluate(client, listing_id))
     assert transition(client, listing_id, "live").status_code == 200
     resp = client.delete(f"/api/v1/listings/{listing_id}/documents/{photo}")
     assert resp.status_code == 204, resp.text
     result = evaluate(client, listing_id)
     assert result["blocked"] is None
-    assert UNVERIFIED in history_rule_ids(result)
+    assert UNVERIFIED in seller_rule_ids(result)
     assert client.get(f"/api/v1/listings/{listing_id}").json()["status"] == "live"
     assert mileage_label(engine, listing_id) == "seller_reported"
 
@@ -217,14 +217,14 @@ def test_019_me4_the_registry_facts_stored_at_submit_decide(client, add_vehicle,
             .values(never_tested=False, last_test_km=31000)
         )
         session.commit()
-    assert UNVERIFIED in history_rule_ids(evaluate(client, listing_id))
+    assert UNVERIFIED in seller_rule_ids(evaluate(client, listing_id))
 
 
 def test_nf6_the_result_is_the_same_when_repeated(client, add_vehicle, engine, db):
     """NF-6: the same facts give the same badges."""
     listing_id, _ = submitted(client, add_vehicle, engine)
     assert evaluate(client, listing_id) == evaluate(client, listing_id)
-    assert len(db.scalars(select(Badge)).all()) == 3
+    assert len(db.scalars(select(Badge)).all()) == 2
 
 
 # ---------- the seller's mileage nudges (019 ME-6) ----------
@@ -261,17 +261,12 @@ def test_ac8_seller_sees_mileage_nudges_for_a_seller_reported_mileage(
     assert "mileage_nudges" not in public_view
 
 
-def test_ac17_photo_far_from_the_typed_mileage_is_stored_as_a_history_reason(
-    client, add_vehicle, engine
-):
-    """AC-17 / MM-1 / MM-3 / MM-4 through evaluate: not blocked, History yellow."""
+def test_037b_cv1_verified_photo_counts_as_mileage_evidence(client, add_vehicle, engine) -> None:
+    """The verified photo supplies evidence even though the mileage label stays seller-reported."""
     listing_id, [photo] = submitted(client, add_vehicle, engine, documents=1)
     put_reading(client, photo, "odometer_photo", [field("odometer", 80000)])
     result = evaluate(client, listing_id)
     assert result["blocked"] is None
-    assert history(result)["colour"] == "yellow"
-    reason = next(
-        r for r in history(result)["reasons"] if r["rule_id"] == "history.mileage_photo_mismatch"
-    )
-    assert reason["params"] == {"typed_km": 31000, "photo_km": 80000}
-    assert "odometer_photo" in history(result)["nudges"]
+    assert "mileage" not in seller_badge(result)["coverage"]["missing"]
+    assert UNVERIFIED not in seller_rule_ids(result)
+    assert mileage_label(engine, listing_id) == "seller_reported"

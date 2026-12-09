@@ -1,44 +1,28 @@
-"""Spec 027 D-4 to D-15: exercise listing, relay, worker and agent with local dependencies."""
+"""027 live checks through listing, relay and worker, with the 037 document wire mocked."""
 
 from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from contextlib import closing
 from typing import Any
 from unittest.mock import Mock
 
 import httpx
-import pytest
-from agent.app import create_app
-from agent.bedrock import BedrockClient, EmbeddingModel
-from agent.file_store import FileStore
-from agent.models import VECTOR_DIMENSION, Chunk, ChunkKind
-from agent.settings import Settings
-from agent.tracing import Tracer
-from agent_testkit import (
-    AWS_REGION,
-    DOCUMENT_MODEL_ID,
-    MODEL_ID,
-    FakeBedrockRuntime,
-    agent_database_url,
-    alembic_config,
-    classified,
-    ensure_database,
-    extracted,
-    field,
-    text_pdf,
-)
-from alembic import command
 from fastapi.testclient import TestClient
 from find_testkit import live_car
 from listing.models import Listing
 from listing.relay import OutboxRelay
-from listing_testkit import add_document, make_live, object_keys, sign_up
-from sqlalchemy import Engine, select
+from listing_testkit import add_document, make_live, object_keys, pdf_bytes, sign_up
 from sqlalchemy.orm import Session
-from worker.agent_client import AgentClient
+from worker.agent_client import (
+    DOCUMENT_CHUNKS_PATH,
+    LISTING_CARD_PATH,
+    MODEL_STATS_REFRESH_PATH,
+    READ_PATH,
+    AgentClient,
+)
 from worker.checks import recheck_removed_document, run_live_document_check
 from worker.handlers import HANDLERS, Deps
 from worker.listing_client import ListingClient, LiveDocumentCheck
@@ -61,36 +45,71 @@ def through_http(app_client: TestClient) -> ServiceClient:
     return ServiceClient("http://testserver", transport=httpx.MockTransport(send), retries=0)
 
 
-@pytest.fixture(scope="module")
-def agent_schema() -> str:
-    url = agent_database_url()
-    ensure_database(url)
-    command.upgrade(alembic_config(url), "head")
-    return url
+class CatalogueAgent:
+    def __init__(self) -> None:
+        self.next_reading: dict[str, Any] = {}
+        self.cards: dict[str, str] = {}
+        self.reads: list[dict[str, Any]] = []
+        self.pruned: list[tuple[str, dict[str, str]]] = []
+        self.reviews: list[dict[str, Any]] = []
+
+    def send(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == READ_PATH:
+            body = json.loads(request.content)
+            self.reads.append(body)
+            return httpx.Response(
+                200,
+                json={
+                    "document_id": body["document_id"],
+                    "revision": str(uuid.uuid4()),
+                    "summary": None,
+                    **self.next_reading,
+                },
+            )
+        if path.startswith(LISTING_CARD_PATH.split("{")[0]):
+            self.cards[path.rsplit("/", 1)[-1]] = json.loads(request.content)["text"]
+            return httpx.Response(200, json={})
+        if path.startswith(DOCUMENT_CHUNKS_PATH.split("{")[0]):
+            self.pruned.append((path.rsplit("/", 1)[-1], dict(request.url.params)))
+            return httpx.Response(204)
+        if path == MODEL_STATS_REFRESH_PATH:
+            return httpx.Response(200, json={})
+        if path == "/internal/v1/photos/review":
+            self.reviews.append(json.loads(request.content))
+            return httpx.Response(
+                200,
+                json={
+                    "outcome": "usable",
+                    "paint": "white",
+                    "photo_indices": [1],
+                    "pairs": {
+                        "photos_licence": "compatible",
+                        "photos_registry": "compatible",
+                        "licence_registry": "compatible",
+                    },
+                },
+            )
+        raise AssertionError(f"unexpected agent call: {request.method} {path}")
+
+    def service(self) -> ServiceClient:
+        return ServiceClient(
+            "http://agent.test", transport=httpx.MockTransport(self.send), retries=0
+        )
 
 
-@pytest.fixture
-def reading_agent(agent_schema: str, aws) -> Iterator[tuple[TestClient, FakeBedrockRuntime]]:
-    app = create_app(
-        Settings(
-            database_url=agent_schema,
-            aws_region=AWS_REGION,
-            listing_service_url="http://listing.test",
-            document_model_id=DOCUMENT_MODEL_ID,
-        ),
-        configure_logs=False,
-    )
-    bedrock = FakeBedrockRuntime()
-    app.state.bedrock = BedrockClient(
-        bedrock,
-        Tracer(None),
-        EmbeddingModel(MODEL_ID, VECTOR_DIMENSION),
-        sleep=lambda _seconds: None,
-    )
-    app.state.file_store = FileStore(aws.s3)
-    with TestClient(app) as client:
-        yield client, bedrock
-    app.state.engine.dispose()
+def document_reading(kind: str, **fields: str | int) -> dict[str, Any]:
+    return {
+        "outcome": "read",
+        "document_type": kind,
+        "read_method": "text",
+        "issue_date": "2026-03-01",
+        "issuer": "Test garage",
+        "fields": [
+            {"name": name, "value": value, "quote": str(value), "page": 1, "status": "verified"}
+            for name, value in fields.items()
+        ],
+    }
 
 
 def deliver_check(
@@ -116,11 +135,10 @@ def deliver_check(
 def test_spec036_ac7_nightly_reevaluation_rebuilds_a_legacy_hybrid_card(
     client: TestClient,
     add_vehicle: Callable[..., dict[str, Any]],
-    engine: Engine,
+    engine,
     db: Session,
-    reading_agent: tuple[TestClient, FakeBedrockRuntime],
 ) -> None:
-    """HD-7: the nightly event replaces a live hybrid's search card even with equal badges."""
+    """HD-7, 037b MG-2: nightly refresh replaces the card from current listing evidence."""
     sign_up(client)
     listing_id = live_car(client, engine, add_vehicle, "1234567")
     listing_path = f"/api/v1/listings/{listing_id}"
@@ -137,8 +155,8 @@ def test_spec036_ac7_nightly_reevaluation_rebuilds_a_legacy_hybrid_card(
     listing.car = {**listing.car, "specs": legacy_specs}
     db.commit()
 
-    agent, model = reading_agent
-    with closing(through_http(client)) as listing_http, closing(through_http(agent)) as agent_http:
+    agent = CatalogueAgent()
+    with closing(through_http(client)) as listing_http, closing(agent.service()) as agent_http:
         agent_client = AgentClient(agent_http)
         agent_client.store_listing_card(listing_id, old_card)
         message = Message("badges.reevaluate", {}, "reevaluate-test", "nightly", 1, Mock())
@@ -147,24 +165,19 @@ def test_spec036_ac7_nightly_reevaluation_rebuilds_a_legacy_hybrid_card(
         )
         HANDLERS[message.event_type](message, deps)
 
-    with Session(agent.app.state.engine) as agent_db:
-        rebuilt_card = agent_db.scalars(
-            select(Chunk.text).where(
-                Chunk.kind == ChunkKind.listing_card, Chunk.listing_id == listing.id
-            )
-        ).one()
+    rebuilt_card = agent.cards[listing_id]
     assert rebuilt_card != old_card
     assert "Drive: היברידי / Hybrid." in rebuilt_card
+    assert " / Seller:" in rebuilt_card and " / Car:" in rebuilt_card
     assert client.get(listing_path).json()["badges"] == old_badges
-    assert model.message_calls == []
+    assert agent.reads == []
 
 
-def test_upload_recheck_retrieval_and_badges(
+def test_037b_catalogue_recheck_replaces_facts_badges_and_answer_revision(
     client,
     make_client,
     add_vehicle,
     aws,
-    reading_agent,
     monkeypatch,
 ) -> None:
     add_vehicle()
@@ -174,17 +187,7 @@ def test_upload_recheck_retrieval_and_badges(
     listing_path = f"/api/v1/listings/{listing_id}"
     assert client.post(f"/internal/v1/listings/{listing_id}/evaluate").status_code == 200
     baseline_badges = client.get(listing_path).json()["badges"]
-    agent, model = reading_agent
-    listing_http = through_http(client)
-    agent_http = through_http(agent)
-    listing_client = ListingClient(listing_http)
-    agent_client = AgentClient(agent_http)
-    relay = OutboxRelay(client.app.state.sessionmaker, aws.sqs, aws.queue_url)
-
-    def process(check: LiveDocumentCheck) -> None:
-        run_live_document_check(check, listing_client, agent_client)
-
-    # The real answer wire supplies the same revision selector used by retrieval.
+    agent = CatalogueAgent()
     requests: list[dict[str, Any]] = []
 
     def capture_answer(request: httpx.Request) -> httpx.Response:
@@ -198,129 +201,108 @@ def test_upload_recheck_retrieval_and_badges(
         "_client",
         httpx.Client(base_url="http://agent.test", transport=httpx.MockTransport(capture_answer)),
     )
-
-    content = text_pdf(
-        [
-            "Test inspection report. Plate: 1234567. Odometer: 93000 km. "
-            "The synthetic inspection notes list a clutch inspection performed at the test garage."
-        ]
+    agent.next_reading = document_reading(
+        "inspection_report",
+        **{
+            "inspection.date": "2026-03-01",
+            "inspection.odometer": 93000,
+            "note.1": "Clutch inspected at the test garage",
+        },
     )
-    model.replies = [
-        classified("inspection_report"),
-        extracted(
-            [field("odometer", 93000, "Odometer: 93000 km")],
-            issue_date="2026-03-01",
-            issuer="Test garage",
-        ),
-    ]
-    upload = add_document(client, listing_id, content, "inspection.pdf")
+    upload = add_document(client, listing_id, pdf_bytes(), "inspection.pdf")
     assert (upload.status_code, upload.json()["check_status"]) == (201, "pending")
     document_id = upload.json()["id"]
-    deliver_check(relay, aws, "document.added", process)
-    completed = client.get(listing_path).json()
-    [document] = completed["documents"]
-    assert (document["status"], document["check_status"]) == ("read", "done")
-    assert [fact["value"] for fact in document["facts"]] == [93000]
-    assert completed["mileage_label"] == "confirmed_by_document"
-    assert completed["badges"] != baseline_badges
-    ask = buyer.post(listing_path + "/questions", json={"text": "Was the clutch inspected?"})
-    assert ask.status_code == 201, ask.text
-    revisions = requests[-1]["listing"]["document_revisions"]
-    assert set(revisions) == {document_id} and revisions[document_id] is not None
-    query = {"listing_id": listing_id, "query": "clutch", "mode": "fulltext"}
-    search = "/internal/v1/retrieval/search"
-    results = agent.post(search, json={**query, "document_revisions": revisions}).json()["results"]
-    assert any(hit["document_id"] == document_id and "clutch" in hit["text"] for hit in results)
+    relay = OutboxRelay(client.app.state.sessionmaker, aws.sqs, aws.queue_url)
+    with closing(through_http(client)) as listing_http, closing(agent.service()) as agent_http:
 
-    model.replies = [classified("other", blank=True)]
-    assert client.post(listing_path + f"/documents/{document_id}/recheck").status_code == 202
-    deliver_check(relay, aws, "document.recheck", process)
-    checked_again = client.get(listing_path).json()
-    [replacement] = checked_again["documents"]
-    assert (replacement["id"], replacement["status"], replacement["facts"]) == (
-        document_id,
-        "unreadable",
-        [],
-    )
-    assert checked_again["status"] == "live"
-    assert checked_again["ends_at"] == listing["ends_at"]
-    assert checked_again["badges"] == baseline_badges
-    assert len(object_keys(aws.s3, f"listings/{listing_id}/documents/")) == 1
-    ask = buyer.post(listing_path + "/questions", json={"text": "What about the clutch now?"})
-    assert ask.status_code == 201, ask.text
-    assert requests[-1]["listing"]["document_revisions"] == {}
-    pruned = agent.post(search, json={**query, "document_revisions": revisions}).json()
-    assert pruned["results"] == []
-    agent_http.close()
-    listing_http.close()
+        def process(check: LiveDocumentCheck) -> None:
+            run_live_document_check(check, ListingClient(listing_http), AgentClient(agent_http))
+
+        deliver_check(relay, aws, "document.added", process)
+        completed = client.get(listing_path).json()
+        [document] = completed["documents"]
+        assert (document["status"], document["check_status"]) == ("read", "done")
+        assert completed["mileage_label"] == "confirmed_by_document"
+        assert completed["badges"] != baseline_badges
+        ask = buyer.post(listing_path + "/questions", json={"text": "Was the clutch inspected?"})
+        assert ask.status_code == 201, ask.text
+        revisions = requests[-1]["listing"]["document_revisions"]
+        assert set(revisions) == {document_id} and revisions[document_id] is not None
+        assert agent.pruned[-1] == (
+            document_id,
+            {"document_check_attempt": "1", "revision": revisions[document_id]},
+        )
+        assert any(fact["name"] == "note.1" for fact in requests[-1]["facts"])
+
+        agent.next_reading = {"outcome": "unreadable", "unreadable_reason": "empty", "fields": []}
+        assert client.post(listing_path + f"/documents/{document_id}/recheck").status_code == 202
+        deliver_check(relay, aws, "document.recheck", process)
+        checked_again = client.get(listing_path).json()
+        [replacement] = checked_again["documents"]
+        assert (replacement["id"], replacement["status"], replacement["facts"]) == (
+            document_id,
+            "unreadable",
+            [],
+        )
+        assert checked_again["status"] == "live"
+        assert checked_again["ends_at"] == listing["ends_at"]
+        assert checked_again["badges"] == baseline_badges
+        assert len(object_keys(aws.s3, f"listings/{listing_id}/documents/")) == 1
+        ask = buyer.post(listing_path + "/questions", json={"text": "What about the clutch now?"})
+        assert ask.status_code == 201, ask.text
+        assert requests[-1]["listing"]["document_revisions"] == {}
+        assert not any(fact["name"] == "note.1" for fact in requests[-1]["facts"])
+        assert agent.pruned[-1][1]["document_check_attempt"] == "2"
+        assert agent.pruned[-1][1]["revision"] != revisions[document_id]
 
 
 def test_c20_live_licence_revision_refreshes_actual_photo_evidence(
-    client, add_vehicle, aws, reading_agent, monkeypatch
+    client,
+    add_vehicle,
+    aws,
+    monkeypatch,
 ) -> None:
     sign_up(client)
     add_vehicle()
     listing_id = make_live(client)["id"]
     path = f"/api/v1/listings/{listing_id}"
-    agent, model = reading_agent
-    listing_http = through_http(client)
-    agent_http = through_http(agent)
-    listing_client = ListingClient(listing_http)
-    agent_client = AgentClient(agent_http)
-    monkeypatch.setattr(client.app.state.agent_client, "_client", agent_http._client)
+    agent = CatalogueAgent()
+    agent.next_reading = document_reading("vehicle_licence", colour="white")
     relay = OutboxRelay(client.app.state.sessionmaker, aws.sqs, aws.queue_url)
-    checks: list[LiveDocumentCheck] = []
+    checks = []
+    with closing(through_http(client)) as listing_http, closing(agent.service()) as agent_http:
+        listing_client = ListingClient(listing_http)
+        agent_client = AgentClient(agent_http)
+        monkeypatch.setattr(client.app.state.agent_client, "_client", agent_http._client)
 
-    def process(check: LiveDocumentCheck) -> None:
-        checks.append(check)
-        run_live_document_check(check, listing_client, agent_client)
+        def process(check: LiveDocumentCheck) -> None:
+            checks.append(check)
+            run_live_document_check(check, listing_client, agent_client)
 
-    def model_licence(label: str) -> dict[str, Any]:
-        return extracted(
-            [field("colour", label, f"Paint: {label}")],
-            issue_date="2026-03-01",
-            issuer="Test registry",
-        )
+        upload = add_document(client, listing_id, pdf_bytes(), "synthetic-licence.pdf")
+        assert upload.status_code == 201, upload.text
+        document_id = upload.json()["id"]
+        deliver_check(relay, aws, "document.added", process)
+        first = client.get(path).json()["colour_check"]
+        assert first["status"] == "clear"
+        assert first["licence"]["label"] == "white"
 
-    review = {
-        "outcome": "usable",
-        "paint": "white",
-        "photo_indices": [1],
-        "pairs": {
-            "photos_licence": "compatible",
-            "photos_registry": "compatible",
-            "licence_registry": "compatible",
-        },
-    }
-    pdf = text_pdf(["Synthetic licence test. Paint: white. Paint: red."])
-    upload = add_document(client, listing_id, pdf, "synthetic-licence.pdf")
-    assert upload.status_code == 201, upload.text
-    document_id = upload.json()["id"]
-    model.replies = [classified("vehicle_licence"), model_licence("white"), review]
-    deliver_check(relay, aws, "document.added", process)
-    check = client.get(path).json()["colour_check"]
-    assert check["status"] == "clear"
-    assert check["licence"]["label"] == "white"
+        recheck = client.post(path + f"/documents/{document_id}/recheck")
+        assert recheck.status_code == 202
+        assert client.get(path).json()["colour_check"] == first
+        agent.next_reading = document_reading("vehicle_licence", colour="red")
+        deliver_check(relay, aws, "document.recheck", process)
+        rechecked = client.get(path).json()["colour_check"]
+        assert rechecked["licence"]["label"] == "red"
+        assert rechecked["status"] == "discrepancy"
+        assert len(agent.reads) == len(agent.reviews) == 2
 
-    recheck = client.post(path + f"/documents/{document_id}/recheck")
-    assert recheck.status_code == 202
-    assert client.get(path).json()["colour_check"] == check
-    model.replies = [classified("vehicle_licence"), model_licence("red"), review]
-    deliver_check(relay, aws, "document.recheck", process)
-    rechecked = client.get(path).json()["colour_check"]
-    assert rechecked["licence"]["label"] == "red"
-    assert rechecked["status"] == "discrepancy"
-    assert len(model.message_calls) == 6
-
-    run_live_document_check(checks[-1], listing_client, agent_client)
-    assert len(model.message_calls) == 6
-    assert client.delete(path + f"/documents/{document_id}").status_code == 204
-    assert client.get(path).json()["colour_check"]["photo_outcome"] == "pending"
-    model.replies = [review]
-    recheck_removed_document(listing_id, document_id, listing_client, agent_client)
-    removed = client.get(path).json()["colour_check"]
-    assert removed["licence"]["label"] is None
-    assert removed["status"] == "incomplete"
-    assert len(model.message_calls) == 7
-    agent_http.close()
-    listing_http.close()
+        run_live_document_check(checks[-1], listing_client, agent_client)
+        assert len(agent.reads) == len(agent.reviews) == 2
+        assert client.delete(path + f"/documents/{document_id}").status_code == 204
+        assert client.get(path).json()["colour_check"]["photo_outcome"] == "pending"
+        recheck_removed_document(listing_id, document_id, listing_client, agent_client)
+        removed = client.get(path).json()["colour_check"]
+        assert removed["licence"]["label"] is None
+        assert removed["status"] == "incomplete"
+        assert len(agent.reviews) == 3

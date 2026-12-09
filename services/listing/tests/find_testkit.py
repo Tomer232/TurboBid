@@ -24,9 +24,8 @@ LISTING_CARDS_PATH = "/internal/v1/retrieval/listing-cards"
 
 # One green reason per badge, as the badge catalogue words them.
 GREEN_REASONS = {
-    "identity": "identity.licence_matches",
-    "history": "history.clean",
-    "condition": "condition.inspection_ok",
+    "seller": "seller.complete",
+    "car": "car.clean",
 }
 
 
@@ -83,7 +82,14 @@ def set_badges(engine: Engine, listing_id: str, colours: dict[str, str]) -> None
                     listing_id=listing_id,
                     badge=badge,
                     colour=colour,
-                    reasons=[{"rule_id": GREEN_REASONS[badge], "params": {}, "fact_ids": []}],
+                    reasons=[
+                        {
+                            "rule_id": GREEN_REASONS[badge],
+                            "level": "colour",
+                            "params": {},
+                            "fact_ids": [],
+                        }
+                    ],
                     coverage={"present": 1, "possible": 1, "missing": []},
                     nudges=[],
                     evaluated_at=datetime.now(UTC),

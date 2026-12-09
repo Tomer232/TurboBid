@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from tb_common.errors import install_error_handlers
@@ -33,6 +36,7 @@ from listing import (
     users,
 )
 from listing.agent_client import AgentClient
+from listing.badge_catalogue_upgrade import refresh_badge_catalogue
 from listing.clock import system_clock
 from listing.db import make_engine, make_sessionmaker
 from listing.file_store import FileStore, aws_client
@@ -63,6 +67,16 @@ UPLOAD_BODY_LIMITS = [
 ]
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    def upgrade_badges() -> None:
+        with app.state.sessionmaker.begin() as db:
+            refresh_badge_catalogue(db, app.state.clock())
+
+    await asyncio.to_thread(upgrade_badges)
+    yield
+
+
 def create_app(settings: Settings | None = None, *, configure_logs: bool = True) -> FastAPI:
     """Build the app. Without SESSION_SECRET, FILES_BUCKET, AWS_REGION or ADDRESS_HASH_SALT
     this raises and the service does not start."""
@@ -73,6 +87,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app = FastAPI(
         title="TurboBid listing-service",
         version="0.1.0",
+        lifespan=lifespan,
         description=(
             "Users, sessions, listings (spec 001), the registry copy (spec 014), "
             "bids and auction close (spec 002), photos and documents (spec 003), "

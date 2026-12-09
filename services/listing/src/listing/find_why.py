@@ -13,7 +13,7 @@ from typing import Any
 
 from listing.badge_rules import GREEN
 from listing.email_text import format_price
-from listing.listing_card import label, ui_label
+from listing.listing_card import badge_name, reason_text, ui_label
 from listing.listing_filters import HYBRID_FUEL_BY_BASE
 from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge
 from listing.registry_body_types import body_type_of
@@ -71,7 +71,7 @@ def filter_facts(language: str, filters: FindFilters, facts: ListingFacts) -> li
     if filters.no_red:
         parts.append(words("find.why.no_red"))
     for badge in filters.green or []:
-        parts.append(words("find.why.green").format(badge=words(f"badges.{badge}")))
+        parts.append(words("find.why.green").format(badge=badge_name(language, badge)))
     return parts
 
 
@@ -84,6 +84,8 @@ def _make_name(language: str, car: dict[str, Any]) -> str:
 
 def best_badge_reason(language: str, badges: list[Badge]) -> str | None:
     for badge in badges:
-        if badge.colour == GREEN and badge.reasons:
-            return label(language, f"badge_rules.{badge.reasons[0]['rule_id']}")
+        if badge.colour == GREEN:
+            for reason in badge.reasons:
+                if reason["level"] == "colour":
+                    return reason_text(language, reason["rule_id"], reason["params"])
     return None

@@ -6,19 +6,17 @@ the listing card reads, and numbers and dates are formatted by Babel (I-9.c).
 
 from __future__ import annotations
 
-import json
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from functools import cache
-from typing import Any
 
 from babel.dates import format_datetime, get_timezone
 from babel.numbers import format_decimal
 
-from listing.listing_card import MESSAGES_DIR, label, ui_catalogue
+from listing.listing_card import email_catalogue, evidence_name, label, reason_text
+from listing.models import Badge
 
-EMAIL_MESSAGES_DIR = MESSAGES_DIR / "email"
 TIME_ZONE = get_timezone("Asia/Jerusalem")
 BABEL_LOCALES = {"he": "he_IL", "en": "en_IL"}
 # Spec 010 I-5.a: numeric fields only, the same dates the web shows.
@@ -26,17 +24,16 @@ DATE_TIME_PATTERNS = {"he": "d.M.yyyy, HH:mm", "en": "dd/MM/yyyy, HH:mm"}
 # I-9.e: SNS refuses a Subject of 100 characters or more, or one with a line break.
 MAX_SUBJECT_LENGTH = 99
 ELLIPSIS = "…"
+REMOVED_BADGE_NAMES = {
+    "en": ("Identity", "History", "Condition"),
+    "he": ("זהות", "היסטוריה", "מצב"),
+}
 
 
 @dataclass(frozen=True)
 class EmailText:
     subject: str  # in the recipient's language, and the SNS Subject (I-9.e)
     body: str  # starts with the subject line
-
-
-@cache
-def email_catalogue(locale: str) -> dict[str, Any]:
-    return json.loads((EMAIL_MESSAGES_DIR / f"{locale}.json").read_text(encoding="utf-8"))
 
 
 def format_price(locale: str, amount: int) -> str:
@@ -52,29 +49,57 @@ def format_date_time(locale: str, moment: datetime) -> str:
     )
 
 
-def badge_lines(locale: str, badges: list[tuple[str, str]]) -> str:
-    """N-1.a: one line per `(badge, colour)`, each in the recipient's language."""
+def badge_lines(locale: str, badges: list[Badge]) -> str:
+    """N-1.a: the badge, its colour and reasons in the recipient's language."""
     catalogue = email_catalogue(locale)
-    return "\n".join(
-        catalogue["badge_line"].format(
-            badge=catalogue["badge_names"][badge], colour=label(locale, f"badge_colours.{colour}")
+    lines = []
+    for badge in badges:
+        if badge.badge not in catalogue["badge_names"]:
+            continue
+        heading = catalogue["badge_line"].format(
+            badge=catalogue["badge_names"][badge.badge],
+            colour=label(locale, f"badge_colours.{badge.colour}"),
         )
-        for badge, colour in badges
-    )
+        reasons = " ".join(
+            reason_text(locale, reason["rule_id"], reason["params"]).rstrip(".") + "."
+            for reason in badge.reasons
+        )
+        lines.append(f"{heading}. {reasons}")
+    return "\n".join(lines)
 
 
 def document_names(locale: str, document_types: Iterable[str]) -> list[str]:
-    names = ui_catalogue(locale)["document_types"]
-    return [names[document_type] for document_type in document_types]
+    return [evidence_name(locale, document_type) for document_type in document_types]
 
 
-def badge_change_line(locale: str, badge: str, previous: str, new: str) -> str:
+def badge_change_line(locale: str, badge: str, previous: str, new: str) -> str | None:
     catalogue = email_catalogue(locale)
+    if badge not in catalogue["badge_names"]:
+        return None
     return catalogue["badge_change_line"].format(
         badge=catalogue["badge_names"][badge],
         previous=label(locale, f"badge_colours.{previous}"),
         new=label(locale, f"badge_colours.{new}"),
     )
+
+
+def current_badge_lines(kind: str, body: str) -> str:
+    """SF-3: omit old badge lines from earlier listing notification records."""
+    if kind not in ("listing_live", "listing_changed"):
+        return body
+    template = "badge_line" if kind == "listing_live" else "badge_change_line"
+    for locale, names in REMOVED_BADGE_NAMES.items():
+        words = "|".join(
+            re.escape(label(locale, f"badge_colours.{colour}"))
+            for colour in ("red", "yellow", "green", "grey")
+        )
+        pattern = re.escape(email_catalogue(locale)[template])
+        name_pattern = "|".join(re.escape(name) for name in names)
+        pattern = pattern.replace(re.escape("{badge}"), f"(?:{name_pattern})")
+        for key in ("colour", "previous", "new"):
+            pattern = pattern.replace(re.escape(f"{{{key}}}"), f"(?:{words})")
+        body = re.sub(rf"(?m)^{pattern}(?:\n|$)", "", body)
+    return body
 
 
 def optional_section(locale: str, key: str, lines: Iterable[str]) -> str:

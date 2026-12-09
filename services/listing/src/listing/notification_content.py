@@ -85,7 +85,7 @@ def _listing_live_values(db: Session, locale: str, listing: Listing) -> dict[str
     )
     return {
         "ends_at": format_date_time(locale, listing.ends_at),
-        "badges": badge_lines(locale, [(b.badge, b.colour) for b in badges]),
+        "badges": badge_lines(locale, badges),
         "nudges": optional_section(locale, "nudge_section", document_names(locale, nudges)),
     }
 
@@ -111,8 +111,9 @@ def _listing_changed_sections(locale: str, params: dict[str, Any]) -> str:
     added = document_names(locale, params["documents_added"])
     removed = document_names(locale, params["documents_removed"])
     badges = [
-        badge_change_line(locale, change["badge"], change["from"], change["to"])
+        line
         for change in params["badge_changes"]
+        if (line := badge_change_line(locale, change["badge"], change["from"], change["to"]))
     ]
     return (
         optional_section(locale, "documents_added_section", added)

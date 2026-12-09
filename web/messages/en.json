@@ -6,44 +6,38 @@
     "grey": "Grey"
   },
   "badge_rules": {
-    "identity": {
+    "seller": {
+      "licence_colour_mismatch": "Licence colour differs from the registry",
+      "licence_ownership_date_mismatch": "Licence ownership date differs from the registry",
+      "no_licence": "No vehicle licence has been read",
+      "licence_incomplete": "The vehicle licence does not confirm all required details",
       "photo_colour_mismatch": "Exterior paint in the photos conflicts with a recorded colour",
-      "colour_mismatch": "Licence colour differs from the registry",
-      "ownership_date_mismatch": "Licence ownership date differs from the registry",
-      "no_licence": "No vehicle licence uploaded",
-      "personal_import": "Personal import: limited registry data",
-      "mismatch_explained": "Licence differs from the registry, explained by a registered change",
-      "unconfirmed": "Licence does not confirm every detail",
-      "licence_matches": "Licence matches the registry"
+      "claims_not_covered": "Insurance history has gaps in the period from {from} to {to}",
+      "claims_report_not_original": "Upload the issuer's original PDF for the period from {from} to {to}",
+      "mileage_unverified": "The seller's reported mileage of {mileage} km still needs verification",
+      "no_service_records": "No service records were provided for {from} to {to}",
+      "inspection_expired": "The inspection does not have a date within the last 90 days",
+      "station_not_licensed": "The inspection station could not be confirmed in the licensed register",
+      "complete": "The seller provided the required evidence for {from} to {to}"
     },
-    "history": {
+    "car": {
+      "licence_colour_mismatch": "Licence colour differs from the registry",
+      "licence_ownership_date_mismatch": "Licence ownership date differs from the registry",
       "mileage_rollback": "Mileage went down between readings",
       "total_loss_or_theft": "Total loss or theft claim",
       "safety_recall_open": "Open safety recall",
-      "commercial_origin": "First used as leasing, rental, driving school or fleet car",
-      "owner_is_business": "Now owned by a dealer or a company",
-      "structure_or_lpg": "Structural change or LPG system registered",
-      "partial_claims": "Partial damage claims",
-      "no_claims_report": "Insurance history not provided",
-      "document_expired": "Document expired",
-      "report_not_original": "Report is a scan or photo: upload the original PDF from the issuer",
-      "mileage_photo_mismatch": "The dashboard photo shows {photo_km} km, but the listing says {typed_km} km",
-      "mileage_unverified": "The {mileage} km mileage is the seller's word only: neither the registry nor a document confirms it",
-      "unconfirmed": "History not fully confirmed",
-      "clean": "No claims, registry records consistent",
-      "service_recall_open": "Open service campaign",
-      "nothing_to_judge": "Registered before 2017: no history to check"
-    },
-    "condition": {
       "safety_fault": "Inspection found a safety fault",
-      "inspection_expired": "Inspection is more than 90 days old",
-      "minor_findings": "Inspection found minor issues",
-      "invoices_only": "Garage invoices only, no inspection",
-      "station_not_licensed": "Inspection station is not on the licensed list",
-      "inspection_mismatch": "Inspection does not match the car's records",
-      "unconfirmed": "Condition not fully confirmed",
-      "inspection_ok": "Recent inspection with no safety faults",
-      "no_evidence": "No inspection or garage invoices"
+      "claims_found": "Insurance claims were reported",
+      "structure_or_lpg": "Structural change or LPG system registered",
+      "body_repair": "A body repair was recorded on {date}",
+      "service_overdue": "No routine service was recorded from {from} to {to}",
+      "minor_findings": "Inspection found issues outside the major safety findings",
+      "personal_import": "Personal import with limited registry data",
+      "licence_mismatch_explained": "A registered change explains a difference with the licence",
+      "commercial_origin": "The car originally had commercial or fleet use",
+      "service_recall_open": "Open service campaign",
+      "clean": "No claims were found for {from} to {to}",
+      "not_enough_shown": "There is insufficient claims evidence for {from} to {to}"
     }
   }
 }

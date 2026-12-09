@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
-from listing.listing_card import label, reason_text, ui_catalogue
+from listing.listing_card import badge_name, evidence_name, label, reason_text, ui_catalogue
 from listing.registry_body_types import body_type_of
 from listing.schemas import (
     BadgeColourOut,
@@ -27,10 +27,10 @@ class Source:
     ) = None
 
 
-def badge_labels(badge: BadgeColourOut, lang: Locale) -> dict[str, str]:
+def badge_labels(badge: BadgeColourOut | BadgeOut, lang: Locale) -> dict[str, str]:
     return {
         "badge": badge.badge,
-        "label": ui_catalogue(lang)["badges"][badge.badge],
+        "label": badge_name(lang, badge.badge),
         "colour": badge.colour,
         "colour_label": label(lang, f"badge_colours.{badge.colour}"),
     }
@@ -106,7 +106,7 @@ def evidence_sources(
     }
     documents = {}
     for doc in listing.documents:
-        source = document_source(doc, labels[doc.document_type])
+        source = document_source(doc, evidence_name(lang, doc.document_type))
         documents[str(doc.id)] = source
         for fact in doc.facts:
             facts[str(fact.id)] = source
@@ -124,14 +124,7 @@ def document_source(doc: ListingDocumentOut, label: str) -> Source:
 def rule_sources(listing: ListingDetailOut, lang: Locale) -> dict[str, list[Source]]:
     """The evidence cited by rules whose source is a document or a photo review as a whole."""
     messages = ui_catalogue(lang)
-    labels = messages["document_types"]
-    sources: dict[str, list[Source]] = {
-        "condition.invoices_only": [
-            document_source(doc, labels["garage_invoice"])
-            for doc in listing.documents
-            if doc.document_type == "garage_invoice"
-        ],
-    }
+    sources: dict[str, list[Source]] = {}
     if check := listing.colour_check:
         licence = max(
             (doc for doc in listing.documents if doc.document_type == "vehicle_licence"),
@@ -150,7 +143,7 @@ def rule_sources(listing: ListingDetailOut, lang: Locale) -> dict[str, list[Sour
                 "registry_data" if listing.registry_data_date else None,
             ),
         }
-        sources["identity.photo_colour_mismatch"] = [
+        sources["seller.photo_colour_mismatch"] = [
             colour_sources[source]
             for pair in check.pairs
             if pair.result == "conflict" and "photos" in pair.sources
@@ -177,6 +170,7 @@ def badge_detail(
             sources.append(Source(ui_catalogue(lang)["badges"]["source_coverage"]))
         reasons.append(
             {
+                "level": reason.level,
                 "text": reason_text(lang, reason.rule_id, reason.params).rstrip(".") + ".",
                 "sources": [asdict(source) for source in dict.fromkeys(sources)],
             }
@@ -187,9 +181,7 @@ def badge_detail(
         "coverage": {
             "present": badge.coverage.present,
             "possible": badge.coverage.possible,
-            "missing": [
-                ui_catalogue(lang)["document_types"][name] for name in badge.coverage.missing
-            ],
+            "missing": [evidence_name(lang, name) for name in badge.coverage.missing],
         },
     }
 

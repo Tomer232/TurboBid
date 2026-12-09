@@ -4,15 +4,113 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import date
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from time import monotonic
 
 import pytest
 from alembic import command
-from listing_testkit import alembic_config, recreate_database
+from fastapi.testclient import TestClient
+from listing.app import create_app
+from listing.models import Badge, Document, Fact, Listing, Outbox, Vehicle
+from listing.settings import Settings
+from listing_testkit import (
+    add_document,
+    alembic_config,
+    make_live,
+    pdf_bytes,
+    recreate_database,
+    sign_up,
+    vehicle_row,
+)
 from sqlalchemy import Connection, Engine, create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+
+def test_037b_ac20_migration_and_first_service_start(
+    database_url: str,
+    settings: Settings,
+) -> None:
+    url = make_url(database_url)
+    url = url.set(database=f"{url.database}_037b")
+    url_string = url.render_as_string(hide_password=False)
+    recreate_database(url_string)
+    cfg = alembic_config(url_string)
+    command.upgrade(cfg, "0022")
+    app = create_app(replace(settings, database_url=url_string), configure_logs=False)
+    now = datetime(2026, 12, 9, 9, tzinfo=UTC)
+    app.state.clock = lambda: now
+    engine = app.state.engine
+    try:
+        with Session(engine) as db:
+            db.add_all(Vehicle(**vehicle_row(plate)) for plate in ("1234567", "7654321"))
+            db.commit()
+        # Set up the old database before starting the new app's lifespan.
+        client = TestClient(app)
+        sign_up(client)
+        live_id = uuid.UUID(make_live(client, "1234567")["id"])
+        closed_id = uuid.UUID(make_live(client, "7654321")["id"])
+        document_id = uuid.UUID(add_document(client, str(live_id), pdf_bytes()).json()["id"])
+        with Session(engine) as db:
+            db.get(Listing, closed_id).status = "closed"
+            db.get(Listing, closed_id).rank_key = 17
+            document = db.get(Document, document_id)
+            document.status = "read"
+            document.document_type = "vehicle_licence"
+            document.summary = "An invalidated synthetic reading."
+            db.add(
+                Fact(
+                    id=uuid.uuid4(),
+                    listing_id=live_id,
+                    document_id=document_id,
+                    source="document",
+                    name="model",
+                    value="A synthetic model",
+                    status="verified",
+                    as_of=now.date(),
+                )
+            )
+            for listing_id in (live_id, closed_id):
+                for name in ("identity", "history", "condition"):
+                    db.add(
+                        Badge(
+                            listing_id=listing_id,
+                            badge=name,
+                            colour="yellow",
+                            evaluated_at=now,
+                            reasons=[{"rule_id": f"{name}.old"}],
+                            coverage={},
+                            nudges=[],
+                        )
+                    )
+            db.execute(text("DELETE FROM listing.outbox"))
+            db.commit()
+        client.close()
+
+        command.upgrade(cfg, "0023")
+        with Session(engine) as db:
+            assert db.query(Badge).count() == 0
+            assert db.query(Fact).filter_by(source="document").count() == 0
+        for _ in range(2):
+            with TestClient(app), Session(engine) as db:
+                assert {(b.listing_id, b.badge) for b in db.query(Badge)} == {
+                    (listing_id, badge)
+                    for listing_id in (live_id, closed_id)
+                    for badge in ("seller", "car")
+                }
+                assert db.get(Listing, closed_id).rank_key == 17
+                assert db.query(Fact).filter_by(source="document").count() == 0
+                document = db.get(Document, document_id)
+                assert document.status == "uploaded" and document.summary is None
+                assert document.check_status == "pending"
+                assert document.check_attempt == 2  # superseded the original live upload
+                [recheck] = db.query(Outbox).filter_by(event_type="document.recheck").all()
+                assert recheck.payload["document_id"] == str(document_id)
+                assert db.query(Outbox).filter_by(event_type="badges.reevaluate").count() == 1
+    finally:
+        engine.dispose()
 
 
 def test_ac22_migrations_from_empty_to_head_and_back(database_url):
