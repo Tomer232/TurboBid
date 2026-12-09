@@ -16,7 +16,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 - Group verified body repairs into one Car badge reason and keep buyer questions working when a badge has many reasons (spec 037b).
 - Unknown badge rule IDs surface as translation errors in the web app (spec 037c).
 - The listing assistant keeps cited answers after calling `ask_seller`, so the buyer sees what the sources answered and the seller is asked about the rest (spec 031, PA-8 to PA-11).
-- Listing migration 0024 removes the AI answer sentences published before the 037 cutover that rest on a legacy document reading. Questions, seller replies, independently sourced sentences and catalogue-era answers are kept; an answer left with no sentences goes back to the seller as `not_provided`.
+- Listing migration 0024 removes the published AI answer sentences from before the 037 cutover whose citations name a legacy document reading. Questions, seller replies, removed questions, sentences citing only registry, seller or retired-badge evidence, and catalogue-era answers are kept; an answer left with no sentences becomes `not_provided`, available for a seller reply, with no notification sent.
 
 ## v0.7.0 - 2026-12-09
 

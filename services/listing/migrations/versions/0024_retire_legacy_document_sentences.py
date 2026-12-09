@@ -9,6 +9,11 @@ The cutover is the moment the listing service applied 0023's marker: the time of
 `document.recheck` events it queued with `catalogue_reread`. If the marker is still there,
 the cutover has not happened yet and every stored answer predates it. With neither, the
 cutover cannot be placed, so nothing is changed rather than risk a current answer.
+
+Only published Q&A is touched, the questions a buyer can read on a public listing: a removed
+question, one that never got an answer, or one on a listing that is not public stays as it is.
+A sentence goes only when one of its citations names a document; a retired badge alone does
+not show that the claim rests on one.
 """
 
 import json
@@ -27,10 +32,6 @@ depends_on: str | Sequence[str] | None = None
 
 log = logging.getLogger("alembic.runtime.migration")
 
-# The retired badges' colours were computed partly from document readings, so a sentence
-# citing one may rest on a document even when its quote does not show it.
-LEGACY_BADGE_SOURCES = frozenset({"badge:identity", "badge:history", "badge:condition"})
-
 # An answer with nothing left goes back to the seller, as one the sources could not answer.
 # A seller reply is the answer of `answered_by_seller`, so that status stays.
 STATUS_WITHOUT_SENTENCES = {
@@ -38,6 +39,16 @@ STATUS_WITHOUT_SENTENCES = {
     "partly_answered": "not_provided",
     "accepted_by_seller": "not_provided",
 }
+
+# The Q&A a buyer reads (questions.py list_questions): these statuses on a public listing.
+PUBLISHED_QUESTION_STATUSES = (
+    "answered",
+    "partly_answered",
+    "not_provided",
+    "answered_by_seller",
+    "accepted_by_seller",
+)
+PUBLIC_LISTING_STATUSES = ("live", "closed")
 
 
 def _catalogue_cutover(conn: sa.Connection) -> datetime | None:
@@ -68,14 +79,13 @@ def _rests_on_documents(citation: dict[str, Any], document_facts: set[str]) -> b
         citation.get("kind") == "document"
         or citation.get("document_id") is not None
         or source_id in document_facts
-        or source_id in LEGACY_BADGE_SOURCES
     )
 
 
 def _independent_sentences(
     sentences: list[dict[str, Any]], document_facts: set[str]
 ) -> list[dict[str, Any]]:
-    """A sentence with any document citation goes: its claim may rest on that document."""
+    """A sentence with any citation naming a document goes: its claim may rest on it."""
     return [
         sentence
         for sentence in sentences
@@ -107,11 +117,18 @@ def upgrade() -> None:
     document_facts = _document_fact_sources(conn)
     questions = conn.execute(
         sa.text(
-            "SELECT id, status, sentences, unanswered_note FROM listing.questions "
-            "WHERE answered_at < :cutover AND jsonb_array_length(sentences) > 0 "
-            "ORDER BY id FOR UPDATE"
+            "SELECT q.id, q.status, q.sentences, q.unanswered_note FROM listing.questions q "
+            "JOIN listing.listings l ON l.id = q.listing_id "
+            "WHERE q.answered_at < :cutover AND jsonb_array_length(q.sentences) > 0 "
+            "AND q.removed_at IS NULL AND q.status = ANY(:published) "
+            "AND l.status = ANY(:public_listing) "
+            "ORDER BY q.id FOR UPDATE OF q"
         ),
-        {"cutover": cutover},
+        {
+            "cutover": cutover,
+            "published": list(PUBLISHED_QUESTION_STATUSES),
+            "public_listing": list(PUBLIC_LISTING_STATUSES),
+        },
     )
     retired = changed = 0
     for question in questions.all():

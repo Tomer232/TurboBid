@@ -1047,9 +1047,22 @@ def _mixed_sentence(document_id: uuid.UUID) -> dict:
     )
 
 
-LEGACY_BADGE_SENTENCE = _sentence(
-    "The history badge is green.", _citation("badge:history", "badge", "history badge: green")
+LEGACY_BADGE_CITATION = _citation("badge:history", "badge", "history badge: green")
+LEGACY_BADGE_SENTENCE = _sentence("The history badge is green.", LEGACY_BADGE_CITATION)
+# A retired badge beside registry evidence: neither citation names a document.
+BADGE_AND_REGISTRY_SENTENCE = _sentence(
+    "The registry and the history badge agree.",
+    LEGACY_BADGE_CITATION,
+    _citation(f"fact:{uuid.uuid4()}", "fact", "no recorded accidents"),
 )
+
+
+def _badge_and_document_sentence(document_id: uuid.UUID) -> dict:
+    return _sentence(
+        "The licence and the history badge agree.",
+        LEGACY_BADGE_CITATION,
+        _citation(f"chunk:{uuid.uuid4()}", "document", "one owner", str(document_id)),
+    )
 
 
 def _question_0024(
@@ -1141,8 +1154,9 @@ def _counts_0024(engine: Engine) -> tuple[int, int]:
 
 
 def test_0024_retires_legacy_document_sentences_and_keeps_the_rest(database_url):
-    """Tomer, 9 Dec 2026: answers from before the catalogue cutover lose the sentences that
-    rest on a document; everything else, and every later answer, stays."""
+    """Tomer, 9 Dec 2026: answers from before the catalogue cutover lose the sentences whose
+    citations name a document; everything else, retired badges included, and every later
+    answer stays."""
     url, engine = _scratch_database(database_url, "_mig0024")
     cfg = alembic_config(url)
     command.upgrade(cfg, "0023")
@@ -1184,7 +1198,7 @@ def test_0024_retires_legacy_document_sentences_and_keeps_the_rest(database_url)
             conn,
             listing_id,
             "partly_answered",
-            [LEGACY_BADGE_SENTENCE],
+            [document],
             BEFORE_CUTOVER,
             unanswered_note="The service dates are not in the documents.",
             suggested_document_type="garage_invoice",
@@ -1214,6 +1228,20 @@ def test_0024_retires_legacy_document_sentences_and_keeps_the_rest(database_url)
             BEFORE_CUTOVER,
             unanswered_note="The rest.",
         )
+        badge_only = _question_0024(
+            conn, listing_id, "answered", [LEGACY_BADGE_SENTENCE], BEFORE_CUTOVER
+        )
+        badges = _question_0024(
+            conn,
+            listing_id,
+            "answered",
+            [
+                LEGACY_BADGE_SENTENCE,
+                BADGE_AND_REGISTRY_SENTENCE,
+                _badge_and_document_sentence(document_id),
+            ],
+            BEFORE_CUTOVER,
+        )
         not_provided = _question_0024(conn, listing_id, "not_provided", [], BEFORE_CUTOVER)
         current = _question_0024(conn, listing_id, "answered", [document], AFTER_CUTOVER)
     before = _question_rows_0024(engine)
@@ -1234,6 +1262,11 @@ def test_0024_retires_legacy_document_sentences_and_keeps_the_rest(database_url)
     assert after[replied] == {**before[replied], "sentences": []}
     assert after[accepted]["status"] == "not_provided"
     assert after[accepted]["sentences"] == []
+    assert after[badge_only] == before[badge_only]
+    assert after[badges] == {
+        **before[badges],
+        "sentences": [LEGACY_BADGE_SENTENCE, BADGE_AND_REGISTRY_SENTENCE],
+    }
     assert after[not_provided] == before[not_provided]
     assert after[current] == before[current]
     for question_id in after:
@@ -1289,4 +1322,36 @@ def test_0024_without_a_marker_or_cutover_event_changes_nothing(database_url):
 
     command.upgrade(cfg, "0024")
     assert _question_rows_0024(engine) == before
+    engine.dispose()
+
+
+def test_0024_leaves_questions_outside_the_published_qa_alone(database_url):
+    """Only the Q&A a buyer reads changes: not a removed question, nor one on a listing
+    that is not public."""
+    url, engine = _scratch_database(database_url, "_mig0024u")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0023")
+    listing_id, document_id = _seed_listing_0024(engine, "1000324")
+    _apply_catalogue_cutover(engine, document_id, CUTOVER)
+    sentences = [_document_sentence(document_id)]
+    with engine.begin() as conn:
+        removed = _question_0024(conn, listing_id, "answered", sentences, BEFORE_CUTOVER)
+        conn.execute(
+            text("UPDATE listing.questions SET removed_at = :at WHERE id = :id"),
+            {"at": BEFORE_CUTOVER, "id": removed},
+        )
+        seller_id = conn.scalar(
+            text("SELECT seller_id FROM listing.listings WHERE id = :id"), {"id": listing_id}
+        )
+        draft_listing_id = _listing_030(conn, seller_id, "1000325", "draft")
+        _question_0024(conn, draft_listing_id, "answered", sentences, BEFORE_CUTOVER)
+        published = _question_0024(conn, listing_id, "answered", sentences, BEFORE_CUTOVER)
+    before = _question_rows_0024(engine)
+
+    command.upgrade(cfg, "0024")
+    after = _question_rows_0024(engine)
+    assert after[published]["status"] == "not_provided"
+    assert {q: row for q, row in after.items() if q != published} == {
+        q: row for q, row in before.items() if q != published
+    }
     engine.dispose()
