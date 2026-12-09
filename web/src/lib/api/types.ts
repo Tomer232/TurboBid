@@ -364,7 +364,8 @@ export type QuestionStatus =
   | "not_provided"
   | "declined"
   | "failed"
-  | "answered_by_seller";
+  | "answered_by_seller"
+  | "accepted_by_seller";
 export type CitationKind = "fact" | "badge" | "statement" | "document" | "model_stats";
 
 /** Where a sentence of an answer comes from; `quote` is found word for word in that source.
@@ -396,7 +397,8 @@ export interface QuestionOut {
   status: QuestionStatus;
   sentences: SentenceOut[];
   suggested_document_type: DocumentType | null;
-  /** `partly_answered` only (spec 031 PA-2): what is still unanswered, in the assistant's words. */
+  /** `partly_answered` (spec 031 PA-2), kept after a reply or after publishing as is (spec 034):
+   * what is still unanswered, in the assistant's words. */
   unanswered_note: string | null;
   seller_reply: string | null;
   seller_replied_at: string | null;

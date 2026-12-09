@@ -32,6 +32,8 @@ interface QuestionItemProps {
   canRemove: boolean;
   /** A reply published or edited. */
   onReplied: (question: QuestionOut) => void;
+  /** Spec 034 PP-9: a partly answered question published as it is. */
+  onPublishedAsIs: (question: QuestionOut) => void;
   onRemoved: (questionId: string) => void;
   /** Shown above the question, such as the listing it was asked on. */
   context?: ReactNode;
@@ -41,7 +43,8 @@ interface QuestionItemProps {
  * it: the listing's sources, nobody yet, or the seller. A partly answered question shows its
  * cited sentences and the note on what is still unanswered, then, once the seller replies,
  * the cited sentences and the reply. Spec 033: the seller edits their reply in place, and the
- * seller or the asker removes the question. */
+ * seller or the asker removes the question. Spec 034: the seller may publish a partly answered
+ * question as it is; the cited part and the unanswered part are then told apart by colour. */
 export function QuestionItem({
   question,
   factSources,
@@ -49,6 +52,7 @@ export function QuestionItem({
   canEditReply,
   canRemove,
   onReplied,
+  onPublishedAsIs,
   onRemoved,
   context,
 }: QuestionItemProps) {
@@ -56,6 +60,7 @@ export function QuestionItem({
   const formats = useFormats();
   const [editing, setEditing] = useState(false);
   const awaitingReply = question.status === "not_provided" || question.status === "partly_answered";
+  const answeredInPart = question.status === "partly_answered" || question.status === "accepted_by_seller";
   const sellerReply = question.status === "answered_by_seller" ? question.seller_reply : null;
   const showsEdit = canEditReply && sellerReply !== null && !editing;
 
@@ -78,19 +83,30 @@ export function QuestionItem({
         <p dir="auto" className="foreign font-semibold whitespace-pre-line wrap-anywhere">
           {question.text}
         </p>
-        {question.sentences.length > 0 && <Answer sentences={question.sentences} factSources={factSources} />}
-        {question.status === "partly_answered" && question.unanswered_note && (
-          <UnansweredNote note={question.unanswered_note} language={question.language} />
+        {question.sentences.length > 0 && (
+          <Answer
+            sentences={question.sentences}
+            factSources={factSources}
+            answersInPart={question.status !== "answered"}
+          />
         )}
-        {awaitingReply && (
-          <>
-            <NotProvided
-              language={question.language}
-              suggestedDocumentType={question.suggested_document_type}
-              answeredInPart={question.status === "partly_answered"}
-            />
-            {canReply && <ReplyForm questionId={question.id} onReplied={onReplied} />}
-          </>
+        {answeredInPart && (
+          <UnansweredNote
+            note={question.unanswered_note}
+            language={question.language}
+            suggestedDocumentType={question.suggested_document_type}
+            publishedAsIs={question.status === "accepted_by_seller"}
+          />
+        )}
+        {question.status === "not_provided" && (
+          <NotProvided language={question.language} suggestedDocumentType={question.suggested_document_type} />
+        )}
+        {awaitingReply && canReply && (
+          <ReplyForm
+            questionId={question.id}
+            onReplied={onReplied}
+            onPublishedAsIs={question.status === "partly_answered" ? onPublishedAsIs : undefined}
+          />
         )}
         {sellerReply !== null &&
           (editing ? (

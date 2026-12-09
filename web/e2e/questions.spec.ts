@@ -219,6 +219,63 @@ for (const locale of LOCALES) {
   });
 }
 
+/** Spec 034: the seller's buttons and the line that replaces "sent to the seller". */
+const PUBLISH_AS_IS = {
+  en: { publishAsIs: "Publish as is", publishReply: "Publish reply", addedNothing: "The seller did not add an answer to this part." },
+  he: { publishAsIs: "פרסום כפי שהיא", publishReply: "פרסום התשובה", addedNothing: "המוכר לא הוסיף תשובה לחלק הזה." },
+};
+
+for (const locale of LOCALES) {
+  const tyre = TYRE_QUESTIONS[locale];
+  const words = PUBLISH_AS_IS[locale];
+
+  test(`spec 034 AC-8, AC-10: the seller publishes a partial answer as is, and a visitor reads it, in ${locale}`, async ({
+    page,
+  }) => {
+    await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
+    await page.getByLabel(tyre.askLabel).fill(tyre.question);
+    await page.getByRole("button", { name: tyre.askButton, exact: true }).click();
+    await expect(questionItem(page, tyre.question)).toHaveAttribute("data-question-status", "partly_answered");
+
+    await page.context().clearCookies();
+    await openSignedIn(page, SELLER_ACCOUNT, locale, LIVE_LISTING);
+    const partly = questionItem(page, tyre.question);
+    await expect(partly.getByRole("button", { name: words.publishReply })).toBeVisible();
+    await expect(questionItem(page, "האם יש שעבוד על הרכב?").getByRole("button", { name: words.publishAsIs })).toHaveCount(0);
+    await partly.getByRole("button", { name: words.publishAsIs }).click();
+    await expect(partly).toHaveAttribute("data-question-status", "accepted_by_seller");
+    await expect(partly).toContainText(tyre.sentence);
+    await expect(partly.getByTestId("unanswered-note")).toContainText(tyre.note);
+    await expect(partly).toContainText(words.addedNothing);
+    await expect(partly.getByRole("textbox")).toHaveCount(0);
+
+    await page.context().clearCookies();
+    await page.goto(`/${locale}${LIVE_LISTING}`);
+    const published = questionItem(page, tyre.question);
+    await expect(published).toHaveAttribute("data-question-status", "accepted_by_seller");
+    await expect(published.locator('li[data-kind="document"]')).toContainText(tyre.source);
+    await expect(published.getByTestId("unanswered-note")).toContainText(tyre.noteLabel);
+    await expect(published.getByTestId("unanswered-note")).toContainText(tyre.note);
+    await expect(published).toContainText(words.addedNothing);
+    await expect(published.getByRole("button")).toHaveCount(0);
+  });
+
+  test(`spec 034 AC-9: on the awaiting-reply page Publish as is takes the card off the list, in ${locale}`, async ({ page }) => {
+    await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
+    await page.getByLabel(tyre.askLabel).fill(tyre.question);
+    await page.getByRole("button", { name: tyre.askButton, exact: true }).click();
+    await expect(questionItem(page, tyre.question)).toHaveAttribute("data-question-status", "partly_answered");
+
+    await page.context().clearCookies();
+    await openSignedIn(page, SELLER_ACCOUNT, locale, "/me/listings");
+    const waiting = page.getByRole("region", { name: MANAGE[locale].awaiting });
+    await expect(waiting.locator("li[data-question-status]")).toHaveCount(2);
+    await questionItem(page, tyre.question).getByRole("button", { name: words.publishAsIs }).click();
+    await expect(questionItem(page, tyre.question)).toHaveCount(0);
+    await expect(waiting.locator("li[data-question-status]")).toHaveCount(1);
+  });
+}
+
 /** Spec 033: the controls and dialog in each language. */
 const MANAGE = {
   en: {

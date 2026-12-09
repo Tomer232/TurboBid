@@ -322,6 +322,7 @@
     "question_not_awaiting_reply": "לשאלה הזו כבר יש תשובה.",
     "question_not_found": "השאלה הזו כבר לא קיימת.",
     "question_not_answered_by_seller": "לשאלה הזו אין תשובה שלך שאפשר לערוך.",
+    "question_not_partly_answered": "כבר אי אפשר לפרסם את התשובה הזו כפי שהיא.",
     "listing_closed": "המכרז הסתיים, ולכן אי אפשר עוד לשנות את השאלות והתשובות שלו.",
     "find_unavailable": "החיפוש לפי תיאור לא זמין כרגע. אפשר לנסות שוב מאוחר יותר.",
     "text_unavailable": "כתיבת המודעה לא זמינה כרגע.",
@@ -747,6 +748,7 @@
     "reply_hint": "הקונים יראו אותה כהצהרה שלך, לא מאומתת. עד 1,000 תווים.",
     "reply_submit": "פרסום התשובה",
     "replying": "מפרסמים",
+    "publish_as_is": "פרסום כפי שהיא",
     "awaiting_heading": "שאלות שמחכות לתשובה שלך",
     "awaiting_empty": "אין שאלות שמחכות לתשובה שלך.",
     "remove": "הסרה",
@@ -763,6 +765,7 @@
   "question_language": {
     "not_provided": "המסמכים של המודעה לא עונים על זה. השאלה נשלחה למוכר.",
     "rest_sent_to_seller": "החלק שלא נענה נשלח למוכר.",
+    "seller_added_nothing": "המוכר לא הוסיף תשובה לחלק הזה.",
     "would_answer": "מסמך שיענה על השאלה: {type}."
   }
 }

@@ -36,14 +36,20 @@ function CitationSource({ citation, factSources }: CitationSourceProps) {
 interface AnswerProps {
   sentences: SentenceOut[];
   factSources: Map<string, FactSource>;
+  /** Spec 034 PP-11: the sources answered only part of the question. */
+  answersInPart: boolean;
 }
 
 /** Q-5.a: an answer, sentence by sentence, each with the quotes behind it and where each
- * quote comes from. A quote about the car's model is labelled as such. */
-export function Answer({ sentences, factSources }: AnswerProps) {
+ * quote comes from. A quote about the car's model is labelled as such. When it answers only
+ * part of the question, it sits on the verified tint, apart from the rest (spec 034 PP-11). */
+export function Answer({ sentences, factSources, answersInPart }: AnswerProps) {
   const t = useTranslations("questions");
   return (
-    <div className="flex flex-col gap-2">
+    <div
+      className={answersInPart ? "flex flex-col gap-2 rounded-sm bg-verified-tint px-4 py-2" : "flex flex-col gap-2"}
+      data-testid="cited-answer"
+    >
       <p className="type-label text-ink-muted">{t("answered_from_sources")}</p>
       <ul className="flex flex-col gap-4">
         {sentences.map((sentence, sentenceIndex) => (

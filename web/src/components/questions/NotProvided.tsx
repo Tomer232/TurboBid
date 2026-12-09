@@ -5,24 +5,30 @@ import { Alert } from "@/components/ui/alert";
 import type { DocumentType, QuestionLanguage } from "@/lib/api/types";
 import { InQuestionLanguage } from "./QuestionLanguage";
 
-interface NotProvidedTextProps {
+/** What became of what the sources did not answer: the whole question went to the seller, the
+ * rest of it did (spec 031 PA-6), or the seller published the answer without adding to it
+ * (spec 034 PP-10). */
+export type SellerLine = "not_provided" | "rest_sent_to_seller" | "seller_added_nothing";
+
+interface SellerLineTextProps {
+  line: SellerLine;
   suggestedDocumentType: DocumentType | null;
-  answeredInPart: boolean;
 }
 
-function NotProvidedText({ suggestedDocumentType, answeredInPart }: NotProvidedTextProps) {
+/** The line, then, when known, the document that would answer. Rendered inside
+ * InQuestionLanguage, so it is worded in the question's language. */
+export function SellerLineText({ line, suggestedDocumentType }: SellerLineTextProps) {
   const t = useTranslations();
   return (
-    // A quiet notice, read in its place rather than announced.
-    <Alert role={undefined} className="type-body-sm block">
-      {t(answeredInPart ? "question_language.rest_sent_to_seller" : "question_language.not_provided")}
+    <>
+      {t(`question_language.${line}`)}
       {suggestedDocumentType && (
         <>
           {" "}
           {t("question_language.would_answer", { type: t(`document_types.${suggestedDocumentType}`) })}
         </>
       )}
-    </Alert>
+    </>
   );
 }
 
@@ -38,7 +44,13 @@ interface NotProvidedProps {
 export function NotProvided({ language, suggestedDocumentType, answeredInPart = false }: NotProvidedProps) {
   return (
     <InQuestionLanguage language={language}>
-      <NotProvidedText suggestedDocumentType={suggestedDocumentType} answeredInPart={answeredInPart} />
+      {/* A quiet notice, read in its place rather than announced. */}
+      <Alert role={undefined} className="type-body-sm block">
+        <SellerLineText
+          line={answeredInPart ? "rest_sent_to_seller" : "not_provided"}
+          suggestedDocumentType={suggestedDocumentType}
+        />
+      </Alert>
     </InQuestionLanguage>
   );
 }

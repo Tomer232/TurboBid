@@ -23,6 +23,9 @@ interface QuestionTextFormProps {
   initialText?: string;
   /** With it, a cancel button that leaves without sending. */
   cancel?: { label: string; onCancel: () => void };
+  /** With it, a second button that sends nothing typed, such as Publish as is (spec 034 PP-8).
+   * It shares the pending state and the problem message with the main button. */
+  sendWithoutText?: { label: string; send: () => Promise<void> };
 }
 
 /** One text box and its button, for a question or a reply. The length is checked before
@@ -37,6 +40,7 @@ export function QuestionTextForm({
   send,
   initialText = "",
   cancel,
+  sendWithoutText,
 }: QuestionTextFormProps) {
   const fieldErrors = useTranslations("field_errors");
   const [text, setText] = useState(initialText);
@@ -44,24 +48,36 @@ export function QuestionTextForm({
   const [problem, setProblem] = useState<Problem | null>(null);
   const [pending, setPending] = useState(false);
 
+  /** True when the API took it; a refusal is shown next to the box or under it. */
+  async function sendAndShowRefusal(sending: () => Promise<void>): Promise<boolean> {
+    setPending(true);
+    try {
+      await sending();
+      return true;
+    } catch (error) {
+      const refused = problemOf(error);
+      const textError = refused.errors?.find((fieldError) => fieldError.field === "text");
+      if (textError) setFieldProblem(fieldErrors.has(textError.message) ? textError.message : "invalid");
+      else setProblem(refused);
+      return false;
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setProblem(null);
     const found = textProblem(text, limits);
     setFieldProblem(found);
     if (found) return;
-    setPending(true);
-    try {
-      await send(text.trim());
-      setText("");
-    } catch (error) {
-      const refused = problemOf(error);
-      const textError = refused.errors?.find((fieldError) => fieldError.field === "text");
-      if (textError) setFieldProblem(fieldErrors.has(textError.message) ? textError.message : "invalid");
-      else setProblem(refused);
-    } finally {
-      setPending(false);
-    }
+    if (await sendAndShowRefusal(() => send(text.trim()))) setText("");
+  }
+
+  function onSendWithoutText(sending: () => Promise<void>) {
+    setProblem(null);
+    setFieldProblem(null);
+    void sendAndShowRefusal(sending);
   }
 
   return (
@@ -84,6 +100,16 @@ export function QuestionTextForm({
         <Button type="submit" disabled={pending}>
           {submitLabel}
         </Button>
+        {sendWithoutText && (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={pending}
+            onClick={() => onSendWithoutText(sendWithoutText.send)}
+          >
+            {sendWithoutText.label}
+          </Button>
+        )}
         {cancel && (
           <Button type="button" variant="secondary" disabled={pending} onClick={cancel.onCancel}>
             {cancel.label}

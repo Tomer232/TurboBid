@@ -17,7 +17,8 @@ const NO_FACT_SOURCES = new Map<string, FactSource>();
 
 /** Q-4.b, AC-35: the seller's questions waiting for a reply across their listings, oldest
  * first as the API lists them, each under its listing and with a reply box. A reply shows in
- * place of the box. Spec 033 QM-13: each can be removed, and then leaves the list. */
+ * place of the box. Spec 033 QM-13: each can be removed, and then leaves the list; spec 034
+ * PP-9: so does one published as it is, since nothing waits on it any more. */
 export function AwaitingReplies() {
   const t = useTranslations("questions");
   const locale = useLocale();
@@ -54,6 +55,7 @@ export function AwaitingReplies() {
               canEditReply={false}
               canRemove
               onReplied={keepReply}
+              onPublishedAsIs={(published) => dropQuestion(published.id)}
               onRemoved={dropQuestion}
               context={
                 <Link href={`/listings/${item.listing_id}`} dir="auto" className="foreign font-semibold wrap-anywhere">
