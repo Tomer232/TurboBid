@@ -111,6 +111,7 @@ def test_va2_quote_on_another_page_or_a_missing_page_is_unverified() -> None:
     [
         ("Q-3", "-3Q", "verified"),
         ("Q-3", "Q   3", "verified"),
+        ("Q-3", "-3\nQ", "unverified"),
         ("Q-3", "3B", "unverified"),
         ("Q-3", "3Q", "unverified"),
         ("Q-3", "3 טקסט Q", "unverified"),
@@ -119,6 +120,16 @@ def test_va2_quote_on_another_page_or_a_missing_page_is_unverified() -> None:
         ("WVWZZZ1KZAW123456", "KZA WVWZZZ1 W123456", "unverified"),
         ("1234567", "3456712", "unverified"),
         ("120000", "000120", "unverified"),
+        ("2020 0", "2019 0\n2020 1", "unverified"),
+        (
+            "01/01/2020 31/12/2020 0",
+            "01/01/2019 31/12/2019 0\n01/01/2020 31/12/2020 1",
+            "unverified",
+        ),
+        ("A B C", "C A B", "unverified"),
+        ("15/03/2022", "2022/15/03", "unverified"),
+        ("20220315", "0315 2022", "unverified"),
+        ("15032022", "2022 1503", "unverified"),
         ("שלדה Q-3", "שלדה -3Q", "unverified"),
     ],
 )

@@ -9,10 +9,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections import deque
 from dataclasses import dataclass
 from datetime import date
-from itertools import accumulate
 
 from agent.document_fields import ENUM_VALUES, TEXT_LIMITS, FieldKind, field_kind
 from agent.schemas import FieldStatus, ReadField
@@ -137,35 +135,43 @@ def quote_is_on_page(quote: str, page_text: str | None, *, allow_reordered: bool
 
 
 def reordered_latin_quote(quote: str, page_text: str) -> bool:
-    expected = "".join(LATIN_RUN.findall(quote))
-    if not expected or not all(layout_separator(char) for char in LATIN_RUN.sub("", quote)):
+    runs = LATIN_RUN.findall(quote)
+    if (
+        not 1 <= len(runs) <= 2
+        or not all(layout_separator(char) for char in LATIN_RUN.sub("", quote))
+        or quote_is_date(quote)
+    ):
         return False
-    window: deque[str] = deque()
-    length, previous_end = 0, 0
-    for match in LATIN_RUN.finditer(page_text):
-        if not all(layout_separator(char) for char in page_text[previous_end : match.start()]):
-            window.clear()
-            length = 0
-        word = match.group()
-        window.append(word)
-        length += len(word)
-        previous_end = match.end()
-        while length > len(expected):
-            length -= len(window.popleft())
-        if length == len(expected) and adjacent_runs_match(expected, window):
-            return True
-    return swapped_punctuated_pair(quote, page_text)
-
-
-def adjacent_runs_match(expected: str, runs: deque[str]) -> bool:
-    stored = "".join(runs)
-    if stored == expected:
-        return True
+    expected = "".join(runs)
     return any(
-        stored[split:] + stored[:split] == expected
-        for split in accumulate(map(len, runs))
-        if split < len(stored)
+        adjacent_runs_match(expected, line) or swapped_punctuated_pair(quote, line)
+        for line in page_text.splitlines()
     )
+
+
+def quote_is_date(quote: str) -> bool:
+    try:
+        date.fromisoformat(quote)
+        return True
+    except ValueError:
+        pass
+    # Day-first dates with punctuation already have three runs.
+    return len(quote) == 8 and parse_date(f"{quote[4:]}-{quote[2:4]}-{quote[:2]}") is not None
+
+
+def adjacent_runs_match(expected: str, line: str) -> bool:
+    previous = None
+    for run in LATIN_RUN.finditer(line):
+        if run[0] == expected:
+            return True
+        if (
+            previous is not None
+            and (previous[0] + run[0] == expected or run[0] + previous[0] == expected)
+            and all(layout_separator(char) for char in line[previous.end() : run.start()])
+        ):
+            return True
+        previous = run
+    return False
 
 
 def swapped_punctuated_pair(quote: str, page_text: str) -> bool:
