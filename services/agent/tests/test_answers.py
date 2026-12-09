@@ -7,9 +7,12 @@ Postgres (for chunks) are real (NF-34).
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import agent.assistant
+import agent.tracing
 import pytest
 from agent.answer_sources import chunk_source
 from agent.documents import DocumentRevision, store_document
@@ -690,51 +693,112 @@ def test_qb8_language_reaches_the_model(client, bedrock):
     assert "מה מספר הבעלים?" in first_message
 
 
-def test_ac24_one_trace_per_question(client, bedrock, install_bedrock, engine):
-    """AC-24 / QB-12, NF-29: one trace with the question id, one generation per model call,
-    one span per tool call; the query's embedding sits inside its tool span."""
+class SessionRecorder:
+    """Stands in for Langfuse's `propagate_attributes`: records each session id and how many
+    traces existed when its block was entered and left."""
+
+    def __init__(self, langfuse: FakeLangfuse) -> None:
+        self.langfuse = langfuse
+        self.sessions: list[dict[str, Any]] = []
+
+    @contextmanager
+    def __call__(self, *, session_id: str) -> Iterator[None]:
+        session = {"session_id": session_id, "traces_before": len(self.langfuse.observations)}
+        self.sessions.append(session)
+        yield
+        session["traces_after"] = len(self.langfuse.observations)
+
+
+@pytest.fixture
+def traced(bedrock, install_bedrock, monkeypatch) -> tuple[FakeLangfuse, SessionRecorder]:
     langfuse = FakeLangfuse()
     install_bedrock(bedrock, Tracer(langfuse))
+    sessions = SessionRecorder(langfuse)
+    monkeypatch.setattr(agent.tracing, "propagate_attributes", sessions)
+    return langfuse, sessions
+
+
+def test_ac24_one_trace_per_question(client, bedrock, traced):
+    """AC-24 / QB-12, NF-29: one trace of type agent with the question id and the question
+    text, inside a session that is the listing id; one generation per model call and one
+    observation per tool call, typed retriever or tool; the query's embedding sits inside
+    its retriever."""
+    langfuse, sessions = traced
     listing_id = uuid.uuid4()
     put_document(client, uuid.uuid4(), document_body(listing_id, ["Clutch replaced"]))
     langfuse.observations.clear()
+    sessions.sessions.clear()
     bedrock.replies = [
         tool_calls(("get_facts", {}), ("search_chunks", {"query": "clutch"})),
         call("ask_seller", document_type="garage_invoice"),
     ]
     body = question_body(listing_id)
 
-    ask(client, body)
+    result = ask(client, body)
 
     (trace,) = langfuse.observations
+    assert trace.started["name"] == "answer"
+    assert trace.started["as_type"] == "agent"
+    assert trace.started["input"] == body["text"]
     assert trace.started["metadata"] == {
         "question_id": body["question_id"],
         "listing_id": str(listing_id),
     }
+    assert {"output": {"outcome": result["outcome"], "sentences": []}} in trace.updates
+    assert sessions.sessions == [
+        {"session_id": str(listing_id), "traces_before": 0, "traces_after": 1}
+    ]
     kinds = [(child.started["as_type"], child.started["name"]) for child in trace.children]
     assert kinds == [
         ("generation", "step 1"),
-        ("span", "get_facts"),
-        ("span", "search_chunks"),
+        ("tool", "get_facts"),
+        ("retriever", "search_chunks"),
         ("generation", "step 2"),
-        ("span", "ask_seller"),
+        ("tool", "ask_seller"),
     ]
-    search_span = trace.children[2]
-    assert [c.started["as_type"] for c in search_span.children] == ["embedding"]
+    search_call = trace.children[2]
+    assert [c.started["as_type"] for c in search_call.children] == ["embedding"]
     assert all(child.ended for child in trace.children) and trace.ended
 
 
-@pytest.mark.parametrize("bedrock", [BrokenLangfuse()], indirect=True, ids=["raising"])
-def test_ac24_a_failing_tracer_does_not_change_the_result(client, bedrock):
-    """AC-24 / NF-20: a tracer that raises on every call does not change the answer."""
+def test_ac24_trace_output_holds_only_the_sentences_that_passed(client, bedrock, traced):
+    """AC-24 / QB-12, QB-5: the root's output is the outcome and the text of the sentences
+    whose quotes were found; a sentence dropped by the quote check is not in it."""
+    langfuse, _ = traced
     bedrock.replies = [
         call("get_facts"),
-        answer(sentence("2 owners.", (f"fact:{OWNERS_FACT_ID}", "owner_count: 2"))),
+        answer(
+            sentence("The car has had 2 owners.", (f"fact:{OWNERS_FACT_ID}", "owner_count: 2")),
+            sentence("It has never crashed.", (f"fact:{OWNERS_FACT_ID}", "no accidents")),
+        ),
     ]
 
     result = ask(client, question_body(uuid.uuid4()))
 
+    (trace,) = langfuse.observations
     assert result["outcome"] == "answered"
+    assert {
+        "output": {"outcome": "answered", "sentences": ["The car has had 2 owners."]}
+    } in trace.updates
+
+
+def test_ac24_a_failing_tracer_does_not_change_the_result(client, bedrock, install_bedrock):
+    """AC-24 / NF-20: a tracer that raises on every call gives the same answer as no
+    tracer."""
+    script = [
+        call("get_facts"),
+        answer(sentence("2 owners.", (f"fact:{OWNERS_FACT_ID}", "owner_count: 2"))),
+    ]
+    body = question_body(uuid.uuid4())
+    bedrock.replies = list(script)
+    untraced = ask(client, body)
+
+    install_bedrock(bedrock, Tracer(BrokenLangfuse()))
+    bedrock.replies = list(script)
+    traced = ask(client, body)
+
+    assert untraced["outcome"] == "answered"
+    assert traced == untraced
 
 
 def test_qb1_request_validation(client, bedrock):

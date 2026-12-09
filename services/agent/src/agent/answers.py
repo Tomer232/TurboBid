@@ -34,26 +34,32 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
     whose quotes were found in their sources (QB-5)."""
     state = request.app.state
     bedrock: BedrockClient = state.bedrock
-    # QB-12: one trace per question.
-    trace = bedrock.tracer.start_trace(
-        "answer",
-        metadata={"question_id": str(body.question_id), "listing_id": str(body.listing.id)},
-    )
-    try:
-        run = Assistant(body, db, bedrock, state.answer_model, trace).run()
-    except Exception as exc:
-        bedrock.tracer.end(trace, error=type(exc).__name__)
-        # QB-11: listing-service reads any status but 200 and 503 as a bug, so a Bedrock
-        # error that is not retried (a refused request) is ai_unavailable too.
-        if isinstance(exc, ClientError | BotoCoreError):
-            raise ModelUnavailable(type(exc).__name__) from exc
-        raise
-    answer = answer_of_run(run)
-    bedrock.tracer.end(
-        trace,
-        output={"outcome": answer.outcome, "sentences": len(answer.sentences)},
-        metadata={"model_steps": run["model_steps"], "sources": len(run["sources"])},
-    )
+    # QB-12: one trace per question, read with the other questions on the same listing.
+    with bedrock.tracer.session(str(body.listing.id)):
+        trace = bedrock.tracer.start_trace(
+            "answer",
+            as_type="agent",
+            metadata={"question_id": str(body.question_id), "listing_id": str(body.listing.id)},
+            input_data=body.text,
+        )
+        try:
+            run = Assistant(body, db, bedrock, state.answer_model, trace).run()
+        except Exception as exc:
+            bedrock.tracer.end(trace, error=type(exc).__name__)
+            # QB-11: listing-service reads any status but 200 and 503 as a bug, so a Bedrock
+            # error that is not retried (a refused request) is ai_unavailable too.
+            if isinstance(exc, ClientError | BotoCoreError):
+                raise ModelUnavailable(type(exc).__name__) from exc
+            raise
+        answer = answer_of_run(run)
+        bedrock.tracer.end(
+            trace,
+            output={
+                "outcome": answer.outcome,
+                "sentences": [sentence.text for sentence in answer.sentences],
+            },
+            metadata={"model_steps": run["model_steps"], "sources": len(run["sources"])},
+        )
     log.info(
         "question answered",
         extra={
