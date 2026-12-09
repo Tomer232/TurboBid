@@ -115,7 +115,7 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     const [noFacts] = renderBadges("en", [
       { badge: "seller", colour: "yellow", reasons: [{ rule_id: "seller.no_licence", level: "colour", params: {}, fact_ids: [] }], coverage: { present: 2, possible: 4, missing: ["vehicle_licence", "inspection_report"] } },
     ]).container.querySelectorAll("[data-badge]");
-    expect(noFacts).toHaveTextContent("No vehicle licence has been read");
+    expect(noFacts).toHaveTextContent("No readable vehicle licence");
   });
 
   it("spec 022 AC-12: a mileage nobody verified is named with the typed mileage, in both languages", () => {
