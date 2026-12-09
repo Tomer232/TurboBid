@@ -56,9 +56,17 @@ export const FACTS = {
   registryOwnerType: "f0000000-0000-4000-8000-00000000000d",
   unlabelledFact: "f0000000-0000-4000-8000-00000000000e",
   registryDrive: "f0000000-0000-4000-8000-00000000000f",
+  registryServiceRecall: "f0000000-0000-4000-8000-000000000011",
 };
 
-export const OWNERSHIP_WINDOW = { from: "2024-05-06", to: "2026-11-09" };
+export const OWNERSHIP_WINDOW = { from: "2024-05-01", to: "2026-11-09" };
+const SERVICE_WINDOW = { from: OWNERSHIP_WINDOW.from, to: "2026-12-09" };
+
+const MAZDA_CLAIMS_REPORT = {
+  id: "d0000000-0000-4000-8000-000000000002",
+  document_type: "claims_report",
+  issue_date: "2026-11-15",
+};
 
 /** @returns {import("../src/lib/api/types").SellerDocumentFactOut[]} */
 export function jobCardFacts(documentId) {
@@ -83,18 +91,24 @@ export function jobCardFacts(documentId) {
   })));
 }
 
-/** @returns {ListingDetailOut["badges"]} */
-export function greenBadges() {
+/** TB-4, TB-6: complete evidence can give green badges even before a claims window begins.
+ * @param {{ from: string, to: string } | Record<string, never>} [period]
+ * @returns {ListingDetailOut["badges"]} */
+export function greenBadges(period = OWNERSHIP_WINDOW) {
   return [
     {
       badge: "seller", colour: "green",
-      reasons: [{ rule_id: "seller.complete", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [FACTS.licencePlate] }],
-      coverage: { present: 4, possible: 5, missing: ["inspection_report"] },
+      reasons: [{ rule_id: "seller.complete", level: "colour", params: period, fact_ids: [FACTS.licencePlate] }],
+      coverage: period.from
+        ? { present: 4, possible: 5, missing: ["inspection_report"] }
+        : { present: 3, possible: 4, missing: ["inspection_report"] },
     },
     {
       badge: "car", colour: "green",
-      reasons: [{ rule_id: "car.clean", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [] }],
-      coverage: { present: 3, possible: 4, missing: ["inspection_report"] },
+      reasons: [{ rule_id: "car.clean", level: "colour", params: period, fact_ids: [] }],
+      coverage: period.from
+        ? { present: 3, possible: 4, missing: ["inspection_report"] }
+        : { present: 2, possible: 4, missing: ["service_records", "inspection_report"] },
     },
   ];
 }
@@ -153,9 +167,7 @@ function mazdaDocuments() {
       facts: [{ id: FACTS.licencePlate, name: "plate", value: "8123456", quote: "מספר רכב 8123456", page: 1 }],
     },
     {
-      id: "d0000000-0000-4000-8000-000000000002",
-      document_type: "claims_report",
-      issue_date: "2026-11-15",
+      ...MAZDA_CLAIMS_REPORT,
       issue_date_found: true,
       facts: [
         { id: FACTS.claimsCount, name: "claims_period.1.claims_count", value: 1, quote: "סה\"כ תביעות: 1", page: 1 },
@@ -176,6 +188,7 @@ function mazdaDocuments() {
 function mazdaFacts() {
   return [
     { id: FACTS.registryOriginalUse, source: "registry", name: "original_use", value: "leasing", as_of: "2026-12-01" },
+    { id: FACTS.registryServiceRecall, source: "registry", name: "recall.S1", value: "service_campaign", as_of: "2026-12-01" },
     { id: FACTS.registryFuel, source: "registry", name: "fuel", value: "petrol", as_of: "2026-12-01" },
     { id: FACTS.registryListPrice, source: "registry", name: "list_price_nis", value: 302600, as_of: "2026-12-01" },
     {
@@ -201,8 +214,17 @@ function mazdaBadges() {
       colour: "yellow",
       reasons: [
         { rule_id: "car.commercial_origin", level: "notice", params: { original_use: "leasing" }, fact_ids: [FACTS.registryOriginalUse] },
-        { rule_id: "car.claims_found", level: "colour", params: {}, fact_ids: [FACTS.claimsCount, FACTS.claimDamage] },
-        { rule_id: "car.service_recall_open", level: "notice", params: { recall_id: "S1" }, fact_ids: [] },
+        {
+          rule_id: "car.claims_found",
+          level: "colour",
+          params: {
+            document_id: MAZDA_CLAIMS_REPORT.id,
+            document_type: MAZDA_CLAIMS_REPORT.document_type,
+            issue_date: MAZDA_CLAIMS_REPORT.issue_date,
+          },
+          fact_ids: [FACTS.claimDamage, FACTS.claimsCount],
+        },
+        { rule_id: "car.service_recall_open", level: "notice", params: { recall_id: "S1" }, fact_ids: [FACTS.registryServiceRecall] },
       ],
       coverage: { present: 3, possible: 4, missing: ["service_records"] },
     },
@@ -283,7 +305,7 @@ export function endingSoonListing(nowMs) {
             params: { ...OWNERSHIP_WINDOW, gaps: [OWNERSHIP_WINDOW] },
             fact_ids: [],
           },
-          { rule_id: "seller.no_service_records", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [] },
+          { rule_id: "seller.no_service_records", level: "colour", params: SERVICE_WINDOW, fact_ids: [] },
         ],
         coverage: { present: 1, possible: 5, missing: ["vehicle_licence", "claims_report", "service_records", "inspection_report"] },
       },
@@ -408,7 +430,7 @@ export function sellerLiveListing(nowMs) {
   listing.badges = listing.badges.map((badge) => badge.badge === "seller" ? {
     badge: "seller",
     colour: "yellow",
-    reasons: [{ rule_id: "seller.no_service_records", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [] }],
+    reasons: [{ rule_id: "seller.no_service_records", level: "colour", params: SERVICE_WINDOW, fact_ids: [] }],
     coverage: { present: 4, possible: 5, missing: ["service_records"] },
     nudges: ["garage_invoice"],
   } : badge);

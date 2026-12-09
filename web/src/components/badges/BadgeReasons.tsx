@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 import { ReasonSources, type FactSource } from "./ReasonSources";
 
 const DATE_PARAM = /^\d{4}-\d{2}-\d{2}$/;
-const COUNT_PARAMS = new Set(["mileage", "claims_count"]);
 
 /** I-6: a reason as the catalogue's sentence for its rule. */
 export function useReasonText(): (reason: ReasonOut) => ReactNode {
@@ -17,18 +16,15 @@ export function useReasonText(): (reason: ReasonOut) => ReactNode {
     const emptyPeriod = `badges.empty_period.${rule_id}`;
     if (params.from === undefined && t.has(emptyPeriod)) return t(emptyPeriod);
 
-    const key = `badge_rules.${rule_id}`;
-    if (!t.has(key)) return t("badges.reason_unavailable");
-
     const values: Record<string, string | number> = {};
     for (const [name, value] of Object.entries(params)) {
       if (typeof value === "number") {
-        values[name] = COUNT_PARAMS.has(name) ? formats.number(value) : value;
+        values[name] = name === "mileage" ? formats.number(value) : value;
       } else if (typeof value === "string") {
         values[name] = DATE_PARAM.test(value) ? formats.date(value) : value;
       }
     }
-    return t.rich(key, { ...values, ...BIDI_TAGS });
+    return t.rich(`badge_rules.${rule_id}`, { ...values, ...BIDI_TAGS });
   };
 }
 

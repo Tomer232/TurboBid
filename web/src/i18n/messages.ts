@@ -6,10 +6,10 @@ import uiHebrew from "../../messages/ui/he.json";
 import type { Locale } from "./routing";
 
 /** TB-4, I-4.a: isolate dates and numbers on the web while the services use plain rule labels. */
-export function badgeRuleMessages(
+function badgeRuleMessages(
   rules: Record<string, Record<string, string>>,
 ): Record<string, Record<string, string>> {
-  const numericParams = /\{(?:from|to|date|mileage|claims_count|year)\}/g;
+  const numericParams = /\{(?:from|to|date|mileage)\}/g;
   return Object.fromEntries(Object.entries(rules).map(([badge, labels]) => [
     badge,
     Object.fromEntries(Object.entries(labels).map(([rule, label]) => [rule, label.replace(numericParams, "<ltr>$&</ltr>")])),

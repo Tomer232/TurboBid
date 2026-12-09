@@ -2,11 +2,13 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { BadgeOut, ListingDetailOut, ReasonOut } from "@/lib/api/types";
-import { FACTS, liveListing } from "../../../test/fixtures.mjs";
+import { endingSoonListing, FACTS, liveListing, OWNERSHIP_WINDOW } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
 import { BadgeList } from "./BadgeList";
+import { indexFactSources, ReasonSources } from "./ReasonSources";
 
-const listing: ListingDetailOut = liveListing(Date.parse("2026-12-04T10:00:00Z"));
+const NOW = Date.parse("2026-12-04T10:00:00Z");
+const listing: ListingDetailOut = liveListing(NOW);
 
 function renderBadges(locale: "en" | "he", badges: BadgeOut[] = listing.badges) {
   return renderInApp(
@@ -38,7 +40,7 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     expect(summary).toHaveAttribute("aria-expanded", "false");
     expect(summary).toHaveTextContent("Car");
     expect(summary).toHaveTextContent("Yellow");
-    expect(summary).toHaveTextContent("Insurance claims found");
+    expect(summary).toHaveTextContent("Insurance claims were reported");
   });
 
   it("AC-6: separates notices from the colour reason in English, with a document source's quote and page", async () => {
@@ -48,11 +50,12 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     expect(within(car).getByRole("button")).toHaveAttribute("aria-expanded", "true");
     const reasons = within(car).getAllByRole("listitem").filter((item) => item.querySelector("p"));
     expect(reasons.map((item) => item.querySelector("p")?.textContent)).toEqual([
-      "Insurance claims found",
-      "First used as leasing, rental, driving school or fleet car",
+      "Insurance claims were reported",
+      "The car originally had commercial or fleet use",
       "Open service campaign",
     ]);
-    expect(within(car).getByText("Ministry of Transport registry, data as of", { exact: false })).toBeInTheDocument();
+    const originReason = within(car).getByText("The car originally had commercial or fleet use");
+    expect(originReason.closest("li")).toHaveTextContent("Ministry of Transport registry, data as of 01/12/2026");
     expect(within(car).getByText("נזק חלקי לפגוש אחורי")).toBeInTheDocument();
     const damageSource = within(car).getByText("נזק חלקי לפגוש אחורי").closest("li")!;
     expect(damageSource).toHaveTextContent("Insurance claims report, page 2");
@@ -63,28 +66,23 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     renderBadges("he");
     const car = badgeRow("car");
     await userEvent.click(within(car).getByText("הרכב"));
-    expect(car).toHaveTextContent("שימוש ראשון בליסינג, השכרה, לימוד נהיגה או צי רכב");
-    expect(car).toHaveTextContent("נמצאו תביעות ביטוח");
+    expect(car).toHaveTextContent("הרכב שימש במקור לצרכים מסחריים או כחלק מצי רכב");
+    expect(car).toHaveTextContent("דווח על תביעות ביטוח");
     expect(within(car).getByText("נזק חלקי לפגוש אחורי").closest("li")).toHaveTextContent(
       "דוח תביעות ביטוח, עמוד 2",
     );
   });
 
-  it("C-12.a: names each fact's own source: registry with its date, seller, document", async () => {
-    const reason: ReasonOut = {
-      rule_id: "car.claims_found",
-      level: "colour",
-      params: {},
-      fact_ids: [FACTS.registryOriginalUse, FACTS.sellerMileage, FACTS.claimDamage],
-    };
-    const badge: BadgeOut = { badge: "car", colour: "yellow", reasons: [reason], coverage: { present: 2, possible: 2, missing: [] } };
+  it("C-12.a: names each fact's own source: registry with its date, seller, document", () => {
+    const factIds = [FACTS.registryOriginalUse, FACTS.sellerMileage, FACTS.claimDamage];
+    const factSources = indexFactSources(listing.documents, listing.facts);
     const expected = {
       en: ["Ministry of Transport registry, data as of 01/12/2026", "Stated by the seller", "Insurance claims report, page 2"],
       he: ["מאגר משרד התחבורה, נתונים מתאריך", "לפי המוכר", "דוח תביעות ביטוח, עמוד 2"],
     } as const;
     for (const locale of ["en", "he"] as const) {
-      const { unmount } = renderBadges(locale, [badge]);
-      const sources = [...badgeRow("car").querySelectorAll("ul ul > li")].map((line) => line.textContent);
+      const { unmount } = renderInApp(<ReasonSources factIds={factIds} factSources={factSources} />, { locale });
+      const sources = screen.getAllByRole("listitem").map((line) => line.textContent);
       expect(sources).toHaveLength(3);
       expected[locale].forEach((text, index) => expect(sources[index]).toContain(text));
       unmount();
@@ -92,13 +90,12 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
   });
 
   it("C-12: coverage names the document types that are missing", () => {
-    const clean: ReasonOut = { level: "colour", rule_id: "car.clean", params: {}, fact_ids: [] };
-    renderBadges("en", [{ badge: "car", colour: "green", reasons: [clean], coverage: { present: 1, possible: 2, missing: ["claims_report"] } }]);
-    expect(badgeRow("car")).toHaveTextContent("Based on 1 of 2 sources Missing: Insurance claims report");
+    renderBadges("en", endingSoonListing(NOW).badges);
+    expect(badgeRow("car")).toHaveTextContent("Based on 1 of 4 sources Missing: Insurance claims report");
   });
 
   it("C-12.a: a fact the listing does not list shows no source line", () => {
-    const unknown: ReasonOut = { level: "colour", rule_id: "car.clean", params: {}, fact_ids: ["f0000000-0000-4000-8000-0000000000ff"] };
+    const unknown: ReasonOut = { level: "colour", rule_id: "car.clean", params: OWNERSHIP_WINDOW, fact_ids: ["f0000000-0000-4000-8000-0000000000ff"] };
     renderBadges("en", [{ badge: "car", colour: "green", reasons: [unknown], coverage: { present: 1, possible: 2, missing: [] } }]);
     const row = badgeRow("car");
     expect(row.querySelectorAll("ul ul")).toHaveLength(0);
@@ -116,17 +113,17 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
 
   it("a reason with no facts still shows its sentence", () => {
     const [noFacts] = renderBadges("en", [
-      { badge: "car", colour: "grey", reasons: [{ rule_id: "car.not_enough_shown", level: "colour", params: {}, fact_ids: [] }], coverage: { present: 0, possible: 2, missing: [] } },
+      { badge: "seller", colour: "yellow", reasons: [{ rule_id: "seller.no_licence", level: "colour", params: {}, fact_ids: [] }], coverage: { present: 2, possible: 4, missing: ["vehicle_licence", "inspection_report"] } },
     ]).container.querySelectorAll("[data-badge]");
-    expect(noFacts).toHaveTextContent("Too little evidence to judge the car.");
+    expect(noFacts).toHaveTextContent("No vehicle licence has been read");
   });
 
   it("spec 022 AC-12: a mileage nobody verified is named with the typed mileage, in both languages", () => {
     const unverified: ReasonOut = { rule_id: "seller.mileage_unverified", level: "colour", params: { mileage: 31000 }, fact_ids: [FACTS.sellerMileage] };
     const badge: BadgeOut = { badge: "seller", colour: "yellow", reasons: [unverified], coverage: { present: 1, possible: 2, missing: [] } };
     const expected = {
-      en: "The 31,000 km mileage is the seller's word only",
-      he: "הקילומטראז׳ שהוזן, 31,000 ק״מ, הוא לפי דברי המוכר בלבד",
+      en: "The seller's reported mileage of 31,000 km still needs verification",
+      he: "קריאת הקילומטראז׳ שמסר המוכר, 31,000 ק״מ, עדיין דורשת אימות",
     } as const;
     for (const locale of ["en", "he"] as const) {
       const { unmount } = renderBadges(locale, [badge]);
@@ -136,15 +133,18 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     }
   });
 
-  it("TB-4, I-5: a model year keeps its digits without thousands separators", () => {
-    renderBadges("en", [{
-      badge: "seller",
+  it.each([
+    ["en", "02/03/2026", "A body repair was recorded on 02/03/2026"],
+    ["he", "2.3.2026", "נרשם תיקון מרכב בתאריך 2.3.2026"],
+  ] as const)("TB-4, I-5: a body repair date uses the %s date format", (locale, date, reasonText) => {
+    renderBadges(locale, [{
+      badge: "car",
       colour: "yellow",
-      coverage: { present: 4, possible: 5, missing: ["vehicle_licence"] },
-      reasons: [{ rule_id: "seller.licence_incomplete", level: "colour", params: { year: 2019 }, fact_ids: [] }],
+      coverage: { present: 3, possible: 4, missing: ["inspection_report"] },
+      reasons: [{ rule_id: "car.body_repair", level: "colour", params: { date: "2026-03-02" }, fact_ids: [] }],
     }]);
-    expect(badgeRow("seller")).toHaveTextContent("The licence does not confirm model year 2019");
-    expect(within(badgeRow("seller")).getAllByText("2019")[0]).toHaveAttribute("dir", "ltr");
+    expect(badgeRow("car")).toHaveTextContent(reasonText);
+    expect(within(badgeRow("car")).getAllByText(date)[0]).toHaveAttribute("dir", "ltr");
   });
 
   it("never shows a badge without a reason, and logs it", () => {

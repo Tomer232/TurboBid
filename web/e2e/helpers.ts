@@ -40,6 +40,7 @@ interface ApiSetup {
   featuredPhotos?: number;
   featuredMazda?: boolean;
   endingSoonHasUncoveredClaims?: boolean;
+  endingSoonHasEmptyOwnershipWindow?: boolean;
   sellerComplete?: boolean;
   audiListing?: boolean;
   hybridListing?: boolean;

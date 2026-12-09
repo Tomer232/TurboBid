@@ -173,7 +173,6 @@
       "seller": "הערות לתג השקיפות",
       "car": "הערות לתג הרכב"
     },
-    "reason_unavailable": "פירוט הסיבה אינו זמין.",
     "unchecked_headline": "הבדיקות טרם הושלמו",
     "uncovered_periods": "תקופות ללא כיסוי",
     "date_range": "מ־<ltr>{from}</ltr> עד <ltr>{to}</ltr>",

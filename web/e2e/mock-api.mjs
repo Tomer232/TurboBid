@@ -78,7 +78,7 @@ function extraLiveListings(now, count) {
  * and submit. */
 function reset({
   extraLive = 0, featuredPhotos = 5, featuredMazda = false, endingSoonHasUncoveredClaims = false,
-  sellerComplete = false,
+  sellerComplete = false, endingSoonHasEmptyOwnershipWindow = false,
   audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
 } = {}) {
   const now = Date.now();
@@ -112,7 +112,8 @@ function reset({
   }
   const sold = asSellerView(soldListing(now));
   const endingSoon = endingSoonListing(now);
-  if (!endingSoonHasUncoveredClaims) endingSoon.badges = greenBadges();
+  if (endingSoonHasEmptyOwnershipWindow) endingSoon.badges = greenBadges({});
+  else if (!endingSoonHasUncoveredClaims) endingSoon.badges = greenBadges();
   const liveListings = noLive ? [] : [live, asSellerView(endingSoon), ...extraLiveListings(now, extraLive)];
   state = {
     listings: [...liveListings, sold, draftListing(now), checkFailedListing(now), checkingListing(now)],

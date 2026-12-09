@@ -16,10 +16,10 @@ const copy = {
     car: "Findings to review",
     grey: "Too little evidence to judge",
     notice: "Notices for Car",
-    commercial: "First used as leasing, rental, driving school or fleet car",
+    commercial: "The car originally had commercial or fleet use",
     recall: "Open service campaign",
-    claims: "Insurance claims found",
-    clean: "No claims from",
+    claims: "Insurance claims were reported",
+    clean: "No claims were found for",
     checked: "The Car badge covers the current owner's period, up to three years.",
     gaps: "Uncovered periods",
   },
@@ -28,10 +28,10 @@ const copy = {
     car: "יש ממצאים שכדאי לבדוק",
     grey: "אין מספיק מידע להערכה",
     notice: "הערות לתג הרכב",
-    commercial: "שימוש ראשון בליסינג, השכרה, לימוד נהיגה או צי רכב",
-    recall: "קריאת שירות פתוחה",
-    claims: "נמצאו תביעות ביטוח",
-    clean: "אין תביעות מ־",
+    commercial: "הרכב שימש במקור לצרכים מסחריים או כחלק מצי רכב",
+    recall: "קריאת שירות שטרם בוצעה",
+    claims: "דווח על תביעות ביטוח",
+    clean: "לא נמצאו תביעות בתקופה מ־",
     checked: "תג הרכב מתייחס לתקופת הבעלות הנוכחית בלבד, עד שלוש שנים",
     gaps: "תקופות ללא כיסוי",
   },
@@ -125,13 +125,13 @@ describe.each(["en", "he"] as const)("037c listing tiles in %s", (locale) => {
       expect(tile(name)).toHaveTextContent(formats.date(OWNERSHIP_WINDOW.to));
     }
     unmount();
-    renderTiles(locale, badges.map((badge) => ({ ...badge, reasons: badge.reasons.map((reason) => ({ ...reason, params: {} })) })));
+    renderTiles(locale, greenBadges({}));
     expect(tile("car")).not.toHaveTextContent(formats.date(OWNERSHIP_WINDOW.from));
     expect(tile("car")).toHaveTextContent(locale === "en" ? "No adverse findings in the evidence provided." : "לא נמצאו ממצאים חריגים במידע שהוצג.");
   });
 
   it("TB-4, C-12: lists each uncovered claims period in the expanded reason", async () => {
-    const gaps = [{ from: "2024-05-06", to: "2024-08-01" }, { from: "2026-05-20", to: "2026-11-09" }];
+    const gaps = [{ from: OWNERSHIP_WINDOW.from, to: "2024-08-01" }, { from: "2026-05-20", to: OWNERSHIP_WINDOW.to }];
     renderTiles(locale, [{
       badge: "seller",
       colour: "yellow",
