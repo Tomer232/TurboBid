@@ -178,7 +178,7 @@ The trust rank (C-16) keeps its order: no red badge first, then more green badge
 - Reading every file as a file costs more tokens per document than reading text. Measured cost goes in the reader spec after the first real run.
 - Requirements that change: D-4, D-5, D-8, D-13, C-3, C-4, C-5, C-12, C-13, C-16, C-17, NF-26. `docs/requirements.md` and `docs/spec.md` are updated with the specs that implement this ADR.
 - Every surface that names three badges changes: the listing page and cards, the search filter by badge colour (015), the listing card text (R-5), the emails, the MCP output and the evaluation cases.
-- Existing listings are re-evaluated once. A listing with no documents becomes Seller yellow, Car grey.
+- Existing documents are migrated, not only re-scored: every stored page-derived chunk is deleted, each document is read again under the catalogue, and its facts and chunks are rebuilt. Re-evaluating the badges alone would leave the old page text searchable. Until a document has been read again it contributes no chunk. Then every listing is evaluated once; a listing with no documents becomes Seller yellow, Car grey.
 
 ## Not yet seen by Tomer in this detail
 
