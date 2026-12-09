@@ -144,9 +144,6 @@
   },
   "badges": {
     "heading": "Checks",
-    "identity": "Identity",
-    "history": "History",
-    "condition": "Condition",
     "not_evaluated": "The checks have not finished yet.",
     "not_checked": "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim. The Car badge covers the current owner's period, up to three years. Earlier owners are outside that period.",
     "reasons_heading": "Why",

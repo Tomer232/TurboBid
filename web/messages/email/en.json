@@ -66,14 +66,5 @@
   "unsold_outcomes": {
     "no_bids": "There were no bids.",
     "reserve_not_met": "The highest bid did not reach your reserve price."
-  },
-  "evidence_names": {
-    "mileage": "Mileage evidence",
-    "service_records": "Service records",
-    "insurance_policy": "Insurance policy"
-  },
-  "empty_window_reasons": {
-    "seller.complete": "The seller provided the required evidence for this listing",
-    "car.clean": "No claims were found and the ownership window is empty"
   }
 }

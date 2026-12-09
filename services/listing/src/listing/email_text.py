@@ -6,15 +6,18 @@ the listing card reads, and numbers and dates are formatted by Babel (I-9.c).
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from functools import cache
+from typing import Any
 
 from babel.dates import format_datetime, get_timezone
 from babel.numbers import format_decimal
 
-from listing.listing_card import email_catalogue, evidence_name, label, reason_text
+from listing.listing_card import MESSAGES_DIR, label, reason_text, ui_label
 from listing.models import Badge
 
 TIME_ZONE = get_timezone("Asia/Jerusalem")
@@ -28,6 +31,11 @@ REMOVED_BADGE_NAMES = {
     "en": ("Identity", "History", "Condition"),
     "he": ("זהות", "היסטוריה", "מצב"),
 }
+
+
+@cache
+def email_catalogue(locale: str) -> dict[str, Any]:
+    return json.loads((MESSAGES_DIR / "email" / f"{locale}.json").read_text(encoding="utf-8"))
 
 
 @dataclass(frozen=True)
@@ -69,7 +77,7 @@ def badge_lines(locale: str, badges: list[Badge]) -> str:
 
 
 def document_names(locale: str, document_types: Iterable[str]) -> list[str]:
-    return [evidence_name(locale, document_type) for document_type in document_types]
+    return [ui_label(locale, f"document_types.{document_type}") for document_type in document_types]
 
 
 def badge_change_line(locale: str, badge: str, previous: str, new: str) -> str | None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
-from listing.listing_card import badge_name, evidence_name, label, reason_text, ui_catalogue
+from listing.listing_card import badge_name, label, reason_text, ui_catalogue
 from listing.registry_body_types import body_type_of
 from listing.schemas import (
     BadgeColourOut,
@@ -106,7 +106,7 @@ def evidence_sources(
     }
     documents = {}
     for doc in listing.documents:
-        source = document_source(doc, evidence_name(lang, doc.document_type))
+        source = document_source(doc, labels[doc.document_type])
         documents[str(doc.id)] = source
         for fact in doc.facts:
             facts[str(fact.id)] = source
@@ -159,6 +159,7 @@ def badge_detail(
     documents: dict[str, Source],
     by_rule: dict[str, list[Source]],
 ) -> dict[str, Any]:
+    messages = ui_catalogue(lang)
     reasons = []
     for reason in badge.reasons:
         sources = [facts[str(fact)] for fact in reason.fact_ids if str(fact) in facts]
@@ -167,7 +168,7 @@ def badge_detail(
             sources.append(document)
         sources.extend(by_rule.get(reason.rule_id, ()))
         if not sources:
-            sources.append(Source(ui_catalogue(lang)["badges"]["source_coverage"]))
+            sources.append(Source(messages["badges"]["source_coverage"]))
         reasons.append(
             {
                 "level": reason.level,
@@ -175,13 +176,14 @@ def badge_detail(
                 "sources": [asdict(source) for source in dict.fromkeys(sources)],
             }
         )
+    coverage_names = messages["document_types"] | messages["badges"]["coverage_sources"]
     return {
         **badge_labels(badge, lang),
         "reasons": reasons,
         "coverage": {
             "present": badge.coverage.present,
             "possible": badge.coverage.possible,
-            "missing": [evidence_name(lang, name) for name in badge.coverage.missing],
+            "missing": [coverage_names[name] for name in badge.coverage.missing],
         },
     }
 

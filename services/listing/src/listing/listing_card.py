@@ -30,18 +30,8 @@ def ui_catalogue(locale: str) -> dict[str, Any]:
     return json.loads((MESSAGES_DIR / "ui" / f"{locale}.json").read_text(encoding="utf-8"))
 
 
-@cache
-def email_catalogue(locale: str) -> dict[str, Any]:
-    return json.loads((MESSAGES_DIR / "email" / f"{locale}.json").read_text(encoding="utf-8"))
-
-
 def badge_name(locale: str, badge: str) -> str:
-    return email_catalogue(locale)["badge_names"][badge]
-
-
-def evidence_name(locale: str, name: str) -> str:
-    names = email_catalogue(locale)["evidence_names"]
-    return names[name] if name in names else ui_catalogue(locale)["document_types"][name]
+    return ui_label(locale, f"badges.{badge}")
 
 
 def ui_label(locale: str, key: str) -> str:
@@ -122,9 +112,11 @@ def _car_lines(car: dict[str, Any], seats: int | None) -> list[str | None]:
 
 def reason_text(locale: str, rule_id: str, params: dict[str, Any]) -> str:
     """Fill the values a reason's sentence names (spec 019 MM-5, spec 012 MC-3)."""
-    empty_windows = email_catalogue(locale)["empty_window_reasons"]
-    if "from" not in params and rule_id in empty_windows:
-        return empty_windows[rule_id]
+    if "from" not in params:
+        badge, rule = rule_id.split(".", 1)
+        empty = ui_catalogue(locale)["badges"]["empty_period"].get(badge, {}).get(rule)
+        if empty is not None:
+            return empty.removesuffix(".")
     return label(locale, f"badge_rules.{rule_id}").format_map(params)
 
 

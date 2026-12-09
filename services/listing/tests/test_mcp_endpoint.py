@@ -232,6 +232,11 @@ def listing_with_evidence(client: TestClient, db: Session, add_vehicle: Any) -> 
     }
     seller = db.get(Badge, (key, "seller"))
     seller.colour = "yellow"
+    seller.coverage = {
+        "present": 3,
+        "possible": 5,
+        "missing": ["mileage", "service_records"],
+    }
     seller.reasons = [
         {
             "rule_id": "seller.mileage_unverified",
@@ -241,6 +246,11 @@ def listing_with_evidence(client: TestClient, db: Session, add_vehicle: Any) -> 
         }
     ]
     car = db.get(Badge, (key, "car"))
+    car.coverage = {
+        "present": 2,
+        "possible": 4,
+        "missing": ["registry", "inspection_report"],
+    }
     car.reasons = [
         {
             "rule_id": "car.not_enough_shown",
@@ -284,6 +294,17 @@ async def test_ac3_ac4_ac6_detail_localizes_public_evidence(
     assert english["registry_data_date"] == hebrew["registry_data_date"] == "2026-12-01"
     assert hebrew["url"] == f"{SITE_URL}/he/listings/{listing_id}"
     for lang, result in (("en", english), ("he", hebrew)):
+        messages = ui_catalogue(lang)
+        coverage_labels = messages["badges"]["coverage_sources"]
+        seller_coverage, car_coverage = [badge["coverage"] for badge in result["badges"]]
+        assert seller_coverage["missing"] == [
+            coverage_labels["mileage"],
+            coverage_labels["service_records"],
+        ]
+        assert car_coverage["missing"] == [
+            coverage_labels["registry"],
+            messages["document_types"]["inspection_report"],
+        ]
         assert [badge["colour"] for badge in result["badges"]] == ["yellow", "grey"]
         for badge in result["badges"]:
             assert "present" in badge["coverage"]
