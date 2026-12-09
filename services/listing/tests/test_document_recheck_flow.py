@@ -24,7 +24,6 @@ from agent_testkit import (
     FakeBedrockRuntime,
     agent_database_url,
     alembic_config,
-    classified,
     ensure_database,
     extracted,
     field,
@@ -206,9 +205,16 @@ def test_upload_recheck_retrieval_and_badges(
         ]
     )
     model.replies = [
-        classified("inspection_report"),
         extracted(
-            [field("odometer", 93000, "Odometer: 93000 km")],
+            "inspection_report",
+            [
+                field("odometer", 93000, "Odometer: 93000 km"),
+                field(
+                    "note.1",
+                    "Clutch inspection performed at the test garage.",
+                    "clutch inspection performed at the test garage.",
+                ),
+            ],
             issue_date="2026-03-01",
             issuer="Test garage",
         ),
@@ -220,7 +226,10 @@ def test_upload_recheck_retrieval_and_badges(
     completed = client.get(listing_path).json()
     [document] = completed["documents"]
     assert (document["status"], document["check_status"]) == ("read", "done")
-    assert [fact["value"] for fact in document["facts"]] == [93000]
+    assert {fact["value"] for fact in document["facts"]} == {
+        93000,
+        "Clutch inspection performed at the test garage.",
+    }
     assert completed["mileage_label"] == "confirmed_by_document"
     assert completed["badges"] != baseline_badges
     ask = buyer.post(listing_path + "/questions", json={"text": "Was the clutch inspected?"})
@@ -232,7 +241,7 @@ def test_upload_recheck_retrieval_and_badges(
     results = agent.post(search, json={**query, "document_revisions": revisions}).json()["results"]
     assert any(hit["document_id"] == document_id and "clutch" in hit["text"] for hit in results)
 
-    model.replies = [classified("other", blank=True)]
+    model.replies = [extracted("other", blank=True)]
     assert client.post(listing_path + f"/documents/{document_id}/recheck").status_code == 202
     deliver_check(relay, aws, "document.recheck", process)
     checked_again = client.get(listing_path).json()
@@ -277,6 +286,7 @@ def test_c20_live_licence_revision_refreshes_actual_photo_evidence(
 
     def model_licence(label: str) -> dict[str, Any]:
         return extracted(
+            "vehicle_licence",
             [field("colour", label, f"Paint: {label}")],
             issue_date="2026-03-01",
             issuer="Test registry",
@@ -296,7 +306,7 @@ def test_c20_live_licence_revision_refreshes_actual_photo_evidence(
     upload = add_document(client, listing_id, pdf, "synthetic-licence.pdf")
     assert upload.status_code == 201, upload.text
     document_id = upload.json()["id"]
-    model.replies = [classified("vehicle_licence"), model_licence("white"), review]
+    model.replies = [model_licence("white"), review]
     deliver_check(relay, aws, "document.added", process)
     check = client.get(path).json()["colour_check"]
     assert check["status"] == "clear"
@@ -305,15 +315,15 @@ def test_c20_live_licence_revision_refreshes_actual_photo_evidence(
     recheck = client.post(path + f"/documents/{document_id}/recheck")
     assert recheck.status_code == 202
     assert client.get(path).json()["colour_check"] == check
-    model.replies = [classified("vehicle_licence"), model_licence("red"), review]
+    model.replies = [model_licence("red"), review]
     deliver_check(relay, aws, "document.recheck", process)
     rechecked = client.get(path).json()["colour_check"]
     assert rechecked["licence"]["label"] == "red"
     assert rechecked["status"] == "discrepancy"
-    assert len(model.message_calls) == 6
+    assert len(model.message_calls) == 4
 
     run_live_document_check(checks[-1], listing_client, agent_client)
-    assert len(model.message_calls) == 6
+    assert len(model.message_calls) == 4
     assert client.delete(path + f"/documents/{document_id}").status_code == 204
     assert client.get(path).json()["colour_check"]["photo_outcome"] == "pending"
     model.replies = [review]
@@ -321,6 +331,6 @@ def test_c20_live_licence_revision_refreshes_actual_photo_evidence(
     removed = client.get(path).json()["colour_check"]
     assert removed["licence"]["label"] is None
     assert removed["status"] == "incomplete"
-    assert len(model.message_calls) == 7
+    assert len(model.message_calls) == 5
     agent_http.close()
     listing_http.close()
