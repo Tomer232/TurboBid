@@ -6,6 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
+from agent.document_fields import INDEXED_FIELDS
 from agent.schemas import DocumentReading, DocumentType, FieldStatus, ReadField, ReadOutcome
 
 DOCUMENT_TYPE_NAMES = {
@@ -91,7 +92,7 @@ def verified_groups(fields: list[ReadField]) -> dict[str, list[ReadField]]:
             or label_key(field.name) not in FIELD_LABELS
         ):
             continue
-        if kind in {"claim", "claims_period", "service_visit", "note"}:
+        if kind in INDEXED_FIELDS and kind != "equipment":
             group = f"{kind}.{name.partition('.')[0]}"
         else:
             group = kind
@@ -118,7 +119,7 @@ def claims_in_period(
 
 def label_key(name: str) -> str:
     kind, _, suffix = name.partition(".")
-    if kind in {"claim", "claims_period", "service_visit", "equipment", "note"}:
+    if kind in INDEXED_FIELDS:
         part = suffix.partition(".")[2]
         return f"{kind}.{part}" if part else kind
     return name

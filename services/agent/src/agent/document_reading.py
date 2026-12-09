@@ -167,8 +167,8 @@ def checked_reading(
     fields = scrub_fields(fields, extraction.personal_details, listing_plate)
     issuer = None
     if extraction.issuer is not None and len(extraction.issuer) <= SHORT_TEXT_LIMIT:
-        issuer = public_metadata(extraction.issuer, extraction.personal_details)
-    issue_date = public_metadata(extraction.issue_date, extraction.personal_details)
+        issuer = discard_private_metadata(extraction.issuer, extraction.personal_details)
+    issue_date = discard_private_metadata(extraction.issue_date, extraction.personal_details)
     return DocumentReading(
         document_id=document_id,
         outcome=ReadOutcome.read,
@@ -196,7 +196,7 @@ def document_issue_date(value: str | None, today: date) -> date | None:
     return parsed if parsed is not None and parsed <= today else None
 
 
-def public_metadata(value: str | None, personal_details: list[str]) -> str | None:
+def discard_private_metadata(value: str | None, personal_details: list[str]) -> str | None:
     text = value.strip() if value else ""
     return text if text and not private_spans(text, personal_details) else None
 

@@ -29,7 +29,7 @@ ISRAELI_PHONE = re.compile(
     rf"{_NOT_BEFORE}"
 )
 
-EMAIL = re.compile(r"[\w.!#$%&'*+/=?^_+-]+@[\w-]+(?:\.[\w-]+)+")
+EMAIL = re.compile(r"[\w.!#$%&'*+/=?^_-]+@[\w-]+(?:\.[\w-]+)+")
 _AMOUNT = r"[+-]?[0-9]+(?:[,.][0-9]+)*"
 _CURRENCY_WORD = r'(?<![^\W\d])(?:ש["״]ח|שח|שקל|שקלים|USD|EUR|NIS|ILS)(?![^\W\d])'
 _CURRENCY = rf"(?:[₪$€]|{_CURRENCY_WORD})"
@@ -118,7 +118,7 @@ def remove_personal_details(
 
 
 def removal_mark(text: str) -> str:
-    """PD-1: the mark in the page's dominant script."""
+    """Choose the removal mark in the text's dominant script."""
     hebrew = len(_HEBREW_LETTER.findall(text))
     latin = len(_LATIN_LETTER.findall(text))
     return REMOVED_HEBREW if hebrew > latin else REMOVED_OTHER
