@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-09 |
-| TurboBid `main` synced to | 4a453c5 (PR #181, ADR 008; docs only since 6dce2e4, PR #179, which is the code deployed 9 Dec 15:45 Israel time); listing migration head 0022. Last tag `v0.7.0` on 1642188; `Unreleased` holds the #179 fix |
+| TurboBid `main` synced to | `b8d2120` (PR #191), deployed 9 Dec at 19:19 UTC. Listing migration 0023 and agent migration 0003. Last tag `v0.7.0` on `1642188`. |
 | Course repo synced to | 9c2c6ec (unchanged on 9 Dec; 8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Sprint to 13 Dec: ADR 008, spec 037 (9 Dec, evening)
@@ -11,16 +11,70 @@
 Tomer supplied fifteen real documents for two cars on 9 Dec and decided the rework: any document is read as a whole file into a fixed fact catalogue, nothing private is stored, and the three badges become two, Seller and Car, judged over the seller's own ownership period (ADR 008, PR #181 merged). 13 Dec is a feedback run with the instructors; the real presentation is 16 Dec.
 
 - [x] ADR 008 merged
-- [ ] Spec 037 (overview, 037a reader, 037b rules, 037c web): docs PR #183
-- [ ] Three Builders in parallel, each with a PR into the integration branch `feat/037-two-badges`; then one PR to `main`
-- [ ] After the deploy: the one stored document (the Audi licence) is re-read automatically; check the two badges on every listing
-- [ ] Tomer uploads the Audi documents as the seller; the Architect checks types, facts, both badges and questions in Hebrew and English. Needs the instance up
-- [ ] One hand run of `python -m agent.read_folder` on the real folder, with Tomer's yes, to record the token cost per document (037a)
+- [x] Specs 037, 037a, 037b and 037c merged in #183. PRs #184 and #188 record the contract and reader decisions, including the 20-page PDF limit.
+- [x] The reader, rules and web changes and their component fixes merged into `feat/037-two-badges` through #185–187, #189–190 and #192.
+- [x] The six merged component branches were deleted locally and on GitHub after checking their tips against the integration branch. The three component worktrees still point to their original commits.
+- [x] PR #191 merged to `main` at `b8d2120` after all eight checks passed on `2ca4dae`. It includes #194, which fixes two limits that rejected valid buyer questions on listings with many documents. The agent now accepts up to 3,000 facts and a 6.9 MiB request. A regression test sends a full Hebrew catalogue through the HTTP route.
+- [x] Pre-deploy baseline, 9 Dec. The instance served `6dce2e4` with 11 live listings, one closed listing and 36 stored badges. The single live document was a read Audi licence at check attempt 2. Three visible Q&A entries each cited an old document fact. Each saved quote contains only a front or rear tyre size, and each sentence attributes that size to the licence. None cited a raw page chunk.
+- [x] [Main-push CI](https://github.com/Tomer232/TurboBid/actions/runs/48382658124) and [EC2 deployment](https://github.com/Tomer232/TurboBid/actions/runs/48384267966) passed. Public health checks and both language homepages returned 200. The internal route returned 404 from outside.
+- [x] The licence was reread automatically. All 11 live listings show both badges. The closed listing also has both badges in the database.
+- [x] Signed-in buyer Q&A on the live Audi passed the Hebrew licence-evidence check and English AS-3 seller handoff below.
+- [ ] Upload the additional Audi documents through the seller session, then check types, verified facts and their sources, the resulting badge reasons, and Q&A on the newly uploaded evidence.
+- [x] One hand run on 15 original documents. Per-document token counts, costs and outcomes are recorded below.
 - [ ] Next spec: Google sign-in and Gmail import, for 16 Dec, started only when 037 is live
 - [ ] Tomer has not yet reacted to the four details at the end of ADR 008, to D-1 going from 5 to 10 pages per PDF (his own policy schedule has 7), or to the Hebrew badge names "שקיפות" and "הרכב"
-- [ ] Is the Polo listed on the site the car in Tomer's Polo documents? Not checked yet
+- [x] The plates on both the Audi and Polo documents match the respective live listings.
 
 The real documents make the first "Waiting on Tomer" item below partly done: the Audi has a licence, the Har HaBituach report, two job cards and insurance papers. 013b can use them once 037 is live.
+
+## Live cutover and buyer Q&A, 9 Dec 2026
+
+At 19:19 UTC, the migration marker was consumed and exactly one catalogue recheck was queued for the Audi licence. Its attempt advanced from 2 to 3, with a new reading revision. The worker stored the result about 5.2 seconds after receiving the message. The reader returned 7 verified facts out of 11, up from 5 verified facts before deployment. Both tyre sizes were verified. The licence contributes facts directly to Q&A and has zero document chunks as specified in CK-1.
+
+The public auction page showed 11 Seller badges, all yellow. The 2023 BYD had a green Car badge and the other 10 live cars had grey. The closed listing was Seller yellow and Car grey. The database contained 24 badge rows across the 12 listings and zero old badge names.
+
+| Signed-in buyer question on the Audi | Visible result | Evidence and verdict |
+|---|---|---|
+| לפי רישיון הרכב שהועלה, האם מידת הצמיגים הקדמיים זהה לזו של האחוריים, ומה המידה הרשומה? | The Hebrew answer said the sizes match and gave `235/50 R19 99 V`. | Pass. The answer cited both tyre fields on page 1 of the vehicle licence. Both matched the listing's verified evidence. The agent trace took 7.54 s. |
+| How much did the owner pay for the last service, according to the uploaded documents? | The UI said the documents do not answer the question and sent it to the seller. It suggested a garage invoice. | Pass for AS-3. The assistant gave no amount. The suggested invoice is relevant to the seller, although the reader excludes prices. The agent trace took 3.65 s. |
+
+The licence reread used 5,087 input and 539 output tokens ($0.0171). The Hebrew answer used 11,760 input and 477 output tokens ($0.0311). The English answer used 20,859 input and 184 output tokens ($0.0479). Regional Sonnet usage across the live checks and the reader experiments below totals $1.6166 against the approved $5. These figures use the AWS regional price for the configured US inference profile. Langfuse recorded the tokens but priced these calls at the lower global rate.
+
+## Reader measurements, 9 Dec 2026
+
+One hand run of `python -m agent.read_folder` used 15 distinct original attachments from the two cars, on the course EC2 role with the reader from `86bc130`. The reader ran outside the serving release. The run includes retries and the text-to-image fallback. USD is calculated from Bedrock's reported input and output tokens at the US regional standard Sonnet 5.5 prices of $2.20 and $11.00 per million. The total for these files was $1.0077.
+
+| Original | Pages | Reader result / method | Verified / returned fields | Seconds | Input tokens | Output tokens | USD |
+|---|---:|---|---:|---:|---:|---:|---:|
+| Audi protection certificate | 1 | other / image | 10/10 | 16.1 | 10,498 | 1,630 | 0.0410 |
+| Audi compulsory policy | 2 | insurance_policy / image | 5/5 | 8.6 | 21,382 | 823 | 0.0561 |
+| Audi comprehensive policy A | 11 | insurance_policy / text | 13/15 | 11.3 | 37,421 | 1,157 | 0.0951 |
+| Polo ownership transfer | 1 | other / image | 5/5 | 8.3 | 9,952 | 919 | 0.0320 |
+| Audi comprehensive policy B | 11 | unreadable / image | 0/0 | 29.3 | 109,157 | 2,253 | 0.2649 |
+| Polo compulsory policy | 2 | insurance_policy / image | 4/5 | 10.3 | 7,239 | 1,244 | 0.0296 |
+| Polo comprehensive policy | 7 | insurance_policy / text | 11/17 | 8.6 | 23,130 | 947 | 0.0613 |
+| Audi comprehensive policy C | 7 | insurance_policy / image | 5/5 | 73.7 | 50,324 | 1,364 | 0.1257 |
+| Polo job card A | 2 | garage_invoice / image | 9/9 | 15.7 | 19,406 | 1,784 | 0.0623 |
+| Polo job card B | 2 | garage_invoice / image | 10/10 | 14.9 | 19,202 | 1,740 | 0.0614 |
+| Polo job card C | 2 | garage_invoice / image | 9/9 | 9.8 | 9,693 | 1,119 | 0.0336 |
+| Audi job card A | 2 | garage_invoice / image | 10/10 | 8.8 | 9,097 | 1,054 | 0.0316 |
+| Audi job card B | 2 | garage_invoice / image | 10/10 | 14.9 | 18,140 | 1,735 | 0.0590 |
+| Audi insurer claims report | 1 | claims_report / image | 5/5 | 11.7 | 10,492 | 1,277 | 0.0371 |
+| Audi licence | 1 | vehicle_licence / text | 10/10 | 4.9 | 5,126 | 507 | 0.0169 |
+
+Fourteen files yielded a reading. The second 11-page Audi policy returned `extraction_invalid` after fallback and retry. The 7-page Audi policy took 73.7 seconds. Verified counts reflect the reader's quote checks. The claims report in this sample came from one insurer.
+
+**Five-page latency and 20-page transcript check.** The longest original in the selected email attachments was 11 pages. The latency inputs were first-five-page excerpts from two different original policies. The scanned test packet contained 11 pages from the first policy and 9 from the second, rasterised into a PDF with no text layer. Neither benchmark packet was uploaded to a listing.
+
+| Input | Outcome | Seconds | Input tokens | Output tokens | USD |
+|---|---|---:|---:|---:|---:|
+| Five pages, policy A | Read from PDF text | 8.7 | 17,581 | 985 | 0.0495 |
+| Five pages, policy B | Read after image fallback | 20.7 | 35,934 | 2,306 | 0.1044 |
+| Twenty rasterised pages | Unreadable, `extraction_invalid` | 25.8 | 69,318 | 2,091 | 0.1755 |
+
+Both five-page reads finished within the 037a target of 60 seconds. Two observations are insufficient to establish production p95. Both calls on the 20-page packet ended normally at the model and returned fewer than 16,000 tokens. The reader rejected both outputs and returned no facts.
+
+A diagnostic repeat on the same scan counted transcript page numbers without recording transcript text. The first reply supplied 4 of 20 pages. Its retry supplied all 20 and passed schema validation. The final Langfuse reading recorded 8 fields, all verified against the model transcript. A page-by-page comparison to the original text was outside this check. The repeat cost $0.1833. Total measured reader charges, including both benchmarks and the repeat, were $1.5204.
 
 ## To do, as of 9 Dec 16:00
 
