@@ -35,7 +35,9 @@ flowchart LR
   | היברידי רגיל | `hybrid` | Hybrid | היברידי |
   | PLUG IN | `plug_in_hybrid` | Plug-in hybrid | היברידי נטען |
 
-  The Builder reads every distinct value in the spec sheet (the loader's fixtures and the public dataset's field values) before fixing the map. A value outside the table is stored with no enum, logged once per load, and treated as unknown everywhere below. If a fourth value means something a buyer would care about (for example a mild hybrid), stop and ask.
+  A fourth registry value, "רכב חשמלי", is known and maps to no enum (decided 9 Dec, on the Builder's question): the fuel value already says electric. It is kept as the raw Hebrew text on the card and gets no fact, no Drive row, no listing-card text and no filter change. It is not logged.
+
+  The whole value set, read by the Builder from all 102,928 public spec-sheet records on 9 Dec: הנעה רגילה 77,534; PLUG IN 8,603; רכב חשמלי 8,442; היברידי רגיל 8,349. A value outside these four is stored with no enum, logged once per load, and treated as unknown everywhere below.
 - **HD-2, the car card.** The car card's `specs` gain `drive_technology` (the enum, or absent) beside `drive_technology_he`. A card built before this change is read as if it had the enum derived from its stored Hebrew value; no stored card is rewritten for this.
 - **HD-3, the page.** The listing page's car table shows a "Drive" row (Hebrew: "הנעה") with the label of HD-1 when the enum is `hybrid` or `plug_in_hybrid`. No row for `conventional` or unknown. The "Fuel" row is unchanged: it keeps the registry's fuel, so the Niro reads "Fuel: Petrol" and "Drive: Hybrid".
 - **HD-4, F-2 (amended), C-1.** The registry facts stored at submission also include `drive_technology` (the enum code) when the card has it, with the same source, status and `as_of` as the other F-2 facts. It has a Hebrew and an English fact-name label, and a cited answer shows it as "Drive: Hybrid" (spec 033 CL-1).
@@ -64,11 +66,11 @@ flowchart LR
 
 ## 5. Acceptance criteria
 
-1. **AC-1** A lookup of a plate whose spec-sheet row says "היברידי רגיל" returns a card with `specs.drive_technology = "hybrid"`; "PLUG IN" gives `plug_in_hybrid`; "הנעה רגילה" gives `conventional`; an unknown value gives none and one log line.
+1. **AC-1** A lookup of a plate whose spec-sheet row says "היברידי רגיל" returns a card with `specs.drive_technology = "hybrid"`; "PLUG IN" gives `plug_in_hybrid`; "הנעה רגילה" gives `conventional`; "רכב חשמלי" gives none and no log line; an unknown value gives none and one log line.
 2. **AC-2** A listing stored with only `drive_technology_he` on its card is served with the derived enum.
 3. **AC-3** Submitting a listing whose card has a drive technology stores the `drive_technology` fact as a verified registry fact with the card's data date; a card without one stores no row. A retry from `check_failed` replaces it with the other registry facts.
 4. **AC-4** HD-5: a live listing created before this change gets the fact from its stored card; a second upgrade adds no row; a closed listing is untouched; downgrade removes it.
-5. **AC-5** The list and find routes with `fuel=hybrid_petrol` return a live listing with fuel `petrol` and drive technology `hybrid`, a listing with fuel `hybrid_petrol`, and not a listing with fuel `petrol` and drive technology `conventional` or unknown. `fuel=petrol` returns the same listings as before this change.
+5. **AC-5** The list and find routes with `fuel=hybrid_petrol` return a live listing with fuel `petrol` and drive technology `hybrid`, a listing with fuel `hybrid_petrol`, and not a listing with fuel `petrol` and drive technology `conventional` or unknown. `fuel=petrol` and `fuel=electric` return the same listings as before this change.
 6. **AC-6** The find "why" line for a listing matched through HD-6 names the drive technology, in Hebrew and in English.
 7. **AC-7** The listing card text of a hybrid names it in both languages; the card of a conventional car is byte-for-byte what it was.
 8. **AC-8** In the browser tests, in Hebrew and English: the car table of a hybrid shows the Drive row with its label, a conventional car shows no such row, and an answer citing the `drive_technology` fact shows the registry as its source with the localized label and value.
