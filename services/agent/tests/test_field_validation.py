@@ -1,4 +1,4 @@
-"""Validation in code: D-7, VA-1 to VA-4 (AC-5, AC-6, AC-15). No mocks: the function is pure."""
+"""Pure catalogue validation (037a VA-1, VA-2, VA-4, AC-15, AC-16)."""
 
 from __future__ import annotations
 
@@ -7,149 +7,157 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from agent import field_validation
-from agent.field_validation import ExtractedField, validate_fields
-from agent.schemas import DocumentType
+from agent import field_validation, personal_details
+from agent.field_validation import ExtractedField, FieldValue, validate_fields
+from agent.schemas import ReadField
 
 pytestmark = pytest.mark.nodb
+TODAY = date(2026, 12, 9)
 
-TODAY = date(2026, 12, 3)
 
-
-def check(document_type: DocumentType, name: str, value, quote: str, page_text: str):
-    (checked,) = validate_fields(
-        document_type, [ExtractedField(name, value, quote, 1)], {1: page_text}, TODAY
-    )
+def check(name: str, value: FieldValue, quote: str, page_text: str) -> ReadField:
+    (checked,) = validate_fields([ExtractedField(name, value, quote, 1)], {1: page_text}, TODAY)
     return checked
 
 
-# (type, field, value, verified). Each value is quoted as written, so only VA-1 decides.
-VALUE_CASES = [
-    (DocumentType.claims_report, "plate", "1234567", True),
-    (DocumentType.claims_report, "plate", "12345678", True),
-    (DocumentType.claims_report, "plate", "123456", False),
-    (DocumentType.claims_report, "plate", "12A4567", False),
-    (DocumentType.inspection_report, "vin", "WVWZZZ1KZAW123456", True),
-    (DocumentType.inspection_report, "vin", "WVWZZZ1KZAW12345", False),
-    (DocumentType.inspection_report, "date", "2026-12-03", True),
-    (DocumentType.inspection_report, "date", "2026-12-04", False),
-    (DocumentType.inspection_report, "date", "2026-02-30", False),
-    (DocumentType.inspection_report, "date", "03/12/2026", False),
-    (DocumentType.inspection_report, "odometer", 123456, True),
-    (DocumentType.inspection_report, "odometer", -5, False),
-    (DocumentType.inspection_report, "odometer", 0, False),
-    (DocumentType.inspection_report, "odometer", "123,456", False),
-    (DocumentType.claims_report, "claims_count", 0, True),
-    (DocumentType.claims_report, "claims_count", -1, False),
-    (DocumentType.claims_report, "claim.1.damage_type", "total_loss", True),
-    (DocumentType.claims_report, "claim.1.damage_type", "flood", False),
-    (DocumentType.inspection_report, "finding.brakes", "minor", True),
-    (DocumentType.inspection_report, "finding.brakes", "worn", False),
-    (DocumentType.vehicle_licence, "year", 2019, True),
-    (DocumentType.vehicle_licence, "year", 1850, False),
-    (DocumentType.vehicle_licence, "validity_date", "2027-05-01", True),
-    (DocumentType.claims_report, "claims_count", True, False),
-]
+@pytest.mark.parametrize(
+    ("name", "value", "verified"),
+    [
+        ("plate", "1234567", True),
+        ("plate", "12345678", True),
+        ("plate", "123456", False),
+        ("plate", "12A4567", False),
+        ("vin", "WVWZZZ1KZAW123456", True),
+        ("vin", "WVWZZZ1KZAW12345", False),
+        ("vin_ending", "12345", True),
+        ("vin_ending", "WVWZZZ1KZAW123456", False),
+        ("vin_ending", "1234", False),
+        ("inspection.date", "2026-12-09", True),
+        ("inspection.date", "2026-02-30", False),
+        ("inspection.date", "03/12/2026", False),
+        ("odometer", 123456, True),
+        ("inspection.odometer", -5, False),
+        ("service_visit.1.odometer", 0, False),
+        ("odometer", "123,456", False),
+        ("claims_period.1.claims_count", 0, True),
+        ("claims_period.1.claims_count", -1, False),
+        ("claims_period.1.claims_count", True, False),
+        ("claims_period.1.basis", "previous_insurer_letter", True),
+        ("claims_period.1.basis", "seller_estimate", False),
+        ("claim.1.damage_type", "total_loss", True),
+        ("claim.1.damage_type", "flood", False),
+        ("claim.1.loss_of_value_percent", 100, True),
+        ("claim.1.loss_of_value_percent", 101, False),
+        ("inspection.finding.brakes", "minor", True),
+        ("inspection.finding.brakes", "worn", False),
+        ("service_visit.1.kind", "body_repair", True),
+        ("service_visit.1.kind", "bodywork", False),
+        ("year", 2019, True),
+        ("year", 1850, False),
+        ("use", "private", True),
+        ("use", "unknown", False),
+        ("service_visit.1.work", "a" * 200, True),
+        ("service_visit.1.work", "a" * 201, False),
+        ("equipment.1", "a" * 80, True),
+        ("equipment.1", "a" * 81, False),
+        ("note.1", "a" * 200, True),
+        ("note.1", "a" * 201, False),
+    ],
+)
+def test_va1_validation_table(name: str, value: FieldValue, verified: bool) -> None:
+    quote = str(value)
+    checked = check(name, value, quote, f"Header\n{quote}\nFooter")
+    assert (checked.status, checked.value) == ("verified" if verified else "unverified", value)
 
 
-@pytest.mark.parametrize(("document_type", "name", "value", "verified"), VALUE_CASES)
-def test_ac5_validation_table(document_type, name, value, verified):
-    """AC-5 / VA-1: a failing field comes back `unverified` with the value unchanged; a
-    valid one comes back `verified`."""
-    quote = f"{name}: {value}"
-    checked = check(document_type, name, value, quote, f"Header\n{quote}\nFooter")
-
-    assert checked.status == ("verified" if verified else "unverified")
-    if not verified:
-        assert checked.value == value
-
-
-def test_ac5_vin_with_spaces_and_dashes_normalises_to_17_characters():
-    """AC-5: a VIN with spaces and dashes that normalises to 17 characters is verified; the
-    verified value is the normalised VIN, as listing-service compares it (006a E-3)."""
-    checked = check(
-        DocumentType.inspection_report,
-        "vin",
-        "wvw zzz-1kz aw1 23456",
-        "VIN: wvw zzz-1kz aw1 23456",
-        "VIN: wvw zzz-1kz aw1 23456",
-    )
-    assert checked.status == "verified"
-    assert checked.value == "WVWZZZ1KZAW123456"
+@pytest.mark.parametrize(
+    ("name", "raw", "normalised"),
+    [
+        ("vin", "wvw zzz-1kz aw1 23456", "WVWZZZ1KZAW123456"),
+        ("vin_ending", "w1 23456", "W123456"),
+        ("plate", "12-345-67", "1234567"),
+    ],
+)
+def test_va1_identifiers_are_normalised(name: str, raw: str, normalised: str) -> None:
+    checked = check(name, raw, raw, f"{name}: {raw}")
+    assert (checked.status, checked.value) == ("verified", normalised)
 
 
-def test_ac5_plate_with_dashes_is_verified_as_digits():
-    """VA-1: a plate is 7 or 8 digits after normalisation; plates are kept as digits."""
-    checked = check(
-        DocumentType.claims_report, "plate", "12-345-67", "12-345-67", "Plate 12-345-67"
-    )
-    assert (checked.status, checked.value) == ("verified", "1234567")
+@pytest.mark.parametrize(
+    ("quote", "page", "status"),
+    [
+        ("  Odometer: 123456 km ", "Odometer:\n\t 123456   km", "verified"),
+        ("Odometer: 99", "Odometer: 123456", "unverified"),
+        ("", "Odometer: 123456", "unverified"),
+        ("X" * 301, "X" * 301, "unverified"),
+    ],
+)
+def test_va2_quote_must_be_present_and_short(quote: str, page: str, status: str) -> None:
+    checked = check("odometer", 123456, quote, page)
+    assert (checked.status, checked.value) == (status, 123456)
 
 
-def test_ac6_quote_on_its_page_is_verified_and_elsewhere_is_not():
-    """AC-6 / VA-2: the quote must be word for word on its page."""
-    page = "Testing station Ramat Gan\nOdometer: 123456 km"
-    on_page = check(DocumentType.inspection_report, "odometer", 123456, "Odometer: 123456", page)
-    not_on_page = check(DocumentType.inspection_report, "odometer", 123456, "Odometer: 99", page)
-
-    assert on_page.status == "verified"
-    assert not_on_page.status == "unverified"
-    assert not_on_page.value == 123456
-
-
-def test_ac6_whitespace_differences_do_not_fail_the_quote():
-    """AC-6: line breaks, tabs and repeated spaces are normalised on both sides."""
-    page = "Odometer:\n\t 123456   km"
-    checked = check(
-        DocumentType.inspection_report, "odometer", 123456, "  Odometer: 123456 km ", page
-    )
-    assert checked.status == "verified"
-
-
-def test_ac6_quote_on_another_page_or_a_missing_page_is_unverified():
-    """VA-2: the quote is checked against the page the model named, not the whole file."""
+def test_va2_quote_on_another_page_or_a_missing_page_is_unverified() -> None:
     fields = [
         ExtractedField("odometer", 123456, "Odometer: 123456", 2),
         ExtractedField("plate", "1234567", "Plate 1234567", 9),
     ]
     pages = {1: "Odometer: 123456", 2: "Signature", 3: "Plate 1234567"}
-    checked = validate_fields(DocumentType.garage_invoice, fields, pages, TODAY)
-    assert [f.status for f in checked] == ["unverified", "unverified"]
+    assert [field.status for field in validate_fields(fields, pages, TODAY)] == ["unverified"] * 2
 
 
-def test_ac18_validity_date_ahead_is_verified_and_inspection_date_ahead_is_not():
-    """AC-18 / VA-1: `validity_date` and `period_to` only have to parse; other dates must
-    not be in the future."""
-    two_years_ahead = "2028-12-03"
-    licence = check(
-        DocumentType.vehicle_licence, "validity_date", two_years_ahead, "2028-12-03", "2028-12-03"
+@pytest.mark.parametrize(
+    ("quote", "stored", "status"),
+    [
+        ("Q-3", "-3Q", "verified"),
+        ("Q-3", "Q   3", "verified"),
+        ("Q-3", "3B", "unverified"),
+        ("Q-3", "3 טקסט Q", "unverified"),
+        ("WVWZZZ1KZAW123456", "KZAW123456 WVWZZZ1", "verified"),
+        ("WVWZZZ1KZAW123456", "KZA WVWZZZ1 W123456", "unverified"),
+        ("שלדה Q-3", "שלדה -3Q", "unverified"),
+    ],
+)
+def test_va2_pdf_reordering_preserves_all_characters(quote: str, stored: str, status: str) -> None:
+    (checked,) = validate_fields(
+        [ExtractedField("equipment.1", "Qualified alarm", quote, 1)],
+        {1: stored},
+        TODAY,
+        allow_reordered=True,
     )
-    period_end = check(
-        DocumentType.claims_report, "period_to", two_years_ahead, "2028-12-03", "2028-12-03"
-    )
-    inspection = check(
-        DocumentType.inspection_report, "date", two_years_ahead, "2028-12-03", "2028-12-03"
-    )
-    assert (licence.status, period_end.status, inspection.status) == (
-        "verified",
-        "verified",
-        "unverified",
-    )
+    assert checked.status == status
 
 
-def test_va4_empty_quote_is_unverified():
-    checked = check(DocumentType.garage_invoice, "garage_name", "Garage", "", "Garage")
-    assert checked.status == "unverified"
+@pytest.mark.parametrize(
+    ("name", "status"),
+    [
+        ("validity_date", "verified"),
+        ("claims_period.1.to", "verified"),
+        ("claims_period.1.from", "unverified"),
+        ("service_visit.1.date", "unverified"),
+        ("inspection.date", "unverified"),
+    ],
+)
+def test_ac15_future_dates(name: str, status: str) -> None:
+    assert check(name, "2027-12-09", "2027-12-09", "2027-12-09").status == status
 
 
-def test_ac15_validation_imports_no_bedrock_client():
-    """AC-15 / VA-4: the validation module imports nothing that can call a model."""
-    source = Path(field_validation.__file__).read_text(encoding="utf-8")
+def test_va1_period_end_must_not_be_before_start() -> None:
+    fields = [
+        ExtractedField("claims_period.1.to", " 2025-01-01 ", "End 2025-01-01", 1),
+        ExtractedField("claims_period.1.from", "2026-01-01", "Start 2026-01-01", 1),
+    ]
+    end, start = validate_fields(fields, {1: "Start 2026-01-01\nEnd 2025-01-01"}, TODAY)
+    assert (end.status, end.value, start.status) == ("unverified", " 2025-01-01 ", "verified")
+
+
+@pytest.mark.parametrize("module_path", [field_validation.__file__, personal_details.__file__])
+def test_ac16_validation_and_scrub_import_no_bedrock(module_path: str) -> None:
     imported = set()
-    for node in ast.walk(ast.parse(source)):
+    for node in ast.walk(ast.parse(Path(module_path).read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             imported.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
             imported.add(node.module or "")
-    forbidden = {"boto3", "botocore", "agent.bedrock", "agent.document_model", "langfuse"}
-    assert not {m for m in imported if any(m.startswith(f) for f in forbidden)}
+    forbidden = ("boto3", "botocore", "agent.bedrock", "agent.document_model", "langfuse")
+    assert not {module for module in imported if module.startswith(forbidden)}

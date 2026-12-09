@@ -8,7 +8,7 @@
             "items": {
               "$ref": "#/components/schemas/BadgeIn"
             },
-            "maxItems": 3,
+            "maxItems": 2,
             "title": "Badges",
             "type": "array"
           },
@@ -185,9 +185,8 @@
       },
       "BadgeName": {
         "enum": [
-          "identity",
-          "history",
-          "condition"
+          "seller",
+          "car"
         ],
         "title": "BadgeName",
         "type": "string"
@@ -195,6 +194,9 @@
       "BadgeReasonIn": {
         "additionalProperties": false,
         "properties": {
+          "level": {
+            "$ref": "#/components/schemas/BadgeReasonLevel"
+          },
           "params": {
             "additionalProperties": true,
             "title": "Params",
@@ -209,10 +211,19 @@
         },
         "required": [
           "rule_id",
+          "level",
           "params"
         ],
         "title": "BadgeReasonIn",
         "type": "object"
+      },
+      "BadgeReasonLevel": {
+        "enum": [
+          "colour",
+          "notice"
+        ],
+        "title": "BadgeReasonLevel",
+        "type": "string"
       },
       "BodyType": {
         "enum": [
@@ -523,60 +534,8 @@
         "title": "ContentType",
         "type": "string"
       },
-      "DocumentIn": {
-        "additionalProperties": false,
-        "properties": {
-          "document_type": {
-            "$ref": "#/components/schemas/DocumentType"
-          },
-          "issue_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Issue Date"
-          },
-          "issuer": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Issuer"
-          },
-          "listing_id": {
-            "format": "uuid",
-            "title": "Listing Id",
-            "type": "string"
-          },
-          "pages": {
-            "items": {
-              "$ref": "#/components/schemas/PageIn"
-            },
-            "maxItems": 500,
-            "title": "Pages",
-            "type": "array"
-          }
-        },
-        "required": [
-          "listing_id",
-          "document_type",
-          "pages"
-        ],
-        "title": "DocumentIn",
-        "type": "object"
-      },
       "DocumentReading": {
-        "description": "006 overview, section 3.",
+        "description": "037 overview, section 3.",
         "properties": {
           "document_id": {
             "format": "uuid",
@@ -643,16 +602,9 @@
             "title": "Revision"
           },
           "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Only for document_type other",
-            "title": "Summary"
+            "description": "Document summaries are never stored",
+            "title": "Summary",
+            "type": "null"
           },
           "unreadable_reason": {
             "anyOf": [
@@ -674,30 +626,11 @@
         "title": "DocumentReading",
         "type": "object"
       },
-      "DocumentStored": {
-        "properties": {
-          "chunks": {
-            "description": "Chunks of this document now stored",
-            "title": "Chunks",
-            "type": "integer"
-          },
-          "embedded": {
-            "description": "Embedding calls made by this request",
-            "title": "Embedded",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "chunks",
-          "embedded"
-        ],
-        "title": "DocumentStored",
-        "type": "object"
-      },
       "DocumentType": {
-        "description": "D-4. `vehicle_licence` is accepted by the schema and refused by the route (R-2.c).",
+        "description": "The catalogue reader's display labels (D-4).",
         "enum": [
           "claims_report",
+          "insurance_policy",
           "inspection_report",
           "garage_invoice",
           "odometer_photo",
@@ -1737,28 +1670,6 @@
         "title": "ModelStatsStored",
         "type": "object"
       },
-      "PageIn": {
-        "additionalProperties": false,
-        "properties": {
-          "page": {
-            "maximum": 10000.0,
-            "minimum": 1.0,
-            "title": "Page",
-            "type": "integer"
-          },
-          "text": {
-            "maxLength": 100000,
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "page",
-          "text"
-        ],
-        "title": "PageIn",
-        "type": "object"
-      },
       "PairJudgements": {
         "additionalProperties": false,
         "properties": {
@@ -2294,7 +2205,7 @@
     }
   },
   "info": {
-    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 006b); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a); writing a listing's title and description (spec 021a); reading a seller's chat message and plate photo (spec 024a).",
+    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 037a); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a); writing a listing's title and description (spec 021a); reading a seller's chat message and plate photo (spec 024a).",
     "title": "TurboBid agent-service",
     "version": "0.1.0"
   },
@@ -2460,78 +2371,6 @@
           }
         },
         "summary": "Delete Document Chunks",
-        "tags": [
-          "chunks"
-        ]
-      },
-      "put": {
-        "description": "R-2: replace all chunks of this document. Safe to repeat (NF-6).",
-        "operationId": "put_document_chunks_internal_v1_chunks_documents__document_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "document_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Document Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DocumentIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DocumentStored"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "embedding_model_mismatch"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "validation_error, document_type_not_chunked"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "embedding_unavailable"
-          }
-        },
-        "summary": "Put Document Chunks",
         "tags": [
           "chunks"
         ]
@@ -2717,7 +2556,6 @@
     },
     "/internal/v1/documents/read": {
       "post": {
-        "description": "Read one document and stage chunks when a check attempt is supplied.",
         "operationId": "read_document_internal_v1_documents_read_post",
         "requestBody": {
           "content": {

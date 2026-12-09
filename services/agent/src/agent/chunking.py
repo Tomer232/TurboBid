@@ -1,33 +1,48 @@
-"""Cutting document pages into chunks (R-2.a, R-2.b).
-
-Tokens are estimated, not counted with the model's tokenizer: one token per two bytes of
-UTF-8. A Hebrew letter is two bytes, so it counts as one token; English counts as one token
-per two characters. Both are above what embedding tokenizers produce, so a piece within the
-estimate is within the real limit.
-"""
+"""Render searchable document chunks from verified catalogue facts (037a CK-1, CK-2)."""
 
 from __future__ import annotations
 
-import math
-import re
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
-from agent.schemas import DocumentIn, DocumentType
+from agent.schemas import DocumentReading, DocumentType, FieldStatus, ReadField, ReadOutcome
 
-TOKEN_LIMIT = 400
-BYTES_PER_TOKEN = 2
-
-# Where a long page may be cut, best first: paragraphs, then lines, then words.
-_BREAKS = (re.compile(r"\n[ \t]*\n\s*"), re.compile(r"\n\s*"), re.compile(r"\s+"))
-
-# Both languages, so a query in either one finds the document type (R-2.b).
 DOCUMENT_TYPE_NAMES = {
     DocumentType.claims_report: "Insurance claims report / דוח תביעות ביטוח",
+    DocumentType.insurance_policy: "Insurance policy / פוליסת ביטוח",
     DocumentType.inspection_report: "Vehicle inspection report / דוח בדיקת רכב",
     DocumentType.garage_invoice: "Garage invoice / חשבונית מוסך",
-    DocumentType.odometer_photo: "Odometer photo / צילום מונה קילומטרים",
     DocumentType.other: "Document / מסמך",
+}
+
+FIELD_LABELS = {
+    "claims_period.insurer": "מבטח / Insurer",
+    "claims_period.from": "תחילת תקופה / Period start",
+    "claims_period.to": "סיום תקופה / Period end",
+    "claims_period.claims_count": "מספר תביעות / Claim count",
+    "claims_period.basis": "מקור המידע / Claims evidence",
+    "claim.date": "תאריך תביעה / Claim date",
+    "claim.damage_type": "סוג נזק / Damage type",
+    "claim.loss_of_value_percent": "אחוז ירידת ערך / Loss of value (%)",
+    "service_visit.date": "תאריך טיפול / Service date",
+    "service_visit.odometer": "מד מרחק / Odometer",
+    "service_visit.garage_name": "שם מוסך / Garage name",
+    "service_visit.garage_licence_number": "רישיון מוסך / Garage licence number",
+    "service_visit.work": "תיאור העבודה / Work",
+    "service_visit.kind": "סוג טיפול / Service kind",
+    "inspection.date": "תאריך בדיקה / Inspection date",
+    "inspection.station_name": "מכון בדיקה / Inspection station",
+    "inspection.station_licence_number": "רישיון מכון / Station licence number",
+    "inspection.odometer": "מד מרחק / Odometer",
+    "inspection.finding.engine": "מנוע / Engine",
+    "inspection.finding.gearbox": "תיבת הילוכים / Gearbox",
+    "inspection.finding.brakes": "בלמים / Brakes",
+    "inspection.finding.suspension": "מתלים / Suspension",
+    "inspection.finding.chassis_body": "שלדה ומרכב / Chassis and body",
+    "inspection.finding.airbags": "כריות אוויר / Airbags",
+    "equipment": "ציוד / Equipment",
+    "note": "הערה על הרכב / Car note",
 }
 
 
@@ -39,94 +54,75 @@ class DocumentPiece:
     embedded_text: str
 
 
-def count_tokens(text: str) -> int:
-    return math.ceil(len(text.encode("utf-8")) / BYTES_PER_TOKEN)
-
-
 def document_prefix(
     document_type: DocumentType, issue_date: date | None, issuer: str | None
 ) -> str:
-    """The one line that lets a retrieved chunk be read on its own."""
     parts = [DOCUMENT_TYPE_NAMES[document_type]]
     if issue_date is not None:
         parts.append(issue_date.isoformat())
-    if issuer and issuer.strip():
-        parts.append(issuer.strip())
+    if issuer:
+        parts.append(issuer)
     return " | ".join(parts)
 
 
-def cut_document(document: DocumentIn) -> list[DocumentPiece]:
-    """Every page cut in order. A piece never spans two pages; blank pages give none."""
-    prefix = document_prefix(document.document_type, document.issue_date, document.issuer)
-    pieces: list[DocumentPiece] = []
-    for page in document.pages:
-        for text in split_page(page.text):
-            pieces.append(
-                DocumentPiece(
-                    page=page.page,
-                    position=len(pieces),
-                    text=text,
-                    embedded_text=f"{prefix}\n{text}",
-                )
-            )
-    return pieces
-
-
-def split_page(text: str, limit: int = TOKEN_LIMIT) -> list[str]:
-    """Cut one page into pieces within `limit` tokens. Each piece is a stretch of the page
-    exactly as received, without the whitespace at its two ends (Q-3 checks quotes
-    against it)."""
-    return [piece.strip() for piece in _split(text, limit, level=0) if piece.strip()]
-
-
-def _split(text: str, limit: int, level: int) -> list[str]:
-    if count_tokens(text) <= limit:
-        return [text]
-    if level == len(_BREAKS):
-        return _cut_characters(text, limit)
-    pieces: list[str] = []
-    current = ""
-    for unit in _units(text, _BREAKS[level]):
-        if count_tokens(current + unit) <= limit:
-            current += unit
+def document_pieces(reading: DocumentReading) -> list[DocumentPiece]:
+    if reading.outcome != ReadOutcome.read or reading.document_type not in DOCUMENT_TYPE_NAMES:
+        return []
+    groups = verified_groups(reading.fields)
+    prefix = document_prefix(reading.document_type, reading.issue_date, reading.issuer)
+    pieces = []
+    for group, fields in groups.items():
+        if group.startswith("claim."):
             continue
-        if current:
-            pieces.append(current)
-            current = ""
-        if count_tokens(unit) <= limit:
-            current = unit
+        if group.startswith("claims_period."):
+            fields = fields + claims_in_period(fields, groups)
+        text = "\n".join(render_field(field) for field in fields)
+        pieces.append(DocumentPiece(fields[0].page, len(pieces), text, f"{prefix}\n{text}"))
+    return pieces
+
+
+def verified_groups(fields: list[ReadField]) -> dict[str, list[ReadField]]:
+    groups: dict[str, list[ReadField]] = defaultdict(list)
+    for field in fields:
+        kind, _, name = field.name.partition(".")
+        if (
+            not name
+            or field.status != FieldStatus.verified
+            or label_key(field.name) not in FIELD_LABELS
+        ):
+            continue
+        if kind in {"claim", "claims_period", "service_visit", "note"}:
+            group = f"{kind}.{name.partition('.')[0]}"
         else:
-            pieces.extend(_split(unit, limit, level + 1))
-    if current:
-        pieces.append(current)
-    return pieces
+            group = kind
+        groups[group].append(field)
+    return groups
 
 
-def _units(text: str, separator: re.Pattern[str]) -> list[str]:
-    """`text` cut after every separator; joined back together they give `text`."""
-    units: list[str] = []
-    start = 0
-    for match in separator.finditer(text):
-        units.append(text[start : match.end()])
-        start = match.end()
-    if start < len(text):
-        units.append(text[start:])
-    return units
+def claims_in_period(
+    period: list[ReadField], groups: dict[str, list[ReadField]]
+) -> list[ReadField]:
+    dates = {field.name.rsplit(".", 1)[1]: str(field.value) for field in period}
+    start, end = dates.get("from"), dates.get("to")
+    if start is None or end is None:
+        return []
+    # Verified dates have the ISO format, so string order gives date order.
+    return [
+        field
+        for group, fields in groups.items()
+        if group.startswith("claim.")
+        and any(f.name.endswith(".date") and start <= str(f.value) <= end for f in fields)
+        for field in fields
+    ]
 
 
-def _cut_characters(text: str, limit: int) -> list[str]:
-    """Last resort for a single word longer than the limit."""
-    max_bytes = limit * BYTES_PER_TOKEN
-    pieces: list[str] = []
-    current = ""
-    size = 0
-    for char in text:
-        char_size = len(char.encode("utf-8"))
-        if size + char_size > max_bytes:
-            pieces.append(current)
-            current, size = "", 0
-        current += char
-        size += char_size
-    if current:
-        pieces.append(current)
-    return pieces
+def label_key(name: str) -> str:
+    kind, _, suffix = name.partition(".")
+    if kind in {"claim", "claims_period", "service_visit", "equipment", "note"}:
+        part = suffix.partition(".")[2]
+        return f"{kind}.{part}" if part else kind
+    return name
+
+
+def render_field(field: ReadField) -> str:
+    return f'{FIELD_LABELS[label_key(field.name)]}: {field.value}\n"{field.quote}"'
