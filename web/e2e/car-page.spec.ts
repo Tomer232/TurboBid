@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { LISTING_IDS, liveListing } from "../test/fixtures.mjs";
-import { BUYER_ACCOUNT, resetApi, signIn } from "./helpers";
+import { BUYER_ACCOUNT, openSignedIn, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
 
 // Spec 020b: the car page. Its language and axe checks run with every page in pages.spec.ts.
 
@@ -9,6 +9,28 @@ const LIVE_LISTING = `/listings/${LISTING_IDS.live}`;
 test.beforeEach(async ({ request }) => {
   await resetApi(request);
 });
+
+for (const [locale, heading, notice] of [
+  ["en", "Checks", "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim."],
+  ["he", "בדיקות", "לא נבדקו: אותנטיות המסמכים, ליקויים בטסט השנתי ותאונות שתוקנו ללא תביעת ביטוח."],
+] as const) {
+  test(`C-14: the public listing shows the checks notice once on /${locale}`, async ({ page }) => {
+    await page.goto(`/${locale}${LIVE_LISTING}`);
+    const checks = page.getByRole("region", { name: heading, exact: true });
+    await expect(checks.getByText(notice, { exact: true })).toBeVisible();
+    await expect(page.getByText(notice, { exact: true })).toHaveCount(1);
+  });
+
+  test(`C-14: the seller sees the notice on a checked listing on /${locale}`, async ({ page }) => {
+    await openSignedIn(page, SELLER_ACCOUNT, locale, `/sell/${LISTING_IDS.draft}`);
+    await expect(page.getByText(notice, { exact: true })).toHaveCount(0);
+
+    await page.goto(`/${locale}/sell/${LISTING_IDS.live}`);
+    const checks = page.getByRole("region", { name: heading, exact: true });
+    await expect(checks.getByText(notice, { exact: true })).toBeVisible();
+    await expect(page.getByText(notice, { exact: true })).toHaveCount(1);
+  });
+}
 
 for (const [locale, verificationLabel, sellerLabel, sellerTitle, description] of [
   ["en", "Registry details for verification", "From the seller", "Audi Q3, inspected in May", "Serviced in May."],
