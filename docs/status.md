@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Last session | 2026-12-08 |
-| TurboBid `main` synced to | d9334e1 (PR #154, spec 032), deployed 8 Dec about 23:00 Israel time; listing migration head 0018. Last tag `v0.6.0` on a4445e7; `Unreleased` holds 027 to 032 |
+| Last session | 2026-12-09 |
+| TurboBid `main` synced to | d4dbd4c (PR #160, readable answer traces), deployed 9 Dec about 10:00 Israel time. Last tag `v0.6.0` on a4445e7; `Unreleased` holds 027 to 033 and the trace change |
 | Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## First priority: functionality before visual polish (Tomer, 8 Dec)
@@ -63,7 +63,7 @@
 - **Spec 024 AC-24:** Tomer runs it on the site. Needs a plate that is not listed yet: a typed plate in Hebrew, a plate photo from a phone, a licence photo, "my Audi", one draft taken to `checking` in the chat with a document from the attach icon
 - **`docs/spec.md` page count:** 024b added about 120 words (1992 to 2112). Tomer checks it is still 4 pages; trim if not
 - **Tomer looks at the site:** 023 AC-16 in both languages, 021 AC-30, 022 AC-15, the sell view (024c) in both languages, and the real photos on the ten listings
-1. **Langfuse keys** into SSM (`/turbobid/LANGFUSE_PUBLIC_KEY`, `/turbobid/LANGFUSE_SECRET_KEY`): Tomer pastes them (`infra/README.md` section 2). Until then tracing is off
+1. **Langfuse is on (9 Dec).** Cloud project `TurboBid`, EU region; both keys are in SSM and deployed. One real `find_filters` trace checked: environment `production`, Sonnet cost calculated ($0.0038 for the call). Open: (a) no live `answer` trace has been read yet, so spec 008 QB-12 and AC-24 as changed in PRs #159 and #160 are verified by tests only; ask one question as a signed-in buyer and read the trace (root `agent` with question and answer, session = listing id, `retriever` and `tool` children); (b) Langfuse has no price for `amazon.titan-embed-text-v2:0`, so embedding cost is empty (NF-20). The project API key may not create model prices: Tomer adds it in Langfuse, Settings, Models (input price per token 0.00000002, to be checked against the Bedrock price page); (c) the service name in traces is `unknown_service:python`. The Langfuse skill is in `.claude/skills/langfuse/`
 2. **Still no real call:** document reading (006b, needs real documents). 013b waits for the documents too; the judge chain is confirmed in the instance's environment
 3. Tomer reviews the Hebrew: the 7 Dec strings, and 024c's `sell_chat` and `errors` strings in `web/messages/ui/he.json`
 4. The original Audi auction closed with zero bids. Its replacement is live with four real photos; buyer-facing title and gallery were verified on the deployed site (PRs #138 and #139).
