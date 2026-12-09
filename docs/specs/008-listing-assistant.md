@@ -66,7 +66,7 @@ sequenceDiagram
   |---|---|
   | `get_facts()` | Returns the listing context it was given, as sources: facts, badge reasons and seller statements, each with its source id and the exact text the quote is checked against |
   | `search_chunks(query)` | 004's listing search, always with this listing's id and model key from the context. The model supplies only the query text; it cannot change the listing or the model |
-  | `ask_seller(document_type?)` | Ends the run as `not_provided`, optionally naming the document type that would answer the question |
+  | `ask_seller(document_type?)` | Reports that the sources leave something unanswered, optionally naming the document type that would answer it; the final answer follows (spec 031 section 8, PA-8) |
 
 - **QB-4 (Q-2)** The final answer is structured output: `outcome` (`answered`, `not_provided` or `declined`, the same values as the wire contract in section 4; corrected 5 Dec), and for `answered` a list of sentences, each with `text` and `citations` (one or more `{source_id, quote}`). `not_provided` may carry `suggested_document_type`, one of 006's document types; any other value is dropped to null.
 - **QB-5 (Q-3) Quote check, in code.** Every source a tool returned in this run is kept with its text, keyed by its source id. A citation passes only if its source id is one of them and its quote, after normalisation, is a substring of that source's text after the same normalisation. Normalisation is: Unicode NFC, every run of whitespace to one space, trimmed. Nothing else (no case folding, no punctuation removal): the quote is word for word. A sentence keeps only its passing citations; a sentence with none left is dropped. If no sentence is left, the outcome becomes `not_provided`.

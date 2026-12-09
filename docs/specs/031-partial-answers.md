@@ -61,3 +61,55 @@ After deploy the Architect asks the two-part tyre and validity question on the l
 
 - How the model hands over the sentences: extra arguments on `ask_seller`, or a `partly_answered` outcome in the final answer schema. Pick the one that keeps the graph simplest.
 - The wording of the prompt change and of the two UI strings, following the existing tone.
+
+## 8. Amendment, 9 Dec: `ask_seller` no longer ends the run
+
+**Incident.** On the live 2018 Kia Niro, release 1c941b3, four of four two-part questions with one answerable half were stored as `not_provided`, with no sentence kept:
+
+| Question | Answerable half | Stored |
+|---|---|---|
+| "האם הרכב הזה היברידי, והאם הוא נטען?" (three times) | hybrid: the `drive_technology` fact | `not_provided` |
+| "Is this car a hybrid, and how many keys come with it?" | the same | `not_provided` |
+
+"Is this car a hybrid?" alone is answered and cited, in both languages.
+
+**Cause**, read in the Langfuse traces (`cced31c3`, `fab3c4`, `4907e0`, `cc2cbe`): every run goes the same way.
+
+```mermaid
+flowchart LR
+    Q[two-part question] --> F[get_facts<br/>has the first half]
+    F --> S[search_chunks for the second half<br/>finds nothing]
+    S --> A[ask_seller]
+    A -->|done = true, asked_seller = true| N[not_provided<br/>the cited half is never written]
+    S -.->|what the prompt asks for| P[final answer: partly_answered]
+```
+
+The prompt already says not to call `ask_seller` when part is answerable. After an empty search the model calls it anyway, and `tool_step` in `services/agent/src/agent/assistant.py` ends the run the moment it sees the call, so `answer_of_run` returns `not_provided` before the model can write a sentence. PA-2 gave the model a second way to end, but left the first one able to cut it off.
+
+**Change.**
+
+- **PA-8.** `ask_seller` stays a tool (Q-15) with the same input, and no longer ends the run. Its call is recorded and traced as today, and it returns a tool result that tells the model the unanswered part will be passed to the seller and that it must now give its final answer: `partly_answered` with cited sentences when the sources returned so far answer any part of the question, `not_provided` when they answer none.
+- **PA-9.** The run then ends only through the final answer, and `answer_of_run` reads that answer in every case. After an `ask_seller` call:
+  - a final `partly_answered` or `not_provided` is stored as it is;
+  - when the final answer names no document type, the one given to `ask_seller` is used;
+  - a final answer that does not fit the schema, or that keeps no sentence after the quote check, gives `not_provided` with the `ask_seller` document type, as today;
+  - a final `answer` (the model changed its mind and answered everything) is stored as `answered`; nothing is forwarded.
+- **PA-10.** The step cap (NF-18, 5 model steps) is unchanged and counts the step after `ask_seller`. If the cap is reached, the forced final call behaves as today.
+- **PA-11.** The prompt and the tool description say what `ask_seller` now does: it reports that something is unanswered, and the final answer still follows. No other prompt rule changes.
+
+**NFR.** One extra model call on a question that ends through `ask_seller`. NF-13 (8 s, p95) still holds; live answers take 3 to 5 s today. No new dependency, tool or model. NF-25 is unchanged: the tool result is fixed text from the code, not listing data.
+
+**Interfaces.** None change. The answers route, its outcomes and the trace shape (008 QB-12: `ask_seller` is a `tool` observation) stay as they are. Spec 008's tool table changes one cell: `ask_seller` "reports that the sources leave something unanswered; the final answer follows".
+
+**Acceptance criteria.**
+
+1. **AC-10** Script: `get_facts`, then `ask_seller(document_type="vehicle_licence")`, then a final `partly_answered` with one sentence citing a returned fact and a note. Result `partly_answered`, the sentence kept, the note kept, `suggested_document_type: vehicle_licence`.
+2. **AC-11** Script: `ask_seller(document_type="claims_report")`, then a final `not_provided` with no document type. Result `not_provided` with `suggested_document_type: claims_report` (008 AC-17 still holds, now through the final answer).
+3. **AC-12** Script: `ask_seller`, then a final answer that does not fit the schema. Result `not_provided` with the `ask_seller` document type.
+4. **AC-13** Script: `ask_seller`, then a final `partly_answered` whose only sentence fails the quote check. Result `not_provided`.
+5. **AC-14** The model request that follows an `ask_seller` call carries its tool result, and the run makes exactly one more model call. The trace has one `ask_seller` tool observation.
+6. **AC-15** Every existing assistant test passes with at most its script extended by the final answer after `ask_seller`.
+
+After deploy the Architect repeats the two questions of the incident table on the live Niro, each twice. Pass: `partly_answered` every time, with the hybrid sentence cited to the registry, a note about the other half, and the question forwarded to the seller.
+
+**Out of scope.** Telling the model that `hybrid` means "not plug-in" (the value set of an enum fact is not shown to it); removing `ask_seller`; the eval runner's handling of `partly_answered`.
