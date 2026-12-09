@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-09 |
-| TurboBid `main` synced to | 4a453c5 (PR #181, ADR 008; docs only since 6dce2e4, PR #179, which is the code deployed 9 Dec 15:45 Israel time); listing migration head 0022. Last tag `v0.7.0` on 1642188; `Unreleased` holds the #179 fix |
+| TurboBid `main` synced to | `279da04` (PR #188). Last confirmed live code was `6dce2e4` (PR #179), listing migration 0022. Last tag `v0.7.0` on `1642188`. |
 | Course repo synced to | 9c2c6ec (unchanged on 9 Dec; 8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Sprint to 13 Dec: ADR 008, spec 037 (9 Dec, evening)
@@ -11,8 +11,12 @@
 Tomer supplied fifteen real documents for two cars on 9 Dec and decided the rework: any document is read as a whole file into a fixed fact catalogue, nothing private is stored, and the three badges become two, Seller and Car, judged over the seller's own ownership period (ADR 008, PR #181 merged). 13 Dec is a feedback run with the instructors; the real presentation is 16 Dec.
 
 - [x] ADR 008 merged
-- [ ] Spec 037 (overview, 037a reader, 037b rules, 037c web): docs PR #183
-- [ ] Three Builders in parallel, each with a PR into the integration branch `feat/037-two-badges`; then one PR to `main`
+- [x] Specs 037, 037a, 037b and 037c merged in #183. PRs #184 and #188 record the contract and reader decisions, including the 20-page PDF limit.
+- [x] The reader, rules and web changes and their component fixes merged into `feat/037-two-badges` through #185–187, #189–190 and #192.
+- [x] The six merged component branches were deleted locally and on GitHub after checking their tips against the integration branch. The three component worktrees still point to their original commits.
+- [ ] Integration PR #191. All eight CI jobs passed at `86bc130`. Review found that listing-service can send more than the agent's 500-fact limit for a valid multi-document listing. A buyer question then fails before the model can answer.
+- [ ] Before cutover, count existing answers that cite the old document chunks or document facts. The migrations remove the sources, but a previously published answer keeps its own copy of the cited text. Check counts without printing questions or quotes.
+- [ ] Deploy and collect live evidence. On 9 Dec at 20:35 Israel time EC2 was stopped. The last `main` Deploy (`48352783791`) timed out on SSH. NF-12 needs timings on five-page documents against the 60-second p95 target. Record actual Bedrock input and output tokens and cost per document, AS-3 answers and their sources in both languages, and the outcome of the 20-page scanned PDF in transcript mode.
 - [ ] After the deploy: the one stored document (the Audi licence) is re-read automatically; check the two badges on every listing
 - [ ] Tomer uploads the Audi documents as the seller; the Architect checks types, facts, both badges and questions in Hebrew and English. Needs the instance up
 - [ ] One hand run of `python -m agent.read_folder` on the real folder, with Tomer's yes, to record the token cost per document (037a)
