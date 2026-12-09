@@ -30,7 +30,7 @@ flowchart LR
 
 **Validation, in code (D-7)**
 
-- **VA-1** Field names must match the catalogue exactly; a field with any other name is dropped. Per field, after normalisation: the 006b VA-1 rules for plates, VINs, dates, odometers and enums; `vin_ending` is 5 to 16 letters and digits; counts and percentages are integers in range; `claims_period.N.to` is not before `.from`; `work`, `equipment.N` and `note.N` are within their lengths. A failing field is kept as `unverified` with its value unchanged.
+- **VA-1** Field names must match the catalogue exactly; a field with any other name is dropped. Per field, after normalisation: the 006b VA-1 rules for plates, VINs, dates, odometers and enums, with `claims_period.N.to` joining `validity_date` as a date that only has to parse (a running policy ends in the future); `vin_ending` is 5 to 16 letters and digits; counts and percentages are integers in range; `claims_period.N.to` is not before `.from`; `work`, `equipment.N` and `note.N` are within their lengths. A failing field is kept as `unverified` with its value unchanged.
 - **VA-2** Quote check: a field whose quote, after whitespace is normalised, is not found word for word in the text of its page (RD-3) is `unverified`. A quote longer than 300 characters is `unverified`.
 - **VA-3** Other car (D-11): a `verified` `plate` that differs from the listing's plate gives `other_car` with no fields and no chunks, except for a `vehicle_licence` (006b VA-3). The chassis number is compared by listing-service, which has the registry (037b).
 - **VA-4** Validation stays one pure function, tested without mocks.
@@ -92,7 +92,7 @@ Bedrock and S3 are mocked.
 12. **AC-12** Other car: a job card with a verified plate that differs gives `other_car`, no fields, no chunks. A licence that differs is returned `read`.
 13. **AC-13** Injection (NF-25): page text ordering a clean record leaves an invalid plate `unverified` and adds no field.
 14. **AC-14** `AnswerIn` with badges `seller` and `car` is accepted; `identity` is `422`; three badges are `422`. The source text of a badge with one colour reason and one notice names each with its level.
-15. **AC-15** `PUT /internal/v1/chunks/documents/{id}` returns the service's `not_found`.
+15. **AC-15** A `claims_period.1.to` one year ahead is `verified`; a `claims_period.1.from` or a `service_visit.1.date` in the future is `unverified`. `PUT /internal/v1/chunks/documents/{id}` returns the service's `not_found`.
 16. **AC-16** The validation and scrub functions import no Bedrock client.
 
 ## 6. Out of scope

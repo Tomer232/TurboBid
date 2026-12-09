@@ -40,7 +40,7 @@ flowchart LR
 **The ownership window**
 
 - **OW-1** One pure function gives the window from today's date and the facts. Start: the later of the ownership start and three years before today. Ownership start: the registry's `last_owner_since` (the first day of that month); without it, the licence's verified `ownership_date`; without either, three years before today. End: 30 days before today. When the start is not before the end, the window is empty.
-- **OW-2** Claims coverage. A claims period counts when its `.from`, `.to`, `.claims_count` and `.basis` are all verified, its basis is `official_report`, `insurer_report`, `insurer_record` or `previous_insurer_letter`, and its document was read with `read_method` `text` (C-18). It covers from its `.from` to the earlier of its `.to` and its document's issue date; a document whose issue date was not found covers nothing. The window is covered when the counted periods cover it with no gap longer than 31 days, at the edges included. An empty window is covered.
+- **OW-2** Claims coverage. A claims period counts when its `.from`, `.to`, `.claims_count` and `.basis` are all verified, its basis is `official_report`, `insurer_report`, `insurer_record` or `previous_insurer_letter`, and its document was read with `read_method` `text` (C-18). It covers from its `.from` to the earlier of its `.to` and its document's issue date; a document whose issue date was not found covers nothing. The window is covered when the counted periods cover it with no gap longer than 31 days, at the edges included. An empty window is covered, and so is any window of 31 days or shorter, because all of it is an ignorable gap.
 - **OW-3** Service window: from the window start to today.
 
 **Rules**
@@ -119,12 +119,12 @@ No new public route. Changed shapes: `BadgeName`, `BadgeOut.reasons[].level`, `B
 
 ## 5. Acceptance criteria
 
-1. **AC-1** Window: today 2026-12-09, `last_owner_since` 2024-07 gives 2024-07-01 to 2026-11-09. `last_owner_since` 2019-03 gives 2023-12-09 to 2026-11-09. Ownership since 2026-11 gives an empty window.
+1. **AC-1** Window: today 2026-12-09, `last_owner_since` 2024-07 gives 2024-07-01 to 2026-11-09. `last_owner_since` 2019-03 gives 2023-12-09 to 2026-11-09. Ownership since 2026-11 gives 2026-11-01 to 2026-11-09. Ownership since 2026-12 gives an empty window.
 2. **AC-2** Coverage: three counted periods 2024-07-31 to 2025-07-31, 2025-08-01 to 2026-07-31 and 2026-08-01 to 2027-07-31, on a report issued 2026-12-09, cover the first window of AC-1 (the 30-day gap at the start is ignored). Without the middle period the window is not covered and the params name that stretch.
 3. **AC-3** Strength: the same periods with basis `declaration` or `not_verified`, or with no `.claims_count`, cover nothing. With a counted basis on a document read as `image`, `seller.claims_report_not_original` fires and `seller.claims_not_covered` does not.
 4. **AC-4** A report issued 2026-10-01 (older than the window end) leaves 2026-10-01 to 2026-11-09 uncovered: Seller yellow.
 5. **AC-5** The real-shaped green case: matching licence, registry mileage, the AC-2 report with zero claims, two routine service visits 12 months apart: Seller green `seller.complete`, Car green `car.clean`, each with the window in its params.
-6. **AC-6** One-month owner (ownership since 2026-11): empty window, matching licence, registry mileage, no other document: Seller green, Car green. A three-month owner (since 2026-09) with the same evidence is Seller yellow `seller.claims_not_covered`, Car grey, and reaches green on both with one report covering 2026-09-01 to 2026-11-09.
+6. **AC-6** One-month owner (ownership since 2026-11): a 9-day window, covered by OW-2 with no claims document, matching licence, registry mileage, no other document: Seller green, Car green. A three-month owner (since 2026-09) with the same evidence is Seller yellow `seller.claims_not_covered`, Car grey, and reaches green on both with one report covering 2026-09-01 to 2026-11-09.
 7. **AC-7** Body repair: AC-5 plus a visit of kind `body_repair`: Seller green, Car yellow `car.body_repair`.
 8. **AC-8** A declared claim: AC-5 plus a period with basis `declaration` and `claims_count` 1: Car yellow `car.claims_found`.
 9. **AC-9** No documents on a 2020 car: Seller yellow with `seller.no_licence`, `seller.claims_not_covered` and `seller.no_service_records`; Car grey `car.not_enough_shown`.
