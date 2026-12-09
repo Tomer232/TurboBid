@@ -96,6 +96,7 @@ A badge's colour is the worst colour any firing rule gives (red, yellow, then gr
 - **SF-2** Labels: `web/messages/he.json` and `en.json` hold `badge_rules.<rule_id>` for exactly the ids above, grouped under `seller` and `car`; the email catalogues hold `badge_names.seller` and `badge_names.car`. The catalogue test in `web/scripts` is updated in this PR. Hebrew names: Seller badge "שקיפות", Car badge "הרכב". Every fact name of the catalogue has a label in both languages; indexed names resolve by their pattern.
 - **SF-3** A stored notification or event that names a removed badge is rendered without that line; it never raises.
 - **SF-4** The listing detail keeps returning each read document with its verified facts, quote and page (006a V-1, V-2). The seller's view also returns the unverified ones.
+- **SF-5** Registered garage. Each service visit in the listing detail carries `garage_registered: true` when its verified `garage_licence_number` is in the Ministry's licensed-garage register (G-12, already loaded and already used for inspection stations), with the register's name for that licence. Otherwise the field is absent: many invoices print no licence number, so a miss says nothing and fires no rule. No colour depends on it.
 
 **Migration**
 
@@ -140,7 +141,8 @@ No new public route. Changed shapes: `BadgeName`, `BadgeOut.reasons[].level`, `B
 19. **AC-19** A label exists in both catalogues for every rule id of the table and none for a removed id; every catalogue fact name resolves to a label.
 20. **AC-20** Migration on a database with three-badge rows, document facts and one live listing with one read document: after upgrade and first start there are no old badge rows and no document facts, one recheck is queued for that document, and the live and closed listings each have two badges. Running the start again queues nothing.
 21. **AC-21** An 8-page PDF is accepted; an 11-page one is rejected with the existing code.
-22. **AC-22** The rules module imports none of boto3, httpx, SQLAlchemy or the settings module.
+22. **AC-22** SF-5: a service visit whose licence number is in the register is returned with `garage_registered: true` and the registered name; one with an unknown or missing number has no such field, and the badges are the same in both cases.
+23. **AC-23** The rules module imports none of boto3, httpx, SQLAlchemy or the settings module.
 
 ## 6. Out of scope
 
