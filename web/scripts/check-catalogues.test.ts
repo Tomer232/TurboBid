@@ -39,7 +39,7 @@ describe("catalogue check (I-1.a)", () => {
       const subjects = Object.values(readEmailCatalogue(locale))
         .map((entry) => (entry as { subject?: unknown }).subject)
         .filter((subject): subject is string => typeof subject === "string");
-      expect(subjects).toHaveLength(8);
+      expect(subjects).toHaveLength(10);
       for (const subject of subjects) {
         expect(subject).not.toContain("\n");
         expect(subject.replace(/\{\w+\}/g, "").length).toBeLessThan(80);

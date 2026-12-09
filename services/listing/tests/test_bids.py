@@ -6,9 +6,11 @@ Concurrent bids are in test_bid_concurrency.py; the close operation in test_clos
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from listing.models import Bid, Outbox
 from listing_testkit import (
     bid,
@@ -19,6 +21,7 @@ from listing_testkit import (
     transition,
 )
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 
 def _ts(value: str) -> datetime:
@@ -191,9 +194,13 @@ def test_ac6_bid_on_listing_that_is_not_live(seller, bidder, engine, status):
 # ---------- B-4.a, AC-9: the outbox row ----------
 
 
-def test_ac9_each_accepted_bid_leaves_one_bid_placed_row(seller, bidder, db):
+def test_ac9_each_accepted_bid_leaves_one_bid_placed_row(
+    seller: TestClient, bidder: Callable[..., TestClient], db: Session
+) -> None:
     """AC-9 / B-4.a: one bid.placed row per accepted bid, previous_bidder_id is the bidder
-    it displaced (null for the first); a rejected bid leaves none."""
+    it displaced (null for the first); a rejected bid leaves none. Spec 035 ME-1 / AC-1:
+    each event includes the listing's seller."""
+    seller_id = seller.get("/api/v1/users/me").json()["id"]
     lid = make_live(seller, starting_price=50000, reserve_price=None)["id"]
     a, b = bidder("A"), bidder("B")
     first = bid(a, lid, 50000).json()
@@ -216,6 +223,7 @@ def test_ac9_each_accepted_bid_leaves_one_bid_placed_row(seller, bidder, db):
         assert set(event.payload) == {
             "event_id",
             "listing_id",
+            "seller_id",
             "bid_id",
             "bidder_id",
             "amount",
@@ -224,8 +232,29 @@ def test_ac9_each_accepted_bid_leaves_one_bid_placed_row(seller, bidder, db):
             "occurred_at",
         }
         assert event.payload["event_id"] == str(event.id)
+        assert event.payload["seller_id"] == seller_id
         assert event.payload["request_id"]
         assert event.sent_at is None
+
+
+def test_035_ac10_bidders_are_distinct(
+    seller: TestClient, bidder: Callable[..., TestClient], db: Session
+) -> None:
+    listing_id = make_live(seller)["id"]
+    path = f"/internal/v1/listings/{listing_id}/bidders"
+    assert seller.get(path).json() == {"user_ids": []}
+    first = bidder("First").get("/api/v1/users/me").json()["id"]
+    second = bidder("Second").get("/api/v1/users/me").json()["id"]
+    db.add_all(
+        Bid(id=uuid.uuid4(), listing_id=listing_id, bidder_id=user_id, amount=amount)
+        for user_id, amount in zip(
+            (first, first, first, second), range(50000, 52000, 500), strict=True
+        )
+    )
+    db.commit()
+    assert seller.get(path).json() == {"user_ids": sorted([first, second])}
+    missing = seller.get(f"/internal/v1/listings/{uuid.uuid4()}/bidders")
+    assert (missing.status_code, missing.json()["code"]) == (404, "listing_not_found")
 
 
 def test_b4a_listing_row_updated_with_the_bid(seller, bidder, db):

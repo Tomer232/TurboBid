@@ -216,6 +216,7 @@ class FakeNotificationService:
     on (event_id, user_id, kind), as N-8.a requires."""
 
     emails: dict[str, str] = field(default_factory=dict)
+    bidders: dict[str, list[str]] = field(default_factory=dict)
     records: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
     subject_text: str = "Your listing is live"
     body_text: str = "Your listing is live\n\nSee it: http://site/en/listings/1"
@@ -234,6 +235,9 @@ class FakeNotificationService:
             if email is None:
                 return problem(404, "user_not_found")
             return httpx.Response(200, json={"email": email})
+        if request.method == "GET" and path.endswith("/bidders"):
+            listing_id = path.split("/")[-2]
+            return httpx.Response(200, json={"user_ids": self.bidders.get(listing_id, [])})
         if request.method == "POST" and path == "/internal/v1/notifications":
             return self._create(json.loads(request.content))
         if request.method == "PUT" and path.endswith("/sent"):

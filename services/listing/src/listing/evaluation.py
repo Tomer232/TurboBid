@@ -31,8 +31,9 @@ from listing.colour_checks import (
     photo_disagrees,
     refresh_review,
 )
+from listing.events import announce_listing_change
 from listing.listing_card import CardInputs, render_card
-from listing.listing_evidence import read_documents
+from listing.listing_evidence import badge_colours, read_documents
 from listing.listings import load_for_update
 from listing.model_stats import model_ref
 from listing.models import (
@@ -240,7 +241,25 @@ def evaluate_listing(
     return result
 
 
-def evaluate_in_transaction(db: Session, listing: Listing, now: datetime) -> EvaluateOut:
+def _changed_badge_colours(
+    db: Session, listing_id: uuid.UUID, results: Sequence[badge_rules.BadgeResult]
+) -> list[dict[str, str]]:
+    previous = {b.badge: b.colour for b in badge_colours(db, [listing_id]).get(listing_id, [])}
+    return [
+        {"badge": b.badge, "from": previous[b.badge], "to": b.colour}
+        for b in results
+        if b.badge in previous and previous[b.badge] != b.colour
+    ]
+
+
+def evaluate_in_transaction(
+    db: Session,
+    listing: Listing,
+    now: datetime,
+    *,
+    document_before: str | None = None,
+    document_after: str | None = None,
+) -> EvaluateOut:
     """Evaluate the current evidence while the caller holds the listing lock."""
     facts = list(db.scalars(select(Fact).where(Fact.listing_id == listing.id)))
     documents = read_documents(db, listing.id)
@@ -261,6 +280,15 @@ def evaluate_in_transaction(db: Session, listing: Listing, now: datetime) -> Eva
             photo_colour_mismatch=photo_disagrees(check),
         )
     )
+    if listing.status == ListingStatus.live:
+        announce_listing_change(
+            db,
+            listing,
+            now,
+            document_before=document_before,
+            document_after=document_after,
+            badge_changes=_changed_badge_colours(db, listing.id, result.badges),
+        )
     store_badges(db, listing.id, result.badges, now)
     listing.rank_key = rank_key(result.badges, _newest_document_date(documents))
     listing.mileage_label = result.mileage_label

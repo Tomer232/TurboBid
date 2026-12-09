@@ -610,6 +610,8 @@ class NotificationKind(enum.StrEnum):
     auction_won = "auction_won"
     auction_sold = "auction_sold"
     auction_unsold = "auction_unsold"
+    bid_received = "bid_received"
+    listing_changed = "listing_changed"
 
 
 class Notification(Base):

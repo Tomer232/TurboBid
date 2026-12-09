@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from listing.live_documents import CHECK_DEADLINE, RUN_LEASE
-from listing.models import Outbox
+from listing.models import Badge, Outbox
 from listing_testkit import (
     FILES_BUCKET,
     add_document,
@@ -20,8 +20,10 @@ from listing_testkit import (
     object_keys,
     pdf_bytes,
     sign_up,
+    transition,
 )
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
+from sqlalchemy.orm import Session
 
 
 def upload_live(client: TestClient, add_vehicle: Any) -> tuple[str, dict[str, Any]]:
@@ -64,6 +66,144 @@ def start_check(client: TestClient, path: str) -> str:
     assert started.status_code == 200, started.text
     assert started.json() == {"status": "reading", "revision": None}
     return run
+
+
+def listing_changes(db: Session) -> list[dict[str, Any]]:
+    rows = db.scalars(select(Outbox).where(Outbox.event_type == "listing.changed")).all()
+    return [row.payload for row in rows]
+
+
+CLAIMS_READING = {"outcome": "read", "document_type": "claims_report"}
+UNREADABLE = {"outcome": "unreadable", "unreadable_reason": "empty"}
+LICENCE_READING = {
+    "outcome": "read",
+    "document_type": "vehicle_licence",
+    "fields": [
+        {"name": name, "value": value, "quote": str(value), "page": 1, "status": "verified"}
+        for name, value in (
+            ("plate", "1234567"),
+            ("vin", "TESTVIN0000000001"),
+            ("model", "COROLLA"),
+            ("year", 2019),
+            ("validity_date", "2026-05-09"),
+        )
+    ],
+}
+
+
+def test_035_ac6_newly_read_document_is_announced_once(
+    client: TestClient, add_vehicle: Any, db: Session
+) -> None:
+    listing_id, document = upload_live(client, add_vehicle)
+    document_id = document["id"]
+    reading_path = check_path(listing_id, document_id, 1)
+    complete_reading(
+        client, reading_path, start_check(client, reading_path), document_id, UNREADABLE
+    )
+    assert listing_changes(db) == []
+    for attempt in (2, 3):
+        assert client.post(recheck_path(listing_id, document_id)).status_code == 202
+        reading_path = check_path(listing_id, document_id, attempt)
+        complete_reading(
+            client, reading_path, start_check(client, reading_path), document_id, CLAIMS_READING
+        )
+        [change] = listing_changes(db)
+        assert change["listing_id"] == listing_id
+        assert change["documents_added"] == ["claims_report"]
+        assert change["documents_removed"] == []
+        assert change["event_id"] and change["request_id"] and change["occurred_at"]
+
+
+@pytest.mark.parametrize("removal", ["delete", "unreadable", "other_car"])
+def test_035_ac7_document_removal_and_badge_change_share_one_event(
+    client: TestClient, add_vehicle: Any, db: Session, removal: str
+) -> None:
+    listing_id, document = upload_live(client, add_vehicle)
+    document_id = document["id"]
+    reading_path = check_path(listing_id, document_id, 1)
+    complete_reading(
+        client, reading_path, start_check(client, reading_path), document_id, LICENCE_READING
+    )
+    [added] = listing_changes(db)
+    assert added["documents_added"] == ["vehicle_licence"]
+
+    assert client.post(recheck_path(listing_id, document_id)).status_code == 202
+    reading_path = check_path(listing_id, document_id, 2)
+    failed = client.put(
+        reading_path + "/result",
+        json={"run": start_check(client, reading_path), "failure": "service_failure"},
+    )
+    assert failed.status_code == 200
+    assert listing_changes(db) == [added]
+
+    if removal == "delete":
+        assert (
+            client.delete(f"/api/v1/listings/{listing_id}/documents/{document_id}").status_code
+            == 204
+        )
+    else:
+        assert client.post(recheck_path(listing_id, document_id)).status_code == 202
+        reading_path = check_path(listing_id, document_id, 3)
+        reading = (
+            UNREADABLE if removal == "unreadable" else {**CLAIMS_READING, "outcome": "other_car"}
+        )
+        complete_reading(
+            client, reading_path, start_check(client, reading_path), document_id, reading
+        )
+    (removed,) = [event for event in listing_changes(db) if event != added]
+    assert removed["documents_removed"] == ["vehicle_licence"]
+    assert removed["documents_added"] == []
+    assert removed["badge_changes"] == [{"badge": "identity", "from": "green", "to": "yellow"}]
+
+
+def test_035_ac7_removing_an_unread_document_is_silent(
+    client: TestClient, add_vehicle: Any, db: Session
+) -> None:
+    listing_id, document = upload_live(client, add_vehicle)
+    assert (
+        client.delete(f"/api/v1/listings/{listing_id}/documents/{document['id']}").status_code
+        == 204
+    )
+    assert listing_changes(db) == []
+
+
+def test_035_ac8_live_evaluation_only_announces_changed_colours(
+    client: TestClient, add_vehicle: Any, db: Session
+) -> None:
+    listing_id, _ = upload_live(client, add_vehicle)
+    path = f"/internal/v1/listings/{listing_id}/evaluate"
+    assert client.post(path).status_code == 200
+    assert listing_changes(db) == []
+    db.execute(
+        update(Badge)
+        .where(Badge.listing_id == listing_id, Badge.badge == "identity")
+        .values(colour="green")
+    )
+    db.commit()
+    for _ in range(2):
+        assert client.post(path).status_code == 200
+        [change] = listing_changes(db)
+        assert change["badge_changes"] == [{"badge": "identity", "from": "green", "to": "yellow"}]
+        assert change["documents_added"] == change["documents_removed"] == []
+
+
+def test_035_ac9_draft_to_live_does_not_announce_evidence(
+    client: TestClient, add_vehicle: Any, db: Session
+) -> None:
+    add_vehicle()
+    sign_up(client)
+    listing_id = create_listing(client)["id"]
+    draft = add_document(client, listing_id, pdf_bytes()).json()["id"]
+    assert client.delete(f"/api/v1/listings/{listing_id}/documents/{draft}").status_code == 204
+    document_id = add_document(client, listing_id, pdf_bytes()).json()["id"]
+    assert client.post(f"/api/v1/listings/{listing_id}/submit").status_code == 202
+    reading = {"document_id": document_id, **CLAIMS_READING}
+    assert (
+        client.put(f"/internal/v1/documents/{document_id}/reading", json=reading).status_code == 200
+    )
+    assert client.post(f"/internal/v1/listings/{listing_id}/evaluate").status_code == 200
+    assert transition(client, listing_id, "live").status_code == 200
+    assert listing_changes(db) == []
 
 
 def test_recheck_blocks_other_users_drafts_closed_and_missing_objects(

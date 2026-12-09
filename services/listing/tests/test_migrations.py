@@ -731,3 +731,53 @@ def test_024_sell_requests_is_added_and_removed(database_url):
     assert "sell_requests" not in inspect(engine).get_table_names(schema="listing")
     command.upgrade(cfg, "head")
     engine.dispose()
+
+
+def test_035_ac18_notification_kind_upgrade_and_downgrade_keep_old_rows(database_url: str) -> None:
+    url, engine = _scratch_database(database_url, "_mig035")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0020")
+    seller_id = uuid.uuid4()
+    insert_notification = text(
+        "INSERT INTO listing.notifications "
+        "(id, event_id, user_id, kind, listing_id, subject, body) "
+        "VALUES (:id, :event, :user, :kind, :listing, 'subject', 'body')"
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'n@example.com', 'Mig', 'x')"
+            ),
+            {"id": seller_id},
+        )
+        listing_id = _listing_030(conn, seller_id, "1000035", "live")
+        old_row = {
+            "id": uuid.uuid4(),
+            "event": uuid.uuid4(),
+            "user": seller_id,
+            "listing": listing_id,
+        }
+        conn.execute(insert_notification, {**old_row, "kind": "outbid"})
+
+    command.upgrade(cfg, "0021")
+    kind_query = text("SELECT kind FROM listing.notifications WHERE id = :id")
+    with engine.connect() as conn:
+        assert conn.scalar(kind_query, old_row) == "outbid"
+    new_rows = [
+        {**old_row, "id": uuid.uuid4(), "kind": kind}
+        for kind in ("bid_received", "listing_changed")
+    ]
+    with engine.begin() as conn:
+        conn.execute(insert_notification, new_rows)
+    with pytest.raises(IntegrityError, match="ck_notifications_kind"):
+        command.downgrade(cfg, "0020")
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM listing.notifications WHERE id = :id"), new_rows)
+
+    command.downgrade(cfg, "0020")
+    with engine.connect() as conn:
+        assert conn.scalar(kind_query, old_row) == "outbid"
+    with pytest.raises(IntegrityError, match="ck_notifications_kind"), engine.begin() as conn:
+        conn.execute(insert_notification, new_rows[0])
+    engine.dispose()

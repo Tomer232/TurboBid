@@ -22,6 +22,7 @@ from listing.auth import DB, CurrentUser, OptionalUser
 from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
 from listing.colour_checks import current_check, listing_photos, load_colour_evidence
+from listing.events import add_event as add_event
 from listing.facts import replace_submission_facts
 from listing.gallery import cover_refs, photo_refs
 from listing.listing_evidence import (
@@ -416,20 +417,6 @@ def record_status(
             created_at=at or utcnow(),
         )
     )
-
-
-def add_event(db: Session, event_type: str, payload: dict[str, Any], now: datetime) -> uuid.UUID:
-    """ADR 001: the event as an outbox row, in the caller's transaction."""
-    event_id = uuid.uuid4()
-    db.add(
-        Outbox(
-            id=event_id,
-            event_type=event_type,
-            payload={"event_id": str(event_id), **payload, "occurred_at": now.isoformat()},
-            created_at=now,
-        )
-    )
-    return event_id
 
 
 def announce_photo_change(db: Session, listing: Listing, now: datetime) -> None:

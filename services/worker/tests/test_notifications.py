@@ -12,7 +12,7 @@ import httpx
 import pytest
 from botocore.exceptions import ClientError
 from worker.email_topic import EmailTopic, filter_policy
-from worker.handlers import HANDLERS, in_order
+from worker.handlers import HANDLERS, Deps, in_order
 from worker.messages import Message
 from worker.service_client import RejectedRequest, ServiceUnavailable
 from worker_testkit import (
@@ -21,6 +21,7 @@ from worker_testkit import (
     REGION,
     FakeListing,
     FakeNotificationService,
+    FakeSns,
     event,
     poll_and_wait,
     problem,
@@ -39,7 +40,7 @@ def service(fake_listing: FakeListing) -> FakeNotificationService:
     return fake_listing.notifications
 
 
-def run(event_type: str, deps, **payload: Any) -> None:
+def run(event_type: str, deps: Deps, **payload: Any) -> None:
     """Call the registered handlers the way the consumer does, without the queue."""
     message = Message(
         event_type=event_type,
@@ -118,7 +119,7 @@ def test_ac5_outbid_goes_to_the_previous_bidder(deps, service, fake_sns):
 
 
 def test_ac5_first_bid_publishes_nothing(deps, service, fake_sns):
-    """AC-5: with no previous bidder, nothing is recorded or published."""
+    """A queued bid from before ME-1 can still have no seller or previous bidder."""
     run(
         "bid.placed",
         deps,
@@ -128,6 +129,114 @@ def test_ac5_first_bid_publishes_nothing(deps, service, fake_sns):
         previous_bidder_id=None,
     )
     assert fake_sns.calls == [] and service.records == {}
+
+
+@pytest.mark.parametrize("previous", [None, BIDDER])
+def test_035_ac2_every_new_bid_notifies_the_seller(
+    deps: Deps, service: FakeNotificationService, fake_sns: FakeSns, previous: str | None
+) -> None:
+    for _ in range(2):
+        run(
+            "bid.placed",
+            deps,
+            listing_id=LISTING_ID,
+            seller_id=SELLER,
+            bidder_id=WINNER,
+            amount=70000,
+            previous_bidder_id=previous,
+        )
+    expected = [(BIDDER, "outbid")] if previous else []
+    expected.append((SELLER, "bid_received"))
+    assert created_kinds(service) == expected
+    assert recipients(fake_sns) == [user_id for user_id, _ in expected]
+    assert service.records[("ev-1", SELLER, "bid_received")]["params"] == {
+        "amount": 70000,
+        "bidder_id": WINNER,
+    }
+
+
+def test_035_ac3_a_failed_outbid_still_sends_the_seller_notice(
+    deps: Deps, service: FakeNotificationService, fake_sns: FakeSns
+) -> None:
+    fake_sns.failures = 3
+    with pytest.raises(ClientError):
+        run(
+            "bid.placed",
+            deps,
+            listing_id=LISTING_ID,
+            seller_id=SELLER,
+            bidder_id=WINNER,
+            amount=70000,
+            previous_bidder_id=BIDDER,
+        )
+    assert recipients(fake_sns) == [BIDDER, BIDDER, BIDDER, SELLER]
+    assert service.records[("ev-1", BIDDER, "outbid")]["sent"] is False
+    assert service.records[("ev-1", SELLER, "bid_received")]["sent"] is True
+
+
+LISTING_CHANGE = {
+    "documents_added": ["vehicle_licence"],
+    "documents_removed": [],
+    "badge_changes": [{"badge": "identity", "from": "yellow", "to": "green"}],
+}
+
+
+@pytest.mark.parametrize("bidders", [[], [BIDDER, WINNER]])
+def test_035_ac11_listing_change_fans_out_to_all_bidders(
+    deps: Deps,
+    service: FakeNotificationService,
+    fake_sns: FakeSns,
+    bidders: list[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service.bidders[LISTING_ID] = bidders
+    with caplog.at_level(logging.INFO, logger="worker.notifications"):
+        run("listing.changed", deps, listing_id=LISTING_ID, **LISTING_CHANGE)
+    assert [request.url.path for request in service.calls("/bidders")] == [
+        f"/internal/v1/listings/{LISTING_ID}/bidders"
+    ]
+    assert recipients(fake_sns) == bidders
+    assert created_kinds(service) == [(bidder, "listing_changed") for bidder in bidders]
+    assert SELLER not in recipients(fake_sns)
+    assert all(record["params"] == LISTING_CHANGE for record in service.records.values())
+    [fanout] = [r for r in caplog.records if r.message == "found bidders for listing change"]
+    assert fanout.bidder_count == len(bidders)
+    for record in (r for r in caplog.records if r.message == "notification sent"):
+        assert (record.event_id, record.kind, record.listing_id) == (
+            "ev-1",
+            "listing_changed",
+            LISTING_ID,
+        )
+        assert record.user_id in bidders
+        assert not hasattr(record, "body")
+
+
+def test_035_ac12_listing_change_retries_only_the_unsent_bidder(
+    deps: Deps, service: FakeNotificationService, fake_sns: FakeSns, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service.bidders[LISTING_ID] = [BIDDER, WINNER, ASKER]
+    original_publish = fake_sns.publish
+
+    def fail_for_second_bidder(**kwargs: Any) -> dict[str, Any]:
+        if kwargs["MessageAttributes"]["user_id"]["StringValue"] == WINNER:
+            fake_sns.failures = 1
+        return original_publish(**kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(fake_sns, "publish", fail_for_second_bidder)
+        with pytest.raises(ClientError):
+            run("listing.changed", deps, listing_id=LISTING_ID, **LISTING_CHANGE)
+    assert recipients(fake_sns) == [BIDDER, WINNER, WINNER, WINNER, ASKER]
+    assert {user_id: record["sent"] for (_, user_id, _), record in service.records.items()} == {
+        BIDDER: True,
+        WINNER: False,
+        ASKER: True,
+    }
+
+    fake_sns.calls.clear()
+    run("listing.changed", deps, listing_id=LISTING_ID, **LISTING_CHANGE)
+    assert recipients(fake_sns) == [WINNER]
+    assert all(record["sent"] for record in service.records.values())
 
 
 def test_ac6_sold_notifies_winner_and_seller(deps, service, fake_sns):

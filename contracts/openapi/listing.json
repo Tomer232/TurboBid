@@ -376,6 +376,23 @@
         "title": "BidPlacedOut",
         "type": "object"
       },
+      "BidderIdsOut": {
+        "properties": {
+          "user_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "User Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "user_ids"
+        ],
+        "title": "BidderIdsOut",
+        "type": "object"
+      },
       "BidderRef": {
         "properties": {
           "display_name": {
@@ -3752,7 +3769,9 @@
               "question_answered",
               "auction_won",
               "auction_sold",
-              "auction_unsold"
+              "auction_unsold",
+              "bid_received",
+              "listing_changed"
             ],
             "title": "Kind",
             "type": "string"
@@ -3837,7 +3856,9 @@
               "question_answered",
               "auction_won",
               "auction_sold",
-              "auction_unsold"
+              "auction_unsold",
+              "bid_received",
+              "listing_changed"
             ],
             "title": "Kind",
             "type": "string"
@@ -3849,7 +3870,7 @@
           },
           "params": {
             "additionalProperties": true,
-            "description": "outbid: {amount}; question_for_seller: {question_id}; auction_unsold: {outcome}; every other kind: {}",
+            "description": "outbid: {amount}; question_for_seller: {question_id}; auction_unsold: {outcome}; bid_received: {amount, bidder_id}; listing_changed: {documents_added, documents_removed, badge_changes} with badge changes as {badge, from, to}; every other kind: {}",
             "title": "Params",
             "type": "object"
           },
@@ -9265,6 +9286,60 @@
           }
         },
         "summary": "Internal Listing",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/v1/listings/{listing_id}/bidders": {
+      "get": {
+        "description": "ME-9: include everyone who bid, even if they no longer hold the highest bid.",
+        "operationId": "listing_bidders_internal_v1_listings__listing_id__bidders_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BidderIdsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Listing Bidders",
         "tags": [
           "internal"
         ]
