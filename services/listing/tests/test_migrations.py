@@ -9,7 +9,6 @@ from time import monotonic
 
 import pytest
 from alembic import command
-from listing.queue_hybrid_card_refresh import EVENT_ID, queue_refresh
 from listing_testkit import alembic_config, recreate_database
 from sqlalchemy import Connection, Engine, create_engine, inspect, text
 from sqlalchemy.engine import make_url
@@ -571,8 +570,8 @@ def test_032_ac3_existing_listings_get_the_list_price_and_safety_systems(databas
     engine.dispose()
 
 
-def test_036_ac4_backfill_drive_technology_and_queue_card_refresh(database_url: str) -> None:
-    """HD-5 and HD-7: a bounded, repeatable fact fill and a one-off rebuild event."""
+def test_036_ac4_backfill_drive_technology(database_url: str) -> None:
+    """HD-5: a bounded, repeatable registry fact backfill."""
     url, engine = _scratch_database(database_url, "_mig036")
     cfg = alembic_config(url)
     command.upgrade(cfg, "0021")
@@ -620,13 +619,6 @@ def test_036_ac4_backfill_drive_technology_and_queue_card_refresh(database_url: 
     command.stamp(cfg, "0021")
     command.upgrade(cfg, "0022")
     assert _facts_030(engine) == after
-
-    queue_refresh(engine)
-    queue_refresh(engine)
-    with engine.connect() as conn:
-        [(kind, payload)] = conn.execute(text("SELECT event_type, payload FROM listing.outbox"))
-    assert kind == "badges.reevaluate"
-    assert payload["event_id"] == str(EVENT_ID)
 
     command.downgrade(cfg, "0021")
     assert _facts_030(engine) == before

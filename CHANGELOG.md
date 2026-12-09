@@ -15,7 +15,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Fixed
 
-- Hybrid and plug-in hybrid listings show their registry drive technology in Hebrew and English, appear in hybrid searches, and support cited answers about their drive. Migration 0022 fills the registry fact for existing open listings, and the deploy queues a search card refresh (spec 036).
+- Hybrid and plug-in hybrid listings show their registry drive technology in Hebrew and English, appear in hybrid searches, and support cited answers about their drive. Migration 0022 fills the registry fact for existing open listings, and nightly badge reevaluation refreshes the search cards of live listings (spec 036).
 - The Checks section on public and seller listing pages now shows what the checks leave out, in Hebrew and English, below the badges (C-14).
 - The queue worker waits up to 30 seconds for listing-service and agent-service to report healthy before polling SQS or sweeping after a boot or deploy (spec 011, AC-14).
 - The evaluation runner keeps its session when asking questions over loopback HTTP with a Secure session cookie (spec 013, EV-10).
