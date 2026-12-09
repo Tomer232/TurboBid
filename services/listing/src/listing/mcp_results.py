@@ -17,15 +17,6 @@ from listing.schemas import (
     Locale,
 )
 
-NOT_CHECKED = {
-    "en": (
-        "Not checked: document authenticity, annual-test defects, and accidents repaired "
-        "without an insurance claim."
-    ),
-    "he": "לא נבדקו: אותנטיות המסמכים, ליקויים בטסט השנתי ותאונות שתוקנו ללא תביעת ביטוח.",
-}
-EVIDENCE_COVERAGE = {"en": "Listing evidence coverage", "he": "כיסוי הראיות במודעה"}
-
 
 @dataclass(frozen=True)
 class Source:
@@ -178,13 +169,12 @@ def badge_detail(
         if document:
             sources.append(document)
         sources.extend(by_rule.get(reason.rule_id, ()))
+        if not sources:
+            sources.append(Source(ui_catalogue(lang)["badges"]["source_coverage"]))
         reasons.append(
             {
                 "text": reason_text(lang, reason.rule_id, reason.params).rstrip(".") + ".",
-                "sources": [
-                    asdict(source)
-                    for source in dict.fromkeys(sources or [Source(EVIDENCE_COVERAGE[lang])])
-                ],
+                "sources": [asdict(source) for source in dict.fromkeys(sources)],
             }
         )
     return {
@@ -213,5 +203,5 @@ def listing_detail(listing: ListingDetailOut, lang: Locale, site_url: str) -> di
         "registry_data_date": (
             listing.registry_data_date.isoformat() if listing.registry_data_date else None
         ),
-        "not_checked": NOT_CHECKED[lang],
+        "not_checked": ui_catalogue(lang)["badges"]["not_checked"],
     }

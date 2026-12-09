@@ -148,10 +148,12 @@
     "history": "היסטוריה",
     "condition": "מצב",
     "not_evaluated": "הבדיקות עוד לא הסתיימו.",
+    "not_checked": "לא נבדקו: אותנטיות המסמכים, ליקויים בטסט השנתי ותאונות שתוקנו ללא תביעת ביטוח.",
     "reasons_heading": "למה",
     "source_registry": "מאגר משרד התחבורה, נתונים מתאריך <ltr>{date}</ltr>",
     "source_seller": "לפי המוכר",
     "source_document": "{type}, עמוד <ltr>{page}</ltr>",
+    "source_coverage": "כיסוי הראיות במודעה",
     "coverage": "מבוסס על {present} מתוך {possible} מסמכים",
     "missing": "חסרים: {items}",
     "headlines": {

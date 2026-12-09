@@ -17,7 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from find_testkit import live_car
 from listing.app import create_app
-from listing.listing_card import label
+from listing.listing_card import label, ui_catalogue
 from listing.models import Badge, Document, Fact, Listing
 from listing.settings import Settings
 from listing_testkit import create_listing, sign_up
@@ -233,9 +233,15 @@ def listing_with_evidence(client: TestClient, db: Session, add_vehicle: Any) -> 
 
 
 async def test_ac3_ac4_ac6_detail_localizes_public_evidence(
-    mcp_app: FastAPI, listing_with_evidence: str, db: Session
+    mcp_app: FastAPI, listing_with_evidence: str, db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """AC-3, AC-4, AC-6, M-2.a, MC-3, I-14, M-3.a: facts and public sources in both languages."""
+    # I-1, I-6, C-14: changing the catalogue must change the MCP result.
+    for lang in ("en", "he"):
+        badges = ui_catalogue(lang)["badges"]
+        for key in ("not_checked", "source_coverage"):
+            monkeypatch.setitem(badges, key, f"{badges[key]} (catalogue {lang})")
+
     listing_id = listing_with_evidence
     async with connect(mcp_app) as session:
         english = result_data(await session.call_tool("get_listing", {"listing_id": listing_id}))
@@ -269,7 +275,9 @@ async def test_ac3_ac4_ac6_detail_localizes_public_evidence(
         assert identity["sources"][1]["date"] == "2026-12-01"
         assert str(result["mileage"]) in history["text"]
         assert condition["sources"][0]["date"] is None
+        assert condition["sources"][0]["label"] == ui_catalogue(lang)["badges"]["source_coverage"]
         assert list(result)[-1] == "not_checked"
+        assert result["not_checked"] == ui_catalogue(lang)["badges"]["not_checked"]
     closed_source = closed["badges"][0]["reasons"][0]["sources"][0]
     assert closed_source["date"] == "2026-12-02"
     assert closed_source["date_kind"] == "document_uploaded"
