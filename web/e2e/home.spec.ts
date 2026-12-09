@@ -113,7 +113,8 @@ test("AC-6 (CB-3): the bar is opaque and a card scrolled under it does not show 
   expect(covered).toEqual({ top: true, cardBelow: true });
 });
 
-test("AC-8 (HM-1 to HM-3): Featured is the first ranked car, as a 5-photo mosaic", async ({ page }) => {
+test("AC-8 (HM-1 to HM-3): Featured shows a 5-photo mosaic for the first eligible car", async ({ page, request }) => {
+  await resetApi(request, { featuredMazda: true });
   await page.goto("/en");
   const featured = page.getByRole("region", { name: "Featured" });
   const mosaic = featured.getByRole("link").first();
@@ -121,10 +122,11 @@ test("AC-8 (HM-1 to HM-3): Featured is the first ranked car, as a 5-photo mosaic
   await expect(mosaic.locator("img")).toHaveCount(5);
   await expect(featured.getByRole("heading", { level: 1 })).toHaveText("Mazda 3 Sport 2019");
   await expect(mosaic).toContainText("Featured");
-  await expect(mosaic).not.toContainText("all checks green");
+  await expect(mosaic).toContainText("all checks green");
 });
 
-test("AC-9 (HM-4): next shows the second car, whose cover is a single placeholder", async ({ page }) => {
+test("AC-9 (HM-4): next shows the second car, whose cover is a single placeholder", async ({ page, request }) => {
+  await resetApi(request, { featuredMazda: true });
   await page.goto("/en");
   await page.waitForLoadState("networkidle");
   const featured = page.getByRole("region", { name: "Featured" });

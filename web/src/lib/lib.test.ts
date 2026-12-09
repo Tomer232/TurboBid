@@ -56,6 +56,16 @@ describe("browseQuery (W-1)", () => {
     const query = findFiltersQuery({ max_price: 80000, fuel: ["petrol", "electric"], no_red: true });
     expect(query.toString()).toBe("sort=rank&max_price=80000&fuel=petrol&fuel=electric&no_red=true");
   });
+
+  it("AC-7 (TB-7): find and browse send repeated green badge names and keep no_red", () => {
+    const find = findFiltersQuery({ green: ["car", "seller"], no_red: true });
+    const browse = browseQuery({ green: ["car", "seller", "unknown", "seller"], no_red: "true" });
+    for (const query of [find, browse]) {
+      expect(query.getAll("green")).toEqual(["seller", "car"]);
+      expect(query.get("no_red")).toBe("true");
+    }
+    expect(browseQuery({ green: "car" }).get("green")).toBe("car");
+  });
 });
 
 describe("joinMakeAndModel", () => {

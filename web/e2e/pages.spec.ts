@@ -50,7 +50,7 @@ test("U-1.a: browse and a listing with its badges and bid history work signed ou
   await expect(cards).toHaveCount(2);
   await cards.first().click();
   await expect(page).toHaveURL(`/en/listings/${LISTING_IDS.live}`);
-  await expect(page.locator("[data-badge]")).toHaveCount(3);
+  await expect(page.locator("#checks-heading + ul [data-badge]")).toHaveCount(2);
   await page.getByTestId("bid-count").click();
   await expect(page.getByRole("table")).toContainText("Avi Buyer");
   await expect(page.getByRole("link", { name: "Sign in to bid" })).toBeVisible();

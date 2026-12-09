@@ -4,13 +4,13 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import type { BadgeName, BadgeOut, ListingFactOut } from "@/lib/api/types";
+import { BADGE_ORDER, type BadgeName, type BadgeOut, type ListingFactOut } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { BadgeNotice } from "./BadgeNotice";
 import { BadgeReasons, useReasonText } from "./BadgeReasons";
 import { indexFactSources, type EvidenceDocument } from "./ReasonSources";
 import { ShieldMark } from "./ShieldMark";
 import { COLOUR_TINT } from "./badge-colours";
-import { BADGE_ORDER } from "./badge-order";
 
 // A tile sits on its colour's tint; the shield carries the colour, the words stay readable
 // in ink.
@@ -27,19 +27,20 @@ interface BadgeTileProps {
   badge: BadgeOut;
   expanded: boolean;
   onToggle: () => void;
+  hasNotice: boolean;
 }
 
 /** CP-4, CP-5: the shield, the headline of the badge and its colour, and its first reason.
  * The tile opens its reasons panel (CP-6). */
-function BadgeTile({ badge, expanded, onToggle }: BadgeTileProps) {
-  const t = useTranslations("badges.headlines");
+function BadgeTile({ badge, expanded, onToggle, hasNotice }: BadgeTileProps) {
+  const t = useTranslations("badges");
   const reasonText = useReasonText();
-  const [firstReason] = badge.reasons;
+  const firstReason = badge.reasons.find((reason) => reason.level === "colour");
   return (
     <Button
       type="button"
       variant="outline"
-      className={cn(COLOUR_TINT[badge.colour], TILE, "bg-clip-border whitespace-normal aria-expanded:border-line-strong")}
+      className={cn(COLOUR_TINT[badge.colour], TILE, "bg-clip-border whitespace-normal aria-expanded:border-line-strong", hasNotice && "gap-8")}
       aria-expanded={expanded}
       aria-controls={panelId(badge.badge)}
       onClick={onToggle}
@@ -48,7 +49,9 @@ function BadgeTile({ badge, expanded, onToggle }: BadgeTileProps) {
     >
       <ShieldMark colour={badge.colour} />
       <span className="flex min-w-0 flex-col">
-        <span className={HEADLINE}>{t(`${badge.badge}.${badge.colour}`)}</span>
+        <span className="type-label">{t(badge.badge)}</span>
+        <span className={HEADLINE}>{t(`headlines.${badge.badge}.${badge.colour}`)}</span>
+        <span className="type-body-sm">{t(`questions.${badge.badge}`)}</span>
         {firstReason && (
           <span className="text-[13px] leading-[18px] wrap-anywhere text-ink-muted">{reasonText(firstReason)}</span>
         )}
@@ -59,12 +62,14 @@ function BadgeTile({ badge, expanded, onToggle }: BadgeTileProps) {
 
 /** CP-4: a badge the listing has not been checked for yet: a grey tile with nothing to open. */
 function UncheckedTile({ badge }: { badge: BadgeName }) {
-  const t = useTranslations("badges.headlines");
+  const t = useTranslations("badges");
   return (
     <div className={cn(COLOUR_TINT.grey, TILE)} data-badge={badge} data-colour="grey">
       <ShieldMark colour="grey" />
       <span className="flex min-w-0 flex-col">
-        <span className={HEADLINE}>{t(`${badge}.grey`)}</span>
+        <span className="type-label">{t(badge)}</span>
+        <span className={HEADLINE}>{t("unchecked_headline")}</span>
+        <span className="type-body-sm">{t(`questions.${badge}`)}</span>
       </span>
     </div>
   );
@@ -76,16 +81,14 @@ interface BadgeTilesProps {
   facts: ListingFactOut[];
 }
 
-/** CP-4 to CP-6: the three badges as tiles in one row, identity, history, condition. A tile
- * opens its reasons, sources, coverage and missing items in the one panel under the row. The
- * closed panels stay in the page, hidden. */
+/** The two badges open their evidence in a panel below the tiles. */
 export function BadgeTiles({ badges, documents, facts }: BadgeTilesProps) {
   const t = useTranslations("badges");
   const [openBadge, setOpenBadge] = useState<BadgeName | null>(null);
   const factSources = indexFactSources(documents, facts);
   const byName = new Map(badges.map((badge) => [badge.badge, badge]));
 
-  function toggle(badge: BadgeName) {
+  function toggle(badge: BadgeName): void {
     setOpenBadge((open) => (open === badge ? null : badge));
   }
 
@@ -94,16 +97,18 @@ export function BadgeTiles({ badges, documents, facts }: BadgeTilesProps) {
       <h2 id="checks-heading" className="sr-only">
         {t("heading")}
       </h2>
-      <ul className="grid grid-cols-3 gap-2 max-md:grid-cols-1">
+      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
         {BADGE_ORDER.map((name) => {
           const badge = byName.get(name);
+          const notices = badge?.reasons.filter((reason) => reason.level === "notice") ?? [];
           return (
-            <li key={name} className="flex">
+            <li key={name} className="relative flex">
               {badge ? (
-                <BadgeTile badge={badge} expanded={openBadge === name} onToggle={() => toggle(name)} />
+                <BadgeTile badge={badge} expanded={openBadge === name} onToggle={() => toggle(name)} hasNotice={notices.length > 0} />
               ) : (
                 <UncheckedTile badge={name} />
               )}
+              {notices.length > 0 && <BadgeNotice badge={name} notices={notices} />}
             </li>
           );
         })}

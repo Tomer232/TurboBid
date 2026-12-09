@@ -1,111 +1,162 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { BadgeOut, ListingDetailOut } from "@/lib/api/types";
-import en from "../../../messages/ui/en.json";
-import { liveListing } from "../../../test/fixtures.mjs";
+import { createFormats } from "@/i18n/format";
+import type { Locale } from "@/i18n/routing";
+import type { BadgeOut } from "@/lib/api/types";
+import { endingSoonListing, greenBadges, liveListing, OWNERSHIP_WINDOW } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
 import { BadgeTiles } from "./BadgeTiles";
 
-const listing: ListingDetailOut = liveListing(Date.parse("2026-12-04T10:00:00Z"));
-const notice = en.badges.not_checked;
+const NOW = Date.parse("2026-12-06T10:00:00Z");
+const listing = liveListing(NOW);
+const copy = {
+  en: {
+    seller: "Disclosure complete",
+    car: "Findings to review",
+    grey: "Too little evidence to judge",
+    notice: "Notices for Car",
+    commercial: "First used as leasing, rental, driving school or fleet car",
+    recall: "Open service campaign",
+    claims: "Insurance claims found",
+    clean: "No claims from",
+    checked: "The Car badge covers the current owner's period, up to three years.",
+    gaps: "Uncovered periods",
+  },
+  he: {
+    seller: "כל האסמכתאות הוצגו",
+    car: "יש ממצאים שכדאי לבדוק",
+    grey: "אין מספיק מידע להערכה",
+    notice: "הערות לתג הרכב",
+    commercial: "שימוש ראשון בליסינג, השכרה, לימוד נהיגה או צי רכב",
+    recall: "קריאת שירות פתוחה",
+    claims: "נמצאו תביעות ביטוח",
+    clean: "אין תביעות מ־",
+    checked: "תג הרכב מתייחס לתקופת הבעלות הנוכחית בלבד, עד שלוש שנים",
+    gaps: "תקופות ללא כיסוי",
+  },
+};
 
-function renderTiles(locale: "en" | "he", badges: BadgeOut[] = listing.badges) {
+function renderTiles(locale: Locale, badges: BadgeOut[] = listing.badges) {
   return renderInApp(<BadgeTiles badges={badges} documents={listing.documents} facts={listing.facts} />, { locale });
 }
 
-function tiles(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>("[data-badge]")];
-}
-
 function tile(badge: string): HTMLElement {
-  return document.querySelector<HTMLElement>(`[data-badge="${badge}"]`)!;
+  return document.querySelector<HTMLElement>(`#checks-heading + ul [data-badge="${badge}"]`)!;
 }
 
-describe("the shield tiles (CP-4, CP-5)", () => {
-  it("AC-20: three tiles, identity, history, condition, each with its colour's shield and headline", () => {
-    renderTiles("en");
-    expect(tiles().map((element) => element.dataset.badge)).toEqual(["identity", "history", "condition"]);
-    expect(tiles().map((element) => element.querySelector("[data-shield]")!.getAttribute("data-shield"))).toEqual([
-      "green",
-      "yellow",
-      "red",
-    ]);
-    expect(tile("identity")).toHaveTextContent("Identity verified");
-    expect(tile("history")).toHaveTextContent("History partial");
-    expect(tile("condition")).toHaveTextContent("Condition flagged");
+function panel(badge: string): HTMLElement {
+  return document.getElementById(`badge-panel-${badge}`)!;
+}
+
+describe.each(["en", "he"] as const)("037c listing tiles in %s", (locale) => {
+  const labels = copy[locale];
+
+  it("AC-1, TB-1, TB-5, TB-11: displays Seller then Car with their headlines, questions and colour reasons", async () => {
+    renderTiles(locale);
+    const tiles = [...document.querySelectorAll("[data-badge]")];
+    expect(tiles.map((item) => item.getAttribute("data-badge"))).toEqual(["seller", "car"]);
+    expect(tile("seller")).toHaveTextContent(labels.seller);
+    expect(tile("seller")).toHaveAttribute("data-colour", "green");
+    expect(tile("car")).toHaveTextContent(labels.car);
+    expect(tile("car")).toHaveTextContent(labels.claims);
+    expect(tile("car")).not.toHaveTextContent(labels.commercial);
+    expect(tile("car")).toHaveAttribute("data-colour", "yellow");
+    expect(tile("car")).toHaveTextContent("?");
+    expect(screen.getByText(labels.checked, { exact: false })).toBeVisible();
+
+    await userEvent.click(tile("car"));
+    expect(panel("car")).toBeVisible();
+    expect(panel("car")).toHaveTextContent(labels.claims);
+    expect(panel("car")).toHaveTextContent(labels.commercial);
+    expect(panel("car")).toHaveTextContent(labels.recall);
+    expect(within(panel("car")).getByText("נזק חלקי לפגוש אחורי")).toHaveAttribute("dir", "auto");
+    await userEvent.click(tile("seller"));
+    expect(panel("car")).not.toBeVisible();
+    expect(panel("seller")).toBeVisible();
+    await userEvent.click(tile("seller"));
+    expect(panel("seller")).not.toBeVisible();
   });
 
-  it("AC-20: each tile shows the first reason of its badge, from the catalogue", () => {
-    renderTiles("en");
-    expect(tile("history")).toHaveTextContent("First used as leasing, rental, driving school or fleet car");
-    expect(tile("history")).not.toHaveTextContent("Partial damage claims");
+  it("AC-2: shows both notices on hover and focus without changing the colour, and closes on Escape", async () => {
+    const user = userEvent.setup();
+    renderTiles(locale);
+    const mark = screen.getByRole("button", { name: labels.notice });
+    const popup = document.getElementById(mark.getAttribute("aria-controls")!)!;
+    expect(popup).not.toBeVisible();
+
+    await user.hover(mark);
+    expect(popup).toBeVisible();
+    expect(within(popup).getAllByRole("listitem").map((item) => item.textContent))
+      .toEqual([labels.commercial, labels.recall]);
+    expect(mark).toHaveAccessibleDescription(`${labels.commercial} ${labels.recall}`);
+    await user.unhover(mark);
+    expect(popup).not.toBeVisible();
+    expect(mark).not.toHaveAttribute("aria-describedby");
+
+    for (let i = 0; i < 3; i++) await user.tab();
+    expect(mark).toHaveFocus();
+    expect(popup).toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(popup).not.toBeVisible();
+    await user.keyboard(" ");
+    expect(popup).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(popup).not.toBeVisible();
+    expect(mark).toHaveFocus();
+    await user.click(mark);
+    expect(popup).toBeVisible();
+    await user.click(mark);
+    expect(popup).not.toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(popup).toBeVisible();
+    await user.keyboard(" ");
+    expect(popup).not.toBeVisible();
+    expect(tile("car")).toHaveAttribute("data-colour", "yellow");
   });
 
-  it("AC-20: the headlines in Hebrew", () => {
-    renderTiles("he");
-    expect(tiles().map((element) => element.querySelector("span > span")!.textContent)).toEqual([
-      "הזהות אומתה",
-      "היסטוריה חלקית",
-      "נמצאה בעיה במצב הרכב",
-    ]);
+  it("AC-4: formats the green reasons' ownership dates and supports an empty window", () => {
+    const badges = greenBadges();
+    const { unmount } = renderTiles(locale, badges);
+    const formats = createFormats(locale);
+    expect(tile("car")).toHaveTextContent(labels.clean);
+    for (const name of ["seller", "car"]) {
+      expect(tile(name)).toHaveTextContent(formats.date(OWNERSHIP_WINDOW.from));
+      expect(tile(name)).toHaveTextContent(formats.date(OWNERSHIP_WINDOW.to));
+    }
+    unmount();
+    renderTiles(locale, badges.map((badge) => ({ ...badge, reasons: badge.reasons.map((reason) => ({ ...reason, params: {} })) })));
+    expect(tile("car")).not.toHaveTextContent(formats.date(OWNERSHIP_WINDOW.from));
+    expect(tile("car")).toHaveTextContent(locale === "en" ? "No adverse findings in the evidence provided." : "לא נמצאו ממצאים חריגים במידע שהוצג.");
   });
 
-  it.each(["mixed colours", "all grey"] as const)("C-14: shows one notice directly after the tiles with %s", (colours) => {
-    const badges = colours === "all grey"
-      ? listing.badges.map((badge): BadgeOut => ({ ...badge, colour: "grey" }))
-      : listing.badges;
-    renderTiles("en", badges);
-
-    const message = screen.getByText(notice);
-    expect(message).toBeVisible();
-    expect(message.previousElementSibling).toBe(screen.getByRole("list"));
+  it("TB-4, C-12: lists each uncovered claims period in the expanded reason", async () => {
+    const gaps = [{ from: "2024-05-06", to: "2024-08-01" }, { from: "2026-05-20", to: "2026-11-09" }];
+    renderTiles(locale, [{
+      badge: "seller",
+      colour: "yellow",
+      reasons: [{ rule_id: "seller.claims_not_covered", level: "colour", params: { ...OWNERSHIP_WINDOW, gaps }, fact_ids: [] }],
+      coverage: { present: 3, possible: 4, missing: ["claims_report"] },
+    }]);
+    await userEvent.click(tile("seller"));
+    const rows = within(panel("seller")).getByText(labels.gaps).parentElement!.querySelectorAll("li");
+    expect(rows).toHaveLength(2);
+    for (const [index, gap] of gaps.entries()) {
+      expect(rows[index]).toHaveTextContent(createFormats(locale).date(gap.from));
+      expect(rows[index]).toHaveTextContent(createFormats(locale).date(gap.to));
+      expect(rows[index].querySelectorAll('[dir="ltr"]')).toHaveLength(2);
+    }
   });
 
-  it("C-14: leaves out the notice when checks have not run", () => {
-    renderTiles("en", []);
-    expect(screen.queryByText(notice)).not.toBeInTheDocument();
-  });
-
-  it("AC-20: a listing with no badges shows three grey tiles with nothing to open", () => {
-    renderTiles("en", []);
-    expect(tiles().map((element) => element.dataset.colour)).toEqual(["grey", "grey", "grey"]);
-    expect(tiles().map((element) => element.textContent)).toEqual([
-      "Identity not checked",
-      "History not checked",
-      "Condition not checked",
-    ]);
-    expect(screen.queryByRole("button")).toBeNull();
+  it("AC-5: shows a neutral headline for a grey Car badge", () => {
+    renderTiles(locale, endingSoonListing(NOW).badges);
+    expect(tile("car")).toHaveAttribute("data-colour", "grey");
+    expect(tile("car")).toHaveTextContent(labels.grey);
   });
 });
 
-describe("the reasons panel (CP-6)", () => {
-  it("AC-21: a tile opens its panel and sets aria-expanded; another tile closes the first", async () => {
-    renderTiles("en");
-    const history = screen.getByRole("button", { name: /History partial/ });
-    const condition = screen.getByRole("button", { name: /Condition flagged/ });
-    const historyPanel = document.getElementById(history.getAttribute("aria-controls")!)!;
-    const conditionPanel = document.getElementById(condition.getAttribute("aria-controls")!)!;
-    expect(historyPanel).not.toBeVisible();
-
-    await act(async () => fireEvent.click(history));
-    expect(history).toHaveAttribute("aria-expanded", "true");
-    expect(historyPanel).toBeVisible();
-    expect(historyPanel).toHaveTextContent("Partial damage claims");
-    expect(historyPanel).toHaveTextContent("Insurance claims report, page 2");
-    expect(historyPanel).toHaveTextContent("Based on 2 of 2 documents");
-
-    await act(async () => fireEvent.click(condition));
-    expect(history).toHaveAttribute("aria-expanded", "false");
-    expect(historyPanel).not.toBeVisible();
-    expect(condition).toHaveAttribute("aria-expanded", "true");
-    expect(conditionPanel).toHaveTextContent("Missing: Garage invoice");
-  });
-
-  it("CP-6: activating the open tile again closes its panel", async () => {
-    renderTiles("en");
-    const identity = screen.getByRole("button", { name: /Identity verified/ });
-    await act(async () => fireEvent.click(identity));
-    await act(async () => fireEvent.click(identity));
-    expect(identity).toHaveAttribute("aria-expanded", "false");
-  });
+it("TB-2: unevaluated listings reserve two positions with no controls", () => {
+  renderTiles("en", []);
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.getAllByText("Checks pending")).toHaveLength(2);
 });

@@ -148,32 +148,55 @@
     "history": "History",
     "condition": "Condition",
     "not_evaluated": "The checks have not finished yet.",
-    "not_checked": "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim.",
+    "not_checked": "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim. The Car badge covers the current owner's period, up to three years. Earlier owners are outside that period.",
     "reasons_heading": "Why",
     "source_registry": "Ministry of Transport registry, data as of <ltr>{date}</ltr>",
     "source_seller": "Stated by the seller",
     "source_document": "{type}, page <ltr>{page}</ltr>",
     "source_coverage": "Listing evidence coverage",
-    "coverage": "Based on {present} of {possible} documents",
+    "coverage": "Based on {present} of {possible} sources",
     "missing": "Missing: {items}",
     "headlines": {
-      "identity": {
-        "green": "Identity verified",
-        "yellow": "Identity unconfirmed",
-        "red": "Identity mismatch",
-        "grey": "Identity not checked"
+      "seller": {
+        "green": "Disclosure complete",
+        "yellow": "More evidence needed",
+        "red": "Licence conflict"
       },
-      "history": {
-        "green": "History clean",
-        "yellow": "History partial",
-        "red": "History flagged",
-        "grey": "History not checked"
+      "car": {
+        "green": "No adverse findings",
+        "yellow": "Findings to review",
+        "red": "Serious finding",
+        "grey": "Too little evidence to judge"
+      }
+    },
+    "seller": "Seller",
+    "car": "Car",
+    "notice_heading": "Notices",
+    "notice_label": {
+      "seller": "Notices for Seller",
+      "car": "Notices for Car"
+    },
+    "reason_unavailable": "Reason unavailable.",
+    "unchecked_headline": "Checks pending",
+    "uncovered_periods": "Uncovered periods",
+    "date_range": "<ltr>{from}</ltr> to <ltr>{to}</ltr>",
+    "questions": {
+      "seller": "Did the seller show everything for their ownership period?",
+      "car": "What do the documents and the registry show about the car?"
+    },
+    "coverage_sources": {
+      "mileage": "Mileage evidence",
+      "service_records": "Service records",
+      "registry": "Vehicle registry"
+    },
+    "empty_period": {
+      "seller": {
+        "complete": "The seller provided the required evidence.",
+        "claims_report_not_original": "Upload the original claims report PDF rather than a scan or photo."
       },
-      "condition": {
-        "green": "Condition verified",
-        "yellow": "Condition partial",
-        "red": "Condition flagged",
-        "grey": "Condition not checked"
+      "car": {
+        "clean": "No adverse findings in the evidence provided.",
+        "not_enough_shown": "Too little evidence to judge the car."
       }
     }
   },
@@ -184,7 +207,8 @@
     "inspection_report": "Inspection report",
     "garage_invoice": "Garage invoice",
     "odometer_photo": "Odometer photo",
-    "other": "Other document"
+    "other": "Other document",
+    "insurance_policy": "Insurance policy"
   },
   "listing": {
     "back": "All cars",
@@ -309,7 +333,7 @@
     "duplicate_document": "This file is already on the listing.",
     "file_too_large": "This file is too large.",
     "unsupported_file_type": "This file type is not accepted.",
-    "too_many_pages": "A PDF document has at most 5 pages.",
+    "too_many_pages": "A PDF document has at most <ltr>{max_pages}</ltr> pages.",
     "listing_busy": "The listing is being checked. Try again when the check is done.",
     "listing_not_editable": "This listing can no longer change.",
     "invalid_transition": "This listing cannot be sent for checks now.",
@@ -486,10 +510,43 @@
       "airbags": "Airbags"
     },
     "claim": {
-      "date": "Claim {number}: date",
-      "damage_type": "Claim {number}: damage",
-      "status": "Claim {number}: status"
-    }
+      "date": "Date",
+      "damage_type": "Damage type",
+      "loss_of_value_percent": "Loss of value"
+    },
+    "vin_ending": "Partial VIN",
+    "claims_period": {
+      "insurer": "Insurer",
+      "from": "Period from",
+      "to": "Period to",
+      "claims_count": "Claims count",
+      "basis": "Basis for the count"
+    },
+    "service_visit": {
+      "date": "Date",
+      "odometer": "Odometer",
+      "garage_name": "Garage",
+      "garage_licence_number": "Garage licence number",
+      "work": "Work",
+      "kind": "Visit kind"
+    },
+    "inspection": {
+      "date": "Date",
+      "station_name": "Inspection station",
+      "station_licence_number": "Station licence number",
+      "odometer": "Odometer",
+      "finding": {
+        "engine": "Engine",
+        "gearbox": "Gearbox",
+        "brakes": "Brakes",
+        "suspension": "Suspension",
+        "chassis_body": "Chassis and body",
+        "airbags": "Airbags"
+      }
+    },
+    "use": "Vehicle use",
+    "equipment": "Equipment item",
+    "note": "Car note"
   },
   "fact_values": {
     "yes": "Yes",
@@ -503,6 +560,23 @@
       "partial": "Partial damage",
       "theft": "Theft",
       "total_loss": "Total loss"
+    },
+    "claims_basis": {
+      "official_report": "Har HaBituach report",
+      "insurer_report": "Insurer report",
+      "insurer_record": "Insurer's records",
+      "previous_insurer_letter": "Previous insurer's letter",
+      "declaration": "Declared by the insured",
+      "not_verified": "Unverified"
+    },
+    "service_kind": {
+      "routine": "Routine service",
+      "repair": "Repair",
+      "body_repair": "Body repair"
+    },
+    "use": {
+      "private": "Private",
+      "commercial": "Commercial"
     }
   },
   "listing_status": {
@@ -566,7 +640,7 @@
     "creating": "Creating draft",
     "odometer_warning": {
       "title": "The registry has no mileage for this car",
-      "body": "The Ministry of Transport has no odometer reading for it, so the mileage in the listing rests on your word alone. The listing can go live without proof, but without a photo of the dashboard showing the odometer its History badge is yellow at best. A garage invoice or an inspection report confirms the mileage."
+      "body": "The Ministry of Transport has no odometer reading for it, so the mileage in the listing rests on your word alone. The listing can go live without proof, but without a photo of the dashboard showing the odometer its Seller badge is yellow at best. A garage invoice or an inspection report confirms the mileage."
     }
   },
   "sell_chat": {
@@ -636,7 +710,7 @@
       "hidden": "Buyers cannot see it yet.",
       "checklist": "Before it goes live",
       "photo": "At least one photo",
-      "odometer_photo": "A photo of the odometer, under Documents: without it the History badge is yellow at best",
+      "odometer_photo": "A photo of the odometer, under Documents: without it the Seller badge is yellow at best",
       "submit": "Send for checks",
       "required": "Required",
       "recommended": "Recommended",
@@ -650,7 +724,7 @@
     "photos_hint": "JPG or PNG, up to 5 MB each, at most 8. The first photo is the cover.",
     "add_photos": "Add photos",
     "documents_heading": "Documents",
-    "documents_hint": "Documents can be PDF, JPG or PNG files of up to 10 MB, and a PDF can have up to 5 pages. Only you see file names.",
+    "documents_hint": "Documents can be PDF, JPG or PNG files of up to 10 MB, and a PDF can have up to 20 pages. Only you see file names.",
     "add_documents": "Add documents",
     "see_listing_checks": "See the listing’s badges and reasons",
     "uploading": "Uploading {name}",
@@ -704,7 +778,7 @@
     "mismatch_registry": "Registry",
     "mismatch_licence": "Your licence",
     "nudges_heading": "Improve your checks",
-    "nudge": "A document of type {type} would improve: {badges}.",
+    "nudge": "Add a document of type {type}.",
     "upload_nudge": "Upload: {type}",
     "mileage_nudges_heading": "Mileage",
     "mileage_nudge": "Your mileage is shown as reported by you. A document of type {type} would confirm it.",
@@ -714,7 +788,8 @@
       "reading": "Being read now",
       "done": "Read",
       "failed": "Could not be read"
-    }
+    },
+    "claims_report_nudge": "Get the Har HaBituach insurance history report. It covers every insurer for three years."
   },
   "my_listings": {
     "title": "My listings",
@@ -776,5 +851,20 @@
     "rest_sent_to_seller": "The part not answered was sent to the seller.",
     "seller_added_nothing": "The seller did not add an answer to this part.",
     "would_answer": "A document that would answer it: {type}."
+  },
+  "document_facts": {
+    "groups": {
+      "identity": "Vehicle identity",
+      "claims_period": "Claims periods",
+      "claim": "Claims",
+      "use": "Vehicle use",
+      "service_visit": "Service visits",
+      "inspection": "Inspection",
+      "mileage": "Mileage",
+      "equipment": "Equipment",
+      "note": "Notes"
+    },
+    "registered_garage": "Garage registered with the Ministry of Transport",
+    "registered_garage_with_name": "Garage registered with the Ministry of Transport: <foreign>{name}</foreign>"
   }
 }

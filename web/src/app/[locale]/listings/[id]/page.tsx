@@ -76,7 +76,7 @@ export async function generateMetadata({ params }: ListingPageProps): Promise<Me
   return { title: t("car_heading") };
 }
 
-/** W-2, U-1.a, CP-1 to CP-14: the car's name, its photos, the three badges, the price bar,
+/** W-2, U-1.a, CP-1 to CP-14: the car's name, its photos, the two badges, the price bar,
  * the specs, the seller's words, the model's statistics, the documents' verified facts and
  * the questions, with the cars ending soon beside them; on a live car, the chat bar asks about
  * it. Signed out too. */

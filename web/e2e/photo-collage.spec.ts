@@ -48,7 +48,7 @@ async function expectDesktopBand(images: Locator, count: number, viewport: numbe
 for (const locale of LOCALES) {
   for (const count of [1, 2, 3, 4, 5]) {
     test(`spec 025 (HM-2, CP-2): ${locale} desktop bands with ${count} photos`, async ({ page, request }) => {
-      await resetApi(request, { featuredPhotos: count });
+      await resetApi(request, { featuredPhotos: count, featuredMazda: true });
       const viewport = count === 5 ? 2000 : 1600;
       await page.setViewportSize({ width: viewport, height: 900 });
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -66,7 +66,7 @@ for (const locale of LOCALES) {
   }
 
   test(`spec 025 (HM-2, CP-2, CP-3): ${locale} mobile fits the viewport and opens every photo`, async ({ page, request }) => {
-    await resetApi(request, { featuredPhotos: 4 });
+    await resetApi(request, { featuredPhotos: 4, featuredMazda: true });
     await page.setViewportSize({ width: 375, height: 750 });
     await page.emulateMedia({ reducedMotion: "reduce" });
 

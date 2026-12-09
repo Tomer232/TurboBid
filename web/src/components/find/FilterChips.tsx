@@ -4,7 +4,7 @@ import { useId, type ReactNode } from "react";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { useFormats, type Formats } from "@/i18n/format";
 import { Button } from "@/components/ui/button";
-import type { FindFilters } from "@/lib/api/types";
+import { BADGE_ORDER, type FindFilters } from "@/lib/api/types";
 
 // A filter chip with its remove control: a rounded outline, not a status pill.
 const CHIP = "type-body-sm inline-flex items-center gap-1 rounded-full border border-line bg-surface-1 ps-2 pe-1";
@@ -30,8 +30,9 @@ function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, fo
   if (min_seats != null) chips.push({ filter: "min_seats", label: t("find.chips.min_seats", { count: min_seats }) });
   if (make) chips.push({ filter: "make", label: t.rich("find.chips.make", { make, ...BIDI_TAGS }) });
   if (no_red) chips.push({ filter: "no_red", label: t("find.chips.no_red") });
-  if (green?.length) {
-    chips.push({ filter: "green", label: t("find.chips.green", { badges: formats.list(green.map((badge) => t(`badges.${badge}`))) }) });
+  const greenBadges = BADGE_ORDER.filter((badge) => green?.includes(badge));
+  if (greenBadges.length > 0) {
+    chips.push({ filter: "green", label: t("find.chips.green", { badges: formats.list(greenBadges.map((badge) => t(`badges.${badge}`))) }) });
   }
   return chips;
 }

@@ -2,24 +2,39 @@ import { useTranslations } from "next-intl";
 import { Foreign, Ltr } from "@/components/text/Bidi";
 import { useFormats } from "@/i18n/format";
 import type { DocumentFactOut } from "@/lib/api/types";
+import { documentFactCatalogueKey } from "./document-fact-names";
 import { Mileage } from "./Mileage";
 
-// The field names a document reading can produce (agent-service, spec 006b), by how each
-// value is shown.
-const DATE_FIELDS = new Set(["ownership_date", "validity_date", "issue_date", "period_from", "period_to", "date"]);
-const COUNT_FIELDS = new Set(["claims_count"]);
-const LEFT_TO_RIGHT_FIELDS = new Set(["plate", "vin", "year", "station_licence_number"]);
-export const CLAIM_FIELD = /^claim\.(\d+)\.(date|damage_type|status)$/;
-const FINDING_FIELD = /^finding\./;
+const DATE_FIELDS = new Set([
+  "ownership_date", "validity_date",
+  "claims_period.from", "claims_period.to", "claim.date", "service_visit.date", "inspection.date",
+]);
+const ODOMETER_FIELDS = new Set(["odometer", "service_visit.odometer", "inspection.odometer"]);
+const LEFT_TO_RIGHT_FIELDS = new Set([
+  "plate", "vin", "vin_ending", "year", "station_licence_number",
+  "inspection.station_licence_number", "service_visit.garage_licence_number",
+]);
+const ENUM_FIELDS: Readonly<Record<string, string>> = {
+  "claim.damage_type": "damage_type",
+  "claims_period.basis": "claims_basis",
+  "service_visit.kind": "service_kind",
+  use: "use",
+};
 
-/** A fact's name from the catalogue, or null when the catalogue has none; a claim's part
- * carries the claim's number. */
+/** TB-9, I-7.a: translate values only for fields with a closed set of options. */
+export function factEnumKey(name: string, value: string | number): string | null {
+  const field = documentFactCatalogueKey(name);
+  if (field.startsWith("inspection.finding.")) return `finding.${value}`;
+  const category = ENUM_FIELDS[field];
+  return category ? `${category}.${value}` : null;
+}
+
+/** A fact's name from the catalogue, or null when the catalogue has none. */
 export function useFactLabel(): (name: string) => string | null {
   const t = useTranslations("fact_names");
   return (name) => {
-    const claim = CLAIM_FIELD.exec(name);
-    if (claim) return t(`claim.${claim[2]}`, { number: claim[1] });
-    return t.has(name) ? t(name) : null;
+    const key = documentFactCatalogueKey(name);
+    return t.has(key) ? t(key) : null;
   };
 }
 
@@ -35,15 +50,16 @@ export function useFactName(): (name: string) => string {
 export function FactValue({ fact }: { fact: DocumentFactOut }) {
   const t = useTranslations("fact_values");
   const formats = useFormats();
-  const { name, value } = fact;
-  const part = CLAIM_FIELD.exec(name)?.[2];
+  const { value } = fact;
+  const name = documentFactCatalogueKey(fact.name);
 
   if (typeof value === "boolean") return t(value ? "yes" : "no");
-  if (DATE_FIELDS.has(name) || part === "date") return <Ltr>{formats.date(String(value))}</Ltr>;
-  if (name === "odometer" && typeof value === "number") return <Mileage km={value} />;
-  if (COUNT_FIELDS.has(name) && typeof value === "number") return <Ltr>{formats.number(value)}</Ltr>;
+  if (DATE_FIELDS.has(name)) return <Ltr>{formats.date(String(value))}</Ltr>;
+  if (ODOMETER_FIELDS.has(name) && typeof value === "number") return <Mileage km={value} />;
   if (LEFT_TO_RIGHT_FIELDS.has(name)) return <Ltr>{value}</Ltr>;
-  if (FINDING_FIELD.test(name) && t.has(`finding.${value}`)) return t(`finding.${value}`);
-  if (part === "damage_type" && t.has(`damage_type.${value}`)) return t(`damage_type.${value}`);
+  if (name === "claim.loss_of_value_percent" && typeof value === "number") return <Ltr>{formats.percent(value / 100)}</Ltr>;
+  if (typeof value === "number") return <Ltr>{formats.number(value)}</Ltr>;
+  const enumKey = factEnumKey(name, value);
+  if (enumKey && t.has(enumKey)) return t(enumKey);
   return <Foreign>{value}</Foreign>;
 }
