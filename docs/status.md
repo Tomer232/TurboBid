@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-09 |
-| TurboBid `main` synced to | 1c941b3 (PR #175, spec 036), deployed 9 Dec 14:57 Israel time; listing migration head 0022. Last tag `v0.6.0` on a4445e7; `Unreleased` holds 027 to 036, 012 and three fixes, so `v0.7.0` is due |
+| TurboBid `main` synced to | 6dce2e4 (PR #179, `ask_seller` no longer ends the run), deployed 9 Dec 15:45 Israel time; listing migration head 0022. Last tag `v0.7.0` on 1642188; `Unreleased` holds the #179 fix |
 | Course repo synced to | 9c2c6ec (unchanged on 9 Dec; 8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## First priority: functionality before visual polish (Tomer, 8 Dec)
@@ -26,7 +26,20 @@
 | Find "automatic hybrid family car under 60000", English and Hebrew | pass: the Niro EX is returned (it was missed before), the "why" line says "Hybrid"; `fuel=hybrid_petrol` on the list route now returns three cars |
 | The page | pass: "Drive: Hybrid" / "הנעה: היברידי", Fuel stays "Petrol" |
 | "Is this car a hybrid?" in English, "האם הרכב הזה היברידי?" in Hebrew | pass: "Yes", cited to the `drive_technology` and `fuel` registry facts. Both questions were left on the listing |
-| Hebrew, two parts: "is it a hybrid, and is it plug-in?" | **fail:** `not_provided`, forwarded to the seller, suggested document `vehicle_licence`. The first half is answerable and was dropped (a 031 partial-answer miss), and `hybrid` against `plug_in_hybrid` is not read as "not plug-in". Question removed. Not fixed |
+| Hebrew, two parts: "is it a hybrid, and is it plug-in?" | failed at 15:00, **fixed and passed at 15:50** (below) |
+
+**Two-part questions lost their answerable half; fixed in PR #179 (spec 031 section 8, PR #178), release 6dce2e4.** Four of four runs on the Niro were stored `not_provided`. The Langfuse traces showed one path every time: `get_facts`, an empty `search_chunks`, then `ask_seller`, which ended the run in `tool_step` before a sentence could be written. Now `ask_seller` returns a fixed message and the final answer decides. This also closes the open Langfuse item: live `answer` traces were read and have the shape of 008 QB-12.
+
+| Live check, 9 Dec 15:50, as "Journey Check" | Result |
+|---|---|
+| Niro, Hebrew: "is it a hybrid, and is it plug-in?" | pass: `partly_answered`, two sentences cited to the registry, note "המסמכים לא מציינים אם הרכב נטען (פלאג-אין) או היברידי רגיל.", suggested `vehicle_licence`, 6.7 s |
+| Niro, English: "is it a hybrid, and how many keys come with it?" | pass: `partly_answered`, one cited sentence, note about the keys, 5.1 s |
+| Polo, English: "how many keys come with the car?" | pass: `not_provided`, 3.3 s |
+
+- The extra model call shows: a partly answered question took 5.1 and 6.7 s against 3 to 4 s for the others. NF-13 is 8 s at p95; watch it in 013b.
+- The assistant still does not read `hybrid` as "not plug-in" (out of scope in 031 section 8); the note says so honestly.
+- Every test question was removed; "Journey Check" has used most of its 10 asks on the Niro.
+- The Langfuse v3 `GET /api/public/traces` route is gone from Langfuse Cloud; read observations through `GET /api/public/v2/observations?fields=core,basic,io` with a time window.
 
 - One `badges.reevaluate` was sent to the queue by hand after the deploy (036 HD-7: it rebuilds the cards of existing hybrids); it was consumed and nothing reached the dead-letter queue. Decided in review: no deploy step for this.
 - **Found:** the two nightly schedules, `registry.sync` at 02:00 and `badges.reevaluate` at 04:00 Israel time, fire while the keeper has the instance stopped (01:00). The messages wait in the queue and run at the next start, so the registry copy and the badges refresh late, at start-up, and a deploy during that window restarts the load.
