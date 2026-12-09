@@ -277,12 +277,17 @@ class SellerStatementIn(RequestModel):
     replied_at: datetime
 
 
+# Every verified fact of a listing: up to 10 read documents of at most 283 catalogue fields
+# each (spec 037), plus its registry and seller facts with room for open recalls.
+MAX_LISTING_FACTS = 3000
+
+
 class AnswerIn(RequestModel):
     question_id: uuid.UUID
     text: Annotated[StrictStr, Field(min_length=1, max_length=500)]
     language: Language
     listing: ListingContextIn
-    facts: Annotated[list[FactIn], Field(max_length=500)]
+    facts: Annotated[list[FactIn], Field(max_length=MAX_LISTING_FACTS)]
     badges: Annotated[list[BadgeIn], Field(max_length=2)]
     statements: Annotated[list[SellerStatementIn], Field(max_length=200)]
 
