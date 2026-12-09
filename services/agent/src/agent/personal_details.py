@@ -21,11 +21,11 @@ _NOT_BEFORE = r"(?![0-9A-Za-z])"
 # Eight-digit IDs are not padded: eight digits are also how plates and invoices are written.
 ISRAELI_ID = re.compile(rf"{_NOT_AFTER}(?<!\d[- ])\d(?:[- ]?\d){{8}}{_NOT_BEFORE}(?![- ]\d)")
 
-# Mobile and 07x numbers have a two-digit area code, landlines one digit. With +972 the
+# Mobile and 07x numbers can have separators between any digits. With +972 the
 # leading 0 is dropped.
 ISRAELI_PHONE = re.compile(
-    rf"{_NOT_AFTER}(?:\+972[- ]?|0)"
-    r"(?:[57]\d|[2-489])[- ]?\d{3}[- ]?\d{4}"
+    rf"{_NOT_AFTER}(?:\+972|0)[- ]*"
+    r"(?:[57](?:[- ]*\d){8}|[2-489][- ]?\d{3}[- ]?\d{4})"
     rf"{_NOT_BEFORE}"
 )
 
