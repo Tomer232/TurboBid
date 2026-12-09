@@ -322,6 +322,7 @@
     "question_not_awaiting_reply": "This question already has a reply.",
     "question_not_found": "This question no longer exists.",
     "question_not_answered_by_seller": "This question has no reply of yours to edit.",
+    "question_not_partly_answered": "This answer can no longer be published as is.",
     "listing_closed": "This auction has ended, so its questions and answers can no longer change.",
     "find_unavailable": "Finding cars by description is not available right now. Try again later.",
     "text_unavailable": "Writing the listing is not available right now.",
@@ -747,6 +748,7 @@
     "reply_hint": "Buyers see it as your statement, not verified. Up to 1,000 characters.",
     "reply_submit": "Publish reply",
     "replying": "Publishing",
+    "publish_as_is": "Publish as is",
     "awaiting_heading": "Questions waiting for your reply",
     "awaiting_empty": "No questions are waiting for your reply.",
     "remove": "Remove",
@@ -763,6 +765,7 @@
   "question_language": {
     "not_provided": "This listing's documents do not answer this. The question was sent to the seller.",
     "rest_sent_to_seller": "The part not answered was sent to the seller.",
+    "seller_added_nothing": "The seller did not add an answer to this part.",
     "would_answer": "A document that would answer it: {type}."
   }
 }

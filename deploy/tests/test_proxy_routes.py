@@ -50,10 +50,11 @@ ROUTES = [
 ]
 
 
-# Spec 033: the question routes that change a question, by method.
+# Spec 033, spec 034: the question routes that change a question, by method.
 WRITE_ROUTES = [
     ("DELETE", "/api/listing/questions/q-1", "/api/v1/questions/q-1"),
     ("PATCH", "/api/listing/questions/q-1/reply", "/api/v1/questions/q-1/reply"),
+    ("POST", "/api/listing/questions/q-1/accept", "/api/v1/questions/q-1/accept"),
 ]
 
 
@@ -181,10 +182,11 @@ def test_h3_routes_reach_the_right_service_and_path(
 
 
 @pytest.mark.parametrize(("method", "path", "upstream_path"), WRITE_ROUTES)
-def test_spec033_question_writes_reach_listing_service_with_their_method(
+def test_question_writes_reach_listing_service_with_their_method(
     method: str, path: str, upstream_path: str, proxy_port: int, upstreams: dict[str, Upstream]
 ) -> None:
-    """Spec 033 section 4: removing a question and editing a reply pass the proxy as sent."""
+    """Spec 033 and spec 034 section 4: removing a question, editing a reply and publishing
+    an answer as it is pass the proxy as sent."""
     status, body = request(proxy_port, path, method)
 
     assert (status, body) == (200, "listing")

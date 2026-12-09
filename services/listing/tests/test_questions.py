@@ -379,15 +379,19 @@ def test_qa4_a_result_for_a_question_no_longer_pending_changes_nothing(
 
 @pytest.mark.nodb
 def test_qa3_status_machine():
-    """QA-3, spec 031 PA-4: pending to one of five outcomes; not_provided and
-    partly_answered to answered_by_seller; nothing else."""
+    """QA-3, spec 031 PA-4, spec 034 PP-1, PP-3: pending to one of five outcomes;
+    not_provided and partly_answered to answered_by_seller; partly_answered also to
+    accepted_by_seller, which is final; nothing else."""
     assert {
         "pending": {"answered", "partly_answered", "not_provided", "declined", "failed"},
-        "partly_answered": {"answered_by_seller"},
+        "partly_answered": {"answered_by_seller", "accepted_by_seller"},
         "not_provided": {"answered_by_seller"},
     } == NEXT_STATUSES
     assert can_move("not_provided", "answered_by_seller")
     assert can_move("partly_answered", "answered_by_seller")
+    assert can_move("partly_answered", "accepted_by_seller")
+    assert not can_move("not_provided", "accepted_by_seller")
+    assert not can_move("accepted_by_seller", "answered_by_seller")
     assert not can_move("answered", "answered_by_seller")
     assert not can_move("answered_by_seller", "answered_by_seller")
     assert not can_move("failed", "answered")
@@ -963,3 +967,129 @@ def test_spec033_questions_carry_the_asker_id_and_never_an_email(client, add_veh
     asked = ask(buyer, listing["id"]).json()
     assert asked["asker_id"] == buyer.get("/api/v1/users/me").json()["id"]
     assert "buyer@example.com" not in json.dumps(public_list(client, listing["id"]))
+
+
+# ---------- spec 034: the seller publishes a partial answer as it is ----------
+
+
+def accept(client, question_id: str) -> httpx.Response:
+    return client.post(f"/api/v1/questions/{question_id}/accept")
+
+
+def partly_answered_question(agent: FakeAgent, buyer, listing_id: str, text: str) -> dict:
+    agent.body = PARTLY_ANSWERED
+    resp = ask(buyer, listing_id, text)
+    assert resp.status_code == 201, resp.text
+    agent.body = ANSWERED
+    return resp.json()
+
+
+def test_spec034_ac1_the_seller_publishes_a_partly_answered_question_as_it_is(
+    client, add_vehicle, buyer, agent, db
+):
+    """Spec 034 AC-1 / PP-1: 200, accepted_by_seller, the sentences, the note and the
+    suggested document type unchanged, no seller reply."""
+    listing = live_listing(client, add_vehicle)
+    asked = partly_answered_question(agent, buyer, listing["id"], "Tyre size, and until when?")
+
+    resp = accept(client, asked["id"])
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["status"] == "accepted_by_seller"
+    assert body["sentences"] == asked["sentences"]
+    assert (body["unanswered_note"], body["suggested_document_type"]) == (
+        NOTE,
+        "inspection_report",
+    )
+    assert (body["seller_reply"], body["seller_replied_at"]) == (None, None)
+    question = stored_question(db, asked["id"])
+    assert (question.status, question.seller_reply) == ("accepted_by_seller", None)
+
+
+def test_spec034_ac2_only_the_seller_publishes_as_is(
+    client, add_vehicle, buyer, agent, make_client, db
+):
+    """Spec 034 AC-2 / PP-2: the asker and a third user get 403 not_owner; no session 401."""
+    listing = live_listing(client, add_vehicle)
+    asked = partly_answered_question(agent, buyer, listing["id"], "Tyre size, and until when?")
+    for other in (buyer, stranger_client(make_client)):
+        resp = accept(other, asked["id"])
+        assert (resp.status_code, resp.json()["code"]) == (403, "not_owner")
+    resp = accept(make_client(), asked["id"])
+    assert (resp.status_code, resp.json()["code"]) == (401, "not_authenticated")
+    assert stored_question(db, asked["id"]).status == "partly_answered"
+
+
+def test_spec034_ac3_only_a_partly_answered_question_is_published_as_is(
+    client, add_vehicle, buyer, agent
+):
+    """Spec 034 AC-3 / PP-2, PP-3: not_provided, answered, answered_by_seller and an already
+    accepted question are 409 question_not_partly_answered; a removed one is 404."""
+    listing = live_listing(client, add_vehicle)
+    not_provided = forwarded_question(agent, buyer, listing["id"], "Any liens?")
+    agent.body = ANSWERED
+    answered = ask(buyer, listing["id"], "Any claims?").json()["id"]
+    replied = replied_question(client, agent, buyer, listing["id"])
+    accepted = partly_answered_question(agent, buyer, listing["id"], "Tyres, and until when?")
+    assert accept(client, accepted["id"]).status_code == 200
+
+    for question_id in (not_provided, answered, replied, accepted["id"]):
+        resp = accept(client, question_id)
+        assert (resp.status_code, resp.json()["code"]) == (409, "question_not_partly_answered")
+
+    removed = partly_answered_question(agent, buyer, listing["id"], "Colour, and since when?")
+    assert remove(client, removed["id"]).status_code == 204
+    resp = accept(client, removed["id"])
+    assert (resp.status_code, resp.json()["code"]) == (404, "question_not_found")
+    assert accept(client, str(uuid.uuid4())).json()["code"] == "question_not_found"
+
+
+def test_spec034_ac4_an_accepted_question_is_public_and_waits_for_nothing(
+    client, add_vehicle, buyer, agent
+):
+    """Spec 034 AC-4 / PP-3: in the public list and its total, out of the seller's
+    awaiting-reply list, and a reply to it is 409 question_not_awaiting_reply."""
+    listing = live_listing(client, add_vehicle)
+    asked = partly_answered_question(agent, buyer, listing["id"], "Tyre size, and until when?")
+    assert accept(client, asked["id"]).status_code == 200
+
+    listed = public_list(client, listing["id"])
+    assert [(item["id"], item["status"]) for item in listed["items"]] == [
+        (asked["id"], "accepted_by_seller")
+    ]
+    assert listed["total"] == 1
+    assert client.get("/api/v1/users/me/questions/awaiting-reply").json()["items"] == []
+    resp = reply(client, asked["id"], "Late reply.")
+    assert (resp.status_code, resp.json()["code"]) == (409, "question_not_awaiting_reply")
+
+
+def test_spec034_ac5_publishing_as_is_writes_no_event_and_no_statement(
+    client, add_vehicle, buyer, agent, db
+):
+    """Spec 034 AC-5 / PP-4, PP-5: no outbox row, no notification, and the next answer
+    request carries no statement from the accepted question."""
+    listing = live_listing(client, add_vehicle)
+    asked = partly_answered_question(agent, buyer, listing["id"], "Tyre size, and until when?")
+    before = db.scalar(select(func.count()).select_from(Outbox))
+    assert accept(client, asked["id"]).status_code == 200
+    assert db.scalar(select(func.count()).select_from(Outbox)) == before
+    assert client.get("/api/v1/users/me/notifications").json()["items"] == []
+    assert buyer.get("/api/v1/users/me/notifications").json()["items"] == []
+
+    assert ask(buyer, listing["id"], "When does the licence expire?").status_code == 201
+    assert agent.requests[-1]["statements"] == []
+
+
+def test_spec034_ac6_an_accepted_question_is_removed_but_has_no_reply_to_edit(
+    client, add_vehicle, buyer, agent
+):
+    """Spec 034 AC-6 / PP-7: editing its reply is 409 question_not_answered_by_seller; the
+    seller removes it (204)."""
+    listing = live_listing(client, add_vehicle)
+    asked = partly_answered_question(agent, buyer, listing["id"], "Tyre size, and until when?")
+    assert accept(client, asked["id"]).status_code == 200
+
+    resp = edit_reply(client, asked["id"], "Added later.")
+    assert (resp.status_code, resp.json()["code"]) == (409, "question_not_answered_by_seller")
+    assert remove(client, asked["id"]).status_code == 204
+    assert public_list(client, listing["id"])["total"] == 0

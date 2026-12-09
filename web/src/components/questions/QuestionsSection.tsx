@@ -43,6 +43,7 @@ export function QuestionsSection({ sellerId, documents, facts }: QuestionsSectio
               canEditReply={isSeller && live}
               canRemove={mayRemove(question)}
               onReplied={replaceQuestion}
+              onPublishedAsIs={replaceQuestion}
               onRemoved={dropQuestion}
             />
           ))}

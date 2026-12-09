@@ -627,7 +627,12 @@ async function updateListing(request, response, listing) {
 // ---------- questions ----------
 
 const AWAITING_REPLY_STATUSES = new Set(["partly_answered", "not_provided"]);
-const PUBLISHED_QUESTION_STATUSES = new Set(["answered", ...AWAITING_REPLY_STATUSES, "answered_by_seller"]);
+const PUBLISHED_QUESTION_STATUSES = new Set([
+  "answered",
+  ...AWAITING_REPLY_STATUSES,
+  "answered_by_seller",
+  "accepted_by_seller",
+]);
 
 function listQuestions(response, listing) {
   const items = state.questions.filter(
@@ -673,6 +678,18 @@ async function reply(request, response, questionId, user) {
   if (!AWAITING_REPLY_STATUSES.has(asked.status)) return problem(response, 409, "question_not_awaiting_reply");
   const { text } = await readJson(request);
   Object.assign(asked, { status: "answered_by_seller", seller_reply: String(text).trim(), seller_replied_at: new Date().toISOString() });
+  send(response, 200, asked);
+}
+
+/** Spec 034 PP-1, PP-2: the listing's seller publishes a partly answered question as it is. */
+function publishAsIs(response, questionId, user) {
+  if (!user) return problem(response, 401, "not_authenticated");
+  const asked = state.questions.find((candidate) => candidate.id === questionId);
+  if (!asked) return problem(response, 404, "question_not_found");
+  const listing = state.listings.find((candidate) => candidate.id === asked.listing_id);
+  if (listing.seller.id !== user.id) return problem(response, 403, "not_owner");
+  if (asked.status !== "partly_answered") return problem(response, 409, "question_not_partly_answered");
+  asked.status = "accepted_by_seller";
   send(response, 200, asked);
 }
 
@@ -824,6 +841,8 @@ async function route(request, response) {
   const replyMatch = /^\/questions\/([^/]+)\/reply$/.exec(apiPath);
   if (replyMatch && method === "POST") return reply(request, response, replyMatch[1], user);
   if (replyMatch && method === "PATCH") return editReply(request, response, replyMatch[1], user);
+  const acceptMatch = /^\/questions\/([^/]+)\/accept$/.exec(apiPath);
+  if (acceptMatch && method === "POST") return publishAsIs(response, acceptMatch[1], user);
   const questionMatch = /^\/questions\/([^/]+)$/.exec(apiPath);
   if (questionMatch && method === "DELETE") return removeQuestion(response, questionMatch[1], user);
   if (apiPath.startsWith("/users/me")) {

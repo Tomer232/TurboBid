@@ -844,7 +844,13 @@ class HealthOut(BaseModel):
 # ---------- questions (spec 008a) ----------
 
 QuestionStatusCode = Literal[
-    "answered", "partly_answered", "not_provided", "declined", "failed", "answered_by_seller"
+    "answered",
+    "partly_answered",
+    "not_provided",
+    "declined",
+    "failed",
+    "answered_by_seller",
+    "accepted_by_seller",
 ]
 CitationKind = Literal["fact", "badge", "statement", "document", "model_stats"]
 CitationScope = Literal["listing", "model"]
@@ -907,13 +913,14 @@ class QuestionOut(BaseModel):
     created_at: datetime
     status: QuestionStatusCode
     sentences: list[SentenceOut] = Field(
-        description="Empty unless the status is `answered` or `partly_answered`, or "
-        "`answered_by_seller` after `partly_answered`"
+        description="Empty unless the status is `answered`, `partly_answered` or "
+        "`accepted_by_seller`, or `answered_by_seller` after `partly_answered`"
     )
     suggested_document_type: DocumentTypeCode | None
     unanswered_note: str | None = Field(
         description="`partly_answered` only: what is still unanswered, in the assistant's "
-        "words and the question's language. Kept after the seller replies"
+        "words and the question's language. Kept after the seller replies or publishes the "
+        "answer as it is"
     )
     seller_reply: str | None
     seller_replied_at: datetime | None = Field(description="The first reply; an edit keeps it")

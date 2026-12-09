@@ -680,6 +680,44 @@ def test_033_ac14_questions_gain_removal_and_edit_columns_and_lose_them_cleanly(
     engine.dispose()
 
 
+def test_034_ac7_accepted_by_seller_is_allowed_and_blocks_the_downgrade(database_url):
+    """Spec 034 AC-7: with questions present, 0020 changes no row and allows
+    `accepted_by_seller`; the downgrade fails while such a question exists and, once it is
+    gone, removes the status cleanly."""
+    url, engine = _scratch_database(database_url, "_mig034")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0019")
+    seller_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 's@example.com', 'Mig', 'x')"
+            ),
+            {"id": seller_id},
+        )
+        listing_id = _listing_030(conn, seller_id, "1000034", "live")
+        _question_031(conn, listing_id, "partly_answered")
+        _question_031(conn, listing_id, "answered_by_seller")
+    before = _questions_031(engine)
+
+    command.upgrade(cfg, "0020")
+    assert _questions_031(engine) == before
+    with engine.begin() as conn:
+        accepted = _question_031(conn, listing_id, "accepted_by_seller")
+    with pytest.raises(IntegrityError):
+        command.downgrade(cfg, "0019")
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM listing.questions WHERE id = :id"), {"id": accepted})
+
+    command.downgrade(cfg, "0019")
+    assert _questions_031(engine) == before
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        _question_031(conn, listing_id, "accepted_by_seller")
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
 def test_024_sell_requests_is_added_and_removed(database_url):
     """Spec 024 SL-7: 0013 adds listing.sell_requests and its downgrade drops it."""
     url, engine = _scratch_database(database_url, "_mig024")

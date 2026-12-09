@@ -647,3 +647,139 @@ describe("questions waiting on my listings (Q-4.b)", () => {
     expect(await screen.findByText("No questions are waiting for your reply.")).toBeInTheDocument();
   });
 });
+
+describe("publishing a partial answer as it is (spec 034)", () => {
+  const NOTE = "The licence's validity date is not in the documents.";
+  const partly = askedQuestion("partly_answered", {
+    sentences: [CLAIMS_ANSWER[1]],
+    unanswered_note: NOTE,
+    suggested_document_type: "inspection_report",
+  });
+  const accepted = { ...partly, status: "accepted_by_seller" as const };
+  const notProvided = askedQuestion("not_provided", { id: "9e000000-0000-4000-8000-0000000000ab" });
+
+  it("AC-8 / PP-8: the seller sees Publish as is beside Publish reply on a partly answered question only", () => {
+    renderSection({ questions: [partly, notProvided], user: SELLER_USER });
+    const [partlyItem, notProvidedItem] = questionItems();
+    expect(within(partlyItem).getByRole("button", { name: "Publish reply" })).toBeInTheDocument();
+    expect(within(partlyItem).getByRole("button", { name: "Publish as is" })).toBeInTheDocument();
+    expect(within(notProvidedItem).getByRole("button", { name: "Publish reply" })).toBeInTheDocument();
+    expect(within(notProvidedItem).queryByRole("button", { name: "Publish as is" })).toBeNull();
+  });
+
+  it("AC-8 / PP-8, PP-9: with the box empty, the accepted form replaces the reply box without a reload", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, accepted));
+    renderSection({ questions: [partly], user: SELLER_USER });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Publish as is" })));
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(`/api/listing/questions/${partly.id}/accept`);
+    expect(init?.method).toBe("POST");
+    const [item] = questionItems();
+    expect(item).toHaveAttribute("data-question-status", "accepted_by_seller");
+    expect(item).toHaveTextContent("It was partial damage to the rear bumper.");
+    expect(within(item).getByTestId("unanswered-note")).toHaveTextContent(NOTE);
+    expect(item).toHaveTextContent("The seller did not add an answer to this part.");
+    expect(item).not.toHaveTextContent("sent to the seller");
+    expect(screen.queryByLabelText("Your reply")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Publish as is" })).toBeNull();
+  });
+
+  it("PP-8: whatever is typed in the box is not sent, and both buttons wait while it publishes", async () => {
+    const answer = deferred<Response>();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockReturnValue(answer.promise);
+    renderSection({ questions: [partly], user: SELLER_USER });
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "Half written" } });
+    fireEvent.click(screen.getByRole("button", { name: "Publish as is" }));
+
+    expect(fetchMock.mock.calls[0][1]?.body).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Publish as is" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Publish reply" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("Publishing");
+    await act(async () => answer.resolve(jsonResponse(200, accepted)));
+    expect(questionItems()[0]).toHaveAttribute("data-question-status", "accepted_by_seller");
+  });
+
+  it("PP-13: a refusal shows its sentence and keeps the reply box", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse(409, { status: 409, code: "question_not_partly_answered", request_id: "r-4" }),
+    );
+    renderSection({ questions: [partly], user: SELLER_USER });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Publish as is" })));
+    expect(screen.getByRole("alert")).toHaveTextContent("This answer can no longer be published as is.");
+    expect(screen.getByLabelText("Your reply")).toBeInTheDocument();
+  });
+
+  it("AC-12: a typed reply still publishes as a reply", async () => {
+    const replied = { ...partly, status: "answered_by_seller" as const, seller_reply: "Valid until March 2027." };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, replied));
+    renderSection({ questions: [partly], user: SELLER_USER });
+    fireEvent.change(screen.getByLabelText("Your reply"), { target: { value: "Valid until March 2027." } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Publish reply" })));
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`/api/listing/questions/${partly.id}/reply`);
+    expect(within(questionItems()[0]).getByTestId("seller-reply")).toHaveTextContent("Valid until March 2027.");
+  });
+
+  it("AC-10 / PP-10: signed out, the cited sentences, the note and the seller-added-nothing line; no control", () => {
+    renderSection({ questions: [accepted], user: null });
+    const [item] = questionItems();
+    expect(item.querySelector("li[data-kind=document]")).toHaveTextContent("Insurance claims report, page 2");
+    expect(within(item).getByTestId("unanswered-note")).toHaveTextContent("Assistant's note");
+    expect(item).toHaveTextContent(
+      "The seller did not add an answer to this part. A document that would answer it: Inspection report.",
+    );
+    expect(within(item).queryByRole("button")).toBeNull();
+    expect(within(item).queryByRole("textbox")).toBeNull();
+  });
+
+  it("AC-10 / PP-10: a Hebrew question says the seller added nothing in Hebrew, on the English page", () => {
+    renderSection({ questions: [{ ...accepted, language: "he" }], user: null, locale: "en" });
+    const line = questionItems()[0].querySelector("[dir=rtl]");
+    expect(line).toHaveAttribute("lang", "he");
+    expect(line).toHaveTextContent("המוכר לא הוסיף תשובה לחלק הזה.");
+  });
+
+  it("AC-11 / PP-11, PP-12: on both forms the cited block is on the verified tint and the note block on surface-2", () => {
+    renderSection({ questions: [partly, { ...accepted, id: "9e000000-0000-4000-8000-0000000000ac" }] });
+    for (const item of questionItems()) {
+      expect(within(item).getByTestId("cited-answer")).toHaveClass("bg-verified-tint");
+      const unanswered = within(item).getByTestId("unanswered-part");
+      expect(unanswered).toHaveClass("bg-surface-2");
+      expect(unanswered).toContainElement(within(item).getByTestId("unanswered-note"));
+      expect(unanswered).toHaveTextContent(/sent to the seller|did not add an answer/);
+    }
+  });
+
+  it("AC-11 / PP-11: a seller-answered question with sentences has the tinted cited block, no note block", () => {
+    const replied = { ...partly, status: "answered_by_seller" as const, seller_reply: "Valid until March 2027." };
+    renderSection({ questions: [replied] });
+    expect(screen.getByTestId("cited-answer")).toHaveClass("bg-verified-tint");
+    expect(screen.queryByTestId("unanswered-part")).toBeNull();
+  });
+
+  it("AC-11: answered and not provided questions keep their look", () => {
+    renderSection();
+    expect(within(itemOf(QUESTION_IDS.answered)).getByTestId("cited-answer")).not.toHaveClass("bg-verified-tint");
+    expect(screen.queryByTestId("unanswered-part")).toBeNull();
+    const notice = within(itemOf(QUESTION_IDS.notProvided)).getByText(/השאלה נשלחה למוכר/);
+    expect(notice).toHaveAttribute("data-slot", "alert");
+  });
+
+  it("AC-9 / PP-9: on the awaiting-reply page, Publish as is takes the card off the list; the last one leaves it empty", async () => {
+    const waitingItem = { ...partly, listing_title: { he: "מאזדה 3 שמורה", en: "Mazda 3, test until May" } };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).endsWith("/accept") ? jsonResponse(200, accepted) : jsonResponse(200, { items: [waitingItem] }),
+    );
+    renderInApp(<AwaitingReplies />, { user: SELLER_USER });
+    await screen.findByText("Were there claims?");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Publish as is" })));
+    expect(questionItems()).toHaveLength(0);
+    expect(screen.getByText("No questions are waiting for your reply.")).toBeInTheDocument();
+  });
+
+  it("PP-13: in Hebrew, the button is worded in Hebrew", () => {
+    renderSection({ questions: [partly], user: SELLER_USER, locale: "he" });
+    expect(screen.getByRole("button", { name: "פרסום כפי שהיא" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "פרסום התשובה" })).toBeInTheDocument();
+  });
+});

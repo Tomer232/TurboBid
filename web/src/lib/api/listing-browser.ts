@@ -152,6 +152,11 @@ export function replyToQuestion(questionId: string, text: string): Promise<Quest
   });
 }
 
+/** Spec 034 PP-1: the seller publishes a partly answered question as it is, without a reply. */
+export function publishAsIs(questionId: string): Promise<QuestionOut> {
+  return apiRequest(`${BASE}/questions/${encodeURIComponent(questionId)}/accept`, { method: "POST" });
+}
+
 /** Spec 033 QM-6: the seller replaces the text of their published reply. */
 export function editReply(questionId: string, text: string): Promise<QuestionOut> {
   return apiRequest(`${BASE}/questions/${encodeURIComponent(questionId)}/reply`, {
