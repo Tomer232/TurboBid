@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-09 |
-| TurboBid `main` synced to | `b8d2120` (PR #191), deployed 9 Dec at 19:19 UTC. Listing migration 0023 and agent migration 0003. Last tag `v0.7.0` on `1642188`. |
+| TurboBid `main` synced to | `131c03c` (PR #195), deployed 9 Dec at 21:30 UTC. Listing migration 0024 and agent migration 0003. Last tag `v0.7.0` on `1642188`. |
 | Course repo synced to | 9c2c6ec (unchanged on 9 Dec; 8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Sprint to 13 Dec: ADR 008, spec 037 (9 Dec, evening)
@@ -44,9 +44,9 @@ The licence reread used 5,087 input and 539 output tokens ($0.0171). The Hebrew 
 
 Tomer chose to retire the legacy document-backed AI sentences. The original questions, seller replies, independently sourced sentences and new catalogue-era answers are retained.
 
-- [ ] Listing migration 0024 (PR #195 open, not merged or deployed). It targets published Q&A only: questions that are not removed, have a buyer-visible status (`answered`, `partly_answered`, `not_provided`, `answered_by_seller`, `accepted_by_seller`) and sit on a `live` or `closed` listing, with `answered_at` before the first `document.recheck` outbox event carrying `catalogue_reread` (the deployed 0023 event, 19:19 UTC on 9 Dec in production), or every stored answer while 0023's marker is still pending. With neither, it changes nothing. In those answers it removes each sentence with a citation of kind `document`, a `document_id`, or a fact id that is a current document fact. A retired badge citation (`identity`, `history`, `condition`) does not by itself show a document, so a badge-only sentence, or one citing a badge beside registry or seller evidence, is kept unchanged. An `answered`, `partly_answered` or `accepted_by_seller` question left with no sentences becomes `not_provided` without a note and is available for a seller reply; `answered_by_seller` keeps its reply. No event or notification is written, and question text, replies and timestamps are untouched.
-- Read-only production preflight (9 Dec): among 37 questions, exactly three published sentences rest on a legacy document and two are new catalogue-era sentences; no public answer cites a raw document page.
-- Recovery: the downgrade restores nothing. Only a database backup taken before the deploy brings the removed sentences back.
+- [x] Migration 0024 was deployed at 21:30 UTC. The production check compared all 37 pre-deploy question rows with their expected contents after the migration. The counts and digest matched, including question text, seller replies, statuses, timestamps and the surviving sentences in citation order. [Deployment run](https://github.com/Tomer232/TurboBid/actions/runs/48409529317)
+- Exactly three legacy document-backed AI sentences were removed. Their three questions remain public as `not_provided` and are available for a seller reply. The newer Hebrew tyre answer still has both document-cited sentences. The migration generated zero notification events.
+- The scheduled database backup from 07:36 UTC on 9 Dec contains all three affected question rows. Restoring their former sentences requires a pre-deploy backup.
 
 ## Reader measurements, 9 Dec 2026
 
