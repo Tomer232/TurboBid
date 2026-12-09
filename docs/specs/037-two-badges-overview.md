@@ -109,6 +109,10 @@ Nudges: "seller only" is the audience. Both badge objects carry `nudges` in the 
 
 Labels: 037b owns `badge_rules.*` in `web/messages/he.json` and `en.json` and the email catalogues. 037c owns the fact labels and fact-group names the web shows, in `web/messages/ui/*.json`, including a Use group for `use`. This narrows 037b SF-2's last sentence to the names listing-service renders itself.
 
+Coverage source ids, also used in `coverage.missing[]`: Seller `vehicle_licence`, `claims_report`, `mileage`, `service_records`, `inspection_report`; Car `registry`, `claims_report`, `service_records`, `inspection_report`. Nudges stay document types.
+
+Rule labels: `badge_rules.<rule_id>` is one leaf per rule with the placeholders `from` and `to`. The web renders `gaps` as its own list and owns the wording for a reason with no period, under `badges.empty_period` in the ui catalogues.
+
 Rules (037b):
 
 - `car.inspection_mismatch` is removed. It could not be reached: a chassis mismatch makes the document `other_car` (SR-2) and an odometer that does not fit is `car.mileage_rollback`.
