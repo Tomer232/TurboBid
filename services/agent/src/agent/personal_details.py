@@ -9,6 +9,7 @@ from agent.schemas import FieldStatus, ReadField
 
 REMOVED_HEBREW = "[הוסר]"
 REMOVED_OTHER = "[removed]"
+Span = tuple[int, int]
 
 _HEBREW_LETTER = re.compile(r"[א-ת]")
 _LATIN_LETTER = re.compile(r"[A-Za-z]")
@@ -40,37 +41,69 @@ def scrub_fields(
 ) -> list[ReadField]:
     """Drop fields with private values and redact private spans in surviving quotes."""
     details = tuple(personal_details)
+    identified_fields = [(field, nine_digit_chassis_number(field)) for field in fields]
     kept = [listing_plate] if listing_plate else []
     kept.extend(
         str(field.value)
-        for field in fields
-        if field.status == FieldStatus.verified and field.name in {"plate", "vin", "vin_ending"}
+        for field, chassis_number in identified_fields
+        if chassis_number is None
+        and field.status == FieldStatus.verified
+        and field.name in {"plate", "vin", "vin_ending"}
     )
     return [
-        field.model_copy(update={"quote": remove_personal_details(field.quote, details, kept)})
-        for field in fields
-        if not private_spans(str(field.value), details, kept)
+        field.model_copy(
+            update={
+                "quote": remove_personal_details(
+                    field.quote, details, kept, chassis_number=chassis_number
+                )
+            }
+        )
+        for field, chassis_number in identified_fields
+        if not private_spans(str(field.value), details, kept, chassis_number=chassis_number)
     ]
 
 
+def nine_digit_chassis_number(field: ReadField) -> str | None:
+    if field.name not in {"vin", "vin_ending"}:
+        return None
+    number = re.sub(r"[- ]", "", str(field.value))
+    return number if re.fullmatch(r"[0-9]{9}", number) else None
+
+
 def private_spans(
-    text: str, personal_details: Iterable[str], kept_values: Iterable[str] = ()
+    text: str,
+    personal_details: Iterable[str],
+    kept_values: Iterable[str] = (),
+    *,
+    chassis_number: str | None = None,
 ) -> list[Span]:
     kept = _kept_spans(text, kept_values)
+    chassis_spans = set(_kept_spans(text, [chassis_number])) if chassis_number else set()
+    id_candidates = _listed_spans(text, personal_details) + _id_spans(text)
+    matches = [span for span in id_candidates if span not in chassis_spans]
+    matches.extend(
+        match.span()
+        for pattern in (ISRAELI_PHONE, EMAIL, MONEY)
+        for match in pattern.finditer(text)
+    )
     return [
         (start, end)
-        for start, end in _listed_spans(text, personal_details) + _pattern_spans(text)
+        for start, end in matches
         if not any(left <= start and end <= right for left, right in kept)
     ]
 
 
 def remove_personal_details(
-    text: str, personal_details: Iterable[str], kept_values: Iterable[str]
+    text: str,
+    personal_details: Iterable[str],
+    kept_values: Iterable[str],
+    *,
+    chassis_number: str | None = None,
 ) -> str:
     """`text` with each personal detail replaced by the removal mark of its script.
     `kept_values` (the plate, the VIN) are never removed, whatever separators they are
     written with."""
-    spans = private_spans(text, personal_details, kept_values)
+    spans = private_spans(text, personal_details, kept_values, chassis_number=chassis_number)
     if not spans:
         return text
     mark = removal_mark(text)
@@ -103,9 +136,6 @@ def is_valid_israeli_id(digits: str) -> bool:
     return total % 10 == 0
 
 
-Span = tuple[int, int]
-
-
 def _listed_spans(text: str, personal_details: Iterable[str]) -> list[Span]:
     spans: list[Span] = []
     for words in {tuple(detail.split()) for detail in personal_details} - {()}:
@@ -114,16 +144,11 @@ def _listed_spans(text: str, personal_details: Iterable[str]) -> list[Span]:
     return spans
 
 
-def _pattern_spans(text: str) -> list[Span]:
-    ids = [
+def _id_spans(text: str) -> list[Span]:
+    return [
         match.span()
         for match in ISRAELI_ID.finditer(text)
         if is_valid_israeli_id(re.sub(r"\D", "", match.group()))
-    ]
-    return ids + [
-        match.span()
-        for pattern in (ISRAELI_PHONE, EMAIL, MONEY)
-        for match in pattern.finditer(text)
     ]
 
 

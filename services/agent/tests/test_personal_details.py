@@ -165,11 +165,31 @@ def test_ac7_scrub_drops_values_and_redacts_quotes_preserving_identifiers() -> N
     assert kind.value == "routine"
     assert kind.quote == (
         f"Request: Oil changed; [removed], [removed], [removed], [removed]; "
-        f"reference {INVALID_ID}; plate 12-345-67; VIN {VIN}; ending 000000018."
+        f"reference {INVALID_ID}; plate 12-345-67; VIN {VIN}; ending [removed]."
     )
     assert vin == fields[2]
     assert ending == fields[3]
     assert fields[1].quote == quote
+
+
+@pytest.mark.parametrize("name", ["vin", "vin_ending"])
+@pytest.mark.parametrize("status", ["verified", "unverified"])
+def test_sc1_nine_digit_chassis_exemption_stays_in_its_field(name: str, status: str) -> None:
+    digits = "123 456 782"
+    chassis = ReadField(name=name, value=VALID_ID, quote=f"Chassis {digits}", page=1, status=status)
+    note = ReadField(
+        name="note.1",
+        value="Oil changed",
+        quote=f"Oil changed, ID {digits}",
+        page=1,
+        status="verified",
+    )
+    private_value = note.model_copy(update={"name": "note.2", "value": VALID_ID})
+
+    kept, redacted = scrub_fields([chassis, note, private_value], [digits], PLATE)
+
+    assert kept == chassis
+    assert redacted.quote == "Oil changed, ID [removed]"
 
 
 @pytest.mark.parametrize(
