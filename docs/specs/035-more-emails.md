@@ -27,13 +27,13 @@ flowchart LR
 - **ME-2.** The worker handles `bid.placed` with a second handler that sends the listing's seller one `bid_received` email for every bid, the first one included. It runs beside `notify_outbid`, under the 009 NB-1 rule: each handler runs even when the other fails.
 - **ME-3.** The email says: the bid amount, the bidder's display name, whether that amount meets the reserve (met, not met, or the listing has no reserve), when the auction ends, and a link to the listing.
 - **ME-4.** The amount and the reserve line come from the event's amount, not from the listing's current price, so an email written late still describes its own bid. The bidder's name is read from `bidder_id`.
-- **ME-5.** The email never contains the bidder's email address (U-6, 009 NB-4).
+- **ME-5.** The email never reads the bidder's account email (`users.email`) into its text (U-6, 009 NB-4). The display name and the listing title are shown as stored, as on the site and in the 009 emails; nothing is masked.
 
 ### The bidders hear when the listing changes (N-10)
 
 - **ME-6.** listing-service emits `listing.changed` when, on a **live** listing, one transaction changes something a buyer can see:
   - a document reaches `read` that was not `read` before (a new upload, or a re-check that now succeeds): its type goes in `documents_added`;
-  - a document that was `read` is removed: its type goes in `documents_removed`;
+  - a document that was `read` stops being `read`: the seller removed it, or a re-check was accepted with a result that is not `read` (unreadable, another car's document). Its type goes in `documents_removed`, because buyers no longer see it;
   - a badge's colour after the evaluation differs from its colour before it: one `badge_changes` entry with the badge, the old colour and the new colour. This covers every evaluation of a live listing: a document result, a removal, a photo change, the nightly re-evaluation.
 - **ME-7.** One event per transaction, carrying all three lists. When all three are empty, no event: a failed reading, a removed document that was never `read`, and an evaluation that leaves every colour as it was send nothing.
 - **ME-8.** A listing that is not live emits nothing. The first evaluation that sets a listing live is not a change.
@@ -102,9 +102,9 @@ flowchart LR
 2. **AC-2** (ME-2) `bid.placed` with no previous bidder publishes one message, `bid_received`, to the seller. With a previous bidder it publishes two: `outbid` to that bidder and `bid_received` to the seller.
 3. **AC-3** (ME-2) When the `outbid` send fails, the `bid_received` send has still been attempted, and the handler raises.
 4. **AC-4** (ME-3, ME-4) The `bid_received` text holds the event's amount and the bidder's display name. With a reserve of 50,000: an amount of 49,000 says not met, 50,000 says met. With no reserve it says the listing has none. A later, higher bid on the listing does not change the text rendered for the earlier event.
-5. **AC-5** (ME-5) No `bid_received` and no `listing_changed` body contains any user's email address.
+5. **AC-5** (ME-5) No `bid_received` and no `listing_changed` body contains the account email of any user involved.
 6. **AC-6** (ME-6) On a live listing, completing a document check with a reading that is accepted leaves one `listing.changed` row naming that document's type in `documents_added`. Re-checking the same document with the same result leaves none.
-7. **AC-7** (ME-6, ME-7) Removing a `read` document from a live listing leaves one `listing.changed` row with its type in `documents_removed`; when the removal also turns a badge from green to yellow, the same row carries that badge change. Removing a document that was never `read` leaves none.
+7. **AC-7** (ME-6, ME-7) Removing a `read` document from a live listing leaves one `listing.changed` row with its type in `documents_removed`; when the removal also turns a badge from green to yellow, the same row carries that badge change. Removing a document that was never `read` leaves none. A re-check accepted as unreadable on a document that was `read` leaves one row with its type in `documents_removed`, plus any badge change; a re-check that fails for a service reason keeps the old reading and leaves none.
 8. **AC-8** (ME-6, ME-7) An evaluation of a live listing that changes a badge colour without any document change leaves one `listing.changed` row with only `badge_changes`; one that changes no colour leaves none.
 9. **AC-9** (ME-8) Nothing in the flow from `draft` to `live`, and no document change on a listing that is not live, leaves a `listing.changed` row.
 10. **AC-10** (ME-9) `GET /internal/v1/listings/{id}/bidders` returns each bidder once when one user bid three times and another once, and an empty list for a listing with no bids.
