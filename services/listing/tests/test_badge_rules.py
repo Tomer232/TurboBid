@@ -111,15 +111,19 @@ def inspection(
     finding: str,
     day: str = "2026-11-25",
     section: str = "engine",
+    *,
+    station: int = 42,
+    key: str | None = None,
 ) -> tuple[rules.Document, list[rules.Fact]]:
     return document(
         "inspection_report",
         {
             "inspection.date": day,
-            "inspection.station_licence_number": 42,
+            "inspection.station_licence_number": station,
             f"inspection.finding.{section}": finding,
         },
         issued=None,
+        key=key,
     )
 
 
@@ -304,6 +308,19 @@ def test_037b_ac2_edge_tolerance_and_middle_gap() -> None:
     assert gap.params == {**WINDOW, "gaps": [{"from": "2025-07-31", "to": "2026-08-01"}]}
 
 
+@pytest.mark.parametrize(("next_start", "covered"), [("2025-09-01", True), ("2025-09-02", False)])
+def test_037b_ow2_counts_uncovered_days_between_periods(next_start: str, covered: bool) -> None:
+    fields = period(1, "2024-07-01", "2025-07-31") | period(2, next_start, "2026-11-09")
+    actual = reasons(evidence(document("claims_report", fields)))
+    gap = actual.get("seller.claims_not_covered")
+    if covered:
+        assert gap is None
+        assert "car.clean" in actual
+    else:
+        assert gap is not None
+        assert gap.params["gaps"] == [{"from": "2025-07-31", "to": next_start}]
+
+
 @pytest.mark.parametrize(
     "uncounted",
     [
@@ -317,6 +334,21 @@ def test_037b_ac3_claims_need_explicit_backed_count_and_issue_date(uncounted: tu
     actual = reasons(evidence(uncounted))
     assert actual["seller.claims_not_covered"].params["gaps"] == [WINDOW]
     assert "seller.claims_report_not_original" not in actual
+
+
+def test_037b_ac3_complete_image_report_only_asks_for_the_original() -> None:
+    actual = reasons(evidence(report(method="image")))
+    assert "seller.claims_report_not_original" in actual
+    assert "seller.claims_not_covered" not in actual
+
+
+@pytest.mark.parametrize("count", ["1", True, -1, 1])
+def test_037b_ow2_claims_findings_use_the_same_count_type_as_coverage(count: object) -> None:
+    fields = period(1, "2024-07-01", "2026-11-09") | {"claims_period.1.claims_count": count}
+    actual = reasons(evidence(document("claims_report", fields)))
+    valid = type(count) is int and count == 1
+    assert ("car.claims_found" in actual) == valid
+    assert ("seller.claims_not_covered" not in actual) == valid
 
 
 def test_037b_ac4_coverage_ends_at_the_issue_date() -> None:
@@ -423,6 +455,25 @@ def test_037b_ac11_service_overdue_depends_on_routine_visits() -> None:
     assert "service_records" not in badges(recent)["seller"].coverage.missing
 
 
+def test_037b_ow3_service_window_includes_visits_after_the_claims_cutoff() -> None:
+    recent_visit = evidence(visits(("2026-12-07", "routine")))
+    assert "seller.no_service_records" not in reasons(recent_visit)
+    for badge in badges(recent_visit).values():
+        assert "service_records" not in badge.coverage.missing
+
+
+def test_037b_cv1_coverage_lists_every_source_id() -> None:
+    actual = badges(evidence(registry={"lookup_outcome": None, "last_test_km": None}))
+    assert actual["seller"].coverage == rules.Coverage(
+        0,
+        5,
+        ("vehicle_licence", "claims_report", "mileage", "service_records", "inspection_report"),
+    )
+    assert actual["car"].coverage == rules.Coverage(
+        0, 4, ("registry", "claims_report", "service_records", "inspection_report")
+    )
+
+
 def test_037b_ac12_ac14_only_the_licence_conflicts_on_colour() -> None:
     assert list(reasons(PAINT_CONFLICT)) == [
         "seller.licence_colour_mismatch",
@@ -458,6 +509,17 @@ def test_037b_ru2_ineligible_inspections_keep_only_their_odometer_evidence() -> 
     assert "seller.station_not_licensed" in reasons(actual)
     assert "inspection_report" in badges(actual)["car"].coverage.missing
     assert "inspection_report" not in badges(evidence(inspection("ok")))["car"].coverage.missing
+
+
+def test_037b_ru2_newer_unlisted_inspection_cannot_hide_the_latest_eligible_fault() -> None:
+    fault = inspection("fault", day="2026-11-29", key="licensed")
+    newer = inspection("ok", day="2026-12-04", station=99, key="unlisted")
+    actual = evidence(fault, newer)
+    assert badges(actual)["car"].colour == "red"
+    found = reasons(actual)
+    assert found["car.safety_fault"].params["document_id"] == "licensed"
+    assert "seller.station_not_licensed" not in found
+    assert "seller.inspection_expired" not in found
 
 
 def test_037b_b3_only_dated_readings_and_never_same_day_roll_back() -> None:

@@ -98,7 +98,7 @@ class Document:
     issue_date: date
     issue_date_found: bool
     uploaded_at: datetime
-    read_method: str | None = "text"  # text | image (a scan or photo)
+    read_method: str | None  # text | image (a scan or photo)
 
 
 @dataclass(frozen=True)
@@ -626,16 +626,23 @@ class ClaimsPeriod:
     original: bool
 
 
+def _claim_count(fact: Fact) -> int | None:
+    value = fact.value
+    if _CLAIMS_COUNT.fullmatch(fact.name) and type(value) is int and value >= 0:
+        return value
+    return None
+
+
 def _claims_periods(evidence: Evidence, window: Window) -> list[ClaimsPeriod]:
     periods = []
     for document in evidence.documents:
         metadata = document.document
         if not metadata.issue_date_found or metadata.read_method not in ("text", "image"):
             continue
-        for name, count in document.fields.items():
-            if not _CLAIMS_COUNT.fullmatch(name) or type(count.value) is not int or count.value < 0:
+        for count in document.fields.values():
+            if _claim_count(count) is None:
                 continue
-            prefix = name.removesuffix(".claims_count")
+            prefix = count.name.removesuffix(".claims_count")
             start = document.field(f"{prefix}.from")
             end = document.field(f"{prefix}.to")
             basis = document.field(f"{prefix}.basis")
@@ -661,8 +668,10 @@ def _claims_periods(evidence: Evidence, window: Window) -> list[ClaimsPeriod]:
 def _uncovered(window: Window, covered: list[Window]) -> list[Window]:
     gaps = []
     cursor = window.start
-    for period in sorted(covered, key=lambda period: period.start):
-        if (period.start - cursor).days > ALLOWED_GAP_DAYS:
+    for index, period in enumerate(sorted(covered, key=lambda period: period.start)):
+        # Both endpoints of an interior gap already belong to covered periods.
+        uncovered_days = (period.start - cursor).days - (1 if index else 0)
+        if uncovered_days > ALLOWED_GAP_DAYS:
             gaps.append(Window(cursor, period.start))
         cursor = max(cursor, period.end)
     if (window.end - cursor).days > ALLOWED_GAP_DAYS:
@@ -691,11 +700,7 @@ def _claims_findings(evidence: Evidence) -> list[Reason]:
         damage = [fact for name, fact in document.fields.items() if _DAMAGE_TYPE.fullmatch(name)]
         severe = [fact for fact in damage if fact.value in ("total_loss", "theft")]
         claims = [fact for fact in damage if fact.value == "partial"]
-        claims.extend(
-            fact
-            for name, fact in document.fields.items()
-            if _CLAIMS_COUNT.fullmatch(name) and (as_int(fact.value) or 0) > 0
-        )
+        claims.extend(fact for fact in document.fields.values() if (_claim_count(fact) or 0) > 0)
         if severe:
             reasons.append(_reason("car.total_loss_or_theft", severe, **document.describe()))
         if claims:
@@ -774,8 +779,14 @@ def _inspection_date(inspection: DocumentEvidence) -> date | None:
     )
 
 
-def _newest_inspection(evidence: Evidence) -> DocumentEvidence | None:
-    return max(
+@dataclass(frozen=True)
+class InspectionResult:
+    eligible: bool
+    reasons: list[Reason]
+
+
+def _assess_inspections(evidence: Evidence) -> InspectionResult:
+    candidates = sorted(
         (
             document
             for document in evidence.documents
@@ -783,8 +794,16 @@ def _newest_inspection(evidence: Evidence) -> DocumentEvidence | None:
             or any(name.startswith("inspection.") for name in document.fields)
         ),
         key=lambda inspection: _inspection_date(inspection) or date.min,
-        default=None,
+        reverse=True,
     )
+    newest_notices: list[Reason] | None = None
+    for inspection in candidates:
+        notices = _inspection_notices(evidence, inspection)
+        if not notices:
+            return InspectionResult(eligible=True, reasons=_inspection_findings(inspection))
+        if newest_notices is None:
+            newest_notices = notices
+    return InspectionResult(eligible=False, reasons=newest_notices or [])
 
 
 def _findings(inspection: DocumentEvidence, sections: tuple[str, ...], level: str) -> list[Fact]:
@@ -792,33 +811,32 @@ def _findings(inspection: DocumentEvidence, sections: tuple[str, ...], level: st
     return [fact for fact in found if fact is not None and fact.value == level]
 
 
-def _inspection_findings(
-    evidence: Evidence, inspection: DocumentEvidence
-) -> tuple[bool, list[Reason]]:
+def _inspection_notices(evidence: Evidence, inspection: DocumentEvidence) -> list[Reason]:
     notices = []
     described = inspection.describe()
     on = _inspection_date(inspection)
-    if on is None or (evidence.today - on).days > INSPECTION_VALID_DAYS:
+    if on is None or not 0 <= (evidence.today - on).days <= INSPECTION_VALID_DAYS:
         notices.append(
             _reason("seller.inspection_expired", [inspection.field("inspection.date")], **described)
         )
     station = inspection.field("inspection.station_licence_number")
     if station is None or station_number(station.value) not in evidence.licensed_stations:
         notices.append(_reason("seller.station_not_licensed", [station], **described))
-    if notices:
-        return False, notices
+    return notices
 
+
+def _inspection_findings(inspection: DocumentEvidence) -> list[Reason]:
+    described = inspection.describe()
+    station = inspection.field("inspection.station_licence_number")
     faults = _findings(inspection, SAFETY_SECTIONS, "fault")
     if faults:
         sections = [fact.name.removeprefix("inspection.finding.") for fact in faults]
-        return True, [
-            _reason("car.safety_fault", [*faults, station], sections=sections, **described)
-        ]
+        return [_reason("car.safety_fault", [*faults, station], sections=sections, **described)]
     lesser = _findings(inspection, SAFETY_SECTIONS + OTHER_SECTIONS, "minor")
     lesser += _findings(inspection, OTHER_SECTIONS, "fault")
     if lesser:
-        return True, [_reason("car.minor_findings", [*lesser, station], **described)]
-    return True, []
+        return [_reason("car.minor_findings", [*lesser, station], **described)]
+    return []
 
 
 def _rollback_reason(evidence: Evidence) -> list[Reason]:
@@ -882,25 +900,21 @@ def _badge_evidence(evidence: Evidence) -> BadgeEvidence:
     in_window = [
         visit for visit in visits if service_window.start <= visit.on <= service_window.end
     ]
-    inspection = _newest_inspection(evidence)
-    inspection_shown, findings = (
-        _inspection_findings(evidence, inspection) if inspection else (False, [])
-    )
-    if licence is not None:
-        findings += _licence_findings(evidence, licence)
+    inspection = _assess_inspections(evidence)
+    licence_findings = _licence_findings(evidence, licence) if licence else []
     return BadgeEvidence(
-        window,
-        service_window,
-        ownership,
-        licence,
-        _licence_matches(evidence, licence) if licence else [],
-        claims,
-        gap,
-        visits,
-        in_window,
-        evidence.mileage_evidence(),
-        inspection_shown,
-        findings,
+        window=window,
+        service_window=service_window,
+        ownership=ownership,
+        licence=licence,
+        licence_matches=_licence_matches(evidence, licence) if licence else [],
+        claims=claims,
+        claims_gap=gap,
+        visits=visits,
+        visits_in_window=in_window,
+        mileage=evidence.mileage_evidence(),
+        inspection_shown=inspection.eligible,
+        findings=inspection.reasons + licence_findings,
     )
 
 
