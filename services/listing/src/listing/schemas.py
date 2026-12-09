@@ -638,6 +638,10 @@ class DueListingsOut(BaseModel):
 
 # ---------- facts and badges (spec 006a) ----------
 
+# 037 catalogue: identity, claims periods, claims, use, mileage, visits, inspection,
+# equipment and notes at their per-document limits.
+MAX_CATALOGUE_FIELDS = 11 + 50 + 60 + 1 + 1 + 120 + 10 + 20 + 10
+
 
 class ReadingFieldIn(RequestModel):
     """One extracted field (overview section 3). Dates are YYYY-MM-DD strings."""
@@ -664,7 +668,7 @@ class DocumentReadingIn(RequestModel):
     unreadable_reason: Literal["illegible", "empty", "extraction_invalid"] | None = Field(
         default=None, description="Only when unreadable"
     )
-    fields: list[ReadingFieldIn] = Field(default_factory=list, max_length=283)
+    fields: list[ReadingFieldIn] = Field(default_factory=list, max_length=MAX_CATALOGUE_FIELDS)
 
     @model_validator(mode="after")
     def _consistent(self) -> DocumentReadingIn:

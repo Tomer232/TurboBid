@@ -141,6 +141,7 @@ def badge_out(badge: badge_rules.BadgeResult) -> SellerBadgeOut:
 
 def _registered_garages(db: Session, values: Iterable[object]) -> dict[str, str | None]:
     numbers = {badge_rules.station_number(value) for value in values}
+    # The registry stores licence numbers as signed PostgreSQL bigint values.
     keys = [int(number) for number in numbers if number is not None and int(number) <= 2**63 - 1]
     if not keys:
         return {}

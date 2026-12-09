@@ -14,16 +14,17 @@ from datetime import datetime
 from functools import cache
 from typing import Any
 
-from babel.dates import format_datetime, get_timezone
+from babel.dates import format_date, format_datetime, get_timezone
 from babel.numbers import format_decimal
 
+from listing.badge_rules import as_date
 from listing.listing_card import MESSAGES_DIR, label, reason_text, ui_label
 from listing.models import Badge
 
 TIME_ZONE = get_timezone("Asia/Jerusalem")
 BABEL_LOCALES = {"he": "he_IL", "en": "en_IL"}
 # Spec 010 I-5.a: numeric fields only, the same dates the web shows.
-DATE_TIME_PATTERNS = {"he": "d.M.yyyy, HH:mm", "en": "dd/MM/yyyy, HH:mm"}
+DATE_PATTERNS = {"he": "d.M.yyyy", "en": "dd/MM/yyyy"}
 # I-9.e: SNS refuses a Subject of 100 characters or more, or one with a line break.
 MAX_SUBJECT_LENGTH = 99
 ELLIPSIS = "…"
@@ -53,8 +54,18 @@ def format_date_time(locale: str, moment: datetime) -> str:
     """Israel time, for example `5.12.2026, 17:09` in Hebrew and `05/12/2026, 17:09` in
     English."""
     return format_datetime(
-        moment, DATE_TIME_PATTERNS[locale], tzinfo=TIME_ZONE, locale=BABEL_LOCALES[locale]
+        moment, f"{DATE_PATTERNS[locale]}, HH:mm", tzinfo=TIME_ZONE, locale=BABEL_LOCALES[locale]
     )
+
+
+def _email_reason_params(locale: str, params: dict[str, Any]) -> dict[str, Any]:
+    formatted = params.copy()
+    for name in ("from", "to", "date"):
+        if (value := as_date(params.get(name))) is not None:
+            formatted[name] = format_date(
+                value, DATE_PATTERNS[locale], locale=BABEL_LOCALES[locale]
+            )
+    return formatted
 
 
 def badge_lines(locale: str, badges: list[Badge]) -> str:
@@ -69,7 +80,10 @@ def badge_lines(locale: str, badges: list[Badge]) -> str:
             colour=label(locale, f"badge_colours.{badge.colour}"),
         )
         reasons = " ".join(
-            reason_text(locale, reason["rule_id"], reason["params"]).rstrip(".") + "."
+            reason_text(
+                locale, reason["rule_id"], _email_reason_params(locale, reason["params"])
+            ).rstrip(".")
+            + "."
             for reason in badge.reasons
         )
         lines.append(f"{heading}. {reasons}")
@@ -91,22 +105,29 @@ def badge_change_line(locale: str, badge: str, previous: str, new: str) -> str |
     )
 
 
-def current_badge_lines(kind: str, body: str) -> str:
+def _removed_badge_pattern(locale: str, template: str) -> re.Pattern[str]:
+    colours = "|".join(
+        re.escape(label(locale, f"badge_colours.{colour}"))
+        for colour in ("red", "yellow", "green", "grey")
+    )
+    names = "|".join(re.escape(name) for name in REMOVED_BADGE_NAMES[locale])
+    pattern = re.escape(email_catalogue(locale)[template])
+    pattern = pattern.replace(re.escape("{badge}"), f"(?:{names})")
+    for key in ("colour", "previous", "new"):
+        pattern = pattern.replace(re.escape(f"{{{key}}}"), f"(?:{colours})")
+    return re.compile(rf"^{pattern}(?:\n|$)", flags=re.MULTILINE)
+
+
+_REMOVED_BADGE_LINES = {
+    kind: tuple(_removed_badge_pattern(locale, template) for locale in REMOVED_BADGE_NAMES)
+    for kind, template in (("listing_live", "badge_line"), ("listing_changed", "badge_change_line"))
+}
+
+
+def omit_removed_badge_lines(kind: str, body: str) -> str:
     """SF-3: omit old badge lines from earlier listing notification records."""
-    if kind not in ("listing_live", "listing_changed"):
-        return body
-    template = "badge_line" if kind == "listing_live" else "badge_change_line"
-    for locale, names in REMOVED_BADGE_NAMES.items():
-        words = "|".join(
-            re.escape(label(locale, f"badge_colours.{colour}"))
-            for colour in ("red", "yellow", "green", "grey")
-        )
-        pattern = re.escape(email_catalogue(locale)[template])
-        name_pattern = "|".join(re.escape(name) for name in names)
-        pattern = pattern.replace(re.escape("{badge}"), f"(?:{name_pattern})")
-        for key in ("colour", "previous", "new"):
-            pattern = pattern.replace(re.escape(f"{{{key}}}"), f"(?:{words})")
-        body = re.sub(rf"(?m)^{pattern}(?:\n|$)", "", body)
+    for pattern in _REMOVED_BADGE_LINES.get(kind, ()):
+        body = pattern.sub("", body)
     return body
 
 

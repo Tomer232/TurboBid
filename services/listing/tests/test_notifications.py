@@ -15,7 +15,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from listing import openapi
-from listing.email_text import email_catalogue, format_date_time, render
+from listing.email_text import badge_lines, email_catalogue, format_date_time, render
 from listing.listing_card import reason_text
 from listing.models import Badge, Listing, Notification, Outbox, Question
 from listing_testkit import (
@@ -409,6 +409,48 @@ def test_037b_ac18_live_email_lists_badges_and_reasons(
     assert car in text["body"]
     assert reason_text(locale, "seller.complete", {}) in text["body"]
     assert reason_text(locale, "car.claims_found", {}) in text["body"]
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(
+    ("locale", "window_start", "window_end", "repair_date"),
+    [
+        ("en", "01/07/2024", "09/11/2026", "02/03/2026"),
+        ("he", "1.7.2024", "9.11.2026", "2.3.2026"),
+    ],
+)
+def test_037b_ac18_badge_reason_email_dates_follow_the_recipient_locale(
+    locale: str, window_start: str, window_end: str, repair_date: str
+) -> None:
+    period = {"from": "2024-07-01", "to": "2026-11-09"}
+    seller = Badge(
+        badge="seller",
+        colour="yellow",
+        reasons=[
+            {"rule_id": "seller.claims_not_covered", "params": period},
+        ],
+    )
+    car = Badge(
+        badge="car",
+        colour="yellow",
+        reasons=[
+            {"rule_id": "car.body_repair", "params": {"date": "2026-03-02"}},
+        ],
+    )
+    body = badge_lines(locale, [seller, car])
+    assert (
+        reason_text(
+            locale,
+            "seller.claims_not_covered",
+            {
+                "from": window_start,
+                "to": window_end,
+            },
+        )
+        in body
+    )
+    assert reason_text(locale, "car.body_repair", {"date": repair_date}) in body
+    assert period == {"from": "2024-07-01", "to": "2026-11-09"}
 
 
 def test_035_ac5_ac16_account_emails_only_in_sale_messages(
