@@ -40,6 +40,14 @@ The public auction page showed 11 Seller badges, all yellow. The 2023 BYD had a 
 
 The licence reread used 5,087 input and 539 output tokens ($0.0171). The Hebrew answer used 11,760 input and 477 output tokens ($0.0311). The English answer used 20,859 input and 184 output tokens ($0.0479). Regional Sonnet usage across the live checks and the reader experiments below totals $1.6166 against the approved $5. These figures use the AWS regional price for the configured US inference profile. Langfuse recorded the tokens but priced these calls at the lower global rate.
 
+## Legacy AI sentences retired, 9 Dec 2026
+
+Tomer chose to retire the legacy document-backed AI sentences. The original questions, seller replies, independently sourced sentences and new catalogue-era answers are retained.
+
+- [ ] Listing migration 0024 (PR #195 open, not merged or deployed). It targets published Q&A only: questions that are not removed, have a buyer-visible status (`answered`, `partly_answered`, `not_provided`, `answered_by_seller`, `accepted_by_seller`) and sit on a `live` or `closed` listing, with `answered_at` before the first `document.recheck` outbox event carrying `catalogue_reread` (the deployed 0023 event, 19:19 UTC on 9 Dec in production), or every stored answer while 0023's marker is still pending. With neither, it changes nothing. In those answers it removes each sentence with a citation of kind `document`, a `document_id`, or a fact id that is a current document fact. A retired badge citation (`identity`, `history`, `condition`) does not by itself show a document, so a badge-only sentence, or one citing a badge beside registry or seller evidence, is kept unchanged. An `answered`, `partly_answered` or `accepted_by_seller` question left with no sentences becomes `not_provided` without a note and is available for a seller reply; `answered_by_seller` keeps its reply. No event or notification is written, and question text, replies and timestamps are untouched.
+- Read-only production preflight (9 Dec): among 37 questions, exactly three published sentences rest on a legacy document and two are new catalogue-era sentences; no public answer cites a raw document page.
+- Recovery: the downgrade restores nothing. Only a database backup taken before the deploy brings the removed sentences back.
+
 ## Reader measurements, 9 Dec 2026
 
 One hand run of `python -m agent.read_folder` used 15 distinct original attachments from the two cars, on the course EC2 role with the reader from `86bc130`. The reader ran outside the serving release. The run includes retries and the text-to-image fallback. USD is calculated from Bedrock's reported input and output tokens at the US regional standard Sonnet 5.5 prices of $2.20 and $11.00 per million. The total for these files was $1.0077.
