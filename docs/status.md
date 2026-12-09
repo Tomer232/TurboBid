@@ -61,7 +61,10 @@ Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The 
 - [ ] 011 AC-9 (a broken commit leaves the previous release serving) and 024d (photo check in the sell chat): on hold since 8 Dec
 - [ ] R-10 trigram matching: only if 013b shows it raises recall@5
 
-**On hold:** the price range (007), since 2 Dec: no source of asking prices.
+**Vehicle data research, for follow-up**
+
+- [ ] Validate the free Israeli asking-price snapshots against P-7. Count distinct listings matched to one Ministry trim and original list price, then bring the result to Tomer. Pricing (007) remains on hold pending that decision.
+- [ ] Review garage and inspection trade codes, invoice issuer checks, appraisers, recall coverage and model statistics for the buyer flows. The [complete automotive data research summary](data/israeli-automotive-source-review.md) records the seven original sources, free downloads and APIs, checks, limitations and follow-up list.
 
 **Done on 9 Dec:** 012 MCP endpoint, 033, 034, 035, 036, the worker start order, the C-14 notice, two-part answers (031 section 8), release `v0.7.0`. Detail is in the next section.
 
