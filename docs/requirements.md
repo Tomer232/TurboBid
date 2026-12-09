@@ -208,6 +208,7 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | Q-20 | Once the chat is about the seller's draft, the photos and documents are added and the listing is submitted in the chat, through the draft page's own routes. A file sent from the chat bar is then a document for that draft (spec 024) | S |
 | Q-21 | The listing's seller can remove any question from their live listing, and the asker can remove their own. A removed question is no longer public, no longer waits for a reply, and its seller reply is no longer used for later answers. It still counts toward the rate limit (spec 033) | S |
 | Q-22 | The seller can edit the text of their own published reply on a live listing. The page marks the reply as edited; later answers use the current text (spec 033) | S |
+| Q-23 | The seller can close a partly answered question without a reply: the cited part and the assistant's note stay public, marked as not added to by the seller, and the question no longer waits for a reply. The answered and unanswered parts of such a question are visually distinct (spec 034) | S |
 
 ## 8. Bidding and auction (B)
 
