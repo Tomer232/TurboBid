@@ -207,15 +207,18 @@ def test_nf31_healthz(client):
     assert resp.json() == {"status": "ok"}
 
 
-def test_nf31_healthz_unhealthy_when_db_down(client, monkeypatch) -> None:
+def test_nf31_healthz_unhealthy_when_db_down(settings: Settings) -> None:
     """NF-31: GET /healthz returns 503 unhealthy when the database is unreachable."""
+    app = create_app(settings, configure_logs=False)
     down = make_engine("postgresql+psycopg://nobody:x@127.0.0.1:1/none")
     # MG-2 needs the database during startup. Simulate the connection failing afterwards.
-    monkeypatch.setattr(client.app.state, "sessionmaker", make_sessionmaker(down))
     try:
-        resp = client.get("/healthz")
+        with TestClient(app) as client:
+            app.state.sessionmaker = make_sessionmaker(down)
+            resp = client.get("/healthz")
     finally:
         down.dispose()
+        app.state.engine.dispose()
     assert resp.status_code == 503
     assert _assert_problem(resp)["code"] == "unhealthy"
 
