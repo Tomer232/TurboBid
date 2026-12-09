@@ -18,7 +18,7 @@ from agent.answer_sources import chunk_source
 from agent.documents import DocumentRevision
 from agent.models import Chunk, ChunkKind
 from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
-from agent.schemas import DocumentRevisions, ModelKey
+from agent.schemas import MAX_LISTING_FACTS, DocumentRevisions, ModelKey
 from agent.tracing import Tracer
 from agent_testkit import (
     BrokenLangfuse,
@@ -446,6 +446,63 @@ def test_037a_ac14_invalid_badge_names_and_counts_return_422(client: TestClient)
     for badges in ([BADGES[0] | {"badge": "identity"}], [*BADGES, BADGES[0]]):
         result = ask(client, question_body(uuid.uuid4(), badges=badges), status=422)
         assert result["code"] == "validation_error"
+
+
+def garage_invoice_facts(document_count: int, fields_per_document: int) -> list[dict[str, Any]]:
+    """Garage invoices read into the 037 catalogue: six fields for each service visit."""
+    names = ("date", "km", "garage", "work", "parts", "note")
+    facts = []
+    for _ in range(document_count):
+        document_id = str(uuid.uuid4())
+        for index in range(fields_per_document):
+            visit, name = index // len(names) + 1, names[index % len(names)]
+            facts.append(
+                {
+                    "id": str(uuid.uuid4()),
+                    "source": "document",
+                    "name": f"service_visit.{visit}.{name}",
+                    "value": f"{name} {visit}",
+                    "as_of": "2026-03-01",
+                    "document_id": document_id,
+                    "document_type": "garage_invoice",
+                    "quote": f"{name}: {visit}",
+                    "page": min(visit, 20),
+                }
+            )
+    return facts
+
+
+def test_037_a_listing_with_more_than_500_document_facts_is_answered_from_all_of_them(
+    client, bedrock
+) -> None:
+    """Spec 037 / QA-6: five invoices of twenty visits give 600 verified facts; agent-service
+    takes them all and `get_facts` hands every one to the model, within NF-18's steps."""
+    document_facts = garage_invoice_facts(document_count=5, fields_per_document=20 * 6)
+    revisions = {fact["document_id"]: None for fact in document_facts}
+    body = question_body(
+        uuid.uuid4(),
+        facts=[*FACTS, *document_facts],
+        listing={"id": str(uuid.uuid4()), "model_key": MODEL, "document_revisions": revisions},
+    )
+    bedrock.replies = [call("get_facts"), final("declined")]
+
+    assert ask(client, body)["outcome"] == "declined"
+
+    sent = tool_results_sent(bedrock, 1)
+    assert all(f'id="fact:{fact["id"]}"' in sent for fact in body["facts"])
+    assert len(bedrock.message_calls) == 2
+
+
+def test_037_the_fact_cap_holds_a_full_catalogue_and_refuses_one_more(client, bedrock) -> None:
+    """Ten documents of 284 catalogue fields each are taken with the registry facts; past
+    the cap is a 422, never a silent cut."""
+    full = [*FACTS, *garage_invoice_facts(document_count=10, fields_per_document=284)]
+    bedrock.replies = [final("declined")]
+    assert ask(client, question_body(uuid.uuid4(), facts=full))["outcome"] == "declined"
+
+    beyond = full + garage_invoice_facts(1, MAX_LISTING_FACTS - len(full) + 1)
+    result = ask(client, question_body(uuid.uuid4(), facts=beyond), status=422)
+    assert result["code"] == "validation_error"
 
 
 def test_037a_as3_document_cost_follows_the_seller_path(client, bedrock) -> None:
