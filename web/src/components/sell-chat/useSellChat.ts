@@ -54,6 +54,7 @@ export function isEditable(listing: SellerListingOut | null): listing is Editabl
   return listing !== null && EDITABLE_STATUSES.has(listing.status);
 }
 
+/** TB-9, SW-14: let sellers attach documents in drafts and to their live listings. */
 export function canAttachDocuments(listing: Pick<SellerListingOut, "status"> | null): boolean {
   return listing !== null && (EDITABLE_STATUSES.has(listing.status) || listing.status === "live");
 }

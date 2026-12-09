@@ -26,7 +26,10 @@ function FieldValue({ fact, showEvidence }: { fact: Fact; showEvidence: boolean 
         <>
           {fact.quote && <q className="block text-ink-muted"><Foreign>{fact.quote}</Foreign></q>}
           {fact.page !== null && (
-            <span className="text-ink-muted">{t.rich("listing.page", { page: fact.page, ...BIDI_TAGS })}</span>
+            <span className="text-ink-muted">
+              {!fact.quote && " "}
+              {t.rich("listing.page", { page: fact.page, ...BIDI_TAGS })}
+            </span>
           )}
         </>
       ) : "status" in fact && <> <VerifiedMark status={fact.status} /></>}
@@ -48,20 +51,22 @@ function FactRow({ facts, showEvidence }: { facts: Fact[]; showEvidence: boolean
           </div>
         ))}
       </dl>
-      {garage?.registered_garage_name && (
+      {garage && (
         <Badge className="bg-verified-tint text-verified normal-case">
-          {t.rich("registered_garage", { name: garage.registered_garage_name, ...BIDI_TAGS })}
+          {garage.registered_garage_name
+            ? t.rich("registered_garage_with_name", { name: garage.registered_garage_name, ...BIDI_TAGS })
+            : t("registered_garage")}
         </Badge>
       )}
     </>
   );
 }
 
+/** TB-9, TB-9a, TB-10: keep each visit or claim together across the seller, chat and public views. */
 export function GroupedDocumentFacts({ facts, showEvidence = false }: { facts: Fact[]; showEvidence?: boolean }) {
   const t = useTranslations("document_facts");
   const groups = new Map<string, Map<number, Fact[]>>();
   for (const fact of facts) {
-    if (showEvidence && "status" in fact && fact.status === "unverified") continue;
     const { group, item } = documentFactGroup(fact.name);
     const rows = groups.get(group) ?? new Map<number, Fact[]>();
     const fields = rows.get(item) ?? [];

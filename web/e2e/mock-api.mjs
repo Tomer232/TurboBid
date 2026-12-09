@@ -77,7 +77,7 @@ function extraLiveListings(now, count) {
  * so the limit holds only when a test asks for it, and the older selling tests can still create
  * and submit. */
 function reset({
-  extraLive = 0, featuredPhotos = 5, featuredMazda = false, claimsMissing = false,
+  extraLive = 0, featuredPhotos = 5, featuredMazda = false, endingSoonHasUncoveredClaims = false,
   sellerComplete = false,
   audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
 } = {}) {
@@ -112,7 +112,7 @@ function reset({
   }
   const sold = asSellerView(soldListing(now));
   const endingSoon = endingSoonListing(now);
-  if (!claimsMissing) endingSoon.badges = greenBadges();
+  if (!endingSoonHasUncoveredClaims) endingSoon.badges = greenBadges();
   const liveListings = noLive ? [] : [live, asSellerView(endingSoon), ...extraLiveListings(now, extraLive)];
   state = {
     listings: [...liveListings, sold, draftListing(now), checkFailedListing(now), checkingListing(now)],
@@ -332,7 +332,7 @@ function unverifiedMileageBadge(listing) {
     badge: "seller",
     colour: "yellow",
     reasons: [{ rule_id: "seller.mileage_unverified", level: "colour", params: { mileage: listing.mileage }, fact_ids: [] }],
-    coverage: { present: 1, possible: 3, missing: ["claims_report", "mileage"] },
+    coverage: { present: 0, possible: 5, missing: ["vehicle_licence", "claims_report", "mileage", "service_records", "inspection_report"] },
     nudges: ["claims_report", "odometer_photo"],
   };
 }

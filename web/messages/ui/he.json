@@ -144,6 +144,9 @@
   },
   "badges": {
     "heading": "בדיקות",
+    "identity": "זהות",
+    "history": "היסטוריה",
+    "condition": "מצב",
     "not_evaluated": "הבדיקות עוד לא הסתיימו.",
     "not_checked": "לא נבדקו: אותנטיות המסמכים, ליקויים בטסט השנתי ותאונות שתוקנו ללא תביעת ביטוח. תג הרכב מתייחס לתקופת הבעלות הנוכחית בלבד, עד שלוש שנים, ואינו מכסה בעלים קודמים.",
     "reasons_heading": "למה",
@@ -169,19 +172,22 @@
     "seller": "שקיפות",
     "car": "הרכב",
     "notice_heading": "הערות",
-    "notice_label": "הערות לתג {badge}",
+    "notice_label": {
+      "seller": "הערות לתג השקיפות",
+      "car": "הערות לתג הרכב"
+    },
     "reason_unavailable": "פירוט הסיבה אינו זמין.",
     "unchecked_headline": "הבדיקות טרם הושלמו",
     "uncovered_periods": "תקופות ללא כיסוי",
     "date_range": "מ־<ltr>{from}</ltr> עד <ltr>{to}</ltr>",
     "questions": {
       "seller": "האם המוכר הציג את כל מה שנדרש לתקופת הבעלות שלו?",
-      "car": "מה המסמכים ומרשם הרכב מלמדים על הרכב?"
+      "car": "מה אפשר ללמוד על הרכב מהמסמכים וממאגר משרד התחבורה?"
     },
     "coverage_sources": {
       "mileage": "אסמכתאות לקילומטראז׳",
       "service_records": "תיעוד טיפולים",
-      "registry": "מרשם הרכב"
+      "registry": "מאגר משרד התחבורה"
     },
     "empty_period": {
       "seller": {
@@ -328,7 +334,6 @@
     "file_too_large": "הקובץ גדול מדי.",
     "unsupported_file_type": "אי אפשר להעלות קובץ מהסוג הזה.",
     "too_many_pages": "במסמך PDF יכולים להיות עד <ltr>{max_pages}</ltr> עמודים.",
-    "too_many_pages_unspecified": "מסמך ה־PDF חורג ממגבלת העמודים.",
     "listing_busy": "המודעה בבדיקה. אפשר לנסות שוב כשהבדיקה תסתיים.",
     "listing_not_editable": "אי אפשר לשנות יותר את המודעה הזאת.",
     "invalid_transition": "אי אפשר לשלוח את המודעה לבדיקה עכשיו.",
@@ -561,7 +566,7 @@
       "insurer_report": "דוח חברת הביטוח",
       "insurer_record": "רישומי חברת הביטוח",
       "previous_insurer_letter": "מכתב מחברת ביטוח קודמת",
-      "declaration": "הצהרת המוכר",
+      "declaration": "הצהרת המבוטח",
       "not_verified": "לא אומת"
     },
     "service_kind": {
@@ -859,6 +864,7 @@
       "equipment": "אבזור",
       "note": "הערות"
     },
-    "registered_garage": "מוסך מורשה: <foreign>{name}</foreign>"
+    "registered_garage": "מוסך רשום במשרד התחבורה",
+    "registered_garage_with_name": "מוסך רשום במשרד התחבורה: <foreign>{name}</foreign>"
   }
 }

@@ -5,7 +5,7 @@ import { vi } from "vitest";
 import { QuestionLanguageProvider } from "@/components/questions/QuestionLanguage";
 import { SessionContext } from "@/components/session/SessionProvider";
 import { TIME_ZONE } from "@/i18n/format";
-import { MESSAGES, QUESTION_LANGUAGE_MESSAGES } from "@/i18n/messages";
+import { badgeRuleMessages, MESSAGES, QUESTION_LANGUAGE_MESSAGES } from "@/i18n/messages";
 import type { Locale } from "@/i18n/routing";
 import type { UserOut } from "@/lib/api/types";
 import { BADGE_RULE_LABELS } from "./badge-rule-labels";
@@ -22,7 +22,7 @@ export function renderInApp(ui: ReactElement, { locale = "en", user = null }: Re
   const result = render(
     <NextIntlClientProvider
       locale={locale}
-      messages={{ ...MESSAGES[locale], badge_rules: BADGE_RULE_LABELS[locale] }}
+      messages={{ ...MESSAGES[locale], badge_rules: badgeRuleMessages(BADGE_RULE_LABELS[locale]) }}
       timeZone={TIME_ZONE}
     >
       <SessionContext.Provider value={{ user, setUser }}>

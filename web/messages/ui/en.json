@@ -144,6 +144,9 @@
   },
   "badges": {
     "heading": "Checks",
+    "identity": "Identity",
+    "history": "History",
+    "condition": "Condition",
     "not_evaluated": "The checks have not finished yet.",
     "not_checked": "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim. The Car badge covers the current owner's period, up to three years. Earlier owners are outside that period.",
     "reasons_heading": "Why",
@@ -169,7 +172,10 @@
     "seller": "Seller",
     "car": "Car",
     "notice_heading": "Notices",
-    "notice_label": "Notices for {badge}",
+    "notice_label": {
+      "seller": "Notices for Seller",
+      "car": "Notices for Car"
+    },
     "reason_unavailable": "Reason unavailable.",
     "unchecked_headline": "Checks pending",
     "uncovered_periods": "Uncovered periods",
@@ -328,7 +334,6 @@
     "file_too_large": "This file is too large.",
     "unsupported_file_type": "This file type is not accepted.",
     "too_many_pages": "A PDF document has at most <ltr>{max_pages}</ltr> pages.",
-    "too_many_pages_unspecified": "This PDF exceeds the page limit.",
     "listing_busy": "The listing is being checked. Try again when the check is done.",
     "listing_not_editable": "This listing can no longer change.",
     "invalid_transition": "This listing cannot be sent for checks now.",
@@ -561,7 +566,7 @@
       "insurer_report": "Insurer report",
       "insurer_record": "Insurer's records",
       "previous_insurer_letter": "Previous insurer's letter",
-      "declaration": "Seller declaration",
+      "declaration": "Declared by the insured",
       "not_verified": "Unverified"
     },
     "service_kind": {
@@ -859,6 +864,7 @@
       "equipment": "Equipment",
       "note": "Notes"
     },
-    "registered_garage": "Registered garage: <foreign>{name}</foreign>"
+    "registered_garage": "Garage registered with the Ministry of Transport",
+    "registered_garage_with_name": "Garage registered with the Ministry of Transport: <foreign>{name}</foreign>"
   }
 }

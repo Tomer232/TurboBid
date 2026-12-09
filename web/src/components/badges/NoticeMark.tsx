@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 
+/** TB-3, AC-3: a visible notice mark that can also label a non-interactive badge. */
 export function NoticeMark({ labelled = false }: { labelled?: boolean }) {
   const t = useTranslations("badges");
   return (

@@ -39,7 +39,7 @@ interface ApiSetup {
   /** Photo count for the first ranked listing. */
   featuredPhotos?: number;
   featuredMazda?: boolean;
-  claimsMissing?: boolean;
+  endingSoonHasUncoveredClaims?: boolean;
   sellerComplete?: boolean;
   audiListing?: boolean;
   hybridListing?: boolean;

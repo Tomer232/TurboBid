@@ -146,7 +146,7 @@ test("AC-26 (spec 021): switching language keeps the sell form, in both directio
 });
 
 test("037c AC-9 (TB-8): a listing with no claims report nudges its seller for one", async ({ page, request }) => {
-  await resetApi(request, { claimsMissing: true });
+  await resetApi(request, { endingSoonHasUncoveredClaims: true });
   await openSignedIn(page, SELLER_ACCOUNT, "en", `/sell/${LISTING_IDS.endingSoon}`);
   await expect(page.getByRole("region", { name: "Improve your checks" })).toContainText(
     "Get the Har HaBituach insurance history report. It covers every insurer for three years.",

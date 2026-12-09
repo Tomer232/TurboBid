@@ -272,7 +272,21 @@ export function endingSoonListing(nowMs) {
     ends_at: new Date(nowMs + 30 * MINUTE_MS).toISOString(),
     photos: [],
     badges: [
-      { badge: "seller", colour: "yellow", reasons: [{ rule_id: "seller.no_licence", level: "colour", params: {}, fact_ids: [] }], coverage: { present: 1, possible: 3, missing: ["vehicle_licence", "claims_report"] } },
+      {
+        badge: "seller",
+        colour: "yellow",
+        reasons: [
+          { rule_id: "seller.no_licence", level: "colour", params: {}, fact_ids: [] },
+          {
+            rule_id: "seller.claims_not_covered",
+            level: "colour",
+            params: { ...OWNERSHIP_WINDOW, gaps: [OWNERSHIP_WINDOW] },
+            fact_ids: [],
+          },
+          { rule_id: "seller.no_service_records", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [] },
+        ],
+        coverage: { present: 1, possible: 5, missing: ["vehicle_licence", "claims_report", "service_records", "inspection_report"] },
+      },
       { badge: "car", colour: "grey", reasons: [{ rule_id: "car.not_enough_shown", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [] }], coverage: { present: 1, possible: 4, missing: ["claims_report", "service_records", "inspection_report"] } },
     ],
     documents: [],
@@ -395,7 +409,7 @@ export function sellerLiveListing(nowMs) {
     badge: "seller",
     colour: "yellow",
     reasons: [{ rule_id: "seller.no_service_records", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [] }],
-    coverage: { present: 3, possible: 4, missing: ["service_records"] },
+    coverage: { present: 4, possible: 5, missing: ["service_records"] },
     nudges: ["garage_invoice"],
   } : badge);
   const [licence, ...others] = listing.documents;

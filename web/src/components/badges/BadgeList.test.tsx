@@ -130,9 +130,21 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     } as const;
     for (const locale of ["en", "he"] as const) {
       const { unmount } = renderBadges(locale, [badge]);
-      expect(badgeRow("seller").textContent?.replace(/[\u2066\u2069]/g, "")).toContain(expected[locale]);
+      expect(badgeRow("seller")).toHaveTextContent(expected[locale]);
+      expect(within(badgeRow("seller")).getAllByText("31,000")[0]).toHaveAttribute("dir", "ltr");
       unmount();
     }
+  });
+
+  it("TB-4, I-5: a model year keeps its digits without thousands separators", () => {
+    renderBadges("en", [{
+      badge: "seller",
+      colour: "yellow",
+      coverage: { present: 4, possible: 5, missing: ["vehicle_licence"] },
+      reasons: [{ rule_id: "seller.licence_incomplete", level: "colour", params: { year: 2019 }, fact_ids: [] }],
+    }]);
+    expect(badgeRow("seller")).toHaveTextContent("The licence does not confirm model year 2019");
+    expect(within(badgeRow("seller")).getAllByText("2019")[0]).toHaveAttribute("dir", "ltr");
   });
 
   it("never shows a badge without a reason, and logs it", () => {

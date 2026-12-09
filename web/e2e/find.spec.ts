@@ -102,22 +102,22 @@ const STATES = [
 
 test.describe("AC-17 (I-13): home after a search, in both locales", () => {
   for (const locale of LOCALES) {
-  test(`037c AC-7: ${locale} find chips send Seller and Car filters to browse`, async ({ page }) => {
-    const en = locale === "en";
-    await find(page, locale, en ? "green badges" : "תגים ירוקים");
-    await expect(chips(page).filter({ hasText: en ? /Seller and Car/ : /שקיפות והרכב/ })).toHaveCount(1);
-    const noRed = chips(page).filter({ hasText: en ? /No red checks/ : /בלי בדיקה אדומה/ });
-    const narrowed = page.waitForRequest((sent) => {
-      const url = new URL(sent.url());
-      return url.pathname === "/api/listing/listings" && url.searchParams.has("green");
+    test(`037c AC-7: ${locale} find chips send Seller and Car filters to browse`, async ({ page }) => {
+      const en = locale === "en";
+      await find(page, locale, en ? "green badges" : "תגים ירוקים");
+      await expect(chips(page).filter({ hasText: en ? /Seller and Car/ : /שקיפות והרכב/ })).toHaveCount(1);
+      const noRed = chips(page).filter({ hasText: en ? /No red checks/ : /בלי בדיקה אדומה/ });
+      const narrowed = page.waitForRequest((sent) => {
+        const url = new URL(sent.url());
+        return url.pathname === "/api/listing/listings" && url.searchParams.has("green");
+      });
+      await noRed.getByRole("button").click();
+      const params = new URL((await narrowed).url()).searchParams;
+      expect(params.getAll("green")).toEqual(["seller", "car"]);
+      await expect(page.locator("main article")).toHaveCount(1);
+      await page.goto(`/${locale}?green=seller&green=car`);
+      await expect(page.locator("#all-auctions article")).toHaveCount(1);
     });
-    await noRed.getByRole("button").click();
-    const params = new URL((await narrowed).url()).searchParams;
-    expect(params.getAll("green")).toEqual(["seller", "car"]);
-    await expect(page.locator("main article")).toHaveCount(1);
-    await page.goto(`/${locale}?green=seller&green=car`);
-    await expect(page.locator("#all-auctions article")).toHaveCount(1);
-  });
 
     for (const { name, text, shown } of STATES) {
       test(`${name} on /${locale} is in its own language`, async ({ page }) => {

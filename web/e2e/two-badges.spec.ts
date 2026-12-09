@@ -8,7 +8,7 @@ const copy = {
     notice: "Notices for Car", notices: "Notices", seller: "Disclosure complete", car: "Findings to review",
     grey: "Too little evidence to judge", featured: "Featured", allGreen: "all checks green",
     documents: "Documents", publicDocuments: "Facts verified in documents", visits: "Service visits", addDocuments: "Add documents",
-    fields: ["Date", "Odometer", "Garage", "Work", "Visit kind"], registered: "Registered garage: North Auto Service",
+    fields: ["Date", "Odometer", "Garage", "Work", "Visit kind"], registered: "Garage registered with the Ministry of Transport: North Auto Service",
     notVerified: "not verified", page1: "page 1",
     pageLimit: "A PDF document has at most 20 pages.",
     carName: "Car", claimsNudge: "Get the Har HaBituach insurance history report. It covers every insurer for three years.",
@@ -17,7 +17,7 @@ const copy = {
     notice: "הערות לתג הרכב", notices: "הערות", seller: "כל האסמכתאות הוצגו", car: "יש ממצאים שכדאי לבדוק",
     grey: "אין מספיק מידע להערכה", featured: "מומלץ", allGreen: "כל הבדיקות ירוקות",
     documents: "מסמכים", publicDocuments: "עובדות שאומתו במסמכים", visits: "ביקורים במוסך", addDocuments: "הוספת מסמכים",
-    fields: ["תאריך", "קילומטראז׳", "מוסך", "עבודה", "סוג הביקור"], registered: "מוסך מורשה: North Auto Service",
+    fields: ["תאריך", "קילומטראז׳", "מוסך", "עבודה", "סוג הביקור"], registered: "מוסך רשום במשרד התחבורה: North Auto Service",
     notVerified: "לא אומת", page1: "עמוד 1",
     pageLimit: "במסמך PDF יכולים להיות עד 20 עמודים.",
     carName: "הרכב", claimsNudge: "יש להפיק את דוח העבר הביטוחי מאתר הר הביטוח. הדוח מכסה את כל חברות הביטוח בשלוש השנים האחרונות.",
@@ -27,7 +27,7 @@ const copy = {
 for (const locale of LOCALES) {
   const labels = copy[locale];
 
-  test(`037c AC-1, AC-2, AC-3: ${locale} listing tiles and notice on desktop and phone`, async ({ page, request }) => {
+  test(`037c AC-1: ${locale} listing tiles lay out Seller and Car on desktop and phone`, async ({ page, request }) => {
     await resetApi(request, { sellerComplete: true });
     await page.setViewportSize({ width: 1280, height: 850 });
     await page.goto(`/${locale}${listingPath}`);
@@ -48,6 +48,24 @@ for (const locale of LOCALES) {
     expect(first.y).toBe(second.y);
     expect(Math.abs(first.x - second.x) - first.width).toBeCloseTo(8, 0);
 
+    await car.click();
+    const panel = page.locator("#badge-panel-car");
+    await expect(panel).toBeVisible();
+    await expect(panel.locator(":scope > div > ul").first().locator(":scope > li")).toHaveCount(1);
+
+    await page.setViewportSize({ width: 375, height: 780 });
+    const upper = (await seller.boundingBox())!;
+    const lower = (await car.boundingBox())!;
+    expect(upper.x).toBe(lower.x);
+    expect(upper.width).toBe(lower.width);
+    expect(lower.y - upper.y - upper.height).toBeCloseTo(8, 0);
+  });
+
+  test(`037c AC-2: ${locale} listing notice opens on hover, focus and activation`, async ({ page, request }) => {
+    await resetApi(request);
+    await page.goto(`/${locale}${listingPath}`);
+    await page.waitForLoadState("networkidle");
+    const car = page.locator('#checks-heading + ul [data-badge="car"]');
     const notice = page.getByRole("button", { name: labels.notice });
     const popup = page.getByRole("list", { name: labels.notices, exact: true });
     await notice.hover();
@@ -63,20 +81,25 @@ for (const locale of LOCALES) {
     await expect(notice).toBeFocused();
     await expect(popup).toHaveCount(0);
 
+    await notice.click();
+    await expect(notice).toHaveAttribute("aria-describedby", await notice.getAttribute("aria-controls") ?? "");
+    await notice.click();
+    await expect(notice).toHaveAttribute("aria-expanded", "false");
+    await notice.press("Enter");
+    await expect(popup.getByRole("listitem")).toHaveCount(2);
+    await notice.press("Space");
+    await expect(popup).toHaveCount(0);
+
     await car.click();
     const panel = page.locator("#badge-panel-car");
     await expect(panel).toBeVisible();
     await expect(panel.locator(":scope > div > ul").first().locator(":scope > li")).toHaveCount(1);
     await expect(panel.getByRole("heading", { name: labels.notices })).toBeVisible();
     await expect(panel.locator(":scope > div > ul").last().locator(":scope > li")).toHaveCount(2);
+  });
 
-    await page.setViewportSize({ width: 375, height: 780 });
-    const upper = (await seller.boundingBox())!;
-    const lower = (await car.boundingBox())!;
-    expect(upper.x).toBe(lower.x);
-    expect(upper.width).toBe(lower.width);
-    expect(lower.y - upper.y - upper.height).toBeCloseTo(8, 0);
-
+  test(`037c AC-3: ${locale} browse card shows two marks and a labelled notice`, async ({ page, request }) => {
+    await resetApi(request);
     await page.goto(`/${locale}`);
     const card = page.locator("#all-auctions article").first();
     const marks = card.locator("[data-badge-mark]");
@@ -103,7 +126,7 @@ for (const locale of LOCALES) {
     });
   });
 
-  test(`037c AC-5, AC-6: ${locale} Featured requires two green badges and grey has a neutral headline`, async ({ page, request }) => {
+  test(`037c AC-6: ${locale} Featured requires two green badges`, async ({ page, request }) => {
     await resetApi(request);
     await page.goto(`/${locale}`);
     const feature = page.getByRole("region", { name: labels.featured, exact: true });
@@ -111,8 +134,10 @@ for (const locale of LOCALES) {
     await expect(feature).toContainText(labels.allGreen);
     await expect(feature.locator(`[data-listing="${LISTING_IDS.live}"]`)).toHaveCount(0);
     await expect(feature.getByRole("button")).toHaveCount(0);
+  });
 
-    await resetApi(request, { claimsMissing: true });
+  test(`037c AC-5: ${locale} grey Car has a neutral headline`, async ({ page, request }) => {
+    await resetApi(request, { endingSoonHasUncoveredClaims: true });
     await page.goto(`/${locale}/listings/${LISTING_IDS.endingSoon}`);
     const grey = page.locator('#checks-heading + ul [data-badge="car"]');
     await expect(grey).toHaveAttribute("data-colour", "grey");
@@ -154,7 +179,7 @@ for (const locale of LOCALES) {
   });
 
   test(`037c AC-9: ${locale} Car nudge points to Har HaBituach`, async ({ page, request }) => {
-    await resetApi(request, { claimsMissing: true });
+    await resetApi(request, { endingSoonHasUncoveredClaims: true });
     await openSignedIn(page, SELLER_ACCOUNT, locale, `/sell/${LISTING_IDS.endingSoon}`);
     const carNudges = page.getByRole("region", { name: labels.carName, exact: true });
     await expect(carNudges).toContainText(labels.claimsNudge);

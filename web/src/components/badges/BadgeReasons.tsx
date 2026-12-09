@@ -1,4 +1,5 @@
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { useFormats } from "@/i18n/format";
 import type { BadgeOut, ReasonOut } from "@/lib/api/types";
@@ -6,11 +7,10 @@ import { cn } from "@/lib/utils";
 import { ReasonSources, type FactSource } from "./ReasonSources";
 
 const DATE_PARAM = /^\d{4}-\d{2}-\d{2}$/;
-const LEFT_TO_RIGHT_ISOLATE = "\u2066";
-const POP_DIRECTIONAL_ISOLATE = "\u2069";
+const COUNT_PARAMS = new Set(["mileage", "claims_count"]);
 
 /** I-6: a reason as the catalogue's sentence for its rule. */
-export function useReasonText(): (reason: ReasonOut) => string {
+export function useReasonText(): (reason: ReasonOut) => ReactNode {
   const t = useTranslations();
   const formats = useFormats();
   return ({ rule_id, params }) => {
@@ -20,16 +20,15 @@ export function useReasonText(): (reason: ReasonOut) => string {
     const key = `badge_rules.${rule_id}`;
     if (!t.has(key)) return t("badges.reason_unavailable");
 
-    const values: Record<string, string> = {};
+    const values: Record<string, string | number> = {};
     for (const [name, value] of Object.entries(params)) {
-      if (typeof value === "number" || (typeof value === "string" && DATE_PARAM.test(value))) {
-        const formatted = typeof value === "number" ? formats.number(value) : formats.date(value);
-        values[name] = LEFT_TO_RIGHT_ISOLATE + formatted + POP_DIRECTIONAL_ISOLATE;
+      if (typeof value === "number") {
+        values[name] = COUNT_PARAMS.has(name) ? formats.number(value) : value;
       } else if (typeof value === "string") {
-        values[name] = value;
+        values[name] = DATE_PARAM.test(value) ? formats.date(value) : value;
       }
     }
-    return t(key, values);
+    return t.rich(key, { ...values, ...BIDI_TAGS });
   };
 }
 

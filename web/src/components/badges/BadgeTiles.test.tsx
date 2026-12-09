@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { createFormats } from "@/i18n/format";
@@ -89,17 +89,29 @@ describe.each(["en", "he"] as const)("037c listing tiles in %s", (locale) => {
     expect(popup).toBeVisible();
     expect(within(popup).getAllByRole("listitem").map((item) => item.textContent))
       .toEqual([labels.commercial, labels.recall]);
+    expect(mark).toHaveAccessibleDescription(`${labels.commercial} ${labels.recall}`);
     await user.unhover(mark);
     expect(popup).not.toBeVisible();
+    expect(mark).not.toHaveAttribute("aria-describedby");
 
     for (let i = 0; i < 3; i++) await user.tab();
     expect(mark).toHaveFocus();
     expect(popup).toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(popup).not.toBeVisible();
+    await user.keyboard(" ");
+    expect(popup).toBeVisible();
     await user.keyboard("{Escape}");
     expect(popup).not.toBeVisible();
     expect(mark).toHaveFocus();
-    fireEvent.click(mark);
+    await user.click(mark);
     expect(popup).toBeVisible();
+    await user.click(mark);
+    expect(popup).not.toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(popup).toBeVisible();
+    await user.keyboard(" ");
+    expect(popup).not.toBeVisible();
     expect(tile("car")).toHaveAttribute("data-colour", "yellow");
   });
 

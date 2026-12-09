@@ -1,5 +1,6 @@
 /** The parts of listing-service's contract (contracts/openapi/listing.json) the web app reads. */
 
+/** TB-1: use the same order on every badge surface and in browse filters. */
 export const BADGE_ORDER = ["seller", "car"] as const;
 export type BadgeName = (typeof BADGE_ORDER)[number];
 export type BadgeColour = "green" | "yellow" | "red" | "grey";
@@ -355,6 +356,7 @@ export interface Problem {
   request_id: string | null;
   errors?: FieldError[] | null;
   minimum_bid?: number;
+  /** Page cap sent with a D-1 `too_many_pages` rejection. */
   max_pages?: number;
   /** `mileage_below_registry` (LS-8): the registry's last reading and its test date. */
   last_test_km?: number;

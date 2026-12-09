@@ -17,9 +17,7 @@ export function ProblemMessage({ problem }: { problem: Problem }) {
   const known = t.has(problem.code);
   let message: ReactNode = t("unknown");
   if (problem.code === "too_many_pages") {
-    message = typeof problem.max_pages === "number"
-      ? t.rich(problem.code, { max_pages: formats.number(problem.max_pages), ...BIDI_TAGS })
-      : t("too_many_pages_unspecified");
+    message = t.rich(problem.code, { max_pages: formats.number(problem.max_pages!), ...BIDI_TAGS });
   } else if (known) {
     message = t(problem.code);
   }

@@ -2,11 +2,11 @@ import { useTranslations } from "next-intl";
 import { Foreign, Ltr } from "@/components/text/Bidi";
 import { useFormats } from "@/i18n/format";
 import type { DocumentFactOut } from "@/lib/api/types";
-import { documentFactName } from "./document-fact-names";
+import { documentFactCatalogueKey } from "./document-fact-names";
 import { Mileage } from "./Mileage";
 
 const DATE_FIELDS = new Set([
-  "ownership_date", "validity_date", "issue_date", "period_from", "period_to", "date",
+  "ownership_date", "validity_date",
   "claims_period.from", "claims_period.to", "claim.date", "service_visit.date", "inspection.date",
 ]);
 const ODOMETER_FIELDS = new Set(["odometer", "service_visit.odometer", "inspection.odometer"]);
@@ -21,9 +21,10 @@ const ENUM_FIELDS: Readonly<Record<string, string>> = {
   use: "use",
 };
 
+/** TB-9, I-7.a: translate values only for fields with a closed set of options. */
 export function factEnumKey(name: string, value: string | number): string | null {
-  const field = documentFactName(name);
-  if (field.startsWith("inspection.finding.") || field.startsWith("finding.")) return `finding.${value}`;
+  const field = documentFactCatalogueKey(name);
+  if (field.startsWith("inspection.finding.")) return `finding.${value}`;
   const category = ENUM_FIELDS[field];
   return category ? `${category}.${value}` : null;
 }
@@ -32,7 +33,7 @@ export function factEnumKey(name: string, value: string | number): string | null
 export function useFactLabel(): (name: string) => string | null {
   const t = useTranslations("fact_names");
   return (name) => {
-    const key = documentFactName(name);
+    const key = documentFactCatalogueKey(name);
     return t.has(key) ? t(key) : null;
   };
 }
@@ -50,7 +51,7 @@ export function FactValue({ fact }: { fact: DocumentFactOut }) {
   const t = useTranslations("fact_values");
   const formats = useFormats();
   const { value } = fact;
-  const name = documentFactName(fact.name);
+  const name = documentFactCatalogueKey(fact.name);
 
   if (typeof value === "boolean") return t(value ? "yes" : "no");
   if (DATE_FIELDS.has(name)) return <Ltr>{formats.date(String(value))}</Ltr>;
