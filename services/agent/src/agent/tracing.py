@@ -1,16 +1,18 @@
 """Langfuse tracing of model calls (NF-29, NF-20).
 
 Tracing is best effort: when Langfuse is not configured nothing is sent, and when it fails
-the failure is logged and the request goes on.
+the failure is logged and the request goes on. The Langfuse client takes the environment of
+every trace from LANGFUSE_TRACING_ENVIRONMENT itself.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import ExitStack, contextmanager
 from typing import Any
 
-from langfuse import Langfuse
+from langfuse import Langfuse, propagate_attributes
 
 from agent.settings import Settings
 
@@ -42,19 +44,31 @@ class Tracer:
             log.warning("tracing failed", exc_info=True)
             return None
 
+    @contextmanager
+    def session(self, session_id: str) -> Iterator[None]:
+        """Put every observation opened inside this block into the session `session_id`."""
+        with ExitStack() as stack:
+            if self._langfuse is not None:
+                try:
+                    stack.enter_context(propagate_attributes(session_id=session_id))
+                except Exception:
+                    log.warning("tracing failed", exc_info=True)
+            yield
+
     def start_trace(
         self,
         name: str,
         *,
+        as_type: str = "span",
         metadata: Mapping[str, Any] | None = None,
         input_data: Any | None = None,
     ) -> Any | None:
-        """Open a span that groups several model calls into one trace."""
+        """Open the root observation that groups several model calls into one trace."""
         if self._langfuse is None:
             return None
         try:
             return self._langfuse.start_observation(
-                name=name, as_type="span", metadata=dict(metadata or {}), input=input_data
+                name=name, as_type=as_type, metadata=dict(metadata or {}), input=input_data
             )
         except Exception:
             log.warning("tracing failed", exc_info=True)
@@ -84,12 +98,14 @@ class Tracer:
             log.warning("tracing failed", exc_info=True)
             return None
 
-    def start_span(self, trace: Any | None, name: str, *, input_data: Any) -> Any | None:
-        """Open one step that is not a model call, such as a tool call, inside `trace`."""
+    def start_tool_call(
+        self, trace: Any | None, name: str, *, as_type: str, input_data: Any
+    ) -> Any | None:
+        """Open one tool call inside `trace`, as a `tool` or a `retriever` observation."""
         if trace is None:
             return None
         try:
-            return trace.start_observation(name=name, as_type="span", input=input_data)
+            return trace.start_observation(name=name, as_type=as_type, input=input_data)
         except Exception:
             log.warning("tracing failed", exc_info=True)
             return None

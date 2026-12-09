@@ -243,8 +243,10 @@ class Assistant:
         ask_seller = next((c for c in calls if c["name"] == "ask_seller"), None)
         if ask_seller is not None:
             tool_input = ask_seller.get("input") or {}
-            span = self._bedrock.tracer.start_span(self._trace, "ask_seller", input_data=tool_input)
-            self._bedrock.tracer.end(span)
+            observation = self._bedrock.tracer.start_tool_call(
+                self._trace, "ask_seller", as_type="tool", input_data=tool_input
+            )
+            self._bedrock.tracer.end(observation)
             return {
                 "done": True,
                 "asked_seller": True,
@@ -273,16 +275,21 @@ class Assistant:
     # ---------- tools ----------
 
     def traced_tool_call(self, call: dict[str, Any]) -> list[Source] | None:
-        """Run one tool call inside its own span (QB-12). None for a tool that does not
+        """Run one tool call inside its own observation (QB-12). None for a tool that does not
         exist: it is never run (QB-10)."""
         tool_input = call.get("input") or {}
-        span = self._bedrock.tracer.start_span(self._trace, call["name"], input_data=tool_input)
+        observation = self._bedrock.tracer.start_tool_call(
+            self._trace,
+            call["name"],
+            as_type="retriever" if call["name"] == "search_chunks" else "tool",
+            input_data=tool_input,
+        )
         returned: list[Source] | None = None
         if call["name"] == "get_facts":
             returned = context_sources(self._question)
         elif call["name"] == "search_chunks":
-            returned = self.search_chunks(str(tool_input.get("query", "")), span)
-        self._bedrock.tracer.end(span, output={"source_ids": [s.id for s in returned or []]})
+            returned = self.search_chunks(str(tool_input.get("query", "")), observation)
+        self._bedrock.tracer.end(observation, output={"source_ids": [s.id for s in returned or []]})
         return returned
 
     def search_chunks(self, query: str, span: Any | None) -> list[Source]:
