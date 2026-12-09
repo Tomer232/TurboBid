@@ -36,7 +36,8 @@ def settings_file() -> dict[str, str]:
 def unit_file(name: str) -> dict[str, list[str]]:
     """Each `Key=value` of a systemd unit, all sections together."""
     entries: dict[str, list[str]] = {}
-    for line in (DEPLOY / "systemd" / f"{name}.service").read_text(encoding="utf-8").splitlines():
+    contents = (DEPLOY / "systemd" / f"{name}.service").read_text(encoding="utf-8")
+    for line in contents.replace("\\\n", " ").splitlines():
         if "=" in line and not line.startswith("#"):
             key, _, value = line.partition("=")
             entries.setdefault(key, []).append(value)

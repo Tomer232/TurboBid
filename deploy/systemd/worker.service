@@ -1,12 +1,18 @@
 [Unit]
 Description=TurboBid queue worker (spec 011, H-2); health route on WORKER_HEALTH_HOST:WORKER_HEALTH_PORT
-After=network-online.target
-Wants=network-online.target
+After=network-online.target listing-api.service agent-api.service
+Wants=network-online.target listing-api.service agent-api.service
 
 [Service]
 User=turbobid
 Group=turbobid
 WorkingDirectory=/opt/turbobid/current
+# systemd starts the API processes before they can serve requests. Give them up to 30 s
+# before polling SQS or sweeping, then let the worker's normal retries handle any outage.
+ExecStartPre=-/usr/bin/timeout 30s /bin/sh -c 'until \
+  /usr/bin/curl --fail --silent --max-time 2 --output /dev/null http://127.0.0.1:8001/healthz && \
+  /usr/bin/curl --fail --silent --max-time 2 --output /dev/null http://127.0.0.1:8002/healthz; \
+  do sleep 1; done'
 ExecStart=/opt/turbobid/current/deploy/with_environment.sh worker /opt/turbobid/current/.venv/bin/python -m worker.main
 # Running handlers get 30 s to finish after SIGTERM (spec 005, W-7).
 TimeoutStopSec=45
