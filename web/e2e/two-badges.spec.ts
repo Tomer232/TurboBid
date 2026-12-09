@@ -7,16 +7,16 @@ const copy = {
   en: {
     notice: "Notices for Car", notices: "Notices", seller: "Disclosure complete", car: "Findings to review",
     grey: "Too little evidence to judge", featured: "Featured", allGreen: "all checks green",
-    documents: "Documents", visits: "Service visits", addDocuments: "Add documents",
+    documents: "Documents", publicDocuments: "Facts verified in documents", visits: "Service visits", addDocuments: "Add documents",
     fields: ["Date", "Odometer", "Garage", "Work", "Visit kind"], registered: "Registered garage: North Auto Service",
-    notVerified: "not verified", page1: "Page 1",
+    notVerified: "not verified", page1: "page 1",
     pageLimit: "A PDF document has at most 20 pages.",
     carName: "Car", claimsNudge: "Get the Har HaBituach insurance history report. It covers every insurer for three years.",
   },
   he: {
     notice: "הערות לתג הרכב", notices: "הערות", seller: "כל האסמכתאות הוצגו", car: "יש ממצאים שכדאי לבדוק",
     grey: "אין מספיק מידע להערכה", featured: "מומלץ", allGreen: "כל הבדיקות ירוקות",
-    documents: "מסמכים", visits: "ביקורים במוסך", addDocuments: "הוספת מסמכים",
+    documents: "מסמכים", publicDocuments: "עובדות שאומתו במסמכים", visits: "ביקורים במוסך", addDocuments: "הוספת מסמכים",
     fields: ["תאריך", "קילומטראז׳", "מוסך", "עבודה", "סוג הביקור"], registered: "מוסך מורשה: North Auto Service",
     notVerified: "לא אומת", page1: "עמוד 1",
     pageLimit: "במסמך PDF יכולים להיות עד 20 עמודים.",
@@ -98,7 +98,7 @@ for (const locale of LOCALES) {
       await mark.tap();
       await expect(page.getByRole("list", { name: labels.notices, exact: true }).getByRole("listitem")).toHaveCount(2);
       await expect(page.locator('#checks-heading + ul [data-badge="car"]')).toHaveAttribute("data-colour", "yellow");
-      await page.locator("#checks-heading + ul [data-badge=car]").tap();
+      await page.locator("#checks-heading + ul [data-badge=seller]").tap();
       await expect(mark).toHaveAttribute("aria-expanded", "false");
     });
   });
@@ -143,12 +143,14 @@ for (const locale of LOCALES) {
 
     await page.context().clearCookies();
     await page.goto(`/${locale}${listingPath}`);
-    await expect(visits.getByRole("listitem")).toHaveCount(2);
-    await expect(rows.first()).toContainText(labels.registered);
-    await expect(rows.first().locator("q").filter({ hasText: "Replaced the oil filter" })).toBeVisible();
-    await expect(rows.first()).toContainText(labels.page1);
-    await expect(rows.last()).not.toContainText("Repaired the window");
-    await expect(documents).not.toContainText("job-card.pdf");
+    const publicDocuments = page.getByRole("region", { name: labels.publicDocuments, exact: true });
+    const publicRows = publicDocuments.getByRole("group", { name: labels.visits, exact: true }).getByRole("listitem");
+    await expect(publicRows).toHaveCount(2);
+    await expect(publicRows.first()).toContainText(labels.registered);
+    await expect(publicRows.first().locator("q").filter({ hasText: "Replaced the oil filter" })).toBeVisible();
+    await expect(publicRows.first()).toContainText(labels.page1);
+    await expect(publicRows.last()).not.toContainText("Repaired the window");
+    await expect(publicDocuments).not.toContainText("job-card.pdf");
   });
 
   test(`037c AC-9: ${locale} Car nudge points to Har HaBituach`, async ({ page, request }) => {

@@ -97,7 +97,7 @@ test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without
   await expect(page.getByRole("region", { name: "Photos" }).getByRole("progressbar")).toHaveCount(0);
   await page.getByRole("button", { name: "Send for checks" }).click();
   await expect(page.locator("[data-status]")).toHaveText("Live", { timeout: 10_000 });
-  await expect(page.locator("main")).toContainText("The 18500 km mileage is the seller's word only");
+  await expect(page.locator('[data-badge="seller"] [data-colour]')).toHaveAttribute("data-colour", "yellow");
 
   const mileage = page.getByRole("region", { name: "Improve your checks" }).getByRole("region", { name: "Mileage" });
   await expect(mileage.getByRole("listitem")).toHaveCount(2);
