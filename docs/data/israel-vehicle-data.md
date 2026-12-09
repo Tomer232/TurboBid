@@ -104,7 +104,7 @@ Five more values turned up in a full read on 2 Dec 2026, 2,836 rows together (0.
 | חשמל/בנזין | hybrid_petrol | 173,104 |
 | חשמל/דיזל | hybrid_diesel | 1,083 |
 
-Plus a small LPG group. Hybrids are not always marked here (a 2018 hybrid can show as petrol); plug-in status is in the spec sheet field `technologiat_hanaa_nm` ("PLUG IN" or "הנעה רגילה").
+Plus a small LPG group. Hybrids are not always marked here (a 2018 hybrid can show as petrol); the spec sheet field `technologiat_hanaa_nm` says what the car is: "הנעה רגילה" (conventional), "היברידי רגיל" (a hybrid that does not plug in; the 2018 Kia Niro, read 9 Dec 2026) or "PLUG IN". Spec 036 uses it.
 
 **Body type** (`merkav`, model spec sheet). Every value in a full read of the 102,848 rows through the datastore API on 6 Dec 2026, mapped to the `body_type` filter of spec 015 (F-2, `listing.registry_body_types`). A value not in this table maps to `other` and is logged once per load with its count; a blank one is no body type.
 
