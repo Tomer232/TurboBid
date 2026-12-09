@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Last session | 2026-12-08 |
-| TurboBid `main` synced to | d9334e1 (PR #154, spec 032), deployed 8 Dec about 23:00 Israel time; listing migration head 0018. Last tag `v0.6.0` on a4445e7; `Unreleased` holds 027 to 032 |
-| Course repo synced to | 9c2c6ec (8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
+| Last session | 2026-12-09 |
+| TurboBid `main` synced to | a6b6575 (PR #158, spec 033), deployed 9 Dec about 09:46 Israel time; listing migration head 0019. Last tag `v0.6.0` on a4445e7; `Unreleased` holds 027 to 033 |
+| Course repo synced to | 9c2c6ec (unchanged on 9 Dec; 8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## First priority: functionality before visual polish (Tomer, 8 Dec)
 
@@ -29,6 +29,20 @@
 | Seller reply to the "keys" question | pass: `answered_by_seller` on the public listing, buyer notification `question_answered` created and sent |
 | New upload on a live listing (a plain test image on a demo listing, deleted afterwards) | pass: read as `other` with a summary, no badge change. A deploy restarted listing-service while the worker was publishing; the job was redelivered and finished 2 minutes later |
 | Second identical colour call | pass: 0.03 s, no new generation |
+
+**Spec 033 live check, 9 Dec about 09:50 Israel time, release a6b6575 (PR #158, an Opus Builder finished a run that had stopped mid-way):**
+
+| Check on the Audi | Result |
+|---|---|
+| Asker removes their own question (`DELETE /questions/{id}`) | pass: `204`; three stale test questions removed (the old `not_provided` list-price, two-part tyre and fuel questions); public total 19 to 16 |
+| Another user removes it; removing twice; a non-seller edits a reply | pass: `403 not_owner`, `404 question_not_found`, `403 not_owner` |
+| Readable citations on the page, Hebrew and English, signed out | pass for reverse camera, fuel, gearbox, seats, airbags, list price and colour change, each with its registry line; no Remove or Edit control shows |
+| Seller edits a reply; seller removes any question; the controls in the browser | **not checked:** needs the Audi seller's login (Tomer's account) |
+| p95 under 300 ms | not verifiable from outside: about 0.3 s per call including the network from Israel |
+
+- **Defect found:** citations of `test_valid_until`, `owner_count` and `mileage` show the raw quote because `fact_names` has no label for them (`original_use` and `owner_type` the same, per the Builder). A Sonnet Builder is on `fix/fact-name-labels`.
+- Two older tyre citations (`tyre_rear`, `tyre_front`) also show raw; probably they cite facts of the licence reading that "Check again" replaced (CL-3), not confirmed.
+- Accepted in review: the worker drops a `question_for_seller` email refused with `404 question_not_found` instead of retrying it into the dead-letter queue. The "edited" mark shows a full date and time.
 
 - [ ] **Still not exercised live:** a wrong-car document; a photo change on a live listing triggering a colour review; the whole flow through the browser UI in both languages (every check above went through the public API, not the pages).
 **Answer quality batch on the Audi, 8 Dec 21:20 Israel time, release 5e98ce3 (all 2.7 to 3.7 s):**
@@ -58,6 +72,7 @@
 - The public reply on the Audi's "keys" question was written by the Architect as Tomer for the test: "את מספר המפתחות אאשר בפגישה לפני סיום המכרז."
 
 ## Other open items and operating notes
+- [ ] **A real URL with the TurboBid name (Tomer, 9 Dec).** The site is reached by its bare IP address over HTTP. Get a domain name, point it at the instance's Elastic IP and serve HTTPS through Caddy. It also unblocks spec 012 (MCP), which is cut without HTTPS ("Needs Tomer" item 2). Tomer picks and pays for the name; the Architect then writes the brief for the DNS record and the Caddy change
 - **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; it is started by hand before each demo, the 13 Dec presentation and the 15 Dec review
 - **On hold (Tomer, 8 Dec, low on usage):** 024d (photo check, one Opus Builder; first part of 024 to drop) and spec 011 AC-9 (a broken commit leaves the previous release serving; a small Builder PR and its revert)
 - **Spec 024 AC-24:** Tomer runs it on the site. Needs a plate that is not listed yet: a typed plate in Hebrew, a plate photo from a phone, a licence photo, "my Audi", one draft taken to `checking` in the chat with a document from the attach icon
