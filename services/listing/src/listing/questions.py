@@ -1,5 +1,6 @@
 """Questions on a listing (spec 008a): a buyer asks, agent-service answers with quotes, and
-what the sources cannot answer goes to the seller, whose reply is published (Q-1 to Q-9).
+what the sources cannot answer goes to the seller, whose reply is published (Q-1 to Q-9). A
+partly answered question can instead be published as it is (spec 034, Q-23).
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ AI_RETRY_AFTER_SECONDS = 10
 
 HEBREW_LETTER = re.compile("[א-ת]")
 
-# QA-3, spec 031 PA-4: the only status changes a question can make.
+# QA-3, spec 031 PA-4, spec 034 PP-1: the only status changes a question can make.
 NEXT_STATUSES: dict[str, set[str]] = {
     QuestionStatus.pending.value: {
         QuestionStatus.answered.value,
@@ -57,7 +58,10 @@ NEXT_STATUSES: dict[str, set[str]] = {
         QuestionStatus.declined.value,
         QuestionStatus.failed.value,
     },
-    QuestionStatus.partly_answered.value: {QuestionStatus.answered_by_seller.value},
+    QuestionStatus.partly_answered.value: {
+        QuestionStatus.answered_by_seller.value,
+        QuestionStatus.accepted_by_seller.value,
+    },
     QuestionStatus.not_provided.value: {QuestionStatus.answered_by_seller.value},
 }
 
@@ -83,6 +87,7 @@ PUBLIC_QUESTION_STATUSES = (
     QuestionStatus.answered.value,
     *AWAITING_REPLY_STATUSES,
     QuestionStatus.answered_by_seller.value,
+    QuestionStatus.accepted_by_seller.value,
 )
 
 
@@ -353,6 +358,36 @@ def reply_to_question(
     question.seller_reply = body.text
     question.seller_replied_at = now
     add_event(db, QUESTION_ANSWERED, question_event(question, seller_id), now)
+    db.commit()
+    asker = db.get(User, question.asker_id)
+    return question_view(question, asker.display_name)
+
+
+@router.post(
+    "/questions/{question_id}/accept",
+    response_model=QuestionOut,
+    responses=errors(
+        (401, "not_authenticated"),
+        (403, "not_owner"),
+        (404, "question_not_found"),
+        (409, "question_not_partly_answered"),
+    ),
+)
+def publish_as_is(question_id: uuid.UUID, user: CurrentUser, db: DB) -> QuestionOut:
+    """Spec 034 PP-1 to PP-6: the listing's seller publishes a partly answered question as
+    it is, without a reply. Its cited sentences and note stay. The listing's status is not
+    checked, as for a reply. No event, so no notification, and no seller statement."""
+    question = locked_question(db, question_id)
+    seller_id = db.scalar(select(Listing.seller_id).where(Listing.id == question.listing_id))
+    if seller_id != user.id:
+        raise ProblemError(403, "not_owner", "Only the listing's seller may publish the answer.")
+    if not can_move(question.status, QuestionStatus.accepted_by_seller.value):
+        raise ProblemError(
+            409,
+            "question_not_partly_answered",
+            "Only a partly answered question can be published as it is.",
+        )
+    question.status = QuestionStatus.accepted_by_seller.value
     db.commit()
     asker = db.get(User, question.asker_id)
     return question_view(question, asker.display_name)

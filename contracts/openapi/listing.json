@@ -94,7 +94,7 @@
             "title": "Seller Reply Edited At"
           },
           "sentences": {
-            "description": "Empty unless the status is `answered` or `partly_answered`, or `answered_by_seller` after `partly_answered`",
+            "description": "Empty unless the status is `answered`, `partly_answered` or `accepted_by_seller`, or `answered_by_seller` after `partly_answered`",
             "items": {
               "$ref": "#/components/schemas/SentenceOut"
             },
@@ -108,7 +108,8 @@
               "not_provided",
               "declined",
               "failed",
-              "answered_by_seller"
+              "answered_by_seller",
+              "accepted_by_seller"
             ],
             "title": "Status",
             "type": "string"
@@ -145,7 +146,7 @@
                 "type": "null"
               }
             ],
-            "description": "`partly_answered` only: what is still unanswered, in the assistant's words and the question's language. Kept after the seller replies",
+            "description": "`partly_answered` only: what is still unanswered, in the assistant's words and the question's language. Kept after the seller replies or publishes the answer as it is",
             "title": "Unanswered Note"
           }
         },
@@ -4325,7 +4326,7 @@
             "title": "Seller Reply Edited At"
           },
           "sentences": {
-            "description": "Empty unless the status is `answered` or `partly_answered`, or `answered_by_seller` after `partly_answered`",
+            "description": "Empty unless the status is `answered`, `partly_answered` or `accepted_by_seller`, or `answered_by_seller` after `partly_answered`",
             "items": {
               "$ref": "#/components/schemas/SentenceOut"
             },
@@ -4339,7 +4340,8 @@
               "not_provided",
               "declined",
               "failed",
-              "answered_by_seller"
+              "answered_by_seller",
+              "accepted_by_seller"
             ],
             "title": "Status",
             "type": "string"
@@ -4376,7 +4378,7 @@
                 "type": "null"
               }
             ],
-            "description": "`partly_answered` only: what is still unanswered, in the assistant's words and the question's language. Kept after the seller replies",
+            "description": "`partly_answered` only: what is still unanswered, in the assistant's words and the question's language. Kept after the seller replies or publishes the answer as it is",
             "title": "Unanswered Note"
           }
         },
@@ -7932,6 +7934,90 @@
           }
         },
         "summary": "Remove Question",
+        "tags": [
+          "questions"
+        ]
+      }
+    },
+    "/api/v1/questions/{question_id}/accept": {
+      "post": {
+        "description": "Spec 034 PP-1 to PP-6: the listing's seller publishes a partly answered question as\nit is, without a reply. Its cited sentences and note stay. The listing's status is not\nchecked, as for a reply. No event, so no notification, and no seller statement.",
+        "operationId": "publish_as_is_api_v1_questions__question_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_owner"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "question_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "question_not_partly_answered"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Publish As Is",
         "tags": [
           "questions"
         ]

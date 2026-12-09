@@ -542,7 +542,8 @@ class Photo(Base):
 
 class QuestionStatus(enum.StrEnum):
     """Spec 008 QA-3: `pending` until agent-service answers; `not_provided` and
-    `partly_answered` (spec 031) until the seller replies."""
+    `partly_answered` (spec 031) until the seller replies, or, for `partly_answered`, until
+    the seller publishes it as it is (`accepted_by_seller`, spec 034)."""
 
     pending = "pending"
     answered = "answered"
@@ -551,6 +552,7 @@ class QuestionStatus(enum.StrEnum):
     declined = "declined"
     failed = "failed"
     answered_by_seller = "answered_by_seller"
+    accepted_by_seller = "accepted_by_seller"
 
 
 class Question(Base):
