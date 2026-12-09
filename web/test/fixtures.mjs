@@ -592,13 +592,25 @@ const OTHER_CITATIONS = [
  * @param {{ id: string, text: string, language: QuestionOut["language"], createdAt: string,
  *   status: QuestionOut["status"], sentences?: SentenceOut[],
  *   suggested?: QuestionOut["suggested_document_type"], note?: string | null,
- *   reply?: string | null }} fields
+ *   reply?: string | null, asker?: { id: string, display_name: string } }} fields
  * @returns {QuestionOut} */
-export function question({ id, text, language, createdAt, status, sentences = [], suggested = null, note = null, reply = null }) {
+export function question({
+  id,
+  text,
+  language,
+  createdAt,
+  status,
+  sentences = [],
+  suggested = null,
+  note = null,
+  reply = null,
+  asker = USERS[1],
+}) {
   return {
     id,
     listing_id: LISTING_IDS.live,
-    asker_display_name: "Avi Buyer",
+    asker_id: asker.id,
+    asker_display_name: asker.display_name,
     text,
     language,
     created_at: createdAt,
@@ -608,8 +620,13 @@ export function question({ id, text, language, createdAt, status, sentences = []
     unanswered_note: note,
     seller_reply: reply,
     seller_replied_at: reply ? createdAt : null,
+    seller_reply_edited_at: null,
   };
 }
+
+/** Someone who asked on the live Mazda and has no account in the mock: the buyer did not
+ * ask their question, so the buyer may not remove it (spec 033 QM-10). */
+export const OTHER_ASKER = { id: "7d1c3f3e-0000-4000-8000-000000000003", display_name: "Noa Cohen" };
 
 /** The live Mazda's published questions, newest first: answered, not provided (asked in
  * Hebrew), and answered by the seller.
@@ -640,6 +657,7 @@ export function liveListingQuestions(nowMs) {
       createdAt: at(3),
       status: "answered_by_seller",
       reply: "יש שני מפתחות.",
+      asker: OTHER_ASKER,
     }),
   ];
 }

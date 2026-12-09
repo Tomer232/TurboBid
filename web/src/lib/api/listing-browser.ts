@@ -152,6 +152,19 @@ export function replyToQuestion(questionId: string, text: string): Promise<Quest
   });
 }
 
+/** Spec 033 QM-6: the seller replaces the text of their published reply. */
+export function editReply(questionId: string, text: string): Promise<QuestionOut> {
+  return apiRequest(`${BASE}/questions/${encodeURIComponent(questionId)}/reply`, {
+    method: "PATCH",
+    ...jsonBody({ text }),
+  });
+}
+
+/** Spec 033 QM-1: the listing's seller, or the asker, removes a question. */
+export function removeQuestion(questionId: string): Promise<void> {
+  return apiRequest(`${BASE}/questions/${encodeURIComponent(questionId)}`, { method: "DELETE" });
+}
+
 export function getAwaitingReplies(): Promise<AwaitingReplyList> {
   return apiRequest(`${BASE}/users/me/questions/awaiting-reply`, { cache: "no-store" });
 }

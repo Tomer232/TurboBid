@@ -11,6 +11,10 @@ interface ListingQuestions {
   /** The published questions, newest first. */
   questions: QuestionOut[];
   replaceQuestion: (question: QuestionOut) => void;
+  /** Spec 033 QM-11: a removed question leaves the list without a reload. */
+  dropQuestion: (questionId: string) => void;
+  /** Spec 033 QM-5, QM-9: only a live car's questions can be removed or replies edited. */
+  live: boolean;
 }
 
 const ListingQuestionsContext = createContext<ListingQuestions | null>(null);
@@ -48,8 +52,12 @@ export function CarQuestions({ listingId, sellerId, live, initialQuestions, chil
     setQuestions((current) => current.map((question) => (question.id === replied.id ? replied : question)));
   }
 
+  function dropQuestion(questionId: string) {
+    setQuestions((current) => current.filter((question) => question.id !== questionId));
+  }
+
   return (
-    <ListingQuestionsContext.Provider value={{ questions, replaceQuestion }}>
+    <ListingQuestionsContext.Provider value={{ questions, replaceQuestion, dropQuestion, live }}>
       {showsBar && <SkipToChatBar label={t("skip_to_question_bar")} />}
       {children}
       {showsBar && <AskBar listingId={listingId} onAsked={addQuestion} />}

@@ -383,6 +383,124 @@ describe("a question the sources answer in part (spec 031)", () => {
   });
 });
 
+describe("removing a question and editing a reply (spec 033)", () => {
+  const ANSWERED_ITEM = () => itemOf(QUESTION_IDS.answered);
+  const REPLIED_ITEM = () => itemOf(QUESTION_IDS.answeredBySeller);
+
+  function removeButtons(): HTMLElement[] {
+    return screen.queryAllByRole("button", { name: "Remove" });
+  }
+
+  it("AC-9 / QM-10: signed out, and as another user, no control shows", () => {
+    renderSection({ user: null });
+    expect(removeButtons()).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Edit reply" })).toBeNull();
+  });
+
+  it("AC-9 / QM-10: the asker sees Remove on their own questions only, and no Edit reply", () => {
+    renderSection({ user: BUYER });
+    expect(within(ANSWERED_ITEM()).getByRole("button", { name: "Remove" })).toBeInTheDocument();
+    expect(within(REPLIED_ITEM()).queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit reply" })).toBeNull();
+  });
+
+  it("AC-9 / QM-10: the seller sees Remove on every question and Edit reply on their reply only", () => {
+    renderSection({ user: SELLER_USER });
+    expect(removeButtons()).toHaveLength(3);
+    const edits = screen.getAllByRole("button", { name: "Edit reply" });
+    expect(edits).toHaveLength(1);
+    expect(REPLIED_ITEM()).toContainElement(edits[0]);
+  });
+
+  it("QM-5, QM-9: on a closed listing nobody gets a control", () => {
+    renderSection({ user: SELLER_USER, status: "closed" });
+    expect(removeButtons()).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Edit reply" })).toBeNull();
+  });
+
+  it("AC-9 / QM-11: Remove asks first, saying it cannot be undone; cancel keeps the question with no request", () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    renderSection({ user: SELLER_USER });
+    fireEvent.click(within(ANSWERED_ITEM()).getByRole("button", { name: "Remove" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove this question?" });
+    expect(dialog).toHaveTextContent("This cannot be undone.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(questionItems()).toHaveLength(3);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("AC-9 / QM-11: confirmed, the card leaves the list without a reload and the count drops by one", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    renderSection({ user: SELLER_USER, locale: "he" });
+    fireEvent.click(within(ANSWERED_ITEM()).getByRole("button", { name: "הסרה" }));
+    const dialog = screen.getByRole("dialog", { name: "להסיר את השאלה?" });
+    expect(dialog).toHaveTextContent("אי אפשר לבטל את הפעולה.");
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "הסרת השאלה" })));
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(`/api/listing/questions/${QUESTION_IDS.answered}`);
+    expect(init?.method).toBe("DELETE");
+    expect(questionItems()).toHaveLength(2);
+    expect(screen.queryByText("Were there any insurance claims?")).toBeNull();
+  });
+
+  it("QM-14: a refused removal shows the problem in the dialog and keeps the question", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse(409, { status: 409, code: "listing_closed", request_id: "r-4" }),
+    );
+    renderSection({ user: BUYER });
+    fireEvent.click(within(ANSWERED_ITEM()).getByRole("button", { name: "Remove" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove question" })));
+
+    expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
+      "This auction has ended, so its questions and answers can no longer change.",
+    );
+    expect(questionItems()).toHaveLength(3);
+  });
+
+  it("AC-10 / QM-12: Edit reply opens the reply prefilled; cancel changes nothing", () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    renderSection({ user: SELLER_USER });
+    fireEvent.click(screen.getByRole("button", { name: "Edit reply" }));
+    expect(within(REPLIED_ITEM()).getByLabelText("Your reply")).toHaveValue("יש שני מפתחות.");
+    expect(within(REPLIED_ITEM()).queryByTestId("seller-reply")).toBeNull();
+    fireEvent.click(within(REPLIED_ITEM()).getByRole("button", { name: "Cancel" }));
+
+    expect(within(REPLIED_ITEM()).getByTestId("seller-reply")).toHaveTextContent("יש שני מפתחות.");
+    expect(within(REPLIED_ITEM()).queryByLabelText("Your reply")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("AC-10 / QM-7, QM-12: saved, the new text and the edited mark show without a reload", async () => {
+    const editedAt = "2026-12-05T09:30:00Z";
+    const edited = { ...liveListingQuestions(NOW)[2], seller_reply: "שלושה מפתחות.", seller_reply_edited_at: editedAt };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, edited));
+    renderSection({ user: SELLER_USER });
+    fireEvent.click(screen.getByRole("button", { name: "Edit reply" }));
+    fireEvent.change(within(REPLIED_ITEM()).getByLabelText("Your reply"), { target: { value: "  שלושה מפתחות.  " } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save reply" })));
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(`/api/listing/questions/${QUESTION_IDS.answeredBySeller}/reply`);
+    expect(init?.method).toBe("PATCH");
+    expect(JSON.parse(String(init?.body))).toEqual({ text: "שלושה מפתחות." });
+    const reply = within(REPLIED_ITEM()).getByTestId("seller-reply");
+    expect(reply).toHaveTextContent("שלושה מפתחות.");
+    expect(within(reply).getByTestId("reply-edited")).toHaveTextContent(/^Edited \S+/);
+    expect(screen.getByRole("button", { name: "Edit reply" })).toBeInTheDocument();
+  });
+
+  it("QM-14: in Hebrew, the edited mark and the controls are worded in Hebrew", () => {
+    const edited = { ...liveListingQuestions(NOW)[2], seller_reply_edited_at: new Date(NOW).toISOString() };
+    renderSection({ user: SELLER_USER, locale: "he", questions: [edited] });
+    expect(screen.getByTestId("reply-edited")).toHaveTextContent(/^נערכה /);
+    expect(screen.getByRole("button", { name: "עריכת התשובה" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "הסרה" })).toBeInTheDocument();
+  });
+});
+
 describe("readable fact citations (spec 033 CL-1 to CL-3)", () => {
   function citing(factId: string, quote: string): QuestionOut {
     return askedQuestion("answered", {
@@ -486,6 +604,32 @@ describe("questions waiting on my listings (Q-4.b)", () => {
 
     expect(within(questionItems()[0]).getByTestId("seller-reply")).toHaveTextContent("Two keys.");
     expect(screen.getAllByLabelText("Your reply")).toHaveLength(1);
+  });
+
+  it("AC-11 / QM-13: the seller removes a question through the confirmation and it leaves the list", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) =>
+        init?.method === "DELETE" ? new Response(null, { status: 204 }) : jsonResponse(200, { items: waiting }),
+      );
+    renderInApp(<AwaitingReplies />, { user: SELLER_USER });
+    await screen.findByText("Oldest question");
+    fireEvent.click(within(questionItems()[0]).getByRole("button", { name: "Remove" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove question" })));
+
+    expect(String(fetchMock.mock.calls[1][0])).toBe(`/api/listing/questions/${waiting[0].id}`);
+    expect(questionItems().map((item) => item.textContent)).toEqual([expect.stringContaining("Newer question")]);
+  });
+
+  it("AC-11: removing the last waiting question says nothing is waiting", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) =>
+      init?.method === "DELETE" ? new Response(null, { status: 204 }) : jsonResponse(200, { items: [waiting[0]] }),
+    );
+    renderInApp(<AwaitingReplies />, { user: SELLER_USER });
+    await screen.findByText("Oldest question");
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove question" })));
+    expect(screen.getByText("No questions are waiting for your reply.")).toBeInTheDocument();
   });
 
   it("says so when nothing is waiting", async () => {

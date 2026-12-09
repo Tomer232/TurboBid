@@ -219,6 +219,99 @@ for (const locale of LOCALES) {
   });
 }
 
+/** Spec 033: the controls and dialog in each language. */
+const MANAGE = {
+  en: {
+    remove: "Remove",
+    dialog: "Remove this question?",
+    confirm: "Remove question",
+    cancel: "Cancel",
+    editReply: "Edit reply",
+    replyLabel: "Your reply",
+    save: "Save reply",
+    edited: "Edited",
+    awaiting: "Questions waiting for your reply",
+    awaitingEmpty: "No questions are waiting for your reply.",
+  },
+  he: {
+    remove: "הסרה",
+    dialog: "להסיר את השאלה?",
+    confirm: "הסרת השאלה",
+    cancel: "ביטול",
+    editReply: "עריכת התשובה",
+    replyLabel: "התשובה שלך",
+    save: "שמירת התשובה",
+    edited: "נערכה",
+    awaiting: "שאלות שמחכות לתשובה שלך",
+    awaitingEmpty: "אין שאלות שמחכות לתשובה שלך.",
+  },
+};
+
+const ANSWERED_QUESTION = "Were there any insurance claims?";
+const OTHER_ASKERS_QUESTION = "How many keys come with the car?";
+const WAITING_QUESTION = "האם יש שעבוד על הרכב?";
+
+for (const locale of LOCALES) {
+  const words = MANAGE[locale];
+
+  test(`spec 033 AC-9: the seller removes a question after confirming, and cancel keeps it, in ${locale}`, async ({ page }) => {
+    await openSignedIn(page, SELLER_ACCOUNT, locale, LIVE_LISTING);
+    const answered = questionItem(page, ANSWERED_QUESTION);
+    await answered.getByRole("button", { name: words.remove, exact: true }).click();
+    await page.getByRole("dialog", { name: words.dialog }).getByRole("button", { name: words.cancel }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(answered).toBeVisible();
+
+    await answered.getByRole("button", { name: words.remove, exact: true }).click();
+    await page.getByRole("dialog", { name: words.dialog }).getByRole("button", { name: words.confirm }).click();
+    await expect(answered).toHaveCount(0);
+    await expect(page.locator("li[data-question-status]")).toHaveCount(2);
+
+    await page.reload();
+    await expect(questionItem(page, ANSWERED_QUESTION)).toHaveCount(0);
+  });
+
+  test(`spec 033 AC-9: the asker sees Remove on their own question only, and a visitor sees none, in ${locale}`, async ({
+    page,
+  }) => {
+    await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
+    await expect(questionItem(page, ANSWERED_QUESTION).getByRole("button", { name: words.remove, exact: true })).toBeVisible();
+    await expect(questionItem(page, OTHER_ASKERS_QUESTION).getByRole("button", { name: words.remove, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: words.editReply })).toHaveCount(0);
+
+    await page.context().clearCookies();
+    await page.goto(`/${locale}${LIVE_LISTING}`);
+    await expect(page.locator("li[data-question-status]").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: words.remove, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: words.editReply })).toHaveCount(0);
+  });
+
+  test(`spec 033 AC-10: the seller edits a reply and sees it edited without a reload, in ${locale}`, async ({ page }) => {
+    await openSignedIn(page, SELLER_ACCOUNT, locale, LIVE_LISTING);
+    const replied = questionItem(page, OTHER_ASKERS_QUESTION);
+    await replied.getByRole("button", { name: words.editReply }).click();
+    await expect(replied.getByLabel(words.replyLabel)).toHaveValue("יש שני מפתחות.");
+    await replied.getByLabel(words.replyLabel).fill("יש שלושה מפתחות.");
+    await replied.getByRole("button", { name: words.save }).click();
+
+    await expect(replied.getByTestId("seller-reply")).toContainText("יש שלושה מפתחות.");
+    await expect(replied.getByTestId("reply-edited")).toContainText(words.edited);
+    await expect(replied.getByLabel(words.replyLabel)).toHaveCount(0);
+  });
+
+  test(`spec 033 AC-11: on the awaiting-reply page the seller removes a question and it leaves the list, in ${locale}`, async ({
+    page,
+  }) => {
+    await openSignedIn(page, SELLER_ACCOUNT, locale, "/me/listings");
+    const waiting = page.getByRole("region", { name: words.awaiting });
+    const question = waiting.locator("li[data-question-status]").filter({ hasText: WAITING_QUESTION });
+    await question.getByRole("button", { name: words.remove, exact: true }).click();
+    await page.getByRole("dialog", { name: words.dialog }).getByRole("button", { name: words.confirm }).click();
+    await expect(question).toHaveCount(0);
+    await expect(waiting).toContainText(words.awaitingEmpty);
+  });
+}
+
 /** The 010c pages, each with the account that sees its question or reply boxes. */
 const QUESTION_PAGES = [
   { name: "the listing page, as a buyer", path: LIVE_LISTING, account: BUYER_ACCOUNT },

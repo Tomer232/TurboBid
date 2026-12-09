@@ -321,6 +321,8 @@
     "listing_not_live": "המכרז הזה כבר לא פעיל.",
     "question_not_awaiting_reply": "לשאלה הזו כבר יש תשובה.",
     "question_not_found": "השאלה הזו כבר לא קיימת.",
+    "question_not_answered_by_seller": "לשאלה הזו אין תשובה שלך שאפשר לערוך.",
+    "listing_closed": "המכרז הסתיים, ולכן אי אפשר עוד לשנות את השאלות והתשובות שלו.",
     "find_unavailable": "החיפוש לפי תיאור לא זמין כרגע. אפשר לנסות שוב מאוחר יותר.",
     "text_unavailable": "כתיבת המודעה לא זמינה כרגע.",
     "mileage_below_registry": "הקילומטראז׳ נמוך מהקריאה שנרשמה במאגר בטסט האחרון של הרכב.",
@@ -735,7 +737,17 @@
     "reply_submit": "פרסום התשובה",
     "replying": "מפרסמים",
     "awaiting_heading": "שאלות שמחכות לתשובה שלך",
-    "awaiting_empty": "אין שאלות שמחכות לתשובה שלך."
+    "awaiting_empty": "אין שאלות שמחכות לתשובה שלך.",
+    "remove": "הסרה",
+    "remove_title": "להסיר את השאלה?",
+    "remove_body": "השאלה, התשובה וכל תגובה עליה לא יופיעו עוד במודעה. אי אפשר לבטל את הפעולה.",
+    "remove_confirm": "הסרת השאלה",
+    "removing": "מסירים",
+    "cancel": "ביטול",
+    "edit_reply": "עריכת התשובה",
+    "edit_reply_submit": "שמירת התשובה",
+    "saving_reply": "שומרים",
+    "reply_edited": "נערכה <ltr>{date}</ltr>"
   },
   "question_language": {
     "not_provided": "המסמכים של המודעה לא עונים על זה. השאלה נשלחה למוכר.",

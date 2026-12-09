@@ -1,14 +1,17 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { FactSource } from "@/components/badges/ReasonSources";
 import { BIDI_TAGS } from "@/components/text/Bidi";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { QuestionOut } from "@/lib/api/types";
 import { Answer } from "./Answer";
+import { EditReplyForm } from "./EditReplyForm";
 import { NotProvided } from "./NotProvided";
+import { RemoveQuestion } from "./RemoveQuestion";
 import { ReplyForm } from "./ReplyForm";
 import { SellerReply } from "./SellerReply";
 import { UnansweredNote } from "./UnansweredNote";
@@ -23,7 +26,13 @@ interface QuestionItemProps {
   factSources: Map<string, FactSource>;
   /** True for the listing's seller: a question waiting for a reply gets a reply box. */
   canReply: boolean;
+  /** Spec 033 QM-10: true for the seller of a live listing; their reply gets Edit reply. */
+  canEditReply: boolean;
+  /** Spec 033 QM-10: true for the seller and for the question's asker, on a live listing. */
+  canRemove: boolean;
+  /** A reply published or edited. */
   onReplied: (question: QuestionOut) => void;
+  onRemoved: (questionId: string) => void;
   /** Shown above the question, such as the listing it was asked on. */
   context?: ReactNode;
 }
@@ -31,10 +40,30 @@ interface QuestionItemProps {
 /** Q-5.a, Q-4.a, Q-4.b, spec 031 PA-6: one question, who asked it and when, and what answered
  * it: the listing's sources, nobody yet, or the seller. A partly answered question shows its
  * cited sentences and the note on what is still unanswered, then, once the seller replies,
- * the cited sentences and the reply. */
-export function QuestionItem({ question, factSources, canReply, onReplied, context }: QuestionItemProps) {
+ * the cited sentences and the reply. Spec 033: the seller edits their reply in place, and the
+ * seller or the asker removes the question. */
+export function QuestionItem({
+  question,
+  factSources,
+  canReply,
+  canEditReply,
+  canRemove,
+  onReplied,
+  onRemoved,
+  context,
+}: QuestionItemProps) {
   const t = useTranslations("questions");
   const formats = useFormats();
+  const [editing, setEditing] = useState(false);
+  const awaitingReply = question.status === "not_provided" || question.status === "partly_answered";
+  const sellerReply = question.status === "answered_by_seller" ? question.seller_reply : null;
+  const showsEdit = canEditReply && sellerReply !== null && !editing;
+
+  function keepEdit(edited: QuestionOut) {
+    setEditing(false);
+    onReplied(edited);
+  }
+
   return (
     <li id={questionAnchor(question.id)} className="scroll-mt-4" data-question-status={question.status}>
       <Card className="gap-2 p-4">
@@ -53,7 +82,7 @@ export function QuestionItem({ question, factSources, canReply, onReplied, conte
         {question.status === "partly_answered" && question.unanswered_note && (
           <UnansweredNote note={question.unanswered_note} language={question.language} />
         )}
-        {(question.status === "not_provided" || question.status === "partly_answered") && (
+        {awaitingReply && (
           <>
             <NotProvided
               language={question.language}
@@ -63,8 +92,26 @@ export function QuestionItem({ question, factSources, canReply, onReplied, conte
             {canReply && <ReplyForm questionId={question.id} onReplied={onReplied} />}
           </>
         )}
-        {question.status === "answered_by_seller" && question.seller_reply && (
-          <SellerReply reply={question.seller_reply} />
+        {sellerReply !== null &&
+          (editing ? (
+            <EditReplyForm
+              questionId={question.id}
+              reply={sellerReply}
+              onEdited={keepEdit}
+              onCancel={() => setEditing(false)}
+            />
+          ) : (
+            <SellerReply reply={sellerReply} editedAt={question.seller_reply_edited_at} />
+          ))}
+        {(showsEdit || canRemove) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {showsEdit && (
+              <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
+                {t("edit_reply")}
+              </Button>
+            )}
+            {canRemove && <RemoveQuestion questionId={question.id} onRemoved={onRemoved} />}
+          </div>
         )}
       </Card>
     </li>

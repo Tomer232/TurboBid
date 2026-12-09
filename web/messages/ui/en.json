@@ -321,6 +321,8 @@
     "listing_not_live": "This auction is no longer live.",
     "question_not_awaiting_reply": "This question already has a reply.",
     "question_not_found": "This question no longer exists.",
+    "question_not_answered_by_seller": "This question has no reply of yours to edit.",
+    "listing_closed": "This auction has ended, so its questions and answers can no longer change.",
     "find_unavailable": "Finding cars by description is not available right now. Try again later.",
     "text_unavailable": "Writing the listing is not available right now.",
     "mileage_below_registry": "The mileage is lower than the registry's reading at the car's last test.",
@@ -735,7 +737,17 @@
     "reply_submit": "Publish reply",
     "replying": "Publishing",
     "awaiting_heading": "Questions waiting for your reply",
-    "awaiting_empty": "No questions are waiting for your reply."
+    "awaiting_empty": "No questions are waiting for your reply.",
+    "remove": "Remove",
+    "remove_title": "Remove this question?",
+    "remove_body": "The question, its answer and any reply will no longer appear on this listing. This cannot be undone.",
+    "remove_confirm": "Remove question",
+    "removing": "Removing",
+    "cancel": "Cancel",
+    "edit_reply": "Edit reply",
+    "edit_reply_submit": "Save reply",
+    "saving_reply": "Saving",
+    "reply_edited": "Edited <ltr>{date}</ltr>"
   },
   "question_language": {
     "not_provided": "This listing's documents do not answer this. The question was sent to the seller.",
