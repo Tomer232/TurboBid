@@ -223,6 +223,8 @@ class FakeNotificationService:
         default_factory=lambda: [httpx.Response(202, json={"run_id": OTHER_ID})]
     )
     requests: list[httpx.Request] = field(default_factory=list)
+    # Spec 033: questions removed before their notification was written.
+    removed_questions: set[str] = field(default_factory=set)
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -243,6 +245,8 @@ class FakeNotificationService:
 
     def _create(self, body: dict[str, Any]) -> httpx.Response:
         key = (body["event_id"], body["user_id"], body["kind"])
+        if body["params"].get("question_id") in self.removed_questions:
+            return problem(404, "question_not_found")
         if key in self.records:
             return httpx.Response(200, json=self.records[key])
         self.records[key] = {

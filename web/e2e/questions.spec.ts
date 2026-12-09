@@ -69,6 +69,7 @@ const FUEL_QUESTIONS = {
     askLabel: "Ask about this car",
     askButton: "Ask",
     sentence: "The car runs on petrol.",
+    readable: "Fuel: Petrol",
     registry: "Ministry of Transport registry, data as of",
   },
   he: {
@@ -76,12 +77,15 @@ const FUEL_QUESTIONS = {
     askLabel: "שאלה על הרכב",
     askButton: "שליחת השאלה",
     sentence: "הרכב מונע בבנזין.",
+    readable: "דלק: בנזין",
     registry: "מאגר משרד התחבורה, נתונים מתאריך",
   },
 };
 
 for (const locale of LOCALES) {
-  test(`spec 030 AC-6: an answer from the registry's fuel fact names the registry in ${locale}`, async ({ page }) => {
+  test(`spec 030 AC-6, spec 033 AC-12: an answer from the registry's fuel fact names the fuel and the registry in ${locale}`, async ({
+    page,
+  }) => {
     const fuel = FUEL_QUESTIONS[locale];
     await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
     await page.getByLabel(fuel.askLabel).fill(fuel.question);
@@ -92,21 +96,26 @@ for (const locale of LOCALES) {
     await expect(answered).toContainText(fuel.sentence);
     const citation = answered.locator('li[data-kind="fact"]');
     await expect(citation).toHaveCount(1);
-    await expect(citation).toContainText("fuel: petrol");
+    await expect(citation).toContainText(fuel.readable);
+    await expect(citation).not.toContainText("fuel: petrol");
     await expect(citation).toContainText(fuel.registry);
   });
 }
 
-/** Spec 032 AC-7: a list price and a reverse camera question in each language, with the quote
- * each answer cites. */
+/** Spec 032 AC-7, spec 033 AC-12: a list price and a reverse camera question in each language,
+ * each cited fact shown as its label and value. */
 const EQUIPMENT_QUESTIONS = {
   en: {
     askLabel: "Ask about this car",
     askButton: "Ask",
     registry: "Ministry of Transport registry, data as of",
     questions: [
-      { question: "What was the list price when new?", sentence: "The list price when new was ₪302,600.", quote: "list_price_nis: 302600" },
-      { question: "Does it have a reverse camera?", sentence: "The car has a reverse camera.", quote: "safety.reverse_camera: true" },
+      {
+        question: "What was the list price when new?",
+        sentence: "The list price when new was ₪302,600.",
+        quote: "List price when new (₪): 302600",
+      },
+      { question: "Does it have a reverse camera?", sentence: "The car has a reverse camera.", quote: "Reverse camera: Yes" },
     ],
   },
   he: {
@@ -114,8 +123,12 @@ const EQUIPMENT_QUESTIONS = {
     askButton: "שליחת השאלה",
     registry: "מאגר משרד התחבורה, נתונים מתאריך",
     questions: [
-      { question: "מה היה מחיר המחירון כשהרכב היה חדש?", sentence: "מחיר המחירון כחדש היה 302,600 ₪.", quote: "list_price_nis: 302600" },
-      { question: "יש לרכב מצלמת רוורס?", sentence: "לרכב יש מצלמת רוורס.", quote: "safety.reverse_camera: true" },
+      {
+        question: "מה היה מחיר המחירון כשהרכב היה חדש?",
+        sentence: "מחיר המחירון כחדש היה 302,600 ₪.",
+        quote: "מחיר מחירון כחדש (₪): 302600",
+      },
+      { question: "יש לרכב מצלמת רוורס?", sentence: "לרכב יש מצלמת רוורס.", quote: "מצלמת רוורס: כן" },
     ],
   },
 };
@@ -203,6 +216,99 @@ for (const locale of LOCALES) {
     await expect(replied.getByTestId("seller-reply")).toContainText(tyre.sellerStatement);
     await expect(replied.getByTestId("seller-reply")).toContainText("הרישיון בתוקף עד מרץ 2027.");
     await expect(replied.getByTestId("unanswered-note")).toHaveCount(0);
+  });
+}
+
+/** Spec 033: the controls and dialog in each language. */
+const MANAGE = {
+  en: {
+    remove: "Remove",
+    dialog: "Remove this question?",
+    confirm: "Remove question",
+    cancel: "Cancel",
+    editReply: "Edit reply",
+    replyLabel: "Your reply",
+    save: "Save reply",
+    edited: "Edited",
+    awaiting: "Questions waiting for your reply",
+    awaitingEmpty: "No questions are waiting for your reply.",
+  },
+  he: {
+    remove: "הסרה",
+    dialog: "להסיר את השאלה?",
+    confirm: "הסרת השאלה",
+    cancel: "ביטול",
+    editReply: "עריכת התשובה",
+    replyLabel: "התשובה שלך",
+    save: "שמירת התשובה",
+    edited: "נערכה",
+    awaiting: "שאלות שמחכות לתשובה שלך",
+    awaitingEmpty: "אין שאלות שמחכות לתשובה שלך.",
+  },
+};
+
+const ANSWERED_QUESTION = "Were there any insurance claims?";
+const OTHER_ASKERS_QUESTION = "How many keys come with the car?";
+const WAITING_QUESTION = "האם יש שעבוד על הרכב?";
+
+for (const locale of LOCALES) {
+  const words = MANAGE[locale];
+
+  test(`spec 033 AC-9: the seller removes a question after confirming, and cancel keeps it, in ${locale}`, async ({ page }) => {
+    await openSignedIn(page, SELLER_ACCOUNT, locale, LIVE_LISTING);
+    const answered = questionItem(page, ANSWERED_QUESTION);
+    await answered.getByRole("button", { name: words.remove, exact: true }).click();
+    await page.getByRole("dialog", { name: words.dialog }).getByRole("button", { name: words.cancel }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(answered).toBeVisible();
+
+    await answered.getByRole("button", { name: words.remove, exact: true }).click();
+    await page.getByRole("dialog", { name: words.dialog }).getByRole("button", { name: words.confirm }).click();
+    await expect(answered).toHaveCount(0);
+    await expect(page.locator("li[data-question-status]")).toHaveCount(2);
+
+    await page.reload();
+    await expect(questionItem(page, ANSWERED_QUESTION)).toHaveCount(0);
+  });
+
+  test(`spec 033 AC-9: the asker sees Remove on their own question only, and a visitor sees none, in ${locale}`, async ({
+    page,
+  }) => {
+    await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
+    await expect(questionItem(page, ANSWERED_QUESTION).getByRole("button", { name: words.remove, exact: true })).toBeVisible();
+    await expect(questionItem(page, OTHER_ASKERS_QUESTION).getByRole("button", { name: words.remove, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: words.editReply })).toHaveCount(0);
+
+    await page.context().clearCookies();
+    await page.goto(`/${locale}${LIVE_LISTING}`);
+    await expect(page.locator("li[data-question-status]").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: words.remove, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: words.editReply })).toHaveCount(0);
+  });
+
+  test(`spec 033 AC-10: the seller edits a reply and sees it edited without a reload, in ${locale}`, async ({ page }) => {
+    await openSignedIn(page, SELLER_ACCOUNT, locale, LIVE_LISTING);
+    const replied = questionItem(page, OTHER_ASKERS_QUESTION);
+    await replied.getByRole("button", { name: words.editReply }).click();
+    await expect(replied.getByLabel(words.replyLabel)).toHaveValue("יש שני מפתחות.");
+    await replied.getByLabel(words.replyLabel).fill("יש שלושה מפתחות.");
+    await replied.getByRole("button", { name: words.save }).click();
+
+    await expect(replied.getByTestId("seller-reply")).toContainText("יש שלושה מפתחות.");
+    await expect(replied.getByTestId("reply-edited")).toContainText(words.edited);
+    await expect(replied.getByLabel(words.replyLabel)).toHaveCount(0);
+  });
+
+  test(`spec 033 AC-11: on the awaiting-reply page the seller removes a question and it leaves the list, in ${locale}`, async ({
+    page,
+  }) => {
+    await openSignedIn(page, SELLER_ACCOUNT, locale, "/me/listings");
+    const waiting = page.getByRole("region", { name: words.awaiting });
+    const question = waiting.locator("li[data-question-status]").filter({ hasText: WAITING_QUESTION });
+    await question.getByRole("button", { name: words.remove, exact: true }).click();
+    await page.getByRole("dialog", { name: words.dialog }).getByRole("button", { name: words.confirm }).click();
+    await expect(question).toHaveCount(0);
+    await expect(waiting).toContainText(words.awaitingEmpty);
   });
 }
 

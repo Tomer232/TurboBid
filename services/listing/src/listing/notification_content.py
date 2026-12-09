@@ -70,8 +70,9 @@ def _check_failed_reason(locale: str, status_reason: dict[str, Any] | None) -> s
 
 
 def _question_text(db: Session, listing: Listing, question_id: uuid.UUID) -> str:
+    """Spec 033 NF-24: a removed question's text is never written into an email."""
     question = db.get(Question, question_id)
-    if question is None or question.listing_id != listing.id:
+    if question is None or question.listing_id != listing.id or question.removed_at is not None:
         raise ProblemError(404, "question_not_found", "No such question on this listing.")
     return question.text
 

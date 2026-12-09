@@ -13,11 +13,11 @@ export type EvidenceDocument = Pick<ListingDocumentOut, "document_type" | "facts
 
 export type FactSource =
   | { kind: "document"; documentType: DocumentType; fact: DocumentFactOut }
-  | { kind: "registry"; asOf: string }
-  | { kind: "seller" };
+  | { kind: "registry"; asOf: string; fact: ListingFactOut }
+  | { kind: "seller"; fact: ListingFactOut };
 
 /** Where each fact of a listing comes from, by fact id: its document, the registry or the
- * seller. */
+ * seller, with the fact itself. */
 export function indexFactSources(
   documents: EvidenceDocument[],
   facts: ListingFactOut[],
@@ -30,7 +30,7 @@ export function indexFactSources(
   );
   const fromRegistryOrSeller = facts.map((fact): [string, FactSource] => [
     fact.id,
-    fact.source === "registry" ? { kind: "registry", asOf: fact.as_of } : { kind: "seller" },
+    fact.source === "registry" ? { kind: "registry", asOf: fact.as_of, fact } : { kind: "seller", fact },
   ]);
   return new Map([...fromDocuments, ...fromRegistryOrSeller]);
 }

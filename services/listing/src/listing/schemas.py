@@ -742,13 +742,13 @@ class DocumentList(BaseModel):
 
 
 class ListingFactOut(BaseModel):
-    """A registry or seller fact, so a buyer can see where a reason comes from (C-12.a).
-
-    No value: the listing already shows the values elsewhere."""
+    """A registry or seller fact, so a buyer can see where a reason comes from (C-12.a), and
+    an answer citing it can show its label and value (spec 033 CL-1)."""
 
     id: uuid.UUID
     source: Literal["registry", "seller"]
     name: str
+    value: FactValue
     as_of: date
 
 
@@ -898,6 +898,9 @@ class QuestionOut(BaseModel):
 
     id: uuid.UUID
     listing_id: uuid.UUID
+    asker_id: uuid.UUID = Field(
+        description="So the page can offer the asker to remove their own question (spec 033)"
+    )
     asker_display_name: str
     text: str
     language: Locale
@@ -913,7 +916,10 @@ class QuestionOut(BaseModel):
         "words and the question's language. Kept after the seller replies"
     )
     seller_reply: str | None
-    seller_replied_at: datetime | None
+    seller_replied_at: datetime | None = Field(description="The first reply; an edit keeps it")
+    seller_reply_edited_at: datetime | None = Field(
+        description="The last edit of the reply (spec 033 QM-7); null if never edited"
+    )
 
 
 class QuestionPage(BaseModel):

@@ -95,12 +95,14 @@ def badge_reasons(db: Session, listing_id: uuid.UUID) -> list[ContextBadge]:
 
 
 def seller_statements(db: Session, listing_id: uuid.UUID) -> list[ContextStatement]:
-    """Q-9: the seller's replies on this listing are used to answer later questions."""
+    """Q-9: the seller's replies on this listing are used to answer later questions, in
+    their current text; a removed question's reply is not (spec 033 QM-2, QM-8)."""
     replied = db.scalars(
         select(Question)
         .where(
             Question.listing_id == listing_id,
             Question.status == QuestionStatus.answered_by_seller.value,
+            Question.removed_at.is_(None),
         )
         .order_by(Question.seller_replied_at, Question.id)
     )

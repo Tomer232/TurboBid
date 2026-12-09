@@ -99,6 +99,7 @@ def question_view(question: Question, asker_display_name: str) -> QuestionOut:
     return QuestionOut(
         id=question.id,
         listing_id=question.listing_id,
+        asker_id=question.asker_id,
         asker_display_name=asker_display_name,
         text=question.text,
         language=question.language,
@@ -109,6 +110,7 @@ def question_view(question: Question, asker_display_name: str) -> QuestionOut:
         unanswered_note=question.unanswered_note,
         seller_reply=question.seller_reply,
         seller_replied_at=question.seller_replied_at,
+        seller_reply_edited_at=question.seller_reply_edited_at,
     )
 
 
@@ -125,8 +127,9 @@ def question_event(question: Question, seller_id: uuid.UUID) -> dict[str, Any]:
 def check_rate_limit(
     db: Session, listing_id: uuid.UUID, asker_id: uuid.UUID, now: datetime
 ) -> None:
-    """QA-2: every question counts, whatever its status. Retry-After is the wait until the
-    oldest of the last ten is an hour old."""
+    """QA-2: every question counts, whatever its status, and removed ones too (spec 033
+    QM-3), so removing does not buy more questions. Retry-After is the wait until the oldest
+    of the last ten is an hour old."""
     recent = db.scalars(
         select(Question.created_at)
         .where(
@@ -179,7 +182,12 @@ def open_question(
 
 
 def locked_question(db: Session, question_id: uuid.UUID) -> Question:
-    question = db.scalar(select(Question).where(Question.id == question_id).with_for_update())
+    """Spec 033 QM-2: a removed question is not found, whatever is asked of it."""
+    question = db.scalar(
+        select(Question)
+        .where(Question.id == question_id, Question.removed_at.is_(None))
+        .with_for_update()
+    )
     if question is None:
         raise ProblemError(404, "question_not_found", "No such question.")
     return question
@@ -299,6 +307,7 @@ def list_questions(
         .where(
             Question.listing_id == listing_id,
             Question.status.in_(PUBLIC_QUESTION_STATUSES),
+            Question.removed_at.is_(None),
         )
     )
     total = db.scalar(select(func.count()).select_from(listed.subquery())) or 0
@@ -349,6 +358,75 @@ def reply_to_question(
     return question_view(question, asker.display_name)
 
 
+def check_listing_live(db: Session, listing_id: uuid.UUID) -> None:
+    """Spec 033 QM-5, QM-9: the Q&A a sale was decided on stays as the record."""
+    status = db.scalar(select(Listing.status).where(Listing.id == listing_id))
+    if status != ListingStatus.live.value:
+        raise ProblemError(
+            409, "listing_closed", "The Q&A of a closed listing can no longer change."
+        )
+
+
+@router.delete(
+    "/questions/{question_id}",
+    status_code=204,
+    responses=errors(
+        (401, "not_authenticated"),
+        (403, "not_owner"),
+        (404, "question_not_found"),
+        (409, "listing_closed"),
+    ),
+)
+def remove_question(question_id: uuid.UUID, user: CurrentUser, db: DB, clock: Clock) -> None:
+    """Spec 033 QM-1 to QM-5: the listing's seller removes any listed question on it, the
+    asker their own. The row stays, marked; no event and no notification."""
+    question = locked_question(db, question_id)
+    if question.status not in PUBLIC_QUESTION_STATUSES:
+        raise ProblemError(404, "question_not_found", "No such question.")
+    seller_id = db.scalar(select(Listing.seller_id).where(Listing.id == question.listing_id))
+    if user.id not in (seller_id, question.asker_id):
+        raise ProblemError(
+            403, "not_owner", "Only the listing's seller or the asker may remove a question."
+        )
+    check_listing_live(db, question.listing_id)
+    question.removed_at = clock()
+    question.removed_by = user.id
+    db.commit()
+
+
+@router.patch(
+    "/questions/{question_id}/reply",
+    response_model=QuestionOut,
+    responses=errors(
+        (401, "not_authenticated"),
+        (403, "not_owner"),
+        (404, "question_not_found"),
+        (409, "listing_closed"),
+        (409, "question_not_answered_by_seller"),
+        (422, "validation_error"),
+    ),
+)
+def edit_reply(
+    question_id: uuid.UUID, body: ReplyIn, user: CurrentUser, db: DB, clock: Clock
+) -> QuestionOut:
+    """Spec 033 QM-6 to QM-9: the seller replaces the text of their published reply. The
+    first reply time stays; the earlier text is not kept. No event and no notification."""
+    question = locked_question(db, question_id)
+    seller_id = db.scalar(select(Listing.seller_id).where(Listing.id == question.listing_id))
+    if seller_id != user.id:
+        raise ProblemError(403, "not_owner", "Only the listing's seller may edit the reply.")
+    check_listing_live(db, question.listing_id)
+    if question.status != QuestionStatus.answered_by_seller.value:
+        raise ProblemError(
+            409, "question_not_answered_by_seller", "This question has no reply to edit."
+        )
+    question.seller_reply = body.text
+    question.seller_reply_edited_at = clock()
+    db.commit()
+    asker = db.get(User, question.asker_id)
+    return question_view(question, asker.display_name)
+
+
 @router.get(
     "/users/me/questions/awaiting-reply",
     response_model=AwaitingReplyList,
@@ -365,6 +443,7 @@ def awaiting_reply(user: CurrentUser, db: DB) -> AwaitingReplyList:
         .where(
             Listing.seller_id == user.id,
             Question.status.in_(AWAITING_REPLY_STATUSES),
+            Question.removed_at.is_(None),
         )
         .order_by(Question.created_at, Question.id)
     ).all()

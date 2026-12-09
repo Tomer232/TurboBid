@@ -657,6 +657,7 @@ async function ask(request, response, listing, user) {
       note: answer.note,
     }),
     listing_id: listing.id,
+    asker_id: user.id,
     asker_display_name: user.display_name,
   };
   state.questions.unshift(asked);
@@ -672,6 +673,34 @@ async function reply(request, response, questionId, user) {
   if (!AWAITING_REPLY_STATUSES.has(asked.status)) return problem(response, 409, "question_not_awaiting_reply");
   const { text } = await readJson(request);
   Object.assign(asked, { status: "answered_by_seller", seller_reply: String(text).trim(), seller_replied_at: new Date().toISOString() });
+  send(response, 200, asked);
+}
+
+/** Spec 033 QM-1, QM-5: the listing's seller or the asker removes a listed question of a
+ * live listing; the mock forgets it. */
+function removeQuestion(response, questionId, user) {
+  if (!user) return problem(response, 401, "not_authenticated");
+  const asked = state.questions.find((candidate) => candidate.id === questionId);
+  if (!asked || !PUBLISHED_QUESTION_STATUSES.has(asked.status)) return problem(response, 404, "question_not_found");
+  const listing = state.listings.find((candidate) => candidate.id === asked.listing_id);
+  if (user.id !== listing.seller.id && user.id !== asked.asker_id) return problem(response, 403, "not_owner");
+  if (listing.status !== "live") return problem(response, 409, "listing_closed");
+  state.questions = state.questions.filter((candidate) => candidate !== asked);
+  response.writeHead(204);
+  response.end();
+}
+
+/** Spec 033 QM-6, QM-7: the seller replaces their published reply's text. */
+async function editReply(request, response, questionId, user) {
+  if (!user) return problem(response, 401, "not_authenticated");
+  const asked = state.questions.find((candidate) => candidate.id === questionId);
+  if (!asked) return problem(response, 404, "question_not_found");
+  const listing = state.listings.find((candidate) => candidate.id === asked.listing_id);
+  if (listing.seller.id !== user.id) return problem(response, 403, "not_owner");
+  if (listing.status !== "live") return problem(response, 409, "listing_closed");
+  if (asked.status !== "answered_by_seller") return problem(response, 409, "question_not_answered_by_seller");
+  const { text } = await readJson(request);
+  Object.assign(asked, { seller_reply: String(text).trim(), seller_reply_edited_at: new Date().toISOString() });
   send(response, 200, asked);
 }
 
@@ -794,6 +823,9 @@ async function route(request, response) {
   }
   const replyMatch = /^\/questions\/([^/]+)\/reply$/.exec(apiPath);
   if (replyMatch && method === "POST") return reply(request, response, replyMatch[1], user);
+  if (replyMatch && method === "PATCH") return editReply(request, response, replyMatch[1], user);
+  const questionMatch = /^\/questions\/([^/]+)$/.exec(apiPath);
+  if (questionMatch && method === "DELETE") return removeQuestion(response, questionMatch[1], user);
   if (apiPath.startsWith("/users/me")) {
     if (!user) return problem(response, 401, "not_authenticated");
     if (apiPath === "/users/me/listings") return myListings(response, user);

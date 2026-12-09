@@ -50,10 +50,18 @@ ROUTES = [
 ]
 
 
+# Spec 033: the question routes that change a question, by method.
+WRITE_ROUTES = [
+    ("DELETE", "/api/listing/questions/q-1", "/api/v1/questions/q-1"),
+    ("PATCH", "/api/listing/questions/q-1/reply", "/api/v1/questions/q-1/reply"),
+]
+
+
 class Upstream(ThreadingHTTPServer):
     def __init__(self, name: str, port: int) -> None:
         self.name = name
         self.paths: list[str] = []
+        self.methods: list[str] = []
         super().__init__(("127.0.0.1", port), RecordingHandler)
 
 
@@ -62,13 +70,14 @@ class RecordingHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         self.server.paths.append(self.path)
+        self.server.methods.append(self.command)
         body = self.server.name.encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
-    do_POST = do_GET
+    do_POST = do_DELETE = do_PATCH = do_GET
 
     def log_message(self, format: str, *args: object) -> None:
         pass
@@ -131,11 +140,11 @@ def proxy_port(
         process.wait(timeout=10)
 
 
-def request(port: int, path: str) -> tuple[int, str]:
+def request(port: int, path: str, method: str = "GET") -> tuple[int, str]:
     """Send `path` exactly as written: no client-side normalising or re-encoding."""
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:
-        connection.request("GET", path)
+        connection.request(method, path)
         response = connection.getresponse()
         return response.status, response.read().decode()
     finally:
@@ -169,3 +178,15 @@ def test_h3_routes_reach_the_right_service_and_path(
 
     assert (status, body) == (200, service)
     assert upstreams[service].paths[-1] == upstream_path
+
+
+@pytest.mark.parametrize(("method", "path", "upstream_path"), WRITE_ROUTES)
+def test_spec033_question_writes_reach_listing_service_with_their_method(
+    method: str, path: str, upstream_path: str, proxy_port: int, upstreams: dict[str, Upstream]
+) -> None:
+    """Spec 033 section 4: removing a question and editing a reply pass the proxy as sent."""
+    status, body = request(proxy_port, path, method)
+
+    assert (status, body) == (200, "listing")
+    assert upstreams["listing"].paths[-1] == upstream_path
+    assert upstreams["listing"].methods[-1] == method

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from worker.messages import InvalidPayload, Message, payload_id
+from worker.service_client import RejectedRequest
 
 if TYPE_CHECKING:
     from worker.handlers import Deps
@@ -110,10 +111,17 @@ def notify_question_for_seller(message: Message, deps: Deps) -> None:
     """NB-3: a question the assistant could not answer goes to the seller.
 
     Twice is harmless: the record is unique per event, user and kind; a sent one stops.
+    A question removed before its email was written is dropped (spec 033 QM-4, NF-24):
+    retrying cannot bring it back.
     """
     question_id = payload_id(message, "question_id")
     notice = _notice(message, "seller_id", "question_for_seller", question_id=question_id)
-    send_notification(notice, deps)
+    try:
+        send_notification(notice, deps)
+    except RejectedRequest as exc:
+        if (exc.status_code, exc.code) != (404, "question_not_found"):
+            raise
+        log.info("question removed; not notified", extra={"question_id": question_id})
 
 
 def notify_question_answered(message: Message, deps: Deps) -> None:

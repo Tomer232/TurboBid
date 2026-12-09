@@ -97,11 +97,13 @@ export interface ListingDocumentOut {
   facts: DocumentFactOut[];
 }
 
-/** A registry or seller fact, without its value: enough to name a reason's source. */
+/** A registry or seller fact: enough to name a reason's source, and to show an answer's
+ * citation of it as its label and value (spec 033 CL-1). */
 export interface ListingFactOut {
   id: string;
   source: "registry" | "seller";
   name: string;
+  value: boolean | number | string;
   as_of: string;
 }
 
@@ -385,6 +387,8 @@ export interface SentenceOut {
 export interface QuestionOut {
   id: string;
   listing_id: string;
+  /** Spec 033 QM-10: lets the asker remove their own question. */
+  asker_id: string;
   asker_display_name: string;
   text: string;
   language: QuestionLanguage;
@@ -396,6 +400,8 @@ export interface QuestionOut {
   unanswered_note: string | null;
   seller_reply: string | null;
   seller_replied_at: string | null;
+  /** Spec 033 QM-7: the last edit of the reply; null if never edited. */
+  seller_reply_edited_at: string | null;
 }
 
 export interface QuestionPage {

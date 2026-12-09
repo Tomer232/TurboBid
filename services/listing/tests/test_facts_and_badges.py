@@ -571,7 +571,8 @@ def test_ac19_public_listing_shows_verified_evidence_only(client, make_client, a
 def test_c12a_public_listing_names_registry_and_seller_facts_by_source(
     client, make_client, add_vehicle, engine
 ):
-    """C-12.a: registry and seller facts with their source and date, no value, no document fact."""
+    """C-12.a, spec 033 CL-1: registry and seller facts with their source, date and stored
+    value, so an answer citing one can show it; no document fact."""
     sign_up(client)
     listing_id, _ = live_with_evidence(client, add_vehicle, engine)
     body = make_client().get(f"/api/v1/listings/{listing_id}").json()
@@ -584,7 +585,8 @@ def test_c12a_public_listing_names_registry_and_seller_facts_by_source(
     assert {f["id"] for f in body["facts"]} == {
         fact_id for fact_id, fact in stored.items() if fact.source != "document"
     }
-    assert all(set(f) == {"id", "source", "name", "as_of"} for f in body["facts"])
+    assert all(set(f) == {"id", "source", "name", "value", "as_of"} for f in body["facts"])
+    assert all(f["value"] == stored[f["id"]].value for f in body["facts"])
 
 
 def test_ac19_seller_sees_nudges_every_document_and_unverified_facts(client, add_vehicle, engine):
@@ -617,7 +619,7 @@ def test_c12a_seller_view_names_registry_and_seller_facts_by_source(client, add_
     assert {f["id"] for f in body["facts"]} == {
         str(f.id) for f in facts_of(engine, listing_id) if f.source != "document"
     }
-    assert all(set(f) == {"id", "source", "name", "as_of"} for f in body["facts"])
+    assert all(set(f) == {"id", "source", "name", "value", "as_of"} for f in body["facts"])
 
 
 def test_v3_listing_not_yet_evaluated_has_no_badges(client, add_vehicle, engine):
