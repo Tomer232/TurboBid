@@ -87,7 +87,8 @@ def badge_source(badge: BadgeIn) -> Source:
         params = ", ".join(
             f"{name}={display_value(value)}" for name, value in sorted(reason.params.items())
         )
-        lines.append(f"reason {reason.rule_id}: {params}" if params else f"reason {reason.rule_id}")
+        label = f"reason {reason.rule_id} ({reason.level.value})"
+        lines.append(f"{label}: {params}" if params else label)
     return Source(
         id=f"badge:{badge.badge.value}",
         kind=CitationKind.badge,

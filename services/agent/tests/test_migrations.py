@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
-from agent_testkit import alembic_config, drop_agent_schema
+import uuid
+
+from agent.models import Chunk, ChunkKind
+from agent_testkit import (
+    alembic_config,
+    drop_agent_schema,
+    put_card,
+    seed_document_chunks,
+    stats_row,
+)
 from alembic import command
-from sqlalchemy import create_engine, inspect, text
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, create_engine, inspect, select, text
+from sqlalchemy.orm import Session
 
 
 def test_ac18_migration_applies_on_empty_database_and_downgrades(database_url, engine):
@@ -54,3 +65,33 @@ def test_ac18_migration_applies_on_empty_database_and_downgrades(database_url, e
 
     command.upgrade(cfg, "head")  # leave the database as the other tests expect it
     check.dispose()
+
+
+def test_ac9_migration_deletes_document_chunks_only(
+    database_url: str, engine: Engine, client: TestClient, listing_service
+) -> None:
+    """037a CK-4: upgrading a populated 027 corpus removes page-derived evidence."""
+    cfg = alembic_config(database_url)
+    command.downgrade(cfg, "0002")
+    listing_id = uuid.uuid4()
+    seed_document_chunks(client, uuid.uuid4(), listing_id, ["Legacy page text"])
+    put_card(client, listing_id, "Toyota Corolla")
+    listing_service.add(stats_row())
+    stats = {"make_code": "413", "model_code": "1092", "year": 2019}
+    assert client.put("/internal/v1/chunks/model-stats", json=stats).status_code == 200
+    with Session(engine) as db:
+        preserved = {
+            (chunk.id, chunk.embedded_text, tuple(chunk.embedding))
+            for chunk in db.scalars(select(Chunk).where(Chunk.kind != ChunkKind.document))
+        }
+
+    command.upgrade(cfg, "head")
+
+    assert len(preserved) == 2
+    with Session(engine) as db:
+        remaining = db.scalars(select(Chunk)).all()
+        assert {chunk.kind for chunk in remaining} == {
+            ChunkKind.listing_card,
+            ChunkKind.model_stats,
+        }
+        assert {(c.id, c.embedded_text, tuple(c.embedding)) for c in remaining} == preserved

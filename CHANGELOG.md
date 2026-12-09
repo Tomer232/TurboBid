@@ -4,6 +4,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ## Unreleased
 
+### Added
+
+- Read whole vehicle documents into a fixed fact catalogue, scrub private details and money, and build searchable chunks from verified facts. The assistant and search filters use the Seller and Car badges (spec 037a).
+
 ### Fixed
 
 - The listing assistant keeps cited answers after calling `ask_seller`, so the buyer sees what the sources answered and the seller is asked about the rest (spec 031, PA-8 to PA-11).

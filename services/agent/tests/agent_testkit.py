@@ -16,6 +16,8 @@ from typing import Any
 
 import httpx
 import pytest
+from agent.chunking import DocumentPiece
+from agent.documents import DocumentRevision, store_document
 from agent.models import VECTOR_DIMENSION
 from agent.settings import DEFAULT_EMBEDDING_MODEL_ID
 from alembic.config import Config
@@ -370,27 +372,28 @@ JPEG_BYTES = jpeg(400, 300)
 # ---------- model replies ----------
 
 
-def classified(document_type: str, *, blank: bool = False) -> dict[str, Any]:
-    return {"document_type": document_type, "blank": blank}
-
-
 def field(name: str, value: Any, quote: str, page: int = 1) -> dict[str, Any]:
     return {"name": name, "value": value, "quote": quote, "page": page}
 
 
 def extracted(
+    document_type: str,
     fields: list[dict[str, Any]] | None = None,
     *,
+    blank: bool = False,
     issue_date: str | None = None,
     issuer: str | None = None,
     transcript: list[str] | None = None,
-    summary: str | None = None,
+    personal_details: list[str] | None = None,
 ) -> dict[str, Any]:
-    reply: dict[str, Any] = {"issue_date": issue_date, "issuer": issuer}
-    if summary is None:
-        reply["fields"] = fields or []
-    else:
-        reply["summary"] = summary
+    reply: dict[str, Any] = {
+        "document_type": document_type,
+        "blank": blank,
+        "issue_date": issue_date,
+        "issuer": issuer,
+        "fields": fields or [],
+        "personal_details": personal_details or [],
+    }
     if transcript is not None:
         reply["transcript"] = [
             {"page": number, "text": text} for number, text in enumerate(transcript, start=1)
@@ -401,24 +404,22 @@ def extracted(
 # ---------- requests ----------
 
 
-def document_body(listing_id: uuid.UUID, pages: list[str], **overrides: Any) -> dict[str, Any]:
-    body: dict[str, Any] = {
-        "listing_id": str(listing_id),
-        "document_type": "inspection_report",
-        "issue_date": "2026-03-01",
-        "issuer": "Test Garage Ltd",
-        "pages": [{"page": number, "text": page} for number, page in enumerate(pages, start=1)],
-    }
-    body.update(overrides)
-    return body
-
-
-def put_document(
-    client: TestClient, document_id: uuid.UUID, body: dict[str, Any], status: int = 200
-) -> dict[str, Any]:
-    resp = client.put(f"/internal/v1/chunks/documents/{document_id}", json=body)
-    assert resp.status_code == status, resp.text
-    return resp.json()
+def seed_document_chunks(
+    client: TestClient,
+    document_id: uuid.UUID,
+    listing_id: uuid.UUID,
+    snippets: list[str],
+    revision: DocumentRevision | None = None,
+) -> None:
+    """Seed a small searchable corpus for tests that exercise retrieval or storage."""
+    prefix = "Vehicle inspection report / דוח בדיקת רכב | 2026-03-01 | Test Garage Ltd"
+    pieces = [
+        DocumentPiece(index + 1, index, text, f"{prefix}\n{text}")
+        for index, text in enumerate(snippets)
+    ]
+    state = client.app.state
+    with state.sessionmaker() as db:
+        store_document(db, state.bedrock, document_id, listing_id, pieces, revision)
 
 
 def put_card(client: TestClient, listing_id: uuid.UUID, card_text: str) -> dict[str, Any]:

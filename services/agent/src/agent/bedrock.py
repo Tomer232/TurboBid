@@ -72,6 +72,7 @@ class ModelCall:
     max_tokens: int
     effort: str
     trace_content: bool = True
+    trace_input: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -169,7 +170,7 @@ class BedrockClient:
         return self._ask(
             call.model_id,
             body,
-            _traceable_prompt(call) if call.trace_content else None,
+            _traceable_prompt(call) if call.trace_content else call.trace_input,
             {"effort": call.effort},
             trace,
             name,

@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 DocumentType = Literal[
     "vehicle_licence",
     "claims_report",
+    "insurance_policy",
     "inspection_report",
     "garage_invoice",
     "odometer_photo",

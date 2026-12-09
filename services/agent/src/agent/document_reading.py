@@ -1,37 +1,32 @@
-"""Reading one uploaded document (spec 006b): `POST /internal/v1/documents/read`.
-
-The file is fetched from S3, classified and read by the model, its fields are validated in
-code, and its text is indexed before the reading is returned (CK-2). Managed checks stage
-their chunks for listing-service to select alongside the reading.
-"""
+"""Read an uploaded file, validate and scrub its facts, and stage its chunks (037a)."""
 
 from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from typing import Any
 
 from fastapi import APIRouter, Request
 from sqlalchemy.orm import Session
 from tb_common.openapi import errors
 
 from agent.bedrock import BedrockClient
+from agent.chunking import document_pieces
 from agent.db import DB
+from agent.document_fields import SHORT_TEXT_LIMIT
 from agent.document_model import DocumentModel, Extraction, ExtractionInvalid
 from agent.document_source import DocumentSource, PdfCannotBeOpened, prepare_source
 from agent.documents import DocumentRevision, clear_legacy_chunks, store_document
-from agent.field_validation import parse_date, validate_fields
+from agent.field_validation import parse_date, quote_is_on_page, validate_fields
 from agent.image_scaling import ImageCannotBeOpened
-from agent.personal_details import remove_personal_details
+from agent.personal_details import private_spans, scrub_fields
 from agent.problems import EMBEDDING_ERROR_CODES
 from agent.schemas import (
     ContentType,
-    DocumentIn,
     DocumentReading,
     DocumentType,
     FieldStatus,
-    PageIn,
     ReadDocumentIn,
     ReadField,
     ReadMethod,
@@ -40,21 +35,7 @@ from agent.schemas import (
 )
 
 log = logging.getLogger("agent.document_reading")
-
 router = APIRouter(tags=["documents"])
-
-# Stored as facts only: a licence is compared with the registry, an odometer photo is one
-# number (CK-1).
-NOT_CHUNKED = {DocumentType.vehicle_licence, DocumentType.odometer_photo}
-
-
-@dataclass(frozen=True)
-class ReadResult:
-    reading: DocumentReading
-    # The text the quotes were checked against, which also becomes the chunks.
-    page_texts: dict[int, str]
-    # D-13: what the model listed as personal details, removed from the chunks only.
-    personal_details: tuple[str, ...] = ()
 
 
 @router.post(
@@ -68,7 +49,6 @@ class ReadResult:
     ),
 )
 def read_document(body: ReadDocumentIn, request: Request, db: DB) -> DocumentReading:
-    """Read one document and stage chunks when a check attempt is supplied."""
     state = request.app.state
     data = state.file_store.read(body.s3_bucket, body.s3_key)
     bedrock: BedrockClient = state.bedrock
@@ -83,16 +63,16 @@ def read_document(body: ReadDocumentIn, request: Request, db: DB) -> DocumentRea
             state.settings.document_max_output_tokens,
             state.settings.document_effort,
             trace,
+            body.document_id,
         )
-        result = read_file(
+        reading = read_file(
             data, body.content_type, body.document_id, body.plate, model, today_utc()
         )
-        store_chunks(db, bedrock, body, result)
+        store_chunks(db, bedrock, body, reading)
     except Exception as exc:
         bedrock.tracer.end(trace, error=type(exc).__name__)
         raise
-    reading = result.reading
-    bedrock.tracer.end(trace, output={"outcome": reading.outcome, "fields": len(reading.fields)})
+    bedrock.tracer.end(trace, output=reading_trace_output(reading))
     log.info(
         "document read",
         extra={
@@ -106,6 +86,10 @@ def read_document(body: ReadDocumentIn, request: Request, db: DB) -> DocumentRea
     return reading
 
 
+def reading_trace_output(reading: DocumentReading) -> dict[str, Any]:
+    return reading.model_dump(mode="json", include={"document_type", "outcome", "fields"})
+
+
 def today_utc() -> date:
     return datetime.now(UTC).date()
 
@@ -117,139 +101,128 @@ def read_file(
     listing_plate: str | None,
     model: DocumentModel,
     today: date,
-) -> ReadResult:
-    """Classify, extract and validate one file. Without `listing_plate` the other-car
-    check is skipped (the smoke script has no listing)."""
+) -> DocumentReading:
+    """Only the sanitised reading leaves the validation request."""
     try:
         source = prepare_source(data, content_type)
     except (PdfCannotBeOpened, ImageCannotBeOpened):
         return unreadable(document_id, ReadMethod.image, UnreadableReason.illegible)
+    method = source.read_method
     if source.page_count == 0:
-        return unreadable(document_id, source.read_method, UnreadableReason.empty)
+        return unreadable(document_id, method, UnreadableReason.empty)
     try:
-        classification = model.classify(source)
-        if classification.blank:
-            return unreadable(document_id, source.read_method, UnreadableReason.empty)
-        if classification.document_type == DocumentType.odometer_photo:
-            return read_odometer(source, document_id, model, today)
-        extraction = model.extract(source, classification.document_type)
+        extraction = model.extract(source, method)
+        if method == ReadMethod.text and broken_text_layer(source, extraction):
+            method = ReadMethod.image
+            extraction = model.extract(source, method)
+        if extraction.blank:
+            return unreadable(document_id, method, UnreadableReason.empty)
+        if extraction.document_type == DocumentType.odometer_photo:
+            second = model.extract(source, method)
+            number = odometer_value(extraction)
+            if second.blank or number is None or number != odometer_value(second):
+                return unreadable(document_id, method, UnreadableReason.illegible)
+            extraction.fields = [field for field in extraction.fields if field.name == "odometer"]
+            # Listing-service dates an undated odometer photo by its original upload day.
+            extraction.issue_date = None
     except ExtractionInvalid:
-        return unreadable(document_id, source.read_method, UnreadableReason.extraction_invalid)
-    return checked_reading(
-        source, document_id, classification.document_type, extraction, listing_plate, today
+        return unreadable(document_id, method, UnreadableReason.extraction_invalid)
+
+    pages = source.page_texts if method == ReadMethod.text else extraction.transcript_pages()
+    return checked_reading(document_id, method, extraction, pages, listing_plate, today)
+
+
+def broken_text_layer(source: DocumentSource, extraction: Extraction) -> bool:
+    found = sum(
+        quote_is_on_page(field.quote, source.page_texts.get(field.page), allow_reordered=True)
+        for field in extraction.fields
     )
-
-
-def checked_reading(
-    source: DocumentSource,
-    document_id: uuid.UUID,
-    document_type: DocumentType,
-    extraction: Extraction,
-    listing_plate: str | None,
-    today: date,
-) -> ReadResult:
-    page_texts = source.page_texts or extraction.transcript_pages()
-    fields = validate_fields(document_type, extraction.extracted_fields(), page_texts, today)
-    if listing_plate and is_other_car(document_type, fields, listing_plate):
-        reading = DocumentReading(
-            document_id=document_id,
-            outcome=ReadOutcome.other_car,
-            document_type=document_type,
-            read_method=source.read_method,
-        )
-        return ReadResult(reading, page_texts)
-    reading = DocumentReading(
-        document_id=document_id,
-        outcome=ReadOutcome.read,
-        document_type=document_type,
-        read_method=source.read_method,
-        issue_date=document_issue_date(extraction.issue_date, today),
-        issuer=extraction.issuer.strip() if extraction.issuer else None,
-        summary=extraction.summary,
-        fields=fields,
-    )
-    return ReadResult(reading, page_texts, tuple(extraction.personal_details))
-
-
-def read_odometer(
-    source: DocumentSource, document_id: uuid.UUID, model: DocumentModel, today: date
-) -> ReadResult:
-    """EX-4, D-10: two separate reads; the number is kept only when both are the same
-    integer."""
-    first = model.extract(source, DocumentType.odometer_photo)
-    second = model.extract(source, DocumentType.odometer_photo)
-    number = odometer_value(first)
-    if number is None or number != odometer_value(second):
-        return unreadable(document_id, source.read_method, UnreadableReason.illegible)
-    return checked_reading(source, document_id, DocumentType.odometer_photo, first, None, today)
+    return not extraction.blank and found * 2 < len(extraction.fields)
 
 
 def odometer_value(extraction: Extraction) -> int | None:
-    value = next((f.value for f in extraction.fields if f.name == "odometer"), None)
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
+    value = next((field.value for field in extraction.fields if field.name == "odometer"), None)
+    return value if type(value) is int else None
+
+
+def checked_reading(
+    document_id: uuid.UUID,
+    method: ReadMethod,
+    extraction: Extraction,
+    page_texts: dict[int, str],
+    listing_plate: str | None,
+    today: date,
+) -> DocumentReading:
+    fields = validate_fields(
+        extraction.extracted_fields(), page_texts, today, allow_reordered=method == ReadMethod.text
+    )
+    document_type = extraction.document_type
+    if listing_plate and is_other_car(document_type, fields, listing_plate):
+        return DocumentReading(
+            document_id=document_id,
+            outcome=ReadOutcome.other_car,
+            document_type=document_type,
+            read_method=method,
+        )
+    fields = scrub_fields(fields, extraction.personal_details, listing_plate)
+    issuer = None
+    if extraction.issuer is not None and len(extraction.issuer) <= SHORT_TEXT_LIMIT:
+        issuer = discard_private_metadata(extraction.issuer, extraction.personal_details)
+    issue_date = discard_private_metadata(extraction.issue_date, extraction.personal_details)
+    return DocumentReading(
+        document_id=document_id,
+        outcome=ReadOutcome.read,
+        document_type=document_type if fields else DocumentType.other,
+        read_method=method,
+        issue_date=document_issue_date(issue_date, today),
+        issuer=issuer,
+        fields=fields,
+    )
 
 
 def is_other_car(document_type: DocumentType, fields: list[ReadField], listing_plate: str) -> bool:
-    """VA-3, D-11. A licence is never "other car" here: listing-service compares it with the
-    registry and blocks or marks it (006a E-2, F-5)."""
     if document_type == DocumentType.vehicle_licence:
         return False
-    plate = next((f for f in fields if f.name == "plate"), None)
-    return (
-        plate is not None and plate.status == FieldStatus.verified and plate.value != listing_plate
+    return any(
+        field.name == "plate"
+        and field.status == FieldStatus.verified
+        and field.value != listing_plate
+        for field in fields
     )
 
 
 def document_issue_date(value: str | None, today: date) -> date | None:
-    """The document's own date when it parses and is not in the future; else none, and
-    listing-service falls back to the upload date (D-9)."""
     parsed = parse_date(value) if value else None
     return parsed if parsed is not None and parsed <= today else None
 
 
+def discard_private_metadata(value: str | None, personal_details: list[str]) -> str | None:
+    text = value.strip() if value else ""
+    return text if text and not private_spans(text, personal_details) else None
+
+
 def unreadable(
     document_id: uuid.UUID, read_method: ReadMethod, reason: UnreadableReason
-) -> ReadResult:
-    reading = DocumentReading(
+) -> DocumentReading:
+    return DocumentReading(
         document_id=document_id,
         outcome=ReadOutcome.unreadable,
         document_type=None,
         read_method=read_method,
         unreadable_reason=reason,
     )
-    return ReadResult(reading, {})
 
 
 def store_chunks(
-    db: Session, bedrock: BedrockClient, request: ReadDocumentIn, result: ReadResult
+    db: Session, bedrock: BedrockClient, request: ReadDocumentIn, reading: DocumentReading
 ) -> None:
-    """Index redacted pages, or report an empty revision for a managed facts-only outcome."""
-    reading = result.reading
     attempt = request.document_check_attempt
     revision = None
     if attempt is not None:
         revision = DocumentRevision(attempt, uuid.uuid4())
         reading.revision = revision.revision
-    if reading.outcome != ReadOutcome.read or reading.document_type in NOT_CHUNKED:
-        if revision is None:
-            clear_legacy_chunks(db, request.document_id)
-        return
-    kept = car_identifiers(request.plate, reading.fields)
-    document = DocumentIn(
-        listing_id=request.listing_id,
-        document_type=reading.document_type,
-        issue_date=reading.issue_date,
-        issuer=reading.issuer,
-        pages=[
-            PageIn(page=number, text=remove_personal_details(text, result.personal_details, kept))
-            for number, text in result.page_texts.items()
-        ],
-    )
-    store_document(db, bedrock, request.document_id, document, revision)
-
-
-def car_identifiers(listing_plate: str, fields: list[ReadField]) -> list[str]:
-    """PD-2: the listing's plate and the plate and VIN read from the document are facts of
-    the car, never personal details."""
-    read = [str(f.value) for f in fields if f.name in ("plate", "vin")]
-    return [listing_plate, *read]
+    pieces = document_pieces(reading)
+    if pieces:
+        store_document(db, bedrock, request.document_id, request.listing_id, pieces, revision)
+    elif revision is None:
+        clear_legacy_chunks(db, request.document_id)

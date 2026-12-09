@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import re
+
 from fastapi import FastAPI, Request
+from starlette.exceptions import HTTPException
 from tb_common.errors import ProblemResponse, problem_response
 
+from agent import INTERNAL_PREFIX
 from agent.bedrock import EmbeddingUnavailable, ModelUnavailable
 from agent.file_store import ObjectNotFound, StorageUnavailable
 from agent.registry_client import RegistryUnavailable
@@ -20,6 +24,15 @@ EMBEDDING_ERROR_CODES = (
 
 
 def install_agent_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(405)
+    async def _method_not_allowed(request: Request, exc: HTTPException) -> ProblemResponse:
+        # DELETE still matches this path, so the router reports 405 for the removed PUT.
+        if request.method == "PUT" and re.fullmatch(
+            rf"{INTERNAL_PREFIX}/chunks/documents/[^/]+", request.url.path
+        ):
+            return problem_response(404, "not_found")
+        return problem_response(405, "method_not_allowed", exc.detail, headers=exc.headers)
+
     @app.exception_handler(EmbeddingUnavailable)
     async def _embedding_unavailable(_: Request, exc: EmbeddingUnavailable) -> ProblemResponse:
         return problem_response(
