@@ -10,8 +10,13 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from botocore.exceptions import BotoCoreError, ClientError
+from tb_common.settings import SettingsError
+
+from worker.listing_client import UnexpectedResponse
 from worker.messages import InvalidPayload, Message, payload_id
-from worker.service_client import RejectedRequest
+from worker.service_client import RejectedRequest, ServiceUnavailable
+from worker.visibility import keep_visible
 
 if TYPE_CHECKING:
     from worker.handlers import Deps
@@ -49,8 +54,8 @@ def send_notification(notice: Notice, deps: Deps) -> None:
         log.info("notification already sent", extra=context)
         return
     deps.email.publish(notice.user_id, record.subject, record.body)
-    deps.listing.mark_notification_sent(record.id)
     log.info("notification sent", extra=context)  # NF-30: ids only, never the body
+    deps.listing.mark_notification_sent(record.id)
 
 
 def _notice(message: Message, recipient_field: str, kind: str, **params: Any) -> Notice:
@@ -105,6 +110,60 @@ def notify_outbid(message: Message, deps: Deps) -> None:
     if not isinstance(amount, int):
         raise InvalidPayload("payload.amount is missing")
     send_notification(_notice(message, "previous_bidder_id", "outbid", amount=amount), deps)
+
+
+def notify_bid_received(message: Message, deps: Deps) -> None:
+    """ME-2: send each bid to the seller. Twice is harmless: a sent record is skipped."""
+    if "seller_id" not in message.payload:
+        return  # Queued bids from before ME-1 still have to reach the outbid handler.
+    amount = message.payload.get("amount")
+    if type(amount) is not int:
+        raise InvalidPayload("payload.amount must be an integer")
+    bidder_id = payload_id(message, "bidder_id")
+    send_notification(
+        _notice(message, "seller_id", "bid_received", amount=amount, bidder_id=bidder_id), deps
+    )
+
+
+def notify_listing_changed(message: Message, deps: Deps) -> None:
+    """ME-9: notify all bidders. Twice is harmless: sent records are skipped per bidder."""
+    listing_id = payload_id(message, "listing_id")
+    event_id = payload_id(message, "event_id")
+    params = {}
+    for key in ("documents_added", "documents_removed", "badge_changes"):
+        changes = message.payload.get(key)
+        if not isinstance(changes, list):
+            raise InvalidPayload(f"payload.{key} must be a list")
+        params[key] = changes
+
+    with keep_visible(message, deps.visibility_every_seconds):
+        bidder_ids = deps.listing.listing_bidders(listing_id)
+        log.info(
+            "found bidders for listing change",
+            extra={"event_id": event_id, "listing_id": listing_id, "bidder_count": len(bidder_ids)},
+        )
+        _send_listing_change(event_id, listing_id, bidder_ids, params, deps)
+
+
+def _send_listing_change(
+    event_id: str, listing_id: str, bidder_ids: list[str], params: dict[str, Any], deps: Deps
+) -> None:
+    errors: list[Exception] = []
+    for user_id in bidder_ids:
+        notice = Notice(event_id, user_id, "listing_changed", listing_id, params)
+        try:
+            send_notification(notice, deps)
+        except (
+            BotoCoreError,
+            ClientError,
+            RejectedRequest,
+            ServiceUnavailable,
+            SettingsError,
+            UnexpectedResponse,
+        ) as exc:
+            errors.append(exc)
+    if errors:
+        raise errors[0]
 
 
 def notify_question_for_seller(message: Message, deps: Deps) -> None:

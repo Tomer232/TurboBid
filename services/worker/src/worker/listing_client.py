@@ -67,6 +67,7 @@ from worker.timeutil import parse_utc
 CLOSE_PATH = "/internal/v1/listings/{listing_id}/close"
 DUE_PATH = "/internal/v1/listings/due"
 LISTING_PATH = "/internal/v1/listings/{listing_id}"
+BIDDERS_PATH = "/internal/v1/listings/{listing_id}/bidders"
 DOCUMENTS_PATH = "/internal/v1/listings/{listing_id}/documents"
 READING_PATH = "/internal/v1/documents/{document_id}/reading"
 EVALUATE_PATH = "/internal/v1/listings/{listing_id}/evaluate"
@@ -395,6 +396,12 @@ class ListingClient:
             raise UnexpectedResponse("user response lacks an email")
         return email
 
+    def listing_bidders(self, listing_id: str) -> list[str]:
+        path = BIDDERS_PATH.format(listing_id=listing_id)
+        response = self._client.request("GET", path)
+        require_status(response, 200, f"GET {BIDDERS_PATH}")
+        return _ids(response_json(response), field="user_ids")
+
     def create_notification(
         self, event_id: str, user_id: str, kind: str, listing_id: str, params: dict[str, Any]
     ) -> NotificationRecord:
@@ -439,13 +446,11 @@ class ListingClient:
         require_status(response, 202, f"POST {REGISTRY_LOAD_PATH}")
 
 
-def _ids(data: Any) -> list[str]:
-    """`{"listing_ids": ["<uuid>", ...]}`, possibly empty (the due, live-ids and
-    stuck-checking routes).
-    Anything else raises UnexpectedResponse."""
-    ids = data.get("listing_ids") if isinstance(data, dict) else None
+def _ids(data: Any, *, field: str = "listing_ids") -> list[str]:
+    """Read a list of IDs from an internal route, allowing an empty list."""
+    ids = data.get(field) if isinstance(data, dict) else None
     if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
-        raise UnexpectedResponse('response is not {"listing_ids": [string, ...]}')
+        raise UnexpectedResponse(f'response is not {{"{field}": [string, ...]}}')
     return ids
 
 

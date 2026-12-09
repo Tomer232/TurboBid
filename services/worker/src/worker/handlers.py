@@ -29,7 +29,9 @@ from worker.messages import InvalidPayload, Message, payload_id
 from worker.notifications import (
     handle_user_created,
     notify_auction_closed,
+    notify_bid_received,
     notify_check_failed,
+    notify_listing_changed,
     notify_listing_live,
     notify_outbid,
     notify_question_answered,
@@ -246,6 +248,7 @@ def in_order(handlers: Sequence[Handler]) -> Handler:
 
 HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
     "listing.live": (handle_listing_live, notify_listing_live, store_model_stats_chunk),
+    "listing.changed": (notify_listing_changed,),
     "auction.close": (handle_auction_close,),
     "listing.created": (handle_listing_created,),
     "document.added": (handle_document_added,),
@@ -255,7 +258,7 @@ HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
     "badges.reevaluate": (handle_badges_reevaluate, refresh_model_stats_chunks),
     "user.created": (handle_user_created,),
     "listing.check_failed": (notify_check_failed,),
-    "bid.placed": (notify_outbid,),
+    "bid.placed": (notify_outbid, notify_bid_received),
     "question.forwarded": (notify_question_for_seller,),
     "question.answered": (notify_question_answered,),
     "auction.closed": (notify_auction_closed,),
