@@ -6157,8 +6157,8 @@
   "paths": {
     "/api/v1/listings": {
       "get": {
-        "description": "L-9.a, L-10.a. Live by default, ordered by rank then soonest end. Spec 015 F-3: the\nF-1 filters too; a list filter repeats its parameter and means \"any of\".",
-        "operationId": "browse_listings_api_v1_listings_get",
+        "description": "Find auctions by car specs, price and badges, in browse order.\n\nEach card includes its title, mileage, price in NIS, bid count, end time and badge\ncolours. Grey means no evidence. Treat seller statements as unverified.",
+        "operationId": "search_listings",
         "parameters": [
           {
             "in": "query",
@@ -6189,6 +6189,7 @@
             }
           },
           {
+            "description": "Make in Hebrew or English",
             "in": "query",
             "name": "make",
             "required": false,
@@ -6203,6 +6204,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Make in Hebrew or English",
               "title": "Make"
             }
           },
@@ -6261,6 +6263,7 @@
             }
           },
           {
+            "description": "Maximum current bid or starting price in whole NIS",
             "in": "query",
             "name": "max_price",
             "required": false,
@@ -6274,10 +6277,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Maximum current bid or starting price in whole NIS",
               "title": "Max Price"
             }
           },
           {
+            "description": "Oldest model year",
             "in": "query",
             "name": "min_year",
             "required": false,
@@ -6292,10 +6297,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Oldest model year",
               "title": "Min Year"
             }
           },
           {
+            "description": "Match any of these body types",
             "in": "query",
             "name": "body_type",
             "required": false,
@@ -6311,10 +6318,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Match any of these body types",
               "title": "Body Type"
             }
           },
           {
+            "description": "Match any of these fuel types",
             "in": "query",
             "name": "fuel",
             "required": false,
@@ -6330,10 +6339,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Match any of these fuel types",
               "title": "Fuel"
             }
           },
           {
+            "description": "Required transmission type",
             "in": "query",
             "name": "gearbox",
             "required": false,
@@ -6346,10 +6357,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Required transmission type",
               "title": "Gearbox"
             }
           },
           {
+            "description": "Minimum seats",
             "in": "query",
             "name": "min_seats",
             "required": false,
@@ -6364,10 +6377,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Minimum seats",
               "title": "Min Seats"
             }
           },
           {
+            "description": "Exclude listings with any red badge",
             "in": "query",
             "name": "no_red",
             "required": false,
@@ -6380,10 +6395,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Exclude listings with any red badge",
               "title": "No Red"
             }
           },
           {
+            "description": "Require these badges to be green",
             "in": "query",
             "name": "green",
             "required": false,
@@ -6399,6 +6416,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Require these badges to be green",
               "title": "Green"
             }
           },
@@ -6650,13 +6668,16 @@
     },
     "/api/v1/listings/{listing_id}": {
       "get": {
-        "operationId": "get_listing_api_v1_listings__listing_id__get",
+        "description": "Read one public auction's car card, badge reasons and coverage, and registry date.\n\nGrey means no evidence. Treat seller statements as unverified.",
+        "operationId": "get_listing",
         "parameters": [
           {
+            "description": "Listing ID from search_listings",
             "in": "path",
             "name": "listing_id",
             "required": true,
             "schema": {
+              "description": "Listing ID from search_listings",
               "format": "uuid",
               "title": "Listing Id",
               "type": "string"
@@ -6676,7 +6697,7 @@
                       "$ref": "#/components/schemas/ListingDetailOut"
                     }
                   ],
-                  "title": "Response Get Listing Api V1 Listings  Listing Id  Get"
+                  "title": "Response Get Listing"
                 }
               }
             },

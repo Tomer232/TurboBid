@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Path, Query, Request
 from sqlalchemy import Select, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -670,12 +670,20 @@ def submit(
 
 @router.get(
     "/listings/{listing_id}",
+    operation_id="get_listing",
     response_model=SellerListingDetailOut | ListingDetailOut,
     responses=errors((404, "listing_not_found")),
 )
 def get_listing(
-    listing_id: uuid.UUID, viewer: OptionalUser, db: DB, clock: Clock
+    listing_id: Annotated[uuid.UUID, Path(description="Listing ID from search_listings")],
+    viewer: OptionalUser,
+    db: DB,
+    clock: Clock,
 ) -> ListingDetailOut | SellerListingDetailOut:
+    """Read one public auction's car card, badge reasons and coverage, and registry date.
+
+    Grey means no evidence. Treat seller statements as unverified.
+    """
     row = db.execute(
         select(Listing, User)
         .join(User, User.id == Listing.seller_id)
@@ -729,29 +737,47 @@ def public_cards(db: Session, rows: Sequence[Any], now: datetime) -> list[Listin
     ]
 
 
-@router.get("/listings", response_model=ListingPage, responses=errors((422, "validation_error")))
+@router.get(
+    "/listings",
+    operation_id="search_listings",
+    response_model=ListingPage,
+    responses=errors((422, "validation_error")),
+)
 def browse_listings(
     db: DB,
     clock: Clock,
     status: Literal["live", "closed"] = "live",
     sort: Literal["rank", "ending"] = "rank",
-    make: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    make: Annotated[
+        str | None, Query(min_length=1, max_length=100, description="Make in Hebrew or English")
+    ] = None,
     model: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
     year_min: Annotated[int | None, Query(ge=1900, le=2100)] = None,
     year_max: Annotated[int | None, Query(ge=1900, le=2100)] = None,
-    max_price: Annotated[int | None, Query(ge=1)] = None,
-    min_year: Annotated[int | None, Query(ge=1900, le=2100)] = None,
-    body_type: Annotated[list[BodyType] | None, Query()] = None,
-    fuel: Annotated[list[Fuel] | None, Query()] = None,
-    gearbox: Gearbox | None = None,
-    min_seats: Annotated[int | None, Query(ge=2, le=9)] = None,
-    no_red: bool | None = None,
-    green: Annotated[list[BadgeName] | None, Query()] = None,
+    max_price: Annotated[
+        int | None, Query(ge=1, description="Maximum current bid or starting price in whole NIS")
+    ] = None,
+    min_year: Annotated[
+        int | None, Query(ge=1900, le=2100, description="Oldest model year")
+    ] = None,
+    body_type: Annotated[
+        list[BodyType] | None, Query(description="Match any of these body types")
+    ] = (None),
+    fuel: Annotated[list[Fuel] | None, Query(description="Match any of these fuel types")] = None,
+    gearbox: Annotated[Gearbox | None, Query(description="Required transmission type")] = None,
+    min_seats: Annotated[int | None, Query(ge=2, le=9, description="Minimum seats")] = None,
+    no_red: Annotated[bool | None, Query(description="Exclude listings with any red badge")] = None,
+    green: Annotated[
+        list[BadgeName] | None, Query(description="Require these badges to be green")
+    ] = (None),
     page: PageNo = 1,
     page_size: PageSize = 20,
 ) -> ListingPage:
-    """L-9.a, L-10.a. Live by default, ordered by rank then soonest end. Spec 015 F-3: the
-    F-1 filters too; a list filter repeats its parameter and means "any of"."""
+    """Find auctions by car specs, price and badges, in browse order.
+
+    Each card includes its title, mileage, price in NIS, bid count, end time and badge
+    colours. Grey means no evidence. Treat seller statements as unverified.
+    """
     filters = FindFilters(
         max_price=max_price,
         min_year=min_year,
