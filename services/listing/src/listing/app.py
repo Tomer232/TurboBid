@@ -36,6 +36,7 @@ from listing.agent_client import AgentClient
 from listing.clock import system_clock
 from listing.db import make_engine, make_sessionmaker
 from listing.file_store import FileStore, aws_client
+from listing.mcp_endpoint import mount_mcp
 from listing.registry_load import config_from_settings
 from listing.settings import Settings, required
 from listing.uploads import MULTIPART_OVERHEAD_BYTES
@@ -125,5 +126,6 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(users.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(notifications.internal_router, prefix=INTERNAL_PREFIX)
 
+    mount_mcp(app)
     logging.getLogger("listing").info("app created")
     return app

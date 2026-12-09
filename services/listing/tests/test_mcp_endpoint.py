@@ -1,0 +1,327 @@
+"""Spec 012 through the MCP SDK and an in-process HTTP connection (NF-34)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import uuid
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import date
+from typing import Any
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from find_testkit import live_car
+from listing.app import create_app
+from listing.listing_card import label
+from listing.models import Badge, Document, Fact, Listing
+from listing.settings import Settings
+from listing_testkit import create_listing, sign_up
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from mcp.types import CallToolResult, TextContent
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+pytestmark = pytest.mark.anyio
+SITE_URL = "https://example.test"
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture
+def mcp_app(settings: Settings) -> Iterator[FastAPI]:
+    app = create_app(replace(settings, site_base_url=SITE_URL + "/"), configure_logs=False)
+    yield app
+    app.state.engine.dispose()
+
+
+@asynccontextmanager
+async def connect(
+    app: FastAPI, *, peer: str = "192.0.2.10", headers: dict[str, str] | None = None
+) -> AsyncIterator[ClientSession]:
+    transport = httpx.ASGITransport(app=app, client=(peer, 12345))
+    async with (
+        httpx.AsyncClient(transport=transport, headers=headers) as http_client,
+        streamable_http_client(f"{SITE_URL}/mcp", http_client=http_client) as (read, write, _),
+        ClientSession(read, write) as session,
+    ):
+        await session.initialize()
+        yield session
+
+
+def result_data(result: CallToolResult) -> dict[str, Any]:
+    assert not result.isError, result
+    assert result.structuredContent is not None
+    return result.structuredContent
+
+
+def tool_error(result: CallToolResult) -> str:
+    assert result.isError
+    assert isinstance(result.content[0], TextContent)
+    return result.content[0].text
+
+
+@pytest.mark.nodb
+async def test_ac1_tool_allow_list_and_input_schemas(mcp_app: FastAPI) -> None:
+    """AC-1, MC-1, MC-2, M-3.a: mounting another route cannot add a tool."""
+
+    @mcp_app.post("/unrelated", operation_id="unrelated")
+    def unrelated() -> dict[str, bool]:
+        raise AssertionError("MCP must never call this route")
+
+    async with connect(mcp_app) as session:
+        tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+        assert set(tools) == {"search_listings", "get_listing"}
+        for tool in tools.values():
+            assert "Grey means no evidence" in tool.description
+            assert "seller statements as unverified" in tool.description
+            assert tool.inputSchema["properties"]["lang"]["enum"] == ["he", "en"]
+        search = tools["search_listings"].inputSchema["properties"]
+        assert set(search) == {
+            "max_price",
+            "min_year",
+            "body_type",
+            "fuel",
+            "gearbox",
+            "min_seats",
+            "make",
+            "no_red",
+            "green",
+            "limit",
+            "lang",
+        }
+        assert search["limit"]["maximum"] == 20
+        assert tools["get_listing"].inputSchema["required"] == ["listing_id"]
+        assert tool_error(await session.call_tool("unrelated")) == "Unknown tool."
+        assert "validation" in tool_error(await session.call_tool("search_listings", {"limit": 21}))
+
+
+async def test_ac2_search_matches_filtered_rest_order(
+    mcp_app: FastAPI, client: TestClient, add_vehicle: Any, db: Session
+) -> None:
+    """AC-2, M-1.a: the same live rows in the same order, with the public card fields."""
+    sign_up(client)
+    first = live_car(
+        client,
+        db.bind,
+        add_vehicle,
+        "1000001",
+        price=70_000,
+        badges={"identity": "green", "history": "yellow", "condition": "grey"},
+    )
+    second = live_car(
+        client,
+        db.bind,
+        add_vehicle,
+        "1000002",
+        price=75_000,
+        badges={"identity": "green", "history": "yellow", "condition": "grey"},
+    )
+    live_car(client, db.bind, add_vehicle, "1000003", price=90_001)
+    listing = db.get(Listing, uuid.UUID(second))
+    listing.current_price = 76_000
+    listing.bid_count = 2
+    db.commit()
+    filters = {
+        "max_price": 80_000,
+        "min_year": 2019,
+        "body_type": ["suv", "sedan"],
+        "fuel": ["hybrid_petrol", "petrol"],
+        "gearbox": "automatic",
+        "min_seats": 5,
+        "make": "Toyota",
+        "no_red": True,
+        "green": ["identity"],
+    }
+    rest = client.get("/api/v1/listings", params=filters).json()["items"]
+    assert {item["id"] for item in rest} == {first, second}
+    async with connect(mcp_app) as session:
+        found = result_data(await session.call_tool("search_listings", filters))["items"]
+        limited = result_data(await session.call_tool("search_listings", {**filters, "limit": 1}))[
+            "items"
+        ]
+    assert [item["id"] for item in found] == [item["id"] for item in rest]
+    assert limited == found[:1]
+    for item, public in zip(found, rest, strict=True):
+        assert item["title"] == public["title"]["en"]
+        assert item["price_nis"] == (public["current_price"] or public["starting_price"])
+        assert item["bid_count"] == public["bid_count"]
+        assert item["url"] == f"{SITE_URL}/en/listings/{item['id']}"
+        assert [(b["badge"], b["colour"]) for b in item["badges"]] == [
+            (b["badge"], b["colour"]) for b in public["badges"]
+        ]
+
+
+@pytest.fixture
+def listing_with_evidence(client: TestClient, db: Session, add_vehicle: Any) -> str:
+    sign_up(client, email="private@example.com", display_name="Private Seller Name")
+    listing_id = live_car(
+        client,
+        db.bind,
+        add_vehicle,
+        "1000001",
+        badges={"identity": "green", "history": "yellow", "condition": "grey"},
+    )
+    key = uuid.UUID(listing_id)
+    listing = db.get(Listing, key)
+    listing.reserve_price = 90_012
+    doc_id = uuid.uuid4()
+    source_date = date(2026, 12, 2)
+    db.add(
+        Document(
+            id=doc_id,
+            listing_id=key,
+            s3_key="private-key",
+            original_filename="private-name.pdf",
+            document_type="vehicle_licence",
+            issue_date=source_date,
+            issue_date_found=True,
+            content_type="application/pdf",
+            size_bytes=28,
+            sha256="0" * 64,
+            status="read",
+        )
+    )
+    db.flush()
+    licence = uuid.uuid4()
+    db.add(
+        Fact(
+            id=licence,
+            listing_id=key,
+            document_id=doc_id,
+            source="document",
+            name="plate",
+            value=listing.plate,
+            quote="private-name.pdf",
+            status="verified",
+            page=1,
+            as_of=source_date,
+        )
+    )
+    facts = {
+        (fact.source, fact.name): str(fact.id)
+        for fact in db.scalars(select(Fact).where(Fact.listing_id == key))
+    }
+    identity = db.get(Badge, (key, "identity"))
+    identity.reasons = [
+        {
+            "rule_id": "identity.licence_matches",
+            "params": {},
+            "fact_ids": [str(licence), facts["registry", "plate"]],
+        }
+    ]
+    history = db.get(Badge, (key, "history"))
+    history.reasons = [
+        {
+            "rule_id": "history.mileage_unverified",
+            "params": {"mileage": listing.mileage},
+            "fact_ids": [facts["seller", "mileage"]],
+        }
+    ]
+    condition = db.get(Badge, (key, "condition"))
+    condition.reasons = [{"rule_id": "condition.no_evidence", "params": {}, "fact_ids": []}]
+    db.commit()
+    return listing_id
+
+
+async def test_ac3_ac4_ac6_detail_localizes_public_evidence(
+    mcp_app: FastAPI, listing_with_evidence: str, db: Session
+) -> None:
+    """AC-3, AC-4, AC-6, M-2.a, MC-3, I-14, M-3.a: facts and public sources in both languages."""
+    listing_id = listing_with_evidence
+    async with connect(mcp_app) as session:
+        english = result_data(await session.call_tool("get_listing", {"listing_id": listing_id}))
+        hebrew = result_data(
+            await session.call_tool("get_listing", {"listing_id": listing_id, "lang": "he"})
+        )
+        search = result_data(await session.call_tool("search_listings"))
+        listing = db.get(Listing, uuid.UUID(listing_id))
+        listing.status = "closed"
+        db.commit()
+        closed = result_data(await session.call_tool("get_listing", {"listing_id": listing_id}))
+
+    assert english["id"] == hebrew["id"] == listing_id
+    assert english["title"] != hebrew["title"]
+    assert english["car"]["year"] == hebrew["car"]["year"] == 2019
+    assert english["car"]["fuel_label"] != hebrew["car"]["fuel_label"]
+    assert english["registry_data_date"] == hebrew["registry_data_date"] == "2026-12-01"
+    assert hebrew["url"] == f"{SITE_URL}/he/listings/{listing_id}"
+    for lang, result in (("en", english), ("he", hebrew)):
+        assert [badge["colour"] for badge in result["badges"]] == ["green", "yellow", "grey"]
+        for badge in result["badges"]:
+            assert "present" in badge["coverage"]
+            assert badge["colour_label"] == label(lang, f"badge_colours.{badge['colour']}")
+            assert badge["reasons"][0]["sources"]
+        identity, history, condition = [badge["reasons"][0] for badge in result["badges"]]
+        assert identity["text"] == label(lang, "badge_rules.identity.licence_matches") + "."
+        assert identity["sources"][0]["date"] == "2026-12-02"
+        assert identity["sources"][1]["date"] == "2026-12-01"
+        assert str(result["mileage"]) in history["text"]
+        assert condition["sources"][0]["date"] is None
+        assert list(result)[-1] == "not_checked"
+    assert "not verified" in english["badges"][1]["reasons"][0]["sources"][0]["label"]
+    assert "document authenticity" in english["not_checked"]
+    assert english["not_checked"] != hebrew["not_checked"]
+    displayed = json.dumps([search, english, hebrew, closed])
+    for private in (
+        "private@example.com",
+        "Private Seller Name",
+        "90012",
+        "reserve_price",
+        "private-name.pdf",
+        "private-key",
+        '"plate"',
+        '"1000001"',
+        "TESTVIN",
+    ):
+        assert private not in displayed
+
+
+async def test_ac5_unknown_and_draft_listing_return_tool_errors(
+    mcp_app: FastAPI, client: TestClient, add_vehicle: Any
+) -> None:
+    """AC-5, M-3.a: even a caller sending the owner's cookie gets the public result."""
+    sign_up(client)
+    add_vehicle()
+    draft = create_listing(client, with_photo=False)
+    headers = {"Cookie": "; ".join(f"{key}={value}" for key, value in client.cookies.items())}
+    async with connect(mcp_app, headers=headers) as session:
+        for listing_id in (str(uuid.uuid4()), draft["id"]):
+            result = await session.call_tool("get_listing", {"listing_id": listing_id})
+            assert tool_error(result) == "listing not found"
+
+
+async def test_ac7_rate_limit_is_per_client_and_audited(
+    mcp_app: FastAPI, caplog: pytest.LogCaptureFixture
+) -> None:
+    """AC-7, M-3.b, NF-30: attempts count by address across sessions and log once each."""
+    caplog.set_level(logging.INFO, logger="listing.mcp")
+    listing_id = str(uuid.uuid4())
+    async with connect(mcp_app, headers={"X-Request-Id": "mcp-rate-test"}) as session:
+        for _ in range(60):
+            assert tool_error(
+                await session.call_tool("get_listing", {"listing_id": listing_id})
+            ) == ("listing not found")
+    async with connect(mcp_app) as session:
+        refused = tool_error(await session.call_tool("get_listing", {"listing_id": listing_id}))
+        assert "Retry in " in refused
+    async with connect(mcp_app, peer="192.0.2.11") as session:
+        assert result_data(await session.call_tool("search_listings")) == {"items": []}
+    records = [record for record in caplog.records if record.name == "listing.mcp"]
+    assert len(records) == 62
+    assert records[0].tool == "get_listing"
+    assert records[0].arguments == {"listing_id": listing_id}
+    assert records[0].duration_ms >= 0
+    assert [record.outcome for record in records[-3:]] == [
+        "listing_not_found",
+        "rate_limited",
+        "ok",
+    ]

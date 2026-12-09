@@ -6,6 +6,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Added
 
+- Claude and ChatGPT can search live auctions and read badge reasons, sources and coverage in Hebrew or English through the read-only `/mcp` endpoint (spec 012).
 - Sellers get an email for every bid, and everyone who bid is emailed when public documents or badge colours change. Listing-live emails suggest documents, outbid emails show the next minimum and end time, and sale emails name the other party (spec 035).
 - Sellers can follow each document from upload to its result in the seller form and chat. Live listings can check the same stored file again. Previous evidence stays available during service failures, and new buyer answers use the latest accepted evidence (spec 027).
 - Buyer and seller listings show an exterior colour check across gallery photos, the verified licence and the transport registry, with source labels, photo references and any conflicting pair (spec 029, C-20). Evidence changes refresh the check and photo disagreement can add a yellow Identity reason.
