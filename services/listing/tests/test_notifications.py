@@ -413,6 +413,30 @@ def test_037b_ac18_live_email_lists_badges_and_reasons(
 
 @pytest.mark.nodb
 @pytest.mark.parametrize(
+    ("locale", "no_licence", "inspection_expired"),
+    [
+        ("en", "No readable vehicle licence", "No inspection dated within the last 90 days"),
+        ("he", "אין רישיון רכב קריא", "אין בדיקת רכב מ־90 הימים האחרונים"),
+    ],
+)
+def test_037b_ac18_email_explains_missing_readable_licence_and_recent_inspection(
+    locale: str, no_licence: str, inspection_expired: str
+) -> None:
+    seller = Badge(
+        badge="seller",
+        colour="yellow",
+        reasons=[
+            {"rule_id": "seller.no_licence", "params": {}},
+            {"rule_id": "seller.inspection_expired", "params": {}},
+        ],
+    )
+    body = badge_lines(locale, [seller])
+    assert no_licence in body
+    assert inspection_expired in body
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(
     ("locale", "window_start", "window_end", "repair_date"),
     [
         ("en", "01/07/2024", "09/11/2026", "02/03/2026"),

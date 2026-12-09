@@ -14,7 +14,7 @@ const copy = {
     emptyCleanReason: "No adverse findings in the evidence provided.",
     windowDates: ["01/05/2024", "09/11/2026"],
     uncoveredReason: "Claims history was not shown for the whole period from 01/05/2024 to 09/11/2026",
-    gapsHeading: "Uncovered periods", gapRange: "01/05/2024 to 09/11/2026",
+    gapsHeading: "Uncovered periods", gapRange: "01/05/2024 to 09/11/2026", noLicence: "No readable vehicle licence",
     grey: "Too little evidence to judge", featured: "Featured", allGreen: "all checks green",
     documents: "Documents", publicDocuments: "Facts verified in documents", visits: "Service visits", addDocuments: "Add documents",
     fields: ["Date", "Odometer", "Garage", "Work", "Visit kind"], registered: "Garage registered with the Ministry of Transport: North Auto Service",
@@ -31,7 +31,7 @@ const copy = {
     emptyCleanReason: "לא נמצאו ממצאים חריגים במידע שהוצג.",
     windowDates: ["1.5.2024", "9.11.2026"],
     uncoveredReason: "היסטוריית התביעות לא הוצגה לכל התקופה מ־1.5.2024 עד 9.11.2026",
-    gapsHeading: "תקופות ללא כיסוי", gapRange: "מ־1.5.2024 עד 9.11.2026",
+    gapsHeading: "תקופות ללא כיסוי", gapRange: "מ־1.5.2024 עד 9.11.2026", noLicence: "אין רישיון רכב קריא",
     grey: "אין מספיק מידע להערכה", featured: "מומלץ", allGreen: "כל הבדיקות ירוקות",
     documents: "מסמכים", publicDocuments: "עובדות שאומתו במסמכים", visits: "ביקורים במוסך", addDocuments: "הוספת מסמכים",
     fields: ["תאריך", "קילומטראז׳", "מוסך", "עבודה", "סוג הביקור"], registered: "מוסך רשום במשרד התחבורה: North Auto Service",
@@ -173,6 +173,7 @@ for (const locale of LOCALES) {
     await seller.click();
     const panel = page.locator("#badge-panel-seller");
     await expect(panel).toBeVisible();
+    await expect(panel.getByText(labels.noLicence, { exact: true })).toBeVisible();
     await expect(panel).toContainText(labels.uncoveredReason);
     const gaps = panel.getByText(labels.gapsHeading, { exact: true }).locator("..").getByRole("listitem");
     await expect(gaps).toHaveText([labels.gapRange]);
