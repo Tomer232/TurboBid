@@ -520,6 +520,16 @@ describe("readable fact citations (spec 033 CL-1 to CL-3)", () => {
     ["he", FACTS.registryFuel, "fuel: petrol", "דלק: בנזין", "מאגר משרד התחבורה"],
     ["en", FACTS.registryListPrice, "list_price_nis: 302600", "List price when new (₪): 302600", "Ministry of Transport registry"],
     ["he", FACTS.registryListPrice, "list_price_nis: 302600", "מחיר מחירון כחדש (₪): 302600", "מאגר משרד התחבורה"],
+    ["en", FACTS.registryOwnerCount, "owner_count: 1", "Owners: 1", "Ministry of Transport registry"],
+    ["he", FACTS.registryOwnerCount, "owner_count: 1", "מספר בעלים: 1", "מאגר משרד התחבורה"],
+    ["en", FACTS.registryTestValidUntil, "test_valid_until: 2027-07-27", "Test valid until: 2027-07-27", "Ministry of Transport registry"],
+    ["he", FACTS.registryTestValidUntil, "test_valid_until: 2027-07-27", "תוקף טסט עד: 2027-07-27", "מאגר משרד התחבורה"],
+    ["en", FACTS.sellerMileage, "mileage: 86400", "Mileage (km): 86400", "Stated by the seller"],
+    ["he", FACTS.sellerMileage, "mileage: 86400", "קילומטראז׳ (ק״מ): 86400", "לפי המוכר"],
+    ["en", FACTS.registryOriginalUse, "original_use: leasing", "Original use: Leasing", "Ministry of Transport registry"],
+    ["he", FACTS.registryOriginalUse, "original_use: leasing", "שימוש מקורי: ליסינג", "מאגר משרד התחבורה"],
+    ["en", FACTS.registryOwnerType, "owner_type: private", "Owner type: Private", "Ministry of Transport registry"],
+    ["he", FACTS.registryOwnerType, "owner_type: private", "סוג בעלות: פרטית", "מאגר משרד התחבורה"],
   ] as const)("AC-12: in %s, %s reads as its label and value and keeps its registry line", (locale, factId, quote, readable, registry) => {
     const citation = citationOf(factId, quote, locale);
     expect(within(citation).getByTestId("cited-fact")).toHaveTextContent(readable);
@@ -533,11 +543,10 @@ describe("readable fact citations (spec 033 CL-1 to CL-3)", () => {
   });
 
   it("AC-13 / CL-3: a fact without a label shows its stored quote exactly as before", () => {
-    const citation = citationOf(FACTS.sellerMileage, "mileage: 86400", "en");
-    expect(within(citation).getByText("mileage: 86400").tagName).toBe("BDI");
-    expect(citation.querySelector("q")).toHaveTextContent("mileage: 86400");
+    const citation = citationOf(FACTS.unlabelledFact, "unlabelled_detail: 7", "en");
+    expect(within(citation).getByText("unlabelled_detail: 7").tagName).toBe("BDI");
+    expect(citation.querySelector("q")).toHaveTextContent("unlabelled_detail: 7");
     expect(within(citation).queryByTestId("cited-fact")).toBeNull();
-    expect(citation).toHaveTextContent("Stated by the seller");
   });
 
   it("AC-13 / CL-3: a fact the listing no longer lists shows its stored quote", () => {
