@@ -19,10 +19,10 @@
 |---|---|---|
 | 1 | Seller creates an account (email, display name, password) and types the plate number in the form or in the chat, where a photo of the plate or the licence also works | Looks the plate up in its copy of the registry and shows the car (model, year, owners, last test mileage). Off the road, scrapped, out-of-scope class or unknown: rejected with the reason |
 | 2 | Seller adds photos (required), confirms the mileage (prefilled from the registry when it has one), starting price, optional reserve, duration and documents. The model writes the title and description in Hebrew and English from the registry facts; the seller can edit them | Saves the listing, stores files in S3, emits `listing.created` |
-| 3 | | Status `checking`. Worker reads each document, validates the fields, cross-checks them against the registry, computes the badges and the price range, then sets the listing `live`, or `check_failed` with a reason. A licence whose VIN differs from the registry blocks the listing. The seller is told which document would turn which badge green; a new document re-runs the checks |
+| 3 | | Status `checking`. Worker reads each document, validates the fields, cross-checks them against the registry, computes the badges and the price range, then sets the listing `live`, or `check_failed` with a reason. A licence whose VIN differs from the registry blocks the listing. The seller is told which document would turn which badge green; a new document re-runs the checks, and a change buyers can see is emailed to everyone who bid |
 | 4 | Buyer browses, or describes the car they need | Lists cars by trust rank; the assistant turns the description into filters |
 | 5 | Buyer opens a listing and asks a question | Shows the auction panel, badges with reasons, price range and chat. Answers with quotes from the sources, or says "not provided" and forwards the question to the seller; the reply is published as a seller statement |
-| 6 | Buyer bids | Saves the bid, emits `bid.placed`, emails the outbid bidder |
+| 6 | Buyer bids | Saves the bid, emits `bid.placed`, emails the outbid bidder and the seller |
 | 7 | | At the end time, closes the auction: sold if the highest bid meets the reserve; emails the winner and the seller |
 
 **The three badges**
