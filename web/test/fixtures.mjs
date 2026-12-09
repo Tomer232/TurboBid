@@ -51,6 +51,10 @@ export const FACTS = {
   registryFuel: "f0000000-0000-4000-8000-000000000008",
   registryListPrice: "f0000000-0000-4000-8000-000000000009",
   registryReverseCamera: "f0000000-0000-4000-8000-00000000000a",
+  registryOwnerCount: "f0000000-0000-4000-8000-00000000000b",
+  registryTestValidUntil: "f0000000-0000-4000-8000-00000000000c",
+  registryOwnerType: "f0000000-0000-4000-8000-00000000000d",
+  unlabelledFact: "f0000000-0000-4000-8000-00000000000e",
 };
 
 const MAZDA = {
@@ -139,6 +143,10 @@ function mazdaFacts() {
       value: true,
       as_of: "2026-12-01",
     },
+    { id: FACTS.registryOwnerCount, source: "registry", name: "owner_count", value: 1, as_of: "2026-12-01" },
+    { id: FACTS.registryTestValidUntil, source: "registry", name: "test_valid_until", value: "2027-07-27", as_of: "2026-12-01" },
+    { id: FACTS.registryOwnerType, source: "registry", name: "owner_type", value: "private", as_of: "2026-12-01" },
+    { id: FACTS.unlabelledFact, source: "registry", name: "unlabelled_detail", value: 7, as_of: "2026-12-01" },
     { id: FACTS.sellerMileage, source: "seller", name: "mileage", value: 86400, as_of: "2026-11-29" },
   ];
 }
