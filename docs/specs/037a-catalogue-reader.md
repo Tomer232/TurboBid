@@ -102,3 +102,13 @@ Rules, badges, the ownership window and the chassis-number comparison (037b). Th
 ## 7. Left to the Builder
 
 The shape of the model's structured output (grouped by kind or flat) and how it maps to field names. The prompt wording inside RD-4. The chunk template wording. The money and email patterns inside SC-1. Where the field labels for chunks come from, as long as both languages are present and no new dependency is added.
+
+## 8. Decided in review (PR #185, 9 Dec)
+
+- **VA-2, reordered quotes.** The fallback of the overview applies only inside one line of the page text, never across a line break, and only to a quote of at most two runs. A quote that reads as a date is never matched reordered. Without this a zero claims count could verify against another row of a table.
+- **No page text leaves the service.** A field whose quote is longer than 300 characters is dropped, not returned as `unverified` (this replaces the last sentence of VA-2). `make`, `model`, `colour`, `issuer`, `claims_period.N.insurer`, `garage_name` and `station_name` are at most 80 characters; a longer value drops the field.
+- **SC-1, money.** "שח" matches only as a whole word. Amounts written with "שקל", "שקלים", "$", "€", "USD", "EUR", "NIS" or "ILS" are removed as well.
+- **SC-1, chassis numbers.** A nine-digit value of a `vin` or `vin_ending` field is exempt from the ID scrub whatever its status. The exemption covers that field's own value and quote only.
+- **SC-1, phones.** A mobile number written with spaces or hyphens in any grouping is removed.
+- **Reading size.** listing-service accepts a reading of up to 512 KiB on its two internal reading endpoints (037b); every public route keeps 64 KiB.
+- **Not verifiable until the real run:** NF-12, the cost per document, AS-3's behaviour, and whether a scanned 20-page file fits the 16,000 output-token ceiling in transcript mode.
