@@ -21,7 +21,6 @@ from listing.auth import DB
 from listing.badge_rules import licence_mismatches
 from listing.check_attempts import CheckAttempt, lock_document
 from listing.clock import Clock
-from listing.events import announce_listing_change, read_document_type
 from listing.models import (
     Dataset,
     Document,
@@ -217,17 +216,7 @@ def store_reading(
     ensure_reading_document(body, document_id)
     document = lock_document(db, document_id, check_attempt)
     listing = db.get(Listing, document.listing_id)
-    now = clock()
-    document_before = read_document_type(document)
-    status = replace_document_reading(db, listing, document, body, now)
-    # Legacy worker deliveries store the reading and refresh badges in separate transactions.
-    announce_listing_change(
-        db,
-        listing,
-        now,
-        document_before=document_before,
-        document_after=read_document_type(document),
-    )
+    status = replace_document_reading(db, listing, document, body, clock())
     db.commit()
     return ReadingStoredOut(status=status.value)
 

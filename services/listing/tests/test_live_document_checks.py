@@ -206,23 +206,6 @@ def test_035_ac9_draft_to_live_does_not_announce_evidence(
     assert listing_changes(db) == []
 
 
-def test_035_me6_legacy_live_reading_announces_the_document_once(
-    client: TestClient, add_vehicle: Any, db: Session
-) -> None:
-    add_vehicle()
-    sign_up(client)
-    listing_id = create_listing(client)["id"]
-    document_id = add_document(client, listing_id, pdf_bytes()).json()["id"]
-    assert client.post(f"/api/v1/listings/{listing_id}/submit").status_code == 202
-    assert transition(client, listing_id, "live").status_code == 200
-    path = f"/internal/v1/documents/{document_id}/reading"
-    for _ in range(2):
-        result = client.put(path, json={"document_id": document_id, **CLAIMS_READING})
-        assert result.json() == {"status": "read"}
-    [change] = listing_changes(db)
-    assert change["documents_added"] == ["claims_report"]
-
-
 def test_recheck_blocks_other_users_drafts_closed_and_missing_objects(
     client,
     make_client,
