@@ -9,7 +9,7 @@
 
 ## 2. Solution
 
-**Does:** the seller types a licence plate; the system pulls the car from Ministry of Transport open data, reads the uploaded documents, cross-checks the two and publishes three badges with their reasons and sources. Listings are sorted by the badges. A chat answers buyer questions with quotes or forwards them to the seller, finds cars from a plain description, and takes a seller from a plate, typed or photographed, to a draft listing. Runs a timed auction with an optional hidden reserve.
+**Does:** the seller types a licence plate; the system pulls the car from Ministry of Transport open data, reads the uploaded documents, cross-checks the two and publishes two badges, Seller and Car, with their reasons and sources. Listings are sorted by the badges. A chat answers buyer questions with quotes or forwards them to the seller, finds cars from a plain description, and takes a seller from a plate, typed or photographed, to a draft listing. Runs a timed auction with an optional hidden reserve.
 
 **Does not:** detect forged documents, show annual-test defects (not published), give history for cars registered before 2017 (the registry has none), list motorcycles, trucks, taxis or buses, take payments, or verify people's identity.
 
@@ -25,17 +25,17 @@
 | 6 | Buyer bids | Saves the bid, emits `bid.placed`, emails the outbid bidder and the seller |
 | 7 | | At the end time, closes the auction: sold if the highest bid meets the reserve; emails the winner and the seller |
 
-**The three badges**
+**The two badges** (ADR 008). Evidence is asked for the seller's own ownership period only, at most three years.
 
 | Badge | Evidence | Red, only from a fact | Green |
 |---|---|---|---|
-| Identity: is this the car? | Registry; vehicle licence | A licence field contradicts the registry | Licence matches the registry on plate, VIN, model, year and validity date |
-| History: what happened to it? | Registry owners, mileage and recalls; insurers' claims report | Mileage lower than an earlier reading; total loss or theft claim; open safety recall | Clean registry rows and a claims report under 30 days old with no claims |
-| Condition: what state is it in? | Pre-purchase inspection report; garage invoices | Structural, engine, gearbox or airbag fault in the inspection | Inspection under 90 days old from a licensed station, no safety finding |
+| Seller: did the seller show everything for their period? | Vehicle licence; insurance history (Har HaBituach); mileage evidence; service records | The licence contradicts the registry | Every required item is present |
+| Car: what does the evidence show? | Registry mileage, recalls and flags; claims; service visits; pre-purchase inspection | Mileage lower than an earlier reading; total loss or theft claim; open safety recall; safety fault in an inspection | The period's claims are covered and show none, and nothing else was found |
 
-- **Yellow:** partial evidence or a caution (ex-leasing or rental car, no claims report, expired document). **Grey:** nothing to judge. Missing evidence is never red.
+- **Yellow:** Seller, a required item is missing; Car, something was found (a claim, a body repair, a long gap between services). **Grey**, Car only: not enough shown to judge. Missing evidence is never red.
+- **Notice:** a yellow "!" beside a badge that changes no colour (ex-leasing or rental car, personal import, service recall).
 - **Trust rank:** no red badge first, then the number of green badges, then sources checked, then the newest document.
-- **No mileage in the registry** (never-tested cars, 30% of registry mileage rows, and cars registered before 2017): the listing still goes live. With nothing behind the typed number History is yellow at best; an odometer photo makes it "seller-reported" and a dated document confirms it.
+- **No mileage in the registry** (never-tested cars, 30% of registry mileage rows, and cars registered before 2017): the listing still goes live. With nothing behind the typed number Seller is yellow at best; an odometer photo makes it "seller-reported" and a dated document confirms it.
 
 ## 4. Service architecture
 
@@ -130,7 +130,7 @@ Beyond the course: Bedrock, SQS with a DLQ, SNS, EventBridge Scheduler. No RDS (
 
 | # | Job | Model | In → out | Guard |
 |---|---|---|---|---|
-| 1 | Document reader | Claude Sonnet (vision) | file → document type, then that type's fields | Structured output, validated in code. Odometer photo read twice, accepted only if both agree. The exterior colour check compares gallery paint, licence colour and registry colour when evidence changes. A photo disagreement can only add a yellow Identity reason. |
+| 1 | Document reader | Claude Sonnet (vision) | whole file → facts from one fixed catalogue, each with its quote | Structured output, validated in code; private data and money are never stored; chunks are built from the facts, not the pages. Odometer photo read twice, accepted only if both agree. The exterior colour check compares gallery paint, licence colour and registry colour when evidence changes. A photo disagreement can only add a yellow Seller reason. |
 | 2 | Ask about this car (LangGraph) | Embeddings, Claude Sonnet | buyer question → quoted answer or "not provided" | Tools: `get_facts`, `search_chunks`, `get_price_range`, `ask_seller`. Quote check in code |
 | 3 | Find me a car (same agent) | Embeddings, Claude Sonnet | description → ranked listings | Tool `search_listings(filters, text)`: typed filters, no generated SQL; results blended with trust rank |
 | 4 | Sell in chat | Claude Sonnet (vision for the photo) | the seller's words or a plate photo → typed draft fields | The model only returns typed values, each validated in code. The draft is created by the form's own route, on the seller's click |
