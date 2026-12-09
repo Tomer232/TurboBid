@@ -125,7 +125,10 @@ def start_document_check(
     CHECK_PATH + "/result",
     response_model=LiveDocumentCheckOut,
     responses=errors(
-        (404, "document_not_found"), (409, "stale_document_check"), (422, "validation_error")
+        (404, "document_not_found"),
+        (409, "stale_document_check"),
+        (413, "payload_too_large"),
+        (422, "validation_error"),
     ),
 )
 def complete_document_check(

@@ -683,6 +683,54 @@ def test_037b_ac14_store_catalogue_readings_by_chassis(
     assert evaluate(client, listing_id).json()["badges"] == original_badges
 
 
+@pytest.mark.parametrize("managed", [False, True], ids=["submission", "managed"])
+def test_037b_sr1_internal_reading_accepts_large_catalogue_payloads(
+    client, add_vehicle, engine, managed: bool
+) -> None:
+    sign_up(client)
+    listing_id, documents = draft(client, add_vehicle, engine, documents=0 if managed else 1)
+    submit(client, listing_id)
+    if managed:
+        assert transition(client, listing_id, "live").status_code == 200
+        uploaded = add_document(client, listing_id, pdf_bytes())
+        assert uploaded.status_code == 201, uploaded.text
+        document_id = uploaded.json()["id"]
+        path = f"/internal/v1/listings/{listing_id}/documents/{document_id}/checks/1"
+        run = str(uuid.uuid4())
+        assert client.post(path + "/start", json={"run": run}).status_code == 200
+        path += "/result"
+    else:
+        [document_id] = documents
+        path = f"/internal/v1/documents/{document_id}/reading"
+    visit = {
+        "date": "2026-11-29",
+        "odometer": 82000,
+        "garage_name": "Test garage",
+        "garage_licence_number": "42",
+        "work": "בדיקת רכב",
+        "kind": "routine",
+    }
+    fields = [
+        field(f"service_visit.{index}.{name}", value) | {"quote": str(value) + " " + "בדיקה " * 44}
+        for index in range(1, 21)
+        for name, value in visit.items()
+    ]
+    document = reading(document_id, "garage_invoice", fields)
+    payload = (
+        {"run": run, "revision": str(uuid.uuid4()), "reading": document} if managed else document
+    )
+    body = json.dumps(payload, ensure_ascii=False).encode()
+    assert 64 * 1024 < len(body) < 512 * 1024
+    headers = {"Content-Type": "application/json"}
+    oversized = body.ljust(512 * 1024 + 1, b" ")
+    refused = client.put(path, content=oversized, headers=headers)
+    assert refused.status_code == 413
+    assert refused.json()["code"] == "payload_too_large"
+    accepted = client.put(path, content=body, headers=headers)
+    assert accepted.status_code == 200, accepted.text
+    assert len(facts_of(engine, listing_id, "document")) == len(fields)
+
+
 def test_037b_ac22_registered_garage_added_to_public_and_seller_facts(
     client, make_client, add_vehicle, engine, db
 ) -> None:

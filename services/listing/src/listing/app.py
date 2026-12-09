@@ -46,9 +46,10 @@ from listing.settings import Settings, required
 from listing.uploads import MULTIPART_OVERHEAD_BYTES
 
 MAX_BODY_BYTES = 64 * 1024
+MAX_READING_BODY_BYTES = 512 * 1024
 
-# NF-28: uploads get room for one file plus the multipart framing, and nothing more.
-UPLOAD_BODY_LIMITS = [
+# NF-28: uploads get one file plus framing. The internal reader can send the full catalogue.
+PATH_BODY_LIMITS = [
     PathBodyLimit(
         re.compile(re.escape(API_PREFIX) + r"/listings/[^/]+/documents"),
         documents.MAX_DOCUMENT_BYTES + MULTIPART_OVERHEAD_BYTES,
@@ -62,6 +63,18 @@ UPLOAD_BODY_LIMITS = [
     PathBodyLimit(
         re.compile(re.escape(API_PREFIX + sell_chat.PLATE_PHOTOS_PATH)),
         sell_chat.MAX_PLATE_PHOTO_BYTES + MULTIPART_OVERHEAD_BYTES,
+        "payload_too_large",
+    ),
+    PathBodyLimit(
+        re.compile(re.escape(INTERNAL_PREFIX) + r"/documents/[^/]+/reading"),
+        MAX_READING_BODY_BYTES,
+        "payload_too_large",
+    ),
+    PathBodyLimit(
+        re.compile(
+            re.escape(INTERNAL_PREFIX) + r"/listings/[^/]+/documents/[^/]+/checks/[0-9]+/result"
+        ),
+        MAX_READING_BODY_BYTES,
         "payload_too_large",
     ),
 ]
@@ -115,7 +128,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     install_error_handlers(app)
     install_problem_openapi(app)
     app.add_middleware(
-        BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES, path_limits=UPLOAD_BODY_LIMITS
+        BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES, path_limits=PATH_BODY_LIMITS
     )
     app.add_middleware(RequestIdMiddleware)  # added last, so it runs first
 

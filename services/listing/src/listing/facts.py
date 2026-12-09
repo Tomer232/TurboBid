@@ -213,7 +213,12 @@ def _add_document_facts(
 @internal_router.put(
     "/documents/{document_id}/reading",
     response_model=ReadingStoredOut,
-    responses=errors((404, "document_not_found"), (409, "stale_check"), (422, "validation_error")),
+    responses=errors(
+        (404, "document_not_found"),
+        (409, "stale_check"),
+        (413, "payload_too_large"),
+        (422, "validation_error"),
+    ),
 )
 def store_reading(
     document_id: uuid.UUID,

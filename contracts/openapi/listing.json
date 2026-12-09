@@ -9231,6 +9231,16 @@
             },
             "description": "stale_check"
           },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "payload_too_large"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -9616,6 +9626,16 @@
               }
             },
             "description": "stale_document_check"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "payload_too_large"
           },
           "422": {
             "content": {
