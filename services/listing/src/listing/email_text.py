@@ -7,7 +7,7 @@ the listing card reads, and numbers and dates are formatted by Babel (I-9.c).
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
@@ -16,7 +16,7 @@ from typing import Any
 from babel.dates import format_datetime, get_timezone
 from babel.numbers import format_decimal
 
-from listing.listing_card import MESSAGES_DIR, label
+from listing.listing_card import MESSAGES_DIR, label, ui_catalogue
 
 EMAIL_MESSAGES_DIR = MESSAGES_DIR / "email"
 TIME_ZONE = get_timezone("Asia/Jerusalem")
@@ -61,6 +61,27 @@ def badge_lines(locale: str, badges: list[tuple[str, str]]) -> str:
         )
         for badge, colour in badges
     )
+
+
+def document_names(locale: str, document_types: Iterable[str]) -> list[str]:
+    names = ui_catalogue(locale)["document_types"]
+    return [names[document_type] for document_type in document_types]
+
+
+def badge_change_line(locale: str, badge: str, previous: str, new: str) -> str:
+    catalogue = email_catalogue(locale)
+    return catalogue["badge_change_line"].format(
+        badge=catalogue["badge_names"][badge],
+        previous=label(locale, f"badge_colours.{previous}"),
+        new=label(locale, f"badge_colours.{new}"),
+    )
+
+
+def optional_section(locale: str, key: str, lines: Iterable[str]) -> str:
+    body = "\n".join(lines)
+    if not body:
+        return ""
+    return "\n\n" + email_catalogue(locale)[key].format(lines=body)
 
 
 def phrase(locale: str, group: str, key: str) -> str:

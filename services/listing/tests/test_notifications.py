@@ -7,12 +7,15 @@ from __future__ import annotations
 import re
 import threading
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from listing import openapi
-from listing.email_text import render
+from listing.email_text import email_catalogue, format_date_time, render
 from listing.models import Badge, Listing, Notification, Outbox, Question
 from listing_testkit import (
     bid,
@@ -37,7 +40,14 @@ KINDS = (
     "auction_won",
     "auction_sold",
     "auction_unsold",
+    "bid_received",
+    "listing_changed",
 )
+LISTING_CHANGES = {
+    "documents_added": ["vehicle_licence"],
+    "documents_removed": [],
+    "badge_changes": [{"badge": "identity", "from": "yellow", "to": "green"}],
+}
 
 
 def outbox(db: Session, event_type: str) -> list[Outbox]:
@@ -45,7 +55,9 @@ def outbox(db: Session, event_type: str) -> list[Outbox]:
     return db.scalars(select(Outbox).where(Outbox.event_type == event_type)).all()
 
 
-def create(client: TestClient, user_id: str, kind: str, listing_id: str, **extra) -> dict:
+def create(
+    client: TestClient, user_id: str, kind: str, listing_id: str, **extra: Any
+) -> httpx.Response:
     body = {
         "event_id": extra.pop("event_id", str(uuid.uuid4())),
         "user_id": user_id,
@@ -93,11 +105,15 @@ def sold(client, make_client, add_vehicle, db, engine):
 
     def _make(seller_locale: str = "en", buyer_locale: str = "en") -> dict:
         add_vehicle()
-        seller = sign_up(client, email="seller@example.com", locale=seller_locale)
+        seller = sign_up(
+            client, email="seller@example.com", display_name="Dana", locale=seller_locale
+        )
         listing = make_live(client)
         add_badges(db, listing["id"])
         buyer_client = make_client()
-        buyer = sign_up(buyer_client, email="buyer@example.com", locale=buyer_locale)
+        buyer = sign_up(
+            buyer_client, email="buyer@example.com", display_name="Amir", locale=buyer_locale
+        )
         assert bid(buyer_client, listing["id"], 65000).status_code == 201
         return {"seller": seller, "buyer": buyer, "listing": listing}
 
@@ -225,6 +241,13 @@ def test_n8a_unknown_user_listing_and_params_that_do_not_fit_the_kind(client, so
         ("listing_live", {"amount": 5}),
         ("auction_unsold", {"outcome": "sold"}),
         ("question_for_seller", {"question_id": "nope"}),
+        ("bid_received", {"amount": 50000, "bidder_id": "nope"}),
+        ("listing_changed", {**LISTING_CHANGES, "documents_added": ["not_a_document"]}),
+        (
+            "listing_changed",
+            {**LISTING_CHANGES, "badge_changes": [{"badge": "identity", "to": "green"}]},
+        ),
+        ("listing_changed", {**LISTING_CHANGES, "other_email": "other@example.com"}),
     ):
         resp = create(client, seller_id, kind, listing_id, params=params)
         assert resp.status_code == 422, (kind, params)
@@ -272,7 +295,7 @@ def test_nb4_other_party_email_only_to_the_two_parties(client, sold, db, make_cl
 # ---------- the text (AC-14, AC-15) ----------
 
 
-def render_every_kind(client, db, world) -> dict[str, dict]:
+def render_every_kind(client: TestClient, db: Session, world: dict[str, Any]) -> dict[str, dict]:
     """One record of every kind, each to its natural recipient."""
     listing_id = world["listing"]["id"]
     seller_id, buyer_id = world["seller"]["id"], world["buyer"]["id"]
@@ -280,6 +303,16 @@ def render_every_kind(client, db, world) -> dict[str, dict]:
     before_close = {
         "listing_live": create(client, seller_id, "listing_live", listing_id),
         "outbid": create(client, buyer_id, "outbid", listing_id, params={"amount": 1234567}),
+        "bid_received": create(
+            client,
+            seller_id,
+            "bid_received",
+            listing_id,
+            params={"amount": 65000, "bidder_id": buyer_id},
+        ),
+        "listing_changed": create(
+            client, buyer_id, "listing_changed", listing_id, params=LISTING_CHANGES
+        ),
         "question_for_seller": create(
             client,
             seller_id,
@@ -312,12 +345,15 @@ def render_every_kind(client, db, world) -> dict[str, dict]:
 
 
 @pytest.mark.parametrize("locale", ["he", "en"])
-def test_ac15_every_kind_renders_in_both_locales(client, sold, db, locale):
-    """AC-15 / I-9.a: every kind renders from the catalogue with no raw key and no unfilled
+def test_035_ac17_every_kind_renders_in_both_locales(
+    client: TestClient, sold: Callable[..., dict], db: Session, locale: str
+) -> None:
+    """035 AC-17 / 009 AC-15: each kind renders with no raw key and no unfilled
     placeholder; the body starts with the subject; the subject is one line under 100
     characters, as SNS requires (I-9.e)."""
     world = sold(seller_locale=locale, buyer_locale=locale)
     texts = render_every_kind(client, db, world)
+    assert set(email_catalogue("he")) == set(email_catalogue("en"))
     assert set(texts) == set(KINDS)
     for kind, text in texts.items():
         for value in (text["subject"], text["body"]):
@@ -361,15 +397,145 @@ def test_n1a_listing_live_lists_the_badges_in_the_recipients_language(client, so
     assert "היסטוריה: צהוב" in text["body"]
 
 
-def test_nb4_sold_emails_carry_the_other_partys_email(client, sold, db):
-    """NB-4: the winner gets the seller's email and the seller the winner's; no other kind
-    carries an email address."""
+def test_035_ac5_ac16_account_emails_only_in_sale_messages(
+    client: TestClient, sold: Callable[..., dict], db: Session
+) -> None:
+    """035 AC-5, AC-16 / 009 NB-4: sale emails include the other party's name and email."""
     world = sold()
     texts = render_every_kind(client, db, world)
-    assert "seller@example.com" in texts["auction_won"]["body"]
-    assert "buyer@example.com" in texts["auction_sold"]["body"]
+    assert "Dana (seller@example.com)" in texts["auction_won"]["body"]
+    assert "Amir (buyer@example.com)" in texts["auction_sold"]["body"]
     for kind in set(KINDS) - {"auction_won", "auction_sold"}:
         assert "@" not in texts[kind]["body"], kind
+
+
+@pytest.mark.parametrize(
+    ("reserve", "amount", "reserve_line"),
+    [
+        (50000, 49000, "This bid is below your reserve price."),
+        (50000, 50000, "This bid meets your reserve price."),
+        (None, 49000, "You did not set a reserve price for this listing."),
+    ],
+)
+def test_035_ac4_bid_receipt_describes_its_event_after_a_later_bid(
+    client: TestClient,
+    make_client: Callable[[], TestClient],
+    add_vehicle: Callable[..., dict],
+    db: Session,
+    reserve: int | None,
+    amount: int,
+    reserve_line: str,
+) -> None:
+    add_vehicle()
+    seller = sign_up(client, locale="en")
+    listing = make_live(client, starting_price=40000, reserve_price=reserve)
+    bidder = make_client()
+    sign_up(bidder, display_name="Amir", email="amir@example.com")
+    assert bid(bidder, listing["id"], amount).status_code == 201
+    [event] = outbox(db, "bid.placed")
+    later = make_client()
+    sign_up(later, display_name="Dana")
+    assert bid(later, listing["id"], 52000).status_code == 201
+
+    response = create(
+        client,
+        seller["id"],
+        "bid_received",
+        listing["id"],
+        event_id=str(event.id),
+        params={key: event.payload[key] for key in ("amount", "bidder_id")},
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()["body"]
+    assert f"Amir placed a bid of ₪{amount:,}." in body
+    assert reserve_line in body
+    assert "52,000" not in body and "amir@example.com" not in body
+    assert format_date_time("en", datetime.fromisoformat(listing["ends_at"])) in body
+    assert body.endswith(f"{SITE}/en/listings/{listing['id']}")
+
+
+@pytest.mark.parametrize(
+    ("locale", "added", "badge", "removed_heading"),
+    [
+        (
+            "en",
+            "Documents added:\nVehicle licence",
+            "Identity: was Yellow, now Green",
+            "Documents removed",
+        ),
+        ("he", "מסמכים שנוספו:\nרישיון רכב", "זהות: קודם צהוב, עכשיו ירוק", "מסמכים שהוסרו"),
+    ],
+)
+def test_035_ac13_change_email_uses_localized_nonempty_sections(
+    client: TestClient,
+    sold: Callable[..., dict],
+    locale: str,
+    added: str,
+    badge: str,
+    removed_heading: str,
+) -> None:
+    world = sold(buyer_locale=locale)
+    listing_id = world["listing"]["id"]
+    response = create(
+        client, world["buyer"]["id"], "listing_changed", listing_id, params=LISTING_CHANGES
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()["body"]
+    assert added in body and badge in body
+    assert removed_heading not in body
+    assert body.endswith(f"{SITE}/{locale}/listings/{listing_id}")
+
+
+@pytest.mark.parametrize(
+    ("locale", "heading", "names"),
+    [
+        (
+            "en",
+            "Documents that could improve your listing",
+            ["Garage invoice", "Inspection report", "Insurance claims report"],
+        ),
+        ("he", "מסמכים שכדאי להוסיף למודעה", ["חשבונית מוסך", "דוח בדיקת רכב", "דוח תביעות ביטוח"]),
+    ],
+)
+def test_035_ac14_listing_live_combines_nudges_without_repeating_documents(
+    client: TestClient,
+    sold: Callable[..., dict],
+    db: Session,
+    locale: str,
+    heading: str,
+    names: list[str],
+) -> None:
+    world = sold(seller_locale=locale)
+    listing_id = world["listing"]["id"]
+    args = (client, world["seller"]["id"], "listing_live", listing_id)
+    assert heading not in create(*args).json()["body"]
+    db.execute(
+        update(Listing).where(Listing.id == listing_id).values(mileage_label="seller_reported")
+    )
+    db.execute(
+        update(Badge)
+        .where(Badge.listing_id == listing_id)
+        .values(nudges=["garage_invoice", "claims_report"])
+    )
+    db.commit()
+    body = create(*args).json()["body"]
+    assert heading in body
+    for name in names:
+        assert body.count(name) == 1
+
+
+def test_035_ac15_outbid_has_the_minimum_next_bid_and_end_time(
+    client: TestClient, sold: Callable[..., dict]
+) -> None:
+    world = sold(buyer_locale="en")
+    listing = world["listing"]
+    response = create(
+        client, world["buyer"]["id"], "outbid", listing["id"], params={"amount": 40000}
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()["body"]
+    assert "Minimum next bid: ₪40,500." in body
+    assert format_date_time("en", datetime.fromisoformat(listing["ends_at"])) in body
 
 
 def test_ac14_language_follows_the_recipient_and_is_stored(client, sold):

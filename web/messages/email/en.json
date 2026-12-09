@@ -1,7 +1,7 @@
 {
   "listing_live": {
     "subject": "Your listing \"{title}\" is live",
-    "body": "Bidding is open until {ends_at} (Israel time).\n\nChecks:\n{badges}\n\nSee your listing: {link}"
+    "body": "Bidding is open until {ends_at} (Israel time).\n\nChecks:\n{badges}{nudges}\n\nSee your listing: {link}"
   },
   "check_failed": {
     "subject": "Your listing \"{title}\" did not pass its checks",
@@ -9,7 +9,15 @@
   },
   "outbid": {
     "subject": "You were outbid on \"{title}\"",
-    "body": "The price is now {price}.\n\nBid again: {link}"
+    "body": "A new bid of {price} was placed.\nMinimum next bid: {minimum_bid}.\nBidding ends at {ends_at} (Israel time).\n\nBid again: {link}"
+  },
+  "bid_received": {
+    "subject": "New bid on \"{title}\"",
+    "body": "{bidder_name} placed a bid of {price}.\n{reserve}\nBidding ends at {ends_at} (Israel time).\n\nSee your listing: {link}"
+  },
+  "listing_changed": {
+    "subject": "New information on \"{title}\"",
+    "body": "Here's what changed on a listing you bid on.{changes}\n\nSee the listing: {link}"
   },
   "question_for_seller": {
     "subject": "A buyer asked about \"{title}\"",
@@ -21,11 +29,11 @@
   },
   "auction_won": {
     "subject": "You won \"{title}\"",
-    "body": "Final price: {price}.\nThe seller's email: {other_email}\n\nWrite to the seller to arrange the sale.\n\nThe listing: {link}"
+    "body": "Final price: {price}.\nSeller: {other_name} ({other_email})\n\nWrite to the seller to arrange the sale.\n\nThe listing: {link}"
   },
   "auction_sold": {
     "subject": "\"{title}\" sold",
-    "body": "Final price: {price}.\nThe buyer's email: {other_email}\n\nWrite to the buyer to arrange the sale.\n\nThe listing: {link}"
+    "body": "Final price: {price}.\nBuyer: {other_name} ({other_email})\n\nWrite to the buyer to arrange the sale.\n\nThe listing: {link}"
   },
   "auction_unsold": {
     "subject": "\"{title}\" ended without a sale",
@@ -33,6 +41,11 @@
   },
   "price": "₪{amount}",
   "badge_line": "{badge}: {colour}",
+  "badge_change_line": "{badge}: was {previous}, now {new}",
+  "nudge_section": "Documents that could improve your listing:\n{lines}",
+  "documents_added_section": "Documents added:\n{lines}",
+  "documents_removed_section": "Documents removed:\n{lines}",
+  "badge_changes_section": "Badge changes:\n{lines}",
   "badge_names": {
     "identity": "Identity",
     "history": "History",
@@ -45,6 +58,11 @@
     "check_timeout": "The check took too long. Your listing is fine; submit again.",
     "mileage_evidence_missing": "The registry has no mileage for this car yet. Upload a photo of the dashboard showing the odometer, then submit again.",
     "unknown": "The check did not finish. Submit again."
+  },
+  "reserve_outcomes": {
+    "met": "This bid meets your reserve price.",
+    "not_met": "This bid is below your reserve price.",
+    "no_reserve": "You did not set a reserve price for this listing."
   },
   "unsold_outcomes": {
     "no_bids": "There were no bids.",

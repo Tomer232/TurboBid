@@ -6,20 +6,27 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 
+from listing.auction_rules import minimum_bid, reserve_met
 from listing.email_text import (
+    badge_change_line,
     badge_lines,
+    document_names,
     email_catalogue,
     format_date_time,
     format_price,
+    optional_section,
     phrase,
 )
-from listing.listing_evidence import badge_colours
+from listing.listing_evidence import badges_of
+from listing.listings import mileage_nudges
 from listing.models import Listing, NotificationKind, Question, User
 
 UNKNOWN_CHECK_FAILURE = "unknown"
+RESERVE_OUTCOMES = {None: "no_reserve", False: "not_met", True: "met"}
 
 
 def notification_link(site_base_url: str, locale: str, kind: str, listing_id: uuid.UUID) -> str:
@@ -40,25 +47,78 @@ def kind_values(
     locale = recipient.locale
     match kind:
         case NotificationKind.listing_live:
-            badges = badge_colours(db, [listing.id]).get(listing.id, [])
-            return {
-                "ends_at": format_date_time(locale, listing.ends_at),
-                "badges": badge_lines(locale, [(b.badge, b.colour) for b in badges]),
-            }
+            return _listing_live_values(db, locale, listing)
         case NotificationKind.check_failed:
             return {"reason": _check_failed_reason(locale, listing.status_reason)}
         case NotificationKind.outbid:
-            return {"price": format_price(locale, params["amount"])}
+            amount = params["amount"]
+            return {
+                "price": format_price(locale, amount),
+                "minimum_bid": format_price(locale, minimum_bid(listing.starting_price, amount)),
+                "ends_at": format_date_time(locale, listing.ends_at),
+            }
+        case NotificationKind.bid_received:
+            return _bid_received_values(db, locale, listing, params)
+        case NotificationKind.listing_changed:
+            return {"changes": _listing_changed_sections(locale, params)}
         case NotificationKind.question_for_seller:
             return {"question": _question_text(db, listing, uuid.UUID(params["question_id"]))}
         case NotificationKind.auction_won | NotificationKind.auction_sold:
-            other_email = _other_party_email(db, kind, recipient, listing)
-            return {"price": format_price(locale, listing.final_price), "other_email": other_email}
+            other = _other_party(db, kind, recipient, listing)
+            return {
+                "price": format_price(locale, listing.final_price),
+                "other_name": other.display_name,
+                "other_email": other.email,
+            }
         case NotificationKind.auction_unsold:
             return {"outcome": phrase(locale, "unsold_outcomes", params["outcome"])}
         case NotificationKind.question_answered:
             return {}
     raise ValueError(f"unknown notification kind {kind}")
+
+
+def _listing_live_values(db: Session, locale: str, listing: Listing) -> dict[str, str]:
+    badges = badges_of(db, [listing.id]).get(listing.id, [])
+    nudges = dict.fromkeys(
+        [document_type for badge in badges for document_type in badge.nudges]
+        + mileage_nudges(listing.mileage_label)
+    )
+    return {
+        "ends_at": format_date_time(locale, listing.ends_at),
+        "badges": badge_lines(locale, [(b.badge, b.colour) for b in badges]),
+        "nudges": optional_section(locale, "nudge_section", document_names(locale, nudges)),
+    }
+
+
+def _bid_received_values(
+    db: Session, locale: str, listing: Listing, params: dict[str, Any]
+) -> dict[str, str]:
+    bidder_id = uuid.UUID(params["bidder_id"])
+    bidder_name = db.scalar(select(User.display_name).where(User.id == bidder_id))
+    if bidder_name is None:
+        raise ProblemError(404, "user_not_found", "No such user.")
+    amount = params["amount"]
+    outcome = RESERVE_OUTCOMES[reserve_met(listing.reserve_price, amount)]
+    return {
+        "price": format_price(locale, amount),
+        "bidder_name": bidder_name,
+        "reserve": phrase(locale, "reserve_outcomes", outcome),
+        "ends_at": format_date_time(locale, listing.ends_at),
+    }
+
+
+def _listing_changed_sections(locale: str, params: dict[str, Any]) -> str:
+    added = document_names(locale, params["documents_added"])
+    removed = document_names(locale, params["documents_removed"])
+    badges = [
+        badge_change_line(locale, change["badge"], change["from"], change["to"])
+        for change in params["badge_changes"]
+    ]
+    return (
+        optional_section(locale, "documents_added_section", added)
+        + optional_section(locale, "documents_removed_section", removed)
+        + optional_section(locale, "badge_changes_section", badges)
+    )
 
 
 def _check_failed_reason(locale: str, status_reason: dict[str, Any] | None) -> str:
@@ -77,7 +137,7 @@ def _question_text(db: Session, listing: Listing, question_id: uuid.UUID) -> str
     return question.text
 
 
-def _other_party_email(db: Session, kind: str, recipient: User, listing: Listing) -> str:
+def _other_party(db: Session, kind: str, recipient: User, listing: Listing) -> User:
     """NB-4: the only emails that carry another user's address, so the recipient must be
     the winner (`auction_won`) or the seller (`auction_sold`) of a sold listing."""
     if listing.winner_id is None or listing.final_price is None:
@@ -88,4 +148,4 @@ def _other_party_email(db: Session, kind: str, recipient: User, listing: Listing
         expected, other_id = listing.seller_id, listing.winner_id
     if recipient.id != expected:
         raise ProblemError(422, "wrong_recipient", f"{kind} goes to the other party.")
-    return db.get(User, other_id).email
+    return db.get(User, other_id)

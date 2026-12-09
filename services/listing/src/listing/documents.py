@@ -21,9 +21,10 @@ from listing.auth import DB, CurrentUser
 from listing.check_attempts import CheckAttempt, lock_document
 from listing.clock import Clock
 from listing.evaluation import evaluate_in_transaction
+from listing.events import add_event, read_document_type
 from listing.file_store import FileStore, document_key
 from listing.listing_evidence import documents_with_facts, seller_document
-from listing.listings import add_event, owned_for_update
+from listing.listings import owned_for_update
 from listing.live_documents import find_document, queue_document_check
 from listing.models import (
     Document,
@@ -284,7 +285,7 @@ def delete_document(
             now,
         )
         db.flush()
-        evaluate_in_transaction(db, listing, now)
+        evaluate_in_transaction(db, listing, now, document_before=read_document_type(document))
     db.commit()
     store: FileStore = request.app.state.file_store
     store.delete_or_log(document.s3_key)

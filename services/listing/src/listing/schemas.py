@@ -614,6 +614,10 @@ class InternalDocumentList(BaseModel):
     items: list[InternalDocumentOut] = Field(description="Oldest first")
 
 
+class BidderIdsOut(BaseModel):
+    user_ids: list[uuid.UUID]
+
+
 class DueListingsOut(BaseModel):
     listing_ids: list[uuid.UUID]
 
@@ -1031,11 +1035,30 @@ NotificationKindCode = Literal[
     "auction_won",
     "auction_sold",
     "auction_unsold",
+    "bid_received",
+    "listing_changed",
 ]
 
 
 class OutbidParams(RequestModel):
     amount: BidAmount
+
+
+class BidReceivedParams(RequestModel):
+    amount: BidAmount
+    bidder_id: uuid.UUID
+
+
+class BadgeChange(RequestModel):
+    badge: BadgeNameCode
+    previous: BadgeColourCode = Field(alias="from")
+    to: BadgeColourCode
+
+
+class ListingChangedParams(RequestModel):
+    documents_added: list[DocumentTypeCode]
+    documents_removed: list[DocumentTypeCode]
+    badge_changes: list[BadgeChange]
 
 
 class QuestionParams(RequestModel):
@@ -1060,6 +1083,8 @@ NOTIFICATION_PARAMS: dict[str, type[RequestModel]] = {
     "auction_won": NoParams,
     "auction_sold": NoParams,
     "auction_unsold": UnsoldParams,
+    "bid_received": BidReceivedParams,
+    "listing_changed": ListingChangedParams,
 }
 
 
@@ -1072,7 +1097,9 @@ class NotificationIn(RequestModel):
         default_factory=dict,
         description=(
             "outbid: {amount}; question_for_seller: {question_id}; "
-            "auction_unsold: {outcome}; every other kind: {}"
+            "auction_unsold: {outcome}; bid_received: {amount, bidder_id}; "
+            "listing_changed: {documents_added, documents_removed, badge_changes} "
+            "with badge changes as {badge, from, to}; every other kind: {}"
         ),
     )
 
@@ -1080,7 +1107,7 @@ class NotificationIn(RequestModel):
     def _params_fit_kind(self) -> NotificationIn:
         model = NOTIFICATION_PARAMS[self.kind]
         try:
-            self.params = model.model_validate(self.params).model_dump(mode="json")
+            self.params = model.model_validate(self.params).model_dump(mode="json", by_alias=True)
         except ValueError as exc:
             raise ValueError(f"params do not fit kind {self.kind}") from exc
         return self

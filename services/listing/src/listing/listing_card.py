@@ -23,6 +23,11 @@ def catalogue(locale: str) -> dict[str, Any]:
     return json.loads((MESSAGES_DIR / f"{locale}.json").read_text(encoding="utf-8"))
 
 
+@cache
+def ui_catalogue(locale: str) -> dict[str, Any]:
+    return json.loads((MESSAGES_DIR / "ui" / f"{locale}.json").read_text(encoding="utf-8"))
+
+
 def label(locale: str, key: str) -> str:
     """A catalogue entry by its dotted key, for example `badge_rules.history.clean`."""
     entry: Any = catalogue(locale)

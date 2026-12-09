@@ -37,6 +37,7 @@ from listing.listings import (
 )
 from listing.models import Bid, Listing, ListingStatus, User
 from listing.schemas import (
+    BidderIdsOut,
     BidderRef,
     BidIn,
     BidOut,
@@ -126,6 +127,7 @@ def place_bid(
         BID_PLACED,
         {
             "listing_id": str(listing.id),
+            "seller_id": str(listing.seller_id),
             "bid_id": str(bid.id),
             "bidder_id": str(user.id),
             "amount": body.amount,
@@ -244,6 +246,21 @@ def my_bids(
 
 
 # ---------- internal routes (the worker, spec 005) ----------
+
+
+@internal_router.get(
+    "/listings/{listing_id}/bidders",
+    response_model=BidderIdsOut,
+    responses=errors((404, "listing_not_found")),
+)
+def listing_bidders(listing_id: uuid.UUID, db: DB) -> BidderIdsOut:
+    """ME-9: include everyone who bid, even if they no longer hold the highest bid."""
+    if db.get(Listing, listing_id) is None:
+        raise _not_found()
+    bidder_ids = db.scalars(
+        select(Bid.bidder_id).where(Bid.listing_id == listing_id).distinct().order_by(Bid.bidder_id)
+    )
+    return BidderIdsOut(user_ids=list(bidder_ids))
 
 
 def _closed_view(db: Session, listing: Listing, now) -> SellerListingOut:

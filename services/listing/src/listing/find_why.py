@@ -8,25 +8,18 @@ is in the request's language, whatever the page's language is.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
-from functools import cache
 from typing import Any
 
 from listing.badge_rules import GREEN
 from listing.email_text import format_price
-from listing.listing_card import MESSAGES_DIR, label
+from listing.listing_card import label, ui_catalogue
 from listing.models import Badge
 from listing.registry_body_types import body_type_of
 from listing.schemas import FindFilters
 
 # FB-6: below this many filter facts, the best badge reason is added.
 MIN_FILTER_FACTS = 2
-
-
-@cache
-def ui_catalogue(locale: str) -> dict[str, Any]:
-    return json.loads((MESSAGES_DIR / "ui" / f"{locale}.json").read_text(encoding="utf-8"))
 
 
 def ui_label(locale: str, key: str) -> str:

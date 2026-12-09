@@ -15,8 +15,9 @@ from tb_common.request_id import get_request_id
 from listing.auth import DB
 from listing.clock import Clock
 from listing.evaluation import evaluate_in_transaction
+from listing.events import add_event, read_document_type
 from listing.facts import ensure_reading_document, replace_document_reading
-from listing.listings import add_event, load_for_update
+from listing.listings import load_for_update
 from listing.models import Document, DocumentCheckStatus, DocumentStatus, Listing, ListingStatus
 from listing.schemas import CompleteDocumentCheckIn, LiveDocumentCheckOut, StartDocumentCheckIn
 
@@ -149,11 +150,18 @@ def complete_document_check(
     document.check_status = DocumentCheckStatus.failed
     if body.reading is not None:
         ensure_reading_document(body.reading, document_id)
+        document_before = read_document_type(document)
         status = replace_document_reading(db, listing, document, body.reading, now)
         document.reading_revision = body.revision
         if status == DocumentStatus.read:
             document.check_status = DocumentCheckStatus.done
         db.flush()
-        evaluate_in_transaction(db, listing, now)
+        evaluate_in_transaction(
+            db,
+            listing,
+            now,
+            document_before=document_before,
+            document_after=read_document_type(document),
+        )
     db.commit()
     return _check_out(document)
