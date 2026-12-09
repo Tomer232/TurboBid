@@ -120,6 +120,9 @@ Rules (037b):
 - The Seller badge's mileage item needs the registry reading, a dated verified document reading that fits the timeline, or a verified odometer photo (ADR 008, over 022 MU-2). The C-8 mileage label is unchanged.
 - "Seller yellow, Car grey" for a listing with no document facts is the typical outcome, not a rule. The migration applies the common rules: a short window can be green, and a registry finding takes precedence.
 
+- Listing cards after the migration: the startup step writes one existing `badges.reevaluate` event; its handler evaluates each live listing again and stores its card. No new route or event.
+- `car.body_repair` needs a verified visit date. A visit with a verified date and no verified kind counts as a service visit for `seller.no_service_records` and coverage; it is not `routine` and not a body repair.
+
 ## 4. Migration, with no manual step
 
 After the deploy that carries this spec:
