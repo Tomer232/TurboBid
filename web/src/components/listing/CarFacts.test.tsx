@@ -92,11 +92,21 @@ describe("the specs table (CP-9, spec 026)", () => {
 describe("the documents on the listing page (W-2)", () => {
   it("shows each verified document fact with its value, quote and page, never a file name", () => {
     renderInApp(<DocumentFacts documents={listing.documents} />);
-    expect(screen.getByText("Claim 1: damage")).toBeInTheDocument();
+    expect(screen.getByText("Damage type")).toBeInTheDocument();
     expect(screen.getByText("Partial damage")).toBeInTheDocument();
     expect(screen.getByText("Brakes")).toBeInTheDocument();
     expect(screen.getByText("Fault")).toBeInTheDocument();
     expect(screen.getByText("רפידות בלם קדמיות שחוקות")).toHaveAttribute("dir", "auto");
     expect(document.body).not.toHaveTextContent(/\.pdf|\.jpg/i);
+  });
+
+  it.each(["en", "he"] as const)("TB-10: an Other document still shows its catalogue facts in %s", (locale) => {
+    renderInApp(<DocumentFacts documents={[{
+      ...listing.documents[0],
+      document_type: "other",
+      facts: [{ id: "equipment-1", name: "equipment.1", value: "Immobiliser", quote: "Immobiliser fitted", page: 2 }],
+    }]} />, { locale });
+    expect(screen.getByRole("group", { name: locale === "en" ? "Equipment" : "אבזור" })).toHaveTextContent("Immobiliser");
+    expect(screen.getByText("Immobiliser fitted")).toHaveAttribute("dir", "auto");
   });
 });

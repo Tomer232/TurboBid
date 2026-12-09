@@ -1,1 +1,0 @@
-The document is not one of the car documents this service reads field by field. Write `summary`: one paragraph, in the document's language, saying what the document is and what it states about the car, if anything.

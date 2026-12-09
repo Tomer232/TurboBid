@@ -5,6 +5,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import type { BadgeOut } from "@/lib/api/types";
 import { BadgeColourPill } from "./BadgeColourPill";
 import { BadgeReasons, useReasonText } from "./BadgeReasons";
+import { NoticeMark } from "./NoticeMark";
 import type { FactSource } from "./ReasonSources";
 
 // The name, the colour, the first reason and the chevron in one line; under 600px the reason
@@ -22,6 +23,8 @@ interface BadgeRowProps {
 export function BadgeRow({ badge, factSources }: BadgeRowProps) {
   const t = useTranslations("badges");
   const reasonText = useReasonText();
+  const firstReason = badge.reasons.find((reason) => reason.level === "colour");
+  const hasNotice = badge.reasons.some((reason) => reason.level === "notice");
 
   return (
     <Collapsible asChild data-badge={badge.badge}>
@@ -29,9 +32,12 @@ export function BadgeRow({ badge, factSources }: BadgeRowProps) {
       <Card className="gap-0 overflow-visible py-0">
         <CollapsibleTrigger className={SUMMARY}>
           <span className="font-semibold">{t(badge.badge)}</span>
-          <BadgeColourPill colour={badge.colour} />
+          <span className="flex items-center gap-1">
+            <BadgeColourPill colour={badge.colour} />
+            {hasNotice && <NoticeMark labelled />}
+          </span>
           <span className="min-w-0 truncate max-sm:col-span-full max-sm:row-start-2 max-sm:whitespace-normal">
-            {reasonText(badge.reasons[0])}
+            {firstReason && reasonText(firstReason)}
           </span>
           <ChevronDown
             className="transition-transform duration-150 group-aria-expanded:rotate-180"

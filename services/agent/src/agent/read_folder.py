@@ -17,7 +17,7 @@ from pathlib import Path
 
 from agent.bedrock import BedrockClient, EmbeddingModel, bedrock_runtime_client
 from agent.document_model import DocumentModel
-from agent.document_reading import read_file, today_utc
+from agent.document_reading import read_file, reading_trace_output, today_utc
 from agent.schemas import ContentType, DocumentReading
 from agent.settings import Settings, required
 from agent.tracing import tracer_from_settings
@@ -29,7 +29,7 @@ CONTENT_TYPES = {
     ".png": ContentType.png,
 }
 
-ReadOne = Callable[[bytes, ContentType], DocumentReading]
+ReadOne = Callable[[bytes, ContentType], tuple[DocumentReading, int, int]]
 
 
 def document_files(folder: Path) -> list[tuple[Path, ContentType]]:
@@ -48,16 +48,19 @@ def read_folder(
     lines = []
     for path, content_type in document_files(folder):
         started = clock()
-        reading = read_one(path.read_bytes(), content_type)
+        reading, input_tokens, output_tokens = read_one(path.read_bytes(), content_type)
         seconds = clock() - started
-        lines.append(f"{path.name}\t{seconds:.1f}s\t{reading.model_dump_json()}")
+        lines.append(
+            f"{path.name}\t{seconds:.1f}s\tinput_tokens={input_tokens}\t"
+            f"output_tokens={output_tokens}\t{reading.model_dump_json()}"
+        )
     return lines
 
 
 def bedrock_reader(bedrock: BedrockClient, settings: Settings, plate: str | None) -> ReadOne:
     model_id = required(settings.document_model_id, "DOCUMENT_MODEL_ID")
 
-    def read_one(data: bytes, content_type: ContentType) -> DocumentReading:
+    def read_one(data: bytes, content_type: ContentType) -> tuple[DocumentReading, int, int]:
         document_id = uuid.uuid4()
         trace = bedrock.tracer.start_trace(
             "document_read_smoke", metadata={"document_id": str(document_id)}
@@ -68,10 +71,15 @@ def bedrock_reader(bedrock: BedrockClient, settings: Settings, plate: str | None
             settings.document_max_output_tokens,
             settings.document_effort,
             trace,
+            document_id,
         )
-        result = read_file(data, content_type, document_id, plate, model, today_utc())
-        bedrock.tracer.end(trace, output={"outcome": result.reading.outcome})
-        return result.reading
+        try:
+            reading = read_file(data, content_type, document_id, plate, model, today_utc())
+        except Exception as exc:
+            bedrock.tracer.end(trace, error=type(exc).__name__)
+            raise
+        bedrock.tracer.end(trace, output=reading_trace_output(reading))
+        return reading, model.input_tokens, model.output_tokens
 
     return read_one
 

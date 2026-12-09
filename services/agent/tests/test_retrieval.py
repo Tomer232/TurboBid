@@ -10,11 +10,10 @@ from agent_testkit import (
     MODEL_ID,
     QUERY_VECTOR,
     WITHOUT_WORKING_LANGFUSE,
-    document_body,
     put_card,
-    put_document,
     search,
     search_cards,
+    seed_document_chunks,
     stats_row,
     vector_with_similarity,
 )
@@ -45,8 +44,8 @@ def test_ac8_listing_search_returns_own_documents_and_model_stats_only(
     model key is given; never a listing card, never another model's statistics.
     AC-17: also with Langfuse unconfigured and with Langfuse raising."""
     listing_a, listing_b = uuid.uuid4(), uuid.uuid4()
-    put_document(client, uuid.uuid4(), document_body(listing_a, ["Brakes replaced.", "Oil."]))
-    put_document(client, uuid.uuid4(), document_body(listing_b, ["Brakes worn out."]))
+    seed_document_chunks(client, uuid.uuid4(), listing_a, ["Brakes replaced.", "Oil."])
+    seed_document_chunks(client, uuid.uuid4(), listing_b, ["Brakes worn out."])
     put_card(client, listing_a, "Toyota Corolla 2019 brakes replaced")
     put_model_stats(client, listing_service, MODEL)
     put_model_stats(client, listing_service, OTHER_MODEL)
@@ -78,7 +77,7 @@ def test_ac8_result_fields(client, engine):
     """R-4.d: chunk id, kind, document id and page, the piece, the embedded text, the score
     and both ranks."""
     listing_id, document_id = uuid.uuid4(), uuid.uuid4()
-    put_document(client, document_id, document_body(listing_id, ["Timing belt replaced."]))
+    seed_document_chunks(client, document_id, listing_id, ["Timing belt replaced."])
     (hit,) = search(client, query="timing belt", listing_id=listing_id)
     (chunk_id,) = chunk_ids(engine, document_id=document_id)
     assert hit["chunk_id"] == str(chunk_id)
@@ -98,11 +97,12 @@ def test_ac9_another_listings_text_as_query_never_returns_it(client, engine, bed
     b_text = "Accident repair: front bumper and left headlight replaced on this Corolla."
     bedrock.pin(b_text, QUERY_VECTOR)
     document_b = uuid.uuid4()
-    put_document(client, document_b, document_body(listing_b, [b_text]))
-    put_document(
+    seed_document_chunks(client, document_b, listing_b, [b_text])
+    seed_document_chunks(
         client,
         uuid.uuid4(),
-        document_body(listing_a, ["Corolla annual test passed.", "Front tyres replaced."]),
+        listing_a,
+        ["Corolla annual test passed.", "Front tyres replaced."],
     )
     b_chunks = chunk_ids(engine, document_id=document_b)
 
@@ -132,7 +132,7 @@ def test_ac10_fusion_ranks_the_chunk_good_in_both_above_either_winner(client, be
     ):
         bedrock.pin(f"[{name}]", vector_with_similarity(similarity, axis))
     bedrock.pin("timing belt", QUERY_VECTOR)
-    put_document(client, uuid.uuid4(), document_body(listing_id, list(pages.values())))
+    seed_document_chunks(client, uuid.uuid4(), listing_id, list(pages.values()))
 
     def ranked(mode: str) -> list[tuple[str, int | None, int | None]]:
         hits = search(client, query="timing belt", listing_id=listing_id, mode=mode)
@@ -174,7 +174,7 @@ def test_ac11_hebrew_exact_word_found_by_fulltext_alone(client, bedrock):
     ):
         bedrock.pin(marker, vector_with_similarity(similarity, axis))
     bedrock.pin("מצמד", QUERY_VECTOR)
-    put_document(client, uuid.uuid4(), document_body(listing_id, pages))
+    seed_document_chunks(client, uuid.uuid4(), listing_id, pages)
 
     (only,) = search(client, query="מצמד", listing_id=listing_id, mode="fulltext")
     assert only["text"].startswith("[H]") and only["text_rank"] == 1
@@ -240,7 +240,7 @@ def test_ac19_listing_search_ranks_every_candidate_among_closer_chunks(client, e
     for n in range(len(pages)):
         bedrock.pin(f"[A{n}]", vector_with_similarity(0.1, 400 + n))
     bedrock.pin("query", QUERY_VECTOR)
-    put_document(client, uuid.uuid4(), document_body(listing_a, pages))
+    seed_document_chunks(client, uuid.uuid4(), listing_a, pages)
     add_closer_chunks(engine, ChunkKind.document)
 
     results = search(client, query="query", listing_id=listing_a, top_k=20, mode="vector")
@@ -267,7 +267,7 @@ def test_ac12_no_candidates_returns_empty_without_embedding(client, bedrock):
     """AC-12 / R-4.e: no candidates is 200 with an empty list and no Bedrock call, for card
     search and for listing search."""
     put_card(client, uuid.uuid4(), "Some other listing's card")
-    put_document(client, uuid.uuid4(), document_body(uuid.uuid4(), ["Another listing's page"]))
+    seed_document_chunks(client, uuid.uuid4(), uuid.uuid4(), ["Another listing's page"])
     calls = len(bedrock.calls)
 
     assert search_cards(client, query="card", listing_ids=[uuid.uuid4(), uuid.uuid4()]) == []
@@ -278,7 +278,7 @@ def test_ac12_no_candidates_returns_empty_without_embedding(client, bedrock):
 def test_r4_fulltext_mode_makes_no_embedding_call(client, bedrock):
     """NF-17: full-text alone needs no query embedding."""
     listing_id = uuid.uuid4()
-    put_document(client, uuid.uuid4(), document_body(listing_id, ["Gearbox oil changed."]))
+    seed_document_chunks(client, uuid.uuid4(), listing_id, ["Gearbox oil changed."])
     calls = len(bedrock.calls)
     assert search(client, query="gearbox", listing_id=listing_id, mode="fulltext")
     assert len(bedrock.calls) == calls

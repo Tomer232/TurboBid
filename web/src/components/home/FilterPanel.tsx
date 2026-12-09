@@ -20,7 +20,8 @@ export function FilterPanel({ query: queryString }: { query: string }) {
   const query = new URLSearchParams(queryString);
   const value = (name: string) => query.get(name) ?? "";
   const count = countPanelFilters(query);
-  const kept = ["status", "sort"].filter((name) => query.has(name));
+  const kept = ["status", "sort", "no_red"].filter((name) => query.has(name));
+  const green = query.getAll("green");
 
   return (
     <div ref={containerRef} className="relative">
@@ -56,6 +57,7 @@ export function FilterPanel({ query: queryString }: { query: string }) {
         {kept.map((name) => (
           <input key={name} type="hidden" name={name} value={value(name)} />
         ))}
+        {green.map((badge) => <input key={badge} type="hidden" name="green" value={badge} />)}
         <TextField label={t("make")} name="make" defaultValue={value("make")} maxLength={100} />
         <TextField label={t("model")} name="model" defaultValue={value("model")} maxLength={100} />
         <TextField label={t("year_min")} name="year_min" type="number" min={1900} max={2100} defaultValue={value("year_min")} />
@@ -66,7 +68,7 @@ export function FilterPanel({ query: queryString }: { query: string }) {
             {t("apply")}
           </Button>
           <Link
-            href={{ pathname: "/", query: Object.fromEntries(kept.map((name) => [name, value(name)])), hash: LIST_ID }}
+            href={{ pathname: "/", query: { ...Object.fromEntries(kept.map((name) => [name, value(name)])), green }, hash: LIST_ID }}
             className="text-ink-muted"
           >
             {t("clear")}

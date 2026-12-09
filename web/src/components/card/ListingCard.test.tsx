@@ -35,18 +35,19 @@ describe("the listing card (CD-1 to CD-5)", () => {
     expect(screen.getByText(/86,400/).closest("p")).toHaveTextContent("86,400 km · Automatic");
   });
 
-  it("AC-3 (CD-3): three badge pills in the fixed order, each with an icon and a word", () => {
+  it("037c AC-3 (TB-3): two ordered badge marks with a labelled notice and no popover", () => {
     renderInApp(<ListingCard listing={asCard(liveListing(NOW))} />);
     const pills = [...document.querySelectorAll("[data-colour]")];
-    expect(pills.map((badge) => badge.getAttribute("data-colour"))).toEqual(["green", "yellow", "red"]);
+    expect(pills.map((badge) => badge.getAttribute("data-badge-mark"))).toEqual(["seller", "car"]);
+    expect(pills.map((badge) => badge.getAttribute("data-colour"))).toEqual(["green", "yellow"]);
     for (const badge of pills) {
       expect(badge.querySelector(`svg[data-icon="${badge.getAttribute("data-colour")}"]`)).not.toBeNull();
     }
     expect(pills.map((badge) => badge.textContent)).toEqual([
-      "IdentityIdentity: Green",
-      "HistoryHistory: Yellow",
-      "ConditionCondition: Red",
+      "SellerSeller: Green",
+      "CarCar: Yellow!Notices",
     ]);
+    expect(within(pills[1] as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("AC-3 (CD-3): with no badges yet, the checks-not-ready line", () => {
