@@ -15,16 +15,52 @@ Tomer supplied fifteen real documents for two cars on 9 Dec and decided the rewo
 - [x] The reader, rules and web changes and their component fixes merged into `feat/037-two-badges` through #185–187, #189–190 and #192.
 - [x] The six merged component branches were deleted locally and on GitHub after checking their tips against the integration branch. The three component worktrees still point to their original commits.
 - [ ] Integration PR #191. All eight CI jobs passed at `86bc130`. Review found that listing-service can send more than the agent's 500-fact limit for a valid multi-document listing. A buyer question then fails before the model can answer.
-- [ ] Before cutover, count existing answers that cite the old document chunks or document facts. The migrations remove the sources, but a previously published answer keeps its own copy of the cited text. Check counts without printing questions or quotes.
-- [ ] Deploy and collect live evidence. On 9 Dec at 20:35 Israel time EC2 was stopped. The last `main` Deploy (`48352783791`) timed out on SSH. NF-12 needs timings on five-page documents against the 60-second p95 target. Record actual Bedrock input and output tokens and cost per document, AS-3 answers and their sources in both languages, and the outcome of the 20-page scanned PDF in transcript mode.
+- [x] Pre-deploy baseline, 9 Dec. The instance served `6dce2e4` with 11 live listings, one closed listing and 36 stored badges. The single live document was a read Audi licence at check attempt 2. Three visible Q&A entries each cited an old document fact. None cited a raw document chunk. The saved citations outlive their sources.
+- [ ] Deploy and collect live evidence. The last `main` Deploy (`48352783791`) timed out on SSH while EC2 was stopped. Tomer approved starting the instance and up to $5 in Bedrock charges. Measure five-page reads against the 60-second p95 target, record actual tokens and cost per document, check AS-3 in both languages, and report whether a 20-page image-only PDF completes within the output-token ceiling.
 - [ ] After the deploy: the one stored document (the Audi licence) is re-read automatically; check the two badges on every listing
 - [ ] Tomer uploads the Audi documents as the seller; the Architect checks types, facts, both badges and questions in Hebrew and English. Needs the instance up
-- [ ] One hand run of `python -m agent.read_folder` on the real folder, with Tomer's yes, to record the token cost per document (037a)
+- [x] One hand run on 15 original documents. Per-document token counts, costs and outcomes are recorded below.
 - [ ] Next spec: Google sign-in and Gmail import, for 16 Dec, started only when 037 is live
 - [ ] Tomer has not yet reacted to the four details at the end of ADR 008, to D-1 going from 5 to 10 pages per PDF (his own policy schedule has 7), or to the Hebrew badge names "שקיפות" and "הרכב"
-- [ ] Is the Polo listed on the site the car in Tomer's Polo documents? Not checked yet
+- [x] The plates on both the Audi and Polo documents match the respective live listings.
 
 The real documents make the first "Waiting on Tomer" item below partly done: the Audi has a licence, the Har HaBituach report, two job cards and insurance papers. 013b can use them once 037 is live.
+
+## Reader measurements, 9 Dec 2026
+
+One hand run of `python -m agent.read_folder` used 15 distinct original attachments from the two cars, on the course EC2 role with the reader from `86bc130`. The reader ran outside the serving release. The run includes retries and the text-to-image fallback. USD is calculated from Bedrock's reported input and output tokens at the US regional standard Sonnet 5.5 prices of $2.20 and $11.00 per million. The total for these files was $1.0077.
+
+| Original | Pages | Reader result / method | Verified / returned fields | Seconds | Input tokens | Output tokens | USD |
+|---|---:|---|---:|---:|---:|---:|---:|
+| Audi protection certificate | 1 | other / image | 10/10 | 16.1 | 10,498 | 1,630 | 0.0410 |
+| Audi compulsory policy | 2 | insurance_policy / image | 5/5 | 8.6 | 21,382 | 823 | 0.0561 |
+| Audi comprehensive policy A | 11 | insurance_policy / text | 13/15 | 11.3 | 37,421 | 1,157 | 0.0951 |
+| Polo ownership transfer | 1 | other / image | 5/5 | 8.3 | 9,952 | 919 | 0.0320 |
+| Audi comprehensive policy B | 11 | unreadable / image | 0/0 | 29.3 | 109,157 | 2,253 | 0.2649 |
+| Polo compulsory policy | 2 | insurance_policy / image | 4/5 | 10.3 | 7,239 | 1,244 | 0.0296 |
+| Polo comprehensive policy | 7 | insurance_policy / text | 11/17 | 8.6 | 23,130 | 947 | 0.0613 |
+| Audi comprehensive policy C | 7 | insurance_policy / image | 5/5 | 73.7 | 50,324 | 1,364 | 0.1257 |
+| Polo job card A | 2 | garage_invoice / image | 9/9 | 15.7 | 19,406 | 1,784 | 0.0623 |
+| Polo job card B | 2 | garage_invoice / image | 10/10 | 14.9 | 19,202 | 1,740 | 0.0614 |
+| Polo job card C | 2 | garage_invoice / image | 9/9 | 9.8 | 9,693 | 1,119 | 0.0336 |
+| Audi job card A | 2 | garage_invoice / image | 10/10 | 8.8 | 9,097 | 1,054 | 0.0316 |
+| Audi job card B | 2 | garage_invoice / image | 10/10 | 14.9 | 18,140 | 1,735 | 0.0590 |
+| Audi insurer claims report | 1 | claims_report / image | 5/5 | 11.7 | 10,492 | 1,277 | 0.0371 |
+| Audi licence | 1 | vehicle_licence / text | 10/10 | 4.9 | 5,126 | 507 | 0.0169 |
+
+Fourteen files yielded a reading. The second 11-page Audi policy returned `extraction_invalid` after fallback and retry. The 7-page Audi policy took 73.7 seconds. Verified counts reflect the reader's quote checks. The claims report in this sample came from one insurer.
+
+**Five-page latency and 20-page transcript check.** The longest original in the selected email attachments was 11 pages. The latency inputs were first-five-page excerpts from two different original policies. The scanned test packet contained 11 pages from the first policy and 9 from the second, rasterised into a PDF with no text layer. Neither benchmark packet was uploaded to a listing.
+
+| Input | Outcome | Seconds | Input tokens | Output tokens | USD |
+|---|---|---:|---:|---:|---:|
+| Five pages, policy A | Read from PDF text | 8.7 | 17,581 | 985 | 0.0495 |
+| Five pages, policy B | Read after image fallback | 20.7 | 35,934 | 2,306 | 0.1044 |
+| Twenty rasterised pages | Unreadable, `extraction_invalid` | 25.8 | 69,318 | 2,091 | 0.1755 |
+
+Both five-page reads finished within the 037a target of 60 seconds. Two observations are insufficient to establish production p95. Both calls on the 20-page packet ended normally at the model and returned fewer than 16,000 tokens. The reader rejected both outputs and returned no facts.
+
+A diagnostic repeat on the same scan counted transcript page numbers without recording transcript text. The first reply supplied 4 of 20 pages. Its retry supplied all 20 and passed schema validation. The final Langfuse reading recorded 8 fields, all verified against the model transcript. A page-by-page comparison to the original text was outside this check. The repeat cost $0.1833. Total measured reader charges, including both benchmarks and the repeat, were $1.5204.
 
 ## To do, as of 9 Dec 16:00
 
