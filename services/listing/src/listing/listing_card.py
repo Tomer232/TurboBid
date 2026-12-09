@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from listing.badge_rules import BadgeResult
+from listing.models import HYBRID_DRIVE_TECHNOLOGIES
+from listing.registry_sources import drive_technology_of
 
 MESSAGES_DIR = Path(__file__).resolve().parents[4] / "web" / "messages"
 LOCALES = ("he", "en")
@@ -26,6 +28,14 @@ def catalogue(locale: str) -> dict[str, Any]:
 @cache
 def ui_catalogue(locale: str) -> dict[str, Any]:
     return json.loads((MESSAGES_DIR / "ui" / f"{locale}.json").read_text(encoding="utf-8"))
+
+
+def ui_label(locale: str, key: str) -> str:
+    """A UI catalogue entry by its dotted key, for example `enums.gearbox.automatic`."""
+    entry: Any = ui_catalogue(locale)
+    for part in key.split("."):
+        entry = entry[part]
+    return entry
 
 
 def label(locale: str, key: str) -> str:
@@ -75,6 +85,12 @@ def _car_lines(car: dict[str, Any], seats: int | None) -> list[str | None]:
     english = _car_name(car.get("make_en"), car.get("commercial_name"))
     hebrew = _car_name(car.get("make_he"), car.get("model_he"))
     fuel = car.get("fuel")
+    drive = drive_technology_of(specs)
+    drive_labels = (
+        " / ".join(ui_label(locale, f"enums.drive_technology.{drive}") for locale in LOCALES)
+        if drive in HYBRID_DRIVE_TECHNOLOGIES
+        else None
+    )
     return [
         " | ".join(name for name in (english, hebrew) if name) or None,
         _sentence(
@@ -82,6 +98,7 @@ def _car_lines(car: dict[str, Any], seats: int | None) -> list[str | None]:
                 ("Year", car.get("year")),
                 ("Body", specs.get("body_type_he")),
                 ("Fuel", f"{fuel} ({car.get('fuel_he')})" if fuel else None),
+                (ui_label("en", "listing.drive_technology"), drive_labels),
                 ("Gearbox", specs.get("gearbox")),
                 ("Seats", seats),
             ]

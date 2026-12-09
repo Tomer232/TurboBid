@@ -102,6 +102,38 @@ for (const locale of LOCALES) {
   });
 }
 
+for (const locale of LOCALES) {
+  test(`spec 036 AC-8: the hybrid drive row and registry citation are localized in ${locale}`, async ({
+    page,
+    request,
+  }) => {
+    const english = locale === "en";
+    const drive = english ? "Drive" : "הנעה";
+    const hybrid = english ? "Hybrid" : "היברידי";
+    const specs = page.getByRole("region", { name: english ? "The car" : "הרכב", exact: true });
+    const driveRow = specs.locator("dt").getByText(drive, { exact: true });
+    await page.goto(`/${locale}${LIVE_LISTING}`);
+    await expect(specs).toBeVisible();
+    await expect(driveRow).toHaveCount(0);
+
+    await resetApi(request, { hybridListing: true });
+    await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
+    await expect(driveRow.locator("..").locator("dd")).toHaveText(hybrid);
+    const fuelRow = specs.locator("dt").getByText(english ? "Fuel" : "דלק", { exact: true });
+    await expect(fuelRow.locator("..").locator("dd")).toHaveText(english ? "Petrol" : "בנזין");
+
+    const question = english ? "Is this car a hybrid?" : "האם הרכב היברידי?";
+    await page.getByLabel(FUEL_QUESTIONS[locale].askLabel).fill(question);
+    await page.getByRole("button", { name: FUEL_QUESTIONS[locale].askButton, exact: true }).click();
+
+    const answered = questionItem(page, question);
+    await expect(answered).toHaveAttribute("data-question-status", "answered");
+    const citation = answered.locator('li[data-kind="fact"]');
+    await expect(citation.getByTestId("cited-fact")).toHaveText(`${drive}: ${hybrid}`);
+    await expect(citation).toContainText(FUEL_QUESTIONS[locale].registry);
+  });
+}
+
 /** Spec 032 AC-7, spec 033 AC-12: a list price and a reverse camera question in each language,
  * each cited fact shown as its label and value. */
 const EQUIPMENT_QUESTIONS = {

@@ -17,6 +17,7 @@ from datetime import date
 from typing import Any
 
 from listing.models import (
+    DriveTechnology,
     Fuel,
     Gearbox,
     OriginalUse,
@@ -165,6 +166,22 @@ FUEL_FROM_HE: dict[str, Fuel] = {
     "חשמל/דיזל": Fuel.hybrid_diesel,
     "גפמ": Fuel.lpg,  # spelled with a stray quote in the data; matched loosely
 }
+
+DRIVE_TECHNOLOGY_FROM_HE: dict[str, DriveTechnology | None] = {
+    "הנעה רגילה": DriveTechnology.conventional,
+    "היברידי רגיל": DriveTechnology.hybrid,
+    "PLUG IN": DriveTechnology.plug_in_hybrid,
+    "רכב חשמלי": None,  # HD-1: electric is already carried by the fuel field.
+}
+
+
+def drive_technology_of(specs: Mapping[str, Any]) -> DriveTechnology | None:
+    """HD-2: older car snapshots only have the original registry wording."""
+    value = specs.get("drive_technology")
+    if value is not None:
+        return DriveTechnology(value)
+    return DRIVE_TECHNOLOGY_FROM_HE.get(specs.get("drive_technology_he"))
+
 
 # G-7.c: matched after removing quote characters and spaces.
 ORIGINAL_USE_FROM_HE: dict[str, OriginalUse] = {
@@ -519,6 +536,9 @@ def model_specs_row(r: Row, s: LoadStats, today: date) -> tuple | None:
     gearbox = None if automatic is None else (Gearbox.automatic if automatic else Gearbox.manual)
     safety = {name: flag(r.get(src), name, s) for name, src in SAFETY_FLAGS.items()}
     extra = {k: v for k, v in r.items() if k not in SPEC_MAPPED_SOURCE and text(v) is not None}
+    drive_technology_he = text(r.get("technologiat_hanaa_nm"))
+    if drive_technology_he is not None and drive_technology_he not in DRIVE_TECHNOLOGY_FROM_HE:
+        s.unmapped["drive_technology"][drive_technology_he] += 1
     return (
         *key,
         parse_int(r.get("koah_sus"), "horsepower", s),
@@ -528,7 +548,7 @@ def model_specs_row(r: Row, s: LoadStats, today: date) -> tuple | None:
         parse_int(r.get("mispar_kariot_avir"), "airbags", s),
         json.dumps(safety),
         parse_int(r.get("mishkal_kolel"), "weight_kg", s),
-        text(r.get("technologiat_hanaa_nm")),
+        drive_technology_he,
         json.dumps(extra, ensure_ascii=False),
     )
 

@@ -3,9 +3,12 @@ I-7, I-8, NF-5 (AC-2 to AC-4, AC-12 to AC-14, AC-20)."""
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from listing.registry import LookupOutcome, lookup_plate
+from listing.registry_sources import SOURCES_BY_NAME
 from listing_testkit import create_listing, listing_body, make_live, sign_up
 from registry_testkit import (
     PLATE_CANCELLED,
@@ -155,6 +158,7 @@ def test_ac12_full_card(loaded, client):
         "safety_systems": ["abs", "stability_control"],
         "weight_kg": 1760,
         "drive_technology_he": "הנעה רגילה",
+        "drive_technology": "conventional",
     }
     assert car["missing_joins"] == []
     assert car["has_registry_history"] is True
@@ -162,6 +166,40 @@ def test_ac12_full_card(loaded, client):
     assert car["tyre_front"] == "205/55R16" and car["engine_model"] == "2ZR"
     assert car["data_date"] == _today().isoformat()
     assert car["stale"] is False
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected", "unmapped"),
+    [
+        ("הנעה רגילה", "conventional", False),
+        ("היברידי רגיל", "hybrid", False),
+        ("PLUG IN", "plug_in_hybrid", False),
+        ("רכב חשמלי", None, False),
+        ("ערך לא מוכר", None, True),
+    ],
+)
+def test_spec036_ac1_drive_mapping_and_load_log(
+    engine, registry_files, client, tmp_path, caplog, raw: str, expected: str | None, unmapped: bool
+) -> None:
+    """HD-1, I-7: two rows with the same unrecognized value still log only once."""
+    (resource_id,) = SOURCES_BY_NAME["model_specs"].resource_ids
+    fixture = registry_files.files[resource_id].read_text(encoding="utf-8")
+    specs_file = tmp_path / "drive-technology.csv"
+    specs_file.write_text(fixture.replace("הנעה רגילה", raw), encoding="utf-8")
+    registry_files.files[resource_id] = specs_file
+
+    with caplog.at_level(logging.WARNING, logger="listing.registry_load"):
+        _, status = load(engine, registry_files)
+    assert status.value == "ok"
+    specs = client.get(f"/api/v1/registry/plates/{PLATE_OK}").json()["car"]["specs"]
+    assert specs["drive_technology_he"] == raw
+    assert specs["drive_technology"] == expected
+    warnings = [r for r in caplog.records if getattr(r, "field", None) == "drive_technology"]
+    if unmapped:
+        [warning] = warnings
+        assert warning.values == {raw: 2}
+    else:
+        assert warnings == []
 
 
 def test_ac12_missing_spec_join_is_named(loaded, client):

@@ -28,6 +28,8 @@ function useSpecRows(listing: ListingDetailOut): Row[] {
   const car = isPersonalImport(listing.car) ? null : listing.car;
   const names = car && buyerCarFields(car);
   const mileageSource = listing.mileage_label && t(`mileage_label.${listing.mileage_label}`);
+  const drive = car?.specs?.drive_technology;
+  const hybridDrive = drive === "hybrid" || drive === "plug_in_hybrid" ? drive : null;
 
   const rows: Row[] = [
     [t("make"), names?.make && <Foreign>{names.make}</Foreign>],
@@ -42,6 +44,7 @@ function useSpecRows(listing: ListingDetailOut): Row[] {
       </>,
     ],
     [t("fuel"), enumLabel("fuel", car?.fuel)],
+    [t("drive_technology"), enumLabel("drive_technology", hybridDrive)],
     [t("gearbox"), enumLabel("gearbox", car?.specs?.gearbox)],
     [t("colour"), car?.colour_he && <Foreign>{car.colour_he}</Foreign>],
     [t("owner_type"), enumLabel("owner_type", car?.owner_type)],

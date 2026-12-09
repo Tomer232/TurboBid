@@ -24,7 +24,10 @@ def _emitted_fact_names() -> set[str]:
     """The names registry_fact_values writes when the card has every field, plus the seller's."""
     card = {
         **{card_field: 1 for card_field in REGISTRY_FACT_FIELDS.values()},
-        "specs": {spec_field: 1 for spec_field in REGISTRY_SPEC_FACT_FIELDS.values()},
+        "specs": {
+            **{spec_field: 1 for spec_field in REGISTRY_SPEC_FACT_FIELDS.values()},
+            "drive_technology": "hybrid",
+        },
         "list_price": {price_field: 1 for price_field in REGISTRY_LIST_PRICE_FACT_FIELDS.values()},
         "owners": [{"start_month": "2026-01"}],
     }

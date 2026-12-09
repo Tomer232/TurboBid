@@ -55,6 +55,7 @@ export const FACTS = {
   registryTestValidUntil: "f0000000-0000-4000-8000-00000000000c",
   registryOwnerType: "f0000000-0000-4000-8000-00000000000d",
   unlabelledFact: "f0000000-0000-4000-8000-00000000000e",
+  registryDrive: "f0000000-0000-4000-8000-00000000000f",
 };
 
 const MAZDA = {
@@ -69,7 +70,7 @@ const MAZDA = {
   owner_type: "private",
   owner_count: 2,
   original_use: "leasing",
-  specs: { gearbox: "automatic" },
+  specs: { gearbox: "automatic", drive_technology: "conventional" },
   last_test_km: 79800,
 };
 
@@ -721,6 +722,11 @@ export function mockAnswer(text) {
   const language = /[֐-׿]/.test(text) ? "he" : "en";
   if (/claim|תביע/i.test(text)) return { status: "answered", sentences: CLAIMS_ANSWER, suggested: null };
   if (/fuel|דלק/i.test(text)) return { status: "answered", sentences: fuelAnswer(/דלק/.test(text)), suggested: null };
+  if (/hybrid|היברידי/i.test(text)) {
+    const answer = language === "he" ? "כן, הרכב היברידי." : "Yes, the car is a hybrid.";
+    const sentences = registryAnswer(FACTS.registryDrive, "drive_technology: hybrid", answer);
+    return { status: "answered", sentences, suggested: null };
+  }
   if (/list price|מחירון/i.test(text)) {
     const sentences = registryAnswer(FACTS.registryListPrice, "list_price_nis: 302600", LIST_PRICE_ANSWER[language]);
     return { status: "answered", sentences, suggested: null };

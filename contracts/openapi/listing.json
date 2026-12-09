@@ -1839,6 +1839,15 @@
         "title": "DocumentReadingIn",
         "type": "object"
       },
+      "DriveTechnology": {
+        "enum": [
+          "conventional",
+          "hybrid",
+          "plug_in_hybrid"
+        ],
+        "title": "DriveTechnology",
+        "type": "string"
+      },
       "DueListingsOut": {
         "properties": {
           "listing_ids": {
@@ -5858,6 +5867,16 @@
               }
             ],
             "title": "Body Type He"
+          },
+          "drive_technology": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriveTechnology"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "drive_technology_he": {
             "anyOf": [

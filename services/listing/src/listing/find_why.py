@@ -13,21 +13,15 @@ from typing import Any
 
 from listing.badge_rules import GREEN
 from listing.email_text import format_price
-from listing.listing_card import label, ui_catalogue
-from listing.models import Badge
+from listing.listing_card import label, ui_label
+from listing.listing_filters import HYBRID_FUEL_BY_BASE
+from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge
 from listing.registry_body_types import body_type_of
+from listing.registry_sources import drive_technology_of
 from listing.schemas import FindFilters
 
 # FB-6: below this many filter facts, the best badge reason is added.
 MIN_FILTER_FACTS = 2
-
-
-def ui_label(locale: str, key: str) -> str:
-    """A UI catalogue entry by its dotted key, for example `enums.gearbox.automatic`."""
-    entry: Any = ui_catalogue(locale)
-    for part in key.split("."):
-        entry = entry[part]
-    return entry
 
 
 @dataclass(frozen=True)
@@ -62,7 +56,12 @@ def filter_facts(language: str, filters: FindFilters, facts: ListingFacts) -> li
     if filters.body_type:
         parts.append(words(f"enums.body_type.{body_type_of(specs['body_type_he'])}"))
     if filters.fuel:
-        parts.append(words(f"enums.fuel.{facts.car['fuel']}"))
+        fuel = facts.car["fuel"]
+        drive = drive_technology_of(specs)
+        if drive in HYBRID_DRIVE_TECHNOLOGIES and HYBRID_FUEL_BY_BASE.get(fuel) in filters.fuel:
+            parts.append(words(f"enums.drive_technology.{drive}"))
+        else:
+            parts.append(words(f"enums.fuel.{fuel}"))
     if filters.gearbox is not None:
         parts.append(words(f"enums.gearbox.{specs['gearbox']}"))
     if filters.min_seats is not None:

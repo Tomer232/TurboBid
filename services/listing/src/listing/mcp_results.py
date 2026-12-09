@@ -81,6 +81,10 @@ def car_card(listing: ListingOut, lang: Locale) -> dict[str, Any]:
                 spec["body_type_label"] = enums["body_type"][body.value]
             if car.specs.gearbox:
                 spec["gearbox_label"] = enums["gearbox"][car.specs.gearbox]
+            if car.specs.drive_technology:
+                spec["drive_technology_label"] = enums["drive_technology"][
+                    car.specs.drive_technology
+                ]
     return card
 
 

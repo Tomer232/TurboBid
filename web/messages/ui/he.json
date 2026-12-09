@@ -202,6 +202,7 @@
     "year": "שנה",
     "mileage": "קילומטראז׳",
     "fuel": "דלק",
+    "drive_technology": "הנעה",
     "gearbox": "תיבת הילוכים",
     "owner_type": "בעלות נוכחית",
     "owner_count": "מספר בעלים עד היום",
@@ -365,6 +366,11 @@
       "hybrid_diesel": "היברידי, דיזל",
       "lpg": "גפ״מ"
     },
+    "drive_technology": {
+      "conventional": "הנעה רגילה",
+      "hybrid": "היברידי",
+      "plug_in_hybrid": "היברידי נטען"
+    },
     "gearbox": {
       "automatic": "אוטומטית",
       "manual": "ידנית"
@@ -422,6 +428,7 @@
     "garage_name": "מוסך",
     "work_summary": "העבודה שבוצעה",
     "fuel": "דלק",
+    "drive_technology": "הנעה",
     "trim": "רמת גימור",
     "gearbox": "תיבת הילוכים",
     "body_type": "סוג מרכב",

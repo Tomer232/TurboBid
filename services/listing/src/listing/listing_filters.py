@@ -20,12 +20,35 @@ from sqlalchemy import (
 )
 
 from listing.badge_rules import GREEN, RED
-from listing.models import Badge, BodyType, Listing, ModelSpec
+from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge, BodyType, Fuel, Listing, ModelSpec
 from listing.registry_body_types import BODY_TYPE_FROM_HE, merkav_values
+from listing.registry_sources import DRIVE_TECHNOLOGY_FROM_HE
 from listing.schemas import FindFilters
 
 _MERKAV = Listing.car[("specs", "body_type_he")].astext
 _SEATS = ModelSpec.extra["mispar_moshavim"].astext
+HYBRID_FUEL_BY_BASE = {Fuel.petrol: Fuel.hybrid_petrol, Fuel.diesel: Fuel.hybrid_diesel}
+
+
+def drive_technology_code() -> ColumnElement[str]:
+    original = Listing.car[("specs", "drive_technology_he")].astext
+    from_registry = case(
+        {raw: drive.value for raw, drive in DRIVE_TECHNOLOGY_FROM_HE.items() if drive is not None},
+        value=original,
+    )
+    return func.coalesce(Listing.car[("specs", "drive_technology")].astext, from_registry)
+
+
+def _fuel_in(fuels: list[Fuel]) -> ColumnElement[bool]:
+    fuel = Listing.car["fuel"].astext
+    exact = fuel.in_([value.value for value in fuels])
+    hybrid_bases = [base.value for base, hybrid in HYBRID_FUEL_BY_BASE.items() if hybrid in fuels]
+    if not hybrid_bases:
+        return exact
+    return or_(
+        exact,
+        and_(fuel.in_(hybrid_bases), drive_technology_code().in_(HYBRID_DRIVE_TECHNOLOGIES)),
+    )
 
 
 def _escape_like(value: str) -> str:
@@ -82,7 +105,7 @@ def filter_conditions(filters: FindFilters) -> list[ColumnElement[bool]]:
     if filters.body_type:
         conditions.append(_body_type_in(filters.body_type))
     if filters.fuel:
-        conditions.append(Listing.car["fuel"].astext.in_([fuel.value for fuel in filters.fuel]))
+        conditions.append(_fuel_in(filters.fuel))
     if filters.gearbox is not None:
         conditions.append(Listing.car[("specs", "gearbox")].astext == filters.gearbox.value)
     if filters.min_seats is not None:

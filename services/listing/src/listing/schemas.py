@@ -23,8 +23,9 @@ from pydantic import (
 from pydantic.json_schema import SkipJsonSchema
 from tb_common.colour_review import ColourCheckOut
 
-from listing.models import BodyType, Fuel, Gearbox
+from listing.models import BodyType, DriveTechnology, Fuel, Gearbox
 from listing.registry import LookupOutcome, normalize_plate
+from listing.registry_sources import DRIVE_TECHNOLOGY_FROM_HE
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -143,6 +144,13 @@ class SpecHighlights(BaseModel):
     safety_systems: list[str] = Field(description="Codes of the safety systems the model has")
     weight_kg: int | None
     drive_technology_he: str | None
+    drive_technology: DriveTechnology | None = None
+
+    @model_validator(mode="after")
+    def derive_drive_technology(self) -> SpecHighlights:
+        if self.drive_technology is None and self.drive_technology_he is not None:
+            self.drive_technology = DRIVE_TECHNOLOGY_FROM_HE.get(self.drive_technology_he)
+        return self
 
 
 class CarCard(BaseModel):

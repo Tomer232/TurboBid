@@ -32,6 +32,7 @@ from listing.models import (
     ListingStatus,
 )
 from listing.registry import car_seat_count
+from listing.registry_sources import drive_technology_of
 from listing.schemas import DocumentReadingIn, ReadingStoredOut
 
 internal_router = APIRouter(tags=["internal"])
@@ -92,6 +93,8 @@ def registry_fact_values(card: dict[str, Any], plate: str, seats: int | None) ->
     for name, spec_field in REGISTRY_SPEC_FACT_FIELDS.items():
         if specs.get(spec_field) is not None:
             values[name] = specs[spec_field]
+    if drive_technology := drive_technology_of(specs):
+        values["drive_technology"] = drive_technology.value
     list_price = card.get("list_price") or {}
     for name, price_field in REGISTRY_LIST_PRICE_FACT_FIELDS.items():
         if list_price.get(price_field) is not None:

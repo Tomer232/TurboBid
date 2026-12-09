@@ -189,6 +189,13 @@ restart_units "$release"
 step="check health"
 check_health "$release"
 
+step="queue hybrid listing card refresh"
+if [[ -f "$release/services/listing/src/listing/queue_hybrid_card_refresh.py" ]]; then
+  as_service_user env TURBOBID_ENVIRONMENT_FILE="$config_dir/turbobid.env" \
+    "$release/deploy/with_environment.sh" listing \
+    "$release/.venv/bin/python" -m listing.queue_hybrid_card_refresh
+fi
+
 trap - ERR
 remove_old_releases || log "could not remove old releases"
 log "deployed $commit"

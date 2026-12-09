@@ -12,6 +12,7 @@ import {
   checkingListing,
   draftListing,
   endingSoonListing,
+  FACTS,
   findAnswer,
   GENERATED_TEXT,
   liveListingBids,
@@ -73,7 +74,7 @@ function extraLiveListings(now, count) {
  * `listingLimit` is spec 024's L-18: the fixtures' seller already has 3 cars checking or live,
  * so the limit holds only when a test asks for it, and the older selling tests can still create
  * and submit. */
-function reset({ extraLive = 0, featuredPhotos = 5, audiListing = false, noLive = false, failRank = false, listingLimit = Infinity } = {}) {
+function reset({ extraLive = 0, featuredPhotos = 5, audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity } = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, featuredPhotos) };
   if (audiListing) {
@@ -84,6 +85,22 @@ function reset({ extraLive = 0, featuredPhotos = 5, audiListing = false, noLive 
     };
     live.title = { en: "Audi Q3, inspected in May", he: "אאודי Q3, נבדקה במאי" };
     live.description = { en: "Serviced in May.", he: "טופלה במאי." };
+  }
+  if (hybridListing) {
+    live.car = {
+      ...live.car,
+      specs: { ...live.car.specs, drive_technology: "hybrid" },
+    };
+    live.facts = [
+      ...live.facts,
+      {
+        id: FACTS.registryDrive,
+        source: "registry",
+        name: "drive_technology",
+        value: "hybrid",
+        as_of: live.registry_data_date,
+      },
+    ];
   }
   const sold = asSellerView(soldListing(now));
   const liveListings = noLive ? [] : [live, asSellerView(endingSoonListing(now)), ...extraLiveListings(now, extraLive)];

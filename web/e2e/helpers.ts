@@ -39,6 +39,7 @@ interface ApiSetup {
   /** Photo count for the first ranked listing. */
   featuredPhotos?: number;
   audiListing?: boolean;
+  hybridListing?: boolean;
   /** No live car at all. */
   noLive?: boolean;
   /** The rank list answers 500. */

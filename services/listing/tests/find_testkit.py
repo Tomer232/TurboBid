@@ -43,6 +43,7 @@ def live_car(
     make_en: str | None = "Toyota",
     merkav: str | None = "סדאן",
     gearbox: str | None = "automatic",
+    drive_technology_he: str | None = None,
     seats: str | None = "5",
     with_spec: bool = True,
     badges: dict[str, str] | None = None,
@@ -63,6 +64,7 @@ def live_car(
                     model_type="P",
                     gearbox=gearbox,
                     body_type_he=merkav,
+                    drive_technology_he=drive_technology_he,
                     safety={},
                     extra={} if seats is None else {"mispar_moshavim": seats},
                 )
