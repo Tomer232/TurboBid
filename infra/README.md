@@ -121,8 +121,9 @@ ssh ubuntu@<site_address> \
 Check it from outside (AC-7, AC-8):
 
 ```bash
-curl -i http://<site_address>/api/listing/healthz                 # 200
-curl -i http://<site_address>/internal/v1/listings/due            # 404
+base_url='https://<domain_name>'  # Without a domain, use 'http://<site_address>'.
+curl -i "$base_url/api/listing/healthz"                          # 200
+curl -i "$base_url/internal/v1/listings/due"                     # 404
 nc -zv -w 3 <site_address> 5432; nc -zv -w 3 <site_address> 8001 # both refused or timed out
 ```
 
@@ -147,10 +148,10 @@ done
 curl -fsS "http://127.0.0.1:8001/internal/v1/registry/load/$run_id" | python3 -m json.tool
 ```
 
-Right after it, check 014's AC-18 (the access check `services/listing/scripts/check_registry_access.py` through the wrapper above; duration, row counts per dataset, and `sudo -u postgres psql -c "select pg_size_pretty(pg_database_size('turbobid'))"`) and AC-19 (a real plate through the public route answers in under 300 ms; never write the plate down):
+Right after it, check 014's AC-18 (the access check `services/listing/scripts/check_registry_access.py` through the wrapper above; duration, row counts per dataset, and `sudo -u postgres psql -c "select pg_size_pretty(pg_database_size('turbobid'))"`) and AC-19 (a real plate through the public route answers in under 300 ms; never write the plate down). For the external timing check, use the `base_url` from step 5.
 
 ```bash
-curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' http://<site_address>/api/listing/registry/plates/<plate>
+curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' "$base_url/api/listing/registry/plates/<plate>"
 ```
 
 **J-3, the Bedrock smoke script** (spec 006b). Costs model calls: Tomer's yes first. The folder holds real documents and stays on the instance:
@@ -194,7 +195,9 @@ sudo systemctl start listing-api listing-relay agent-api worker web
 
 ## A domain name and HTTPS
 
-Point the domain's A record at `site_address`, set `domain_name` in `terraform.tfvars`, run `terraform apply`, then deploy (or re-run the last Deploy). Caddy then gets and renews a certificate by itself (U-10). Once HTTPS works, set `COOKIE_SECURE=true` in `deploy/settings.env` (a commit) so the session cookie is sent over HTTPS only.
+Point the domain's A record at `site_address`, set `domain_name` in `terraform.tfvars`, and run `terraform apply`. This updates two SSM parameters, `SITE_ADDRESS` for Caddy and `SITE_BASE_URL` for links in emails. Deploy (or re-run the last Deploy) and Caddy gets and renews the certificate (U-10). The bare IP now only redirects to HTTPS, so reach the site by its domain name.
+
+`COOKIE_SECURE=true` in `deploy/settings.env` keeps the session cookie on HTTPS. If you remove the domain, set it back to `false` before deploying the site on HTTP.
 
 ## Destroying and re-creating
 

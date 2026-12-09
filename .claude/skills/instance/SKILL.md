@@ -16,7 +16,7 @@ flowchart LR
     S -->|running| V
 ```
 
-Nothing account-specific is written in this repository, which is public. The instance id and the site address come from Terraform's state on this PC:
+Nothing account-specific is written in this repository, which is public. The public URL is https://turbobid.oz-ai.click. The instance id and Elastic IP come from Terraform's state on this PC.
 
 ```bash
 terraform -chdir=infra output -raw instance_id
@@ -72,10 +72,11 @@ Re-run only the latest run for `main`; it deploys the newest commit. A run that 
 
 ## Verify from outside
 
+The bare IP now only redirects to HTTPS, and the domain name answers only while the instance is running.
+
 ```bash
-site=$(terraform -chdir=infra output -raw site_address)
 for path in /api/listing/healthz /api/agent/healthz /he /en /internal/v1/listings/due; do
-  curl -s -o /dev/null -w "%{http_code} $path\n" "http://$site$path"
+  curl -s -o /dev/null -w "%{http_code} $path\n" "https://turbobid.oz-ai.click$path"
 done
 ```
 
@@ -84,6 +85,7 @@ Expected: `200` for the first four and `404` for the internal path. Public API p
 Which commit is serving, over SSH (the key and user are in `docs/status.md`, "How this PC reaches the course account"):
 
 ```bash
+site=$(terraform -chdir=infra output -raw site_address)
 ssh -i <key> ubuntu@"$site" readlink /opt/turbobid/current
 ```
 
