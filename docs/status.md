@@ -3,10 +3,36 @@
 | | |
 |---|---|
 | Last session | 2026-12-09 |
-| TurboBid `main` synced to | d4dbd4c (PR #160, readable answer traces), deployed 9 Dec about 10:00 Israel time; listing migration head 0019. Last tag `v0.6.0` on a4445e7; `Unreleased` holds 027 to 033 and the trace change |
+| TurboBid `main` synced to | 1c941b3 (PR #175, spec 036), deployed 9 Dec 14:57 Israel time; listing migration head 0022. Last tag `v0.6.0` on a4445e7; `Unreleased` holds 027 to 036, 012 and three fixes, so `v0.7.0` is due |
 | Course repo synced to | 9c2c6ec (unchanged on 9 Dec; 8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## First priority: functionality before visual polish (Tomer, 8 Dec)
+
+**9 Dec, afternoon session. Builders were GPT 6.2 Sol at high effort (Tomer's instruction), the Architect reviewed and merged.**
+
+| PR | What | Live result |
+|---|---|---|
+| #172 | Spec 012, the MCP endpoint | pass: at `https://turbobid.oz-ai.click/mcp` the handshake answers `200`, the tool list is exactly `search_listings` and `get_listing`, a search with `max_price` 80,000 returns live listings. AC-8 (from Claude as a connector) is open: Tomer adds the connector |
+| #171 | The worker waits up to 30 s for both APIs' `/healthz` before it polls or sweeps | deployed; the real boot is not checked yet (do it after the next stop and start) |
+| #174 | The listing page shows the C-14 notice of what is not checked; it was missing from the page and from the catalogue | pass: on the live Niro page, Hebrew and English |
+| #170, #173, #175 | Spec 036: a hybrid is shown, found and answered as a hybrid | pass, see below |
+
+**Browser walk, 9 Dec 13:10, as a new account "Journey Check" (`example.com` address):** find in English, sign-up with return to the listing, ask, a bid on the Polo in Hebrew (42,000 NIS; it outbid Tomer's `tomer232`, and Tomer confirmed the `outbid` email arrived), "My bids", and the asker's Remove with its confirmation all work. The sell flow was not walked (024 AC-24, needs a plate that is not listed).
+
+**Spec 036 live check, 9 Dec 15:00, release 1c941b3:**
+
+| Check on the 2018 Kia Niro EX | Result |
+|---|---|
+| Find "automatic hybrid family car under 60000", English and Hebrew | pass: the Niro EX is returned (it was missed before), the "why" line says "Hybrid"; `fuel=hybrid_petrol` on the list route now returns three cars |
+| The page | pass: "Drive: Hybrid" / "הנעה: היברידי", Fuel stays "Petrol" |
+| "Is this car a hybrid?" in English, "האם הרכב הזה היברידי?" in Hebrew | pass: "Yes", cited to the `drive_technology` and `fuel` registry facts. Both questions were left on the listing |
+| Hebrew, two parts: "is it a hybrid, and is it plug-in?" | **fail:** `not_provided`, forwarded to the seller, suggested document `vehicle_licence`. The first half is answerable and was dropped (a 031 partial-answer miss), and `hybrid` against `plug_in_hybrid` is not read as "not plug-in". Question removed. Not fixed |
+
+- One `badges.reevaluate` was sent to the queue by hand after the deploy (036 HD-7: it rebuilds the cards of existing hybrids); it was consumed and nothing reached the dead-letter queue. Decided in review: no deploy step for this.
+- **Found:** the two nightly schedules, `registry.sync` at 02:00 and `badges.reevaluate` at 04:00 Israel time, fire while the keeper has the instance stopped (01:00). The messages wait in the queue and run at the next start, so the registry copy and the badges refresh late, at start-up, and a deploy during that window restarts the load.
+- **Small, not fixed:** the MCP server reports the service description as its `version`; a too-low bid is stopped by the browser's own validation bubble, in the browser's language; the sign-up page does not say that emails need the SNS confirmation link; one Playwright mobile gallery test failed once locally and passed on retry (the mock returned five photos instead of four).
+- **Still open from 035:** `listing_changed`, `listing_live` and the sold emails are not checked live.
+- **Not built from the original plan:** 013b (the evaluation run; needs real documents, the only must-level gap), the in-app notifications list (N-7, W-8, should), R-10 (should), 007 price range and 024d (on hold).
 
 **Spec 035 emails, live check 9 Dec 12:40 Israel time, release 32a426e (PR #168, built by GPT 6.2 Sol as Builder on Tomer's instruction; listing migration head 0021).**
 
@@ -99,7 +125,7 @@
 2. **Still no real call:** document reading (006b, needs real documents). 013b waits for the documents too; the judge chain is confirmed in the instance's environment
 3. Tomer reviews the Hebrew: the 7 Dec strings, and 024c's `sell_chat` and `errors` strings in `web/messages/ui/he.json`
 4. The original Audi auction closed with zero bids. Its replacement is live with four real photos; buyer-facing title and gallery were verified on the deployed site (PRs #138 and #139).
-5. Small follow-ups, not started: `worker.service` starts before the two APIs listen after a boot (two messages fail once and succeed on redelivery; add `After=`); "hybrid family car under 60000" did not return the 2018 Niro hybrid (probably its registry fuel value; not checked)
+5. The two small follow-ups of 8 Dec are done: the worker start order (PR #171) and the hybrid find miss (spec 036)
 - Tomer's `agropilot-dev-tomer-k` (stopped 29 Nov) and `tomer-k-ragflow` (stopped 30 Nov) will be terminated by the keeper around 14 and 15 Dec unless started once
 
 ## In progress
