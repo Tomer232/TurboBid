@@ -97,11 +97,13 @@ export interface ListingDocumentOut {
   facts: DocumentFactOut[];
 }
 
-/** A registry or seller fact, without its value: enough to name a reason's source. */
+/** A registry or seller fact: enough to name a reason's source, and to show an answer's
+ * citation of it as its label and value (spec 033 CL-1). */
 export interface ListingFactOut {
   id: string;
   source: "registry" | "seller";
   name: string;
+  value: boolean | number | string;
   as_of: string;
 }
 

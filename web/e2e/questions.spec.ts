@@ -69,6 +69,7 @@ const FUEL_QUESTIONS = {
     askLabel: "Ask about this car",
     askButton: "Ask",
     sentence: "The car runs on petrol.",
+    readable: "Fuel: Petrol",
     registry: "Ministry of Transport registry, data as of",
   },
   he: {
@@ -76,12 +77,15 @@ const FUEL_QUESTIONS = {
     askLabel: "שאלה על הרכב",
     askButton: "שליחת השאלה",
     sentence: "הרכב מונע בבנזין.",
+    readable: "דלק: בנזין",
     registry: "מאגר משרד התחבורה, נתונים מתאריך",
   },
 };
 
 for (const locale of LOCALES) {
-  test(`spec 030 AC-6: an answer from the registry's fuel fact names the registry in ${locale}`, async ({ page }) => {
+  test(`spec 030 AC-6, spec 033 AC-12: an answer from the registry's fuel fact names the fuel and the registry in ${locale}`, async ({
+    page,
+  }) => {
     const fuel = FUEL_QUESTIONS[locale];
     await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
     await page.getByLabel(fuel.askLabel).fill(fuel.question);
@@ -92,21 +96,26 @@ for (const locale of LOCALES) {
     await expect(answered).toContainText(fuel.sentence);
     const citation = answered.locator('li[data-kind="fact"]');
     await expect(citation).toHaveCount(1);
-    await expect(citation).toContainText("fuel: petrol");
+    await expect(citation).toContainText(fuel.readable);
+    await expect(citation).not.toContainText("fuel: petrol");
     await expect(citation).toContainText(fuel.registry);
   });
 }
 
-/** Spec 032 AC-7: a list price and a reverse camera question in each language, with the quote
- * each answer cites. */
+/** Spec 032 AC-7, spec 033 AC-12: a list price and a reverse camera question in each language,
+ * each cited fact shown as its label and value. */
 const EQUIPMENT_QUESTIONS = {
   en: {
     askLabel: "Ask about this car",
     askButton: "Ask",
     registry: "Ministry of Transport registry, data as of",
     questions: [
-      { question: "What was the list price when new?", sentence: "The list price when new was ₪302,600.", quote: "list_price_nis: 302600" },
-      { question: "Does it have a reverse camera?", sentence: "The car has a reverse camera.", quote: "safety.reverse_camera: true" },
+      {
+        question: "What was the list price when new?",
+        sentence: "The list price when new was ₪302,600.",
+        quote: "List price when new (₪): 302600",
+      },
+      { question: "Does it have a reverse camera?", sentence: "The car has a reverse camera.", quote: "Reverse camera: Yes" },
     ],
   },
   he: {
@@ -114,8 +123,12 @@ const EQUIPMENT_QUESTIONS = {
     askButton: "שליחת השאלה",
     registry: "מאגר משרד התחבורה, נתונים מתאריך",
     questions: [
-      { question: "מה היה מחיר המחירון כשהרכב היה חדש?", sentence: "מחיר המחירון כחדש היה 302,600 ₪.", quote: "list_price_nis: 302600" },
-      { question: "יש לרכב מצלמת רוורס?", sentence: "לרכב יש מצלמת רוורס.", quote: "safety.reverse_camera: true" },
+      {
+        question: "מה היה מחיר המחירון כשהרכב היה חדש?",
+        sentence: "מחיר המחירון כחדש היה 302,600 ₪.",
+        quote: "מחיר מחירון כחדש (₪): 302600",
+      },
+      { question: "יש לרכב מצלמת רוורס?", sentence: "לרכב יש מצלמת רוורס.", quote: "מצלמת רוורס: כן" },
     ],
   },
 };

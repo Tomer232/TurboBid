@@ -1,14 +1,9 @@
 import { Car } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DocumentPage, FactSourceLine, type FactSource } from "@/components/badges/ReasonSources";
-import { Foreign } from "@/components/text/Bidi";
 import { Badge } from "@/components/ui/badge";
 import type { CitationOut, SentenceOut } from "@/lib/api/types";
-
-/** agent-service names a cited fact `fact:<fact id>`, the id the listing's facts carry. */
-function citedFactId(sourceId: string): string {
-  return sourceId.replace(/^fact:/, "");
-}
+import { citedFactId, CitationQuote } from "./CitationQuote";
 
 /** The document a citation points into: its type and page, or the seller's document when its
  * type is no longer known. */
@@ -59,9 +54,7 @@ export function Answer({ sentences, factSources }: AnswerProps) {
             <ul className="type-body-sm mt-1 flex flex-col gap-2 text-ink-muted">
               {sentence.citations.map((citation, citationIndex) => (
                 <li key={citationIndex} data-kind={citation.kind}>
-                  <q className="block border-s-2 border-line-strong ps-2 text-ink wrap-anywhere">
-                    <Foreign>{citation.quote}</Foreign>
-                  </q>
+                  <CitationQuote citation={citation} factSources={factSources} />
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <CitationSource citation={citation} factSources={factSources} />
                     {citation.scope === "model" && (

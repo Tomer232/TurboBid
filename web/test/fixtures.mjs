@@ -129,11 +129,17 @@ function mazdaDocuments() {
 /** @returns {ListingDetailOut["facts"]} */
 function mazdaFacts() {
   return [
-    { id: FACTS.registryOriginalUse, source: "registry", name: "original_use", as_of: "2026-12-01" },
-    { id: FACTS.registryFuel, source: "registry", name: "fuel", as_of: "2026-12-01" },
-    { id: FACTS.registryListPrice, source: "registry", name: "list_price_nis", as_of: "2026-12-01" },
-    { id: FACTS.registryReverseCamera, source: "registry", name: "safety.reverse_camera", as_of: "2026-12-01" },
-    { id: FACTS.sellerMileage, source: "seller", name: "mileage", as_of: "2026-11-29" },
+    { id: FACTS.registryOriginalUse, source: "registry", name: "original_use", value: "leasing", as_of: "2026-12-01" },
+    { id: FACTS.registryFuel, source: "registry", name: "fuel", value: "petrol", as_of: "2026-12-01" },
+    { id: FACTS.registryListPrice, source: "registry", name: "list_price_nis", value: 302600, as_of: "2026-12-01" },
+    {
+      id: FACTS.registryReverseCamera,
+      source: "registry",
+      name: "safety.reverse_camera",
+      value: true,
+      as_of: "2026-12-01",
+    },
+    { id: FACTS.sellerMileage, source: "seller", name: "mileage", value: 86400, as_of: "2026-11-29" },
   ];
 }
 

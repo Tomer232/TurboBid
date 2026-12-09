@@ -448,6 +448,12 @@
       "automatic_high_beams": "Automatic high beams",
       "traffic_sign_recognition": "Traffic sign recognition"
     },
+    "flag": {
+      "structural_change": "Structural change",
+      "lpg_added": "LPG system added",
+      "colour_changed": "Colour changed",
+      "tyre_changed": "Tyre size changed"
+    },
     "finding": {
       "engine": "Engine",
       "gearbox": "Gearbox",

@@ -448,6 +448,12 @@
       "automatic_high_beams": "שליטה אוטומטית באורות גבוהים",
       "traffic_sign_recognition": "זיהוי תמרורי תנועה"
     },
+    "flag": {
+      "structural_change": "שינוי מבנה",
+      "lpg_added": "הותקנה מערכת גפ״מ",
+      "colour_changed": "שינוי צבע",
+      "tyre_changed": "שינוי מידת צמיגים"
+    },
     "finding": {
       "engine": "מנוע",
       "gearbox": "תיבת הילוכים",

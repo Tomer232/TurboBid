@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ListingStatus, QuestionOut, UserOut } from "@/lib/api/types";
 import {
   CLAIMS_ANSWER,
+  FACTS,
   LISTING_IDS,
   liveListing,
   liveListingQuestions,
@@ -379,6 +380,58 @@ describe("a question the sources answer in part (spec 031)", () => {
     const card = screen.getByTestId("answer-card");
     expect(card).toHaveTextContent("It was partial damage to the rear bumper.");
     expect(card).toHaveTextContent("The part not answered was sent to the seller.");
+  });
+});
+
+describe("readable fact citations (spec 033 CL-1 to CL-3)", () => {
+  function citing(factId: string, quote: string): QuestionOut {
+    return askedQuestion("answered", {
+      sentences: [{ text: "From the registry.", citations: [{ source_id: `fact:${factId}`, kind: "fact", scope: "listing", quote }] }],
+    });
+  }
+
+  function citationOf(factId: string, quote: string, locale: "he" | "en"): HTMLElement {
+    renderSection({ questions: [citing(factId, quote)], locale });
+    return document.querySelector<HTMLElement>("li[data-kind=fact]")!;
+  }
+
+  it.each([
+    ["en", FACTS.registryReverseCamera, "safety.reverse_camera: true", "Reverse camera: Yes", "Ministry of Transport registry"],
+    ["he", FACTS.registryReverseCamera, "safety.reverse_camera: true", "מצלמת רוורס: כן", "מאגר משרד התחבורה"],
+    ["en", FACTS.registryFuel, "fuel: petrol", "Fuel: Petrol", "Ministry of Transport registry"],
+    ["he", FACTS.registryFuel, "fuel: petrol", "דלק: בנזין", "מאגר משרד התחבורה"],
+    ["en", FACTS.registryListPrice, "list_price_nis: 302600", "List price when new (₪): 302600", "Ministry of Transport registry"],
+    ["he", FACTS.registryListPrice, "list_price_nis: 302600", "מחיר מחירון כחדש (₪): 302600", "מאגר משרד התחבורה"],
+  ] as const)("AC-12: in %s, %s reads as its label and value and keeps its registry line", (locale, factId, quote, readable, registry) => {
+    const citation = citationOf(factId, quote, locale);
+    expect(within(citation).getByTestId("cited-fact")).toHaveTextContent(readable);
+    expect(citation).not.toHaveTextContent(quote);
+    expect(citation).toHaveTextContent(registry);
+  });
+
+  it("CL-2: a number or other stored text is isolated for bidi, as the quote is", () => {
+    const citation = citationOf(FACTS.registryListPrice, "list_price_nis: 302600", "he");
+    expect(within(citation).getByText("302600")).toHaveAttribute("dir", "auto");
+  });
+
+  it("AC-13 / CL-3: a fact without a label shows its stored quote exactly as before", () => {
+    const citation = citationOf(FACTS.sellerMileage, "mileage: 86400", "en");
+    expect(within(citation).getByText("mileage: 86400").tagName).toBe("BDI");
+    expect(citation.querySelector("q")).toHaveTextContent("mileage: 86400");
+    expect(within(citation).queryByTestId("cited-fact")).toBeNull();
+    expect(citation).toHaveTextContent("Stated by the seller");
+  });
+
+  it("AC-13 / CL-3: a fact the listing no longer lists shows its stored quote", () => {
+    const citation = citationOf("f0000000-0000-4000-8000-0000000000ff", "fuel: diesel", "en");
+    expect(citation.querySelector("q")).toHaveTextContent("fuel: diesel");
+  });
+
+  it("AC-13 / CL-3: a document citation renders exactly as before", () => {
+    renderSection();
+    const documentChunk = itemOf(QUESTION_IDS.answered).querySelector<HTMLElement>("li[data-kind=document]")!;
+    expect(documentChunk.querySelector("q")).toHaveTextContent("נזק חלקי לפגוש אחורי");
+    expect(within(documentChunk).queryByTestId("cited-fact")).toBeNull();
   });
 });
 

@@ -9,17 +9,25 @@ import { Mileage } from "./Mileage";
 const DATE_FIELDS = new Set(["ownership_date", "validity_date", "issue_date", "period_from", "period_to", "date"]);
 const COUNT_FIELDS = new Set(["claims_count"]);
 const LEFT_TO_RIGHT_FIELDS = new Set(["plate", "vin", "year", "station_licence_number"]);
-const CLAIM_FIELD = /^claim\.(\d+)\.(date|damage_type|status)$/;
+export const CLAIM_FIELD = /^claim\.(\d+)\.(date|damage_type|status)$/;
 const FINDING_FIELD = /^finding\./;
 
-/** I-7.a: a fact's name from the catalogue; a claim's part carries the claim's number. */
-export function useFactName(): (name: string) => string {
+/** A fact's name from the catalogue, or null when the catalogue has none; a claim's part
+ * carries the claim's number. */
+export function useFactLabel(): (name: string) => string | null {
   const t = useTranslations("fact_names");
   return (name) => {
     const claim = CLAIM_FIELD.exec(name);
     if (claim) return t(`claim.${claim[2]}`, { number: claim[1] });
-    return t.has(name) ? t(name) : t("unknown");
+    return t.has(name) ? t(name) : null;
   };
+}
+
+/** I-7.a: a fact's name from the catalogue, or "Other detail". */
+export function useFactName(): (name: string) => string {
+  const t = useTranslations("fact_names");
+  const factLabel = useFactLabel();
+  return (name) => factLabel(name) ?? t("unknown");
 }
 
 /** A fact's value the way its kind reads: dates, counts and plates left to right, enum
