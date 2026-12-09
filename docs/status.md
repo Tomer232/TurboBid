@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Last session | 2026-12-09 |
-| TurboBid `main` synced to | `279da04` (PR #188). Last confirmed live code was `6dce2e4` (PR #179), listing migration 0022. Last tag `v0.7.0` on `1642188`. |
+| TurboBid `main` synced to | `b8d2120` (PR #191), deployed 9 Dec at 19:19 UTC. Listing migration 0023 and agent migration 0003. Last tag `v0.7.0` on `1642188`. |
 | Course repo synced to | 9c2c6ec (unchanged on 9 Dec; 8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
 
 ## Sprint to 13 Dec: ADR 008, spec 037 (9 Dec, evening)
@@ -14,17 +14,31 @@ Tomer supplied fifteen real documents for two cars on 9 Dec and decided the rewo
 - [x] Specs 037, 037a, 037b and 037c merged in #183. PRs #184 and #188 record the contract and reader decisions, including the 20-page PDF limit.
 - [x] The reader, rules and web changes and their component fixes merged into `feat/037-two-badges` through #185–187, #189–190 and #192.
 - [x] The six merged component branches were deleted locally and on GitHub after checking their tips against the integration branch. The three component worktrees still point to their original commits.
-- [ ] Integration PR #191. PR #194 merged into integration at `2ca4dae` after all eight checks passed. It fixes two limits that rejected valid buyer questions on listings with many documents. The agent now accepts up to 3,000 facts and a 6.9 MiB request. A regression test sends a full Hebrew catalogue through the HTTP route.
+- [x] PR #191 merged to `main` at `b8d2120` after all eight checks passed on `2ca4dae`. It includes #194, which fixes two limits that rejected valid buyer questions on listings with many documents. The agent now accepts up to 3,000 facts and a 6.9 MiB request. A regression test sends a full Hebrew catalogue through the HTTP route.
 - [x] Pre-deploy baseline, 9 Dec. The instance served `6dce2e4` with 11 live listings, one closed listing and 36 stored badges. The single live document was a read Audi licence at check attempt 2. Three visible Q&A entries each cited an old document fact. Each saved quote contains only a front or rear tyre size, and each sentence attributes that size to the licence. None cited a raw page chunk.
-- [ ] Deploy and collect live evidence. The last `main` Deploy (`48352783791`) timed out on SSH while EC2 was stopped. Tomer approved starting the instance and up to $5 in Bedrock charges. Measure five-page reads against the 60-second p95 target, record actual tokens and cost per document, check AS-3 in both languages, and report whether a 20-page image-only PDF completes within the output-token ceiling.
-- [ ] After the deploy: the one stored document (the Audi licence) is re-read automatically; check the two badges on every listing
-- [ ] Tomer uploads the Audi documents as the seller; the Architect checks types, facts, both badges and questions in Hebrew and English. Needs the instance up
+- [x] [Main-push CI](https://github.com/Tomer232/TurboBid/actions/runs/48382658124) and [EC2 deployment](https://github.com/Tomer232/TurboBid/actions/runs/48384267966) passed. Public health checks and both language homepages returned 200. The internal route returned 404 from outside.
+- [x] The licence was reread automatically. All 11 live listings show both badges. The closed listing also has both badges in the database.
+- [x] Signed-in buyer Q&A on the live Audi passed the Hebrew licence-evidence check and English AS-3 seller handoff below.
+- [ ] Upload the additional Audi documents through the seller session, then check types, verified facts and their sources, the resulting badge reasons, and Q&A on the newly uploaded evidence.
 - [x] One hand run on 15 original documents. Per-document token counts, costs and outcomes are recorded below.
 - [ ] Next spec: Google sign-in and Gmail import, for 16 Dec, started only when 037 is live
 - [ ] Tomer has not yet reacted to the four details at the end of ADR 008, to D-1 going from 5 to 10 pages per PDF (his own policy schedule has 7), or to the Hebrew badge names "שקיפות" and "הרכב"
 - [x] The plates on both the Audi and Polo documents match the respective live listings.
 
 The real documents make the first "Waiting on Tomer" item below partly done: the Audi has a licence, the Har HaBituach report, two job cards and insurance papers. 013b can use them once 037 is live.
+
+## Live cutover and buyer Q&A, 9 Dec 2026
+
+At 19:19 UTC, the migration marker was consumed and exactly one catalogue recheck was queued for the Audi licence. Its attempt advanced from 2 to 3, with a new reading revision. The worker stored the result about 5.2 seconds after receiving the message. The reader returned 7 verified facts out of 11, up from 5 verified facts before deployment. Both tyre sizes were verified. The licence contributes facts directly to Q&A and has zero document chunks as specified in CK-1.
+
+The public auction page showed 11 Seller badges, all yellow. The 2023 BYD had a green Car badge and the other 10 live cars had grey. The closed listing was Seller yellow and Car grey. The database contained 24 badge rows across the 12 listings and zero old badge names.
+
+| Signed-in buyer question on the Audi | Visible result | Evidence and verdict |
+|---|---|---|
+| לפי רישיון הרכב שהועלה, האם מידת הצמיגים הקדמיים זהה לזו של האחוריים, ומה המידה הרשומה? | The Hebrew answer said the sizes match and gave `235/50 R19 99 V`. | Pass. The answer cited both tyre fields on page 1 of the vehicle licence. Both matched the listing's verified evidence. The agent trace took 7.54 s. |
+| How much did the owner pay for the last service, according to the uploaded documents? | The UI said the documents do not answer the question and sent it to the seller. It suggested a garage invoice. | Pass for AS-3. The assistant gave no amount. The suggested invoice is relevant to the seller, although the reader excludes prices. The agent trace took 3.65 s. |
+
+The licence reread used 5,087 input and 539 output tokens ($0.0171). The Hebrew answer used 11,760 input and 477 output tokens ($0.0311). The English answer used 20,859 input and 184 output tokens ($0.0479). Regional Sonnet usage across the live checks and the reader experiments below totals $1.6166 against the approved $5. These figures use the AWS regional price for the configured US inference profile. Langfuse recorded the tokens but priced these calls at the lower global rate.
 
 ## Reader measurements, 9 Dec 2026
 
