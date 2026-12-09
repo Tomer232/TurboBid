@@ -16,7 +16,7 @@ from typing import Any
 import httpx
 import pytest
 from listing.agent_client import AgentClient
-from listing.models import Fact, ModelSpec, Outbox, Question
+from listing.models import Badge, Fact, ModelSpec, Outbox, Question, Recall
 from listing.questions import NEXT_STATUSES, can_move, store_answer
 from listing.schemas import AnswerResult
 from listing_testkit import (
@@ -72,7 +72,10 @@ class FakeAgent:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/internal/v1/answers"
-        self.requests.append(json.loads(request.content))
+        body = json.loads(request.content)
+        self.requests.append(body)
+        if any(len(badge["reasons"]) > 50 for badge in body["badges"]):
+            return httpx.Response(422)
         if self.during_call is not None:
             self.during_call()
         return httpx.Response(self.status, json=self.body)
@@ -211,6 +214,33 @@ def test_ac1_seller_closed_listing_and_no_session_are_refused(
     closed = ask(buyer, listing["id"])
     assert (closed.status_code, closed.json()["code"]) == (409, "listing_not_live")
     assert agent.requests == []
+
+
+def test_qa6_many_open_recalls_leave_room_for_the_colour_reason(
+    client, add_vehicle, buyer, agent: FakeAgent, db: Session
+) -> None:
+    db.add_all(
+        Recall(plate=PLATE, recall_id=index, recall_type="service_campaign")
+        for index in range(1, 61)
+    )
+    db.commit()
+    listing = live_listing(client, add_vehicle)
+    car = db.get(Badge, (uuid.UUID(listing["id"]), "car"))
+    assert car is not None
+    colour, *notices = car.reasons
+    assert colour["level"] == "colour"
+    assert len(notices) == 60
+    assert all(reason["rule_id"] == "car.service_recall_open" for reason in notices)
+    car.reasons = [*notices, colour]
+    db.commit()
+
+    response = ask(buyer, listing["id"])
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "answered"
+    sent = next(badge for badge in agent.requests[0]["badges"] if badge["badge"] == "car")
+    assert len(sent["reasons"]) == 50
+    assert sent["reasons"][0]["rule_id"] == colour["rule_id"]
+    assert [r["params"] for r in sent["reasons"][1:]] == [r["params"] for r in notices[:49]]
 
 
 def test_qa1_unknown_or_unpublished_listing_and_bad_text(client, add_vehicle, buyer, agent):

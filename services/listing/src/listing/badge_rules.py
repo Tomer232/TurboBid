@@ -732,11 +732,20 @@ def is_garage_licence_field(name: str) -> bool:
 def _service_findings(
     visits: list[ServiceVisit], in_window: list[ServiceVisit], window: Window
 ) -> list[Reason]:
-    reasons = [
-        _reason("car.body_repair", [visit.date_fact, visit.kind], date=visit.on.isoformat())
-        for visit in visits
-        if visit.kind is not None and visit.kind.value == "body_repair"
+    reasons = []
+    repairs = [
+        visit for visit in visits if visit.kind is not None and visit.kind.value == "body_repair"
     ]
+    if repairs:
+        facts = [fact for visit in repairs for fact in (visit.date_fact, visit.kind)]
+        reasons.append(
+            _reason(
+                "car.body_repair",
+                facts,
+                date=max(visit.on for visit in repairs).isoformat(),
+                count=len(repairs),
+            )
+        )
     if not in_window:
         return reasons
     routine = [

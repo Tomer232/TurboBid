@@ -33,6 +33,9 @@ from listing.schemas import (
     ContextStatement,
 )
 
+# agent-service's BadgeIn.reasons accepts at most 50 entries.
+MAX_AGENT_BADGE_REASONS = 50
+
 
 def answer_request(db: Session, listing: Listing, question: Question) -> AnswerRequest:
     return AnswerRequest(
@@ -84,17 +87,20 @@ def buyer_visible_facts(db: Session, listing_id: uuid.UUID) -> list[ContextFact]
 
 
 def badge_reasons(db: Session, listing_id: uuid.UUID) -> list[ContextBadge]:
-    return [
-        ContextBadge(
-            badge=badge.badge,
-            colour=badge.colour,
-            reasons=[
-                ContextReason(rule_id=r.rule_id, level=r.level, params=r.params)
-                for r in badge.reasons
-            ],
+    badges = []
+    for badge in public_badges(db, listing_id):
+        reasons = sorted(badge.reasons, key=lambda reason: reason.level != "colour")
+        badges.append(
+            ContextBadge(
+                badge=badge.badge,
+                colour=badge.colour,
+                reasons=[
+                    ContextReason(rule_id=r.rule_id, level=r.level, params=r.params)
+                    for r in reasons[:MAX_AGENT_BADGE_REASONS]
+                ],
+            )
         )
-        for badge in public_badges(db, listing_id)
-    ]
+    return badges
 
 
 def seller_statements(db: Session, listing_id: uuid.UUID) -> list[ContextStatement]:

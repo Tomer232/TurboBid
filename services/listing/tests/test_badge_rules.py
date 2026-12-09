@@ -99,12 +99,14 @@ def report(
     return document(kind, fields, method=method, issued=issued)
 
 
-def visits(*entries: tuple[str, str | None]) -> tuple[rules.Document, list[rules.Fact]]:
+def visits(
+    *entries: tuple[str, str | None], key: str | None = None
+) -> tuple[rules.Document, list[rules.Fact]]:
     values = {}
     for index, (day, kind) in enumerate(entries, 1):
         values[f"service_visit.{index}.date"] = day
         values[f"service_visit.{index}.kind"] = kind
-    return document("garage_invoice", values)
+    return document("garage_invoice", values, key=key)
 
 
 def inspection(
@@ -408,11 +410,27 @@ def test_037b_ac7_ac8_repair_and_declared_claim_change_car_only() -> None:
     )
     actual = reasons(complete(job))
     assert set(actual) == {"seller.complete", "car.body_repair"}
-    assert actual["car.body_repair"].params == {"date": "2026-03-02"}
+    assert actual["car.body_repair"].params == {"date": "2026-03-02", "count": 1}
     declaration = document(
         "insurance_policy", period(1, "2025-01-01", "2026-01-01", 1, "declaration")
     )
     assert set(reasons(complete(declaration))) == {"seller.complete", "car.claims_found"}
+
+
+def test_037b_ac7_many_body_repairs_share_one_reason() -> None:
+    jobs = [
+        visits(
+            *((date(year, month, day).isoformat(), "body_repair") for day in range(1, 21)),
+            key=f"job-{month}",
+        )
+        for year, month in ((2026, 5), (2023, 2), (2026, 4))
+    ]
+    car = badges(complete(*jobs))["car"]
+    repairs = [reason for reason in car.reasons if reason.rule_id == "car.body_repair"]
+    assert len(repairs) == 1
+    assert repairs[0].params == {"date": "2026-05-20", "count": 60}
+    assert set(repairs[0].fact_ids) == {fact.id for _, facts in jobs for fact in facts}
+    assert len(car.reasons) < 50
 
 
 def test_037b_ac9_empty_evidence_and_nudges() -> None:

@@ -141,7 +141,7 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
       badge: "car",
       colour: "yellow",
       coverage: { present: 3, possible: 4, missing: ["inspection_report"] },
-      reasons: [{ rule_id: "car.body_repair", level: "colour", params: { date: "2026-03-02" }, fact_ids: [] }],
+      reasons: [{ rule_id: "car.body_repair", level: "colour", params: { date: "2026-03-02", count: 3 }, fact_ids: [] }],
     }]);
     expect(badgeRow("car")).toHaveTextContent(reasonText);
     expect(within(badgeRow("car")).getAllByText(date)[0]).toHaveAttribute("dir", "ltr");
