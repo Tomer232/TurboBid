@@ -245,6 +245,8 @@ async def test_ac3_ac4_ac6_detail_localizes_public_evidence(
         search = result_data(await session.call_tool("search_listings"))
         listing = db.get(Listing, uuid.UUID(listing_id))
         listing.status = "closed"
+        document = db.scalar(select(Document).where(Document.listing_id == listing.id))
+        document.issue_date_found = False
         db.commit()
         closed = result_data(await session.call_tool("get_listing", {"listing_id": listing_id}))
 
@@ -263,10 +265,14 @@ async def test_ac3_ac4_ac6_detail_localizes_public_evidence(
         identity, history, condition = [badge["reasons"][0] for badge in result["badges"]]
         assert identity["text"] == label(lang, "badge_rules.identity.licence_matches") + "."
         assert identity["sources"][0]["date"] == "2026-12-02"
+        assert identity["sources"][0]["date_kind"] == "document_issued"
         assert identity["sources"][1]["date"] == "2026-12-01"
         assert str(result["mileage"]) in history["text"]
         assert condition["sources"][0]["date"] is None
         assert list(result)[-1] == "not_checked"
+    closed_source = closed["badges"][0]["reasons"][0]["sources"][0]
+    assert closed_source["date"] == "2026-12-02"
+    assert closed_source["date_kind"] == "document_uploaded"
     assert "not verified" in english["badges"][1]["reasons"][0]["sources"][0]["label"]
     assert "document authenticity" in english["not_checked"]
     assert english["not_checked"] != hebrew["not_checked"]

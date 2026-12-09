@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import asdict, dataclass
+from typing import Any, Literal
 
 from listing.listing_card import label, reason_text, ui_catalogue
 from listing.registry_body_types import body_type_of
@@ -11,6 +12,7 @@ from listing.schemas import (
     BadgeOut,
     CarCard,
     ListingDetailOut,
+    ListingDocumentOut,
     ListingOut,
     Locale,
 )
@@ -23,7 +25,15 @@ NOT_CHECKED = {
     "he": "לא נבדקו: אותנטיות המסמכים, ליקויים בטסט השנתי ותאונות שתוקנו ללא תביעת ביטוח.",
 }
 EVIDENCE_COVERAGE = {"en": "Listing evidence coverage", "he": "כיסוי הראיות במודעה"}
-type Source = tuple[str, str | None]
+
+
+@dataclass(frozen=True)
+class Source:
+    label: str
+    date: str | None = None
+    date_kind: (
+        Literal["registry_data", "seller_statement", "document_issued", "document_uploaded"] | None
+    ) = None
 
 
 def badge_labels(badge: BadgeColourOut, lang: Locale) -> dict[str, str]:
@@ -90,21 +100,30 @@ def evidence_sources(
     messages = ui_catalogue(lang)
     labels = messages["document_types"]
     facts = {
-        str(fact.id): (
+        str(fact.id): Source(
             labels["registry"]
             if fact.source == "registry"
             else f"{messages['badges']['source_seller']} ({messages['seller']['fact_unverified']})",
             fact.as_of.isoformat(),
+            "registry_data" if fact.source == "registry" else "seller_statement",
         )
         for fact in listing.facts
     }
     documents = {}
     for doc in listing.documents:
-        source = (labels[doc.document_type], doc.issue_date.isoformat())
+        source = document_source(doc, labels[doc.document_type])
         documents[str(doc.id)] = source
         for fact in doc.facts:
             facts[str(fact.id)] = source
     return facts, documents
+
+
+def document_source(doc: ListingDocumentOut, label: str) -> Source:
+    return Source(
+        label,
+        doc.issue_date.isoformat(),
+        "document_issued" if doc.issue_date_found else "document_uploaded",
+    )
 
 
 def rule_sources(listing: ListingDetailOut, lang: Locale) -> dict[str, list[Source]]:
@@ -113,25 +132,31 @@ def rule_sources(listing: ListingDetailOut, lang: Locale) -> dict[str, list[Sour
     labels = messages["document_types"]
     sources: dict[str, list[Source]] = {
         "condition.invoices_only": [
-            (labels["garage_invoice"], doc.issue_date.isoformat())
+            document_source(doc, labels["garage_invoice"])
             for doc in listing.documents
             if doc.document_type == "garage_invoice"
         ],
     }
     if check := listing.colour_check:
-        licence_dates = [
-            doc.issue_date.isoformat()
-            for doc in listing.documents
-            if doc.document_type == "vehicle_licence"
-        ]
-        dates = {
-            "photos": None,
-            "licence": max(licence_dates, default=None),
-            "registry": str(listing.registry_data_date) if listing.registry_data_date else None,
-        }
+        licence = max(
+            (doc for doc in listing.documents if doc.document_type == "vehicle_licence"),
+            key=lambda doc: doc.issue_date,
+            default=None,
+        )
         colour_labels = messages["colour_check"]["sources"]
+        colour_sources = {
+            "photos": Source(colour_labels["photos"]),
+            "licence": document_source(licence, colour_labels["licence"])
+            if licence
+            else Source(colour_labels["licence"]),
+            "registry": Source(
+                colour_labels["registry"],
+                listing.registry_data_date.isoformat() if listing.registry_data_date else None,
+                "registry_data" if listing.registry_data_date else None,
+            ),
+        }
         sources["identity.photo_colour_mismatch"] = [
-            (colour_labels[source], dates[source])
+            colour_sources[source]
             for pair in check.pairs
             if pair.result == "conflict" and "photos" in pair.sources
             for source in pair.sources
@@ -156,8 +181,10 @@ def badge_detail(
         reasons.append(
             {
                 "text": reason_text(lang, reason.rule_id, reason.params).rstrip(".") + ".",
-                "sources": [{"label": name, "date": date} for name, date in dict.fromkeys(sources)]
-                or [{"label": EVIDENCE_COVERAGE[lang], "date": None}],
+                "sources": [
+                    asdict(source)
+                    for source in dict.fromkeys(sources or [Source(EVIDENCE_COVERAGE[lang])])
+                ],
             }
         )
     return {
