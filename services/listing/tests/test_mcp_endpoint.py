@@ -160,6 +160,26 @@ async def test_ac2_search_matches_filtered_rest_order(
         ]
 
 
+async def test_spec036_ac5_mcp_search_and_detail_use_the_hybrid_drive(
+    mcp_app: FastAPI, client: TestClient, add_vehicle: Any, db: Session
+) -> None:
+    """HD-6: MCP uses the shared list filter and localizes the car card's enum."""
+    sign_up(client)
+    hybrid = live_car(client, db.bind, add_vehicle, "1000001", drive_technology_he="היברידי רגיל")
+    live_car(client, db.bind, add_vehicle, "1000002", drive_technology_he="הנעה רגילה")
+    async with connect(mcp_app) as session:
+        search = result_data(
+            await session.call_tool("search_listings", {"fuel": ["hybrid_petrol"]})
+        )
+        assert [item["id"] for item in search["items"]] == [hybrid]
+        for lang, label_text in (("en", "Hybrid"), ("he", "היברידי")):
+            detail = result_data(
+                await session.call_tool("get_listing", {"listing_id": hybrid, "lang": lang})
+            )
+            assert detail["car"]["specs"]["drive_technology"] == "hybrid"
+            assert detail["car"]["specs"]["drive_technology_label"] == label_text
+
+
 @pytest.fixture
 def listing_with_evidence(client: TestClient, db: Session, add_vehicle: Any) -> str:
     sign_up(client, email="private@example.com", display_name="Private Seller Name")

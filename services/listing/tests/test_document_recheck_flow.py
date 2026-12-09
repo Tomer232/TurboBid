@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from typing import Any
+from unittest.mock import Mock
 
 import httpx
 import pytest
 from agent.app import create_app
 from agent.bedrock import BedrockClient, EmbeddingModel
 from agent.file_store import FileStore
-from agent.models import VECTOR_DIMENSION
+from agent.models import VECTOR_DIMENSION, Chunk, ChunkKind
 from agent.settings import Settings
 from agent.tracing import Tracer
 from agent_testkit import (
@@ -29,11 +32,17 @@ from agent_testkit import (
 )
 from alembic import command
 from fastapi.testclient import TestClient
+from find_testkit import live_car
+from listing.models import Listing
 from listing.relay import OutboxRelay
 from listing_testkit import add_document, make_live, object_keys, sign_up
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
 from worker.agent_client import AgentClient
 from worker.checks import recheck_removed_document, run_live_document_check
+from worker.handlers import HANDLERS, Deps
 from worker.listing_client import ListingClient, LiveDocumentCheck
+from worker.messages import Message
 from worker.service_client import ServiceClient
 
 
@@ -102,6 +111,52 @@ def deliver_check(
             payload["event_id"],
         )
     )
+
+
+def test_spec036_ac7_nightly_reevaluation_rebuilds_a_legacy_hybrid_card(
+    client: TestClient,
+    add_vehicle: Callable[..., dict[str, Any]],
+    engine: Engine,
+    db: Session,
+    reading_agent: tuple[TestClient, FakeBedrockRuntime],
+) -> None:
+    """HD-7: the nightly event replaces a live hybrid's search card even with equal badges."""
+    sign_up(client)
+    listing_id = live_car(client, engine, add_vehicle, "1234567")
+    listing_path = f"/api/v1/listings/{listing_id}"
+    evaluation = client.post(f"/internal/v1/listings/{listing_id}/evaluate")
+    assert evaluation.status_code == 200, evaluation.text
+    old_card = evaluation.json()["card_text"]
+    old_badges = client.get(listing_path).json()["badges"]
+
+    listing = db.get(Listing, uuid.UUID(listing_id))
+    assert listing is not None
+    legacy_specs = listing.car["specs"].copy()
+    legacy_specs.pop("drive_technology")
+    legacy_specs["drive_technology_he"] = "היברידי רגיל"
+    listing.car = {**listing.car, "specs": legacy_specs}
+    db.commit()
+
+    agent, model = reading_agent
+    with closing(through_http(client)) as listing_http, closing(through_http(agent)) as agent_http:
+        agent_client = AgentClient(agent_http)
+        agent_client.store_listing_card(listing_id, old_card)
+        message = Message("badges.reevaluate", {}, "reevaluate-test", "nightly", 1, Mock())
+        deps = Deps(
+            listing=ListingClient(listing_http), scheduler=Mock(), agent=agent_client, email=Mock()
+        )
+        HANDLERS[message.event_type](message, deps)
+
+    with Session(agent.app.state.engine) as agent_db:
+        rebuilt_card = agent_db.scalars(
+            select(Chunk.text).where(
+                Chunk.kind == ChunkKind.listing_card, Chunk.listing_id == listing.id
+            )
+        ).one()
+    assert rebuilt_card != old_card
+    assert "Drive: היברידי / Hybrid." in rebuilt_card
+    assert client.get(listing_path).json()["badges"] == old_badges
+    assert model.message_calls == []
 
 
 def test_upload_recheck_retrieval_and_badges(

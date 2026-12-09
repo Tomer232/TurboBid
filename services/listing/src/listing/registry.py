@@ -30,7 +30,7 @@ from listing.models import (
     RecallCampaign,
     Vehicle,
 )
-from listing.registry_sources import FUEL_FROM_HE, OWNER_TYPE_FROM_HE
+from listing.registry_sources import DRIVE_TECHNOLOGY_FROM_HE, FUEL_FROM_HE, OWNER_TYPE_FROM_HE
 
 _PLATE_SEPARATORS = re.compile(r"[-\s]")
 _PLATE_DIGITS = re.compile(r"^[0-9]{7,8}$")
@@ -149,6 +149,7 @@ def _specs(spec: ModelSpec) -> dict[str, Any]:
         "safety_systems": sorted(k for k, v in (spec.safety or {}).items() if v),
         "weight_kg": spec.weight_kg,
         "drive_technology_he": spec.drive_technology_he,
+        "drive_technology": DRIVE_TECHNOLOGY_FROM_HE.get(spec.drive_technology_he),
     }
 
 

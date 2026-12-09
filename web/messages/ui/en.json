@@ -202,6 +202,7 @@
     "year": "Year",
     "mileage": "Mileage",
     "fuel": "Fuel",
+    "drive_technology": "Drive",
     "gearbox": "Gearbox",
     "owner_type": "Current owner",
     "owner_count": "Owners so far",
@@ -365,6 +366,11 @@
       "hybrid_diesel": "Hybrid, diesel",
       "lpg": "LPG"
     },
+    "drive_technology": {
+      "conventional": "Conventional",
+      "hybrid": "Hybrid",
+      "plug_in_hybrid": "Plug-in hybrid"
+    },
     "gearbox": {
       "automatic": "Automatic",
       "manual": "Manual"
@@ -422,6 +428,7 @@
     "garage_name": "Garage",
     "work_summary": "Work done",
     "fuel": "Fuel",
+    "drive_technology": "Drive",
     "trim": "Trim",
     "gearbox": "Gearbox",
     "body_type": "Body type",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import date
+from time import monotonic
 
 import pytest
 from alembic import command
@@ -566,6 +567,61 @@ def test_032_ac3_existing_listings_get_the_list_price_and_safety_systems(databas
     command.downgrade(cfg, "0017")
     assert _facts_030(engine) == before
     command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def test_036_ac4_backfill_drive_technology(database_url: str) -> None:
+    """HD-5: a bounded, repeatable registry fact backfill."""
+    url, engine = _scratch_database(database_url, "_mig036")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0021")
+    seller = uuid.uuid4()
+    hybrid = {"specs": {"drive_technology_he": "היברידי רגיל"}}
+    electric = {"specs": {"drive_technology_he": "רכב חשמלי"}}
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'm@example.com', 'Mig', 'x')"
+            ),
+            {"id": seller},
+        )
+        for number in range(100):
+            listing = _listing_030(conn, seller, str(1000000 + number), "live", hybrid)
+            _registry_fact_030(conn, listing)
+        closed = _listing_030(conn, seller, "1000100", "closed", hybrid)
+        _registry_fact_030(conn, closed)
+        _listing_030(conn, seller, "1000101", "draft", hybrid)
+        electric_listing = _listing_030(conn, seller, "1000102", "live", electric)
+        _registry_fact_030(conn, electric_listing)
+        prior = _listing_030(conn, seller, "1000103", "live", hybrid)
+        _registry_fact_030(conn, prior)
+        conn.execute(
+            text(
+                "INSERT INTO listing.facts (id, listing_id, source, name, value, status, as_of) "
+                "VALUES (:id, :listing, 'registry', 'drive_technology', '\"hybrid\"', "
+                "'verified', '2026-12-02')"
+            ),
+            {"id": uuid.uuid4(), "listing": prior},
+        )
+    before = _facts_030(engine)
+
+    started = monotonic()
+    command.upgrade(cfg, "0022")
+    assert monotonic() - started < 10
+    after = _facts_030(engine)
+    assert set(after) - set(before) == {
+        (str(1000000 + number), "drive_technology", "hybrid", "verified", date(2026, 12, 1))
+        for number in range(100)
+    }
+    assert len(after) == len(before) + 100
+
+    command.stamp(cfg, "0021")
+    command.upgrade(cfg, "0022")
+    assert _facts_030(engine) == after
+
+    command.downgrade(cfg, "0021")
+    assert _facts_030(engine) == before
     engine.dispose()
 
 

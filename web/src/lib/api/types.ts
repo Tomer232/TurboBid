@@ -4,6 +4,7 @@ export type BadgeName = "identity" | "history" | "condition";
 export type BadgeColour = "green" | "yellow" | "red" | "grey";
 export type ListingStatus = "draft" | "checking" | "live" | "check_failed" | "closed";
 export type Outcome = "sold" | "reserve_not_met" | "no_bids";
+export type DriveTechnology = "conventional" | "hybrid" | "plug_in_hybrid";
 export type DocumentType =
   | "vehicle_licence"
   | "claims_report"
@@ -27,7 +28,7 @@ export interface CarCard {
   owner_type: string | null;
   owner_count?: number | null;
   original_use?: string | null;
-  specs?: { gearbox: string | null } | null;
+  specs?: { gearbox: string | null; drive_technology?: DriveTechnology | null } | null;
   /** L-16: the odometer reading at the car's last annual test; null when never tested. */
   last_test_km?: number | null;
   last_test_date?: string | null;

@@ -352,6 +352,56 @@ def test_spec032_ac4_ac5_the_reverse_camera_fact_is_sent_and_an_answer_citing_it
     assert outbox_rows(db, "question.forwarded") == []
 
 
+def test_spec036_hd8_hybrid_answer_keeps_the_registry_citation(
+    client, add_vehicle, buyer, agent, db
+) -> None:
+    """HD-8, Q-2, Q-3: agent-service receives the registry fact and can cite it."""
+    db.add(
+        ModelSpec(
+            make_code="413",
+            model_code="1092",
+            year=2019,
+            model_type="P",
+            drive_technology_he="היברידי רגיל",
+            safety={},
+            extra={},
+        )
+    )
+    db.commit()
+    listing = live_listing(client, add_vehicle)
+    fact_id = db.scalar(
+        select(Fact.id).where(Fact.listing_id == listing["id"], Fact.name == "drive_technology")
+    )
+    source_id = f"fact:{fact_id}"
+    agent.body = {
+        "outcome": "answered",
+        "sentences": [
+            {
+                "text": "Yes, the car is a hybrid.",
+                "citations": [
+                    {
+                        "source_id": source_id,
+                        "kind": "fact",
+                        "scope": "listing",
+                        "quote": "drive_technology: hybrid",
+                    }
+                ],
+            }
+        ],
+        "suggested_document_type": None,
+    }
+
+    response = ask(buyer, listing["id"], "Is this car a hybrid?")
+    assert response.status_code == 201, response.text
+    answer = response.json()
+    [fact] = [item for item in agent.requests[-1]["facts"] if item["name"] == "drive_technology"]
+    assert (fact["id"], fact["source"], fact["value"]) == (str(fact_id), "registry", "hybrid")
+    assert answer["status"] == "answered"
+    [citation] = stored_question(db, answer["id"]).sentences[0]["citations"]
+    assert (citation["kind"], citation["source_id"]) == ("fact", source_id)
+    assert outbox_rows(db, "question.forwarded") == []
+
+
 def test_ac3_language_is_set_in_code(client, add_vehicle, buyer, agent, db):
     """AC-3 / QA-5: Hebrew if the text holds a Hebrew letter, else English; sent along."""
     listing = live_listing(client, add_vehicle)

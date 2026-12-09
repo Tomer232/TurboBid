@@ -30,7 +30,7 @@ from listing_testkit import (
     sign_up,
     transition,
 )
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -216,6 +216,31 @@ def test_spec030_ac1_a_value_the_card_lacks_stores_no_row(client, add_vehicle, e
     assert not {"horsepower", "seats", "engine_model"} & names
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("היברידי רגיל", "hybrid"), ("PLUG IN", "plug_in_hybrid"), ("רכב חשמלי", None), (None, None)],
+)
+def test_spec036_ac3_submit_stores_verified_drive_technology(
+    client, add_vehicle, engine, raw: str | None, expected: str | None
+) -> None:
+    """HD-4, F-2, C-1: a known enum is a verified registry fact with the card's date."""
+    sign_up(client)
+    add_model_spec(engine, drive_technology_he=raw)
+    listing_id, _ = draft(client, add_vehicle, engine)
+    submit(client, listing_id)
+    drive = [f for f in facts_of(engine, listing_id) if f.name == "drive_technology"]
+    if expected is None:
+        assert drive == []
+    else:
+        [fact] = drive
+        assert (fact.source, fact.value, fact.status, fact.as_of) == (
+            "registry",
+            expected,
+            "verified",
+            date(2026, 12, 1),
+        )
+
+
 def add_list_price(engine) -> None:
     """The importer list price row of the default car."""
     with Session(engine) as session:
@@ -290,13 +315,13 @@ def test_spec032_re5_every_new_fact_name_has_a_label(locale):
     assert all(label.strip() for label in fact_names["safety"].values())
 
 
-def test_ac1_retry_replaces_registry_and_seller_facts_and_keeps_document_facts(
+def test_ac1_spec036_ac3_retry_replaces_registry_and_seller_facts_and_keeps_document_facts(
     client, add_vehicle, engine
 ):
-    """AC-1, spec 030 AC-2, spec 032 AC-2: a retry from check_failed replaces the submission
-    facts, the spec 030 and 032 ones among them, and only those."""
+    """AC-1, spec 030 AC-2, spec 032 AC-2 and spec 036 AC-3 (F-2, C-1): retry replaces
+    registry and seller facts, including the drive technology, and keeps document facts."""
     sign_up(client)
-    add_model_spec(engine, **EQUIPPED_SPEC)
+    add_model_spec(engine, **EQUIPPED_SPEC, drive_technology_he="היברידי רגיל")
     add_list_price(engine)
     listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
     submit(client, listing_id)
@@ -315,7 +340,14 @@ def test_ac1_retry_replaces_registry_and_seller_facts_and_keeps_document_facts(
     names = [f.name for f in registry]
     assert all(
         names.count(name) == 1
-        for name in ("fuel", "gearbox", "seats", "list_price_nis", "safety.reverse_camera")
+        for name in (
+            "fuel",
+            "gearbox",
+            "seats",
+            "list_price_nis",
+            "safety.reverse_camera",
+            "drive_technology",
+        )
     )
     assert [f.value for f in facts_of(engine, listing_id, "seller")] == [90000]
     [document_fact] = facts_of(engine, listing_id, "document")
@@ -495,6 +527,41 @@ def test_ac18_card_text_holds_the_car_and_every_badge_and_is_stable(client, add_
     assert "History:" in text
     assert evaluate(client, listing_id).json()["card_text"] == text
     assert first["model"] == {"make_code": "413", "model_code": "1092", "year": 2019}
+
+
+@pytest.mark.nodb
+def test_spec036_ac7_conventional_card_has_its_original_text() -> None:
+    """HD-7, R-5: a conventional car produces the same bytes as before."""
+    inputs = listing_card.CardInputs(
+        car={
+            "fuel": "petrol",
+            "fuel_he": "בנזין",
+            "specs": {"drive_technology_he": "הנעה רגילה"},
+        },
+        seats=None,
+        mileage=85000,
+        mileage_label="registry",
+        price=50000,
+        badges=(),
+    )
+    assert listing_card.render_card(inputs) == (
+        "Fuel: petrol (בנזין).\nMileage: 85000 km (registry).\nPrice: 50000 NIS."
+    )
+
+
+def test_spec036_ac7_ac9_hybrid_card_rebuild_and_badges(client, add_vehicle, engine, db) -> None:
+    """HD-7, R-5 and RA-5: rebuild with both labels and keep the badge evaluation."""
+    sign_up(client)
+    add_model_spec(engine, drive_technology_he="PLUG IN")
+    listing_id, _ = draft(client, add_vehicle, engine)
+    submit(client, listing_id)
+    with_fact = evaluate(client, listing_id).json()
+
+    db.execute(delete(Fact).where(Fact.listing_id == listing_id, Fact.name == "drive_technology"))
+    db.commit()
+    without_fact = evaluate(client, listing_id).json()
+    assert "Drive: היברידי נטען / Plug-in hybrid." in with_fact["card_text"]
+    assert with_fact == without_fact
 
 
 def test_ac20_draft_is_not_evaluable(client, add_vehicle, engine):

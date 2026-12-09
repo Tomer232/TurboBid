@@ -92,6 +92,68 @@ def test_ac6_candidates_are_live_listings_matching_the_filters(
     assert manual not in card_call["listing_ids"] and closed not in card_call["listing_ids"]
 
 
+def test_spec036_ac2_ac5_list_and_find_share_hybrid_fuel_matches(
+    client, engine, add_vehicle, agent, no_listing_limit
+) -> None:
+    """HD-2, HD-6, Q-12: match native and derived hybrids on both fuel routes."""
+    sign_up(client)
+
+    def car(plate: str, fuel: str, drive: str | None = None) -> str:
+        return live_car(client, engine, add_vehicle, plate, fuel=fuel, drive_technology_he=drive)
+
+    hybrid = car("1000001", "petrol", "היברידי רגיל")
+    native = car("1000002", "hybrid_petrol")
+    conventional = car("1000003", "petrol", "הנעה רגילה")
+    unknown = car("1000004", "petrol", "ערך לא מוכר")
+    electric = car("1000005", "electric", "רכב חשמלי")
+    plug_in = car("1000006", "diesel", "PLUG IN")
+    native_diesel = car("1000007", "hybrid_diesel")
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "UPDATE listing.listings SET car = car #- '{specs,drive_technology}' WHERE id = %(id)s",
+            {"id": hybrid},
+        )
+    detail = client.get(f"/api/v1/listings/{hybrid}").json()
+    assert detail["car"]["specs"]["drive_technology"] == "hybrid"
+    assert detail["car"]["fuel"] == "petrol"
+
+    for fuel, expected in {
+        "hybrid_petrol": {hybrid, native},
+        "petrol": {hybrid, conventional, unknown},
+        "electric": {electric},
+        "hybrid_diesel": {plug_in, native_diesel},
+        "diesel": {plug_in},
+    }.items():
+        listed = client.get("/api/v1/listings", params={"fuel": fuel})
+        assert listed.status_code == 200, listed.text
+        assert {item["id"] for item in listed.json()["items"]} == expected
+        agent.filters = {"fuel": [fuel]}
+        found = find_cars(client)
+        assert found.status_code == 200, found.text
+        assert {item["listing"]["id"] for item in found.json()["results"]} == expected
+
+    with engine.connect() as conn:
+        snapshot = conn.exec_driver_sql(
+            "SELECT car FROM listing.listings WHERE id = %(id)s", {"id": hybrid}
+        ).scalar_one()
+    assert "drive_technology" not in snapshot["specs"]
+
+
+@pytest.mark.parametrize(("language", "expected"), [("he", "היברידי"), ("en", "Hybrid")])
+def test_spec036_ac6_find_why_names_drive(
+    client, engine, add_vehicle, agent, language: str, expected: str
+) -> None:
+    """HD-6, Q-12: the result explains the match using the request language."""
+    sign_up(client)
+    live_car(client, engine, add_vehicle, "1000001", drive_technology_he="היברידי רגיל")
+    agent.filters = {"fuel": ["hybrid_petrol"]}
+    agent.language = language
+    found = find_cars(client)
+    assert found.status_code == 200, found.text
+    [result] = found.json()["results"]
+    assert result["why"] == expected
+
+
 def test_ac6_at_most_200_candidates(client, engine, add_vehicle, agent, monkeypatch):
     """AC-6 / FB-3: the candidate list is cut at MAX_CANDIDATES (200; 2 here)."""
     monkeypatch.setattr(find, "MAX_CANDIDATES", 2)

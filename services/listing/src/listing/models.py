@@ -78,6 +78,15 @@ class Fuel(enum.StrEnum):
     lpg = "lpg"
 
 
+class DriveTechnology(enum.StrEnum):
+    conventional = "conventional"
+    hybrid = "hybrid"
+    plug_in_hybrid = "plug_in_hybrid"
+
+
+HYBRID_DRIVE_TECHNOLOGIES = (DriveTechnology.hybrid, DriveTechnology.plug_in_hybrid)
+
+
 class OwnerType(enum.StrEnum):
     private = "private"
     leasing = "leasing"
