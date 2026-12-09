@@ -173,7 +173,27 @@ def test_ac7_scrub_drops_values_and_redacts_quotes_preserving_identifiers() -> N
 
 
 @pytest.mark.parametrize(
-    "amount", ["₪ 1,250.50", '500 ש"ח', "ש״ח 30", "90 שח", "NIS 94", "3.50 ILS"]
+    "amount",
+    [
+        "₪ 1,250.50",
+        '500 ש"ח',
+        "ש״ח 30",
+        "90 שח",
+        "90שח",
+        "שקל 1",
+        "2 שקלים",
+        "NIS 94",
+        "3.50 ILS",
+        "$40",
+        "75 €",
+        "USD 55",
+        "65 EUR",
+    ],
 )
 def test_sc1_money_patterns_accept_both_currency_orders(amount: str) -> None:
     assert removed(f"Total: {amount}") == "Total: [removed]"
+
+
+@pytest.mark.parametrize("text", ["100 שחיקים", "100 שחוקים", "שחוקים 100", "NISSAN 90"])
+def test_sc1_currency_codes_must_be_whole_words(text: str) -> None:
+    assert removed(text) == text

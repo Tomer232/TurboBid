@@ -30,7 +30,8 @@ ISRAELI_PHONE = re.compile(
 
 EMAIL = re.compile(r"[\w.!#$%&'*+/=?^_+-]+@[\w-]+(?:\.[\w-]+)+")
 _AMOUNT = r"[+-]?[0-9]+(?:[,.][0-9]+)*"
-_CURRENCY = r'(?:₪|ש["״]ח|שח|(?<![A-Za-z])(?:NIS|ILS)(?![A-Za-z]))'
+_CURRENCY_WORD = r'(?<![^\W\d])(?:ש["״]ח|שח|שקל|שקלים|USD|EUR|NIS|ILS)(?![^\W\d])'
+_CURRENCY = rf"(?:[₪$€]|{_CURRENCY_WORD})"
 MONEY = re.compile(rf"(?:{_CURRENCY}\s*{_AMOUNT}|{_AMOUNT}\s*{_CURRENCY})", re.IGNORECASE)
 
 
