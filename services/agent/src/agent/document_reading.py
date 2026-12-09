@@ -14,6 +14,7 @@ from tb_common.openapi import errors
 from agent.bedrock import BedrockClient
 from agent.chunking import document_pieces
 from agent.db import DB
+from agent.document_fields import SHORT_TEXT_LIMIT
 from agent.document_model import DocumentModel, Extraction, ExtractionInvalid
 from agent.document_source import DocumentSource, PdfCannotBeOpened, prepare_source
 from agent.documents import DocumentRevision, clear_legacy_chunks, store_document
@@ -164,7 +165,9 @@ def checked_reading(
             read_method=method,
         )
     fields = scrub_fields(fields, extraction.personal_details, listing_plate)
-    issuer = public_metadata(extraction.issuer, extraction.personal_details)
+    issuer = None
+    if extraction.issuer is not None and len(extraction.issuer) <= SHORT_TEXT_LIMIT:
+        issuer = public_metadata(extraction.issuer, extraction.personal_details)
     issue_date = public_metadata(extraction.issue_date, extraction.personal_details)
     return DocumentReading(
         document_id=document_id,

@@ -17,6 +17,7 @@ class FieldKind(enum.StrEnum):
     percent = "percent"
     year = "year"
     text = "text"
+    short_text = "short_text"
     equipment = "equipment"
     note_or_work = "note_or_work"
     damage_type = "damage_type"
@@ -42,16 +43,17 @@ ENUM_VALUES = {
 }
 
 TEXT_LIMITS = {FieldKind.equipment: 80, FieldKind.note_or_work: 200}
+SHORT_TEXT_LIMIT = 80
 INSPECTION_SECTIONS = ("engine", "gearbox", "brakes", "suspension", "chassis_body", "airbags")
 
 FIELDS = {
     "plate": FieldKind.plate,
     "vin": FieldKind.vin,
     "vin_ending": FieldKind.vin_ending,
-    "make": FieldKind.text,
-    "model": FieldKind.text,
+    "make": FieldKind.short_text,
+    "model": FieldKind.short_text,
     "year": FieldKind.year,
-    "colour": FieldKind.text,
+    "colour": FieldKind.short_text,
     "ownership_date": FieldKind.date,
     "validity_date": FieldKind.date_may_be_future,
     "tyre_front": FieldKind.text,
@@ -59,7 +61,7 @@ FIELDS = {
     "use": FieldKind.use,
     "odometer": FieldKind.odometer,
     "inspection.date": FieldKind.date,
-    "inspection.station_name": FieldKind.text,
+    "inspection.station_name": FieldKind.short_text,
     "inspection.station_licence_number": FieldKind.text,
     "inspection.odometer": FieldKind.odometer,
     **{f"inspection.finding.{section}": FieldKind.finding for section in INSPECTION_SECTIONS},
@@ -69,7 +71,7 @@ INDEXED_FIELDS: dict[str, tuple[int, dict[str, FieldKind]]] = {
     "claims_period": (
         10,
         {
-            ".insurer": FieldKind.text,
+            ".insurer": FieldKind.short_text,
             ".from": FieldKind.date,
             ".to": FieldKind.date_may_be_future,
             ".claims_count": FieldKind.count,
@@ -89,7 +91,7 @@ INDEXED_FIELDS: dict[str, tuple[int, dict[str, FieldKind]]] = {
         {
             ".date": FieldKind.date,
             ".odometer": FieldKind.odometer,
-            ".garage_name": FieldKind.text,
+            ".garage_name": FieldKind.short_text,
             ".garage_licence_number": FieldKind.text,
             ".work": FieldKind.note_or_work,
             ".kind": FieldKind.service_kind,

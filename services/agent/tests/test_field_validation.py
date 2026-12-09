@@ -89,12 +89,36 @@ def test_va1_identifiers_are_normalised(name: str, raw: str, normalised: str) ->
         ("  Odometer: 123456 km ", "Odometer:\n\t 123456   km", "verified"),
         ("Odometer: 99", "Odometer: 123456", "unverified"),
         ("", "Odometer: 123456", "unverified"),
-        ("X" * 301, "X" * 301, "unverified"),
+        ("X" * 300, "X" * 300, "verified"),
     ],
 )
 def test_va2_quote_must_be_present_and_short(quote: str, page: str, status: str) -> None:
     checked = check("odometer", 123456, quote, page)
     assert (checked.status, checked.value) == (status, 123456)
+
+
+def test_va2_long_quote_is_dropped() -> None:
+    quote = "X" * 301
+    fields = [ExtractedField("odometer", 123456, quote, 1)]
+    assert validate_fields(fields, {1: quote}, TODAY) == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "make",
+        "model",
+        "colour",
+        "claims_period.1.insurer",
+        "service_visit.1.garage_name",
+        "inspection.station_name",
+    ],
+)
+def test_va1_long_free_text_value_is_dropped(name: str) -> None:
+    value = "X" * 81
+    fields = [ExtractedField(name, value, value, 1)]
+    assert validate_fields(fields, {1: value}, TODAY) == []
+    assert check(name, value[:80], value[:80], value).status == "verified"
 
 
 def test_va2_quote_on_another_page_or_a_missing_page_is_unverified() -> None:

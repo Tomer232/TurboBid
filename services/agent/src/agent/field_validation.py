@@ -1,8 +1,7 @@
 """Validation of extracted fields, in code and never in the prompt (D-7, VA-1 to VA-4).
 
-One pure function: the extracted fields and the page texts in, each field with its status
-out. A field that fails a rule keeps its value as the model returned it and becomes
-`unverified`; nothing is corrected. This module calls no model (AC-15).
+One pure function takes extracted fields and page texts and returns bounded catalogue
+fields with verification statuses. This module calls no model (AC-16).
 """
 
 from __future__ import annotations
@@ -12,11 +11,12 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date
 
-from agent.document_fields import ENUM_VALUES, TEXT_LIMITS, FieldKind, field_kind
+from agent.document_fields import ENUM_VALUES, SHORT_TEXT_LIMIT, TEXT_LIMITS, FieldKind, field_kind
 from agent.schemas import FieldStatus, ReadField
 
 FieldValue = str | int | bool
 LATIN_RUN = re.compile(r"[A-Za-z0-9]+")
+QUOTE_LIMIT = 300
 
 
 @dataclass(frozen=True)
@@ -45,7 +45,9 @@ def validate_fields(
     checked: list[ReadField] = []
     for field in fields:
         kind = field_kind(field.name)
-        if kind is None:
+        if kind is None or len(field.quote) > QUOTE_LIMIT:
+            continue
+        if kind == FieldKind.short_text and len(str(field.value)) > SHORT_TEXT_LIMIT:
             continue
         normalised = normalise(kind, field.value)
         start = starts.get(field.name.removesuffix(".to"))
@@ -54,7 +56,6 @@ def validate_fields(
             normalised is not None
             and value_is_valid(kind, normalised, today)
             and (start is None or (end is not None and end >= start))
-            and len(field.quote) <= 300
             and quote_is_on_page(
                 field.quote, page_texts.get(field.page), allow_reordered=allow_reordered
             )
@@ -110,7 +111,7 @@ def value_is_valid(kind: FieldKind, value: FieldValue, today: date) -> bool:
             return 0 <= int(value) <= 100
         case FieldKind.year:
             return 1900 <= int(value) <= today.year + 1
-        case FieldKind.text:
+        case FieldKind.text | FieldKind.short_text:
             return value != ""
     return False
 
@@ -131,7 +132,9 @@ def quote_is_on_page(quote: str, page_text: str | None, *, allow_reordered: bool
         return False
     if wanted in collapse_whitespace(page_text):
         return True
-    return allow_reordered and len(quote) <= 300 and reordered_latin_quote(wanted, page_text)
+    return (
+        allow_reordered and len(quote) <= QUOTE_LIMIT and reordered_latin_quote(wanted, page_text)
+    )
 
 
 def reordered_latin_quote(quote: str, page_text: str) -> bool:

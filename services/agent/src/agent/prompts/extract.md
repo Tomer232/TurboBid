@@ -13,6 +13,8 @@ Set blank only when there is no content to read. Return issue_date (תאריך �
 
 Use the exact field names below. Record facts explicitly shown in the file. For each field give a value in the specified format, a quote copied exactly in its original language, and its page number starting at 1. Use the shortest span that carries the fact, including enough context to support classifications. Give each name once. Index each group from 1 in this document. Omit fields without evidence. Give dates as YYYY-MM-DD, and counts, percentages, years and kilometres as integers.
 
+Use quotes of at most 300 characters. Keep make, model, colour, issuer, insurer, garage_name and station_name to at most 80 characters.
+
 Identity
 - plate (מספר רכב, מספר רישוי), vin (מספר שלדה); vin_ending only for a printed partial VIN of 5 to 16 letters and digits. Preserve the plate and chassis numbers as strings.
 - make (יצרן, תוצר), model (דגם), year (שנת ייצור, שנת דגם), colour (צבע), ownership_date (מועד רישום בעלות), validity_date (בתוקף עד, תוקף רישיון), tyre_front and tyre_rear (מידת צמיג קדמי, אחורי).

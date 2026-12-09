@@ -55,7 +55,7 @@ class Extraction(Reply):
     document_type: DocumentType
     blank: StrictBool
     issue_date: StrictStr | None
-    issuer: Annotated[StrictStr, Field(max_length=200)] | None
+    issuer: StrictStr | None
     fields: list[FieldReply]
     personal_details: list[StrictStr]
     transcript: list[PageTranscript] | None = None
