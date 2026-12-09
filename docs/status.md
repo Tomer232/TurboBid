@@ -8,6 +8,20 @@
 
 ## First priority: functionality before visual polish (Tomer, 8 Dec)
 
+**Spec 035 emails, live check 9 Dec 12:40 Israel time, release 32a426e (PR #168, built by GPT 6.2 Sol as Builder on Tomer's instruction; listing migration head 0021).**
+
+| Check | Result |
+|---|---|
+| `bid_received` to the seller | pass: second bid (300,500 NIS) on the live Audi Q3 from a check account; Tomer confirmed the email arrived |
+| First bid (300,000 NIS) | published, not delivered: the seller's SNS subscription was still `PendingConfirmation` |
+| `listing_changed` to the bidders | **not checked:** needs a document added or removed on a live listing with a bidder whose address is confirmed |
+| `outbid` with the minimum next bid, `listing_live` with nudges, sold emails with display names | **not checked live:** tests only (035 AC-14 to AC-16) |
+| Hebrew wording of the new lines in `web/messages/email/he.json` | **not reviewed by Tomer yet** |
+
+- **Cause of "no email", found 9 Dec:** every subscription on the topic was pending, Tomer's included, so no notification email had ever reached a mailbox (the earlier "created and sent" results mean published, not delivered). SNS resent the confirmation with the same filter policy; Tomer confirmed it. A new user gets no email until they click the SNS link (009 NS-1); check that sign-up tells them so (010c hint).
+- The instance is not managed by SSM, so the worker log and the `notifications` table were not read; the evidence is the SNS and SQS metrics and the mailbox.
+- Two check accounts exist on the live site ("Bid Check 035", "Bid Check 035 B", addresses on `example.com`) and hold the Audi's two bids.
+
 **Live results, 8 Dec 19:45 Israel time, release b4d5086 (PRs #142, #143, #145, #147 deployed; instance started with Tomer's yes, the keeper stops it at 01:00).** Asked through the public API as a demo account, not through Chrome: this session has no Chrome connection.
 
 | Check on the Audi | Result |
