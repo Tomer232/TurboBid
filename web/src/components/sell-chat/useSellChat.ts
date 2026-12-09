@@ -54,8 +54,8 @@ export function isEditable(listing: SellerListingOut | null): listing is Editabl
   return listing !== null && EDITABLE_STATUSES.has(listing.status);
 }
 
-export function canAttachDocuments(listing: SellerListingOut | null): boolean {
-  return isEditable(listing) || listing?.status === "live";
+export function canAttachDocuments(listing: Pick<SellerListingOut, "status"> | null): boolean {
+  return listing !== null && (EDITABLE_STATUSES.has(listing.status) || listing.status === "live");
 }
 
 /** Spec 024 SW-4 to SW-15: the sell chat's conversation. The browser carries the draft from

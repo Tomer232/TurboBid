@@ -15,6 +15,8 @@ import {
   FACTS,
   findAnswer,
   GENERATED_TEXT,
+  greenBadges,
+  jobCardFacts,
   liveListingBids,
   LISTING_IDS,
   liveListingQuestions,
@@ -74,9 +76,15 @@ function extraLiveListings(now, count) {
  * `listingLimit` is spec 024's L-18: the fixtures' seller already has 3 cars checking or live,
  * so the limit holds only when a test asks for it, and the older selling tests can still create
  * and submit. */
-function reset({ extraLive = 0, featuredPhotos = 5, audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity } = {}) {
+function reset({
+  extraLive = 0, featuredPhotos = 5, featuredMazda = false, claimsMissing = false,
+  sellerComplete = false,
+  audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
+} = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, featuredPhotos) };
+  if (featuredMazda) live.badges = greenBadges().map((badge) => ({ ...badge, nudges: [] }));
+  else if (sellerComplete) live.badges = live.badges.map((badge) => badge.badge === "seller" ? { ...greenBadges()[0], nudges: [] } : badge);
   if (audiListing) {
     live.car = {
       ...live.car,
@@ -103,7 +111,9 @@ function reset({ extraLive = 0, featuredPhotos = 5, audiListing = false, hybridL
     ];
   }
   const sold = asSellerView(soldListing(now));
-  const liveListings = noLive ? [] : [live, asSellerView(endingSoonListing(now)), ...extraLiveListings(now, extraLive)];
+  const endingSoon = endingSoonListing(now);
+  if (!claimsMissing) endingSoon.badges = greenBadges();
+  const liveListings = noLive ? [] : [live, asSellerView(endingSoon), ...extraLiveListings(now, extraLive)];
   state = {
     listings: [...liveListings, sold, draftListing(now), checkFailedListing(now), checkingListing(now)],
     failRank,
@@ -181,7 +191,7 @@ async function readUpload(request) {
   };
 }
 
-/** The filters of `GET /listings` the fixtures can answer: make, price, gearbox and "no red". */
+/** The make, price, gearbox and badge filters of `GET /listings`. */
 function matchesFilters(listing, params) {
   const make = params.get("make")?.toLowerCase();
   const maxPrice = params.get("max_price");
@@ -190,7 +200,7 @@ function matchesFilters(listing, params) {
   if (maxPrice && (listing.current_price ?? listing.starting_price) > Number(maxPrice)) return false;
   if (gearbox && listing.car.specs?.gearbox !== gearbox) return false;
   if (params.get("no_red") === "true" && listing.badges.some((badge) => badge.colour === "red")) return false;
-  return true;
+  return params.getAll("green").every((name) => listing.badges.some((badge) => badge.badge === name && badge.colour === "green"));
 }
 
 /** `GET /listings`: rank is the fixtures' order, `ending` the soonest end first. A list
@@ -315,21 +325,21 @@ async function writeListingText(request, response) {
   send(response, 200, GENERATED_TEXT);
 }
 
-/** Spec 022 MU-2: the History badge of a car the registry has no mileage for, checked with
+/** Spec 022 MU-2: the Seller badge of a car the registry has no mileage for, checked with
  * no document, so nothing but the seller's word backs its mileage. */
-function unverifiedMileageHistory(listing) {
+function unverifiedMileageBadge(listing) {
   return {
-    badge: "history",
+    badge: "seller",
     colour: "yellow",
-    reasons: [{ rule_id: "history.mileage_unverified", params: { mileage: listing.mileage }, fact_ids: [] }],
-    coverage: { present: 1, possible: 2, missing: ["claims_report"] },
+    reasons: [{ rule_id: "seller.mileage_unverified", level: "colour", params: { mileage: listing.mileage }, fact_ids: [] }],
+    coverage: { present: 1, possible: 3, missing: ["claims_report", "mileage"] },
     nudges: ["claims_report", "odometer_photo"],
   };
 }
 
 /** The worker's part, faked: after a few reads the check passes and the listing goes live
  * with the live Mazda's badges and nudges and a mileage the seller reported. A car with no
- * registry mileage and no document goes live too, with History yellow (spec 022 MU-1).
+ * registry mileage and no document goes live too, with Seller yellow (spec 022 MU-1).
  * Only a listing submitted here moves; the fixture that is being checked stays `checking`. */
 function advanceCheck(listing) {
   if (state.checkingReads[listing.id] === undefined) return;
@@ -342,7 +352,7 @@ function advanceCheck(listing) {
   const evaluated = sellerLiveListing(Date.now());
   const unverified = listing.car?.last_test_km == null && documents.length === 0;
   const badges = unverified
-    ? evaluated.badges.map((badge) => (badge.badge === "history" ? unverifiedMileageHistory(listing) : badge))
+    ? evaluated.badges.map((badge) => (badge.badge === "seller" ? unverifiedMileageBadge(listing) : badge))
     : evaluated.badges;
   Object.assign(listing, {
     status: "live",
@@ -384,6 +394,7 @@ async function addDocument(request, response, listing) {
     return problem(response, 409, "listing_not_editable");
   }
   const file = await readUpload(request);
+  if (file.name === "too-many-pages.pdf") return problem(response, 422, "too_many_pages", { max_pages: 20 });
   const document = {
     id: newId("d1000000"),
     original_filename: file.name,
@@ -405,14 +416,15 @@ async function addDocument(request, response, listing) {
 
 function readLiveDocument(document) {
   const licence = sellerLiveListing(Date.now()).documents[0];
+  const jobCard = document.original_filename === "job-card.pdf";
   return {
     ...document,
     status: "read",
-    document_type: "vehicle_licence",
+    document_type: jobCard ? "garage_invoice" : "vehicle_licence",
     issue_date: licence.issue_date,
     issue_date_found: licence.issue_date_found,
     unreadable_reason: null,
-    facts: licence.facts.map((fact, index) => ({ ...fact, id: `${document.id}-${index}` })),
+    facts: jobCard ? jobCardFacts(document.id) : licence.facts.map((fact, index) => ({ ...fact, id: `${document.id}-${index}` })),
     check_status: "done",
     prior_result: false,
     check_failure: null,
@@ -429,7 +441,10 @@ function advanceLiveDocuments(listing) {
       state.documentReads.set(document.id, 2);
     } else {
       Object.assign(document, readLiveDocument(document));
-      listing.badges = listing.badges.map((badge) => badge.badge === "identity" ? { ...badge, colour: "yellow" } : badge);
+      listing.badges = listing.badges.map((badge) => badge.badge === "seller" ? {
+        ...badge, colour: "yellow",
+        reasons: [{ rule_id: "seller.photo_colour_mismatch", level: "colour", params: {}, fact_ids: [] }],
+      } : badge);
       state.documentReads.delete(document.id);
     }
   }
@@ -776,6 +791,9 @@ async function find(request, response) {
   }
   if (text.includes("nothing")) return send(response, 200, { ...answer, results: [] });
   if (text.includes("two filters")) return send(response, 200, { ...answer, filters: TWO_FILTERS });
+  if (text.includes("green badges") || text.includes("תגים ירוקים")) {
+    return send(response, 200, { ...answer, filters: { green: ["seller", "car"], no_red: true } });
+  }
   send(response, 200, answer);
 }
 

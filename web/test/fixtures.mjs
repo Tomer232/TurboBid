@@ -58,6 +58,47 @@ export const FACTS = {
   registryDrive: "f0000000-0000-4000-8000-00000000000f",
 };
 
+export const OWNERSHIP_WINDOW = { from: "2024-05-06", to: "2026-11-09" };
+
+/** @returns {import("../src/lib/api/types").SellerDocumentFactOut[]} */
+export function jobCardFacts(documentId) {
+  return [
+    {
+      date: "2025-02-09", odometer: 81420, garage_name: "North Workshop",
+      garage_licence_number: "12345", work: "Replaced the oil filter", kind: "routine",
+    },
+    {
+      date: "2026-05-15", odometer: 86000, garage_name: "Hill Workshop",
+      garage_licence_number: "54321", work: "Repaired the window", kind: "repair",
+    },
+  ].flatMap((fields, index) => Object.entries(fields).map(([field, value]) => ({
+    id: `${documentId}-${index + 1}-${field}`,
+    name: `service_visit.${index + 1}.${field}`,
+    value,
+    quote: String(value),
+    page: index + 1,
+    status: index === 1 && field === "work" ? "unverified" : "verified",
+    ...(index === 0 && field === "garage_licence_number"
+      ? { garage_registered: true, registered_garage_name: "North Auto Service" } : {}),
+  })));
+}
+
+/** @returns {ListingDetailOut["badges"]} */
+export function greenBadges() {
+  return [
+    {
+      badge: "seller", colour: "green",
+      reasons: [{ rule_id: "seller.complete", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [FACTS.licencePlate] }],
+      coverage: { present: 4, possible: 5, missing: ["inspection_report"] },
+    },
+    {
+      badge: "car", colour: "green",
+      reasons: [{ rule_id: "car.clean", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [] }],
+      coverage: { present: 3, possible: 4, missing: ["inspection_report"] },
+    },
+  ];
+}
+
 const MAZDA = {
   make_he: "מאזדה",
   make_en: "Mazda",
@@ -117,7 +158,7 @@ function mazdaDocuments() {
       issue_date: "2026-11-15",
       issue_date_found: true,
       facts: [
-        { id: FACTS.claimsCount, name: "claims_count", value: 1, quote: "סה\"כ תביעות: 1", page: 1 },
+        { id: FACTS.claimsCount, name: "claims_period.1.claims_count", value: 1, quote: "סה\"כ תביעות: 1", page: 1 },
         { id: FACTS.claimDamage, name: "claim.1.damage_type", value: "partial", quote: "נזק חלקי לפגוש אחורי", page: 2 },
       ],
     },
@@ -126,7 +167,7 @@ function mazdaDocuments() {
       document_type: "inspection_report",
       issue_date: "2026-11-20",
       issue_date_found: true,
-      facts: [{ id: FACTS.inspectionBrakes, name: "finding.brakes", value: "fault", quote: "רפידות בלם קדמיות שחוקות", page: 3 }],
+      facts: [{ id: FACTS.inspectionBrakes, name: "inspection.finding.brakes", value: "fault", quote: "רפידות בלם קדמיות שחוקות", page: 3 }],
     },
   ];
 }
@@ -156,26 +197,16 @@ function mazdaFacts() {
 function mazdaBadges() {
   return [
     {
-      badge: "history",
+      badge: "car",
       colour: "yellow",
       reasons: [
-        { rule_id: "history.commercial_origin", params: { original_use: "leasing" }, fact_ids: [FACTS.registryOriginalUse] },
-        { rule_id: "history.partial_claims", params: { claims: 1 }, fact_ids: [FACTS.claimsCount, FACTS.claimDamage] },
+        { rule_id: "car.commercial_origin", level: "notice", params: { original_use: "leasing" }, fact_ids: [FACTS.registryOriginalUse] },
+        { rule_id: "car.claims_found", level: "colour", params: {}, fact_ids: [FACTS.claimsCount, FACTS.claimDamage] },
+        { rule_id: "car.service_recall_open", level: "notice", params: { recall_id: "S1" }, fact_ids: [] },
       ],
-      coverage: { present: 2, possible: 2, missing: [] },
+      coverage: { present: 3, possible: 4, missing: ["service_records"] },
     },
-    {
-      badge: "identity",
-      colour: "green",
-      reasons: [{ rule_id: "identity.licence_matches", params: {}, fact_ids: [FACTS.licencePlate] }],
-      coverage: { present: 2, possible: 2, missing: [] },
-    },
-    {
-      badge: "condition",
-      colour: "red",
-      reasons: [{ rule_id: "condition.safety_fault", params: { section: "brakes" }, fact_ids: [FACTS.inspectionBrakes] }],
-      coverage: { present: 1, possible: 2, missing: ["garage_invoice"] },
-    },
+    greenBadges()[0],
   ];
 }
 
@@ -241,9 +272,8 @@ export function endingSoonListing(nowMs) {
     ends_at: new Date(nowMs + 30 * MINUTE_MS).toISOString(),
     photos: [],
     badges: [
-      { badge: "identity", colour: "grey", reasons: [{ rule_id: "identity.no_licence", params: {}, fact_ids: [] }], coverage: { present: 1, possible: 2, missing: ["vehicle_licence"] } },
-      { badge: "history", colour: "green", reasons: [{ rule_id: "history.clean", params: {}, fact_ids: [] }], coverage: { present: 1, possible: 2, missing: ["claims_report"] } },
-      { badge: "condition", colour: "grey", reasons: [{ rule_id: "condition.no_evidence", params: {}, fact_ids: [] }], coverage: { present: 0, possible: 2, missing: ["inspection_report", "garage_invoice"] } },
+      { badge: "seller", colour: "yellow", reasons: [{ rule_id: "seller.no_licence", level: "colour", params: {}, fact_ids: [] }], coverage: { present: 1, possible: 3, missing: ["vehicle_licence", "claims_report"] } },
+      { badge: "car", colour: "grey", reasons: [{ rule_id: "car.not_enough_shown", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [] }], coverage: { present: 1, possible: 4, missing: ["claims_report", "service_records", "inspection_report"] } },
     ],
     documents: [],
     // Too few of this model on the road for statistics (MS-1).
@@ -278,10 +308,15 @@ export function liveListingBids(nowMs) {
 }
 
 /** The browse card of a listing, or the dashboard row of a seller's listing: its badges
- * carry the colour only.
+ * carry the colour and whether there are notices.
  * @param {ListingDetailOut | SellerListingDetailOut} listing */
 export function asCard(listing) {
-  const card = { ...listing, badges: listing.badges.map(({ badge, colour }) => ({ badge, colour })) };
+  const card = {
+    ...listing,
+    badges: listing.badges.map(({ badge, colour, reasons }) => ({
+      badge, colour, has_notice: reasons.some((reason) => reason.level === "notice"),
+    })),
+  };
   delete card.documents;
   delete card.facts;
   return card;
@@ -293,6 +328,14 @@ const FILE_NAMES = {
   vehicle_licence: "rishayon-front.pdf",
   claims_report: "claims-2026.pdf",
   inspection_report: "bdika-november.pdf",
+};
+
+/** @type {Record<string, import("../src/lib/api/types").DocumentType>} */
+const DOCUMENT_NUDGES = {
+  vehicle_licence: "vehicle_licence",
+  claims_report: "claims_report",
+  mileage: "odometer_photo",
+  service_records: "garage_invoice",
 };
 
 /** A document the reader could not read: only its seller ever sees it. */
@@ -326,7 +369,12 @@ export function asSellerView(listing) {
     reserve_price: listing.has_reserve ? 70000 : null,
     custom_ends_at: null,
     status_reason: null,
-    badges: listing.badges.map((badge) => ({ ...badge, nudges: badge.coverage.missing })),
+    badges: listing.badges.map((badge) => ({
+      ...badge,
+      nudges: badge.badge === "car"
+        ? badge.colour === "grey" ? ["claims_report"] : []
+        : badge.colour === "green" ? [] : badge.coverage.missing.flatMap((source) => DOCUMENT_NUDGES[source] ?? []),
+    })),
     mileage_nudges: mileageNudges(listing.mileage_label),
     documents: listing.documents.map((document) => ({
       ...document,
@@ -343,6 +391,13 @@ export function asSellerView(listing) {
  * @returns {SellerListingDetailOut} */
 export function sellerLiveListing(nowMs) {
   const listing = asSellerView(liveListing(nowMs));
+  listing.badges = listing.badges.map((badge) => badge.badge === "seller" ? {
+    badge: "seller",
+    colour: "yellow",
+    reasons: [{ rule_id: "seller.no_service_records", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [] }],
+    coverage: { present: 3, possible: 4, missing: ["service_records"] },
+    nudges: ["garage_invoice"],
+  } : badge);
   const [licence, ...others] = listing.documents;
   const unverifiedColour = { id: FACTS.licenceColour, name: "colour", value: "לבן", quote: "צבע: לבן", page: 1, status: "unverified" };
   return {
@@ -368,7 +423,10 @@ export function asPublicView(listing) {
         issue_date_found,
         facts: facts
           .filter((fact) => fact.status === "verified")
-          .map(({ id, name, value, quote, page }) => ({ id, name, value, quote, page })),
+          .map(({ id, name, value, quote, page, garage_registered, registered_garage_name }) => ({
+            id, name, value, quote, page,
+            ...(garage_registered ? { garage_registered, registered_garage_name } : {}),
+          })),
       })),
   };
   delete view.reserve_price;

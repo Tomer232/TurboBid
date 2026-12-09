@@ -1,17 +1,15 @@
 import { useTranslations } from "next-intl";
-import { BIDI_TAGS, Foreign } from "@/components/text/Bidi";
+import { BIDI_TAGS } from "@/components/text/Bidi";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { ListingDocumentOut } from "@/lib/api/types";
-import { FactValue, useFactName } from "./FactValue";
-import { FACT_LIST } from "./fact-list";
+import { GroupedDocumentFacts } from "./GroupedDocumentFacts";
 
 /** W-2: the facts read from the listing's documents and verified. Never a file name
  * (NF-24.a): the public answer does not carry one. */
 export function DocumentFacts({ documents }: { documents: ListingDocumentOut[] }) {
   const t = useTranslations();
   const formats = useFormats();
-  const factName = useFactName();
 
   return (
     <section className="flex max-w-reading flex-col gap-2" aria-labelledby="documents-heading">
@@ -33,27 +31,7 @@ export function DocumentFacts({ documents }: { documents: ListingDocumentOut[] }
                   ...BIDI_TAGS,
                 })}
               </p>
-              <dl className={FACT_LIST}>
-                {document.facts.map((fact) => (
-                  <div key={fact.id} className="flex flex-col">
-                    <dt className="type-body-sm text-ink-muted">{factName(fact.name)}</dt>
-                    <dd>
-                      <FactValue fact={fact} />
-                      {fact.quote && (
-                        <q className="type-body-sm block text-ink-muted">
-                          <Foreign>{fact.quote}</Foreign>
-                        </q>
-                      )}
-                      {fact.page !== null && (
-                        <span className="type-body-sm text-ink-muted">
-                          {" "}
-                          {t.rich("listing.page", { page: fact.page, ...BIDI_TAGS })}
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <GroupedDocumentFacts facts={document.facts} showEvidence />
             </Card>
           </article>
         ))

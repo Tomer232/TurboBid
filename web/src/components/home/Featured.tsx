@@ -38,23 +38,19 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function allChecksGreen(listing: ListingOut): boolean {
-  return listing.badges.length === 3 && listing.badges.every((badge) => badge.colour === "green");
-}
-
 function FeaturedPills({ listing }: { listing: ListingOut }) {
   const t = useTranslations("featured");
   return (
     <>
       <Badge asChild className="absolute start-4 top-4 border border-line bg-surface-0 py-0.5">
-        <p>{allChecksGreen(listing) ? t("label_all_green") : t("label")}</p>
+        <p>{t("label_all_green")}</p>
       </Badge>
       <PricePill listing={listing} showBidWord className="start-4 bottom-4" />
     </>
   );
 }
 
-/** HM-1 to HM-5: the best ranked live cars, one at a time, each as a photo mosaic that links
+/** HM-1 to HM-5: the best ranked live cars with two green badges, each as a photo mosaic that links
  * to its page, then its name, facts and badges. The next car comes every
  * 8 seconds, except while the visitor points at or works inside it, while the tab is hidden,
  * and never under reduced motion. */

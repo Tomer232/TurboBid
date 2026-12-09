@@ -67,10 +67,10 @@ test("AC-22, AC-23: a draft from its plate, three photos, submit, then live", as
   await page.getByRole("button", { name: "Send for checks" }).click();
   await expect(page.locator("[data-status]")).toHaveText("Checking");
   await expect(page.locator("[data-status]")).toHaveText("Live", { timeout: 10_000 });
-  await expect(page.locator("[data-badge]")).toHaveCount(3);
+  await expect(page.locator("[data-badge]")).toHaveCount(2);
 });
 
-test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without a reading, with History yellow and mileage nudges", async ({ page }) => {
+test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without a reading, with Seller yellow and mileage nudges", async ({ page }) => {
   await signIn(page, SELLER_ACCOUNT, "en");
   await page.goto("/en/sell");
   await page.getByLabel("Plate number").fill(NEVER_TESTED_PLATE);
@@ -84,7 +84,7 @@ test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without
 
   await expect(page.locator("[data-status]")).toHaveText("Draft");
   const warning = page.getByRole("note");
-  await expect(warning).toContainText("its History badge is yellow at best");
+  await expect(warning).toContainText("its Seller badge is yellow at best");
   await expect(warning).not.toContainText("To publish");
   const documents = page.getByRole("region", { name: "Documents" });
   const warningBottom = await warning.evaluate((element) => element.getBoundingClientRect().bottom);
@@ -106,7 +106,7 @@ test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without
 
   await page.getByRole("link", { name: "See the public page" }).click();
   await expect(page).toHaveURL(/\/en\/listings\/0b5e7a10-/);
-  await expect(page.locator("[data-badge]")).toHaveCount(3);
+  await expect(page.locator("[data-badge]")).toHaveCount(2);
   const publicText = await page.locator("body").innerText();
   for (const sellerOnly of ["Improve your checks", "would confirm it", "Upload:"]) {
     expect(publicText).not.toContain(sellerOnly);
@@ -145,18 +145,19 @@ test("AC-26 (spec 021): switching language keeps the sell form, in both directio
   await expect(page.getByLabel("כותרת", { exact: true })).toHaveValue("Mazda 3, kept in one family");
 });
 
-test("AC-24: a listing with no claims report nudges its seller for one", async ({ page }) => {
+test("037c AC-9 (TB-8): a listing with no claims report nudges its seller for one", async ({ page, request }) => {
+  await resetApi(request, { claimsMissing: true });
   await openSignedIn(page, SELLER_ACCOUNT, "en", `/sell/${LISTING_IDS.endingSoon}`);
   await expect(page.getByRole("region", { name: "Improve your checks" })).toContainText(
-    "A document of type Insurance claims report would improve: History.",
+    "Get the Har HaBituach insurance history report. It covers every insurer for three years.",
   );
 });
 
 test("AC-24: the seller sees nudges, file names and unverified facts; the public page none of them", async ({ page }) => {
   await openSignedIn(page, SELLER_ACCOUNT, "en", `/sell/${LISTING_IDS.live}`);
-  const nudges = page.getByRole("region", { name: "Improve your checks" });
+  const nudges = page.getByRole("region", { name: "Improve your checks" }).getByRole("region", { name: "Seller" });
   await expect(nudges.getByRole("listitem")).toHaveCount(1);
-  await expect(nudges).toContainText("A document of type Garage invoice would improve: Condition.");
+  await expect(nudges).toContainText("Add a document of type Garage invoice.");
   const documents = page.getByRole("region", { name: "Documents" });
   await expect(documents).toContainText("rishayon-front.pdf");
   await expect(documents).toContainText("(not verified)");
@@ -168,7 +169,7 @@ test("AC-24: the seller sees nudges, file names and unverified facts; the public
   await expect(invoiceRow).toContainText("Read as:", { timeout: 10_000 });
 
   await page.goto(`/en/listings/${LISTING_IDS.live}`);
-  await expect(page.locator("[data-badge]")).toHaveCount(3);
+  await expect(page.locator("[data-badge]")).toHaveCount(2);
   await page.locator('[id^="badge-panel-"]').evaluateAll((panels) => panels.forEach((panel) => panel.removeAttribute("hidden")));
   const publicText = await page.locator("body").innerText();
   // "(not verified)" marks an unverified fact; a seller's published reply is labelled

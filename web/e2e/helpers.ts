@@ -38,6 +38,9 @@ interface ApiSetup {
   extraLive?: number;
   /** Photo count for the first ranked listing. */
   featuredPhotos?: number;
+  featuredMazda?: boolean;
+  claimsMissing?: boolean;
+  sellerComplete?: boolean;
   audiListing?: boolean;
   hybridListing?: boolean;
   /** No live car at all. */

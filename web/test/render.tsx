@@ -8,6 +8,7 @@ import { TIME_ZONE } from "@/i18n/format";
 import { MESSAGES, QUESTION_LANGUAGE_MESSAGES } from "@/i18n/messages";
 import type { Locale } from "@/i18n/routing";
 import type { UserOut } from "@/lib/api/types";
+import { BADGE_RULE_LABELS } from "./badge-rule-labels";
 
 interface RenderOptions {
   locale?: Locale;
@@ -19,7 +20,11 @@ interface RenderOptions {
 export function renderInApp(ui: ReactElement, { locale = "en", user = null }: RenderOptions = {}) {
   const setUser = vi.fn();
   const result = render(
-    <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone={TIME_ZONE}>
+    <NextIntlClientProvider
+      locale={locale}
+      messages={{ ...MESSAGES[locale], badge_rules: BADGE_RULE_LABELS[locale] }}
+      timeZone={TIME_ZONE}
+    >
       <SessionContext.Provider value={{ user, setUser }}>
         <QuestionLanguageProvider catalogues={QUESTION_LANGUAGE_MESSAGES}>{ui}</QuestionLanguageProvider>
       </SessionContext.Provider>

@@ -1,10 +1,10 @@
-import type { FindFilters } from "./api/types";
+import { BADGE_ORDER, type FindFilters } from "./api/types";
 
 /** The filters a visitor sets in the Filter panel (HM-8). */
 export const PANEL_FILTERS = ["make", "model", "year_min", "year_max", "max_price"] as const;
 
 /** What the home page's query string may hold for `GET /listings` (W-1, HM-8). */
-export const BROWSE_FILTERS = ["status", "sort", ...PANEL_FILTERS] as const;
+const BROWSE_FILTERS = ["status", "sort", "no_red", ...PANEL_FILTERS] as const;
 
 /** HM-7: cards per page of the list. */
 export const LIST_PAGE_SIZE = 12;
@@ -18,6 +18,10 @@ export function browseQuery(
   for (const name of BROWSE_FILTERS) {
     const value = searchParams[name];
     if (typeof value === "string" && value.trim() !== "") query.set(name, value.trim());
+  }
+  const green = Array.isArray(searchParams.green) ? searchParams.green : [searchParams.green];
+  for (const badge of BADGE_ORDER) {
+    if (green.includes(badge)) query.append("green", badge);
   }
   return query;
 }
@@ -41,7 +45,8 @@ export function findFiltersQuery(filters: FindFilters): URLSearchParams {
   const query = new URLSearchParams({ sort: "rank" });
   for (const [name, value] of Object.entries(filters)) {
     if (value === undefined || value === null) continue;
-    for (const one of Array.isArray(value) ? value : [value]) query.append(name, String(one));
+    const values = name === "green" ? BADGE_ORDER.filter((badge) => filters.green?.includes(badge)) : value;
+    for (const one of Array.isArray(values) ? values : [values]) query.append(name, String(one));
   }
   return query;
 }

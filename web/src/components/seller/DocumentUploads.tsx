@@ -3,11 +3,11 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import { FactValue, useFactName } from "@/components/listing/FactValue";
+import { GroupedDocumentFacts } from "@/components/listing/GroupedDocumentFacts";
 import { Foreign } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import { problemOf } from "@/lib/api/request";
-import type { ListingStatus, Problem, SellerDocumentFactOut, SellerListingDocumentOut } from "@/lib/api/types";
+import type { ListingStatus, Problem, SellerListingDocumentOut } from "@/lib/api/types";
 import { DOCUMENT_RULES } from "@/lib/file-rules";
 import { FileButton } from "./FileButton";
 import { SellerSection } from "./SellerSection";
@@ -16,27 +16,6 @@ import { documentCheckActive } from "./useSellerListing";
 import type { Uploads } from "./useUploads";
 
 const SLOW_CHECK_MS = 30_000;
-
-/** NF-24.a: what was read from a document, verified or not; only its seller sees this. */
-function ReadFacts({ facts }: { facts: SellerDocumentFactOut[] }) {
-  const t = useTranslations("seller");
-  const factName = useFactName();
-  return (
-    <dl className="type-body-sm flex flex-col gap-1">
-      {facts.map((fact) => (
-        <div key={fact.id}>
-          <dt className="text-ink-muted">{factName(fact.name)}</dt>
-          <dd>
-            <FactValue fact={fact} />{" "}
-            <span className={fact.status === "verified" ? "text-verified" : "text-seller"}>
-              ({fact.status === "verified" ? t("fact_verified") : t("fact_unverified")})
-            </span>
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 function SlowCheck({ reload }: { reload: () => Promise<void> }) {
   const t = useTranslations("seller");
@@ -117,7 +96,7 @@ function DocumentResult({ document, name, uploading, listingStatus, reload, onRe
       {hasResult && document?.prior_result && (
         <p className="type-body-sm text-ink-muted">{t("seller.prior_result", { type })}</p>
       )}
-      {hasResult && document?.facts?.length ? <ReadFacts facts={document.facts} /> : null}
+      {hasResult && document?.facts?.length ? <GroupedDocumentFacts facts={document.facts} /> : null}
       {active && <SlowCheck key={document?.check_attempt} reload={reload} />}
       {problem && <ProblemMessage problem={problem} />}
       {(canRecheck || requestPending) && (

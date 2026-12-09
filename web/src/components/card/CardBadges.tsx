@@ -2,6 +2,7 @@ import { Check, Circle, Minus, X, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { COLOUR_TINT } from "@/components/badges/badge-colours";
 import { inBadgeOrder } from "@/components/badges/badge-order";
+import { NoticeMark } from "@/components/badges/NoticeMark";
 import { Badge } from "@/components/ui/badge";
 import type { BadgeColour, BadgeColourOut } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
@@ -13,7 +14,7 @@ const ICONS: Record<BadgeColour, LucideIcon> = {
   grey: Circle,
 };
 
-/** CD-3: the three badges as small pills, identity, history, condition: each the colour's icon
+/** CD-3: the two badges as small pills, each with the colour's icon
  * and the badge name on the colour's tint (W-9). The colour is also said in words for screen
  * readers, so it is never carried by colour and shape alone. */
 export function CardBadges({ badges }: { badges: BadgeColourOut[] }) {
@@ -23,7 +24,7 @@ export function CardBadges({ badges }: { badges: BadgeColourOut[] }) {
   }
   return (
     <ul className="flex flex-wrap gap-1">
-      {inBadgeOrder(badges).map(({ badge, colour }) => {
+      {inBadgeOrder(badges).map(({ badge, colour, has_notice }) => {
         const Icon = ICONS[colour];
         return (
           // Smaller than a status pill: tighter, and in the badge's name as written.
@@ -31,6 +32,7 @@ export function CardBadges({ badges }: { badges: BadgeColourOut[] }) {
             key={badge}
             asChild
             className={cn(COLOUR_TINT[colour], "px-1.5 py-px tracking-normal normal-case")}
+            data-badge-mark={badge}
             data-colour={colour}
           >
             <li>
@@ -39,6 +41,7 @@ export function CardBadges({ badges }: { badges: BadgeColourOut[] }) {
               <span className="sr-only">
                 {t("card.badge_colour", { badge: t(`badges.${badge}`), colour: t(`badge_colours.${colour}`) })}
               </span>
+              {has_notice && <NoticeMark labelled />}
             </li>
           </Badge>
         );

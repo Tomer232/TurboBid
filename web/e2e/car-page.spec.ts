@@ -10,25 +10,28 @@ test.beforeEach(async ({ request }) => {
   await resetApi(request);
 });
 
-for (const [locale, heading, notice] of [
-  ["en", "Checks", "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim."],
-  ["he", "בדיקות", "לא נבדקו: אותנטיות המסמכים, ליקויים בטסט השנתי ותאונות שתוקנו ללא תביעת ביטוח."],
+for (const [locale, heading, notice, ownership] of [
+  ["en", "Checks", "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim.",
+    "The Car badge covers the current owner's period, up to three years. Earlier owners are outside that period."],
+  ["he", "בדיקות", "לא נבדקו: אותנטיות המסמכים, ליקויים בטסט השנתי ותאונות שתוקנו ללא תביעת ביטוח.",
+    "תג הרכב מתייחס לתקופת הבעלות הנוכחית בלבד, עד שלוש שנים, ואינו מכסה בעלים קודמים."],
 ] as const) {
+  const checksNotice = `${notice} ${ownership}`;
   test(`C-14: the public listing shows the checks notice once on /${locale}`, async ({ page }) => {
     await page.goto(`/${locale}${LIVE_LISTING}`);
     const checks = page.getByRole("region", { name: heading, exact: true });
-    await expect(checks.getByText(notice, { exact: true })).toBeVisible();
-    await expect(page.getByText(notice, { exact: true })).toHaveCount(1);
+    await expect(checks.getByText(checksNotice, { exact: true })).toBeVisible();
+    await expect(page.getByText(checksNotice, { exact: true })).toHaveCount(1);
   });
 
   test(`C-14: the seller sees the notice on a checked listing on /${locale}`, async ({ page }) => {
     await openSignedIn(page, SELLER_ACCOUNT, locale, `/sell/${LISTING_IDS.draft}`);
-    await expect(page.getByText(notice, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(checksNotice, { exact: true })).toHaveCount(0);
 
     await page.goto(`/${locale}/sell/${LISTING_IDS.live}`);
     const checks = page.getByRole("region", { name: heading, exact: true });
-    await expect(checks.getByText(notice, { exact: true })).toBeVisible();
-    await expect(page.getByText(notice, { exact: true })).toHaveCount(1);
+    await expect(checks.getByText(checksNotice, { exact: true })).toBeVisible();
+    await expect(page.getByText(checksNotice, { exact: true })).toHaveCount(1);
   });
 }
 
@@ -37,7 +40,7 @@ for (const [locale, verificationLabel, sellerLabel, sellerTitle, description] of
   ["he", "פרטי רישום לאימות", "מהמוכר", "אאודי Q3, נבדקה במאי", "טופלה במאי."],
 ] as const) {
   test(`spec 026 (CD-2, HM-5, CP-1, CP-9): commercial title and keyboard verification on /${locale}`, async ({ page, request }) => {
-    await resetApi(request, { audiListing: true });
+    await resetApi(request, { audiListing: true, featuredMazda: true });
     const title = "Audi Q3 S-Line 2024";
     await page.goto(`/${locale}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);

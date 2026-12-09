@@ -10,12 +10,12 @@ interface BadgeListProps {
   facts: ListingFactOut[];
 }
 
-/** W-2: the three badges where the design puts the brief. */
+/** The seller's badge results and their evidence. */
 export function BadgeList({ badges, documents, facts }: BadgeListProps) {
   const t = useTranslations("badges");
   const factSources = indexFactSources(documents, facts);
   const explained = badges.filter((badge) => {
-    if (badge.reasons.length > 0) return true;
+    if (badge.reasons.some((reason) => reason.level === "colour")) return true;
     // A badge is never shown without a reason; the contract forbids this, so say so loudly.
     console.error(`Badge ${badge.badge} arrived without reasons and is not shown`);
     return false;

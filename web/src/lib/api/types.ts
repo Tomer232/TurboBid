@@ -1,6 +1,7 @@
 /** The parts of listing-service's contract (contracts/openapi/listing.json) the web app reads. */
 
-export type BadgeName = "identity" | "history" | "condition";
+export const BADGE_ORDER = ["seller", "car"] as const;
+export type BadgeName = (typeof BADGE_ORDER)[number];
 export type BadgeColour = "green" | "yellow" | "red" | "grey";
 export type ListingStatus = "draft" | "checking" | "live" | "check_failed" | "closed";
 export type Outcome = "sold" | "reserve_not_met" | "no_bids";
@@ -8,6 +9,7 @@ export type DriveTechnology = "conventional" | "hybrid" | "plug_in_hybrid";
 export type DocumentType =
   | "vehicle_licence"
   | "claims_report"
+  | "insurance_policy"
   | "inspection_report"
   | "garage_invoice"
   | "odometer_photo"
@@ -58,10 +60,12 @@ export interface PlateLookupOut {
 export interface BadgeColourOut {
   badge: BadgeName;
   colour: BadgeColour;
+  has_notice: boolean;
 }
 
 export interface ReasonOut {
   rule_id: string;
+  level: "colour" | "notice";
   params: Record<string, unknown>;
   fact_ids: string[];
 }
@@ -72,7 +76,7 @@ export interface CoverageOut {
   missing: string[];
 }
 
-export interface BadgeOut extends BadgeColourOut {
+export interface BadgeOut extends Pick<BadgeColourOut, "badge" | "colour"> {
   reasons: ReasonOut[];
   coverage: CoverageOut;
 }
@@ -88,6 +92,8 @@ export interface DocumentFactOut {
   value: boolean | number | string;
   quote: string | null;
   page: number | null;
+  garage_registered?: true;
+  registered_garage_name?: string;
 }
 
 export interface ListingDocumentOut {
@@ -349,6 +355,7 @@ export interface Problem {
   request_id: string | null;
   errors?: FieldError[] | null;
   minimum_bid?: number;
+  max_pages?: number;
   /** `mileage_below_registry` (LS-8): the registry's last reading and its test date. */
   last_test_km?: number;
   last_test_date?: string;

@@ -35,7 +35,9 @@ describe("my listings (W-4, AC-26)", () => {
     expect(within(rows[2]).getByRole("link")).toHaveAttribute("href", `/en/sell/${LISTING_IDS.checkFailed}`);
 
     const colours = [...rows[0].querySelectorAll<HTMLElement>("[data-colour]")];
-    expect(colours.map((pill) => pill.textContent)).toEqual(["Green", "Yellow", "Red"]);
+    expect(colours.map((pill) => pill.textContent)).toEqual(["Yellow", "Yellow"]);
+    expect([...rows[0].querySelectorAll("dt")].map((label) => label.textContent)).toEqual(["Seller", "Car"]);
+    expect(rows[0]).toHaveTextContent("Notices");
     expect(colours.every((pill) => pill.querySelector("svg[data-icon]"))).toBe(true);
     expect(rows[1]).toHaveTextContent("Checks not ready");
   });
