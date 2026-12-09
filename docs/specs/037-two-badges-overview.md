@@ -123,6 +123,17 @@ Rules (037b):
 - Listing cards after the migration: the startup step writes one existing `badges.reevaluate` event; its handler evaluates each live listing again and stores its card. No new route or event.
 - `car.body_repair` needs a verified visit date. A visit with a verified date and no verified kind counts as a service visit for `seller.no_service_records` and coverage; it is not `routine` and not a body repair.
 
+### Details fixed on 9 Dec, after reading more real documents
+
+Three more sets of real papers were read (two comprehensive policy schedules, an ownership-change confirmation, a tracking-company protection certificate, a roadside-service receipt, an anti-theft referral form).
+
+- **`other` may carry fields.** This replaces the last sentence of the paragraph on `document_type` above. A document that fits no named type is `other` and yields every catalogue fact it carries: a protection certificate gives `equipment.N`, an ownership-change confirmation gives `plate`, `vin`, `colour`, `year`. `other` with empty `fields` is only the document with no catalogue fact at all.
+- **`vehicle_licence` is only the licence itself** (רישיון רכב). An ownership-change confirmation, a policy or any other paper that prints the plate and chassis number is never typed `vehicle_licence`, and the transfer date on an ownership-change confirmation is not `ownership_date`: the seller's ownership start comes from the registry and the licence only.
+- **A PDF may have up to 20 pages** (was 10; 037b SR-3, D-1, 037c TB-12). Both comprehensive schedules have 11.
+- **Reordered text layers** (037a VA-2). In a Hebrew PDF the text layer can store a run of Latin letters and digits in a different order from the page: a chassis number with its halves swapped, "Q-3" stored as "-3Q". A quote made only of Latin letters, digits and punctuation that fails the word-for-word check is `verified` when the same characters, ignoring whitespace and punctuation, are found on its page as one run in the stored order or as two adjacent runs in swapped order. Hebrew quotes keep the word-for-word check. The half-of-quotes test in RD-3 counts quotes after this rule.
+- **A claims table inside a policy schedule** is read as `claims_period` with the basis the page states. "As declared by the insured" is `declaration`; a table that mixes the insured's statement with certificates and does not mark a row as the insurer's own record is `not_verified`. Neither counts as coverage (037b CV), so the Har HaBituach report stays the counting evidence.
+- **A partial chassis number of nine digits** (printed on some schedules) is `vin_ending` and must survive the scrub: SC-1 removes an ID number only where it is not the value of a `vin` or `vin_ending` field.
+
 ## 4. Migration, with no manual step
 
 After the deploy that carries this spec:

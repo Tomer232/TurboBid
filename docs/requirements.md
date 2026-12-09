@@ -97,7 +97,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 
 | ID | Requirement | P |
 |---|---|---|
-| D-1 | Up to 10 files per listing: PDF, JPG or PNG, 10 MB each, at most 10 pages per PDF (spec 037) | M |
+| D-1 | Up to 10 files per listing: PDF, JPG or PNG, 10 MB each, at most 20 pages per PDF (spec 037) | M |
 | D-2 | File type is checked by content, not by extension. Wrong type or size is rejected with a specific code | M |
 | D-3 | Files go to a private S3 bucket. No file is reachable by a public URL | M |
 | D-4 | Each file is labelled by the model as one of: `vehicle_licence`, `claims_report` (the Har HaBituach insurance history or an insurer's claims report), `insurance_policy` (a policy schedule or compulsory certificate), `inspection_report` (pre-purchase inspection), `garage_invoice` (invoice, job card or service-book page), `odometer_photo`, `other`. The seller does not pick the type. The type is a label: it does not limit which facts a document may yield (ADR 008) | M |

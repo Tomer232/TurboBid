@@ -31,7 +31,7 @@ flowchart LR
 
 - **SR-1** The reading of the overview is stored as today: one fact per field, the document row updated, in one transaction, safe to repeat. `document_type` accepts `insurance_policy`. `summary` is stored as null.
 - **SR-2** Other car by chassis number: a reading of any type except `vehicle_licence` whose verified `vin`, or verified `vin_ending`, does not match the registry's chassis number (a `vin_ending` matches when the registry's value ends with it, after normalisation) is stored as `other_car` with no facts. A `vehicle_licence` keeps the rules of 006a E-2 and F-5.
-- **SR-3** A PDF may have up to 10 pages (D-1, was 5): real policy schedules have 7.
+- **SR-3** A PDF may have up to 20 pages (D-1, was 5): real comprehensive schedules have 11.
 
 **Which facts a rule may use**
 
