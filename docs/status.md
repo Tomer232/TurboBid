@@ -71,8 +71,11 @@
 - **Known, not fixed:** (1) the licence reader dropped `make` on a second reading of the same file; (2) the licence has facts but no text chunks, so nothing outside its extracted fields is answerable from it; (3) a deploy during a document check leaves the seller on "reading" for about 2 minutes; (4) the eval runner judges only `answered`, so `partly_answered` is neither judged nor counted as forwarded (`eval/src/eval/runner.py`); (5) the seller's awaiting-reply page shows a registry-cited quote without naming its source; (6) the worker logs two sweep errors at boot.
 - The public reply on the Audi's "keys" question was written by the Architect as Tomer for the test: "את מספר המפתחות אאשר בפגישה לפני סיום המכרז."
 
+## HTTPS deployment
+
+- **9 Dec 2026.** The site is at https://turbobid.oz-ai.click. Course staff own `oz-ai.click` in Route 53 in the course account. Our one A record points to the Elastic IP. Caddy renews the Let's Encrypt certificate. Extra cost $0. The name lasts as long as the course keeps the domain.
+
 ## Other open items and operating notes
-- [ ] **A real URL with the TurboBid name (Tomer, 9 Dec).** The site is reached by its bare IP address over HTTP. Get a domain name, point it at the instance's Elastic IP and serve HTTPS through Caddy. It also unblocks spec 012 (MCP), which is cut without HTTPS ("Needs Tomer" item 2). Tomer picks and pays for the name; the Architect then writes the brief for the DNS record and the Caddy change
 - **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; it is started by hand before each demo, the 13 Dec presentation and the 15 Dec review
 - **On hold (Tomer, 8 Dec, low on usage):** 024d (photo check, one Opus Builder; first part of 024 to drop) and spec 011 AC-9 (a broken commit leaves the previous release serving; a small Builder PR and its revert)
 - **Spec 024 AC-24:** Tomer runs it on the site. Needs a plate that is not listed yet: a typed plate in Hebrew, a plate photo from a phone, a licence photo, "my Audi", one draft taken to `checking` in the chat with a document from the attach icon
@@ -292,7 +295,7 @@ The course account, us-east-1, shared by the whole class. Tomer has two stopped 
 
 ## Needs Tomer
 1. Two questions for staff: (a) may the RAGFlow instance be overwritten with TurboBid, and from when; (b) which GPT model id on Bedrock may be the evaluation judge, since the account has no GPT-4 (NF-19). Spec 011 waits for (a)
-2. A domain name for HTTPS: Tomer will try to get one. Without it the site runs on HTTP and spec 012 (MCP) is cut
+2. **Resolved.** See [HTTPS deployment](#https-deployment). The HTTPS precondition for spec 012 (MCP) is met. Building it is Tomer's call.
 3. A Langfuse project (cloud) and its two keys, set as secrets on the instance: agreed
 5. Demo documents for the real cars: vehicle licence and an insurers' claims report for each, plus any inspection report or garage invoices
 6. About an hour to review the 40 evaluation questions (spec 013)

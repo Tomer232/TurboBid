@@ -14,6 +14,7 @@ from datetime import date
 from typing import Any
 
 import httpx
+from tb_common.session import SESSION_COOKIE
 
 from eval.sets import DocumentReference
 from eval.sources import DocumentIdentity, DocumentsById
@@ -51,12 +52,12 @@ class Services:
         *,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        # The listing client keeps the evaluation user's session cookie.
         self._listing = httpx.Client(
             base_url=listing_url, timeout=TIMEOUT_SECONDS, transport=transport
         )
         self._agent = httpx.Client(base_url=agent_url, timeout=TIMEOUT_SECONDS, transport=transport)
         self._listings: dict[uuid.UUID, ListingView] = {}
+        self._session_headers: dict[str, str] = {}
 
     def close(self) -> None:
         self._listing.close()
@@ -136,11 +137,17 @@ class Services:
             account = {**credentials, "display_name": EVAL_USER_DISPLAY_NAME, "locale": "he"}
             response = self._listing.post("/api/v1/users", json=account)
         _json(response, "sign-in")
+        # HTTPX withholds Secure cookies on HTTP, which the runner uses to reach listing-service
+        # over loopback.
+        session = response.cookies.get(SESSION_COOKIE)
+        self._session_headers = {"Cookie": f"{SESSION_COOKIE}={session}"} if session else {}
 
     def ask(self, listing_id: uuid.UUID, question: str) -> dict[str, Any]:
         """Ask through the public route, so the whole path runs (EV-10)."""
         response = self._listing.post(
-            f"/api/v1/listings/{listing_id}/questions", json={"text": question}
+            f"/api/v1/listings/{listing_id}/questions",
+            json={"text": question},
+            headers=self._session_headers,
         )
         return _json(response, "ask")
 

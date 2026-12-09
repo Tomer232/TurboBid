@@ -10,10 +10,12 @@ from pathlib import Path
 
 import pytest
 from eval.cli import Connections, RunOptions, parse_options, run
+from eval.services import RequestFailed
 from eval.settings import EvalSettings
 from eval_testkit import (
     JUDGE_BACKUP_MODEL_IDS,
     JUDGE_MODEL_ID,
+    LISTING_ID,
     MALFORMED_REPLY,
     NOT_PROVIDED,
     SETTINGS,
@@ -200,6 +202,33 @@ def test_ev10_the_evaluation_user_is_created_once_then_signs_in(world: World) ->
     paths = [request.url.path for request in world.services.requests]
     assert paths.count("/api/v1/users") == 1
     assert paths.count("/api/v1/sessions") == 2
+
+
+@pytest.mark.parametrize("secure_cookie", [False, True], ids=["plain-cookie", "secure-cookie"])
+@pytest.mark.parametrize("signed_up", [True, False], ids=["sign-in", "first-run-sign-up"])
+def test_ev10_ask_sends_the_session_cookie_over_http(secure_cookie: bool, signed_up: bool) -> None:
+    fake = FakeServices()
+    fake.signed_up = signed_up
+    fake.secure_cookie = secure_cookie
+    question = "How are the brakes?"
+    fake.answers[question] = GOOD_ANSWER
+    services = fake.services()
+    try:
+        services.sign_in("eval@example.test", "not-a-real-password")
+        answer = services.ask(LISTING_ID, question)
+    finally:
+        services.close()
+
+    assert answer["status"] == "answered"
+
+
+def test_ev10_ask_before_sign_in_returns_the_services_401() -> None:
+    services = FakeServices().services()
+    try:
+        with pytest.raises(RequestFailed, match="ask answered 401 not_authenticated"):
+            services.ask(LISTING_ID, "How are the brakes?")
+    finally:
+        services.close()
 
 
 def test_ev8_extraction_reads_the_referenced_document_and_counts_fields(world: World) -> None:

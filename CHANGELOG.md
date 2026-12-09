@@ -12,6 +12,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Fixed
 
+- The evaluation runner keeps its session when asking questions over loopback HTTP with a Secure session cookie (spec 013, EV-10).
 - An answer citing the test validity date, owner count, owner type, original use, mileage or any other fact the listing stores now reads as its label and value, such as "Owners: 1", in Hebrew and English instead of the raw quote; a test fails when a stored fact name has no label (spec 033, CL-1).
 - The Identity badge recognizes equivalent paint-colour labels such as white and ivory white while retaining the original licence and registry evidence (spec 028, C-3).
 - The assistant answers questions about the fuel, trim, gearbox, body type, horsepower, engine size, engine model and seats the listing page shows, with a registry citation, instead of forwarding them to the seller. Submission stores them as registry facts, and migration 0015 adds them to listings that are not closed (spec 030, F-2, RA-1).
@@ -21,6 +22,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Changed
 
+- The deployed site is served over HTTPS at its domain name, and its session cookie has the Secure attribute (spec 011, NF-27.a, U-10).
 - Buyer listing titles show the commercial make, model, trim and year in both languages. Seller text appears in the seller section, and registry identifiers sit in a collapsed verification section below the specs (spec 026).
 - The Featured banner and listing gallery use a wide desktop photo collage with the cover on the left in both languages and up to four side photos in upload order (spec 025, HM-2 and CP-2). On mobile the listing cover and All photos button open the full viewer.
 

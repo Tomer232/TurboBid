@@ -16,9 +16,11 @@ from eval.judge import Judge
 from eval.services import Services
 from eval.settings import EvalSettings
 from eval.traces import TraceStats
+from tb_common.session import SESSION_COOKIE
 
 LISTING_URL = "http://listing.test"
 AGENT_URL = "http://agent.test"
+EVAL_SESSION_COOKIE = f"{SESSION_COOKIE}=evaluation-session"
 LISTING_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")
 LICENCE_ID = "00000000-0000-4000-8000-0000000000d1"
 INSPECTION_ID = "00000000-0000-4000-8000-0000000000d2"
@@ -134,6 +136,7 @@ class FakeServices:
         self.requests: list[httpx.Request] = []
         self.signed_up = False
         self.sign_in_broken = False
+        self.secure_cookie = False
 
     @staticmethod
     def hit(document_id: str, page: int) -> dict[str, Any]:
@@ -161,12 +164,15 @@ class FakeServices:
             case ("POST", "listing.test", "/api/v1/sessions"):
                 if self.sign_in_broken:
                     return httpx.Response(503, json={"code": "unavailable"})
-                status = 200 if self.signed_up else 401
-                return httpx.Response(status, json={"code": "invalid_credentials"})
+                if not self.signed_up:
+                    return httpx.Response(401, json={"code": "invalid_credentials"})
+                return self.session_response(200)
             case ("POST", "listing.test", "/api/v1/users"):
                 self.signed_up = True
-                return httpx.Response(201, json={"id": str(uuid.uuid4())})
+                return self.session_response(201)
             case ("POST", "listing.test", path) if path == f"{listing}/questions":
+                if request.headers.get("cookie") != EVAL_SESSION_COOKIE:
+                    return httpx.Response(401, json={"code": "not_authenticated"})
                 return self.ask(json.loads(request.content)["text"])
             case ("POST", "agent.test", "/internal/v1/documents/read"):
                 body = json.loads(request.content)
@@ -176,6 +182,14 @@ class FakeServices:
                 mode = json.loads(request.content)["mode"]
                 return httpx.Response(200, json={"results": self.search_hits[mode]})
         return httpx.Response(404, json={"code": "not_found"})
+
+    def session_response(self, status: int) -> httpx.Response:
+        cookie = f"{EVAL_SESSION_COOKIE}; Path=/; HttpOnly; SameSite=Lax"
+        if self.secure_cookie:
+            cookie += "; Secure"
+        return httpx.Response(
+            status, json={"id": str(uuid.uuid4())}, headers={"Set-Cookie": cookie}
+        )
 
     def ask(self, text: str) -> httpx.Response:
         if text not in self.answers:
