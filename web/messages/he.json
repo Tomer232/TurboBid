@@ -1,4 +1,14 @@
 {
+  "notifications": {
+    "title": "התראות",
+    "unread_count": "{count, plural, one {התראה אחת שלא נקראה} other {# התראות שלא נקראו}}",
+    "count_limit": "99+",
+    "unread": "לא נקראה",
+    "details": "פרטי ההודעה",
+    "show_more": "הצגת עוד התראות",
+    "retry": "ניסיון חוזר",
+    "empty": "אין עדיין התראות. גם הודעות דוא״ל על המודעות, ההצעות והשאלות שלך יופיעו כאן."
+  },
   "badge_colours": {
     "green": "ירוק",
     "yellow": "צהוב",

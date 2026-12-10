@@ -22,6 +22,7 @@ import type { UserOut } from "@/lib/api/types";
  * sign out. */
 export function SignedInMenu({ user }: { user: UserOut }) {
   const t = useTranslations("header");
+  const notifications = useTranslations("notifications");
   const { setUser } = useSession();
   const router = useRouter();
 
@@ -41,13 +42,13 @@ export function SignedInMenu({ user }: { user: UserOut }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="min-h-10.5 gap-1.5 px-3 py-0">
+        <Button variant="outline" className="min-h-10.5 gap-1.5 px-3 py-0 max-xs:size-10.5 max-xs:px-0">
           <UserRound size={18} strokeWidth={1.5} aria-hidden="true" />
           {/* On a small phone the button is its icon; the name stays its accessible name. */}
           <span className="max-w-[140px] truncate max-xs:sr-only">
             <Foreign>{user.display_name}</Foreign>
           </span>
-          <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+          <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" className="max-xs:hidden" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="flex flex-col gap-2 p-4">
@@ -59,6 +60,9 @@ export function SignedInMenu({ user }: { user: UserOut }) {
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href="/me/bids">{t("my_bids")}</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/me/notifications">{notifications("title")}</Link>
         </DropdownMenuItem>
         <DropdownMenuItem className="underline" onSelect={onSignOut}>
           {t("sign_out")}

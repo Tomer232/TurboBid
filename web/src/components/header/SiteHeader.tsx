@@ -2,6 +2,7 @@ import { Link } from "@/i18n/navigation";
 import { AccountMenu } from "./AccountMenu";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { MainNav } from "./MainNav";
+import { NotificationBell } from "./NotificationBell";
 
 // Photo Finish: a restrained masthead on paper, ruled off in ink. It stays at the top from 700px;
 // on a phone the chat bar is the only fixed element (CP-11).
@@ -20,8 +21,9 @@ export function SiteHeader() {
           Turbo<span className="text-brand">Bid</span>
         </Link>
         <MainNav />
-        <div className="ms-auto flex items-center gap-3">
+        <div className="ms-auto flex items-center gap-3 max-xs:gap-1">
           <LanguageSwitch />
+          <NotificationBell />
           <AccountMenu />
         </div>
       </div>

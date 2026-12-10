@@ -4,7 +4,7 @@ import { Link } from "@/i18n/navigation";
 
 interface ItemRowProps {
   href: string;
-  title: string;
+  title: ReactNode;
   /** Where the item stands, as a pill beside its title. */
   status: ReactNode;
   children: ReactNode;

@@ -16,8 +16,8 @@ function badgeRuleMessages(
   ]));
 }
 
-/** I-1.a: each locale's catalogue. `messages/<locale>.json` holds the badge labels that
- * listing-service also reads; `messages/ui/<locale>.json` holds every other string. */
+/** I-1.a: combine the catalogues for each locale. Listing-service also reads the shared
+ * catalogue for badge labels. */
 export const MESSAGES: Record<Locale, AbstractIntlMessages> = {
   he: { ...sharedHebrew, ...uiHebrew, badge_rules: badgeRuleMessages(sharedHebrew.badge_rules) },
   en: { ...sharedEnglish, ...uiEnglish, badge_rules: badgeRuleMessages(sharedEnglish.badge_rules) },
