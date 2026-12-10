@@ -26,7 +26,9 @@ _NOT_AFTER = r"(?<![0-9A-Za-z+])"
 _NOT_BEFORE = r"(?![0-9A-Za-z])"
 
 # Eight-digit IDs are not padded: eight digits are also how plates and invoices are written.
-ISRAELI_ID = re.compile(rf"{_NOT_AFTER}(?<!\d[- ])\d(?:[- ]?\d){{8}}{_NOT_BEFORE}(?![- ]\d)")
+# Digits that run on after a separator belong to a longer number, and after `/` to a tyre
+# size, a fraction or a dimension, such as the `235` of `123456 235/50 R19`.
+ISRAELI_ID = re.compile(rf"{_NOT_AFTER}(?<!\d[- ])\d(?:[- ]?\d){{8}}{_NOT_BEFORE}(?![- /]\d)")
 
 # Mobile and 07x numbers can have separators between any digits. With +972 the
 # leading 0 is dropped.
