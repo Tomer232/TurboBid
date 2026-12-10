@@ -22,7 +22,7 @@ export function SellerLineText({ line, suggestedDocumentType }: SellerLineTextPr
   return (
     <>
       {t(`question_language.${line}`)}
-      {suggestedDocumentType && (
+      {suggestedDocumentType && suggestedDocumentType !== "other" && (
         <>
           {" "}
           {t("question_language.would_answer", { type: t(`document_types.${suggestedDocumentType}`) })}
