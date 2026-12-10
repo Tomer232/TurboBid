@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LookupOutcome, UserOut } from "@/lib/api/types";
+import type { CarCard, LookupOutcome, UserOut } from "@/lib/api/types";
 import { NEVER_TESTED_PLATE, PLATES, plateLookup, SELLER } from "../../../test/fixtures.mjs";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { CreateListing } from "./CreateListing";
@@ -8,10 +8,11 @@ import { LOOKUP_DELAY_MS } from "./PlateLookup";
 
 const SELLER_USER: UserOut = { ...SELLER, locale: "en" };
 
-function stubRegistry() {
+function stubRegistry(overrides: Partial<CarCard> = {}) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const plate = decodeURIComponent(String(input).split("/").pop()!);
-    return jsonResponse(200, plateLookup(plate));
+    const result = plateLookup(plate);
+    return jsonResponse(200, result.outcome === "ok" ? { ...result, car: { ...result.car, ...overrides } } : result);
   });
 }
 
@@ -77,10 +78,10 @@ describe("plate lookup (W-3, L-2)", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent("Found in the Ministry of Transport registry.");
     const card = screen.getByRole("region", { name: "From the registry" });
-    for (const text of ["Mazda 3", "2019", "Petrol", "Automatic", "לבן", "Registry data as of 01/12/2026"]) {
+    for (const text of ["Mazda 3", "2019", "Petrol", "Automatic", "White", "Registry data as of 01/12/2026"]) {
       expect(card).toHaveTextContent(text);
     }
-    expect(screen.getByText("לבן")).toHaveAttribute("dir", "auto");
+    expect(screen.getByText("White")).toHaveAttribute("dir", "auto");
     expect(listingFormShown()).toBe(true);
   });
 
@@ -90,6 +91,27 @@ describe("plate lookup (W-3, L-2)", () => {
     typePlate(PLATES.ok);
     await pauseTyping();
     expect(screen.getByRole("region", { name: "ממאגר משרד התחבורה" })).toHaveTextContent("מאזדה 3");
+  });
+
+  it.each([
+    ["en", "From the registry", "Audi Q3 SBACK ETRON", "Black"],
+    ["he", "ממאגר משרד התחבורה", "אאודי הונגריה Q3 SBACK ETRON", "שחור"],
+  ] as const)("041 AC-7 (SC-3, SC-4, I-13): localizes the registry card in %s", async (locale, heading, name, colour) => {
+    stubRegistry({
+      make_en: "Audi",
+      make_he: "אאודי הונגריה",
+      commercial_name: "Q3 SBACK ETRON",
+      model_he: "F3-FIXTURE",
+      colour_he: "שחור",
+    });
+    renderLookup(locale);
+    typePlate(PLATES.ok);
+    await pauseTyping();
+
+    const card = screen.getByRole("region", { name: heading });
+    expect(card).toHaveTextContent(name);
+    expect(card).toHaveTextContent(colour);
+    expect(card).not.toHaveTextContent("F3-FIXTURE");
   });
 
   it("AC-20: ok_personal_import shows the plate and status only, and lets the seller go on", async () => {

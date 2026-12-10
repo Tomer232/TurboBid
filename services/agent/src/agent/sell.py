@@ -62,6 +62,7 @@ FIELDS_REPLY_SCHEMA: dict[str, Any] = {
         "starting_price": {"type": "integer"},
         "reserve_price": {"type": "integer"},
         "duration": {"type": "string", "enum": [d.value for d in AuctionDuration]},
+        "unsupported_duration": {"type": "boolean"},
         "my_car": {"type": "string"},
     },
     "additionalProperties": False,
@@ -94,7 +95,9 @@ def read_sell_fields(body: SellFieldsIn, request: Request) -> SellFieldsOut:
     state = request.app.state
     bedrock: BedrockClient = state.bedrock
     # SA-6: one trace per request; no user id reaches Langfuse.
-    trace = bedrock.tracer.start_trace("sell_fields", input_data=body.model_dump(mode="json"))
+    trace = bedrock.tracer.start_trace(
+        "sell_fields", input_data=body.model_dump(mode="json", exclude_unset=True)
+    )
     call = ModelCall(
         model_id=state.find_model_id,
         system=FIELDS_PROMPT,
@@ -196,14 +199,17 @@ def _ask_model(bedrock: BedrockClient, call: ModelCall, trace: Any, name: str) -
 
 
 def fields_prompt_input(body: SellFieldsIn) -> str:
-    """What the model reads (SA-2): the fields asked for, the seller's cars without plate,
-    VIN or owners, and the message, each in its own tag so the message stays data."""
-    asked = json.dumps([field.value for field in body.asked])
-    my_cars = json.dumps(
-        [car.model_dump(mode="json", exclude_none=True) for car in body.my_cars],
-        ensure_ascii=False,
-    )
-    return f"<asked>{asked}</asked>\n<my_cars>{my_cars}</my_cars>\n<message>{body.text}</message>"
+    """SA-2, SC-1: keep car details and the seller's message in separate tags."""
+    cars = [car.model_dump(mode="json", exclude_none=True) for car in body.my_cars]
+    lines = [
+        f"<asked>{json.dumps([field.value for field in body.asked])}</asked>",
+        f"<my_cars>{json.dumps(cars, ensure_ascii=False, separators=(',', ':'))}</my_cars>",
+    ]
+    if body.current_car is not None:
+        details = body.current_car.model_dump_json(exclude_none=True)
+        lines.append(f"<current_car>{details}</current_car>")
+    lines.append(f"<message>{body.text}</message>")
+    return "\n".join(lines)
 
 
 def sell_fields_of_reply(output: dict[str, Any] | None, refs: set[str]) -> SellFieldsOut | None:
