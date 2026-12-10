@@ -311,6 +311,7 @@ def test_d_list_returns_the_sellers_documents(client, add_vehicle):
         "issue_date",
         "issue_date_found",
         "unreadable_reason",
+        "licence_issue",
         "summary",
         "facts",
         "check_status",
@@ -320,6 +321,7 @@ def test_d_list_returns_the_sellers_documents(client, add_vehicle):
     }
     assert items[0]["original_filename"] == "רישיון רכב.pdf"  # stored exactly as given
     assert items[0]["page_count"] == 2
+    assert items[0]["licence_issue"] is None
 
 
 def test_ac9_no_bucket_key_or_bytes_in_public_responses(client, make_client, add_vehicle, aws):

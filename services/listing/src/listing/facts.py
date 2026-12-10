@@ -33,7 +33,7 @@ from listing.models import (
 )
 from listing.registry import car_seat_count
 from listing.registry_sources import drive_technology_of
-from listing.schemas import DocumentReadingIn, ReadingStoredOut
+from listing.schemas import BlockedOut, DocumentReadingIn, LicenceMismatchOut, ReadingStoredOut
 
 internal_router = APIRouter(tags=["internal"])
 
@@ -154,18 +154,43 @@ def replace_submission_facts(db: Session, listing: Listing, now: datetime) -> No
         )
 
 
+def _licence_block(listing: Listing, fields: dict[str, Any]) -> BlockedOut | None:
+    mismatches = licence_mismatches(fields, listing.plate, listing.car.get("vin"))
+    if mismatches:
+        return BlockedOut(
+            code="licence_mismatch",
+            fields=[
+                LicenceMismatchOut(name=m.name, registry=str(m.registry), licence=str(m.licence))
+                for m in mismatches
+            ],
+        )
+    if (
+        listing.status in (ListingStatus.draft, ListingStatus.checking, ListingStatus.check_failed)
+        and fields.get("plate") is None
+        and fields.get("vin") is None
+    ):
+        return BlockedOut(code="licence_unconfirmed", fields=[])
+    return None
+
+
+def submission_licence_block(db: Session, listing_id: uuid.UUID) -> BlockedOut | None:
+    """WC-2: rejected licences stay outside read_documents, including across resubmits."""
+    block = db.scalar(
+        select(Document.licence_block)
+        .where(Document.listing_id == listing_id, Document.licence_block.is_not(None))
+        .order_by(Document.created_at, Document.id)
+        .limit(1)
+    )
+    return BlockedOut.model_validate(block) if block is not None else None
+
+
 def _stored_status(listing: Listing, reading: DocumentReadingIn) -> DocumentStatus:
-    """SR-2 and F-5: keep a document for another car without publishing its facts."""
-    if reading.outcome != "read":
+    """SR-2: keep non-licence documents for another car outside the evidence."""
+    if reading.outcome != "read" or reading.document_type == "vehicle_licence":
         return DocumentStatus(reading.outcome)
-    fields = {field.name: field.value for field in reading.fields if field.status == "verified"}
     registry_vin = listing.car.get("vin")
-    if reading.document_type == "vehicle_licence":
-        if listing.status == ListingStatus.live and licence_mismatches(
-            fields, listing.plate, registry_vin
-        ):
-            return DocumentStatus.other_car
-    elif registry_vin:
+    if registry_vin:
+        fields = {f.name: f.value for f in reading.fields if f.status == FactStatus.verified}
         expected = normalize_vin(registry_vin)
         vin = fields.get("vin")
         ending = fields.get("vin_ending")
@@ -250,7 +275,21 @@ def ensure_reading_document(reading: DocumentReadingIn, document_id: uuid.UUID) 
 def replace_document_reading(
     db: Session, listing: Listing, document: Document, reading: DocumentReadingIn, now: datetime
 ) -> DocumentStatus:
+    # A late worker result must not replace a submission's blocking reading.
+    if document.licence_block is not None and listing.status != ListingStatus.live:
+        return DocumentStatus(document.status)
     status = _stored_status(listing, reading)
+    document.licence_block = None
+    if status == DocumentStatus.read and reading.document_type == "vehicle_licence":
+        fields = {f.name: f.value for f in reading.fields if f.status == FactStatus.verified}
+        if block := _licence_block(listing, fields):
+            plate = fields.get("plate")
+            document.licence_block = block.model_dump() | {"plate": str(plate) if plate else None}
+            status = (
+                DocumentStatus.other_car
+                if block.code == "licence_mismatch"
+                else DocumentStatus.unreadable
+            )
     db.execute(delete(Fact).where(Fact.document_id == document.id))
     _update_document(document, reading, status.value)
     if status is DocumentStatus.read:

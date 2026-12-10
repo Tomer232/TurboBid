@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { GroupedDocumentFacts } from "@/components/listing/GroupedDocumentFacts";
-import { Foreign } from "@/components/text/Bidi";
+import { Foreign, Ltr } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import { problemOf } from "@/lib/api/request";
 import type { ListingStatus, Problem, SellerListingDocumentOut } from "@/lib/api/types";
@@ -38,7 +38,7 @@ function resultStatus(document: SellerListingDocumentOut, status: ListingStatus)
   if (document.check_failure) return document.check_failure;
   if (document.check_status === "failed" && document.status === "uploaded") return "service_failure";
   if (document.status === "uploaded") return status === "closed" ? "stored" : "saved";
-  return document.status;
+  return document.licence_issue?.code ?? document.status;
 }
 
 interface DocumentResultProps {
@@ -79,8 +79,11 @@ function DocumentResult({ document, name, uploading, listingStatus, reload, onRe
   }
 
   const action = state === "read" ? "recheck" : "retry_check";
-  const message = state
-    ? t(`seller.document_status.${requestPending ? "requesting" : state}`, { type })
+  const messageKey = requestPending ? "requesting" : state;
+  const plate = document?.licence_issue?.plate;
+  const message = messageKey === "licence_mismatch" && plate
+    ? t.rich("seller.document_status.licence_mismatch_plate", { plate, ltr: (text) => <Ltr>{text}</Ltr> })
+    : messageKey ? t(`seller.document_status.${messageKey}`, { type })
     : uploading ? t("seller.upload_in_progress") : null;
   return (
     <>
@@ -96,7 +99,7 @@ function DocumentResult({ document, name, uploading, listingStatus, reload, onRe
       {hasResult && document?.prior_result && (
         <p className="type-body-sm text-ink-muted">{t("seller.prior_result", { type })}</p>
       )}
-      {hasResult && document?.facts?.length ? <GroupedDocumentFacts facts={document.facts} /> : null}
+      {hasResult && !document?.licence_issue && document?.facts?.length ? <GroupedDocumentFacts facts={document.facts} /> : null}
       {active && <SlowCheck key={document?.check_attempt} reload={reload} />}
       {problem && <ProblemMessage problem={problem} />}
       {(canRecheck || requestPending) && (

@@ -34,6 +34,7 @@ from listing.schemas import (
     BadgeColourOut,
     BadgeOut,
     DocumentFactOut,
+    LicenceIssueOut,
     ListingDocumentOut,
     ListingFactOut,
     ReasonOut,
@@ -257,6 +258,11 @@ def seller_document(
         issue_date=document.issue_date,
         issue_date_found=document.issue_date_found,
         unreadable_reason=document.unreadable_reason,
+        licence_issue=(
+            LicenceIssueOut.model_validate(document.licence_block)
+            if document.licence_block
+            else None
+        ),
         facts=[_document_fact(SellerDocumentFactOut, fact, garages or {}) for fact in facts],
         check_status=status,
         check_attempt=document.check_attempt,
