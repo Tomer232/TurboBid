@@ -55,6 +55,7 @@ testpaths = [
     "services/agent/tests",
     "eval/tests",
     "deploy/tests",
+    "scripts/tests",
 ]
 pythonpath = [
     "services/listing/tests",
@@ -63,5 +64,6 @@ pythonpath = [
     "eval/tests",
     "deploy",
     "deploy/tests",
+    "scripts",
 ]
 markers = ["nodb: the test needs no database"]

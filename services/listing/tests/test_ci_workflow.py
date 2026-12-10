@@ -19,4 +19,4 @@ def test_ac24_ci_runs_on_pull_request_with_lint_and_tests():
     assert "pytest" in text
     assert "pgvector/pgvector:pg16" in text
     assert text.index("lint:") < text.index("test:")
-    assert "needs: lint" in text
+    assert "needs: [lint, changes]" in text

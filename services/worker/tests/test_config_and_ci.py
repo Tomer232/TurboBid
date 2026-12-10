@@ -19,7 +19,7 @@ def test_ac18_worker_has_its_own_ci_job_with_lint_and_tests():
     assert "ruff check" in text and "ruff format --check" in text
     jobs = re.split(r"\n  (?=[\w-]+:\n)", text.split("\njobs:\n", 1)[1])
     (job,) = [j for j in jobs if j.lstrip().startswith("test-worker:")]
-    assert "needs: lint" in job
+    assert "needs: [lint, changes]" in job
     assert "uv run pytest" in job and "services/worker/tests" in job
     assert "services:" not in job  # no database: everything external is mocked (NF-34)
 
