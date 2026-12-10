@@ -68,6 +68,13 @@ sequenceDiagram
   | `search_chunks(query)` | 004's listing search, always with this listing's id and model key from the context. The model supplies only the query text; it cannot change the listing or the model |
   | `ask_seller(document_type?)` | Reports that the sources leave something unanswered, optionally naming the document type that would answer it; the final answer follows (spec 031 section 8, PA-8) |
 
+- **QB-3a (Q-14, R-4) A question not in Hebrew is also searched in Hebrew.** Added 10 Dec 2026 (Tomer). Most documents are Hebrew, and since spec 043 their full transcripts are chunks. A search in English missed a Hebrew page that answers the question (live: "Does the policy cover repairs to the headlights and side mirrors?" missed the page reading "פנסים ומראות צד", which the same question in Hebrew found). When the question's language (QB-8) is not `he`, each `search_chunks(query)` call works like this:
+  1. One Claude Haiku call translates the query text into Hebrew. Nothing else is sent to Haiku; the query is the model's own search text, not a document.
+  2. 004's listing search runs twice, with the original query and with the Hebrew one, over the same candidate set (Q-7.a is unchanged).
+  3. The two rankings merge by reciprocal rank fusion over each chunk's rank in each list (the same constant as 004). A chunk found by both counts once. The merged list is cut to 8 chunks (NF-18).
+  4. If the translation fails, times out (2 s) or comes back empty, the search runs with the original query alone and the answer goes on; a warning is logged. A translation failure never returns `503`.
+  When the language is `he`, nothing changes: one search, no translation. The translation is a generation in the question's Langfuse trace, under the `search_chunks` observation, through the guarded tracer (043 TR-2). The Haiku model id is a setting.
+
 - **QB-4 (Q-2)** The final answer is structured output: `outcome` (`answered`, `not_provided` or `declined`, the same values as the wire contract in section 4; corrected 5 Dec), and for `answered` a list of sentences, each with `text` and `citations` (one or more `{source_id, quote}`). `not_provided` may carry `suggested_document_type`, one of 006's document types; any other value is dropped to null.
 - **QB-5 (Q-3) Quote check, in code.** Every source a tool returned in this run is kept with its text, keyed by its source id. A citation passes only if its source id is one of them and its quote, after normalisation, is a substring of that source's text after the same normalisation. Normalisation is: Unicode NFC, every run of whitespace to one space, trimmed. Nothing else (no case folding, no punctuation removal): the quote is word for word. A sentence keeps only its passing citations; a sentence with none left is dropped. If no sentence is left, the outcome becomes `not_provided`.
 - **QB-6 (Q-2) Source ids and texts.** Source ids are made by code and are stable within a run: `fact:<uuid>`, `badge:<badge>`, `statement:<question uuid>`, `chunk:<uuid>`. A fact's or badge reason's text is rendered from the context by a fixed template (no model call); a statement's text is the seller's reply; a chunk's text is the chunk text 004 returned. The template is deterministic, so the same context always gives the same texts.
@@ -91,7 +98,7 @@ sequenceDiagram
 | NF-18 | At most 5 model steps plus the forced final call; max-token caps as in QB-2. At most 8 chunks per search; each chunk's text is cut to 1,200 characters before it reaches the model, and the quote is checked against the same cut text |
 | NF-34 | Bedrock is replaced by a scripted fake that plays chosen tool calls and final answers. LangGraph itself is real in the tests. In 008a, agent-service is mocked at the HTTP boundary |
 | NF-24 | Only buyer-visible data leaves listing-service (QA-6); the seller check is in listing-service on every write |
-| Cost | Per question: at most 6 Sonnet calls with the caps above, plus one or more query embeddings. Visible per question in Langfuse |
+| Cost | Per question: at most 6 Sonnet calls with the caps above, plus one or more query embeddings. A question not in Hebrew adds one Haiku translation (at most 200 output tokens) and one more query embedding per search, about $0.001 and 0.5 s a question (QB-3a). Visible per question in Langfuse |
 
 ## 4. Interfaces
 
@@ -185,6 +192,11 @@ Spec 009 sends the emails for both events (N-3, N-4). Nothing consumes them befo
 24. **AC-24** One trace per question reaches the fake tracer, with the question id, one generation per model call and one observation per tool call. A tracer that raises does not change the result. The root has the type `agent`, the question text as input, the outcome and the passing sentences as output, and the listing id as session id; a `search_chunks` call has the type `retriever`, a `get_facts` or `ask_seller` call the type `tool`.
 25. **AC-25 (QB-6a)** Script: `get_facts` and `search_chunks` both return the August 2026 job card's odometer, with fact quote `קילומטראז - 19980` and a chunk containing that text. The final answer cites the chunk with quote `קילומטראז - 19980`. The result cites `fact:<that fact's id>` with the fact's quote and page, and no `chunk:` citation. The same check runs with an English quote.
 26. **AC-26 (QB-6a)** A chunk citation whose quote matches no fact of its document is kept unchanged. A matching fact from another document does not replace it. A `model_stats` chunk citation is never replaced.
+27. **AC-27 (QB-3a)** Language `en`, a scripted `search_chunks("headlight and side mirror repair cover")`, and a fake translator returning `כיסוי תיקון פנסים ומראות צד`. The chunk store holds a Hebrew chunk with `פנסים ומראות צד` that the English query alone does not rank in the top 8. The tool result holds that chunk. The translator got only the query text.
+28. **AC-28 (QB-3a)** Language `he`: the translator is never called and the search runs once.
+29. **AC-29 (QB-3a)** Language `en` with a translator that raises, times out, or returns empty text: the search returns the original query's results, the answer is not a `503`, and a warning is logged.
+30. **AC-30 (QB-3a)** A chunk found by both searches appears once. The merged list has at most 8 chunks, ordered by the fused score.
+31. **AC-31 (QB-3a)** With the fake tracer, the translation appears as a generation under the `search_chunks` observation.
 
 ## 6. Out of scope
 

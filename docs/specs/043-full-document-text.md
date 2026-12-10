@@ -150,3 +150,8 @@ Batch size within 4 pages and concurrency within 3. The transcription prompt wor
 - **GD-7 is money from documents only.** The listing's own money values (the registry list price, the starting price, the current bid) are kept values in both guards, matched with or without thousands separators and a currency sign. Any other amount is masked.
 - **A guard always knows its listing.** Every guard in listing-service is built with the listing's plate (kept) and VIN (masked).
 - **Accepted as built:** `document_text.reader_terms` beside `private_terms`, so a second transcription keeps the reader's terms (AC-4); `pytest-cov` as a dev dependency for AC-20; badge reason params stay outside the guard (numbers, dates and codes from the rules, not document text); closed listings are not transcribed (RT-2); batches of 4 pages, 3 at once, complete at 50% of the text layer; the backfill is `python -m listing.request_transcripts`; English person labels need a colon; money labels added to GD-2.
+
+## 10. Decided after the live check (10 Dec, Tomer)
+
+- **GD-7 covers tables.** In a table, a number under a header cell that names money or a currency is masked, in every body row. A line without `|` inside a table is a section label and does not end it; only a blank line does (PRs #254, #255). Before this, the live policy's coverage table kept its premium and excess in the stored chunks and in Langfuse. After the Audi was read again, none of its chunks holds an amount.
+- **Hebrew transcripts are found from English questions.** Spec 008 QB-3a: a question not in Hebrew also searches with a Haiku translation of the query into Hebrew.
