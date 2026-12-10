@@ -18,7 +18,7 @@ You are the Builder in the TurboBid working agreement. The Architect started you
 - Work only on the branch named in the brief. Never push to `main`, never merge, never force-push.
 - Small commits, `type(scope): what changed`, each leaving the tests passing.
 - Reference FR and AC ids in tests and in the PR description.
-- A change to an endpoint regenerates `contracts/openapi/<service>.json` in the same PR. A change in behaviour adds a line under `## Unreleased` in `CHANGELOG.md`.
+- A change to an endpoint regenerates `contracts/openapi/<service>.json` in the same PR. A change in behaviour adds one fragment file `changelog.d/<branch name with / as ->.md` with `### Added`, `### Changed` or `### Fixed` and its bullets; never edit `CHANGELOG.md` or `docs/status.md`.
 - Mock Bedrock and every other external dependency in tests. Never call AWS, and never create or start anything that is billed.
 - Never commit secrets, licence plates or real documents.
 

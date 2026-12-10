@@ -38,7 +38,7 @@ These roles hold for every piece of work: a feature, a bug, an incident, a refac
 3. Read `docs/status.md`.
 4. Tell Tomer in a few lines what changed and what it means for today. A course-repo change that touches our spec is handled first, before any new work.
 
-At the end of a session, update `docs/status.md`: the TurboBid and course-repo commits you synced to, what is done, what is in progress, what is blocked.
+At the end of a session, the main Architect session updates `docs/status.md`: the TurboBid and course-repo commits you synced to, what is done, what is in progress, what is blocked. A task thread (one task in its own T3 thread) does not edit `docs/status.md`; it reports in its thread and the main session folds that in, so parallel PRs never clash on this file.
 
 ## How work flows
 
@@ -117,7 +117,7 @@ Recruiters and course staff will read this code, and Tomer must be able to expla
 - Every change reaches `main` through a PR, docs included. The PR description says what, why, how it was tested, and maps changes to FR ids.
 - CI must be green before a merge. No force-push to `main`, no skipped hooks, no bypassed checks.
 - After the merge, delete the branch on GitHub and locally.
-- `CHANGELOG.md`: a PR that changes behaviour adds its line under `## Unreleased`. After the merge the Architect asks a Builder to cut the release when one is due, then tags it (`v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH). The release cut also sets `version` in each service's `pyproject.toml` to the release number and regenerates `contracts/openapi/`, since the services report that version.
+- Changelog: a PR that changes behaviour adds one fragment file, `changelog.d/<branch name with / as ->.md` (for example `changelog.d/fix-bid-minimum.md`), holding `### Added`, `### Changed` or `### Fixed` and its bullet lines. It never edits `CHANGELOG.md`, so parallel PRs do not clash; CI checks the fragments. After the merge the Architect asks a Builder to cut the release when one is due, then tags it (`v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH). The release cut runs `uv run python scripts/changelog.py release vX.Y.Z`, which folds the fragments into `CHANGELOG.md` and deletes them. It also sets `version` in each service's `pyproject.toml` to the release number and regenerates `contracts/openapi/`, since the services report that version.
 - `contracts/openapi/<service>.json` is the committed API contract of each service. A PR that changes an endpoint regenerates it in the same PR; CI fails when the file and the code disagree.
 - `AGENTS.md` only points to this file, for tools that read the open standard. Rules live here.
 

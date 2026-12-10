@@ -43,7 +43,7 @@ For a bug-hunting pass beyond the spec, run `/code-review` on the PR and fold in
 
 - Commits: `type(scope): what changed`, each one logical change. No "fix" or "wip".
 - The PR description says what, why and how it was tested, and maps changes to FR ids.
-- Behaviour changed: a line under `## Unreleased` in `CHANGELOG.md`.
+- Behaviour changed: one fragment in `changelog.d/` named after the branch, and no edit to `CHANGELOG.md` (CLAUDE.md, Git and GitHub). The PR does not edit `docs/status.md` unless it comes from the main Architect session.
 - An endpoint changed: `contracts/openapi/<service>.json` regenerated in this PR.
 - The design changed: `docs/spec.md` updated in this PR, with text the Architect approved, and still 4 pages or fewer.
 - No secret, licence plate, real document or account-specific value in the diff. The repository is public.
