@@ -100,6 +100,10 @@ test.describe("AC-17: accessibility", () => {
     await page.keyboard.press("Tab");
     await expect(amount).toBeFocused();
     await page.keyboard.press("Enter");
+    // Spec 044 CF-4: the dialog opens on Edit, so Confirm takes a deliberate Tab first.
+    await expect(page.getByRole("button", { name: "Edit" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
     await expect(page.locator("#bid-panel").getByRole("status")).toHaveText("Your bid of ₪73,000 is the highest.");
     await expect(page.getByTestId("current-price")).toHaveText("₪73,000");
     await expect(page.getByRole("table")).toContainText("₪73,000");

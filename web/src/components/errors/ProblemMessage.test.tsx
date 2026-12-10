@@ -1,5 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { createFormats } from "@/i18n/format";
 import { renderInApp } from "../../../test/render";
 import { ProblemMessage } from "./ProblemMessage";
 
@@ -28,4 +29,26 @@ it.each([
   const alert = screen.getByRole("alert");
   expect(alert).toHaveTextContent(expected);
   expect(within(alert).getByText("17")).toHaveAttribute("dir", "ltr");
+});
+
+it.each([
+  { locale: "en", expected: "The maximum bid is ₪5,000,000." },
+  { locale: "he", expected: `ההצעה המקסימלית היא ${createFormats("he").price(5_000_000)}.` },
+] as const)("044 BC-6: bid_too_high names the API's maximum_bid in $locale", ({ locale, expected }) => {
+  renderInApp(
+    <ProblemMessage problem={{ code: "bid_too_high", status: 422, request_id: null, maximum_bid: 5_000_000 }} />,
+    { locale },
+  );
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toBe(expected);
+  expect(within(alert).getByText(/5,000,000/)).toHaveAttribute("dir", "ltr");
+});
+
+it.each([
+  { code: "starting_price_too_low", expected: "The starting price must be at least ₪500." },
+  { code: "starting_price_too_high", expected: "The starting price can be at most ₪5,000,000." },
+  { code: "reserve_price_too_high", expected: "The reserve price can be at most ₪5,000,000." },
+])("044 SP-4, SP-5: the sell chat's $code, which carries no limit, names the shared one", ({ code, expected }) => {
+  renderInApp(<ProblemMessage problem={{ code, status: 422, request_id: null }} />);
+  expect(screen.getByRole("alert").textContent).toBe(expected);
 });

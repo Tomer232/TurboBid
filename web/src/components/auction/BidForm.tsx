@@ -1,22 +1,35 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FocusEvent, type FormEvent, type MouseEvent } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import { BIDI_TAGS } from "@/components/text/Bidi";
+import { BIDI_TAGS, Ltr } from "@/components/text/Bidi";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useFormats } from "@/i18n/format";
 import { placeBid } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { BidPlacedOut, Problem } from "@/lib/api/types";
+import { MAXIMUM_BID } from "@/lib/price-limits";
 
 type Feedback =
   | { kind: "placed"; amount: number }
   | { kind: "problem"; problem: Problem }
-  | { kind: "invalid-amount" };
+  | { kind: "below-minimum" }
+  | { kind: "above-maximum" };
+
+// The Photo Finish price style, as the high bid shows it.
+const CONFIRM_AMOUNT = "font-mono text-[40px] leading-11 font-medium tracking-[-0.04em] text-ink max-md:text-[34px]";
 
 interface BidFormProps {
   listingId: string;
@@ -26,28 +39,53 @@ interface BidFormProps {
 
 /** B-6.a, B-6.b: the amount, pre-filled with the minimum bid until the user types, and one
  * button. What the user typed survives every refresh; a rejection that carries a new
- * minimum puts it in the input. */
+ * minimum puts it in the input. Spec 044: the amount is checked against the cap and confirmed
+ * in a dialog before anything is sent, and focusing the field selects it so typing replaces it. */
 export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
   const t = useTranslations("auction");
   const formats = useFormats();
   const inputId = useId();
+  const amountInput = useRef<HTMLInputElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  // PF-1: Edit hands back a typed amount with the caret where the user left it, not selected.
+  const keepCaretOnFocus = useRef(false);
+  // A click that focuses the field ends in a mouseup that would clear the selection.
+  const focusingByMouse = useRef(false);
   const [typedAmount, setTypedAmount] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  // CF-6: frozen when the dialog opens; the poll may move the minimum meanwhile.
+  const [confirmedAmount, setConfirmedAmount] = useState(0);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const amount = typedAmount ?? String(minimumBid);
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const bidAmount = Number(amount);
     if (amount === "" || !Number.isInteger(bidAmount) || bidAmount < minimumBid) {
-      setFeedback({ kind: "invalid-amount" });
+      setFeedback({ kind: "below-minimum" });
       return;
     }
-
-    setPending(true);
+    if (bidAmount > MAXIMUM_BID) {
+      setFeedback({ kind: "above-maximum" });
+      return;
+    }
     setFeedback(null);
+    setConfirmedAmount(bidAmount);
+    setConfirming(true);
+  }
+
+  /** CF-3, CF-4: Edit, Escape and the overlay close the dialog and send nothing. */
+  function edit() {
+    if (pending) return;
+    keepCaretOnFocus.current = typedAmount !== null;
+    setConfirming(false);
+  }
+
+  async function confirmBid() {
+    setPending(true);
     try {
-      const placed = await placeBid(listingId, bidAmount);
+      const placed = await placeBid(listingId, confirmedAmount);
       setTypedAmount(null);
       setFeedback({ kind: "placed", amount: placed.amount });
       onBidPlaced(placed);
@@ -57,7 +95,23 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
       if (problem.minimum_bid !== undefined) setTypedAmount(String(problem.minimum_bid));
     } finally {
       setPending(false);
+      setConfirming(false);
     }
+  }
+
+  function selectOnFocus(event: FocusEvent<HTMLInputElement>) {
+    if (keepCaretOnFocus.current) keepCaretOnFocus.current = false;
+    else event.currentTarget.select();
+  }
+
+  function noteFocusingClick(event: MouseEvent<HTMLInputElement>) {
+    focusingByMouse.current = document.activeElement !== event.currentTarget;
+  }
+
+  function keepSelectionAfterClick(event: MouseEvent<HTMLInputElement>) {
+    if (!focusingByMouse.current) return;
+    focusingByMouse.current = false;
+    event.preventDefault();
   }
 
   return (
@@ -65,6 +119,7 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
       <Label htmlFor={inputId}>{t("amount_label")}</Label>
       <div className="flex gap-2">
         <Input
+          ref={amountInput}
           id={inputId}
           className="number min-w-0 flex-1"
           dir="ltr"
@@ -75,11 +130,12 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
           required
           value={amount}
           onChange={(event) => setTypedAmount(event.target.value)}
+          onFocus={selectOnFocus}
+          onMouseDown={noteFocusingClick}
+          onMouseUp={keepSelectionAfterClick}
           aria-describedby={`${inputId}-minimum`}
         />
-        <Button type="submit" disabled={pending}>
-          {pending ? t("submitting") : t("submit")}
-        </Button>
+        <Button type="submit">{t("submit")}</Button>
       </div>
       <p id={`${inputId}-minimum`} className="type-body-sm text-ink-muted">
         {t.rich("minimum", { amount: formats.price(minimumBid), ...BIDI_TAGS })}
@@ -88,12 +144,46 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
         {feedback?.kind === "placed" &&
           t.rich("bid_placed", { amount: formats.price(feedback.amount), ...BIDI_TAGS })}
       </div>
-      {feedback?.kind === "invalid-amount" && (
+      {feedback?.kind === "below-minimum" && (
         <Alert variant="destructive" className="type-body-sm block">
           {t.rich("minimum_error", { amount: formats.price(minimumBid), ...BIDI_TAGS })}
         </Alert>
       )}
+      {feedback?.kind === "above-maximum" && (
+        <Alert variant="destructive" className="type-body-sm block">
+          {t.rich("maximum_error", { amount: formats.price(MAXIMUM_BID), ...BIDI_TAGS })}
+        </Alert>
+      )}
       {feedback?.kind === "problem" && <ProblemMessage problem={feedback.problem} />}
+      <Dialog open={confirming} onOpenChange={(open) => !open && edit()}>
+        <DialogContent
+          aria-busy={pending}
+          // CF-4: an accidental Enter lands on Edit, never on Confirm.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            editButton.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            amountInput.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("confirm_title")}</DialogTitle>
+            <DialogDescription className={CONFIRM_AMOUNT}>
+              <Ltr>{formats.price(confirmedAmount)}</Ltr>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button ref={editButton} type="button" variant="secondary" disabled={pending} onClick={edit}>
+              {t("edit")}
+            </Button>
+            <Button type="button" disabled={pending} onClick={() => void confirmBid()}>
+              {pending ? t("submitting") : t("confirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </form>
   );
 }

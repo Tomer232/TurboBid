@@ -390,6 +390,12 @@ export interface Problem {
   request_id: string | null;
   errors?: FieldError[] | null;
   minimum_bid?: number;
+  /** Spec 044: the limit sent with `bid_too_high`, `starting_price_too_low`,
+   * `starting_price_too_high` and `reserve_price_too_high`. */
+  maximum_bid?: number;
+  minimum_starting_price?: number;
+  maximum_starting_price?: number;
+  maximum_reserve_price?: number;
   /** Page cap sent with a D-1 `too_many_pages` rejection. */
   max_pages?: number;
   /** `mileage_below_registry` (LS-8): the registry's last reading and its test date. */

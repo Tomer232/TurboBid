@@ -137,7 +137,8 @@ describe("placing a bid (CP-8, B-6)", () => {
     renderBar();
     openBidForm();
 
-    fireEvent.click(screen.getByRole("button", { name: "Confirm bid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await settle();
 
     expect(screen.getByTestId("current-price")).toHaveTextContent("₪73,000");
@@ -157,7 +158,8 @@ describe("placing a bid (CP-8, B-6)", () => {
     renderBar();
     openBidForm();
 
-    fireEvent.click(screen.getByRole("button", { name: "Confirm bid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await settle();
 
     expect(screen.getByRole("alert")).toHaveTextContent("The bid is below the minimum.");
