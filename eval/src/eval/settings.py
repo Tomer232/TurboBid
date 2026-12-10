@@ -41,7 +41,7 @@ class EvalSettings:
         return [self.judge_model_id, *self.judge_backup_model_ids]
 
     @classmethod
-    def from_env(cls) -> EvalSettings:
+    def from_env(cls, *, validate_judge: bool = True) -> EvalSettings:
         """SettingsError, naming the id, for a judge model of a family the runner cannot ask
         (D-11): refused here, before any call."""
         settings = cls(
@@ -59,7 +59,8 @@ class EvalSettings:
             langfuse_secret_key=env_str("LANGFUSE_SECRET_KEY"),
             langfuse_host=env_str("LANGFUSE_HOST"),
         )
-        refuse_other_judge_families(settings)
+        if validate_judge:
+            refuse_other_judge_families(settings)
         return settings
 
 

@@ -15,9 +15,10 @@ from eval.metrics import (
     recall,
     wrong_fields,
 )
-from eval.sets import AnswerCase
 from eval.sources import DocumentIdentity, FoundSource, source_of_citation, source_of_hit
 from eval_testkit import INSPECTION_ID, answer_case, inspection_citation, unanswerable_case
+
+from eval.sets import AnswerCase
 
 INSPECTION = FoundSource("document", DocumentIdentity("inspection_report", date(2026, 5, 1)), 2)
 DOCUMENTS = {INSPECTION_ID: DocumentIdentity("inspection_report", date(2026, 5, 1))}

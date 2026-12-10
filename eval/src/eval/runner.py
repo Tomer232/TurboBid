@@ -6,7 +6,6 @@ A case whose request errors is a failed case with its error, and the run goes on
 from __future__ import annotations
 
 import logging
-import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -14,9 +13,10 @@ from typing import Any
 
 from eval.judge import CitedSentence, Judge
 from eval.metrics import answer_verdict, wrong_fields
+from eval.pacing import AnswerPacer, alternating_listings
 from eval.services import Services
-from eval.sets import AnswerCase, Case, ExtractionCase, RetrievalCase
-from eval.sources import any_expected_found, source_of_citation, source_of_hit
+from eval.sets import AnswerCase, Case, ExpectedSource, ExtractionCase, RetrievalCase
+from eval.sources import DocumentsById, source_matches, source_of_citation, source_of_hit
 from eval.traces import ANSWER_TRACE, DOCUMENT_TRACE, TraceStore
 
 log = logging.getLogger("eval.runner")
@@ -90,23 +90,21 @@ def run_retrieval(cases: list[RetrievalCase], services: Services) -> list[CaseRe
 
 
 def check_retrieval(case: RetrievalCase, services: Services) -> CaseResult:
-    """EV-9: each question in each mode; a hit is an expected source in the top 5."""
+    """EV-9, D-18: find the first expected source in each mode's top 5."""
     documents = services.listing(case.listing_id).documents
     questions = {"he": case.question_he}
     if case.question_en is not None:
         questions["en"] = case.question_en
+    ranks: dict[str, dict[str, int | None]] = {mode: {} for mode in SEARCH_MODES}
+    candidate_counts: dict[str, dict[str, int]] = {mode: {} for mode in SEARCH_MODES}
+    for mode in SEARCH_MODES:
+        for language, text in questions.items():
+            candidates = services.search(case.listing_id, text, mode)
+            ranks[mode][language] = first_expected_rank(case.expected, candidates, documents)
+            candidate_counts[mode][language] = len(candidates)
     hits = {
-        mode: {
-            language: any_expected_found(
-                case.expected,
-                [
-                    source_of_hit(hit, documents)
-                    for hit in services.search(case.listing_id, text, mode)
-                ],
-            )
-            for language, text in questions.items()
-        }
-        for mode in SEARCH_MODES
+        mode: {language: rank is not None for language, rank in by_language.items()}
+        for mode, by_language in ranks.items()
     }
     missed = [language for language, hit in hits["fused"].items() if not hit]
     return CaseResult(
@@ -114,15 +112,25 @@ def check_retrieval(case: RetrievalCase, services: Services) -> CaseResult:
         case.id,
         passed=not missed,
         reason="in the fused top 5" if not missed else "fused missed: " + ", ".join(missed),
-        details={"hits": hits},
+        details={"hits": hits, "ranks": ranks, "candidate_counts": candidate_counts},
     )
+
+
+def first_expected_rank(
+    expected: list[ExpectedSource], candidates: list[dict[str, Any]], documents: DocumentsById
+) -> int | None:
+    for rank, hit in enumerate(candidates[:5], start=1):
+        source = source_of_hit(hit, documents)
+        if any(source_matches(wanted, source) for wanted in expected):
+            return rank
+    return None
 
 
 def run_answers(
     cases: list[AnswerCase],
     services: Services,
     sign_in: Callable[[], None],
-    clock: Callable[[], float] = time.monotonic,
+    pacer: AnswerPacer,
 ) -> list[CaseResult]:
     """Sign in as the evaluation user, then ask every question. When the sign-in fails,
     every case fails with its error."""
@@ -133,17 +141,15 @@ def run_answers(
         failure = f"sign-in: {type(error).__name__}: {error}"
         return [CaseResult("answers", case.id, False, "error", error=failure) for case in cases]
     return [
-        run_case("answers", case, lambda case=case: check_answer(case, services, clock))
-        for case in cases
+        run_case("answers", case, lambda case=case: check_answer(case, services, pacer))
+        for case in alternating_listings(cases)
     ]
 
 
-def check_answer(case: AnswerCase, services: Services, clock: Callable[[], float]) -> CaseResult:
+def check_answer(case: AnswerCase, services: Services, pacer: AnswerPacer) -> CaseResult:
     """EV-10: ask through the public route and grade the stored question."""
     documents = services.listing(case.listing_id).documents
-    started = clock()
-    question = services.ask(case.listing_id, case.question)
-    round_trip_seconds = clock() - started
+    question, round_trip_seconds = pacer.ask(services, case)
     sentences = question.get("sentences", [])
     answer_text = " ".join(sentence["text"] for sentence in sentences)
     cited = [

@@ -134,19 +134,28 @@ def extraction_section(extraction: dict[str, Any]) -> list[str]:
 
 
 def retrieval_section(retrieval: dict[str, Any]) -> list[str]:
-    table = retrieval["recall_at_5"]
     questions = retrieval["questions"]
+    rows = [
+        f"| {mode} | {label} ({questions[language]}) | "
+        + " | ".join(
+            number(retrieval[metric][mode][language])
+            for metric in ("recall_at_5", "recall_at_1", "mrr")
+        )
+        + " |"
+        for mode in SEARCH_MODES
+        for language, label in (("he", "Hebrew"), ("en", "English"))
+    ]
+    candidates = retrieval["candidate_counts"]
     return [
-        "## Retrieval: recall@5 (R-8)",
+        "## Retrieval: recall@5, recall@1 and MRR (R-8)",
         "",
-        "| Questions | " + " | ".join(SEARCH_MODES) + " |",
-        "|---|" + "---|" * len(SEARCH_MODES),
-        f"| Hebrew ({questions['he']}) | "
-        + " | ".join(number(table[mode]["he"]) for mode in SEARCH_MODES)
-        + " |",
-        f"| English ({questions['en']}) | "
-        + " | ".join(number(table[mode]["en"]) for mode in SEARCH_MODES)
-        + " |",
+        "| Mode | Questions | Recall@5 | Recall@1 | MRR |",
+        "|---|---|---|---|---|",
+        *rows,
+        "",
+        f"Candidates returned per search (min / median / max): "
+        f"{number(candidates['min'], 0)} / {number(candidates['median'], 1)} / "
+        f"{number(candidates['max'], 0)}.",
         "",
     ]
 
