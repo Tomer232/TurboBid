@@ -362,3 +362,58 @@ def test_042_ac4_qc1_limits(
         [ExtractedField(name, value, quote, 1)], {1: page_text}, TODAY, allow_reordered=text_layer
     )
     assert checked.status == status
+
+
+# Spec 045. Every plate, VIN and model below is made up.
+LETTER_PAGE = (
+    "שנת ביטוח: 2026 מספר רישוי: 1234567 לא הוגשו תביעות\n"
+    "שנת ביטוח: 2025 לא היה מבוטח בחברתנו\n"
+    "תאריך תחילת הפוליסה שבנדון ביום 01/08/26 וסיומה ביום 31/07/27"
+)
+POLICY_LINE = "תאריך תחילת הפוליסה שבנדון ביום 01/08/26 וסיומה ביום 31/07/27"
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "quote", "status"),
+    [
+        ("claims_period.1.from", "2026-01-01", "שנת ביטוח: 2026", "unverified"),
+        ("claims_period.1.to", "2026-12-31", "שנת ביטוח: 2026", "unverified"),
+        ("claims_period.1.from", "2026-08-01", POLICY_LINE, "verified"),
+        ("claims_period.1.to", "2027-07-31", POLICY_LINE, "verified"),
+        ("claims_period.1.to", "2027-08-01", POLICY_LINE, "unverified"),
+    ],
+)
+def test_045_ac3_cy1_claims_period_quote_must_print_its_own_date(
+    name: str, value: str, quote: str, status: str
+) -> None:
+    """045 CY-1: a quote holding only the insurance year never verifies a date."""
+    assert check(name, value, quote, LETTER_PAGE).status == status
+
+
+TRANSCRIBED_LICENCE = (
+    "מספר רכב 1234567 בתוקף עד 27/07/2027\n"
+    "מספר שלדה TESTVIN0000000045 דגם AB12CD\n"
+    "מועד עליה לכביש 07/2024 תאריך בעלות 28/07/24"
+)
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "quote", "status"),
+    [
+        ("validity_date", "2027-07-27", "בתוקף עד 27/07/2027", "verified"),
+        ("ownership_date", "2024-07-28", "תאריך בעלות 28/07/24", "verified"),
+        ("year", 2024, "מועד עליה לכביש 07/2024", "verified"),
+        ("model", "AB12CD", "דגם AB12CD", "verified"),
+        ("validity_date", "2027-07-27", "בתוקף עד", "unverified"),
+        ("year", 2024, "מועד עליה לכביש", "unverified"),
+        ("model", "AB12CD", "דגם", "unverified"),
+        ("ownership_date", "2027-07-27", "תאריך בעלות 28/07/24", "unverified"),
+        ("year", 2027, "מועד עליה לכביש 07/2024", "unverified"),
+        ("validity_date", "2028-07-27", "בתוקף עד 27/07/2028", "unverified"),
+    ],
+)
+def test_045_ac2_lq3_a_label_alone_or_another_fields_value_never_verifies(
+    name: str, value: FieldValue, quote: str, status: str
+) -> None:
+    """045 LQ-3 against a transcript, where the labels are printed beside the values."""
+    assert check(name, value, quote, TRANSCRIBED_LICENCE).status == status

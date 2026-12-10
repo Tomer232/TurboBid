@@ -22,6 +22,11 @@ QUOTE_LIMIT = 300
 GLUE = re.compile(r"[\s:\-\u2013(),\u200e\u200f]")
 IDENTIFIER_SPACES = " \t\u00a0\u2007\u2009\u202f"
 IDENTIFIER_DASHES = "\u002d\u2010\u2011\u2012\u2013\u2212"
+# Dates whose quote must print the date itself, so a label or an insurance year alone
+# (`שנת ביטוח: 2026`) never verifies them (042 PC-3, 045 CY-1 and LQ-3).
+DATE_PRINTED_IN_QUOTE = re.compile(
+    r"validity_date|ownership_date|policy_period\.(?:from|to)|claims_period\.\d+\.(?:from|to)"
+)
 
 
 @dataclass(frozen=True)
@@ -61,10 +66,7 @@ def validate_fields(
             normalised is not None
             and value_is_valid(kind, normalised, today)
             and (start is None or (end is not None and end >= start))
-            and (
-                not field.name.startswith("policy_period.")
-                or quote_holds_date(field.quote, str(normalised))
-            )
+            and quote_prints_value(field.name, normalised, field.quote)
             and field_quote_is_on_page(
                 field, page_texts.get(field.page), allow_reordered=allow_reordered
             )
@@ -218,14 +220,28 @@ def without_glue(text: str) -> str:
     return GLUE.sub("", text)
 
 
+def quote_prints_value(name: str, value: FieldValue, quote: str) -> bool:
+    """A label alone, or a label beside another field's value, never verifies these fields
+    (042 PC-3, 045 CY-1 and LQ-3). Plates and VINs get the same check with the page."""
+    if DATE_PRINTED_IN_QUOTE.fullmatch(name):
+        return quote_holds_date(quote, str(value))
+    if name == "year":
+        return re.search(rf"(?<!\d){value}(?!\d)", quote) is not None
+    if name == "model":
+        return collapse_whitespace(str(value)).casefold() in collapse_whitespace(quote).casefold()
+    return True
+
+
 def quote_holds_date(quote: str, iso_date: str) -> bool:
-    """042 PC-3: the quote prints the field's own date, day first, with `/`, `.` or `-`."""
+    """042 PC-3: the quote prints the field's own date, day first, with `/`, `.` or `-`.
+    The ISO form of the same date counts as printed too."""
     parsed = parse_date(iso_date)
     if parsed is None:
         return False
     separator = r"[/.\-]"
     year = rf"(?:{parsed.year}|{parsed.year % 100:02d})"
-    printed = rf"(?<!\d)0?{parsed.day}{separator}0?{parsed.month}{separator}{year}(?!\d)"
+    day_first = rf"0?{parsed.day}{separator}0?{parsed.month}{separator}{year}"
+    printed = rf"(?<!\d)(?:{day_first}|{parsed.isoformat()})(?!\d)"
     return re.search(printed, quote) is not None
 
 
