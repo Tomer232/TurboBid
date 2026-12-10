@@ -109,7 +109,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | D-10 | Odometer photo: the model reads the number in two separate calls and the reading is kept only if both agree. It is stored as seller-reported | M |
 | D-11 | A document whose plate does not match the listing's plate contributes no facts and is shown to the seller as "this document is for another car". For the vehicle licence this blocks the listing (C-2) | M |
 | D-12 | Buyers see facts and quoted text, never the original file | M |
-| D-13 | Nothing private is stored from a document: no person's name, ID number, address, phone number, email or birth date, no driver record, no amount of money, no payment detail. The catalogue has no place for them, code scrubs every stored value and quote, page text is never stored, and chunks are built from the stored facts (ADR 008) | M |
+| D-13 | Nothing private is stored from a document: no person's name, ID number, address, phone number, email or birth date, no driver record, no amount of money, no payment detail, no policy, claim, customer or account number (spec 042). The catalogue has no place for them, code scrubs every stored value and quote, page text is never stored, and chunks are built from the stored facts (ADR 008) | M |
 | D-14 | Adding a document to a live listing re-runs extraction for that document, then the badges, the trust rank and the listing card | M |
 | D-15 | A seller can remove a document; its facts are removed and the badges are recomputed | S |
 
@@ -121,6 +121,7 @@ Field names, values and limits are in `docs/specs/037-two-badges-overview.md`, s
 |---|---|
 | Identity | plate, chassis number (whole or its ending), make, model, year, colour, ownership date, validity date, tyre sizes |
 | Claims period | insurer, from, to, number of claims, how the number is backed |
+| Policy period | the period the document's own policy covers: start and end (spec 042); never claims evidence |
 | Claim | date, damage type (partial, theft, total loss), loss-of-value rate |
 | Use | private or commercial |
 | Mileage | odometer reading |
