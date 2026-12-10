@@ -126,9 +126,19 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
   it("AC-4, RV-2: with no car, the headline and the two actions, and no h1 of its own", () => {
     renderInApp(<Masthead listings={[]} />);
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Audi Q32024");
+    expect(screen.getByRole("heading", { level: 2 })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "On sale now" })).toBeNull();
     expect(screen.getByRole("link", { name: "Ask the agent" })).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it.each(["en", "he"] as const)("AC-4: with no car, %s names the masthead TurboBid and shows no car", (locale) => {
+    renderInApp(<Masthead listings={[]} />, { locale });
+    const heading = screen.getByRole("heading", { level: 2, name: "TurboBid" });
+    expect(screen.getByRole("region", { name: "TurboBid" })).toContainElement(heading);
+    const wordmark = within(heading).getByText("Bid").parentElement!;
+    expect(wordmark).toHaveAttribute("lang", "en");
+    expect(wordmark).toHaveAttribute("dir", "ltr");
+    expect(document.body).not.toHaveTextContent(/Q3|2024/);
   });
 });

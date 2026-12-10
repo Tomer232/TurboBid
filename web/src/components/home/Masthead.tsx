@@ -24,6 +24,10 @@ const ACTION = "inline-flex min-h-12 items-center gap-2 rounded-sm px-5 font-sem
 
 const HEADLINE = "type-display text-[clamp(48px,5.4vw,96px)] leading-[0.88] wrap-anywhere";
 
+// The header's wordmark at the headline's size: condensed italic capitals, "Bid" in vermilion.
+const WORDMARK =
+  "font-wordmark text-[clamp(48px,5.4vw,96px)] leading-[0.88] font-extrabold tracking-[-0.05em] whitespace-nowrap text-ink italic";
+
 // The cross-fade between covers; reduced motion switches at once.
 const COVER = "object-cover transition-opacity duration-500 motion-reduce:transition-none";
 
@@ -175,13 +179,14 @@ function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: C
   );
 }
 
-/** The headline when no car is on sale. */
-function Headline() {
-  const t = useTranslations("masthead");
+/** The headline when no car is on sale: the TurboBid wordmark, so nothing reads as a car on sale.
+ * The page's hidden h1 names the page, so this stays an h2. */
+function BrandHeadline() {
   return (
-    <h2 id="masthead-title" className={HEADLINE}>
-      <span className="block">{t("title_first")}</span>
-      <span className="year block text-[0.82em]">{t("title_second")}</span>
+    <h2 id="masthead-title" className={WORDMARK}>
+      <span lang="en" dir="ltr">
+        Turbo<span className="text-brand">Bid</span>
+      </span>
     </h2>
   );
 }
@@ -206,7 +211,7 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
       )}
     >
       <div className="flex min-w-0 flex-col justify-center gap-8 px-[clamp(16px,4.3vw,56px)] py-[clamp(28px,4vw,58px)]">
-        {listing ? <CarOnSale listing={listing} /> : <Headline />}
+        {listing ? <CarOnSale listing={listing} /> : <BrandHeadline />}
         <Actions />
       </div>
       {listing && <CarPhotos listings={listings} carousel={carousel} />}

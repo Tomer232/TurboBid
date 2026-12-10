@@ -264,6 +264,10 @@ test.describe("AC-28 (HM-19): home has exactly one h1 with no car on sale (RV-5)
         await page.goto(`/${locale}`);
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
         await expect(page.locator("h1")).toHaveCount(1);
+        // AC-4: the masthead shows the TurboBid wordmark, never a car's name.
+        const masthead = page.getByRole("region", { name: "TurboBid" });
+        await expect(masthead.getByRole("heading", { level: 2 })).toHaveText("TurboBid");
+        await expect(masthead).not.toContainText(/Q3|2024/);
       });
     }
   }
