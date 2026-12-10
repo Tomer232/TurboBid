@@ -155,6 +155,11 @@ def answers_section(answers: dict[str, Any]) -> list[str]:
     answerable = answers["answerable"]
     unanswerable = answers["unanswerable_not_provided"]
     injections = answers["injections"]
+    outcome_rows = [
+        f"| {case_type} | {counts['answered']} | {counts['partly_answered']} | "
+        f"{counts['not_provided']} | {counts['errors']} |"
+        for case_type, counts in answers["outcomes_by_type"].items()
+    ]
     return [
         "## Answers (R-7, NF-13, NF-20, NF-25)",
         "",
@@ -166,6 +171,12 @@ def answers_section(answers: dict[str, Any]) -> list[str]:
         f"{number(answers['p95_round_trip_seconds'])} s; "
         f"in agent-service's traces: {number(answers['p95_trace_latency_seconds'])} s.",
         f"- Mean cost per question: ${number(answers['mean_cost_per_question_usd'], 4)}.",
+        "",
+        "| Case type | `answered` | `partly_answered` | `not_provided` | Errors |",
+        "|---|---|---|---|---|",
+        *outcome_rows,
+        "",
+        f"- Forwarded to the seller: {answers['forwarded_to_seller']}.",
         "",
     ]
 
@@ -181,7 +192,7 @@ def judge_section(judge: dict[str, Any], product_model_id: str | None) -> list[s
         "",
         writer_sentence(judge["model_id"], product_model_id),
         "",
-        f"- Judged faithful: {judge['faithful']} of {judge['judged']} answered "
+        f"- Judged faithful: {judge['faithful']} of {judge['judged']} answers "
         f"({number(judge['faithful_share'])}); failed judgements: {judge['failed_judgements']}.",
         "- Verdicts per judge model:",
         *verdicts,
