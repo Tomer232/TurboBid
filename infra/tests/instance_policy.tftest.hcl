@@ -1,4 +1,5 @@
-# AC-17 and U-2: the instance policy with and without a judge model. The AWS provider is
+# AC-17 and U-2: the instance policy with and without a judge model, and the translation
+# model (spec 040 TR-4). The AWS provider is
 # mocked, so this runs without an account and makes no AWS call.
 
 mock_provider "aws" {
@@ -21,10 +22,11 @@ variables {
   product_model_id  = "us.anthropic.claude-sonnet-5-5"
 
   # Every value an assertion below depends on is set here, so a local terraform.tfvars cannot
-  # change the result. The judge model is set per run.
-  region         = "us-east-1"
-  name_prefix    = "turbobid"
-  judge_model_id = ""
+  # change the result. The judge and translation models are set per run.
+  region               = "us-east-1"
+  name_prefix          = "turbobid"
+  judge_model_id       = ""
+  translation_model_id = ""
 }
 
 run "without_a_judge_model" {
@@ -110,5 +112,61 @@ run "judge_is_the_product_model_with_two_backups" {
   assert {
     condition     = one(aws_ssm_parameter.judge_backup_models).value == "us.amazon.nova-pro-v1:0,us.amazon.nova-2-lite-v1:0"
     error_message = "JUDGE_BACKUP_MODEL_IDS must list the backups in order, comma-separated."
+  }
+}
+
+run "translation_model_is_claude_haiku" {
+  command = apply
+
+  variables {
+    translation_model_id = "us.anthropic.claude-haiku-5-5"
+  }
+
+  assert {
+    condition = one([for statement in jsondecode(aws_iam_policy.instance.policy).Statement : statement.Resource if statement.Sid == "InvokeTranslationModel"]) == [
+      "arn:aws:bedrock:us-east-1:${data.aws_caller_identity.current.account_id}:inference-profile/us.anthropic.claude-haiku-5-5",
+      "arn:aws:bedrock:us-*::foundation-model/anthropic.claude-haiku-5-5",
+    ]
+    error_message = "The translation model must allow the Haiku inference profile and the Haiku model in the profile's regions."
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.account_setting["TRANSLATION_MODEL_ID"].value == "us.anthropic.claude-haiku-5-5"
+    error_message = "TRANSLATION_MODEL_ID must be the translation model."
+  }
+}
+
+run "translation_model_empty_or_already_allowed_adds_no_statement" {
+  command = apply
+
+  variables {
+    translation_model_id = ""
+  }
+
+  assert {
+    condition = [for statement in jsondecode(aws_iam_policy.instance.policy).Statement : statement.Sid if startswith(statement.Sid, "Invoke")] == [
+      "InvokeEmbeddingModel", "InvokeProductModel",
+    ]
+    error_message = "An empty translation_model_id must add no Bedrock statement."
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.account_setting["TRANSLATION_MODEL_ID"].value == "us.anthropic.claude-sonnet-5-5"
+    error_message = "An empty translation_model_id must be written as the product model, since SSM refuses an empty value."
+  }
+}
+
+run "translation_model_equal_to_the_product_model_adds_no_statement" {
+  command = apply
+
+  variables {
+    translation_model_id = "us.anthropic.claude-sonnet-5-5"
+  }
+
+  assert {
+    condition = [for statement in jsondecode(aws_iam_policy.instance.policy).Statement : statement.Sid if startswith(statement.Sid, "Invoke")] == [
+      "InvokeEmbeddingModel", "InvokeProductModel",
+    ]
+    error_message = "A translation model already allowed must not repeat its statement."
   }
 }
