@@ -16,7 +16,7 @@ const confirmationHints = [
   {
     locale: "he",
     emailLabel: "אימייל",
-    hint: "נשלח אליך מייל אישור מ-AWS Notifications. יש ללחוץ על הקישור שבו פעם אחת כדי לקבל מיילים מ-TurboBid.",
+    hint: "נשלח אליך מייל אישור מ-AWS Notifications. יש ללחוץ על הקישור שבו פעם אחת כדי לקבל מיילים מטורבוביד.",
   },
 ] as const;
 
