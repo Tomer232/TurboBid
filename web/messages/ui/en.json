@@ -100,23 +100,16 @@
       "clear": "Clear"
     }
   },
-  "featured": {
-    "role": "carousel",
-    "label": "Featured",
-    "label_all_green": "Featured · all checks green",
-    "previous": "Previous featured car",
-    "next": "Next featured car"
-  },
   "masthead": {
-    "overline": "Featured model",
+    "on_sale": "On sale now",
+    "carousel": "carousel",
     "title_first": "Audi Q3",
     "title_second": "2024",
-    "lead": "Describe the car you want. Open a listing to inspect its photos, check its evidence and ask the seller about the gaps.",
     "ask": "Ask the agent",
     "browse": "Browse auctions",
-    "artwork_tag": "Model study / Audi Q3",
-    "artwork_caption": "Concept artwork",
-    "artwork_alt": "Concept artwork: a grey Audi Q3 in profile against a vermilion wall"
+    "previous": "Previous car",
+    "next": "Next car",
+    "show_car": "Show {name}"
   },
   "chat": {
     "close": "Close",
@@ -159,7 +152,6 @@
     "current_price": "Current bid",
     "starting_price": "Starting price",
     "time_left": "Time left",
-    "bid": "Bid",
     "badge_colour": "{badge}: {colour}",
     "outcome": {
       "sold": "Sold",
@@ -283,7 +275,10 @@
       "confirmed_by_document": "confirmed by a document",
       "seller_reported": "stated by the seller"
     },
-    "car_file_label": "Car file"
+    "car_file_label": "Car file",
+    "document_count": "{count, plural, one {# document} other {# documents}}",
+    "summary_claims": "{count, plural, one {# claim} other {# claims}}",
+    "summary_valid_until": "Valid until <ltr>{date}</ltr>"
   },
   "model_stats": {
     "vehicle_model": "vehicle model",
@@ -902,7 +897,11 @@
     "translate": "Translate",
     "translating": "Translating",
     "show_original": "Show original",
-    "translate_failed": "The translation could not be made. Try again."
+    "translate_failed": "The translation could not be made. Try again.",
+    "shown_count": "{shown} of {total, plural, one {# question} other {# questions}}",
+    "show_more": "{count, plural, one {Show # more question} other {Show # more questions}}",
+    "more_sources": "{count, plural, one {# more source} other {# more sources}}",
+    "fewer_sources": "Fewer sources"
   },
   "question_language": {
     "not_provided": "This listing's documents do not answer this. The question was sent to the seller.",

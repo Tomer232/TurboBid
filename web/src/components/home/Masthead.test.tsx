@@ -1,0 +1,134 @@
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ListingOut } from "@/lib/api/types";
+import { asCard, endingSoonListing, liveListing } from "../../../test/fixtures.mjs";
+import { renderInApp } from "../../../test/render";
+import { Masthead } from "./Masthead";
+
+const NOW = Date.parse("2026-12-06T10:00:00Z");
+// Neither car has two green badges: RV-2 no longer asks for them.
+const MAZDA = asCard(liveListing(NOW)) as ListingOut;
+const TOYOTA = asCard(endingSoonListing(NOW)) as ListingOut;
+const TWO_CARS = [MAZDA, TOYOTA];
+
+function shownName(): string {
+  return screen.getByRole("heading", { level: 1 }).textContent ?? "";
+}
+
+function carousel(): HTMLElement {
+  return screen.getByRole("region", { name: "On sale now" });
+}
+
+function preferReducedMotion(reduce: boolean) {
+  // jsdom has no matchMedia.
+  vi.stubGlobal("matchMedia", () => ({ matches: reduce }));
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  preferReducedMotion(false);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
+  it("AC-1: the first ranked car's real cover, never the concept artwork, with no green badges asked for", () => {
+    renderInApp(<Masthead listings={TWO_CARS} />);
+    const photo = screen.getByRole("link", { name: "Mazda 3 Sport 2019" });
+    const cover = photo.querySelector("img")!;
+    expect(cover.getAttribute("src")).toContain(MAZDA.photos[0].id);
+    expect(cover).toHaveClass("object-cover", "opacity-100");
+    expect(document.querySelector('img[src*="model-study"]')).toBeNull();
+    expect(screen.queryByText(/Concept artwork/)).toBeNull();
+  });
+
+  it("AC-2: On sale now, the name and year, the facts, the high bid and the time left; the photo links to the car", () => {
+    renderInApp(<Masthead listings={TWO_CARS} />);
+    const region = carousel();
+    expect(region).toHaveTextContent("On sale now");
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(within(heading).getByText("Mazda 3 Sport")).toHaveAttribute("dir", "auto");
+    expect(heading).toHaveTextContent("Mazda 3 Sport 2019");
+    expect(region).toHaveTextContent("86,400 km · Automatic");
+    expect(region).toHaveTextContent("High bid₪72,500");
+    expect(region).toHaveTextContent("Time left2d 3h");
+    expect(screen.getByRole("link", { name: "Mazda 3 Sport 2019" })).toHaveAttribute("href", `/en/listings/${MAZDA.id}`);
+    expect(screen.getByRole("link", { name: "Ask the agent" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse auctions" })).toHaveAttribute("href", "#all-auctions");
+  });
+
+  it("AC-2: a car with no bid shows its starting price, and a car with no photo says so", () => {
+    renderInApp(<Masthead listings={[TOYOTA]} />);
+    expect(carousel()).toHaveTextContent("Starting price₪95,000");
+    expect(screen.getByRole("link", { name: "Toyota Corolla 2021" })).toHaveTextContent("No photo");
+  });
+
+  it("AC-3: next and previous change the car; the bars show which one; one car has no controls", () => {
+    const { unmount } = renderInApp(<Masthead listings={TWO_CARS} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next car" }));
+    expect(shownName()).toBe("Toyota Corolla 2021");
+    expect(screen.getByRole("link", { name: "Toyota Corolla 2021" })).toHaveAttribute("href", `/en/listings/${TOYOTA.id}`);
+    expect(screen.getByRole("button", { name: "Show Toyota Corolla 2021" })).toHaveAttribute("aria-current", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Previous car" }));
+    expect(shownName()).toBe("Mazda 3 Sport 2019");
+    fireEvent.click(screen.getByRole("button", { name: "Show Toyota Corolla 2021" }));
+    expect(shownName()).toBe("Toyota Corolla 2021");
+    unmount();
+    renderInApp(<Masthead listings={[MAZDA]} />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("AC-3: advances by itself after 5 seconds", () => {
+    renderInApp(<Masthead listings={TWO_CARS} />);
+    act(() => vi.advanceTimersByTime(4999));
+    expect(shownName()).toBe("Mazda 3 Sport 2019");
+    act(() => vi.advanceTimersByTime(1));
+    expect(shownName()).toBe("Toyota Corolla 2021");
+  });
+
+  it("AC-3: not while it is pointed at or focused", () => {
+    renderInApp(<Masthead listings={TWO_CARS} />);
+    fireEvent.pointerEnter(carousel());
+    act(() => vi.advanceTimersByTime(20000));
+    expect(shownName()).toBe("Mazda 3 Sport 2019");
+    fireEvent.pointerLeave(carousel());
+    fireEvent.focus(screen.getByRole("button", { name: "Next car" }));
+    act(() => vi.advanceTimersByTime(20000));
+    expect(shownName()).toBe("Mazda 3 Sport 2019");
+  });
+
+  it("AC-3: never under prefers-reduced-motion", () => {
+    preferReducedMotion(true);
+    renderInApp(<Masthead listings={TWO_CARS} />);
+    act(() => vi.advanceTimersByTime(60000));
+    expect(shownName()).toBe("Mazda 3 Sport 2019");
+  });
+
+  it("RV-4: the cross-fade is off under reduced motion", () => {
+    renderInApp(<Masthead listings={TWO_CARS} />);
+    expect(screen.getByRole("link", { name: "Mazda 3 Sport 2019" }).querySelector("img")).toHaveClass(
+      "transition-opacity",
+      "motion-reduce:transition-none",
+    );
+  });
+
+  it("RV-4: in Hebrew the arrows are the mirrored ones and the copy is Hebrew", () => {
+    renderInApp(<Masthead listings={TWO_CARS} />, { locale: "he" });
+    expect(screen.getByRole("region", { name: "במכירה עכשיו" })).toHaveTextContent("ההצעה הגבוהה");
+    for (const name of ["הרכב הקודם", "הרכב הבא"]) {
+      expect(screen.getByRole("button", { name }).querySelector("svg")).toHaveClass("directional");
+    }
+  });
+
+  it("AC-4, RV-2: with no car, the headline and the two actions, and no h1 of its own", () => {
+    renderInApp(<Masthead listings={[]} />);
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Audi Q32024");
+    expect(screen.queryByRole("region", { name: "On sale now" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Ask the agent" })).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});

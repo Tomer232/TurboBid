@@ -100,23 +100,16 @@
       "clear": "ניקוי"
     }
   },
-  "featured": {
-    "role": "תצוגה מתחלפת",
-    "label": "מומלץ",
-    "label_all_green": "מומלץ · כל הבדיקות ירוקות",
-    "previous": "הרכב המומלץ הקודם",
-    "next": "הרכב המומלץ הבא"
-  },
   "masthead": {
-    "overline": "הדגם הנבחר",
+    "on_sale": "במכירה עכשיו",
+    "carousel": "תצוגה מתחלפת",
     "title_first": "אאודי Q3",
     "title_second": "2024",
-    "lead": "תארו את הרכב שאתם מחפשים. בתיק הרכב תוכלו לעיין בתמונות, לבדוק את הראיות ולשאול את המוכר על מה שחסר.",
     "ask": "שאלו את הסוכן",
     "browse": "לכל המכירות",
-    "artwork_tag": "סקיצת דגם / אאודי Q3",
-    "artwork_caption": "איור להמחשה",
-    "artwork_alt": "איור קונספט: אאודי Q3 אפורה בפרופיל מול קיר בצבע כתום־אדום"
+    "previous": "הרכב הקודם",
+    "next": "הרכב הבא",
+    "show_car": "הצגת {name}"
   },
   "chat": {
     "close": "סגירה",
@@ -159,7 +152,6 @@
     "current_price": "הצעה נוכחית",
     "starting_price": "מחיר פתיחה",
     "time_left": "זמן שנותר",
-    "bid": "הצעה",
     "badge_colour": "{badge}: {colour}",
     "outcome": {
       "sold": "נמכר",
@@ -283,7 +275,10 @@
       "confirmed_by_document": "אומת במסמך",
       "seller_reported": "לפי המוכר"
     },
-    "car_file_label": "תיק הרכב"
+    "car_file_label": "תיק הרכב",
+    "document_count": "{count, plural, one {מסמך אחד} other {# מסמכים}}",
+    "summary_claims": "{count, plural, one {תביעה אחת} other {# תביעות}}",
+    "summary_valid_until": "בתוקף עד <ltr>{date}</ltr>"
   },
   "model_stats": {
     "vehicle_model": "דגם הרכב",
@@ -902,7 +897,11 @@
     "translate": "תרגום",
     "translating": "מתרגמים",
     "show_original": "הצגת המקור",
-    "translate_failed": "לא הצלחנו לתרגם. אפשר לנסות שוב."
+    "translate_failed": "לא הצלחנו לתרגם. אפשר לנסות שוב.",
+    "shown_count": "{shown} מתוך {total, plural, one {שאלה אחת} other {# שאלות}}",
+    "show_more": "{count, plural, one {עוד שאלה אחת} other {עוד # שאלות}}",
+    "more_sources": "{count, plural, one {עוד מקור אחד} other {עוד # מקורות}}",
+    "fewer_sources": "פחות מקורות"
   },
   "question_language": {
     "not_provided": "המסמכים של המודעה לא עונים על זה. השאלה נשלחה למוכר.",

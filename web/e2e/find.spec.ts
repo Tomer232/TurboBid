@@ -30,7 +30,7 @@ function alert(page: Page) {
   return page.locator("main").getByRole("alert");
 }
 
-test("AC-14: Find replaces Featured, the rows and the list with the results; Back brings them back", async ({ page }) => {
+test("AC-14: Find replaces the masthead, the rows and the list with the results; Back brings them back", async ({ page }) => {
   await find(page, "en", "family car, automatic, up to 100 thousand, no red");
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 live cars match, best first");
@@ -38,13 +38,13 @@ test("AC-14: Find replaces Featured, the rows and the list with the results; Bac
   await expect(results.getByRole("article")).toHaveCount(2);
   await expect(results.getByRole("article").first()).toContainText("₪72,500 · Hatchback · Automatic · No red check");
   await expect(chips(page)).toHaveText(["Up to ₪100,000", "Sedan or Hatchback", "Automatic", "No red checks"]);
-  await expect(page.getByRole("region", { name: "Featured" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "On sale now" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Ending soon" })).toHaveCount(0);
   await expect(page.locator("#all-auctions")).toHaveCount(0);
   await expect(chatBar(page)).toHaveValue("family car, automatic, up to 100 thousand, no red");
 
   await page.getByRole("button", { name: "Back to all auctions" }).click();
-  await expect(page.getByRole("region", { name: "Featured" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "On sale now" })).toBeVisible();
   await expect(page.locator("#all-auctions")).toBeVisible();
   await expect(chatBar(page)).toHaveValue("");
 });
@@ -64,7 +64,7 @@ test("AC-15: removing one of two chips lists the cars for the other; removing th
   await expect(page.locator("main p[lang]")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Remove filter Automatic" }).click();
-  await expect(page.getByRole("region", { name: "Featured" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "On sale now" })).toBeVisible();
 });
 
 test("AC-16: no match shows the chips and the sentence; 429 and 503 show theirs in the thin card", async ({ page }) => {

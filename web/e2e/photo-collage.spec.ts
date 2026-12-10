@@ -4,8 +4,8 @@ import { LOCALES, resetApi } from "./helpers";
 
 const LISTING = `/listings/${LISTING_IDS.live}`;
 const labels = {
-  en: { featured: "Featured", photo: /^Photo \d+ of \d+$/, all: "All photos (4)", last: "Photo 4 of 4" },
-  he: { featured: "מומלץ", photo: /^תמונה \d+ מתוך \d+$/, all: "כל התמונות (4)", last: "תמונה 4 מתוך 4" },
+  en: { photo: /^Photo \d+ of \d+$/, all: "All photos (4)", last: "Photo 4 of 4" },
+  he: { photo: /^תמונה \d+ מתוך \d+$/, all: "כל התמונות (4)", last: "תמונה 4 מתוך 4" },
 };
 
 async function expectDesktopBand(images: Locator, count: number, viewport: number): Promise<void> {
@@ -47,34 +47,21 @@ async function expectDesktopBand(images: Locator, count: number, viewport: numbe
 
 for (const locale of LOCALES) {
   for (const count of [1, 2, 3, 4, 5]) {
-    test(`spec 025 (HM-2, CP-2): ${locale} desktop bands with ${count} photos`, async ({ page, request }) => {
-      await resetApi(request, { featuredPhotos: count, featuredMazda: true });
+    test(`spec 025 (CP-2): ${locale} desktop bands with ${count} photos`, async ({ page, request }) => {
+      await resetApi(request, { featuredPhotos: count });
       const viewport = count === 5 ? 2000 : 1600;
       await page.setViewportSize({ width: viewport, height: 900 });
       await page.emulateMedia({ reducedMotion: "reduce" });
-
-      await page.goto(`/${locale}`);
-      const feature = page.getByRole("region", { name: labels[locale].featured });
-      const listingLink = feature.getByRole("link");
-      await expect(listingLink).toHaveAttribute("href", `/${locale}${LISTING}`);
-      await expectDesktopBand(listingLink.locator("img"), count, viewport);
-      await expect(listingLink.getByText(locale === "en" ? "Bid" : "הצעה", { exact: true })).toBeVisible();
 
       await page.goto(`/${locale}${LISTING}`);
       await expectDesktopBand(page.getByRole("img", { name: labels[locale].photo }), count, viewport);
     });
   }
 
-  test(`spec 025 (HM-2, CP-2, CP-3): ${locale} mobile fits the viewport and opens every photo`, async ({ page, request }) => {
-    await resetApi(request, { featuredPhotos: 4, featuredMazda: true });
+  test(`spec 025 (CP-2, CP-3): ${locale} mobile fits the viewport and opens every photo`, async ({ page, request }) => {
+    await resetApi(request, { featuredPhotos: 4 });
     await page.setViewportSize({ width: 375, height: 750 });
     await page.emulateMedia({ reducedMotion: "reduce" });
-
-    await page.goto(`/${locale}`);
-    const feature = page.getByRole("region", { name: labels[locale].featured });
-    await expect(feature.locator("img:visible")).toHaveCount(1);
-    await expect(feature.getByRole("button")).toHaveCount(2);
-    expect(await page.locator("html").evaluate((root) => root.scrollWidth)).toBe(375);
 
     await page.goto(`/${locale}${LISTING}`);
     await expect(page.getByRole("img", { name: labels[locale].photo })).toHaveCount(1);
