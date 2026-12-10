@@ -615,6 +615,72 @@ def test_nf17_text_fallback_and_schema_retry_have_separate_budgets(client, s3, b
     assert len(bedrock.message_calls) == 3
 
 
+# Spec 042. The policy number is made up.
+POLICY_NUMBER = "5550001234"
+GLUED_POLICY_LINE = f"מספר פוליסה:{POLICY_NUMBER}:תקופת הביטוחמ-01/08/2026-עד31/07/2027()בחצות"
+
+
+def policy_reply(quote: str) -> dict[str, Any]:
+    return extracted(
+        "insurance_policy",
+        [
+            field("policy_period.from", "2026-08-01", quote),
+            field("policy_period.to", "2027-07-31", quote),
+        ],
+    )
+
+
+@pytest.fixture
+def glued_policy_pdf(s3, monkeypatch) -> str:
+    """The test PDF's font is Latin-1 only, so the page text a real policy's text layer
+    gives is set where pypdf's output is read."""
+    page_text = f"{GLUED_POLICY_LINE}\n{FOOTER}"
+    monkeypatch.setattr(agent.document_source, "pdf_page_texts", lambda data: {1: page_text})
+    return put_file(s3, pdf(["Policy schedule"]), "application/pdf")
+
+
+def test_042_ac1_glued_text_layer_verifies_the_policy_period(
+    client, bedrock, glued_policy_pdf
+) -> None:
+    """042 AC-1, PC-1, PC-3, PC-4, QC-1."""
+    bedrock.replies = [policy_reply("תקופת הביטוח: מ-01/08/2026 עד-31/07/2027 (בחצות)")]
+
+    result = read(client, glued_policy_pdf)
+
+    assert result["read_method"] == "text"
+    assert [(f["name"], f["value"], f["status"]) for f in result["fields"]] == [
+        ("policy_period.from", "2026-08-01", "verified"),
+        ("policy_period.to", "2027-07-31", "verified"),
+    ]
+    assert all(POLICY_NUMBER not in f["quote"] for f in result["fields"])
+    assert len(bedrock.message_calls) == 1
+    (call,) = bedrock.message_calls
+    assert "policy_period.from and policy_period.to" in call["system"]
+
+
+def test_042_ac2_ac6_policy_number_in_the_quote_is_removed_everywhere(
+    client, bedrock, engine, glued_policy_pdf
+) -> None:
+    """042 AC-2, AC-6, PI-2, CK-5."""
+    doc_id = uuid.uuid4()
+    quote = f"מספר פוליסה: {POLICY_NUMBER} תקופת הביטוח: מ-01/08/2026 עד-31/07/2027"
+    bedrock.replies = [policy_reply(quote)]
+
+    result = read(client, glued_policy_pdf, document_id=doc_id)
+
+    redacted = "מספר פוליסה: [הוסר] תקופת הביטוח: מ-01/08/2026 עד-31/07/2027"
+    assert [(f["name"], f["status"], f["quote"]) for f in result["fields"]] == [
+        ("policy_period.from", "verified", redacted),
+        ("policy_period.to", "verified", redacted),
+    ]
+    (chunk,) = chunks_of(engine, doc_id)
+    assert chunk.text == (
+        f'תחילת ביטוח / Coverage start: 2026-08-01\n"{redacted}"\n'
+        f'סיום ביטוח / Coverage end: 2027-07-31\n"{redacted}"'
+    )
+    assert POLICY_NUMBER not in chunk.embedded_text
+
+
 def odometer_read(number: int) -> dict[str, Any]:
     quote = f"{number} km"
     return extracted("odometer_photo", [field("odometer", number, quote)], transcript=[quote])

@@ -24,9 +24,13 @@ Claims, up to 10 periods and 20 individual claims
 - claims_period.N.insurer (מבטח), .from and .to (תחילת תקופה, סיום תקופה), .claims_count (מספר תביעות), .basis.
 - Only give .claims_count when explicit, including explicit no claims (ללא תביעות). Leave a blank out entirely. Never turn it into a zero or null.
 - Read .basis from how the report or row is marked. Use official_report for Har HaBituach, insurer_report for an insurer's claims or no-claims report, insurer_record for a renewal row marked as the insurer's own record (רישומי החברה), previous_insurer_letter for a row backed by a previous insurer's letter (אישור מבטח קודם), declaration for a seller's declaration (הצהרה), not_verified for explicitly unverified data (טרם אומת). Omit the basis when there is no evidence for it.
-- A policy schedule or compulsory certificate never provides claims evidence for its own policy period. A renewal table can provide facts for historical periods.
+- A policy schedule or compulsory certificate never provides claims evidence for its own policy period: its own period is policy_period below, never a claims_period. A renewal table can provide facts for historical periods.
 - Read a policy schedule's historical claims table as claims periods with the basis the table gives. "As declared by the insured" (לפי הצהרת המבוטח) is declaration. When a table mixes the insured's statement with certificates and no row is marked as the insurer's own record, its basis is not_verified.
 - claim.N.date (תאריך תביעה, תאריך אירוע), .damage_type (partial for נזק חלקי, theft for גניבה, total_loss for אובדן גמור or טוטאל לוס), .loss_of_value_percent (אחוז ירידת ערך).
+
+Policy period, at most one of each
+- policy_period.from and policy_period.to: the period the document's own policy insures (תקופת הביטוח, מ- עד-), on any document type, including a policy or renewal schedule or a compulsory certificate. Both dates may be in the future. They are not claims evidence.
+- Quote the shortest span that holds the label and the date, for example תקופת הביטוח: מ-01/08/2026 עד-31/07/2027. Both fields may share one quote. Leave the policy number out of the quote.
 
 Use and mileage
 - use: private or commercial (שימוש פרטי, מסחרי).
@@ -44,4 +48,4 @@ Equipment and notes
 - equipment.N: one safety system or anti-theft device (מערכות בטיחות, אמצעי מיגון), up to 80 characters and 20 items.
 - note.N: one sentence about the car's equipment, condition or history that fits no other kind, up to 200 characters and 10 notes.
 
-Never include a person's name, ID number, address, phone number, email, birth date, a driver's record, money, payment details, policy terms, statements about the future (such as expected annual mileage), or damage diagrams in any field or quote. Return the exact strings for each person's name, ID number, address, phone number, email or birth date in the separate personal_details array so they can be removed. Return no free-text summary.
+Never include a person's name, ID number, address, phone number, email, birth date, a policy, claim, customer, account, card, reference or contract number (מספר פוליסה, מספר תביעה, מספר לקוח, מספר חשבון, אסמכתא), a driver's record, money, payment details, policy terms, statements about the future (such as expected annual mileage), or damage diagrams in any field or quote. Return the exact strings for each person's name, ID number, address, phone number, email or birth date, and each policy, claim, customer, account, card, reference or contract number, in the separate personal_details array so they can be removed. Return no free-text summary.
