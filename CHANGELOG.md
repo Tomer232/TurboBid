@@ -18,6 +18,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Fixed
 
+- The question bar shows its whole placeholder on phones (360 and 390 px) in Hebrew and English, and an empty bar follows the page's direction, so a Hebrew placeholder is no longer cut at its start; shorter placeholder copy and a Hebrew "שליחה" button on the car page (spec 020 CB-4.a).
 - Block listing submissions with a mismatched or unconfirmed vehicle licence, keep rejected licences out of listing evidence, and verify identifiers across text-layer formatting differences (spec 041 WC-1–WC-4).
 - The bid form shows the minimum bid in the page language when a bid is below the minimum, empty, or fractional (B-6).
 - Planned web service restarts now log a clean stop when Next.js exits with status 143 after SIGTERM.
