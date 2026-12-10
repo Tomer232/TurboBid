@@ -201,7 +201,7 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | Q-9 | Published seller replies become retrievable for later questions, at the "seller's statement" level | S |
 | Q-10 | Follow-up questions that use the earlier turns of the same chat | C |
 | Q-11 | **Find me a car.** From the browse page, a user describes what they need in plain words. The assistant fills the typed filter set of `search_listings(filters, text)` and returns up to 5 live listings, each with one line saying why it matches, taken from that listing's facts | M |
-| Q-12 | The filter set is fixed and typed: maximum price, minimum year, body type, fuel, gearbox, seats, make, badge colours. The model never writes SQL. Results are ordered by similarity on listing cards (R-5) blended with the trust rank | M |
+| Q-12 | The filter set is fixed and typed: maximum price, minimum year, body type, fuel, gearbox, seats, make, badge colours, maximum owner count ("hands", spec 038). The model never writes SQL. Results are ordered by similarity on listing cards (R-5) blended with the trust rank | M |
 | Q-13 | Statements from per-model statistics are worded as about the model, never about this car | M |
 | Q-14 | The assistant answers in the language of the question, Hebrew or English, whatever the page's locale (I-10) | M |
 | Q-15 | Tools: `get_facts`, `search_chunks`, `ask_seller`, `search_listings`, and `get_price_range` once the price range is resumed. No others | M |
