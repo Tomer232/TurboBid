@@ -18,7 +18,7 @@ interface FieldProps {
   label: string;
   hint?: string;
   /** The sentence for this field's error, shown next to it (UI-5). */
-  error?: string;
+  error?: ReactNode;
   children: (control: ControlProps) => ReactNode;
 }
 
@@ -51,7 +51,7 @@ export function Field({ label, hint, error, children }: FieldProps) {
 interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   hint?: string;
-  error?: string;
+  error?: ReactNode;
 }
 
 export function TextField({ label, hint, error, ...input }: TextFieldProps) {

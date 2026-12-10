@@ -1,4 +1,5 @@
 import type { Duration, ListingCreateIn, LocalizedText, LocalizedTextIn } from "./api/types";
+import { MAXIMUM_RESERVE_PRICE, MAXIMUM_STARTING_PRICE, MINIMUM_STARTING_PRICE } from "./price-limits";
 
 /** Spec 001's limits on a new listing, as `ListingCreateIn` in the contract states them. The
  * client checks them before sending (NF-28); the server checks them again and wins. */
@@ -79,6 +80,23 @@ export function mileageProblem(typed: string, registryKm: number | null): string
   return registryKm !== null && Number(typed) < registryKm ? "mileage_below_registry" : null;
 }
 
+/** L-20 (spec 044 SP-5): a whole number from 500 to 5,000,000. */
+function startingPriceProblem(typed: string): string | null {
+  const problem = wholeNumberProblem(typed, PRICE);
+  if (problem) return problem;
+  if (Number(typed) < MINIMUM_STARTING_PRICE) return "starting_price_too_low";
+  if (Number(typed) > MAXIMUM_STARTING_PRICE) return "starting_price_too_high";
+  return null;
+}
+
+/** L-20 (spec 044 SP-5): at most 5,000,000, and at least a valid starting price. */
+function reservePriceProblem(typed: string, startingPrice: number | null): string | null {
+  const problem = wholeNumberProblem(typed, PRICE);
+  if (problem) return problem;
+  if (Number(typed) > MAXIMUM_RESERVE_PRICE) return "reserve_price_too_high";
+  return startingPrice !== null && Number(typed) < startingPrice ? "reserve_below_start" : null;
+}
+
 /** L-4: the custom end time, from 10 minutes to 30 days after `nowMs`. */
 function customEndProblem(local: string, nowMs: number): string | null {
   if (local === "") return "missing";
@@ -106,14 +124,11 @@ export function listingFieldProblems(fields: ListingFields, registryKm: number |
   const problems: FieldProblems = {};
   const mileage = mileageProblem(fields.mileage, registryKm);
   if (mileage) problems.mileage = mileage;
-  const start = wholeNumberProblem(fields.starting_price, PRICE);
+  const start = startingPriceProblem(fields.starting_price);
   if (start) problems.starting_price = start;
   if (fields.reserve_price.trim() !== "") {
-    const reserve = wholeNumberProblem(fields.reserve_price, PRICE);
+    const reserve = reservePriceProblem(fields.reserve_price, start ? null : Number(fields.starting_price));
     if (reserve) problems.reserve_price = reserve;
-    else if (!start && Number(fields.reserve_price) < Number(fields.starting_price)) {
-      problems.reserve_price = "reserve_below_start";
-    }
   }
   if (fields.duration === "custom") {
     const customEnd = customEndProblem(fields.custom_ends_at, nowMs);

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { createFormats } from "@/i18n/format";
 import type { CarCard } from "@/lib/api/types";
 import {
   createRequest,
@@ -41,6 +42,9 @@ describe("the listing form's limits (AC-21, NF-28)", () => {
     [{ title: { he: "", en: "" } }, "title", "missing"],
     [{ description: { he: "x".repeat(5001), en: "" } }, "description.he", "string_too_long"],
     [{ reserve_price: "59999" }, "reserve_price", "reserve_below_start"],
+    [{ starting_price: "499", reserve_price: "" }, "starting_price", "starting_price_too_low"],
+    [{ starting_price: "5000001", reserve_price: "" }, "starting_price", "starting_price_too_high"],
+    [{ reserve_price: "5000001" }, "reserve_price", "reserve_price_too_high"],
   ] as const)("%o is refused on %s", (change, field, problem) => {
     expect(listingFieldProblems({ ...VALID, ...change }, null, NOW)).toEqual({ [field]: problem });
   });
@@ -51,6 +55,10 @@ describe("the listing form's limits (AC-21, NF-28)", () => {
       listingFieldProblems({ ...VALID, mileage: "999999", title: { he: "", en: "x".repeat(120) }, reserve_price: "60000" }, null, NOW),
     ).toEqual({});
     expect(listingFieldProblems({ ...VALID, reserve_price: "" }, null, NOW)).toEqual({});
+    expect(listingFieldProblems({ ...VALID, starting_price: "500", reserve_price: "" }, null, NOW)).toEqual({});
+    expect(
+      listingFieldProblems({ ...VALID, starting_price: "5000000", reserve_price: "5000000" }, null, NOW),
+    ).toEqual({});
   });
 
   it("L-16: the registry's last reading is the lowest mileage", () => {
@@ -131,6 +139,34 @@ function submit() {
 function renderForm(car: CarCard | null = TESTED_CAR, locale: "en" | "he" = "en") {
   return renderInApp(<ListingForm plate={PLATES.ok} car={car} />, { locale });
 }
+
+const STARTING_PRICE_LABEL = { en: "Starting price (NIS)", he: "מחיר פתיחה (ש״ח)" } as const;
+
+describe("spec 044 AC-19: the starting price limits (SP-5)", () => {
+  it.each([
+    { locale: "en", start: "300", message: "The starting price must be at least ₪500." },
+    { locale: "en", start: "6000000", message: "The starting price can be at most ₪5,000,000." },
+    { locale: "he", start: "300", message: `מחיר הפתיחה חייב להיות לפחות ${createFormats("he").price(500)}.` },
+    {
+      locale: "he",
+      start: "6000000",
+      message: `מחיר הפתיחה יכול להיות לכל היותר ${createFormats("he").price(5_000_000)}.`,
+    },
+  ] as const)("$start in $locale shows our message and sends nothing", ({ locale, start, message }) => {
+    const fetchMock = stubApi();
+    renderForm(TESTED_CAR, locale);
+
+    const field = screen.getByLabelText(STARTING_PRICE_LABEL[locale]);
+    fireEvent.change(field, { target: { value: start } });
+    fireEvent.submit(field.closest("form")!);
+
+    expect(field.getAttribute("aria-describedby")).toBeTruthy();
+    const error = document.getElementById(field.getAttribute("aria-describedby")!)!;
+    expect(error.textContent).toBe(message);
+    expect(error.querySelector('[dir="ltr"]')).not.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
 
 describe("mileage from the registry (WS-1, AC-21)", () => {
   it("AC-21: the registry's reading fills the field, and the helper line gives it with its test date", () => {
@@ -378,6 +414,24 @@ describe("creating the draft (W-3, AC-21)", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Reserve price (NIS), optional")).toHaveAccessibleDescription(
         /Must be at least the starting price\./,
+      ),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("044 AC-19 / SP-5: a server starting_price_too_low lands on the starting price field", async () => {
+    stubApi({
+      create: () =>
+        jsonResponse(422, { status: 422, code: "starting_price_too_low", request_id: "r-3", minimum_starting_price: 500 }),
+    });
+    renderForm();
+    await writeListing();
+    fillNumbers();
+    submit();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Starting price (NIS)")).toHaveAccessibleDescription(
+        "The starting price must be at least ₪500.",
       ),
     );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

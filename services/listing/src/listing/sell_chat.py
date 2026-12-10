@@ -21,6 +21,7 @@ from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
 from listing.agent_client import AgentClient, AgentUnavailable, UnreadableImage
+from listing.auction_rules import reserve_price_too_high, starting_price_problem
 from listing.auth import DB, CurrentUser
 from listing.clock import Clock
 from listing.listings import (
@@ -213,6 +214,14 @@ def apply_value_rules(
     if draft.mileage is not None and car is not None and below_registry_reading(car, draft.mileage):
         draft = draft.model_copy(update={"mileage": None})
         problems.append(SellProblem(field="mileage", code="mileage_below_registry"))
+    if draft.starting_price is not None:
+        code = starting_price_problem(draft.starting_price)
+        if code is not None:
+            draft = draft.model_copy(update={"starting_price": None})
+            problems.append(SellProblem(field="starting_price", code=code))
+    if reserve_price_too_high(draft.reserve_price):
+        draft = draft.model_copy(update={"reserve_price": None})
+        problems.append(SellProblem(field="reserve_price", code="reserve_price_too_high"))
     if draft.starting_price is not None and reserve_below_start(
         draft.starting_price, draft.reserve_price
     ):

@@ -1,9 +1,10 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { TextField } from "@/components/form/TextField";
+import { BIDI_TAGS } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import { useFormats } from "@/i18n/format";
 import { useRouter } from "@/i18n/navigation";
@@ -21,6 +22,7 @@ import {
   type Language,
   type ListingFields,
 } from "@/lib/listing-fields";
+import { PRICE_LIMIT_OF_CODE } from "@/lib/price-limits";
 import { DurationField } from "./DurationField";
 import { ListingText, type TextPart } from "./ListingText";
 import { forgetSellForm, readSavedListing, saveListing, type SavedListing } from "./saved-sell-form";
@@ -28,6 +30,9 @@ import { forgetSellForm, readSavedListing, saveListing, type SavedListing } from
 /** Problems the form shows on a field rather than above the form (UI-5, AC-21). */
 const FIELD_CODES: Partial<Record<string, FieldName>> = {
   reserve_below_start: "reserve_price",
+  starting_price_too_low: "starting_price",
+  starting_price_too_high: "starting_price",
+  reserve_price_too_high: "reserve_price",
   mileage_below_registry: "mileage",
   custom_end_out_of_range: "custom_ends_at",
 };
@@ -137,6 +142,14 @@ export function ListingForm({ plate, car }: ListingFormProps) {
     return fieldErrors.has(key) ? fieldErrors(key) : fieldErrors("invalid");
   }
 
+  /** Spec 044 SP-5: a price outside its limits names the limit, isolated left to right. */
+  function priceErrorFor(name: "starting_price" | "reserve_price"): ReactNode {
+    const key = shownProblems[name];
+    const limit = key === undefined ? undefined : PRICE_LIMIT_OF_CODE[key];
+    if (key === undefined || limit === undefined) return errorFor(name);
+    return fieldErrors.rich(key, { amount: formats.price(limit), ...BIDI_TAGS });
+  }
+
   function textErrors(part: TextPart): Partial<Record<Language, string>> {
     return Object.fromEntries(
       LANGUAGES.map((language) => [language, errorFor(`${part}.${language}`) ?? (part === "title" ? errorFor("title") : undefined)]),
@@ -195,7 +208,7 @@ export function ListingForm({ plate, car }: ListingFormProps) {
         className="number"
         value={fields.starting_price}
         onChange={(event) => set("starting_price", event.target.value)}
-        error={errorFor("starting_price")}
+        error={priceErrorFor("starting_price")}
       />
       <TextField
         label={t("reserve_price")}
@@ -207,7 +220,7 @@ export function ListingForm({ plate, car }: ListingFormProps) {
         className="number"
         value={fields.reserve_price}
         onChange={(event) => set("reserve_price", event.target.value)}
-        error={errorFor("reserve_price")}
+        error={priceErrorFor("reserve_price")}
       />
       <DurationField
         duration={fields.duration}

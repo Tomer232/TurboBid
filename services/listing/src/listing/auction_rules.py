@@ -9,6 +9,10 @@ from datetime import datetime
 from listing.models import Listing, ListingStatus, Outcome
 
 MIN_INCREMENT = 500  # NIS (B-2)
+MAXIMUM_BID = 5_000_000  # NIS (B-13): stops a typing slip from placing a bid of millions
+MINIMUM_STARTING_PRICE = 500  # NIS (L-20)
+MAXIMUM_STARTING_PRICE = MAXIMUM_BID  # L-20: a higher start could never take a bid
+MAXIMUM_RESERVE_PRICE = MAXIMUM_BID  # L-20: a higher reserve could never be met
 
 
 def minimum_bid(starting_price: int, current_price: int | None) -> int:
@@ -16,6 +20,20 @@ def minimum_bid(starting_price: int, current_price: int | None) -> int:
     if current_price is None:
         return starting_price
     return current_price + MIN_INCREMENT
+
+
+def starting_price_problem(starting_price: int) -> str | None:
+    """L-20: the problem code for a starting price outside the bounds, else None."""
+    if starting_price < MINIMUM_STARTING_PRICE:
+        return "starting_price_too_low"
+    if starting_price > MAXIMUM_STARTING_PRICE:
+        return "starting_price_too_high"
+    return None
+
+
+def reserve_price_too_high(reserve_price: int | None) -> bool:
+    """L-20: a reserve above the highest possible bid."""
+    return reserve_price is not None and reserve_price > MAXIMUM_RESERVE_PRICE
 
 
 def reserve_met(reserve_price: int | None, current_price: int | None) -> bool | None:

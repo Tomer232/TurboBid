@@ -2,7 +2,8 @@
 // (NF-34). It answers from test/fixtures.mjs and keeps sign-ups, sessions, bids, questions
 // and the seller's listings in memory. Listings are kept in their seller's shape: the seller gets
 // that view, anyone else the public one. POST /__reset restores the fixtures, with `extraLive`
-// more live cars when asked; GET /__calls lists the PATCH /users/me calls.
+// more live cars when asked; GET /__calls lists the PATCH /users/me calls; GET /__bid_calls
+// lists the amount of every bid request, accepted or not.
 import { createServer } from "node:http";
 import {
   asCard,
@@ -34,6 +35,7 @@ import {
 const PORT = Number(process.env.MOCK_API_PORT ?? 4010);
 const PREFIX = "/api/v1";
 const MINIMUM_INCREMENT = 500;
+const MAXIMUM_BID = 5_000_000;
 const PUBLIC_STATUSES = new Set(["live", "closed"]);
 const LISTABLE_OUTCOMES = new Set(["ok", "ok_personal_import"]);
 const MAX_PHOTOS = 8;
@@ -127,6 +129,7 @@ function reset({
     questions: liveListingQuestions(now),
     users: USERS.map((user) => ({ ...user })),
     languageCalls: [],
+    bidCalls: [],
     checkingReads: {},
     documentReads: new Map(),
     idsGiven: 0,
@@ -225,6 +228,8 @@ async function placeBid(request, response, listing) {
   if (!user) return problem(response, 401, "not_authenticated");
   if (user.id === listing.seller.id) return problem(response, 403, "own_listing");
   const { amount } = await readJson(request);
+  state.bidCalls.push({ listing_id: listing.id, amount });
+  if (amount > MAXIMUM_BID) return problem(response, 422, "bid_too_high", { maximum_bid: MAXIMUM_BID });
   if (amount < listing.minimum_bid) return problem(response, 409, "bid_too_low", { minimum_bid: listing.minimum_bid });
   const bid = { id: `bid-${Date.now()}`, amount, created_at: new Date().toISOString(), bidder: { display_name: user.display_name } };
   state.bids[listing.id] = [bid, ...(state.bids[listing.id] ?? [])];
@@ -848,6 +853,7 @@ async function route(request, response) {
     return send(response, 204);
   }
   if (path === "/__calls") return send(response, 200, state.languageCalls);
+  if (path === "/__bid_calls") return send(response, 200, state.bidCalls);
   if (!path.startsWith(PREFIX)) return problem(response, 404, "not_found");
   const apiPath = path.slice(PREFIX.length);
   const user = sessionUser(request);

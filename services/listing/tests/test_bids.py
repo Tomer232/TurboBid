@@ -5,12 +5,14 @@ Concurrent bids are in test_bid_concurrency.py; the close operation in test_clos
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from listing import openapi
 from listing.models import Bid, Outbox
 from listing_testkit import (
     bid,
@@ -110,6 +112,59 @@ def test_b2a_amount_is_a_positive_whole_number(seller, bidder, amount):
     resp = bid(bidder(), lid, amount)
     assert resp.status_code == 422
     assert resp.json()["code"] == "validation_error"
+
+
+# ---------- B-13 (spec 044): the maximum bid ----------
+
+
+def test_044_ac1_bid_above_the_cap_is_refused_and_writes_nothing(seller, bidder, db):
+    """044 AC-1 / BC-1: 6,000,000 -> 422 bid_too_high with maximum_bid; no bid, no outbox
+    row, bid_count unchanged."""
+    from listing.models import Listing
+
+    lid = make_live(seller, starting_price=50000, reserve_price=None)["id"]
+    resp = bid(bidder(), lid, 6_000_000)
+    assert resp.status_code == 422
+    assert resp.json()["code"] == "bid_too_high"
+    assert resp.json()["maximum_bid"] == 5_000_000
+    db.expire_all()
+    assert db.scalars(select(Bid).where(Bid.listing_id == uuid.UUID(lid))).all() == []
+    assert _bid_events(db, lid) == []
+    assert db.get(Listing, uuid.UUID(lid)).bid_count == 0
+
+
+def test_044_ac2_the_cap_itself_is_allowed_one_above_is_not(seller, bidder):
+    """044 AC-2 / BC-1: exactly 5,000,000 -> 201; 5,000,001 -> 422 bid_too_high."""
+    lid = make_live(seller, starting_price=50000, reserve_price=None)["id"]
+    at_cap = bid(bidder("A"), lid, 5_000_000)
+    assert at_cap.status_code == 201, at_cap.text
+    above = bid(bidder("B"), lid, 5_000_001)
+    assert above.status_code == 422
+    assert above.json()["code"] == "bid_too_high"
+
+
+def test_044_ac3_no_session_gets_401_before_the_cap(seller, make_client):
+    """044 AC-3 / BC-2: authentication comes first, so no session -> 401, not 422."""
+    lid = make_live(seller)["id"]
+    resp = bid(make_client(), lid, 6_000_000)
+    assert resp.status_code == 401
+    assert resp.json()["code"] == "not_authenticated"
+
+
+def test_044_ac4_schema_bound_still_returns_validation_error(seller, bidder):
+    """044 AC-4 / BC-3: above BidAmount's own bound the schema answers 422 validation_error."""
+    lid = make_live(seller)["id"]
+    resp = bid(bidder(), lid, 1_000_000_001)
+    assert resp.status_code == 422
+    assert resp.json()["code"] == "validation_error"
+
+
+def test_044_ac5_contract_lists_bid_too_high():
+    """044 AC-5 / NF-24: the committed contract's bid route names bid_too_high under 422.
+    test_contract.py checks that the committed file matches the code."""
+    spec = json.loads(openapi.CONTRACT_PATH.read_text(encoding="utf-8"))
+    responses = spec["paths"]["/api/v1/listings/{listing_id}/bids"]["post"]["responses"]
+    assert "bid_too_high" in responses["422"]["description"]
 
 
 # ---------- B-1.a, B-2.b: who may bid ----------

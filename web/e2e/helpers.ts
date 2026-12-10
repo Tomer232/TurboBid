@@ -61,6 +61,11 @@ export async function languageCalls(request: APIRequestContext): Promise<{ local
   return (await request.get(`${MOCK_API_URL}/__calls`)).json();
 }
 
+/** Every bid request the mock API received since the last reset, accepted or not. */
+export async function bidCalls(request: APIRequestContext): Promise<{ listing_id: string; amount: number }[]> {
+  return (await request.get(`${MOCK_API_URL}/__bid_calls`)).json();
+}
+
 export async function signIn(
   page: Page,
   account: { email: string; password: string; display_name: string },

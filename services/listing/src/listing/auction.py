@@ -20,7 +20,7 @@ from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 from tb_common.request_id import get_request_id
 
-from listing.auction_rules import accepts_bids, decide, minimum_bid
+from listing.auction_rules import MAXIMUM_BID, accepts_bids, decide, minimum_bid
 from listing.auth import DB, CurrentUser, OptionalUser
 from listing.clock import Clock
 from listing.gallery import cover_refs
@@ -84,6 +84,7 @@ def _visible(listing: Listing, viewer: User | None) -> bool:
         (409, "bid_too_low"),
         (409, "already_highest_bidder"),
         (409, "auction_closed"),
+        (422, "bid_too_high"),
         (422, "validation_error"),
     ),
 )
@@ -91,6 +92,10 @@ def place_bid(
     listing_id: uuid.UUID, body: BidIn, user: CurrentUser, db: DB, clock: Clock
 ) -> BidPlacedOut:
     """B-1.a to B-4.a: check and write in one short transaction under the listing row lock."""
+    if body.amount > MAXIMUM_BID:  # B-13: needs no listing state, so it runs before the lock
+        raise ProblemError(
+            422, "bid_too_high", "The bid is above the maximum.", extra={"maximum_bid": MAXIMUM_BID}
+        )
     listing = load_for_update(db, listing_id)
     if not _visible(listing, user):
         raise _not_found()

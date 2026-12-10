@@ -17,7 +17,15 @@ from tb_common.openapi import errors
 from tb_common.request_id import get_request_id
 
 from listing import badge_rules
-from listing.auction_rules import minimum_bid, reserve_met
+from listing.auction_rules import (
+    MAXIMUM_RESERVE_PRICE,
+    MAXIMUM_STARTING_PRICE,
+    MINIMUM_STARTING_PRICE,
+    minimum_bid,
+    reserve_met,
+    reserve_price_too_high,
+    starting_price_problem,
+)
 from listing.auth import DB, CurrentUser, OptionalUser
 from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
@@ -376,6 +384,37 @@ def _check_reserve(starting_price: int, reserve_price: int | None) -> None:
         )
 
 
+_STARTING_PRICE_PROBLEMS = {
+    "starting_price_too_low": (
+        "The starting price is below the minimum.",
+        {"minimum_starting_price": MINIMUM_STARTING_PRICE},
+    ),
+    "starting_price_too_high": (
+        "The starting price is above the maximum.",
+        {"maximum_starting_price": MAXIMUM_STARTING_PRICE},
+    ),
+}
+
+
+def _check_starting_price(starting_price: int) -> None:
+    """L-20 (spec 044 SP-2): 500 to 5,000,000 NIS."""
+    code = starting_price_problem(starting_price)
+    if code is not None:
+        detail, bound = _STARTING_PRICE_PROBLEMS[code]
+        raise ProblemError(422, code, detail, extra=bound)
+
+
+def _check_reserve_cap(reserve_price: int | None) -> None:
+    """L-20 (spec 044 SP-3): at most 5,000,000 NIS."""
+    if reserve_price_too_high(reserve_price):
+        raise ProblemError(
+            422,
+            "reserve_price_too_high",
+            "The reserve price is above the maximum.",
+            extra={"maximum_reserve_price": MAXIMUM_RESERVE_PRICE},
+        )
+
+
 def record_status(
     db: Session,
     listing: Listing,
@@ -468,6 +507,9 @@ def _plate_taken_error() -> ProblemError:
         (401, "not_authenticated"),
         (422, "validation_error"),
         (422, "invalid_plate"),
+        (422, "starting_price_too_low"),
+        (422, "starting_price_too_high"),
+        (422, "reserve_price_too_high"),
         (422, "reserve_below_start"),
         (422, "mileage_below_registry"),
         (422, "custom_end_out_of_range"),
@@ -481,6 +523,8 @@ def create_listing(
 ) -> SellerListingOut:
     settings = request.app.state.settings
     plate = plate_or_422(body.plate)
+    _check_starting_price(body.starting_price)
+    _check_reserve_cap(body.reserve_price)
     _check_reserve(body.starting_price, body.reserve_price)
     require_custom_end_matches(body.duration, body.custom_ends_at)
     if body.custom_ends_at is not None:
@@ -527,6 +571,9 @@ def create_listing(
         (404, "listing_not_found"),
         (409, "listing_not_editable"),
         (422, "validation_error"),
+        (422, "starting_price_too_low"),
+        (422, "starting_price_too_high"),
+        (422, "reserve_price_too_high"),
         (422, "reserve_below_start"),
         (422, "mileage_below_registry"),
         (422, "custom_end_out_of_range"),
@@ -551,6 +598,10 @@ def patch_listing(
             )
     if body.mileage is not None:  # LS-8: against the snapshot stored on the listing
         check_mileage_against_registry(listing.car, body.mileage)
+    if "starting_price" in changes:  # SP-6: a stored price is never re-judged
+        _check_starting_price(changes["starting_price"])
+    if "reserve_price" in changes:
+        _check_reserve_cap(changes["reserve_price"])
     starting = changes.get("starting_price", listing.starting_price)
     reserve = changes.get("reserve_price", listing.reserve_price)
     _check_reserve(starting, reserve)
