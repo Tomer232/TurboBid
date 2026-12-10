@@ -241,19 +241,21 @@ def _value_spans(pattern: re.Pattern[str], text: str) -> list[Span]:
 
 def _table_money_spans(text: str) -> list[Span]:
     """GD-7: the numbers in each table cell whose column header names money or a currency.
-    A table is a run of lines holding `|`; its first line is the header."""
+    A table starts at a line holding `|`, which is its header, and ends at a blank line. A line
+    without `|` inside it is a section label, such as "basic covers:", and the columns carry
+    on below it."""
     spans: list[Span] = []
     money_columns: set[int] = set()
     in_table = False
     line_start = 0
     for line in text.splitlines(keepends=True):
-        if "|" not in line:
+        if not line.strip():
             in_table = False
-        elif not in_table:
+        elif "|" in line and not in_table:
             in_table = True
             cells = enumerate(_table_cells(line))
             money_columns = {column for column, (_, cell) in cells if MONEY_HEADER.search(cell)}
-        else:
+        elif "|" in line:
             for column, (cell_start, cell) in enumerate(_table_cells(line)):
                 if column in money_columns:
                     start = line_start + cell_start
