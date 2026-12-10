@@ -4,9 +4,10 @@ import { Card } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { BadgeOut } from "@/lib/api/types";
 import { BadgeColourPill } from "./BadgeColourPill";
-import { BadgeReasons, useReasonText } from "./BadgeReasons";
+import { BadgeReasons } from "./BadgeReasons";
 import { NoticeMark } from "./NoticeMark";
 import type { FactSource } from "./ReasonSources";
+import { useReasonText } from "./reason-text";
 
 // The name, the colour, the first reason and the chevron in one line; under 600px the reason
 // takes a second line of its own.
@@ -22,7 +23,7 @@ interface BadgeRowProps {
  * reason with its sources, then the coverage and what is missing. */
 export function BadgeRow({ badge, factSources }: BadgeRowProps) {
   const t = useTranslations("badges");
-  const reasonText = useReasonText();
+  const reasonText = useReasonText("seller");
   const firstReason = badge.reasons.find((reason) => reason.level === "colour");
   const hasNotice = badge.reasons.some((reason) => reason.level === "notice");
 
@@ -48,7 +49,7 @@ export function BadgeRow({ badge, factSources }: BadgeRowProps) {
         </CollapsibleTrigger>
         {/* Closed, the reasons stay in the page, only hidden. */}
         <CollapsibleContent forceMount>
-          <BadgeReasons badge={badge} factSources={factSources} className="px-4 pb-4" />
+          <BadgeReasons badge={badge} factSources={factSources} view="seller" className="px-4 pb-4" />
         </CollapsibleContent>
       </Card>
     </Collapsible>

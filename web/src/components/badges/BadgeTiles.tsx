@@ -7,9 +7,10 @@ import { Card } from "@/components/ui/card";
 import { BADGE_ORDER, type BadgeName, type BadgeOut, type ListingFactOut } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { BadgeNotice } from "./BadgeNotice";
-import { BadgeReasons, useReasonText } from "./BadgeReasons";
+import { BadgeReasons } from "./BadgeReasons";
 import { indexFactSources, type EvidenceDocument } from "./ReasonSources";
 import { ShieldMark } from "./ShieldMark";
+import { useReasonText } from "./reason-text";
 import { COLOUR_TINT } from "./badge-colours";
 
 // A tile sits on its colour's tint; the shield carries the colour, the words stay readable
@@ -34,7 +35,7 @@ interface BadgeTileProps {
  * The tile opens its reasons panel (CP-6). */
 function BadgeTile({ badge, expanded, onToggle, hasNotice }: BadgeTileProps) {
   const t = useTranslations("badges");
-  const reasonText = useReasonText();
+  const reasonText = useReasonText("buyer");
   const firstReason = badge.reasons.find((reason) => reason.level === "colour");
   return (
     <Button
@@ -119,7 +120,7 @@ export function BadgeTiles({ badges, documents, facts }: BadgeTilesProps) {
         return (
           badge && (
             <Card key={name} id={panelId(name)} className="gap-0 py-0" hidden={openBadge !== name}>
-              <BadgeReasons badge={badge} factSources={factSources} className="p-4" />
+              <BadgeReasons badge={badge} factSources={factSources} view="buyer" className="p-4" />
             </Card>
           )
         );
