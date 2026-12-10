@@ -18,6 +18,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Fixed
 
+- Listing and agent OpenAPI metadata and the listing MCP handshake report the release version from the installed service package.
 - The bid form shows the minimum bid in the page language when a bid is below the minimum, empty, or fractional (B-6).
 - Planned web service restarts now log a clean stop when Next.js exits with status 143 after SIGTERM.
 - The evaluation runner judges partly answered questions with cited sentences and reports outcomes and seller forwards. The unanswerable target still counts only `not_provided` (spec 013, D-17).

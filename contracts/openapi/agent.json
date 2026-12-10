@@ -2220,7 +2220,7 @@
   "info": {
     "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 037a); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a); writing a listing's title and description (spec 021a); reading a seller's chat message and plate photo (spec 024a).",
     "title": "TurboBid agent-service",
-    "version": "0.1.0"
+    "version": "0.7.0"
   },
   "openapi": "3.1.0",
   "paths": {
