@@ -118,3 +118,29 @@ flowchart LR
 - **GP-1:** the gaps are part of the reason sentence; the separate "uncovered periods" list is gone. Numeric dates in these sentences are not wrapped in `<ltr>`. Accepted, pending a look at the deployed Hebrew page.
 - **Known limit, not fixed:** on a text layer, a `year` quoted as its value alone verifies if the same four digits sit inside another field's date (the 037a substring rule). The real licence layer does not trigger it.
 
+## 9. Amended after the live re-read (10 Dec, 23:05)
+
+The three Audi documents were re-read on release `418f8f1`. Results:
+
+- The IDI letter now gives one period, 2026-08-01 to 2027-07-31, read as `text` (CY, OR met).
+- The licence verifies plate, model, validity and ownership date, but the VIN is now `unverified` and no year was returned.
+- The Itouran certificate is still `other_car`.
+
+The causes and the added rules:
+
+- **Licence VIN.** The re-read checks every field against the transcript, which holds the VIN with its halves swapped (`1152296R35WAUZZZF`). The 041 identifier check needs the whole VIN in the quote, so it fails. The first read had verified the VIN on the text layer.
+  - **LQ-4:** after a licence re-read, a field is `verified` when its quote passes against the text layer (with the 037a and 041 reordering rules) **or** against the transcript.
+  - **LQ-5:** a VIN quote holding the VIN as its two halves in swapped order passes when the page holds the VIN. This is the 037a reordering rule, applied to the quote side.
+- **Licence year.** An Israeli vehicle licence prints no model or manufacture year, only the month the car first went on the road (`מועד עליה לכביש`). For an imported used car that month can fall years after the model year.
+  - **LQ-6:** `year` is read only from a printed model or manufacture year (`שנת ייצור`, `שנת דגם`), never from a road, registration or ownership date. The prompt says so.
+  - **LQ-7:** `year` leaves the 037b licence match. The match needs plate, VIN, model and validity date. A verified licence `year` that differs from the registry is still listed under `different` in `seller.licence_incomplete`. This amends ADR 008 section 6, 037b and LI-1.
+- **Itouran.** The certificate prints `מס' רשוי/שלדה: <plate>` ("licence/chassis number"). The reader stores that number as a `vin_ending`, and the listing service's SR-2 check (`facts.py`, `_stored_status`) marks any document whose verified `vin_ending` is not the end of the registry VIN as another car's. OC-1 in the agent never applied.
+  - **OC-3:** a `vin` or `vin_ending` whose digits equal the listing's plate is not a chassis number. The agent keeps it `unverified`, the same way as the OC-1 follow-up, so SR-2 never sees it.
+
+**Acceptance:**
+
+- **AC-12 (LQ-4, LQ-5):** the AC-1 licence, with a transcript VIN quote in swapped halves, verifies the VIN.
+- **AC-13 (LQ-6, LQ-7):** a licence with no year and plate, VIN, model and validity matching gives no `seller.licence_incomplete`. A verified licence year that differs from the registry lists `year` under `different`.
+- **AC-14 (OC-3):** a certificate whose reply gives `vin_ending` equal to the listing's plate stores it `unverified` and the document is `read`.
+- **Live check:** the Architect re-reads the licence and the Itouran certificate after deploy (two calls, inside the $0.50 approved on 10 Dec).
+

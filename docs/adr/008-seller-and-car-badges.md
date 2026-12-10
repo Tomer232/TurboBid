@@ -126,7 +126,7 @@ Seller badge, required items:
 
 | Item | Present when |
 |---|---|
-| Vehicle licence | a read licence whose plate, chassis number, model, year and validity date match the registry |
+| Vehicle licence | a read licence whose plate, chassis number, model and validity date match the registry. Year is not part of the match: a licence prints no model year (amended by spec 045 LQ-7) |
 | Claims | the ownership window is covered (section 5) |
 | Mileage | the registry has a reading, or a dated document reading or verified odometer photo fits the timeline (019, 022) |
 | Service records | at least one service visit in the window. Not required when the window is shorter than 15 months |
