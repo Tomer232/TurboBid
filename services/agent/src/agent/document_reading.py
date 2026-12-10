@@ -43,8 +43,9 @@ from agent.schemas import (
 
 log = logging.getLogger("agent.document_reading")
 router = APIRouter(tags=["documents"])
-# What 037b compares between a licence and the registry, and the ownership date.
-LICENCE_MATCH_FIELDS = ("plate", "vin", "model", "year", "validity_date", "ownership_date")
+# What 037b compares between a licence and the registry, and the ownership date. A licence
+# prints no model year, so a year is not worth a second reading (045 LQ-7).
+LICENCE_MATCH_FIELDS = ("plate", "vin", "model", "validity_date", "ownership_date")
 
 
 @router.post(
@@ -186,11 +187,7 @@ def checked_reading(
     today: date,
 ) -> DocumentReading:
     transcript = extraction.transcript_pages()
-    in_text_layer = quotes_from == ReadMethod.text
-    page_texts = source.page_texts if in_text_layer else transcript
-    fields = validate_fields(
-        extraction.extracted_fields(), page_texts, today, allow_reordered=in_text_layer
-    )
+    fields = checked_fields(source, quotes_from, extraction, today)
     document_type = extraction.document_type
     all_page_texts = [*source.page_texts.values(), *transcript.values()]
     if listing_plate and is_other_car(document_type, fields, listing_plate, all_page_texts):
@@ -200,12 +197,10 @@ def checked_reading(
             document_type=document_type,
             read_method=source.read_method,
         )
-    if listing_plate and document_type != DocumentType.vehicle_licence:
-        # Here the listing's plate is printed on the document, so a different plate the reply
-        # named is another number on the page and must not be published as verified.
+    if listing_plate:
         fields = [
             field.model_copy(update={"status": FieldStatus.unverified})
-            if is_another_plate(field, listing_plate)
+            if is_misnamed_number(field, document_type, listing_plate)
             else field
             for field in fields
         ]
@@ -227,6 +222,24 @@ def checked_reading(
     )
 
 
+def checked_fields(
+    source: DocumentSource, quotes_from: ReadMethod, extraction: Extraction, today: date
+) -> list[ReadField]:
+    """After a PDF with a text layer is read again with a transcript, a field passes on either
+    one: the transcript can print a value differently from the file's own layer (045 LQ-4)."""
+    extracted = extraction.extracted_fields()
+    if quotes_from == ReadMethod.text:
+        return validate_fields(extracted, source.page_texts, today, allow_reordered=True)
+    on_transcript = validate_fields(extracted, extraction.transcript_pages(), today)
+    if source.read_method != ReadMethod.text:
+        return on_transcript
+    on_text_layer = validate_fields(extracted, source.page_texts, today, allow_reordered=True)
+    return [
+        layer if layer.status == FieldStatus.verified else transcribed
+        for layer, transcribed in zip(on_text_layer, on_transcript, strict=True)
+    ]
+
+
 def is_other_car(
     document_type: DocumentType,
     fields: list[ReadField],
@@ -240,6 +253,16 @@ def is_other_car(
     return any(is_another_plate(field, listing_plate) for field in fields) and not any(
         identifier_in_text(listing_plate, text) for text in all_page_texts
     )
+
+
+def is_misnamed_number(field: ReadField, document_type: DocumentType, listing_plate: str) -> bool:
+    """A number that must not be published as verified under the name the reply gave it. On
+    a document printing the listing's plate, another plate is some other number on the page
+    (045 OC-1). A chassis number equal to the plate is the plate, printed under a label such
+    as "licence/chassis number" (045 OC-3)."""
+    if field.name in ("vin", "vin_ending"):
+        return field.value == listing_plate
+    return document_type != DocumentType.vehicle_licence and is_another_plate(field, listing_plate)
 
 
 def is_another_plate(field: ReadField, listing_plate: str) -> bool:

@@ -151,7 +151,7 @@ def field_quote_is_on_page(
         return False
     if not 7 <= len(identifier) <= 17 or not identifier.isalnum() or len(field.quote) > QUOTE_LIMIT:
         return False
-    if not identifier_in_text(identifier, field.quote):
+    if not quote_names_identifier(kind, identifier, field.quote):
         return False
     # A text layer can split the identifier or place the Hebrew label on its other side.
     if identifier_in_text(identifier, page_text):
@@ -162,6 +162,17 @@ def field_quote_is_on_page(
         and not identifier.isdecimal()
         and normalise(kind, field.quote) == identifier
         and reordered_latin_quote(field.quote.strip(), page_text)
+    )
+
+
+def quote_names_identifier(kind: FieldKind, identifier: str, quote: str) -> bool:
+    """A transcript can hold a VIN's two halves in swapped order, as a PDF stores Latin runs
+    (037a); the page must still hold the whole VIN (045 LQ-5)."""
+    if identifier_in_text(identifier, quote):
+        return True
+    return kind == FieldKind.vin and any(
+        identifier_in_text(identifier[split:] + identifier[:split], quote)
+        for split in range(1, len(identifier))
     )
 
 

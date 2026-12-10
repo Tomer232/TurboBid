@@ -417,3 +417,31 @@ def test_045_ac2_lq3_a_label_alone_or_another_fields_value_never_verifies(
 ) -> None:
     """045 LQ-3 against a transcript, where the labels are printed beside the values."""
     assert check(name, value, quote, TRANSCRIBED_LICENCE).status == status
+
+
+VIN = "TESTVIN0000000045"
+SWAPPED_VIN = f"{VIN[7:]}{VIN[:7]}"
+ROAD_DATE = "מועד עליה לכביש 07/2024"
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "quote", "page_text", "status"),
+    [
+        ("vin", VIN, f"{ROAD_DATE} {SWAPPED_VIN}", f"4202/7/42\n{VIN}", "verified"),
+        ("vin", VIN, f"מספר שלדה {VIN[9:]} {VIN[:9]}", f"{VIN}\nAB12CD", "verified"),
+        ("vin", VIN, f"{ROAD_DATE} {SWAPPED_VIN}", f"4202/7/42\n{SWAPPED_VIN}", "unverified"),
+        ("vin", VIN, f"מספר שלדה {VIN[7:]}{VIN[:6]}", VIN, "unverified"),
+        ("vin", VIN, f"מספר שלדה AB-{SWAPPED_VIN}", VIN, "unverified"),
+        ("plate", "12345678", "מספר רכב 56781234", "12345678M1פרטי", "unverified"),
+    ],
+)
+def test_045_ac12_lq5_vin_quoted_in_swapped_halves(
+    name: str, value: str, quote: str, page_text: str, status: str
+) -> None:
+    """045 LQ-5: a transcript can store a VIN's halves the other way round. The quote passes
+    only when the page holds the whole VIN; 041's hyphenated-number rule still applies, and
+    a plate's digits are never rotated."""
+    (checked,) = validate_fields(
+        [ExtractedField(name, value, quote, 1)], {1: page_text}, TODAY, allow_reordered=True
+    )
+    assert checked.status == status
