@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState, type FormEvent } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { BIDI_TAGS } from "@/components/text/Bidi";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +13,10 @@ import { placeBid } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { BidPlacedOut, Problem } from "@/lib/api/types";
 
-type Feedback = { kind: "placed"; amount: number } | { kind: "problem"; problem: Problem };
+type Feedback =
+  | { kind: "placed"; amount: number }
+  | { kind: "problem"; problem: Problem }
+  | { kind: "invalid-amount" };
 
 interface BidFormProps {
   listingId: string;
@@ -34,10 +38,16 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const bidAmount = Number(amount);
+    if (amount === "" || !Number.isInteger(bidAmount) || bidAmount < minimumBid) {
+      setFeedback({ kind: "invalid-amount" });
+      return;
+    }
+
     setPending(true);
     setFeedback(null);
     try {
-      const placed = await placeBid(listingId, Number(amount));
+      const placed = await placeBid(listingId, bidAmount);
       setTypedAmount(null);
       setFeedback({ kind: "placed", amount: placed.amount });
       onBidPlaced(placed);
@@ -51,7 +61,7 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
   }
 
   return (
-    <form className="flex max-w-105 flex-col gap-2" onSubmit={onSubmit}>
+    <form className="flex max-w-105 flex-col gap-2" onSubmit={onSubmit} noValidate>
       <Label htmlFor={inputId}>{t("amount_label")}</Label>
       <div className="flex gap-2">
         <Input
@@ -78,6 +88,11 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
         {feedback?.kind === "placed" &&
           t.rich("bid_placed", { amount: formats.price(feedback.amount), ...BIDI_TAGS })}
       </div>
+      {feedback?.kind === "invalid-amount" && (
+        <Alert variant="destructive" className="type-body-sm block">
+          {t.rich("minimum_error", { amount: formats.price(minimumBid), ...BIDI_TAGS })}
+        </Alert>
+      )}
       {feedback?.kind === "problem" && <ProblemMessage problem={feedback.problem} />}
     </form>
   );
