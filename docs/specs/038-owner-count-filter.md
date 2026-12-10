@@ -27,7 +27,7 @@ flowchart LR
   A value below 1 (e.g. "fewer than 1 hand") is invalid and dropped by FA-3, as today.
 - **OC-4** `GET /api/v1/listings` takes `max_owners` as a query parameter (F-3), so MCP `search_listings` gets it with no extra work.
 - **OC-5** The "why" line (FB-6) names the owner count in F-1's order, after `min_seats`: "1 owner" / "2 owners" in English, "יד ראשונה" / "יד 2" in Hebrew (catalogue strings, Babel-formatted number, no model call).
-- **OC-6** The web shows a read-only chip for the applied filter: "First hand" / "יד ראשונה" for 1, "Up to {count} owners" / "עד יד {count}" otherwise.
+- **OC-6** The web shows a chip for the applied filter, removable like every other chip (HM-15): "First hand" / "יד ראשונה" for 1, "Up to {count} owners" / "עד יד {count}" otherwise.
 
 ## 3. NFR
 
@@ -67,3 +67,7 @@ flowchart LR
 ## 7. Open decisions for the Builder
 
 The prompt wording within OC-3, the exact JSONB expression and cast in OC-1, and the catalogue keys.
+
+## 8. Decided in review
+
+- PR #202: the owner chip is removable like the others. "Read-only" in the first OC-6 came from spec 015's wording before HM-15 made chips removable.
