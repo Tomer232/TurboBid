@@ -59,16 +59,38 @@ def extraction_summary(results: list[CaseResult]) -> dict[str, Any]:
 
 
 def retrieval_summary(results: list[CaseResult], english_case_ids: set[str]) -> dict[str, Any]:
-    """EV-9, R-8: recall@5 per mode and language. An errored case is a miss in every mode."""
-    table: dict[str, dict[str, float | None]] = {}
+    """D-18, R-8: an errored case is a miss in every mode and language it asked."""
+    metrics: dict[str, dict[str, dict[str, float | None]]] = {
+        name: {mode: {} for mode in SEARCH_MODES} for name in ("recall_at_5", "recall_at_1", "mrr")
+    }
+    cases_by_language = {
+        "he": results,
+        "en": [result for result in results if result.case_id in english_case_ids],
+    }
     for mode in SEARCH_MODES:
-        table[mode] = {
-            "he": recall([hit_of(r, mode, "he") for r in results]),
-            "en": recall([hit_of(r, mode, "en") for r in results if r.case_id in english_case_ids]),
-        }
+        for language, cases in cases_by_language.items():
+            ranks = [r.details.get("ranks", {}).get(mode, {}).get(language) for r in cases]
+            metrics["recall_at_5"][mode][language] = recall(
+                [hit_of(r, mode, language) for r in cases]
+            )
+            metrics["recall_at_1"][mode][language] = recall([rank == 1 for rank in ranks])
+            metrics["mrr"][mode][language] = (
+                statistics.fmean(1 / rank if rank else 0 for rank in ranks) if ranks else None
+            )
+    candidate_counts = [
+        count
+        for result in results
+        for by_language in result.details.get("candidate_counts", {}).values()
+        for count in by_language.values()
+    ]
     return {
-        "recall_at_5": table,
+        **metrics,
         "questions": {"he": len(results), "en": len(english_case_ids)},
+        "candidate_counts": {
+            "min": min(candidate_counts, default=None),
+            "median": statistics.median(candidate_counts) if candidate_counts else None,
+            "max": max(candidate_counts, default=None),
+        },
     }
 
 

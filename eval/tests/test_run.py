@@ -8,12 +8,15 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+import httpx
 import pytest
 from eval.cli import Connections, RunOptions, parse_options, run
 from eval.judge import Judge
+from eval.report import retrieval_section
 from eval.services import RequestFailed
 from eval.settings import EvalSettings
 from eval_testkit import (
+    INSPECTION_ID,
     JUDGE_BACKUP_MODEL_IDS,
     JUDGE_MODEL_ID,
     LISTING_ID,
@@ -155,6 +158,74 @@ def test_ac4_all_targets_met_exits_zero(world: World) -> None:
     assert summary["retrieval"]["recall_at_5"]["fulltext"] == {"he": 0.0, "en": 0.0}
     assert summary["answers"]["answerable"] == {"passed": 1, "cases": 1}
     assert summary["answers"]["injections"] == {"passed": 1, "cases": 1}
+
+
+def test_ac22_r7_r8_retrieval_ranks_include_misses_and_errors(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_set(
+        world.repo,
+        "retrieval.jsonl",
+        [
+            retrieval_case("ranked", question_he="ranked-he", question_en="ranked-en"),
+            retrieval_case("miss", question_he="miss"),
+            retrieval_case("error", question_he="error", question_en="error"),
+        ],
+    )
+    expected = world.services.hit(INSPECTION_ID, 2)
+    wrong_page = world.services.hit(INSPECTION_ID, 1)
+    ranked_hits = {
+        "ranked-he": {
+            "vector": [expected, wrong_page],
+            "fulltext": [wrong_page] * 4 + [expected],
+            "fused": [wrong_page, expected, expected],
+        },
+        "ranked-en": {
+            "vector": [wrong_page, wrong_page, expected],
+            "fulltext": [],
+            "fused": [expected],
+        },
+    }
+    handle = world.services.handle
+
+    def search(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/internal/v1/retrieval/search":
+            return handle(request)
+        body = json.loads(request.content)
+        query = body["query"]
+        if query == "error":
+            return httpx.Response(503, json={"code": "unavailable"})
+        hits = [wrong_page] if query == "miss" else ranked_hits[query][body["mode"]]
+        return httpx.Response(200, json={"results": hits})
+
+    monkeypatch.setattr(world.services, "handle", search)
+    assert world.run(["retrieval"]) == 1
+
+    results = world.results()
+    ranked, missed, errored = results["cases"]
+    assert ranked["details"]["ranks"] == {
+        "vector": {"he": 1, "en": 3},
+        "fulltext": {"he": 5, "en": None},
+        "fused": {"he": 2, "en": 1},
+    }
+    assert missed["details"]["ranks"]["fused"] == {"he": None}
+    assert "503 unavailable" in errored["error"]
+    retrieval = results["summary"]["retrieval"]
+    assert retrieval["recall_at_1"] == {
+        "vector": {"he": 1 / 3, "en": 0},
+        "fulltext": {"he": 0, "en": 0},
+        "fused": {"he": 0, "en": 1 / 2},
+    }
+    assert retrieval["mrr"] == {
+        "vector": {"he": 1 / 3, "en": 1 / 6},
+        "fulltext": {"he": 1 / 15, "en": 0},
+        "fused": {"he": 1 / 6, "en": 1 / 2},
+    }
+    assert results["summary"]["targets"][0]["value"] == 1 / 3
+    assert retrieval["candidate_counts"] == {"min": 0, "median": 1, "max": 5}
+    report = "\n".join(retrieval_section(retrieval))
+    assert "| fused | Hebrew (3) | 0.33 | 0.00 | 0.17 |" in report
+    assert "Candidates returned per search (min / median / max): 0 / 1.0 / 5." in report
 
 
 def test_ac4_an_erroring_case_fails_with_its_error_and_the_run_goes_on(world: World) -> None:
