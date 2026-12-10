@@ -18,6 +18,7 @@ Use quotes of at most 300 characters. Keep make, model, colour, issuer, insurer,
 Identity
 - plate (מספר רכב, מספר רישוי), vin (מספר שלדה); vin_ending only for a printed partial VIN of 5 to 16 letters and digits. Preserve the plate and chassis numbers as strings.
 - make (יצרן, תוצר), model (דגם), year (שנת ייצור, שנת דגם), colour (צבע), ownership_date (מועד רישום בעלות), validity_date (בתוקף עד, תוקף רישיון), tyre_front and tyre_rear (מידת צמיג קדמי, אחורי).
+- Give year only from a printed model or manufacture year (שנת ייצור, שנת דגם), never from a road, registration or ownership date (מועד עליה לכביש, מועד רישום). When none is printed, omit year.
 - Only the vehicle licence supplies ownership_date. The transfer date in an ownership-change confirmation is never ownership_date. A nine-digit chassis number printed as a partial number is vin_ending, not a personal ID.
 
 Claims, up to 10 periods and 20 individual claims

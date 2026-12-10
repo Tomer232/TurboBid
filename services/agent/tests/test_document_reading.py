@@ -1162,6 +1162,71 @@ def test_045_lq2_licence_confirmed_by_its_text_layer_needs_no_second_call(
     assert len(bedrock.message_calls) == 1
 
 
+def test_045_ac12_vin_transcribed_in_swapped_halves_verifies_on_the_text_layer(
+    client, s3, bedrock, monkeypatch
+) -> None:
+    """045 LQ-4, LQ-5: the transcript stores the VIN's halves swapped, beside the road date's
+    label, while the licence's text layer holds the VIN whole."""
+    swapped_vin = f"{VIN[7:]}{VIN[:7]}"
+    transcript = LICENCE_TRANSCRIPT.replace(f"מספר שלדה {VIN} ", "").replace(
+        "07/2024", f"07/2024 {swapped_vin}"
+    )
+    vin = field("vin", VIN, f"מועד עליה לכביש 07/2024 {swapped_vin}")
+    reread = [vin if fact["name"] == "vin" else fact for fact in LICENCE_FIELDS]
+    key = text_layer_file(s3, monkeypatch, {1: LICENCE_TEXT_LAYER})
+    bedrock.replies = [
+        extracted("vehicle_licence", LICENCE_FIELDS),
+        extracted("vehicle_licence", reread, transcript=[transcript]),
+    ]
+
+    result = read(client, key)
+
+    assert {f["name"]: f["status"] for f in result["fields"]} == {
+        fact["name"]: "verified" for fact in LICENCE_FIELDS
+    }
+    assert len(bedrock.message_calls) == 2
+
+
+def test_045_lq6_prompt_takes_year_only_from_a_printed_model_or_manufacture_year(
+    client, s3, bedrock, monkeypatch
+) -> None:
+    key = text_layer_file(s3, monkeypatch, {1: LICENCE_TEXT_LAYER})
+    bedrock.replies = [extracted("vehicle_licence", [])]
+
+    read(client, key)
+
+    prompt = bedrock.message_calls[0]["system"]
+    assert "year only from a printed model or manufacture year (שנת ייצור, שנת דגם)" in prompt
+    assert "never from a road, registration or ownership date (מועד עליה לכביש" in prompt
+
+
+@pytest.mark.parametrize(("number", "status"), [(PLATE, "unverified"), (VIN[-8:], "verified")])
+def test_045_ac14_certificate_chassis_number_equal_to_the_listing_plate_stays_unverified(
+    client, s3, bedrock, monkeypatch, number: str, status: str
+) -> None:
+    """045 OC-3: the certificate's "licence/chassis number" holds the plate, so the reply's
+    VIN ending is the plate and never reaches the listing's VIN check as verified."""
+    page = CERTIFICATE_PAGE.replace(f"שלדה: {PLATE}", f"שלדה: {number}")
+    key = text_layer_file(s3, monkeypatch, {1: page})
+    bedrock.replies = [
+        extracted(
+            "other",
+            [
+                field("vin_ending", number, f"מס' רשוי/שלדה: {number}"),
+                field("equipment.1", "מערכת איתור", "הותקנה מערכת איתור"),
+            ],
+        )
+    ]
+
+    result = read(client, key)
+
+    assert result["outcome"] == "read"
+    assert [(f["name"], f["value"], f["status"]) for f in result["fields"]] == [
+        ("vin_ending", number, status),
+        ("equipment.1", "מערכת איתור", "verified"),
+    ]
+
+
 # An insurer's no-claims letter whose fonts encode Hebrew as glyph codes (045 section 1,
 # items 2 and 3).
 GLYPH_CODE_LAYER = " ".join(f"/C{code:02X}" for code in range(0x20, 0x40))

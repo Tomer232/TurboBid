@@ -500,11 +500,11 @@ def test_045_ac8_coverage_counts_only_the_sources_a_badge_can_require() -> None:
 
 def test_045_ac10_licence_incomplete_names_the_failed_fields() -> None:
     """045 LI-1: unconfirmed fields by name, differing ones with both values."""
-    unconfirmed = LICENCE | {"validity_date": None, "year": None}
+    unconfirmed = LICENCE | {"validity_date": None, "model": None}
     reason = reasons(evidence(document("vehicle_licence", unconfirmed)))[
         "seller.licence_incomplete"
     ]
-    assert reason.params["unconfirmed"] == ["validity_date", "year"]
+    assert reason.params["unconfirmed"] == ["model", "validity_date"]
     assert reason.params["different"] == []
     assert reason.fact_ids == ()
 
@@ -515,6 +515,23 @@ def test_045_ac10_licence_incomplete_names_the_failed_fields() -> None:
         {"field": "model", "licence": "Other Model", "registry": "Test Model"}
     ]
     assert reason.fact_ids == ("vehicle_licence:model", "registry:model")
+
+
+def test_045_ac13_licence_year_is_compared_only_when_printed() -> None:
+    """045 LQ-7: a licence prints no model year, so the match needs plate, VIN, model and
+    validity date. A year the licence does show must still agree with the registry."""
+    no_year = evidence(document("vehicle_licence", LICENCE | {"year": None}))
+    assert "seller.licence_incomplete" not in reasons(no_year)
+    assert "vehicle_licence" not in badges(no_year)["seller"].coverage.missing
+
+    other_year = document("vehicle_licence", LICENCE | {"year": 2019})
+    reason = reasons(evidence(other_year))["seller.licence_incomplete"]
+    assert reason.params["unconfirmed"] == []
+    assert reason.params["different"] == [{"field": "year", "licence": 2019, "registry": 2020}]
+    assert reason.fact_ids == ("vehicle_licence:year", "registry:year")
+
+    no_registry_year = evidence(document("vehicle_licence", LICENCE), registry={"year": None})
+    assert "seller.licence_incomplete" not in reasons(no_registry_year)
 
 
 def test_045_li1_red_licence_findings_still_suppress_licence_incomplete() -> None:
