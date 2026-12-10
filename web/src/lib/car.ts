@@ -36,11 +36,44 @@ export function inPageLanguage(
   return own?.trim() || other?.trim() || null;
 }
 
-/** I-8.a: make and model in the page's language, falling back to the other one. A personal
+/** I-8.a: make and commercial name in the page's language. A personal
  * import has neither, so it has no name. */
 export function carName(car: CarCard | PersonalImportCard, locale: Locale): string | null {
   if (isPersonalImport(car)) return null;
-  const hebrew = joinMakeAndModel(car.make_he, car.model_he);
-  const english = joinMakeAndModel(car.make_en, car.commercial_name);
-  return inPageLanguage(locale, hebrew, english);
+  const make = inPageLanguage(locale, car.make_he, car.make_en);
+  const englishMake = car.make_en?.trim();
+  let model = car.commercial_name?.trim();
+  if (locale === "he" && make !== englishMake && englishMake && model) {
+    if (`${model.toLowerCase()} `.startsWith(`${englishMake.toLowerCase()} `)) {
+      model = model.slice(englishMake.length).trimStart();
+    }
+  }
+  return joinMakeAndModel(make, model) || null;
+}
+
+const ENGLISH_REGISTRY_COLOURS = new Map([
+  ["לבן", "White"],
+  ["שחור", "Black"],
+  ["אפור", "Grey"],
+  ["כסף", "Silver"],
+  ["כסוף", "Silver"],
+  ["אדום", "Red"],
+  ["כחול", "Blue"],
+  ["תכלת", "Light blue"],
+  ["ירוק", "Green"],
+  ["צהוב", "Yellow"],
+  ["כתום", "Orange"],
+  ["חום", "Brown"],
+  ["בז", "Beige"],
+  ["זהב", "Gold"],
+  ["זהוב", "Gold"],
+  ["ברונזה", "Bronze"],
+  ["סגול", "Purple"],
+  ["ורוד", "Pink"],
+  ["טורקיז", "Turquoise"],
+]);
+
+export function registryColour(locale: Locale, label: string | null | undefined): string | null {
+  if (!label) return null;
+  return locale === "en" ? ENGLISH_REGISTRY_COLOURS.get(label.trim()) ?? label : label;
 }

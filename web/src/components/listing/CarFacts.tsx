@@ -1,11 +1,11 @@
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { BIDI_TAGS, Foreign, Ltr } from "@/components/text/Bidi";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { ListingDetailOut } from "@/lib/api/types";
 import { buyerCarFields } from "@/lib/buyer-listing";
-import { isPersonalImport } from "@/lib/car";
+import { isPersonalImport, registryColour } from "@/lib/car";
 import { Mileage } from "./Mileage";
 
 // CP-9: hairlines between the rows, none under the last row of each column (two columns from
@@ -26,6 +26,7 @@ function useSpecRows(listing: ListingDetailOut): Row[] {
   const t = useTranslations("listing");
   const enumLabel = useEnumLabel();
   const car = isPersonalImport(listing.car) ? null : listing.car;
+  const colour = registryColour(useLocale(), car?.colour_he);
   const names = car && buyerCarFields(car);
   const mileageSource = listing.mileage_label && t(`mileage_label.${listing.mileage_label}`);
   const drive = car?.specs?.drive_technology;
@@ -46,7 +47,7 @@ function useSpecRows(listing: ListingDetailOut): Row[] {
     [t("fuel"), enumLabel("fuel", car?.fuel)],
     [t("drive_technology"), enumLabel("drive_technology", hybridDrive)],
     [t("gearbox"), enumLabel("gearbox", car?.specs?.gearbox)],
-    [t("colour"), car?.colour_he && <Foreign>{car.colour_he}</Foreign>],
+    [t("colour"), colour && <Foreign>{colour}</Foreign>],
     [t("owner_type"), enumLabel("owner_type", car?.owner_type)],
     [t("owner_count"), car?.owner_count != null && <Ltr>{car.owner_count}</Ltr>],
     [t("original_use"), enumLabel("original_use", car?.original_use)],

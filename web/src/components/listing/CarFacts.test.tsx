@@ -26,7 +26,7 @@ describe("the specs table (CP-9, spec 026)", () => {
       "Mileage: 86,400 km (confirmed by a document)",
       "Fuel: Petrol",
       "Gearbox: Automatic",
-      "Colour: כסוף",
+      "Colour: Silver",
       "Current owner: Private",
       "Owners so far: 2",
       "Original use: Leasing",

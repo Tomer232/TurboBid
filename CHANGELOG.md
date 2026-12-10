@@ -14,6 +14,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Fixed
 
+- Sell chat keeps the current car on a make-only reference, explains the available auction lengths, localizes registry cards, and avoids empty log turns and input loss during page load (spec 041).
 - Planned web service restarts now log a clean stop when Next.js exits with status 143 after SIGTERM.
 - The evaluation runner judges partly answered questions with cited sentences and reports outcomes and seller forwards. The unanswerable target still counts only `not_provided` (spec 013, D-17).
 - The `/mcp` handshake reports the listing service version in `serverInfo.version`.
