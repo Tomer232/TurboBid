@@ -5,14 +5,13 @@ partly answered question can instead be published as it is (spec 034, Q-23).
 
 from __future__ import annotations
 
-import math
 import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Request
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
@@ -25,6 +24,7 @@ from listing.buyer_guard import BuyerGuard
 from listing.clock import Clock
 from listing.listings import PUBLIC_STATUSES, PageNo, PageSize, add_event, load_for_update
 from listing.models import Document, Listing, ListingStatus, Question, QuestionStatus, User
+from listing.rate_limit import hourly_limit_wait, lock_requester, rate_limited
 from listing.schemas import (
     AnswerRequest,
     AnswerResult,
@@ -38,14 +38,13 @@ from listing.schemas import (
     ReplyIn,
     SentenceOut,
 )
+from listing.settings import Settings
 
 router = APIRouter(tags=["questions"])
 
 QUESTION_FORWARDED = "question.forwarded"
 QUESTION_ANSWERED = "question.answered"
 
-RATE_LIMIT_QUESTIONS = 10  # QA-2: per user, per listing, per window
-RATE_LIMIT_WINDOW = timedelta(minutes=60)
 AI_RETRY_AFTER_SECONDS = 10
 
 HEBREW_LETTER = re.compile("[א-ת]")
@@ -133,38 +132,45 @@ def question_event(question: Question, seller_id: uuid.UUID) -> dict[str, Any]:
     }
 
 
-def check_rate_limit(
-    db: Session, listing_id: uuid.UUID, asker_id: uuid.UUID, now: datetime
+def check_rate_limits(
+    db: Session, listing_id: uuid.UUID, asker_id: uuid.UUID, now: datetime, settings: Settings
 ) -> None:
-    """QA-2: every question counts, whatever its status, and removed ones too (spec 033
-    QM-3), so removing does not buy more questions. Retry-After is the wait until the oldest
-    of the last ten is an hour old."""
-    recent = db.scalars(
-        select(Question.created_at)
-        .where(
-            Question.listing_id == listing_id,
-            Question.asker_id == asker_id,
-            Question.created_at > now - RATE_LIMIT_WINDOW,
-        )
-        .order_by(Question.created_at.desc())
-        .limit(RATE_LIMIT_QUESTIONS)
-    ).all()
-    if len(recent) < RATE_LIMIT_QUESTIONS:
-        return
-    wait = recent[-1] + RATE_LIMIT_WINDOW - now
-    raise ProblemError(
-        429,
-        "rate_limited",
-        f"At most {RATE_LIMIT_QUESTIONS} questions an hour on one listing.",
-        headers={"Retry-After": str(max(1, math.ceil(wait.total_seconds())))},
-    )
+    """QA-2: one user's questions on this listing, and across all listings, in the last hour.
+    Every question counts, whatever its status, and removed ones too (spec 033 QM-3), so
+    removing does not buy more questions. Over both limits, the longer wait is the answer.
+    The asker's lock keeps parallel questions on two listings from both passing the
+    across-listings limit."""
+    lock_requester(db, f"questions:user:{asker_id}")
+    per_listing = settings.questions_per_listing_per_hour
+    per_user = settings.questions_per_user_per_hour
+    waits = [
+        (
+            hourly_limit_wait(
+                db,
+                Question.created_at,
+                and_(Question.asker_id == asker_id, Question.listing_id == listing_id),
+                now,
+                per_listing,
+            ),
+            f"At most {per_listing} questions an hour on one listing.",
+        ),
+        (
+            hourly_limit_wait(
+                db, Question.created_at, Question.asker_id == asker_id, now, per_user
+            ),
+            f"At most {per_user} questions an hour across all listings.",
+        ),
+    ]
+    reached = [(wait, refusal) for wait, refusal in waits if wait is not None]
+    if reached:
+        wait, refusal = max(reached, key=lambda limit: limit[0])
+        raise rate_limited(wait, refusal)
 
 
 def open_question(
-    db: Session, listing_id: uuid.UUID, asker: User, text: str, now: datetime
+    db: Session, listing_id: uuid.UUID, asker: User, text: str, now: datetime, settings: Settings
 ) -> tuple[Question, AnswerRequest]:
-    """QA-1, QA-2, QA-5: check, store the question as pending and commit. The listing row
-    lock makes the rate limit exact when one user sends questions in parallel."""
+    """QA-1, QA-2, QA-5: check, store the question as pending and commit."""
     listing = load_for_update(db, listing_id)
     is_seller = listing.seller_id == asker.id
     if listing.status not in PUBLIC_STATUSES and not is_seller:
@@ -173,7 +179,7 @@ def open_question(
         raise ProblemError(403, "own_listing", "The seller cannot ask on their own listing.")
     if listing.status != ListingStatus.live.value:
         raise ProblemError(409, "listing_not_live", "Questions are taken on live listings only.")
-    check_rate_limit(db, listing.id, asker.id, now)
+    check_rate_limits(db, listing.id, asker.id, now, settings)
     question = Question(
         id=uuid.uuid4(),
         listing_id=listing.id,
@@ -283,7 +289,8 @@ def ask_question(
     clock: Clock,
 ) -> QuestionOut:
     """QA-4: no database transaction is open while agent-service answers."""
-    question, context = open_question(db, listing_id, user, body.text, clock())
+    settings: Settings = request.app.state.settings
+    question, context = open_question(db, listing_id, user, body.text, clock(), settings)
     agent: AgentClient = request.app.state.agent_client
     try:
         result = agent.answer(context)

@@ -10,6 +10,7 @@ import json
 import socket
 import uuid
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -702,8 +703,29 @@ def test_ac7_the_next_question_carries_the_sellers_reply(client, add_vehicle, bu
 # ---------- rate limit (QA-2) ----------
 
 
-def test_ac8_eleventh_question_in_an_hour_is_rate_limited(client, add_vehicle, buyer, agent, clock):
-    """AC-8 / QA-2: failed questions count too; Retry-After until the oldest of the ten is
+@pytest.fixture
+def question_limits(app) -> Iterator[Callable[[int, int], None]]:
+    """Sets QA-2's two limits for one test; restored afterwards."""
+    original = app.state.settings
+
+    def _set(per_listing: int, per_user: int) -> None:
+        app.state.settings = replace(
+            original,
+            questions_per_listing_per_hour=per_listing,
+            questions_per_user_per_hour=per_user,
+        )
+
+    yield _set
+    app.state.settings = original
+
+
+def ask_many(buyer, listing_id: str, count: int) -> None:
+    for number in range(count):
+        assert ask(buyer, listing_id, f"Question {number}?").status_code == 201
+
+
+def test_ac8_31st_question_on_one_listing_is_rate_limited(client, add_vehicle, buyer, agent, clock):
+    """AC-8 / QA-2: failed questions count too; Retry-After until the oldest of the thirty is
     an hour old; another listing is not limited."""
     start = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
     clock.set(start)
@@ -713,18 +735,71 @@ def test_ac8_eleventh_question_in_an_hour_is_rate_limited(client, add_vehicle, b
     assert ask(buyer, listing["id"], "Question zero?").status_code == 503  # failed, counts
     agent.status = 200
     clock.set(start + timedelta(minutes=10))
-    for number in range(9):
-        assert ask(buyer, listing["id"], f"Question {number}?").status_code == 201
+    ask_many(buyer, listing["id"], 29)
 
     clock.set(start + timedelta(minutes=20))
     limited = ask(buyer, listing["id"], "One more?")
     assert (limited.status_code, limited.json()["code"]) == (429, "rate_limited")
     assert limited.headers["retry-after"] == str(40 * 60)
+    assert "30 questions an hour on one listing" in limited.json()["detail"]
     assert ask(buyer, other["id"], "Elsewhere?").status_code == 201
 
     clock.set(start + timedelta(minutes=60, seconds=1))
     assert ask(buyer, listing["id"], "One more?").status_code == 201
-    assert len(agent.requests) == 12  # the refused question never reached agent-service
+    assert len(agent.requests) == 32  # the refused question never reached agent-service
+
+
+def test_ac8_101st_question_across_listings_is_rate_limited(
+    client, add_vehicle, buyer, agent, clock, no_listing_limit
+):
+    """AC-8 / QA-2: 100 questions spread over four listings, none above 30: the next one is
+    429, with Retry-After until the oldest of the hundred is an hour old."""
+    start = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
+    clock.set(start)
+    plates = [PLATE, OTHER_PLATE, "2345678", "3456789"]
+    listings = [live_listing(client, add_vehicle, plate)["id"] for plate in plates]
+    for index, (listing_id, count) in enumerate(zip(listings, [30, 30, 30, 10], strict=True)):
+        clock.set(start + timedelta(minutes=5 * index))
+        ask_many(buyer, listing_id, count)
+
+    clock.set(start + timedelta(minutes=20))
+    limited = ask(buyer, listings[-1], "One more?")
+    assert (limited.status_code, limited.json()["code"]) == (429, "rate_limited")
+    assert limited.headers["retry-after"] == str(40 * 60)
+    assert "100 questions an hour across all listings" in limited.json()["detail"]
+
+    clock.set(start + timedelta(minutes=60, seconds=1))
+    assert ask(buyer, listings[-1], "One more?").status_code == 201
+
+
+def test_ac8_over_both_limits_the_longer_wait_is_given(
+    client, add_vehicle, buyer, agent, clock, question_limits
+):
+    """QA-2: over both limits at once, Retry-After is the longer of the two waits, and the
+    detail names the limit that gave it."""
+    start = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
+    clock.set(start)
+    listing = live_listing(client, add_vehicle)
+    other = live_listing(client, add_vehicle, OTHER_PLATE)
+    ask_many(buyer, other["id"], 2)
+    clock.set(start + timedelta(minutes=10))
+    ask_many(buyer, listing["id"], 3)
+
+    clock.set(start + timedelta(minutes=20))
+    question_limits(3, 5)  # the listing's oldest of 3 is at +10, the user's oldest of 5 at 0
+    limited = ask(buyer, listing["id"], "One more?")
+    assert (limited.status_code, limited.json()["code"]) == (429, "rate_limited")
+    assert limited.headers["retry-after"] == str(50 * 60)
+    assert "3 questions an hour on one listing" in limited.json()["detail"]
+
+    clock.set(start + timedelta(minutes=30))
+    question_limits(30, 100)
+    ask_many(buyer, other["id"], 2)
+    question_limits(3, 2)  # the listing's oldest of 3 is at +10, the user's oldest of 2 at +30
+    limited = ask(buyer, listing["id"], "One more?")
+    assert (limited.status_code, limited.json()["code"]) == (429, "rate_limited")
+    assert limited.headers["retry-after"] == str(60 * 60)
+    assert "2 questions an hour across all listings" in limited.json()["detail"]
 
 
 # ---------- agent-service failing (QA-11) ----------
@@ -1022,10 +1097,11 @@ def test_spec033_ac4_a_removed_reply_is_not_a_seller_statement(client, add_vehic
 def test_spec033_ac5_a_removed_question_still_counts_toward_the_rate_limit(
     client, add_vehicle, buyer, agent, clock
 ):
-    """Spec 033 AC-5 / QM-3: ten questions in the hour, one removed: the next is 429."""
+    """Spec 033 AC-5 / QM-3: thirty questions in the hour on one listing, one removed: the
+    next is 429."""
     clock.set(datetime(2026, 12, 9, 10, 0, tzinfo=UTC))
     listing = live_listing(client, add_vehicle)
-    asked = [ask(buyer, listing["id"], f"Question {number}?").json()["id"] for number in range(10)]
+    asked = [ask(buyer, listing["id"], f"Question {number}?").json()["id"] for number in range(30)]
     assert remove(buyer, asked[0]).status_code == 204
     limited = ask(buyer, listing["id"], "One more?")
     assert (limited.status_code, limited.json()["code"]) == (429, "rate_limited")
