@@ -341,6 +341,7 @@
       "ChunkKind": {
         "enum": [
           "document",
+          "transcript",
           "listing_card",
           "model_stats"
         ],
@@ -2294,6 +2295,155 @@
         "title": "SellerStatementIn",
         "type": "object"
       },
+      "TranscribeIn": {
+        "additionalProperties": false,
+        "description": "Spec 043 TX-1: a read document to transcribe. The worker sends what listing-service\nknows of it.",
+        "properties": {
+          "content_type": {
+            "$ref": "#/components/schemas/ContentType"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_type": {
+            "$ref": "#/components/schemas/DocumentType"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "plate": {
+            "description": "Digits only",
+            "pattern": "^[0-9]{1,10}$",
+            "title": "Plate",
+            "type": "string"
+          },
+          "s3_bucket": {
+            "maxLength": 63,
+            "minLength": 3,
+            "title": "S3 Bucket",
+            "type": "string"
+          },
+          "s3_key": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "S3 Key",
+            "type": "string"
+          },
+          "vin": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The listing's registry VIN, masked like a private term",
+            "title": "Vin"
+          }
+        },
+        "required": [
+          "document_id",
+          "listing_id",
+          "s3_bucket",
+          "s3_key",
+          "content_type",
+          "document_type",
+          "plate"
+        ],
+        "title": "TranscribeIn",
+        "type": "object"
+      },
+      "TranscribeOut": {
+        "description": "Counts and page numbers only: no page text leaves the service (GD-6).",
+        "properties": {
+          "chunks": {
+            "description": "Transcript chunks stored",
+            "title": "Chunks",
+            "type": "integer"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "incomplete_pages": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Incomplete Pages",
+            "type": "array"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "missing_pages": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Missing Pages",
+            "type": "array"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "pages": {
+            "description": "Pages transcribed",
+            "title": "Pages",
+            "type": "integer"
+          },
+          "truncated_pages": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Truncated Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "document_id",
+          "pages",
+          "chunks",
+          "missing_pages",
+          "incomplete_pages",
+          "truncated_pages",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "title": "TranscribeOut",
+        "type": "object"
+      },
       "TranslationIn": {
         "additionalProperties": false,
         "properties": {
@@ -2339,7 +2489,7 @@
     }
   },
   "info": {
-    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 037a); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a); writing a listing's title and description (spec 021a); reading a seller's chat message and plate photo (spec 024a).",
+    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 037a); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a); writing a listing's title and description (spec 021a); reading a seller's chat message and plate photo (spec 024a); transcribing read documents behind the buyer guard (spec 043).",
     "title": "TurboBid agent-service",
     "version": "0.7.0"
   },
@@ -2440,7 +2590,7 @@
     },
     "/internal/v1/chunks/documents/{document_id}": {
       "delete": {
-        "description": "Remove a document or retain the accepted revision and any later attempts.",
+        "description": "Remove a document (with its text and transcript chunks, 043 RT-1), or retain the\naccepted revision and any later attempts of its fact chunks.",
         "operationId": "delete_document_chunks_internal_v1_chunks_documents__document_id__delete",
         "parameters": [
           {
@@ -2759,6 +2909,77 @@
         ]
       }
     },
+    "/internal/v1/documents/transcribe": {
+      "post": {
+        "operationId": "transcribe_document_internal_v1_documents_transcribe_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscribeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscribeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "object_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "embedding_model_mismatch"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "ai_unavailable, storage_unavailable, embedding_unavailable"
+          }
+        },
+        "summary": "Transcribe Document",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/internal/v1/find/filters": {
       "post": {
         "description": "Fill the F-1 filters from the visitor's words with one model call (FA-1 to FA-5).",
@@ -2880,6 +3101,43 @@
         "summary": "Write Listing Text",
         "tags": [
           "listing text"
+        ]
+      }
+    },
+    "/internal/v1/listings/{listing_id}/document-text": {
+      "delete": {
+        "description": "RT-2: a closed listing keeps its facts, fact chunks and badges, but not its document\ntext, private terms or transcript chunks.",
+        "operationId": "delete_listing_text_internal_v1_listings__listing_id__document_text_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Delete Listing Text",
+        "tags": [
+          "documents"
         ]
       }
     },
@@ -3008,7 +3266,7 @@
     },
     "/internal/v1/retrieval/search": {
       "post": {
-        "description": "R-4.a, Q-7.a: this listing's document chunks, plus its model's statistics chunk when a\nmodel key is given. Never another listing's chunks, never a listing card.",
+        "description": "R-4.a, Q-7.a: this listing's document chunks, plus its model's statistics chunk when a\nmodel key is given. Never another listing's chunks, never a listing card. Document text\ncomes back guarded, as the assistant sees it (043 GD-6).",
         "operationId": "search_listing_internal_v1_retrieval_search_post",
         "requestBody": {
           "content": {

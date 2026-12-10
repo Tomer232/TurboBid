@@ -25,6 +25,7 @@ from sqlalchemy import (
     null,
     or_,
     select,
+    true,
 )
 from sqlalchemy.orm import Session
 from tb_common.openapi import errors
@@ -32,6 +33,7 @@ from tb_common.openapi import errors
 from agent.bedrock import BedrockClient
 from agent.corpus import check_corpus_model
 from agent.db import DB
+from agent.document_text import ListingGuard, listing_private_terms
 from agent.models import Chunk, ChunkKind
 from agent.problems import EMBEDDING_ERROR_CODES
 from agent.schemas import (
@@ -60,7 +62,8 @@ MAX_QUERY_WORDS = 64
 )
 def search_listing(body: ListingSearchIn, request: Request, db: DB) -> ListingSearchResults:
     """R-4.a, Q-7.a: this listing's document chunks, plus its model's statistics chunk when a
-    model key is given. Never another listing's chunks, never a listing card."""
+    model key is given. Never another listing's chunks, never a listing card. Document text
+    comes back guarded, as the assistant sees it (043 GD-6)."""
     rows = rank_chunks(
         db,
         request.app.state.bedrock,
@@ -70,6 +73,8 @@ def search_listing(body: ListingSearchIn, request: Request, db: DB) -> ListingSe
         body.mode,
         {"listing_id": str(body.listing_id)},
     )
+    with db.begin():
+        guard = ListingGuard(listing_private_terms(db, body.listing_id), [])
     return ListingSearchResults(
         results=[
             ListingSearchHit(
@@ -77,8 +82,8 @@ def search_listing(body: ListingSearchIn, request: Request, db: DB) -> ListingSe
                 kind=row.kind,
                 document_id=row.document_id,
                 page=row.page,
-                text=row.text,
-                embedded_text=row.embedded_text,
+                text=guard.chunk_text(row.kind, row.text),
+                embedded_text=guard.chunk_text(row.kind, row.embedded_text),
                 score=row.score,
                 vector_rank=row.vector_rank,
                 text_rank=row.text_rank,
@@ -122,7 +127,9 @@ def listing_candidates(
     model: ModelKey | None,
     document_revisions: DocumentRevisions | None = None,
 ) -> ColumnElement[bool]:
-    """Q-7.a: the listing's document chunks, and its model's statistics chunk when given."""
+    """Q-7.a: the listing's document chunks, and its model's statistics chunk when given.
+    043 TC-3: a document's transcript chunks only while it is one of the accepted documents
+    in `document_revisions`, or any of the listing's documents when the map is not sent."""
     revision_filter = (
         Chunk.document_revision.is_(None)
         if document_revisions is None
@@ -134,8 +141,12 @@ def listing_candidates(
             ),
         )
     )
-    candidates = and_(
-        Chunk.kind == ChunkKind.document, Chunk.listing_id == listing_id, revision_filter
+    accepted_document = (
+        true() if document_revisions is None else Chunk.document_id.in_(list(document_revisions))
+    )
+    candidates = or_(
+        and_(Chunk.kind == ChunkKind.document, Chunk.listing_id == listing_id, revision_filter),
+        and_(Chunk.kind == ChunkKind.transcript, Chunk.listing_id == listing_id, accepted_document),
     )
     if model is None:
         return candidates

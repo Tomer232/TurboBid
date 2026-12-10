@@ -10,12 +10,15 @@ import logging
 
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Request
+from sqlalchemy.orm import Session
 from tb_common.openapi import errors
 
-from agent.assistant import Assistant, answer_of_run
+from agent.assistant import Assistant, answer_of_run, guarded_answer
 from agent.bedrock import BedrockClient, ModelUnavailable
 from agent.db import DB
+from agent.document_text import ListingGuard, listing_private_terms
 from agent.schemas import AnswerIn, AnswerOut
+from agent.tracing import GuardedTracer
 
 log = logging.getLogger("agent.answers")
 
@@ -33,7 +36,10 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
     """Run the assistant on one question and return its outcome, with only the sentences
     whose quotes were found in their sources (QB-5)."""
     state = request.app.state
+    guard = listing_guard(db, body)
+    # 043 TR-2: nothing reaches Langfuse from this run without passing the guard.
     bedrock: BedrockClient = state.bedrock
+    bedrock = bedrock.with_tracer(GuardedTracer(bedrock.tracer, guard.text))
     # QB-12: one trace per question, read with the other questions on the same listing.
     with bedrock.tracer.session(str(body.listing.id)):
         trace = bedrock.tracer.start_trace(
@@ -43,7 +49,7 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
             input_data=body.text,
         )
         try:
-            run = Assistant(body, db, bedrock, state.answer_model, trace).run()
+            run = Assistant(body, db, bedrock, state.answer_model, trace, guard).run()
         except Exception as exc:
             bedrock.tracer.end(trace, error=type(exc).__name__)
             # QB-11: listing-service reads any status but 200 and 503 as a bug, so a Bedrock
@@ -51,7 +57,7 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
             if isinstance(exc, ClientError | BotoCoreError):
                 raise ModelUnavailable(type(exc).__name__) from exc
             raise
-        answer = answer_of_run(run, body.facts)
+        answer = guarded_answer(answer_of_run(run, body.facts), guard)
         bedrock.tracer.end(
             trace,
             output={
@@ -70,3 +76,11 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
         },
     )
     return answer
+
+
+def listing_guard(db: Session, question: AnswerIn) -> ListingGuard:
+    """The listing's stored private terms; the plate, from the facts, is kept (GD-3)."""
+    with db.begin():
+        terms = listing_private_terms(db, question.listing.id)
+    plates = [str(fact.value) for fact in question.facts if fact.name == "plate"]
+    return ListingGuard(terms, plates)

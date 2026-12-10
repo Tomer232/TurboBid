@@ -17,6 +17,7 @@ from agent.db import DB
 from agent.document_fields import SHORT_TEXT_LIMIT
 from agent.document_model import DocumentModel, Extraction, ExtractionInvalid
 from agent.document_source import DocumentSource, PdfCannotBeOpened, prepare_source
+from agent.document_text import store_reader_terms
 from agent.documents import DocumentRevision, clear_legacy_chunks, store_document
 from agent.field_validation import (
     field_quote_is_on_page,
@@ -73,10 +74,12 @@ def read_document(body: ReadDocumentIn, request: Request, db: DB) -> DocumentRea
             trace,
             body.document_id,
         )
-        reading = read_file(
+        reading, personal_details = read_file(
             data, body.content_type, body.document_id, body.plate, model, today_utc()
         )
         store_chunks(db, bedrock, body, reading)
+        if reading.outcome == ReadOutcome.read:
+            store_reader_terms(db, body.document_id, body.listing_id, personal_details)
     except Exception as exc:
         bedrock.tracer.end(trace, error=type(exc).__name__)
         raise
@@ -109,17 +112,18 @@ def read_file(
     listing_plate: str | None,
     model: DocumentModel,
     today: date,
-) -> DocumentReading:
-    """Only the sanitised reading leaves the validation request."""
+) -> tuple[DocumentReading, list[str]]:
+    """Only the sanitised reading leaves the validation request. The personal details the
+    model listed come back beside it, to be stored as private terms (043 TX-5)."""
     try:
         source = prepare_source(data, content_type)
     except (PdfCannotBeOpened, ImageCannotBeOpened):
-        return unreadable(document_id, ReadMethod.image, UnreadableReason.illegible)
+        return unreadable(document_id, ReadMethod.image, UnreadableReason.illegible), []
     # The reading reports the file (045 OR-1); the quotes can still be checked against a
     # transcript when the file's text layer does not hold them.
     method = source.read_method
     if source.page_count == 0:
-        return unreadable(document_id, method, UnreadableReason.empty)
+        return unreadable(document_id, method, UnreadableReason.empty), []
     quotes_from = method
     try:
         extraction = model.extract(source, quotes_from)
@@ -130,19 +134,20 @@ def read_file(
             quotes_from = ReadMethod.image
             extraction = model.extract(source, quotes_from)
         if extraction.blank:
-            return unreadable(document_id, method, UnreadableReason.empty)
+            return unreadable(document_id, method, UnreadableReason.empty), []
         if extraction.document_type == DocumentType.odometer_photo:
             second = model.extract(source, quotes_from)
             number = odometer_value(extraction)
             if second.blank or number is None or number != odometer_value(second):
-                return unreadable(document_id, method, UnreadableReason.illegible)
+                return unreadable(document_id, method, UnreadableReason.illegible), []
             extraction.fields = [field for field in extraction.fields if field.name == "odometer"]
             # Listing-service dates an undated odometer photo by its original upload day.
             extraction.issue_date = None
     except ExtractionInvalid:
-        return unreadable(document_id, method, UnreadableReason.extraction_invalid)
+        return unreadable(document_id, method, UnreadableReason.extraction_invalid), []
 
-    return checked_reading(document_id, source, quotes_from, extraction, listing_plate, today)
+    reading = checked_reading(document_id, source, quotes_from, extraction, listing_plate, today)
+    return reading, extraction.personal_details
 
 
 def licence_field_unconfirmed(source: DocumentSource, extraction: Extraction, today: date) -> bool:

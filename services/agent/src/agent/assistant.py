@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -20,12 +20,15 @@ from sqlalchemy.orm import Session
 from agent.answer_sources import Source, chunk_source, context_sources
 from agent.bedrock import BedrockClient, EmbeddingUnavailable, ModelUnavailable, ToolStep
 from agent.document_model import load_prompt
+from agent.document_text import ListingGuard
 from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
 from agent.retrieval import listing_candidates, rank_chunks
 from agent.schemas import (
     AnswerIn,
     AnswerOut,
     AnswerOutcome,
+    AnswerSentence,
+    CitationKind,
     DocumentType,
     FactIn,
     Language,
@@ -186,12 +189,14 @@ class Assistant:
         bedrock: BedrockClient,
         model: AnswerModel,
         trace: Any | None,
+        guard: ListingGuard,
     ) -> None:
         self._question = question
         self._db = db
         self._bedrock = bedrock
         self._model = model
         self._trace = trace
+        self._guard = guard
 
     def run(self) -> AssistantState:
         graph = StateGraph(AssistantState)
@@ -295,7 +300,7 @@ class Assistant:
         )
         returned: list[Source] | None = None
         if call["name"] == "get_facts":
-            returned = context_sources(self._question)
+            returned = [self.guarded_fact(source) for source in context_sources(self._question)]
         elif call["name"] == "search_chunks":
             returned = self.search_chunks(str(tool_input.get("query", "")), observation)
         self._bedrock.tracer.end(observation, output={"source_ids": [s.id for s in returned or []]})
@@ -321,10 +326,22 @@ class Assistant:
             )
         except EmbeddingUnavailable as exc:
             raise ModelUnavailable("the search query could not be embedded") from exc  # QB-11
-        return [
-            chunk_source(row.id, row.kind, row.text, row.embedded_text, row.document_id, row.page)
-            for row in rows
-        ]
+        return [self.guarded_chunk(row) for row in rows]
+
+    def guarded_chunk(self, row: Any) -> Source:
+        """043 GD-4b: document text reaches the model only through the guard, with the
+        listing's current terms, so a rule added later protects chunks built earlier. The
+        quote check then runs against this guarded text (ADR 009)."""
+        heading = row.embedded_text.removesuffix(row.text)
+        text = self._guard.chunk_text(row.kind, row.text)
+        embedded_text = self._guard.chunk_text(row.kind, heading) + text
+        return chunk_source(row.id, row.kind, text, embedded_text, row.document_id, row.page)
+
+    def guarded_fact(self, source: Source) -> Source:
+        """A fact read from a document is guarded like the document's chunks."""
+        if source.kind != CitationKind.fact or source.document_id is None:
+            return source
+        return replace(source, text=self._guard.text(source.text))
 
 
 def tool_result(tool_use_id: str, sources: list[Source]) -> dict[str, Any]:
@@ -390,6 +407,23 @@ def answer_of_run(state: AssistantState, facts: list[FactIn]) -> AnswerOut:
     return AnswerOut(
         outcome=AnswerOutcome.answered, sentences=sentences, suggested_document_type=None
     )
+
+
+def guarded_answer(answer: AnswerOut, guard: ListingGuard) -> AnswerOut:
+    """043 GD-4c: every sentence, quote and note, whatever it cites, a seller statement
+    included, passes the guard after the quote check."""
+    sentences = [
+        AnswerSentence(
+            text=guard.text(sentence.text),
+            citations=[
+                citation.model_copy(update={"quote": guard.text(citation.quote)})
+                for citation in sentence.citations
+            ],
+        )
+        for sentence in answer.sentences
+    ]
+    note = guard.text(answer.unanswered_note) if answer.unanswered_note else None
+    return answer.model_copy(update={"sentences": sentences, "unanswered_note": note})
 
 
 def buyer_safe_note(note: str | None) -> str | None:

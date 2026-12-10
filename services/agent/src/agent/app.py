@@ -18,6 +18,7 @@ from agent import (
     answers,
     colour_review,
     document_reading,
+    document_text,
     documents,
     find_filters,
     health,
@@ -26,6 +27,7 @@ from agent import (
     model_stats,
     retrieval,
     sell,
+    transcription,
     translation,
 )
 from agent.assistant import AnswerModel
@@ -81,7 +83,8 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
             "reading uploaded documents (spec 037a); answering questions on a listing "
             "(spec 008b); turning a visitor's words into search filters (spec 015a); "
             "writing a listing's title and description (spec 021a); reading a seller's chat "
-            "message and plate photo (spec 024a)."
+            "message and plate photo (spec 024a); transcribing read documents behind the buyer "
+            "guard (spec 043)."
         ),
     )
     app.state.settings = settings
@@ -120,6 +123,8 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(health.router)
     app.include_router(documents.router, prefix=INTERNAL_PREFIX)
     app.include_router(document_reading.router, prefix=INTERNAL_PREFIX)
+    app.include_router(transcription.router, prefix=INTERNAL_PREFIX)
+    app.include_router(document_text.router, prefix=INTERNAL_PREFIX)
     app.include_router(listing_cards.router, prefix=INTERNAL_PREFIX)
     app.include_router(model_stats.router, prefix=INTERNAL_PREFIX)
     app.include_router(retrieval.router, prefix=INTERNAL_PREFIX)

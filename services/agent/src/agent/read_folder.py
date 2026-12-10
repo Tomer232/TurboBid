@@ -74,7 +74,7 @@ def bedrock_reader(bedrock: BedrockClient, settings: Settings, plate: str | None
             document_id,
         )
         try:
-            reading = read_file(data, content_type, document_id, plate, model, today_utc())
+            reading, _ = read_file(data, content_type, document_id, plate, model, today_utc())
         except Exception as exc:
             bedrock.tracer.end(trace, error=type(exc).__name__)
             raise
