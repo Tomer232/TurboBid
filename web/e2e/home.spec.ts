@@ -30,16 +30,27 @@ test.describe("Photo Finish: one paper theme", () => {
   });
 });
 
-test.describe("Spec 039 AC-3 (PF-4): home concept artwork", () => {
-  for (const [locale, caption] of [["en", "Concept artwork"], ["he", "איור להמחשה"]] as const) {
-    test(`${locale}: the artwork has a visible caption in its figure`, async ({ page }) => {
-      await page.goto(`/${locale}`);
-      const image = page.locator('img[src="/brand/model-study-q3.webp"]');
-      const figcaption = page.locator("figure").filter({ has: image }).locator("figcaption");
+test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first ranked car", () => {
+  const copy = {
+    en: { region: "On sale now", bid: "High bid", left: "Time left", name: "Mazda 3 Sport 2019" },
+    he: { region: "במכירה עכשיו", bid: "ההצעה הגבוהה", left: "זמן שנותר", name: "Mazda 3 Sport 2019" },
+  };
 
-      await expect(image).toBeVisible();
-      await expect(figcaption).toBeVisible();
-      await expect(figcaption).toHaveText(caption);
+  for (const [locale, text] of Object.entries(copy)) {
+    test(`${locale}: its real cover, linking to the car, without two green badges and without the artwork`, async ({ page }) => {
+      await page.goto(`/${locale}`);
+      const masthead = page.getByRole("region", { name: text.region });
+      const photo = masthead.getByRole("link", { name: text.name });
+      await expect(photo).toHaveAttribute("href", `/${locale}/listings/${LISTING_IDS.live}`);
+      await expect(photo.locator("img").first()).toHaveAttribute("src", new RegExp(`${LISTING_IDS.live}/photos/`));
+      await expect(page.locator('img[src*="model-study"]')).toHaveCount(0);
+      await expect(page.locator("figure figcaption")).toHaveCount(0);
+
+      await expect(masthead).toContainText(text.region);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mazda 3 Sport 2019");
+      await expect(masthead).toContainText(text.bid);
+      await expect(masthead).toContainText("72,500");
+      await expect(masthead).toContainText(text.left);
     });
   }
 });
@@ -127,26 +138,54 @@ test("AC-6 (CB-3): the bar is opaque and a card scrolled under it does not show 
   expect(covered).toEqual({ top: true, cardBelow: true });
 });
 
-test("AC-8 (HM-1 to HM-3): Featured shows a 5-photo mosaic for the first eligible car", async ({ page, request }) => {
-  await resetApi(request, { featuredMazda: true });
-  await page.goto("/en");
-  const featured = page.getByRole("region", { name: "Featured" });
-  const mosaic = featured.getByRole("link").first();
-  await expect(mosaic).toHaveAttribute("href", `/en/listings/${LISTING_IDS.live}`);
-  await expect(mosaic.locator("img")).toHaveCount(5);
-  await expect(featured.getByRole("heading", { level: 1 })).toHaveText("Mazda 3 Sport 2019");
-  await expect(mosaic).toContainText("Featured");
-  await expect(mosaic).toContainText("all checks green");
+test("spec 046 AC-3 (RV-4): next and previous change the car; held while pointed at; moves on after 5 s", async ({ page }) => {
+  await page.goto("/he");
+  await page.waitForLoadState("networkidle");
+  const masthead = page.getByRole("region", { name: "במכירה עכשיו" });
+  const heading = page.getByRole("heading", { level: 1 });
+  await masthead.hover();
+  await masthead.getByRole("button", { name: "הרכב הבא" }).click();
+  await expect(heading).toHaveText("Toyota Corolla 2021");
+  await expect(masthead.getByRole("link", { name: "Toyota Corolla 2021" })).toContainText("אין תמונה");
+  await page.waitForTimeout(6000);
+  await expect(heading).toHaveText("Toyota Corolla 2021");
+  await masthead.getByRole("button", { name: "הרכב הקודם" }).click();
+  await expect(heading).toHaveText("Mazda 3 Sport 2019");
+
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await expect(heading).toHaveText("Toyota Corolla 2021", { timeout: 7000 });
 });
 
-test("AC-9 (HM-4): next shows the second car, whose cover is a single placeholder", async ({ page, request }) => {
-  await resetApi(request, { featuredMazda: true });
+test("spec 046 AC-3 (RV-4): never moves on under reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/en");
-  await page.waitForLoadState("networkidle");
-  const featured = page.getByRole("region", { name: "Featured" });
-  await featured.getByRole("button", { name: "Next featured car" }).click();
-  await expect(featured.getByRole("heading", { level: 1 })).toHaveText("Toyota Corolla 2021");
-  await expect(featured.getByRole("link").first()).toContainText("No photo");
+  await page.waitForTimeout(6000);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mazda 3 Sport 2019");
+});
+
+test("spec 046 AC-4 (RV-5): one h1, the current car's name, and no separate Featured block", async ({ page }) => {
+  await page.goto("/en");
+  await expect(page.locator("h1")).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mazda 3 Sport 2019");
+  await expect(page.getByRole("region", { name: "Featured" })).toHaveCount(0);
+  await expect(page.getByText("all checks green")).toHaveCount(0);
+});
+
+test("spec 046 NFR: at 390px the masthead fits, its buttons are 44px, and switching cars keeps the photo box", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/he");
+  const masthead = page.getByRole("region", { name: "במכירה עכשיו" });
+  expect(await page.locator("html").evaluate((root) => root.scrollWidth)).toBe(390);
+  for (const button of await masthead.getByRole("button").all()) {
+    const box = (await button.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  }
+  const photo = masthead.getByRole("link", { name: "Mazda 3 Sport 2019" });
+  const before = await photo.boundingBox();
+  await masthead.getByRole("button", { name: "הרכב הבא" }).click();
+  expect(await masthead.getByRole("link", { name: "Toyota Corolla 2021" }).boundingBox()).toEqual(before);
 });
 
 test("AC-10 (HM-6): each row shows 3 cards from its own sort; See all sorts the list and focuses it", async ({ page, request }) => {
@@ -206,12 +245,12 @@ test("AC-13 (HM-12): closed auctions show the list only", async ({ page }) => {
   await expect(listCards(page)).toHaveCount(1);
   await expect(listCards(page).first()).toContainText("Sold");
   await expect(page.getByRole("button", { name: "Sort" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Featured" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "On sale now" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Ending soon" })).toHaveCount(0);
   await expect(chatBar(page)).toHaveCount(0);
 });
 
-test.describe("AC-28 (HM-19): home has exactly one h1 without Featured", () => {
+test.describe("AC-28 (HM-19): home has exactly one h1 with no car on sale (RV-5)", () => {
   const cases = [
     { name: "no live listing", setup: { noLive: true } },
     { name: "the rank request failing", setup: { failRank: true } },

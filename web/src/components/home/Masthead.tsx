@@ -1,43 +1,215 @@
-import { ArrowDown, MessageSquareText } from "lucide-react";
+"use client";
+
+import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { ConceptArtwork } from "@/components/brand/ConceptArtwork";
+import Image from "next/image";
+import type { ReactNode } from "react";
+import { FactsLine } from "@/components/card/CarSummary";
 import { CHAT_INPUT_ID } from "@/components/chat/chat-ids";
+import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
+import { TimeLeftText } from "@/components/listing/TimeLeftText";
+import { Foreign, Ltr } from "@/components/text/Bidi";
+import { Button } from "@/components/ui/button";
+import { useFormats } from "@/i18n/format";
+import { Link } from "@/i18n/navigation";
+import { isPersonalImport } from "@/lib/car";
+import { photoSource } from "@/lib/api/listing-browser";
+import type { ListingOut } from "@/lib/api/types";
+import { timeLeft } from "@/lib/time-left";
+import { cn } from "@/lib/utils";
 import { LIST_ID } from "./list-id";
+import { useCarousel, type Carousel } from "./useCarousel";
 
 const ACTION = "inline-flex min-h-12 items-center gap-2 rounded-sm px-5 font-semibold whitespace-nowrap no-underline";
 
-/** Photo Finish: the home page's opening spread. The headline and the two ways in on paper; the
- * vermilion model study beside it, labelled as concept artwork so it is never read as a car on
- * sale. The live cars, with their real photos, follow. */
-export function Masthead() {
+const HEADLINE = "type-display text-[clamp(48px,5.4vw,96px)] leading-[0.88] wrap-anywhere";
+
+// The cross-fade between covers; reduced motion switches at once.
+const COVER = "object-cover transition-opacity duration-500 motion-reduce:transition-none";
+
+const ARROW = "size-12 border-surface-0/40";
+
+/** The buyer-facing name without its trailing year, and that year, for two lines. */
+function splitYear(name: string, listing: ListingOut): [string, string] {
+  const year = isPersonalImport(listing.car) ? null : listing.car.year;
+  const suffix = year == null ? "" : ` ${year}`;
+  return suffix && name.endsWith(suffix) ? [name.slice(0, -suffix.length), String(year)] : [name, ""];
+}
+
+function Actions() {
   const t = useTranslations("masthead");
   return (
-    <section
-      aria-labelledby="masthead-title"
-      className="-mx-4 -mt-6 grid grid-cols-[0.82fr_1.18fr] md:-mx-[clamp(16px,4.3vw,56px)] border-b border-ink max-lg:grid-cols-1"
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+      <a href={`#${CHAT_INPUT_ID}`} className={`${ACTION} bg-ink text-surface-0 hover:bg-ink-soft hover:text-surface-0`}>
+        <MessageSquareText size={18} strokeWidth={1.75} aria-hidden="true" />
+        {t("ask")}
+      </a>
+      <a href={`#${LIST_ID}`} className={`${ACTION} px-0 text-ink hover:text-brand`}>
+        {t("browse")}
+        <ArrowDown size={18} strokeWidth={1.75} aria-hidden="true" />
+      </a>
+    </div>
+  );
+}
+
+/** A figure under its small label. */
+function Figure({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="type-label text-ink-muted">{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+/** RV-3: the current car's name and year (the page's h1), its facts, its price and time left. */
+function CarOnSale({ listing }: { listing: ListingOut }) {
+  const t = useTranslations();
+  const formats = useFormats();
+  const [name, year] = splitYear(useBuyerListingTitle(listing), listing);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="type-label flex items-center gap-2.5 uppercase">
+        <span className="rule-dash" aria-hidden="true" />
+        {t("masthead.on_sale")}
+      </p>
+      <h1 className={HEADLINE}>
+        <Foreign>{name}</Foreign>
+        {/* The space keeps the name and year apart when read aloud; the line break hides it. */}
+        {year && <> <span className="year block text-[0.82em]">{year}</span></>}
+      </h1>
+      <FactsLine listing={listing} className="text-[18px] text-ink-soft" />
+      <dl className="flex flex-wrap gap-x-10 gap-y-3">
+        <Figure label={listing.current_price === null ? t("auction.starting_price") : t("auction.high_bid")}>
+          <span className="font-mono text-[32px] leading-10 font-semibold tracking-[-0.03em]">
+            <Ltr>{formats.price(listing.current_price ?? listing.starting_price)}</Ltr>
+          </span>
+        </Figure>
+        {listing.ends_at && (
+          <Figure label={t("auction.time_left")}>
+            <span className="type-data text-[22px] leading-10">
+              <TimeLeftText left={timeLeft(listing.ends_at, Date.parse(listing.server_time))} />
+            </span>
+          </Figure>
+        )}
+      </dl>
+    </div>
+  );
+}
+
+interface CarIndicatorProps {
+  listing: ListingOut;
+  current: boolean;
+  onShow: () => void;
+}
+
+/** RV-4: one bar per car; the current one in the brand orange. */
+function CarIndicator({ listing, current, onShow }: CarIndicatorProps) {
+  const t = useTranslations("masthead");
+  const name = useBuyerListingTitle(listing);
+  return (
+    <button
+      type="button"
+      className="flex h-11 w-11 cursor-pointer items-center px-1.5"
+      aria-label={t("show_car", { name })}
+      aria-current={current ? "true" : undefined}
+      onClick={onShow}
     >
-      <div className="flex min-w-0 flex-col justify-between gap-8 px-[clamp(16px,4.3vw,56px)] py-[clamp(28px,4vw,58px)]">
-        <p className="type-label flex items-center gap-2.5 uppercase">
-          <span className="rule-dash" aria-hidden="true" />
-          {t("overline")}
-        </p>
-        <h2 id="masthead-title" className="type-display text-[clamp(60px,6.6vw,112px)] leading-[0.84] wrap-anywhere">
-          <span className="block">{t("title_first")}</span>
-          <span className="year block text-[0.82em]">{t("title_second")}</span>
-        </h2>
-        <p className="max-w-[420px] text-[19px] leading-[1.4] text-ink-soft">{t("lead")}</p>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <a href={`#${CHAT_INPUT_ID}`} className={`${ACTION} bg-ink text-surface-0 hover:bg-ink-soft hover:text-surface-0`}>
-            <MessageSquareText size={18} strokeWidth={1.75} aria-hidden="true" />
-            {t("ask")}
-          </a>
-          <a href={`#${LIST_ID}`} className={`${ACTION} px-0 text-ink hover:text-brand`}>
-            {t("browse")}
-            <ArrowDown size={18} strokeWidth={1.75} aria-hidden="true" />
-          </a>
+      <span className={cn("block h-1 w-full", current ? "bg-signal" : "bg-surface-0/50")} />
+    </button>
+  );
+}
+
+/** RV-3, RV-4: every car's cover stacked in one fixed box, the current one shown and linking
+ * to its page; the bars and arrows at the bottom. */
+function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: Carousel }) {
+  const t = useTranslations();
+  const listing = listings[carousel.index];
+  const name = useBuyerListingTitle(listing);
+
+  return (
+    <div className="relative aspect-5/3 min-w-0 overflow-hidden bg-surface-2 max-lg:order-first">
+      <Link
+        href={`/listings/${listing.id}`}
+        aria-label={name}
+        className="absolute inset-0 grid place-items-center text-ink no-underline"
+        data-listing={listing.id}
+      >
+        {listings.map((car, index) =>
+          car.photos[0] ? (
+            <Image
+              key={car.id}
+              src={photoSource(car.photos[0].url)}
+              alt=""
+              fill
+              preload={index === 0}
+              unoptimized
+              sizes="(max-width: 1000px) 100vw, 60vw"
+              className={cn(COVER, index === carousel.index ? "opacity-100" : "opacity-0")}
+            />
+          ) : null,
+        )}
+        {listing.photos.length === 0 && <span className="type-body-sm">{t("card.no_photo")}</span>}
+      </Link>
+      {listings.length > 1 && (
+        <div className="pointer-events-none absolute inset-x-4 bottom-4 flex items-center justify-between gap-2">
+          <div className="pointer-events-auto flex rounded-[3px] bg-ink px-1.5">
+            {listings.map((car, index) => (
+              <CarIndicator key={car.id} listing={car} current={index === carousel.index} onShow={() => carousel.show(index)} />
+            ))}
+          </div>
+          <div className="pointer-events-auto flex gap-2">
+            <Button type="button" size="icon" className={ARROW} onClick={carousel.previous}>
+              <ChevronLeft className="directional" size={22} strokeWidth={2} aria-hidden="true" />
+              <span className="sr-only">{t("masthead.previous")}</span>
+            </Button>
+            <Button type="button" size="icon" className={ARROW} onClick={carousel.next}>
+              <ChevronRight className="directional" size={22} strokeWidth={2} aria-hidden="true" />
+              <span className="sr-only">{t("masthead.next")}</span>
+            </Button>
+          </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** The headline when no car is on sale. */
+function Headline() {
+  const t = useTranslations("masthead");
+  return (
+    <h2 id="masthead-title" className={HEADLINE}>
+      <span className="block">{t("title_first")}</span>
+      <span className="year block text-[0.82em]">{t("title_second")}</span>
+    </h2>
+  );
+}
+
+/** RV-1 to RV-5: the home page's opening spread. A carousel of the first ranked live cars: the
+ * current car's cover beside its name, price and time left, then the two ways in. With no car
+ * on sale, the headline and the two ways in alone. */
+export function Masthead({ listings }: { listings: ListingOut[] }) {
+  const t = useTranslations("masthead");
+  const carousel = useCarousel(listings.length);
+  const listing = listings[carousel.index];
+
+  return (
+    <section
+      aria-roledescription={listing ? t("carousel") : undefined}
+      aria-label={listing ? t("on_sale") : undefined}
+      aria-labelledby={listing ? undefined : "masthead-title"}
+      {...carousel.holdHandlers}
+      className={cn(
+        "-mx-4 -mt-6 grid border-b border-ink md:-mx-[clamp(16px,4.3vw,56px)]",
+        listing && "grid-cols-[0.82fr_1.18fr] max-lg:grid-cols-1",
+      )}
+    >
+      <div className="flex min-w-0 flex-col justify-center gap-8 px-[clamp(16px,4.3vw,56px)] py-[clamp(28px,4vw,58px)]">
+        {listing ? <CarOnSale listing={listing} /> : <Headline />}
+        <Actions />
       </div>
-      <ConceptArtwork preload className="min-h-[440px] max-lg:order-first max-lg:aspect-16/10 max-lg:min-h-0" />
+      {listing && <CarPhotos listings={listings} carousel={carousel} />}
     </section>
   );
 }

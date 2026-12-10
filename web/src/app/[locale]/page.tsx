@@ -4,8 +4,6 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { AuctionList } from "@/components/home/AuctionList";
 import { EmptyNotice } from "@/components/home/EmptyNotice";
-import { Featured } from "@/components/home/Featured";
-import { FEATURED_COUNT, loadFeaturedCars, type FeaturedCar } from "@/components/home/featured-cars";
 import { FilterPanel } from "@/components/home/FilterPanel";
 import { HomeSearch } from "@/components/home/HomeSearch";
 import { LIST_ID } from "@/components/home/list-id";
@@ -31,8 +29,9 @@ interface HomePageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
+// RV-2: the masthead takes turns among the first 5 ranked cars; the rank row shows 3 of them.
 const ROW_QUERIES = {
-  ranked: new URLSearchParams({ sort: "rank", page_size: String(FEATURED_COUNT) }),
+  ranked: new URLSearchParams({ sort: "rank", page_size: "5" }),
   ending: new URLSearchParams({ sort: "ending", page_size: "3" }),
 };
 
@@ -88,26 +87,24 @@ function AllAuctions({ query, firstPage, heading }: AllAuctionsProps) {
   );
 }
 
-/** HM-1 to HM-11: Featured, the two rows and the list, under the chat bar. The rank and ending
- * lists, the list's first page and each featured car's photos are all asked for at once. */
+/** HM-6 to HM-11, RV-1 to RV-5: the masthead's cars, the two rows and the list, under the chat
+ * bar. The rank and ending lists and the list's first page are all asked for at once. */
 async function LiveAuctions({ query }: { query: URLSearchParams }) {
   const t = await getTranslations("browse");
-  const rankedRequest = loadPage(ROW_QUERIES.ranked);
-  const featuredRequest = rankedRequest.then((ranked) => ("code" in ranked ? [] : loadFeaturedCars(ranked.items)));
-  const [ranked, ending, firstPage, featured]: [
-    ListingPage | Problem,
-    ListingPage | Problem,
-    ListingPage | Problem,
-    FeaturedCar[],
-  ] = await Promise.all([rankedRequest, loadPage(ROW_QUERIES.ending), loadPage(pageQuery(query, 1)), featuredRequest]);
+  const [ranked, ending, firstPage] = await Promise.all([
+    loadPage(ROW_QUERIES.ranked),
+    loadPage(ROW_QUERIES.ending),
+    loadPage(pageQuery(query, 1)),
+  ]);
+  const carsOnSale = "code" in ranked ? [] : ranked.items;
 
-  // HM-19: Featured holds the page's h1, so without it the page names itself in a hidden one.
-  const pageHeading = <h1 className="sr-only">{t("home_title")}</h1>;
+  // RV-5: the masthead's current car holds the page's h1, so without one the page names itself in a hidden one.
+  const pageHeading = carsOnSale.length === 0 && <h1 className="sr-only">{t("home_title")}</h1>;
 
   if (!("code" in ranked) && ranked.total === 0) {
     return (
       <HomeSearch>
-        <Masthead />
+        <Masthead listings={[]} />
         {pageHeading}
         <div id={LIST_ID} tabIndex={-1} className={LIST_SECTION}>
           <EmptyNotice>
@@ -120,8 +117,8 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
 
   return (
     <HomeSearch>
-      <Masthead />
-      {featured.length > 0 ? <Featured cars={featured} /> : pageHeading}
+      <Masthead listings={carsOnSale} />
+      {pageHeading}
       {"code" in ranked && <ProblemMessage problem={ranked} />}
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-6">
         <ListingRow title={t("ending_title")} sort="ending" listings={itemsOrProblem(ending)} listQuery={query.toString()} />

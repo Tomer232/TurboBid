@@ -14,7 +14,7 @@ const copy = {
     emptyCleanReason: "No adverse findings in the evidence provided.",
     windowDates: ["01/05/2024", "09/11/2026"],
     uncoveredReason: "Claims history not shown for 01/05/2024 – 09/11/2026.", noLicence: "No readable vehicle licence",
-    grey: "Too little evidence to judge", featured: "Featured", allGreen: "all checks green",
+    grey: "Too little evidence to judge", invoice: "Garage invoice",
     documents: "Documents", publicDocuments: "Facts verified in documents", visits: "Service visits", addDocuments: "Add documents",
     fields: ["Date", "Odometer", "Garage", "Work", "Visit kind"], registered: "Garage registered with the Ministry of Transport: North Auto Service",
     notVerified: "not verified", page1: "page 1",
@@ -30,7 +30,7 @@ const copy = {
     emptyCleanReason: "לא נמצאו ממצאים חריגים במידע שהוצג.",
     windowDates: ["1.5.2024", "9.11.2026"],
     uncoveredReason: "היסטוריית התביעות לא הוצגה מ־1.5.2024 עד 9.11.2026.", noLicence: "אין רישיון רכב קריא",
-    grey: "אין מספיק מידע להערכה", featured: "מומלץ", allGreen: "כל הבדיקות ירוקות",
+    grey: "אין מספיק מידע להערכה", invoice: "חשבונית מוסך",
     documents: "מסמכים", publicDocuments: "עובדות שאומתו במסמכים", visits: "ביקורים במוסך", addDocuments: "הוספת מסמכים",
     fields: ["תאריך", "קילומטראז׳", "מוסך", "עבודה", "סוג הביקור"], registered: "מוסך רשום במשרד התחבורה: North Auto Service",
     notVerified: "לא אומת", page1: "עמוד 1",
@@ -176,16 +176,6 @@ for (const locale of LOCALES) {
     await expect(page.locator('#checks-heading + ul [data-badge="car"]')).toContainText(labels.uncoveredReason);
   });
 
-  test(`037c AC-6: ${locale} Featured requires two green badges`, async ({ page, request }) => {
-    await resetApi(request);
-    await page.goto(`/${locale}`);
-    const feature = page.getByRole("region", { name: labels.featured, exact: true });
-    await expect(feature.getByRole("link")).toHaveAttribute("href", `/${locale}/listings/${LISTING_IDS.endingSoon}`);
-    await expect(feature).toContainText(labels.allGreen);
-    await expect(feature.locator(`[data-listing="${LISTING_IDS.live}"]`)).toHaveCount(0);
-    await expect(feature.getByRole("button")).toHaveCount(0);
-  });
-
   test(`037c AC-5: ${locale} grey Car has a neutral headline`, async ({ page, request }) => {
     await resetApi(request, { endingSoonHasUncoveredClaims: true });
     await page.goto(`/${locale}/listings/${LISTING_IDS.endingSoon}`);
@@ -219,6 +209,9 @@ for (const locale of LOCALES) {
     await page.context().clearCookies();
     await page.goto(`/${locale}${listingPath}`);
     const publicDocuments = page.getByRole("region", { name: labels.publicDocuments, exact: true });
+    // Spec 046 RV-8: the section and the invoice's row open on request.
+    await publicDocuments.getByRole("button", { name: new RegExp(`^${labels.publicDocuments}`) }).click();
+    await publicDocuments.getByRole("button", { name: new RegExp(`^${labels.invoice}`) }).click();
     const publicRows = publicDocuments.getByRole("group", { name: labels.visits, exact: true }).getByRole("listitem");
     await expect(publicRows).toHaveCount(2);
     await expect(publicRows.first()).toContainText(labels.registered);

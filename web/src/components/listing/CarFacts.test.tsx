@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ListingDetailOut } from "@/lib/api/types";
 import { endingSoonListing, liveListing } from "../../../test/fixtures.mjs";
@@ -89,11 +89,23 @@ describe("the specs table (CP-9, spec 026)", () => {
   });
 });
 
+/** The button of a document row, found by the start of its name. */
+function documentRow(name: RegExp): HTMLElement {
+  return screen.getByRole("button", { name });
+}
+
+function openSection(name: RegExp = /^Facts verified in documents/) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
 describe("the documents on the listing page (W-2)", () => {
   it("shows each verified document fact with its value, quote and page, never a file name", () => {
     renderInApp(<DocumentFacts documents={listing.documents} />);
+    openSection();
+    fireEvent.click(documentRow(/^Insurance claims report/));
     expect(screen.getByText("Damage type")).toBeInTheDocument();
     expect(screen.getByText("Partial damage")).toBeInTheDocument();
+    fireEvent.click(documentRow(/^Inspection report/));
     expect(screen.getByText("Brakes")).toBeInTheDocument();
     expect(screen.getByText("Fault")).toBeInTheDocument();
     expect(screen.getByText("רפידות בלם קדמיות שחוקות")).toHaveAttribute("dir", "auto");
@@ -106,7 +118,79 @@ describe("the documents on the listing page (W-2)", () => {
       document_type: "other",
       facts: [{ id: "equipment-1", name: "equipment.1", value: "Immobiliser", quote: "Immobiliser fitted", page: 2 }],
     }]} />, { locale });
+    openSection(locale === "en" ? /^Facts verified in documents/ : /^עובדות שאומתו במסמכים/);
+    fireEvent.click(documentRow(locale === "en" ? /^Other document/ : /^מסמך אחר/));
     expect(screen.getByRole("group", { name: locale === "en" ? "Equipment" : "אבזור" })).toHaveTextContent("Immobiliser");
     expect(screen.getByText("Immobiliser fitted")).toHaveAttribute("dir", "auto");
+  });
+});
+
+describe("the documents section, collapsed (spec 046 RV-8)", () => {
+  it("AC-7: on load, one bar with the title, the document count and no facts", () => {
+    renderInApp(<DocumentFacts documents={listing.documents} />);
+    const section = screen.getByRole("button", { name: /^Facts verified in documents/ });
+    expect(section).toHaveAttribute("aria-expanded", "false");
+    expect(section).toHaveTextContent("3 documents");
+    expect(screen.queryByRole("button", { name: /^Insurance claims report/ })).toBeNull();
+    expect(screen.queryByText("Damage type")).toBeNull();
+  });
+
+  it("AC-7: opened, one row per document; opening a row shows its facts; opening another closes the first", () => {
+    renderInApp(<DocumentFacts documents={listing.documents} />);
+    openSection();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    const claims = documentRow(/^Insurance claims report/);
+    const inspection = documentRow(/^Inspection report/);
+    expect(screen.queryByText("Damage type")).toBeNull();
+
+    fireEvent.click(claims);
+    expect(claims).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Damage type")).toBeInTheDocument();
+
+    fireEvent.click(inspection);
+    expect(claims).toHaveAttribute("aria-expanded", "false");
+    expect(inspection).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByText("Damage type")).toBeNull();
+    expect(screen.getByText("Brakes")).toBeInTheDocument();
+  });
+
+  it("RV-8.b: an open row is a box of at most 150px that scrolls inside and can be focused", () => {
+    renderInApp(<DocumentFacts documents={listing.documents} />);
+    openSection();
+    fireEvent.click(documentRow(/^Insurance claims report/));
+    const facts = document.getElementById(documentRow(/^Insurance claims report/).getAttribute("aria-controls")!)!;
+    expect(facts).toHaveClass("max-h-[150px]", "overflow-y-auto");
+    expect(facts).toHaveAttribute("tabindex", "0");
+  });
+
+  it.each([
+    ["en", "Insurance claims report", "1 claim · Issued 15/11/2026"],
+    ["he", "דוח תביעות ביטוח", "תביעה אחת · הופק ב-15.11.2026"],
+  ] as const)("RV-8.d: in %s, a claims report sums up as its claim count and issue date", (locale, name, summary) => {
+    renderInApp(<DocumentFacts documents={listing.documents} />, { locale });
+    openSection(locale === "en" ? /^Facts verified in documents/ : /^עובדות שאומתו במסמכים/);
+    expect(screen.getByRole("button", { name: new RegExp(`^${name}`) })).toHaveTextContent(`${name}${summary}`);
+  });
+
+  it("RV-8.d: a licence sums up as its colour and use, a garage invoice as its visit, a policy as its end", () => {
+    const base = listing.documents[0];
+    renderInApp(<DocumentFacts documents={[
+      { ...base, id: "licence", facts: [
+        { id: "c", name: "colour", value: "White", quote: "White", page: 1 },
+        { id: "u", name: "use", value: "private", quote: "Private", page: 1 },
+      ] },
+      { ...base, id: "invoice", document_type: "garage_invoice", facts: [
+        { id: "d", name: "service_visit.1.date", value: "2025-07-31", quote: "31/07/25", page: 1 },
+        { id: "o", name: "service_visit.1.odometer", value: 10043, quote: "10043", page: 1 },
+        { id: "k", name: "service_visit.1.kind", value: "routine", quote: "Periodic service", page: 1 },
+      ] },
+      { ...base, id: "policy", document_type: "insurance_policy", facts: [
+        { id: "t", name: "policy_period.to", value: "2027-07-31", quote: "31/07/2027", page: 1 },
+      ] },
+    ]} />);
+    openSection();
+    expect(documentRow(/^Vehicle licence/)).toHaveTextContent("White · Private · Issued");
+    expect(documentRow(/^Garage invoice/)).toHaveTextContent("Routine service · 10,043 km · 31/07/2025 · Issued");
+    expect(documentRow(/^Insurance policy/)).toHaveTextContent("Valid until 31/07/2027 · Issued");
   });
 });

@@ -233,7 +233,7 @@ test("AC-20 (SW-4 to SW-7): selling words open the sell view; every message afte
   await expect(bar(page).getByRole("button", { name: "Send" })).toBeVisible();
   await expect(log(page)).toContainText("Still needed: the plate number, the current mileage in km");
   await expect(log(page)).toContainText("You can also give a reserve price");
-  await expect(page.getByRole("region", { name: "Featured" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "On sale now" })).toHaveCount(0);
 
   await say(page, "4567890");
   await expect(log(page)).toContainText("The registry lists this car as off the road, so it cannot be listed.");
