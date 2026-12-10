@@ -13,12 +13,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 - Read whole vehicle documents into a fixed fact catalogue, scrub private details and money, and build searchable chunks from verified facts. The assistant and search filters use the Seller and Car badges (spec 037a).
 - Score Seller disclosure and Car findings separately using catalogue facts, with ownership-window claims and service checks, notices, and automatic rechecks of existing live documents (spec 037b, ADR 008).
 - The web app shows Seller and Car badges with separate notices, groups document findings by kind, and points sellers to the Har HaBituach report when claims evidence is missing (spec 037c).
-- Confirm a bid's exact amount in a dialog before it is sent, and select the prefilled amount on focus so typing replaces it (spec 044 B-14, B-15).
 
 ### Changed
 
 - Restyle the web app in Photo Finish with cream paper, ink, a vermilion brand rule, lilac for the assistant, bundled fonts and an editorial masthead with labelled concept artwork (spec 039).
-- Refuse bids above ₪5,000,000 (`422 bid_too_high`), starting prices outside ₪500 to ₪5,000,000 and reserves above ₪5,000,000, in the API, the sell chat and the web forms (spec 044 B-13, L-20).
 
 ### Fixed
 
