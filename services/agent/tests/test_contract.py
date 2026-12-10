@@ -58,6 +58,7 @@ def test_ac1_every_route_is_internal():
         "/internal/v1/photos/review",
         "/internal/v1/sell/fields",
         "/internal/v1/sell/plate-photo",
+        "/internal/v1/translations",
     }
 
 

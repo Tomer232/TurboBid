@@ -31,6 +31,7 @@ from listing import (
     live_documents,
     notifications,
     photos,
+    question_translation,
     questions,
     registry_routes,
     sell_chat,
@@ -144,6 +145,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(documents.router, prefix=API_PREFIX)
     app.include_router(photos.router, prefix=API_PREFIX)
     app.include_router(questions.router, prefix=API_PREFIX)
+    app.include_router(question_translation.router, prefix=API_PREFIX)
     app.include_router(notifications.router, prefix=API_PREFIX)
     app.include_router(auction.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(listings.internal_router, prefix=INTERNAL_PREFIX)

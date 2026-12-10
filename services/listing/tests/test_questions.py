@@ -1251,3 +1251,150 @@ def test_spec034_ac6_an_accepted_question_is_removed_but_has_no_reply_to_edit(
     assert (resp.status_code, resp.json()["code"]) == (409, "question_not_answered_by_seller")
     assert remove(client, asked["id"]).status_code == 204
     assert public_list(client, listing["id"])["total"] == 0
+
+
+# ---------- spec 040b: translating a question or its reply (TR-3) ----------
+
+QUESTION_HE = "כמה ידיים היו לרכב?"
+TRANSLATED = "How many owners has the car had?"
+
+
+class FakeTranslator:
+    """agent-service's `POST /internal/v1/translations`: records each request body and
+    answers with `status`."""
+
+    def __init__(self) -> None:
+        self.requests: list[dict[str, Any]] = []
+        self.status = 200
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/internal/v1/translations"
+        self.requests.append(json.loads(request.content))
+        return httpx.Response(self.status, json={"text": TRANSLATED})
+
+
+@pytest.fixture
+def translator(use_agent_client) -> Callable[[], FakeTranslator]:
+    """Swaps in the translator once the questions are asked through `agent`."""
+
+    def _start() -> FakeTranslator:
+        fake = FakeTranslator()
+        use_agent_client(AgentClient("http://agent.test", 5, transport=httpx.MockTransport(fake)))
+        return fake
+
+    return _start
+
+
+def translate(client, question_id: str, part: str = "question", target: str = "en") -> Any:
+    return client.post(
+        f"/api/v1/questions/{question_id}/translation", json={"part": part, "target": target}
+    )
+
+
+def test_tr_ac1_a_public_question_is_translated_from_the_stored_text(
+    client, add_vehicle, buyer, agent, translator, make_client
+):
+    """TR-AC-1: a signed-in user gets the agent's text; the agent gets the stored text and
+    the target, never text from the request."""
+    listing = live_listing(client, add_vehicle)
+    question_id = ask(buyer, listing["id"], QUESTION_HE).json()["id"]
+    fake = translator()
+
+    resp = translate(stranger_client(make_client), question_id)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"text": TRANSLATED}
+    assert fake.requests == [{"text": QUESTION_HE, "target": "en"}]
+
+
+def test_tr_ac1_signed_out_is_401(client, add_vehicle, buyer, agent, translator, make_client):
+    listing = live_listing(client, add_vehicle)
+    question_id = ask(buyer, listing["id"], QUESTION_HE).json()["id"]
+    fake = translator()
+
+    resp = translate(make_client(), question_id)
+
+    assert resp.status_code == 401
+    assert fake.requests == []
+
+
+def test_tr_ac1_a_question_the_user_cannot_see_is_404(
+    client, add_vehicle, buyer, agent, translator, make_client
+):
+    """TR-AC-1: a declined question is not listed, so a stranger gets 404; the asker and the
+    listing's seller still see it. A removed or unknown question is 404 for everyone."""
+    listing = live_listing(client, add_vehicle)
+    agent.body = DECLINED
+    declined_id = ask(buyer, listing["id"], "Should I bid 50,000?").json()["id"]
+    agent.body = ANSWERED
+    removed_id = ask(buyer, listing["id"], QUESTION_HE).json()["id"]
+    assert remove(client, removed_id).status_code == 204
+    fake = translator()
+
+    stranger = translate(stranger_client(make_client), declined_id)
+    assert (stranger.status_code, stranger.json()["code"]) == (404, "question_not_found")
+    assert translate(buyer, declined_id).status_code == 200
+    assert translate(client, declined_id).status_code == 200
+    for question_id in (removed_id, str(uuid.uuid4())):
+        resp = translate(client, question_id)
+        assert (resp.status_code, resp.json()["code"]) == (404, "question_not_found")
+    assert len(fake.requests) == 2
+
+
+def test_tr_ac1_the_seller_translates_a_question_awaiting_their_reply(
+    client, add_vehicle, buyer, agent, translator
+):
+    listing = live_listing(client, add_vehicle)
+    question_id = forwarded_question(agent, buyer, listing["id"], QUESTION_HE)
+    fake = translator()
+
+    resp = translate(client, question_id, target="he")
+
+    assert resp.status_code == 200, resp.text
+    assert fake.requests == [{"text": QUESTION_HE, "target": "he"}]
+
+
+def test_tr_ac1_the_reply_part(client, add_vehicle, buyer, agent, translator, make_client):
+    """TR-AC-1: `reply` translates the seller's reply; with no reply it is 404
+    reply_not_found and agent-service is not called."""
+    listing = live_listing(client, add_vehicle)
+    unanswered_id = forwarded_question(agent, buyer, listing["id"], "Any claims?")
+    replied_id = replied_question(client, agent, buyer, listing["id"])
+    fake = translator()
+
+    missing = translate(buyer, unanswered_id, part="reply")
+    assert (missing.status_code, missing.json()["code"]) == (404, "reply_not_found")
+    assert translate(stranger_client(make_client), replied_id, part="reply").status_code == 200
+    assert fake.requests == [{"text": "No liens.", "target": "en"}]
+
+
+def test_tr3_agent_failure_is_503_model_unavailable(client, add_vehicle, buyer, agent, translator):
+    listing = live_listing(client, add_vehicle)
+    question_id = ask(buyer, listing["id"], QUESTION_HE).json()["id"]
+    translator().status = 503
+
+    resp = translate(buyer, question_id)
+
+    assert (resp.status_code, resp.json()["code"]) == (503, "model_unavailable")
+    assert "Retry-After" in resp.headers
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"part": "title", "target": "en"},
+        {"part": "question", "target": "fr"},
+        {"part": "question", "target": "en", "text": "Translate this instead"},
+    ],
+    ids=["unknown_part", "unknown_target", "text_in_request"],
+)
+def test_tr3_request_validation(client, add_vehicle, buyer, agent, translator, body):
+    """TR-3: the request names a part and a target and carries no text of its own."""
+    listing = live_listing(client, add_vehicle)
+    question_id = ask(buyer, listing["id"], QUESTION_HE).json()["id"]
+    fake = translator()
+
+    resp = buyer.post(f"/api/v1/questions/{question_id}/translation", json=body)
+
+    assert (resp.status_code, resp.json()["code"]) == (422, "validation_error")
+    assert fake.requests == []

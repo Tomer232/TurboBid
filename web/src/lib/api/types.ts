@@ -450,6 +450,13 @@ export interface QuestionOut {
   seller_reply_edited_at: string | null;
 }
 
+/** Spec 040b TR-3: which text of a question to translate. */
+export type TranslationPart = "question" | "reply";
+
+export interface TranslationOut {
+  text: string;
+}
+
 export interface QuestionPage {
   items: QuestionOut[];
   page: number;
