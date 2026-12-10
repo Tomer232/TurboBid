@@ -2,7 +2,8 @@
 (EV-7). Run from the repository root on the instance (infra/README.md).
 
 Exit codes: 0 every target met (or nothing run without --yes), 1 a target missed, 2 the
-sets or the settings are not valid.
+sets or the settings are not valid. `python -m eval cleanup <results file>` removes a run's
+questions and exits non-zero if any removal fails (D-20).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from typing import Any, TextIO
 
 from tb_common.settings import SettingsError
 
+from eval.cleanup import cleanup
 from eval.estimate import estimate_run
 from eval.judge import Judge
 from eval.pacing import QUESTIONS_PER_LISTING_PER_HOUR, WINDOW_SECONDS, AnswerPacer
@@ -78,7 +80,12 @@ class Connections:
     judge: Judge | None
 
 
-def parse_options(argv: list[str]) -> RunOptions:
+@dataclass(frozen=True)
+class CleanupOptions:
+    results_file: Path
+
+
+def parse_options(argv: list[str]) -> RunOptions | CleanupOptions:
     parser = argparse.ArgumentParser(prog="python -m eval")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="run labelled sets against the deployed services")
@@ -88,7 +95,11 @@ def parse_options(argv: list[str]) -> RunOptions:
     run.add_argument("--partial", action="store_true", help="skip the R-6 count check")
     run.add_argument("--label", default="run", type=label_text)
     run.add_argument("--yes", action="store_true", help="make the model calls")
+    cleanup_command = commands.add_parser("cleanup", help="remove a run's evaluation questions")
+    cleanup_command.add_argument("results_file", type=Path)
     arguments = parser.parse_args(argv)
+    if arguments.command == "cleanup":
+        return CleanupOptions(arguments.results_file)
     unknown = set(arguments.sets) - set(RUNNABLE_SETS)
     if unknown:
         parser.error(f"unknown set: {', '.join(sorted(unknown))}")
@@ -306,8 +317,10 @@ def current_commit(repo: Path) -> str:
 def main(argv: list[str] | None = None) -> int:
     options = parse_options(sys.argv[1:] if argv is None else argv)
     try:
-        settings = EvalSettings.from_env()
+        settings = EvalSettings.from_env(validate_judge=isinstance(options, RunOptions))
     except SettingsError as invalid:
         print(f"The settings are not valid; nothing was run: {invalid}")
         return NOT_VALID
+    if isinstance(options, CleanupOptions):
+        return cleanup(options.results_file, settings, sys.stdout)
     return run(options, settings, Path.cwd())

@@ -132,11 +132,11 @@ class Services:
             "results"
         ]
 
-    def sign_in(self, email: str, password: str) -> None:
+    def sign_in(self, email: str, password: str, *, create_account: bool = True) -> None:
         """Sign in as the evaluation user, creating it on the first run (EV-10)."""
         credentials = {"email": email, "password": password}
         response = self._listing.post("/api/v1/sessions", json=credentials)
-        if response.status_code == 401:
+        if response.status_code == 401 and create_account:
             account = {**credentials, "display_name": EVAL_USER_DISPLAY_NAME, "locale": "he"}
             response = self._listing.post("/api/v1/users", json=account)
         _json(response, "sign-in")
@@ -154,10 +154,22 @@ class Services:
         )
         return _json(response, "ask")
 
+    def remove_question(self, question_id: uuid.UUID) -> None:
+        """Remove a question through the signed-in asker's public route (D-20)."""
+        response = self._listing.delete(
+            f"/api/v1/questions/{question_id}", headers=self._session_headers
+        )
+        _require_success(response, "remove question")
+
 
 def _json(response: httpx.Response, route: str) -> dict[str, Any]:
+    _require_success(response, route)
+    return response.json()
+
+
+def _require_success(response: httpx.Response, route: str) -> None:
     if response.is_success:
-        return response.json()
+        return
     try:
         code = response.json().get("code")
     except ValueError:

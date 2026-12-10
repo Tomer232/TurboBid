@@ -124,6 +124,7 @@ class FakeServices:
 
     def __init__(self) -> None:
         self.listing_ids = {LISTING_ID}
+        self.question_ids: set[str] = set()
         self.answers: dict[str, dict[str, Any]] = {}
         self.read_fields: list[dict[str, Any]] = [
             {"name": "plate", "value": "1234567", "quote": "12-345-67", "page": 1},
@@ -177,6 +178,8 @@ class FakeServices:
                 if request.headers.get("cookie") != EVAL_SESSION_COOKIE:
                     return httpx.Response(401, json={"code": "not_authenticated"})
                 return self.ask(json.loads(request.content)["text"])
+            case ("DELETE", "listing.test", path) if path.startswith("/api/v1/questions/"):
+                return self.remove_question(request)
             case ("POST", "agent.test", "/internal/v1/documents/read"):
                 body = json.loads(request.content)
                 reading = {"document_id": body["document_id"], "outcome": "read"}
@@ -198,7 +201,17 @@ class FakeServices:
         if text not in self.answers:
             return httpx.Response(500, json={"code": "internal_error"})
         stored = {"id": str(uuid.uuid4()), "text": text, **self.answers[text]}
+        self.question_ids.add(stored["id"])
         return httpx.Response(201, json=stored)
+
+    def remove_question(self, request: httpx.Request) -> httpx.Response:
+        if request.headers.get("cookie") != EVAL_SESSION_COOKIE:
+            return httpx.Response(401, json={"code": "not_authenticated"})
+        question_id = request.url.path.rsplit("/", 1)[-1]
+        if question_id not in self.question_ids:
+            return httpx.Response(404, json={"code": "question_not_found"})
+        self.question_ids.remove(question_id)
+        return httpx.Response(204)
 
     @staticmethod
     def listing_detail() -> dict[str, Any]:
