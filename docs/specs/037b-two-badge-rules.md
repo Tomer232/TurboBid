@@ -52,7 +52,7 @@ A badge's colour is the worst colour any firing rule gives (red, yellow, then gr
 | `seller.licence_colour_mismatch` | seller | red | licence and registry paint colours differ (028) and the colour-change flag is off |
 | `seller.licence_ownership_date_mismatch` | seller | red | the licence ownership date differs from the start of the last owner period |
 | `seller.no_licence` | seller | yellow | no read licence |
-| `seller.licence_incomplete` | seller | yellow | a read licence where plate, chassis number, model, year or validity date is missing, unverified or does not match the registry, and no red rule fires |
+| `seller.licence_incomplete` | seller | yellow | a read licence where plate, chassis number, model or validity date is missing, unverified or does not match the registry, or a verified year differs from it (045 LQ-7), and no red rule fires |
 | `seller.photo_colour_mismatch` | seller | yellow | the photo colour disagrees with the papers (029, ADR 007) |
 | `seller.claims_not_covered` | seller | yellow | the window is not covered (OW-2). Params: the window's dates and each uncovered stretch |
 | `seller.claims_report_not_original` | seller | yellow | the window would be covered if scanned or photographed reports counted. Fires instead of `seller.claims_not_covered` |
