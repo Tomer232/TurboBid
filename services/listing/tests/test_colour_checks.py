@@ -146,12 +146,19 @@ def _store_licence(client: TestClient, document_id: str, colour: str) -> None:
             "issuer": "Test registry",
             "fields": [
                 {
+                    "name": "plate",
+                    "value": "1234567",
+                    "quote": "1234567",
+                    "page": 1,
+                    "status": "verified",
+                },
+                {
                     "name": "colour",
                     "value": colour,
                     "quote": colour,
                     "page": 1,
                     "status": "verified",
-                }
+                },
             ],
         },
     )

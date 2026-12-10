@@ -10,7 +10,9 @@ from functools import partial
 
 import pytest
 from listing import listing_card
+from listing.answer_context import answer_request
 from listing.badge_rules import BadgeResult, Coverage
+from listing.colour_checks import load_colour_evidence
 from listing.evaluation import store_badges
 from listing.models import (
     Badge,
@@ -22,6 +24,7 @@ from listing.models import (
     Mileage,
     ModelSpec,
     Ownership,
+    Question,
 )
 from listing.registry_sources import SAFETY_FLAGS
 from listing_testkit import (
@@ -480,6 +483,89 @@ def test_ac4_vin_differing_only_by_case_spaces_or_dashes_does_not_block(
     body = evaluate(client, listing_id).json()
     assert body["blocked"] is None
     assert [b["badge"] for b in body["badges"]] == ["seller", "car"]
+
+
+@pytest.mark.parametrize("vin_present", [True, False])
+def test_041_wc1_ac1_unconfirmed_licence_blocks(client, add_vehicle, engine, vin_present: bool):
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    fields = [field("plate", "7654321", "unverified"), field("colour", "כחול")]
+    if vin_present:
+        fields.append(field("vin", "OTHERVIN000000009", "unverified"))
+    stored = put_reading(client, reading(document_id, "vehicle_licence", fields))
+    assert stored.json() == {"status": "unreadable"}
+    for attempt in range(2):
+        blocked = evaluate(client, listing_id).json()["blocked"]
+        assert blocked == {"code": "licence_unconfirmed", "fields": []}
+        assert transition(client, listing_id, "live").status_code == 409
+        assert transition(client, listing_id, "check_failed", blocked["code"]).status_code == 200
+        seller = client.get(f"/api/v1/listings/{listing_id}").json()
+        assert seller["status"] == "check_failed"
+        assert seller["status_reason"]["code"] == "licence_unconfirmed"
+        assert seller["colour_check"]["licence"]["label"] is None
+        [licence] = seller["documents"]
+        assert licence["licence_issue"] == {"code": "licence_unconfirmed", "plate": None}
+        assert licence["facts"] == facts_of(engine, listing_id, "document") == []
+        if attempt == 0:
+            submit(client, listing_id)
+
+
+def test_041_wc2_ac2_mismatched_licence_is_quarantined_until_deleted(
+    client, add_vehicle, engine, db
+):
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    fields = [field("plate", "7654321"), field("vin", VIN), field("colour", "כחול")]
+    stored = put_reading(client, reading(document_id, "vehicle_licence", fields))
+    assert stored.json() == {"status": "other_car"}
+    blocked = evaluate(client, listing_id).json()["blocked"]
+    assert blocked == {
+        "code": "licence_mismatch",
+        "fields": [{"name": "plate", "registry": PLATE, "licence": "7654321"}],
+    }
+    assert transition(client, listing_id, "check_failed", blocked["code"]).status_code == 200
+    path = f"/api/v1/listings/{listing_id}"
+    seller = client.get(path).json()
+    assert seller["colour_check"]["licence"]["label"] is None
+    assert facts_of(engine, listing_id, "document") == []
+    [licence] = seller["documents"]
+    assert licence["licence_issue"] == {"code": "licence_mismatch", "plate": "7654321"}
+    assert licence["facts"] == []
+
+    listing = db.get(Listing, uuid.UUID(listing_id))
+    question = Question(id=uuid.uuid4(), text="What colour is the car?", language="en")
+    answer = answer_request(db, listing, question)
+    assert answer.listing.document_revisions == {}
+    assert all(fact.document_id is None for fact in answer.facts)
+    _, inputs = load_colour_evidence(db, listing.id, NOW.date())
+    assert not inputs.documents
+    assert all(fact.document_id is None for fact in inputs.facts)
+
+    submit(client, listing_id)
+    late_reading = reading(document_id, "vehicle_licence", [field("plate", PLATE)])
+    assert put_reading(client, late_reading).json() == {"status": "other_car"}
+    assert evaluate(client, listing_id).json()["blocked"] == blocked
+    assert transition(client, listing_id, "check_failed", blocked["code"]).status_code == 200
+    assert client.delete(f"{path}/documents/{document_id}").status_code == 204
+    submit(client, listing_id)
+    result = evaluate(client, listing_id).json()
+    assert result["blocked"] is None
+    assert [badge["badge"] for badge in result["badges"]] == ["seller", "car"]
+
+
+@pytest.mark.parametrize(("name", "value"), [("plate", PLATE), ("vin", VIN)])
+def test_041_wc1_one_verified_matching_identifier_is_enough(
+    client, add_vehicle, engine, name: str, value: str
+):
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    assert put_reading(
+        client, reading(document_id, "vehicle_licence", [field(name, value)])
+    ).json() == {"status": "read"}
+    assert evaluate(client, listing_id).json()["blocked"] is None
 
 
 def test_ac5_contradicting_licence_on_a_live_listing_is_another_cars(client, add_vehicle, engine):

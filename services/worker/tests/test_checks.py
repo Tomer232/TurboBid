@@ -292,6 +292,21 @@ def test_ac9_blocked_licence_fails_with_both_values_and_stores_no_card(services,
     assert services.calls_to("store_card") == []
 
 
+def test_041_wc1_ac1_unconfirmed_licence_fails_the_submission(services, check_deps) -> None:
+    services.overrides["evaluate"] = lambda _r: httpx.Response(
+        200, json={"blocked": {"code": "licence_unconfirmed", "fields": []}}
+    )
+    created(check_deps)
+
+    assert services.transitions == [
+        {
+            "to": "check_failed",
+            "reason": {"code": "licence_unconfirmed", "message": "", "details": {"fields": []}},
+        }
+    ]
+    assert services.calls_to("store_card") == []
+
+
 def test_ac10_rejected_reading_fails_with_internal_error_and_logs_the_listing(
     services, check_deps, caplog
 ):

@@ -15,11 +15,9 @@ from listing.app import create_app
 from listing.models import Badge, Document, Fact, Listing, Outbox, Vehicle
 from listing.settings import Settings
 from listing_testkit import (
-    add_document,
     alembic_config,
     create_listing,
     make_live,
-    pdf_bytes,
     recreate_database,
     sign_up,
     transition,
@@ -54,22 +52,27 @@ def test_037b_ac20_migration_and_first_service_start(
         sign_up(client)
         live_id = uuid.UUID(make_live(client, "1234567")["id"])
         closed_id = uuid.UUID(make_live(client, "7654321")["id"])
-        document_id = uuid.UUID(add_document(client, str(live_id), pdf_bytes()).json()["id"])
+        document_id = uuid.uuid4()
         failed_id = create_listing(client, "1111111")["id"]
-        failed_document_id = add_document(client, failed_id, pdf_bytes()).json()["id"]
+        failed_document_id = str(uuid.uuid4())
         assert client.post(f"/api/v1/listings/{failed_id}/submit").status_code == 202
         assert transition(client, failed_id, "check_failed", "licence_mismatch").status_code == 200
         with Session(engine) as db:
             db.get(Listing, closed_id).status = "closed"
             db.get(Listing, closed_id).rank_key = 17
-            document = db.get(Document, document_id)
-            document.status = "read"
-            document.document_type = "vehicle_licence"
-            document.summary = "An invalidated synthetic reading."
-            failed_document = db.get(Document, uuid.UUID(failed_document_id))
-            failed_document.status = "read"
-            failed_document.document_type = "vehicle_licence"
-            failed_document.check_status = "done"
+            db.execute(
+                text(
+                    "INSERT INTO listing.documents (id, listing_id, s3_key, original_filename, "
+                    "content_type, size_bytes, sha256, status, document_type, summary, "
+                    "check_attempt) VALUES (:id, :listing, 'k', 'licence.pdf', 'application/pdf', "
+                    "1, :sha, 'read', 'vehicle_licence', 'An invalidated synthetic reading.', "
+                    ":attempt)"
+                ),
+                [
+                    {"id": document_id, "listing": live_id, "sha": "0" * 64, "attempt": 1},
+                    {"id": failed_document_id, "listing": failed_id, "sha": "1" * 64, "attempt": 0},
+                ],
+            )
             db.add(
                 Fact(
                     id=uuid.uuid4(),
@@ -116,6 +119,7 @@ def test_037b_ac20_migration_and_first_service_start(
         with Session(engine) as db:
             assert db.query(Badge).count() == 0
             assert db.query(Fact).filter_by(source="document").count() == 0
+        command.upgrade(cfg, "head")
         for _ in range(2):
             with TestClient(app), Session(engine) as db:
                 assert {(b.listing_id, b.badge) for b in db.query(Badge)} == {
@@ -1130,6 +1134,66 @@ def _seed_listing_0024(engine: Engine, plate: str) -> tuple[uuid.UUID, uuid.UUID
             {"id": document_id, "listing": listing_id, "sha": "0" * 64},
         )
     return listing_id, document_id
+
+
+def test_0025_041_wc2_ac2_quarantines_legacy_failed_licences(database_url: str) -> None:
+    url, engine = _scratch_database(database_url, "_mig0025")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0024")
+    cases = [
+        ("1000521", "7654321", "verified", "other_car", "licence_mismatch"),
+        ("1000522", "7654321", "unverified", "unreadable", "licence_unconfirmed"),
+        ("1000523", "100-05-23", "verified", "read", None),
+    ]
+    expected = {}
+    for plate, read_plate, verification, status, code in cases:
+        listing_id, document_id = _seed_listing_0024(engine, plate)
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE listing.listings SET status = 'check_failed' WHERE id = :id"),
+                {"id": listing_id},
+            )
+            conn.execute(
+                text(
+                    "UPDATE listing.documents SET status = 'read', document_type = "
+                    "'vehicle_licence' WHERE id = :id"
+                ),
+                {"id": document_id},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO listing.facts (id, listing_id, document_id, source, name, "
+                    "value, status, as_of) VALUES (:id, :listing, :document, 'document', "
+                    "'plate', CAST(:value AS jsonb), :status, '2026-12-01')"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "listing": listing_id,
+                    "document": document_id,
+                    "value": json.dumps(read_plate),
+                    "status": verification,
+                },
+            )
+        expected[document_id] = (status, code, plate, read_plate)
+
+    command.upgrade(cfg, "0025")
+    with Session(engine) as db:
+        for document_id, (status, code, plate, read_plate) in expected.items():
+            document = db.get(Document, document_id)
+            assert document.status == status
+            if code == "licence_mismatch":
+                assert document.licence_block == {
+                    "code": code,
+                    "plate": read_plate,
+                    "fields": [{"name": "plate", "registry": plate, "licence": read_plate}],
+                }
+            elif code == "licence_unconfirmed":
+                assert document.licence_block == {"code": code, "plate": None, "fields": []}
+            else:
+                assert document.licence_block is None
+        [fact] = db.query(Fact).all()
+        assert fact.value == "100-05-23"
+    engine.dispose()
 
 
 def _apply_catalogue_cutover(engine: Engine, document_id: uuid.UUID, at: datetime) -> None:
