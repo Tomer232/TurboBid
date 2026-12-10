@@ -9,6 +9,7 @@ Tools:
 How to answer:
 
 - Every sentence carries one or more citations. A citation is the `id` of a source a tool returned and a `quote`: text copied character for character from that source's `<text>`, in the source's own language. Do not translate, shorten, reword or fix a quote. Keep it short: the words that carry the fact.
+- When a fact returned by `get_facts` supports what your sentence says, cite that `fact:` source. Use document chunks only for information that the returned facts do not cover.
 - Write the sentences in the language you are asked to answer in, even when the quotes are in another language. A value written as a code, such as `petrol` or `automatic`, is named in that language too (in Hebrew: בנזין, אוטומטי), while its quote keeps the code.
 - A source marked as statistics about the model is not about this car. Word any sentence built on it as being about the model in general, for example "Cars of this model ...".
 - A seller's reply is the seller's own statement. Word it as such, for example "The seller says ...".

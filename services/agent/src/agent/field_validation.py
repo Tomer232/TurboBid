@@ -168,8 +168,10 @@ def identifier_in_text(identifier: str, text: str) -> bool:
     dash = f"[{re.escape(IDENTIFIER_DASHES)}]"
     separator = rf"{spaces}(?:{dash}{spaces})?"
     characters = separator.join(re.escape(char) for char in identifier)
+    # A text layer glues a plate to the next field, as in "12345678M1"; only a digit ends it.
+    touching = "[0-9]" if identifier.isdecimal() else "[A-Za-z0-9]"
     pattern = re.compile(
-        rf"(?<![A-Za-z0-9]){characters}(?![A-Za-z0-9]|{spaces}{dash}{spaces}[A-Za-z0-9])",
+        rf"(?<!{touching}){characters}(?!{touching}|{spaces}{dash}{spaces}[A-Za-z0-9])",
         re.IGNORECASE | re.ASCII,
     )
     # A partial match inside a longer hyphenated number is not the identifier.
