@@ -1125,6 +1125,57 @@ def test_spec031_ac2_no_sentence_passing_the_quote_check_gives_not_provided(clie
 
 
 @pytest.mark.parametrize(
+    ("language", "question", "note", "expected"),
+    [
+        ("en", TWO_PART_QUESTION, NOTE + "}", NOTE),
+        (
+            "he",
+            "כמה בעלים היו לרכב, ומתי הוחלפה שרשרת התזמון?",
+            ' [ { " המסמכים לא מציינים מתי הוחלפה שרשרת התזמון.}" ] ',
+            "המסמכים לא מציינים מתי הוחלפה שרשרת התזמון.",
+        ),
+    ],
+    ids=["english", "hebrew"],
+)
+def test_spec031_pa2_trims_json_delimiters_from_partial_answer_notes(
+    client: TestClient,
+    bedrock: FakeBedrockRuntime,
+    language: str,
+    question: str,
+    note: str,
+    expected: str,
+) -> None:
+    """PA-2 / NF-24: the assistant's note is plain text in the buyer's language."""
+    bedrock.replies = [call("get_facts"), partly(OWNERS_SENTENCE, note=note)]
+
+    result = ask(client, question_body(uuid.uuid4(), text=question, language=language))
+
+    assert result["outcome"] == "partly_answered"
+    assert result["unanswered_note"] == expected
+
+
+def test_spec031_trims_json_delimiters_from_cited_sentences(
+    client: TestClient, bedrock: FakeBedrockRuntime
+) -> None:
+    """PA-1: keep the sentence and checked citation, and drop delimiter-only text."""
+    citation = (f"fact:{OWNERS_FACT_ID}", "owner_count: 2")
+    bedrock.replies = [
+        call("get_facts"),
+        answer(
+            sentence(' ["The car has had 2 owners.}"] ', citation),
+            sentence(' { "] } ', citation),
+        ),
+    ]
+
+    result = ask(client, question_body(uuid.uuid4()))
+
+    assert result["outcome"] == "answered"
+    (only,) = result["sentences"]
+    assert only["text"] == "The car has had 2 owners."
+    assert [c["quote"] for c in only["citations"]] == ["owner_count: 2"]
+
+
+@pytest.mark.parametrize(
     "note",
     [
         "x" * 201,
@@ -1132,9 +1183,10 @@ def test_spec031_ac2_no_sentence_passing_the_quote_check_gives_not_provided(clie
         "Call 054-1234567 for the date.",
         "The plate 12-345-67 is not in the documents.",
         "   ",
+        ' [ " } ] ',
         None,
     ],
-    ids=["too_long", "five_digits", "phone", "split_plate", "blank", "absent"],
+    ids=["too_long", "five_digits", "phone", "split_plate", "blank", "json_delimiters", "absent"],
 )
 def test_spec031_ac3_an_unsafe_or_missing_note_is_dropped(client, bedrock, note):
     """Spec 031 AC-3 / PA-2, NF-24: a note over 200 characters or with a run of 5 digits is

@@ -19,6 +19,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 - The assistant takes every verified fact of a listing with many read documents: agent-service's answer request accepts up to 3,000 facts, enough for ten full 037 catalogues with the registry and seller facts, and its body limit grows from 1 MiB to about 6.9 MiB, derived from that cap, so a full Hebrew catalogue is no longer refused with 413.
 - Group verified body repairs into one Car badge reason and keep buyer questions working when a badge has many reasons (spec 037b).
 - Unknown badge rule IDs surface as translation errors in the web app (spec 037c).
+- The listing assistant trims stray JSON delimiters from the edges of buyer-facing notes and cited sentences (spec 031, PA-2 and NF-24).
 - The listing assistant keeps cited answers after calling `ask_seller`, so the buyer sees what the sources answered and the seller is asked about the rest (spec 031, PA-8 to PA-11).
 - Listing migration 0024 removes the published AI answer sentences from before the 037 cutover whose citations name a legacy document reading. Questions, seller replies, removed questions, sentences citing only registry, seller or retired-badge evidence, and catalogue-era answers are kept; an answer left with no sentences becomes `not_provided`, available for a seller reply, with no notification sent.
 - Langfuse traces from deployed services and CLIs identify their source with a `turbobid-<service>` name by default (spec 008, QB-12, NF-29).
