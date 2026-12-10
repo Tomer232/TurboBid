@@ -104,14 +104,16 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | D-5 | The model may return only facts from one fixed catalogue (table below), as structured output, from any document. Anything outside the catalogue is not stored. A document with no catalogue fact is `other` with no fields and no summary | M |
 | D-6 | Every extracted field is stored as a fact with its value, the exact text it was read from, the page, and a status: `verified` (passed validation), `unverified` (failed validation) or absent. A file that cannot be read is listed as unreadable, with no guessed content | M |
 | D-7 | Validation in code, never in the prompt: plate is 7 or 8 digits; VIN is 17 characters after normalisation; dates parse and are not in the future; odometer readings are positive integers. A failing field is stored as `unverified` and never corrected | M |
-| D-8 | Every file is sent to the model as the file. A PDF's own text layer is used only to check quotes; where it is missing or broken, quotes are checked against the model's transcript, which is not stored (ADR 008) | M |
+| D-8 | Every file is sent to the model as the file. A PDF's own text layer is used only to check quotes; where it is missing or broken, quotes are checked against the model's transcript. The full transcript of every read document is made by its own calls and stored (D-16, ADR 009) | M |
 | D-9 | Each document gets an issue date from its content. Without one, the upload date is used and the document is marked "date not found" | M |
 | D-10 | Odometer photo: the model reads the number in two separate calls and the reading is kept only if both agree. It is stored as seller-reported | M |
 | D-11 | A document whose plate does not match the listing's plate contributes no facts and is shown to the seller as "this document is for another car". For the vehicle licence this blocks the listing (C-2) | M |
-| D-12 | Buyers see facts and quoted text, never the original file | M |
-| D-13 | Nothing private is stored from a document: no person's name, ID number, address, phone number, email or birth date, no driver record, no amount of money, no payment detail, no policy, claim, customer or account number (spec 042). The catalogue has no place for them, code scrubs every stored value and quote, page text is never stored, and chunks are built from the stored facts (ADR 008) | M |
+| D-12 | Buyers see facts and quoted text, never the original file. Every quote a buyer sees has passed the guard (D-17) | M |
+| D-13 | No stored fact holds private data: no person's name, ID number, address, phone number, email or birth date, no driver record, no amount of money, no payment detail, no policy, claim, customer or account number (spec 042). The catalogue has no place for them and code scrubs every fact value and quote (ADR 008). Page text is stored as-is in the transcript (D-16, ADR 009) and never served unguarded | M |
 | D-14 | Adding a document to a live listing re-runs extraction for that document, then the badges, the trust rank and the listing card | M |
 | D-15 | A seller can remove a document; its facts are removed and the badges are recomputed | S |
+| D-16 | Every read document, of any type, is transcribed in full: every page's text as printed, and the private terms on it, stored as-is. Transcription runs after the check and never delays it. Its text is searchable through chunks built from guarded text. A document's transcript is deleted with the document, and all of a listing's when it closes (spec 043, ADR 009) | M |
+| D-17 | One guard in code masks private data in every text that leaves toward a buyer or a model: answers, citation quotes, public evidence, question pages, the MCP endpoint, emails and notifications, and retrieved chunks. It masks the stored private terms, ID numbers, phones, emails, money, labelled policy, claim and account numbers, labelled names, addresses and birth dates, and VINs; never the plate. Buyers never see a VIN. A prompt rule is an extra layer, not the guard (spec 043, ADR 009) | M |
 
 **The fact catalogue (D-5)**
 
@@ -270,8 +272,8 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 
 | ID | Requirement | P |
 |---|---|---|
-| R-1 | One `chunks` table with three kinds: `document` (a listing's document text), `listing_card` (one per listing) and `model_stats` (G-13). Each chunk has its text, embedding, full-text vector, kind and listing id (none for `model_stats`) | M |
-| R-2 | Document chunks are cut by section or page with a fixed token limit, and each is prefixed with the document type, issue date and issuer, so a retrieved chunk can be read on its own. The vehicle licence is not chunked: its fields are facts | M |
+| R-1 | One `chunks` table with four kinds: `document` (built from a document's facts), `transcript` (a document's guarded page text, D-16), `listing_card` (one per listing) and `model_stats` (G-13). Each chunk has its text, embedding, full-text vector, kind and listing id (none for `model_stats`) | M |
+| R-2 | Document chunks are built from facts (037a). Transcript chunks are cut by page on line breaks, at most 1,200 characters, from guarded text. Each is prefixed with the document type, issue date and issuer (and page for transcripts), so a retrieved chunk can be read on its own (spec 043) | M |
 | R-3 | One embedding model for documents and queries. The model id and dimension are stored with the corpus; changing either means re-embedding everything. The model is chosen between Titan Embed v2 and Cohere Embed v4 by recall@5 on the retrieval set (R-6), and the choice is recorded in an ADR | M |
 | R-4 | Retrieval: filter by kind and listing first, then vector similarity fused with Postgres full-text (the `simple` configuration; Hebrew has no stemmer) by reciprocal rank fusion in SQL, top 8 | M |
 | R-5 | A listing card is built from the listing's facts by a template, with no model call: make and model in Hebrew and English, year, body, fuel, gearbox, seats, mileage, owners, badge colours with their main reasons, price. It is rebuilt whenever the badges change | M |
@@ -382,7 +384,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 | NF-23 | Only the web UI, the public API and the MCP endpoint are reachable from the internet. Other service ports listen on localhost. Postgres runs on the instance and listens on localhost only (no RDS: course staff ruled it out on 2 Dec 2026) | M |
 | NF-24 | Authorisation is checked in the service on every write (U-4, U-5), not only in the UI | M |
 | NF-25 | Retrieved text (documents, seller replies) is treated as data. Instructions inside it are not followed. Covered by the 3 injected cases in the labeled set (R-6) | M |
-| NF-26 | Personal details and money from documents are not stored, logged or traced, and do not reach a buyer (D-12, D-13), including through the assistant | M |
+| NF-26 | Personal details and money from documents never reach a buyer, by any route (D-12, D-17), including through the assistant. They are stored only in a document's transcript (D-16), never logged, and reach Langfuse only masked (ADR 009) | M |
 | NF-27 | The demo is served over HTTPS | S |
 | NF-28 | Request bodies are validated by schema. Uploads are limited by size at the edge | M |
 
@@ -399,7 +401,8 @@ Hebrew and English are both first-class, everywhere a person reads text.
 | NF-35 | One OpenAPI contract per service in `contracts/openapi/<service>.json`, checked by contract tests | M |
 | NF-36 | A documented, repeatable setup for the AWS resources | S |
 | NF-40 | Badge rules are covered by table-driven tests: every lookup outcome, every colour rule of the three tables, and a test that no rule gives red when its inputs are missing | M |
-| NF-41 | Postgres has the `vector` and `pg_trgm` extensions. A nightly dump of everything except `registry_*` goes to S3, and a restore is documented and tried once | M |
+| NF-41 | Postgres has the `vector` and `pg_trgm` extensions. A nightly dump of everything except `registry_*` goes to S3, kept 14 days (ADR 009), and a restore is documented and tried once | M |
+| NF-42 | Transcription costs at most $0.035 per page in Sonnet charges, measured and recorded after the first real run. A 5-page document is transcribed within 120 s (p95). The guard has full line and branch coverage and an adversarial test set (spec 043) | M |
 
 ### Data
 
@@ -480,7 +483,7 @@ Build specs written against the old IDs use this table.
 | U | U-2 to U-7 | U-1 | | |
 | G | | | | G-1 to G-14 |
 | L | L-4 to L-7, L-12 | L-1, L-2, L-3, L-8, L-9, L-10, L-11 (now a must), L-13 | | L-14 |
-| D | D-1, D-2, D-3 | D-4 to D-9 | | D-10 to D-15. Old D-6 is now D-12, old D-5 is D-13, old D-8 is D-14, old D-9 is D-15, old D-7 is C-7 |
+| D | D-1, D-2, D-3 | D-4 to D-9 | | D-10 to D-17. Old D-6 is now D-12, old D-5 is D-13, old D-8 is D-14, old D-9 is D-15, old D-7 is C-7 |
 | C | C-15 | C-1 to C-14 (the brief and its claims are replaced by facts, badges and reasons) | | C-16 to C-19 |
 | Q | Q-1, Q-6 to Q-10 | Q-2 to Q-5 | | Q-11 to Q-15 |
 | B | B-1, B-3 to B-7, B-9 to B-12 | B-2 (NIS), B-8 | | |
@@ -490,4 +493,4 @@ Build specs written against the old IDs use this table.
 | M | M-3, M-4 | M-1, M-2 (`get_brief` is now `get_listing`) | | |
 | W | W-4, W-5, W-6, W-8 | W-1, W-2, W-3 | W-7 | W-9, W-10 |
 | I | | | | I-1 to I-14 |
-| NF | NF-1, NF-3, NF-6 to NF-11, NF-13, NF-14, NF-16, NF-18, NF-20 to NF-24, NF-27 to NF-33, NF-35, NF-36, NF-38 | NF-2, NF-4, NF-5, NF-12, NF-15, NF-17, NF-19, NF-25, NF-26, NF-29, NF-34, NF-37 | | NF-39, NF-40, NF-41 |
+| NF | NF-1, NF-3, NF-6 to NF-11, NF-13, NF-14, NF-16, NF-18, NF-20 to NF-24, NF-27 to NF-33, NF-35, NF-36, NF-38 | NF-2, NF-4, NF-5, NF-12, NF-15, NF-17, NF-19, NF-25, NF-26, NF-29, NF-34, NF-37 | | NF-39 to NF-42 |

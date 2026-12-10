@@ -88,7 +88,8 @@ The web UI uses the Photo Finish design in Hebrew and English: cream paper, ink 
 | Duplicates and races | SQS handlers are idempotent; 3 failures send a message to the DLQ. Row lock on the listing: one of two equal bids wins |
 | Languages | Hebrew (right to left) and English everywhere: pages, emails, badge reasons, answers. Services return codes; the UI renders text |
 | Latency (p95) | Plate lookup 300 ms; checks 90 s for 5 documents; Q&A 8 s; bid 500 ms |
-| Cost | One model call per document (the odometer photo is read twice); 5 agent steps per question; every call traced in Langfuse with its cost |
+| Cost | One model call per document (the odometer photo is read twice), plus transcription at most $0.035 a page; 5 agent steps per question; every call traced in Langfuse with its cost |
+| Privacy | Page text is stored as-is. One code guard masks private details and VINs in every buyer output and in what the model sees (ADR 009) |
 
 ## 6. Data model
 
@@ -99,7 +100,7 @@ The web UI uses the Photo Finish design in Hebrew and English: cream paper, ink 
 | `documents` | id, listing_id, type, s3_key, issued_at |
 | `facts` | listing_id, source (registry, document or seller), field, value, source text, status. Registry facts copied at submission include owners, test mileage, fuel, drive technology, gearbox, engine, seats, airbags, safety systems and list price |
 | `badges`, `badge_reasons` | colour per badge; each reason: rule, fact, source |
-| `chunks` | id, text, embedding, tsvector, kind (document, listing card, model statistics), listing_id |
+| `chunks`, `document_text` | id, text, embedding, tsvector, kind (document, transcript, listing card, model statistics), listing_id; raw page text, never served |
 | `questions`, `bids` | question, answer, answered_by (assistant or seller); bidder, amount, time |
 
 ## 7. Cloud architecture
@@ -133,15 +134,15 @@ flowchart TB
 
 | # | Job | Model | In → out | Guard |
 |---|---|---|---|---|
-| 1 | Document reader | Sonnet (vision) | file → catalogue facts with quotes | Structured output validated in code; no private data or money stored. Odometer photo read twice, kept only if both agree. Photo paint vs licence and registry colour can only add a yellow Seller reason |
-| 2 | Ask about this car (LangGraph) | Sonnet, embeddings | question → quoted answer or "not provided" | Tools: `get_facts`, `search_chunks`, `ask_seller`. Quote check in code |
+| 1 | Document reader | Sonnet (vision) | file → catalogue facts with quotes, then a transcript | Structured output validated in code; no private data or money in facts. Odometer photo read twice, kept only if both agree. Photo paint vs licence and registry colour can only add a yellow Seller reason |
+| 2 | Ask about this car (LangGraph) | Sonnet, embeddings | question → quoted answer or "not provided" | Tools: `get_facts`, `search_chunks`, `ask_seller`. Quote check and private-data guard in code |
 | 3 | Find me a car | Sonnet, embeddings | description → ranked listings | One structured call fills typed filters (price, year, body, fuel and hybrid drive, gearbox, seats, make, badges, owner count), no SQL; card similarity blended with trust rank |
 | 4 | Sell in chat | Sonnet (vision) | words or plate photo → draft fields | Typed values only, each validated in code; the form's own route creates the draft on the seller's click |
 | 5 | Evaluation judge | Sonnet, Nova backup | answer, sources → faithful? | 20 verdicts checked by hand; each records its model |
 
 - **Listing text.** One Sonnet call writes title and description in both languages from registry facts; code checks every number.
 - **Documents, all in Hebrew:** any file is read and labelled (licence, claims report, policy, inspection, garage invoice, odometer photo, other); the label does not limit which facts it yields.
-- **RAG, built by us.** Per listing: document chunks and one card for cross-listing search; per-model registry statistics as context only. One listing's documents are never retrievable from another. Vector similarity fused with Postgres full-text by reciprocal rank, in SQL; Titan Embed v2 or Cohere Embed v4, chosen by recall@5 on our Hebrew questions.
+- **RAG, built by us.** Per listing: chunks of document facts and guarded page text, and one card for cross-listing search; per-model registry statistics as context only. One listing's documents are never retrievable from another. Vector similarity fused with Postgres full-text by reciprocal rank, in SQL; Titan Embed v2 or Cohere Embed v4, chosen by recall@5 on our Hebrew questions.
 - **Evaluation.** 25 real documents, field exact match; 40 Hebrew retrieval questions, recall@5 ≥ 0.80, reported for vector, full-text and fused; 40 answerable and 20 unanswerable questions (3 injected): pass rate ≥ 0.85, 18 of 20 refused.
 
 ## 9. Test plan

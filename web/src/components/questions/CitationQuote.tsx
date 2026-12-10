@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import type { FactSource } from "@/components/badges/ReasonSources";
-import { factEnumKey, useFactLabel } from "@/components/listing/FactValue";
+import { FactValue, useFactLabel } from "@/components/listing/FactValue";
 import { Foreign } from "@/components/text/Bidi";
 import type { CitationOut } from "@/lib/api/types";
 
@@ -12,16 +12,12 @@ export function citedFactId(sourceId: string): string {
   return sourceId.replace(/^fact:/, "");
 }
 
-/** Spec 033 CL-2: a value as the page already words it: yes or no, an enum's label, a
- * finding or a claim's damage; anything else as stored, isolated for bidi. */
-function CitedValue({ name, value }: { name: string; value: boolean | number | string }): ReactNode {
-  const values = useTranslations("fact_values");
+/** Spec 033 CL-2: use the registry enum labels alongside the listing's fact formatting. */
+function CitedValue({ fact }: { fact: FactSource["fact"] }): ReactNode {
   const enums = useTranslations("enums");
-  if (typeof value === "boolean") return values(value ? "yes" : "no");
-  if (enums.has(`${name}.${value}`)) return enums(`${name}.${value}`);
-  const enumKey = factEnumKey(name, value);
-  if (enumKey && values.has(enumKey)) return values(enumKey);
-  return <Foreign>{String(value)}</Foreign>;
+  const enumKey = `${fact.name}.${fact.value}`;
+  if (typeof fact.value !== "boolean" && enums.has(enumKey)) return enums(enumKey);
+  return <FactValue fact={fact} />;
 }
 
 interface CitationQuoteProps {
@@ -39,7 +35,7 @@ export function CitationQuote({ citation, factSources }: CitationQuoteProps) {
   if (fact && label) {
     return (
       <span className={QUOTE_CLASS} data-testid="cited-fact">
-        {label}: <CitedValue name={fact.name} value={fact.value} />
+        {label}: <CitedValue fact={fact} />
       </span>
     );
   }

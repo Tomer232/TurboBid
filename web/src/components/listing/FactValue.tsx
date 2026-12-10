@@ -6,7 +6,7 @@ import { documentFactCatalogueKey } from "./document-fact-names";
 import { Mileage } from "./Mileage";
 
 const DATE_FIELDS = new Set([
-  "ownership_date", "validity_date", "policy_period.from", "policy_period.to",
+  "ownership_date", "validity_date", "last_test_date", "test_valid_until", "policy_period.from", "policy_period.to",
   "claims_period.from", "claims_period.to", "claim.date", "service_visit.date", "inspection.date",
 ]);
 const ODOMETER_FIELDS = new Set(["odometer", "service_visit.odometer", "inspection.odometer"]);
@@ -22,7 +22,7 @@ const ENUM_FIELDS: Readonly<Record<string, string>> = {
 };
 
 /** TB-9, I-7.a: translate values only for fields with a closed set of options. */
-export function factEnumKey(name: string, value: string | number): string | null {
+function factEnumKey(name: string, value: string): string | null {
   const field = documentFactCatalogueKey(name);
   if (field.startsWith("inspection.finding.")) return `finding.${value}`;
   const category = ENUM_FIELDS[field];
@@ -47,7 +47,7 @@ export function useFactName(): (name: string) => string {
 
 /** A fact's value the way its kind reads: dates, counts and plates left to right, enum
  * values from the catalogue, free text with its own direction (I-4.a, I-7.a). */
-export function FactValue({ fact }: { fact: DocumentFactOut }) {
+export function FactValue({ fact }: { fact: Pick<DocumentFactOut, "name" | "value"> }) {
   const t = useTranslations("fact_values");
   const formats = useFormats();
   const { value } = fact;
