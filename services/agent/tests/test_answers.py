@@ -727,7 +727,7 @@ def test_ac18_step_limit_then_one_final_call_without_tools(client, bedrock):
     assert result["suggested_document_type"] == "garage_invoice"
     calls = bedrock.message_calls
     assert len(calls) == 6
-    assert [c["max_tokens"] for c in calls] == [800] * 5 + [1000]
+    assert [c["max_tokens"] for c in calls] == [2000] * 5 + [2500]
     assert ["tool_choice" in c for c in calls] == [False] * 5 + [True]
     assert calls[-1]["tool_choice"] == {"type": "none"}
     for c in calls:

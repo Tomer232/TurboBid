@@ -16,8 +16,11 @@ DEFAULT_DOCUMENT_MAX_OUTPUT_TOKENS = 16_000
 DEFAULT_DOCUMENT_EFFORT = "low"
 DOCUMENT_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # Output caps of the assistant's model calls, thinking included (spec 008b QB-2, NF-18).
-DEFAULT_ANSWER_STEP_MAX_TOKENS = 800
-DEFAULT_ANSWER_FINAL_MAX_TOKENS = 1000
+# With transcript chunks in the context (spec 043), adaptive thinking used up an 800-token
+# step before the answer was written, so a question the documents answer came back
+# not_provided.
+DEFAULT_ANSWER_STEP_MAX_TOKENS = 2000
+DEFAULT_ANSWER_FINAL_MAX_TOKENS = 2500
 DEFAULT_ANSWER_EFFORT = "low"
 
 
