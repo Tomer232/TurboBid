@@ -1,4 +1,4 @@
-"""Answering a question on a listing: spec 008b, AC-12 to AC-26.
+"""Answering a question on a listing: spec 008b, AC-12 to AC-31.
 
 Bedrock is a scripted fake that plays chosen tool calls and final answers; LangGraph and
 Postgres (for chunks) are real (NF-34).
@@ -7,12 +7,17 @@ Postgres (for chunks) are real (NF-34).
 from __future__ import annotations
 
 import json
+import logging
+import re
+import threading
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from types import SimpleNamespace
 from typing import Any
 
 import agent.assistant
+import agent.query_translation
 import agent.tracing
 import pytest
 from agent.answer_sources import chunk_source
@@ -30,17 +35,22 @@ from agent.documents import DocumentRevision
 from agent.field_validation import QUOTE_LIMIT
 from agent.models import Chunk, ChunkKind
 from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
+from agent.retrieval import fuse_rankings
 from agent.schemas import MAX_LISTING_FACTS, AnswerIn, DocumentRevisions, ModelKey
 from agent.tracing import Tracer
 from agent_testkit import (
+    QUERY_TRANSLATION_MODEL_ID,
+    QUERY_VECTOR,
     BrokenLangfuse,
     FakeBedrockRuntime,
     FakeLangfuse,
     FakeListingService,
     FakeMessage,
+    search,
     seed_document_chunks,
     stats_row,
     throttling_error,
+    vector_with_similarity,
 )
 from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
@@ -788,7 +798,8 @@ def test_ac19_search_is_pinned_to_this_listing_and_model(
 
     ask(client, question_body(listing_id, model_key=MODEL))
 
-    assert [(lid, m.model_dump()) for lid, m in searched] == [(listing_id, MODEL)] * 2
+    # Two calls, each searched in English and in Hebrew (QB-3a).
+    assert [(lid, m.model_dump()) for lid, m in searched] == [(listing_id, MODEL)] * 4
     for index in (1, 2):
         sent = tool_results_sent(bedrock, index)
         assert f"chunk:{own_chunk}" in sent and f"chunk:{own_stats}" in sent
@@ -1150,8 +1161,8 @@ def traced(bedrock, install_bedrock, monkeypatch) -> tuple[FakeLangfuse, Session
 def test_ac24_one_trace_per_question(client, bedrock, traced):
     """AC-24 / QB-12, NF-29: one trace of type agent with the question id and the question
     text, inside a session that is the listing id; one generation per model call and one
-    observation per tool call, typed retriever or tool; the query's embedding sits inside
-    its retriever."""
+    observation per tool call, typed retriever or tool; the query's translation (QB-3a) and
+    both searches' embeddings sit inside its retriever."""
     langfuse, sessions = traced
     listing_id = uuid.uuid4()
     seed_document_chunks(client, uuid.uuid4(), listing_id, ["Clutch replaced"])
@@ -1188,7 +1199,11 @@ def test_ac24_one_trace_per_question(client, bedrock, traced):
         ("generation", "step 3"),
     ]
     search_call = trace.children[2]
-    assert [c.started["as_type"] for c in search_call.children] == ["embedding"]
+    assert [c.started["as_type"] for c in search_call.children] == [
+        "generation",
+        "embedding",
+        "embedding",
+    ]
     assert all(child.ended for child in trace.children) and trace.ended
 
 
@@ -1230,6 +1245,195 @@ def test_ac24_a_failing_tracer_does_not_change_the_result(client, bedrock, insta
 
     assert untraced["outcome"] == "answered"
     assert traced == untraced
+
+
+# ---------- AC-27 to AC-31: a question not in Hebrew is also searched in Hebrew ----------
+
+REPAIR_QUESTION = "Does the policy cover repairs to the headlights and side mirrors?"
+REPAIR_QUERY = "headlight and side mirror repair cover"
+HEBREW_REPAIR_QUERY = "כיסוי תיקון פנסים ומראות צד"
+HEBREW_REPAIR_PAGE = "הפוליסה מכסה תיקון פנסים ומראות צד"
+ROUTINE_MARKER = "שגרתי"
+
+
+def seed_repair_corpus(client, bedrock, engine, listing_id: uuid.UUID) -> uuid.UUID:
+    """Eight English pages that hold the English query's words, the Hebrew page that answers
+    it, and eight Hebrew pages about something else whose vectors sit next to the Hebrew
+    query's. Each language's top 8 is then fixed, and the English query alone leaves the
+    Hebrew page out. Returns the Hebrew page's chunk id."""
+    bedrock.pin(HEBREW_REPAIR_QUERY.split()[0], QUERY_VECTOR)
+    bedrock.pin(ROUTINE_MARKER, vector_with_similarity(0.9, 2))
+    english_pages = [f"Headlight and side mirror repair, garage visit {n}" for n in range(1, 9)]
+    routine_pages = [f"רישום טיפול {ROUTINE_MARKER} מספר {n}" for n in range(1, 9)]
+    seed_document_chunks(
+        client, uuid.uuid4(), listing_id, [*english_pages, HEBREW_REPAIR_PAGE, *routine_pages]
+    )
+    bedrock.calls.clear()
+    (hebrew_chunk,) = chunk_ids(engine, listing_id=listing_id, text=HEBREW_REPAIR_PAGE)
+    return hebrew_chunk
+
+
+def chunk_ids_sent(bedrock, call_index: int) -> list[str]:
+    return re.findall(r'<source id="chunk:([0-9a-f-]+)"', tool_results_sent(bedrock, call_index))
+
+
+def test_ac27_an_english_search_also_runs_in_hebrew(client, bedrock, engine):
+    """AC-27 / QB-3a: the English query alone misses the Hebrew page; its Hebrew translation
+    finds it, and the merged result holds it. The translator gets the query text only."""
+    listing_id = uuid.uuid4()
+    hebrew_chunk = seed_repair_corpus(client, bedrock, engine, listing_id)
+    english_alone = search(client, listing_id=listing_id, query=REPAIR_QUERY, top_k=8)
+    assert str(hebrew_chunk) not in [hit["chunk_id"] for hit in english_alone]
+    bedrock.calls.clear()
+    bedrock.translator = lambda query: HEBREW_REPAIR_QUERY
+    bedrock.replies = [call("search_chunks", query=REPAIR_QUERY), final("declined")]
+
+    ask(client, question_body(listing_id, text=REPAIR_QUESTION))
+
+    assert str(hebrew_chunk) in chunk_ids_sent(bedrock, 1)
+    (translation,) = bedrock.translation_calls
+    assert translation["messages"] == [
+        {"role": "user", "content": [{"type": "text", "text": REPAIR_QUERY}]}
+    ]
+    assert REPAIR_QUESTION not in json.dumps(translation, ensure_ascii=False)
+    assert bedrock.calls == [REPAIR_QUERY, HEBREW_REPAIR_QUERY]
+
+
+def test_qb3a_the_translation_call_is_small_and_does_not_think(client, bedrock, engine):
+    """QB-3a, spec 008 cost line: at most 200 output tokens, thinking off, the lowest
+    effort, a reply of the Hebrew text only."""
+    listing_id = uuid.uuid4()
+    seed_repair_corpus(client, bedrock, engine, listing_id)
+    bedrock.replies = [call("search_chunks", query=REPAIR_QUERY), final("declined")]
+
+    ask(client, question_body(listing_id, text=REPAIR_QUESTION))
+
+    (translation,) = bedrock.translation_calls
+    assert translation["max_tokens"] == 200
+    assert translation["thinking"] == {"type": "disabled"}
+    assert translation["output_config"]["effort"] == "low"
+    assert set(translation["output_config"]["format"]["schema"]["properties"]) == {"text"}
+
+
+def test_ac28_a_hebrew_question_is_searched_once_without_translation(client, bedrock, engine):
+    """AC-28 / QB-3a: language `he` gives one search and no translation."""
+    listing_id = uuid.uuid4()
+    seed_repair_corpus(client, bedrock, engine, listing_id)
+    bedrock.replies = [call("search_chunks", query=HEBREW_REPAIR_QUERY), final("declined")]
+
+    ask(client, question_body(listing_id, text="האם הפוליסה מכסה פנסים ומראות?", language="he"))
+
+    assert bedrock.translation_calls == []
+    assert bedrock.calls == [HEBREW_REPAIR_QUERY]
+
+
+def refused_request() -> ClientError:
+    return ClientError(
+        {
+            "Error": {"Code": "AccessDeniedException", "Message": "not allowed"},
+            "ResponseMetadata": {"HTTPStatusCode": 403},
+        },
+        "InvokeModel",
+    )
+
+
+def raise_error(error: Exception) -> Any:
+    def translator(query: str) -> str:
+        raise error
+
+    return translator
+
+
+@pytest.mark.parametrize("failure", ["throttled", "refused", "timed_out", "empty"])
+def test_ac29_a_failed_translation_searches_with_the_original_query(
+    client, bedrock, engine, monkeypatch, caplog, failure
+):
+    """AC-29 / QB-3a: a translation that raises, takes longer than its timeout or comes back
+    empty leaves the original query's results, a warning in the log, and no 503."""
+    listing_id = uuid.uuid4()
+    hebrew_chunk = seed_repair_corpus(client, bedrock, engine, listing_id)
+    english_alone = search(client, listing_id=listing_id, query=REPAIR_QUERY, top_k=8)
+    bedrock.calls.clear()
+    released = threading.Event()
+    translators = {
+        "throttled": raise_error(throttling_error()),
+        "refused": raise_error(refused_request()),
+        "timed_out": lambda query: HEBREW_REPAIR_QUERY if released.wait(5) else "",
+        "empty": lambda query: "  ",
+    }
+    bedrock.translator = translators[failure]
+    monkeypatch.setattr(agent.query_translation, "TIMEOUT_SECONDS", 0.05)
+    bedrock.replies = [call("search_chunks", query=REPAIR_QUERY), final("declined")]
+
+    with caplog.at_level(logging.WARNING, logger="agent.query_translation"):
+        resp = client.post(ANSWERS_PATH, json=question_body(listing_id, text=REPAIR_QUESTION))
+    released.set()
+
+    assert resp.status_code == 200, resp.text
+    assert chunk_ids_sent(bedrock, 1) == [hit["chunk_id"] for hit in english_alone]
+    assert str(hebrew_chunk) not in chunk_ids_sent(bedrock, 1)
+    assert bedrock.calls == [REPAIR_QUERY]
+    assert any(record.name == "agent.query_translation" for record in caplog.records)
+
+
+@pytest.mark.nodb
+def test_ac30_rankings_merge_by_reciprocal_rank_fusion():
+    """AC-30 / QB-3a: a chunk found by both searches appears once, and the merged list is
+    ordered by the fused score, 1 / (60 + rank) summed over the lists."""
+    a, b, c, d = (SimpleNamespace(id=uuid.UUID(int=n)) for n in range(1, 5))
+
+    merged = fuse_rankings([[a, b, c], [c, d]], 8)
+
+    # c: 1/63 + 1/61; a: 1/61; b and d tie at 1/62 and keep the chunk id order.
+    assert merged == [c, a, b, d]
+
+
+@pytest.mark.nodb
+def test_ac30_the_merged_list_is_cut_to_eight():
+    """AC-30 / NF-18: two lists of 8 different chunks give 8, the top 4 of each."""
+    english = [SimpleNamespace(id=uuid.UUID(int=n)) for n in range(1, 9)]
+    hebrew = [SimpleNamespace(id=uuid.UUID(int=n)) for n in range(11, 19)]
+
+    merged = fuse_rankings([english, hebrew], 8)
+
+    # Equal ranks tie on the score and keep the chunk id order: English, then Hebrew.
+    assert merged == [row for pair in zip(english[:4], hebrew[:4], strict=True) for row in pair]
+
+
+def test_ac30_the_answer_search_sends_each_chunk_once(client, bedrock, engine):
+    """AC-30 / QB-3a: an echo translation finds the same chunks twice; each is sent once."""
+    listing_id = uuid.uuid4()
+    seed_repair_corpus(client, bedrock, engine, listing_id)
+    bedrock.replies = [call("search_chunks", query=REPAIR_QUERY), final("declined")]
+
+    ask(client, question_body(listing_id, text=REPAIR_QUESTION))
+
+    sent = chunk_ids_sent(bedrock, 1)
+    assert len(sent) == len(set(sent)) == 8
+
+
+def test_ac31_the_translation_is_a_generation_inside_the_search(client, bedrock, engine, traced):
+    """AC-31 / QB-3a, QB-12: the translation is traced as a generation under the
+    `search_chunks` observation, with the query as its input and the Hebrew as its output."""
+    langfuse, _ = traced
+    listing_id = uuid.uuid4()
+    seed_repair_corpus(client, bedrock, engine, listing_id)
+    langfuse.observations.clear()
+    bedrock.translator = lambda query: HEBREW_REPAIR_QUERY
+    bedrock.replies = [call("search_chunks", query=REPAIR_QUERY), final("declined")]
+
+    ask(client, question_body(listing_id, text=REPAIR_QUESTION))
+
+    (trace,) = langfuse.observations
+    (search_call,) = [c for c in trace.children if c.started["name"] == "search_chunks"]
+    translation = search_call.children[0]
+    assert translation.started["as_type"] == "generation"
+    assert translation.started["name"] == "translate query"
+    assert translation.started["model"] == QUERY_TRANSLATION_MODEL_ID
+    assert REPAIR_QUERY in json.dumps(translation.started["input"])
+    assert {"output": {"text": HEBREW_REPAIR_QUERY}} in translation.updates
+    assert translation.ended
+    assert [c.started["as_type"] for c in search_call.children[1:]] == ["embedding"] * 2
 
 
 def test_qb1_request_validation(client, bedrock):

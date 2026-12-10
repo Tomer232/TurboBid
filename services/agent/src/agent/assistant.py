@@ -15,14 +15,16 @@ from typing import Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ValidationError
+from sqlalchemy import Row
 from sqlalchemy.orm import Session
 
 from agent.answer_sources import Source, chunk_source, context_sources
 from agent.bedrock import BedrockClient, EmbeddingUnavailable, ModelUnavailable, ToolStep
 from agent.document_model import load_prompt
 from agent.document_text import ListingGuard
+from agent.query_translation import hebrew_query
 from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
-from agent.retrieval import listing_candidates, rank_chunks
+from agent.retrieval import fuse_rankings, listing_candidates, rank_chunks
 from agent.schemas import (
     AnswerIn,
     AnswerOut,
@@ -140,12 +142,14 @@ ANSWER_SCHEMA: dict[str, Any] = {
 
 @dataclass(frozen=True)
 class AnswerModel:
-    """Which model answers and how much it may write (QB-2, NF-18)."""
+    """Which model answers and how much it may write (QB-2, NF-18), and which model puts a
+    search into Hebrew (QB-3a)."""
 
     model_id: str
     step_max_tokens: int
     final_max_tokens: int
     effort: str
+    query_translation_model_id: str
 
 
 class FinalCitation(BaseModel):
@@ -308,13 +312,25 @@ class Assistant:
 
     def search_chunks(self, query: str, span: Any | None) -> list[Source]:
         """004's listing search, always on this listing and its model (Q-7): any listing or
-        model the model names in its arguments is ignored."""
+        model the model names in its arguments is ignored. For a question not in Hebrew the
+        search also runs in Hebrew, and the two rankings are fused (QB-3a)."""
         query = query.strip()[:MAX_QUERY_CHARACTERS]
         if not query:
             return []
+        queries = [query]
+        if self._question.language != Language.he:
+            hebrew = hebrew_query(
+                self._bedrock, self._model.query_translation_model_id, query, span
+            )
+            if hebrew:
+                queries.append(hebrew[:MAX_QUERY_CHARACTERS])
+        rankings = [self.ranked_chunks(text, span) for text in queries]
+        return [self.guarded_chunk(row) for row in fuse_rankings(rankings, SEARCH_TOP_K)]
+
+    def ranked_chunks(self, query: str, span: Any | None) -> list[Row[Any]]:
         listing = self._question.listing
         try:
-            rows = rank_chunks(
+            return rank_chunks(
                 self._db,
                 self._bedrock,
                 listing_candidates(listing.id, listing.model_key, listing.document_revisions),
@@ -326,7 +342,6 @@ class Assistant:
             )
         except EmbeddingUnavailable as exc:
             raise ModelUnavailable("the search query could not be embedded") from exc  # QB-11
-        return [self.guarded_chunk(row) for row in rows]
 
     def guarded_chunk(self, row: Any) -> Source:
         """043 GD-4b: document text reaches the model only through the guard, with the

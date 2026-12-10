@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -272,3 +272,17 @@ def _fused(vector_ranking: Any, text_ranking: Any, top_k: int) -> Any:
 
 def _reciprocal_rank(rank: Any) -> Any:
     return func.coalesce(1.0 / (RRF_CONSTANT + rank), 0.0)
+
+
+def fuse_rankings(rankings: Sequence[Sequence[Any]], top_k: int) -> list[Any]:
+    """Spec 008 QB-3a: merge the results of several searches, each a list of chunk rows best
+    first, by the same reciprocal rank fusion as R-4.c. A chunk in several lists is kept once
+    and its scores add up; ties keep the chunk id order, as in the SQL."""
+    scores: dict[uuid.UUID, float] = {}
+    rows: dict[uuid.UUID, Any] = {}
+    for ranking in rankings:
+        for rank, row in enumerate(ranking, start=1):
+            scores[row.id] = scores.get(row.id, 0.0) + 1.0 / (RRF_CONSTANT + rank)
+            rows.setdefault(row.id, row)
+    best_first = sorted(rows, key=lambda chunk_id: (-scores[chunk_id], chunk_id))
+    return [rows[chunk_id] for chunk_id in best_first[:top_k]]
