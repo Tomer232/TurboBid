@@ -114,6 +114,8 @@ class ListingRef:
     model_key: ModelKey | None = None
     # Spec 017 CA-2: None only from a listing-service released before it.
     check_attempt: int | None = None
+    # Spec 043: the registry VIN, which agent-service masks like a private term.
+    vin: str | None = None
 
 
 @dataclass(frozen=True)
@@ -127,6 +129,10 @@ class DocumentRef:
     s3_key: str
     content_type: str
     check_attempt: int = 0
+    # Spec 043 TX-2: what a transcript chunk's heading names.
+    document_type: str | None = None
+    issue_date: str | None = None
+    issuer: str | None = None
 
 
 @dataclass(frozen=True)
@@ -258,6 +264,7 @@ class ListingClient:
             plate=plate,
             model_key=_model_key(body.get("model_key")),
             check_attempt=check_attempt,
+            vin=body.get("vin") if isinstance(body.get("vin"), str) else None,
         )
 
     def list_documents(self, listing_id: str) -> list[DocumentRef]:
@@ -497,6 +504,9 @@ def _document(item: Any) -> DocumentRef:
             s3_key=str(item["s3_key"]),
             content_type=str(item["content_type"]),
             check_attempt=int(item.get("check_attempt", 0)),
+            document_type=item.get("document_type"),
+            issue_date=item.get("issue_date"),
+            issuer=item.get("issuer"),
         )
     except (KeyError, TypeError) as exc:
         raise UnexpectedResponse("a document in the list lacks a required field") from exc

@@ -17,7 +17,7 @@ from agent.bedrock import BedrockClient
 from agent.chunking import DocumentPiece
 from agent.corpus import check_corpus_model, record_corpus_model
 from agent.db import DB, lock_for_transaction
-from agent.models import Chunk, ChunkKind, DocumentChunkState
+from agent.models import Chunk, ChunkKind, DocumentChunkState, DocumentText
 
 router = APIRouter(tags=["chunks"])
 
@@ -39,7 +39,8 @@ def delete_document_chunks(
     document_check_attempt: Annotated[int | None, Query(ge=1, le=2_147_483_647)] = None,
     revision: uuid.UUID | None = None,
 ) -> Response:
-    """Remove a document or retain the accepted revision and any later attempts."""
+    """Remove a document (with its text and transcript chunks, 043 RT-1), or retain the
+    accepted revision and any later attempts of its fact chunks."""
     if document_check_attempt is None and revision is None:
         remove_document(db, document_id)
     elif document_check_attempt is not None and revision is not None:
@@ -50,10 +51,12 @@ def delete_document_chunks(
 
 
 def remove_document(db: Session, document_id: uuid.UUID) -> None:
+    """RT-1: a removed document loses every chunk, its text and its private terms."""
     with db.begin():
         lock_for_transaction(db, f"document:{document_id}")
         db.merge(DocumentChunkState(document_id=document_id, pruned_through_attempt=None))
         db.execute(delete(Chunk).where(Chunk.document_id == document_id))
+        db.execute(delete(DocumentText).where(DocumentText.document_id == document_id))
 
 
 def prune_document(db: Session, document_id: uuid.UUID, accepted: DocumentRevision) -> None:
@@ -67,6 +70,7 @@ def prune_document(db: Session, document_id: uuid.UUID, accepted: DocumentRevisi
         db.execute(
             delete(Chunk).where(
                 Chunk.document_id == document_id,
+                Chunk.kind == ChunkKind.document,
                 or_(
                     Chunk.document_check_attempt.is_(None),
                     Chunk.document_check_attempt <= accepted.attempt,
@@ -81,7 +85,11 @@ def clear_legacy_chunks(db: Session, document_id: uuid.UUID) -> None:
     with db.begin():
         lock_for_transaction(db, f"document:{document_id}")
         db.execute(
-            delete(Chunk).where(Chunk.document_id == document_id, Chunk.document_revision.is_(None))
+            delete(Chunk).where(
+                Chunk.document_id == document_id,
+                Chunk.kind == ChunkKind.document,
+                Chunk.document_revision.is_(None),
+            )
         )
 
 
@@ -114,7 +122,9 @@ def store_document(
         unused_rows: defaultdict[str, list[Chunk]] = defaultdict(list)
         existing_vectors: dict[str, list[float]] = {}
         for row in db.scalars(
-            select(Chunk).where(Chunk.document_id == document_id).order_by(Chunk.position)
+            select(Chunk)
+            .where(Chunk.document_id == document_id, Chunk.kind == ChunkKind.document)
+            .order_by(Chunk.position)
         ):
             if revision is None and row.document_revision is None:
                 unused_rows[row.embedded_text].append(row)

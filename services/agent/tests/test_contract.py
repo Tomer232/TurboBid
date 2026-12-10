@@ -47,6 +47,8 @@ def test_ac1_every_route_is_internal():
     assert paths - {"/healthz"} == {
         "/internal/v1/chunks/documents/{document_id}",
         "/internal/v1/documents/read",
+        "/internal/v1/documents/transcribe",
+        "/internal/v1/listings/{listing_id}/document-text",
         "/internal/v1/chunks/listing-cards/{listing_id}",
         "/internal/v1/chunks/model-stats",
         "/internal/v1/chunks/model-stats/refresh",

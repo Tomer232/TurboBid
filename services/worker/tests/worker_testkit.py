@@ -118,17 +118,21 @@ def model_stats_stored() -> httpx.Response:
 
 @dataclass
 class FakeAgent:
-    """agent-service's `PUT /internal/v1/chunks/model-stats` (spec 016 MS-3); every other
+    """agent-service's `PUT /internal/v1/chunks/model-stats` (spec 016 MS-3) and the close
+    step's `DELETE /internal/v1/listings/{id}/document-text` (spec 043 RT-2); every other
     route is unknown, as the auction and notification tests never call it."""
 
     model_stats: Responder = field(default=lambda _request: model_stats_stored())
+    listing_text: Responder = field(default=lambda _request: httpx.Response(204))
     requests: list[httpx.Request] = field(default_factory=list)
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        if request.method != "PUT" or request.url.path != "/internal/v1/chunks/model-stats":
-            return problem(404, "not_found")
-        return self.model_stats(request)
+        if request.method == "PUT" and request.url.path == "/internal/v1/chunks/model-stats":
+            return self.model_stats(request)
+        if request.method == "DELETE" and request.url.path.endswith("/document-text"):
+            return self.listing_text(request)
+        return problem(404, "not_found")
 
 
 @dataclass

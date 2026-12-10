@@ -129,6 +129,11 @@ def utcnow() -> datetime:
 # ---------- shaping responses ----------
 
 
+def car_without_vin(car: dict[str, Any]) -> dict[str, Any]:
+    """043 GD-5: buyers never see a VIN, including the registry's."""
+    return {name: value for name, value in car.items() if name != "vin"}
+
+
 def public_view(
     listing: Listing,
     seller: User,
@@ -143,7 +148,7 @@ def public_view(
         id=listing.id,
         seller={"id": seller.id, "display_name": seller.display_name},
         plate=listing.plate,
-        car=listing.car,
+        car=car_without_vin(listing.car),
         needs_odometer_photo=bool(listing.car.get("needs_odometer_photo")),
         mileage=listing.mileage,
         title=LocalizedText(he=listing.title_he, en=listing.title_en),
@@ -185,7 +190,7 @@ def seller_view(
     show_reason = listing.status == ListingStatus.check_failed.value
     public = public_view(listing, seller, now, winner, photos=photos, badges=badges)
     return SellerListingOut(
-        **_fields(public),
+        **_fields(public) | {"car": listing.car},
         reserve_price=listing.reserve_price,
         status_reason=listing.status_reason if show_reason else None,
         custom_ends_at=listing.custom_ends_at,
@@ -220,7 +225,7 @@ def detail_view(
             | {"badges": refreshed_badges if badges and refreshed_badges is not None else badges},
             documents=seller_documents(db, listing.id, now),
             colour_check=colour_check,
-            facts=public_facts(db, listing.id),
+            facts=public_facts(db, listing.id, for_seller=True),
             model_stats=model_stats,
             mileage_nudges=mileage_nudges(listing.mileage_label),
         )
@@ -1008,4 +1013,5 @@ def internal_listing(listing_id: uuid.UUID, db: DB) -> InternalListingOut:
         plate=listing.plate,
         model_key=model_ref(listing.car),
         check_attempt=listing.check_attempt,
+        vin=(listing.car or {}).get("vin"),
     )

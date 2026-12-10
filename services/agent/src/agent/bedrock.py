@@ -141,6 +141,16 @@ class BedrockClient:
         self._retry_delays = tuple(retry_delays)
         self._sleep = sleep
 
+    def with_tracer(self, tracer: Tracer) -> BedrockClient:
+        """The same client, traced through `tracer` (043 TR-2)."""
+        return BedrockClient(
+            self._runtime,
+            tracer,
+            self.model,
+            retry_delays=self._retry_delays,
+            sleep=self._sleep,
+        )
+
     def embed(
         self, text: str, trace_metadata: Mapping[str, Any], trace_parent: Any | None = None
     ) -> Embedding:

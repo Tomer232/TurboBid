@@ -19,7 +19,7 @@ from find_testkit import live_car
 from listing.app import create_app
 from listing.listing_card import badge_name, label, reason_text, ui_catalogue
 from listing.mcp_endpoint import ListingMCP
-from listing.models import Badge, Document, Fact, Listing
+from listing.models import Badge, Document, Fact, Listing, Question
 from listing.settings import Settings
 from listing_testkit import create_listing, sign_up
 from mcp import ClientSession
@@ -407,3 +407,58 @@ async def test_ac7_rate_limit_is_per_client_and_audited(
         "rate_limited",
         "ok",
     ]
+
+
+PLANTED = ("052-123-4567", "owner.planted@example.com", "123456782", "4455667788")
+PLANTED_VIN = "WAUZZZF30N1234567"
+
+
+async def test_043_ac9_ac14_mcp_output_holds_no_private_detail(
+    mcp_app: FastAPI, listing_with_evidence: str, db: Session
+) -> None:
+    """043 AC-14 / GD-4f: a public fact quote and an answered question holding a phone, an
+    email, an ID and a policy number reach neither MCP tool; nor does a `vin` fact (AC-9)."""
+    key = uuid.UUID(listing_with_evidence)
+    planted = "Phone 052-123-4567, owner.planted@example.com, ID 123456782, policy no. 4455667788"
+    fact = db.scalars(select(Fact).where(Fact.listing_id == key, Fact.source == "document")).one()
+    fact.quote = planted
+    db.add(
+        Fact(
+            id=uuid.uuid4(),
+            listing_id=key,
+            document_id=fact.document_id,
+            source="document",
+            name="vin",
+            value=PLANTED_VIN,
+            quote=f"VIN {PLANTED_VIN}",
+            status="verified",
+            page=1,
+            as_of=fact.as_of,
+        )
+    )
+    asker = db.get(Listing, key).seller_id
+    db.add(
+        Question(
+            id=uuid.uuid4(),
+            listing_id=key,
+            asker_id=asker,
+            text="Who is the owner?",
+            language="en",
+            status="answered",
+            sentences=[
+                {
+                    "text": planted,
+                    "citations": [
+                        {"kind": "fact", "source_id": f"fact:{fact.id}", "quote": planted}
+                    ],
+                }
+            ],
+        )
+    )
+    db.commit()
+    async with connect(mcp_app) as session:
+        found = await session.call_tool("search_listings", {})
+        detail = await session.call_tool("get_listing", {"listing_id": listing_with_evidence})
+    for result in (found, detail):
+        text = json.dumps(result_data(result), ensure_ascii=False)
+        assert not [value for value in (*PLANTED, PLANTED_VIN) if value in text]

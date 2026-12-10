@@ -4,6 +4,7 @@ AC-13 to AC-15, AC-18)."""
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import uuid
@@ -851,3 +852,35 @@ def test_i9e_a_short_subject_is_kept_whole():
     """I-9.e: a subject that fits is not cut."""
     text = render("check_failed", "en", {"title": "Mazda 3", "reason": "r", "link": "l"})
     assert text.subject == 'Your listing "Mazda 3" did not pass its checks'
+
+
+# ---------- spec 043: no private detail reaches a buyer or bidder ----------
+
+PLANTED = ("052-123-4567", "owner.planted@example.com", "123456782", "4455667788")
+PLANTED_TEXT = "Phone 052-123-4567, owner.planted@example.com, ID 123456782, policy no. 4455667788"
+
+
+def test_043_ac15_buyer_and_bidder_notifications_hold_no_private_detail(client, sold, db):
+    """043 AC-15 / GD-4e: with private details in the buyer's question and its AI answer,
+    no buyer or bidder notification carries any of them."""
+    world = sold()
+    listing_id, buyer_id = world["listing"]["id"], world["buyer"]["id"]
+    question = db.get(Question, uuid.UUID(add_question(db, listing_id, buyer_id, PLANTED_TEXT)))
+    question.status = "answered"
+    question.sentences = [
+        {"text": PLANTED_TEXT, "citations": [{"kind": "fact", "quote": PLANTED_TEXT}]}
+    ]
+    db.commit()
+    texts = {
+        "outbid": create(client, buyer_id, "outbid", listing_id, params={"amount": 70000}),
+        "listing_changed": create(
+            client, buyer_id, "listing_changed", listing_id, params=LISTING_CHANGES
+        ),
+        "question_answered": create(client, buyer_id, "question_answered", listing_id),
+    }
+    close_now(client, db.get_bind(), listing_id)
+    texts["auction_won"] = create(client, buyer_id, "auction_won", listing_id)
+    for kind, resp in texts.items():
+        assert resp.status_code == 201, (kind, resp.text)
+        body = json.dumps(resp.json(), ensure_ascii=False)
+        assert not [value for value in PLANTED if value in body], kind

@@ -197,6 +197,37 @@ class DocumentReading(BaseModel):
     )
 
 
+class TranscribeIn(RequestModel):
+    """Spec 043 TX-1: a read document to transcribe. The worker sends what listing-service
+    knows of it."""
+
+    document_id: uuid.UUID
+    listing_id: uuid.UUID
+    s3_bucket: Annotated[StrictStr, Field(min_length=3, max_length=63)]
+    s3_key: Annotated[StrictStr, Field(min_length=1, max_length=1024)]
+    content_type: ContentType
+    document_type: DocumentType
+    issue_date: date | None = None
+    issuer: Annotated[StrictStr, Field(max_length=200)] | None = None
+    plate: Annotated[StrictStr, Field(pattern=r"^[0-9]{1,10}$", description="Digits only")]
+    vin: Annotated[StrictStr, Field(max_length=40)] | None = Field(
+        default=None, description="The listing's registry VIN, masked like a private term"
+    )
+
+
+class TranscribeOut(BaseModel):
+    """Counts and page numbers only: no page text leaves the service (GD-6)."""
+
+    document_id: uuid.UUID
+    pages: int = Field(description="Pages transcribed")
+    chunks: int = Field(description="Transcript chunks stored")
+    missing_pages: list[int]
+    incomplete_pages: list[int]
+    truncated_pages: list[int]
+    input_tokens: int
+    output_tokens: int
+
+
 # ---------- answering a question on a listing (spec 008b) ----------
 
 

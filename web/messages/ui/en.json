@@ -791,6 +791,7 @@
     "add_photos": "Add photos",
     "documents_heading": "Documents",
     "documents_hint": "Documents can be PDF, JPG or PNG files of up to 10 MB, and a PDF can have up to 20 pages. Only you see file names.",
+    "document_consent": "Files are read by an AI model (Claude on AWS Bedrock). Private details are never shown to buyers.",
     "add_documents": "Add documents",
     "see_listing_checks": "See the listing’s badges and reasons",
     "uploading": "Uploading {name}",

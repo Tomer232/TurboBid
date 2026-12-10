@@ -6,6 +6,7 @@ import { AttachButtons } from "@/components/chat/AttachButtons";
 import { ChatBar, SkipToChatBar } from "@/components/chat/ChatBar";
 import { FindProblem } from "@/components/find/FindProblem";
 import { SellChat } from "@/components/sell-chat/SellChat";
+import { DocumentConsent } from "@/components/seller/DocumentConsent";
 import { canAttachDocuments, useSellChat } from "@/components/sell-chat/useSellChat";
 import { useSession } from "@/components/session/SessionProvider";
 import { Link } from "@/i18n/navigation";
@@ -172,6 +173,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
           />
         }
       />
+      {addsDocuments && <DocumentConsent />}
     </>
   );
 }

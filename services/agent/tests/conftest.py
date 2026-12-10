@@ -137,7 +137,10 @@ def _clean(request: pytest.FixtureRequest) -> None:
     eng: Engine = request.getfixturevalue("engine")
     with eng.begin() as conn:
         conn.execute(
-            text("TRUNCATE agent.chunks, agent.corpus_embedding, agent.document_chunk_state")
+            text(
+                "TRUNCATE agent.chunks, agent.corpus_embedding, agent.document_chunk_state, "
+                "agent.document_text"
+            )
         )
 
 

@@ -882,6 +882,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the seller's own views only; buyers never see a VIN (043 GD-5)",
             "title": "Vin"
           },
           "year": {
@@ -910,7 +911,6 @@
           "fuel",
           "owner_type_he",
           "owner_type",
-          "vin",
           "last_test_date",
           "test_valid_until",
           "first_registration",
@@ -2286,6 +2286,31 @@
             "title": "Id",
             "type": "string"
           },
+          "issue_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue date printed on the document; null when none was found",
+            "title": "Issue Date"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issuing organisation, when read",
+            "title": "Issuer"
+          },
           "original_filename": {
             "title": "Original Filename",
             "type": "string"
@@ -2384,6 +2409,18 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "vin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The registry VIN, for agent-service's guard to mask (spec 043 GD-2.5)",
+            "title": "Vin"
           }
         },
         "required": [

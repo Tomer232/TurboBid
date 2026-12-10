@@ -43,6 +43,7 @@ _ROUTES: list[tuple[str, str, re.Pattern[str]]] = [
         re.compile(r"^/internal/v1/listings/[^/]+/documents/([^/]+)/checks/\d+/result$"),
     ),
     ("POST", "read_document", re.compile(r"^/internal/v1/documents/read$")),
+    ("POST", "transcribe_document", re.compile(r"^/internal/v1/documents/transcribe$")),
     ("PUT", "store_card", re.compile(r"^/internal/v1/chunks/listing-cards/([^/]+)$")),
     ("DELETE", "delete_chunks", re.compile(r"^/internal/v1/chunks/documents/([^/]+)$")),
     ("POST", "refresh_model_stats", re.compile(r"^/internal/v1/chunks/model-stats/refresh$")),
@@ -57,6 +58,7 @@ WRITE_ROUTES = {
     "transition",
     "store_card",
     "delete_chunks",
+    "transcribe_document",
 }
 
 
@@ -169,7 +171,7 @@ class CheckServices:
             match = pattern.match(request.url.path)
             if request.method == method and match:
                 target = match.group(1) if match.groups() else ""
-                if name == "read_document":
+                if name in ("read_document", "transcribe_document"):
                     target = json.loads(request.content)["document_id"]
                 if name == "check_status":
                     target = f"{target} {json.loads(request.content)['status']}"
@@ -201,7 +203,13 @@ class CheckServices:
     # ---------- default behaviour of each route ----------
 
     def get_listing(self, _request: httpx.Request, listing_id: str) -> httpx.Response:
-        body = {"id": listing_id, "status": self.status, "plate": PLATE, "model_key": MODEL_KEY}
+        body = {
+            "id": listing_id,
+            "status": self.status,
+            "plate": PLATE,
+            "model_key": MODEL_KEY,
+            "vin": VIN,
+        }
         if self.check_attempt is not None:
             body["check_attempt"] = self.check_attempt
         return httpx.Response(200, json=body)
@@ -216,6 +224,9 @@ class CheckServices:
                 "page_count": 1,
                 "status": status,
                 "check_attempt": self.document_attempts.get(document_id, 0),
+                "document_type": "insurance_policy" if status == "read" else None,
+                "issue_date": "2026-08-01" if status == "read" else None,
+                "issuer": "Harel Insurance" if status == "read" else None,
                 "created_at": "2026-12-03T10:00:00+00:00",
                 "sha256": "0" * 64,
                 "s3_bucket": BUCKET,
@@ -227,6 +238,21 @@ class CheckServices:
 
     def read_document(self, request: httpx.Request, _target: str = "") -> httpx.Response:
         return httpx.Response(200, json=reading(json.loads(request.content)["document_id"]))
+
+    def transcribe_document(self, request: httpx.Request, document_id: str) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "document_id": document_id,
+                "pages": 2,
+                "chunks": 3,
+                "missing_pages": [],
+                "incomplete_pages": [],
+                "truncated_pages": [],
+                "input_tokens": 14000,
+                "output_tokens": 3000,
+            },
+        )
 
     def store_reading(self, request: httpx.Request, document_id: str) -> httpx.Response:
         body = json.loads(request.content)

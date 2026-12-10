@@ -10,3 +10,4 @@ node_modules/
 .DS_Store
 pytest-report.xml
 .ruff_cache/
+.coverage

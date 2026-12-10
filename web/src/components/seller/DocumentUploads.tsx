@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { problemOf } from "@/lib/api/request";
 import type { ListingStatus, Problem, SellerListingDocumentOut } from "@/lib/api/types";
 import { DOCUMENT_RULES } from "@/lib/file-rules";
+import { DocumentConsent } from "./DocumentConsent";
 import { FileButton } from "./FileButton";
 import { SellerSection } from "./SellerSection";
 import { UploadRowFrame } from "./UploadRowFrame";
@@ -152,8 +153,9 @@ export function DocumentUploads({ documents, listingStatus, reload, onRecheck }:
         })}
       </ul>
       {changeable && (
-        <div>
+        <div className="flex flex-col gap-2">
           <FileButton label={t("add_documents")} rules={DOCUMENT_RULES} onFiles={documents.add} />
+          <DocumentConsent />
         </div>
       )}
     </SellerSection>

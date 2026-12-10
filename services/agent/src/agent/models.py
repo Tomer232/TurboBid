@@ -5,6 +5,7 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
@@ -22,7 +23,7 @@ from sqlalchemy import (
 from sqlalchemy import (
     text as sql_text,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 AGENT_SCHEMA = "agent"
@@ -44,12 +45,14 @@ class Base(DeclarativeBase):
 
 class ChunkKind(enum.StrEnum):
     document = "document"
+    # 043 TC-1: a piece of a document page, cut from its guarded transcript.
+    transcript = "transcript"
     listing_card = "listing_card"
     model_stats = "model_stats"
 
 
 class Chunk(Base):
-    """R-1: one retrievable piece of text, of one of three kinds."""
+    """R-1: one retrievable piece of text, of one of four kinds."""
 
     __tablename__ = "chunks"
 
@@ -79,10 +82,12 @@ class Chunk(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
-        CheckConstraint("kind IN ('document', 'listing_card', 'model_stats')", name="kind"),
         CheckConstraint(
-            "kind <> 'document' OR (listing_id IS NOT NULL AND document_id IS NOT NULL "
-            "AND page IS NOT NULL AND position IS NOT NULL)",
+            "kind IN ('document', 'transcript', 'listing_card', 'model_stats')", name="kind"
+        ),
+        CheckConstraint(
+            "kind NOT IN ('document', 'transcript') OR (listing_id IS NOT NULL "
+            "AND document_id IS NOT NULL AND page IS NOT NULL AND position IS NOT NULL)",
             name="document_has_listing_and_document",
         ),
         CheckConstraint(
@@ -136,3 +141,26 @@ class DocumentChunkState(Base):
     document_id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True)
     # A row with no attempt is a tombstone for a removed document.
     pruned_through_attempt: Mapped[int | None] = mapped_column(Integer)
+
+
+class DocumentText(Base):
+    """043 TX-5, ADR 009: a read document's pages as printed and the private terms on them.
+    Read only by the code that builds transcript chunks and by the guard; no route returns it
+    (GD-6)."""
+
+    __tablename__ = "document_text"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True)
+    listing_id: Mapped[uuid.UUID] = mapped_column(UUID, index=True)
+    # [{page, text, flags}]; empty until the document is transcribed.
+    pages: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, server_default=sql_text("'[]'::jsonb")
+    )
+    # The union of the reader's and the transcriber's lists: what the guard masks.
+    private_terms: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=sql_text("'{}'"))
+    # The reader's own list, kept so that transcribing again can replace the transcriber's
+    # terms without losing the reader's.
+    reader_terms: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=sql_text("'{}'"))
+    # The transcription model; null while only the reader's terms are stored.
+    model_id: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -46,6 +46,7 @@ log = logging.getLogger("worker.handlers")
 # When listing-service says "not due" for an end the worker's clock already sees as past
 # (clock skew between processes), try again after this long rather than at once.
 NOT_DUE_RETRY = timedelta(seconds=15)
+CLOSED = "closed"
 
 
 @dataclass
@@ -96,6 +97,8 @@ def handle_auction_close(message: Message, deps: Deps) -> None:
     result = deps.listing.close_listing(listing_id)
     if result.outcome is CloseOutcome.CLOSED:
         log.info("auction closed", extra={"listing_id": listing_id})
+        # 043 RT-2: nobody asks questions on a closed listing, so its text has no use.
+        deps.agent.delete_listing_text(listing_id)
         return
     if result.outcome is CloseOutcome.NOT_DUE:
         if result.ends_at is None:
@@ -164,6 +167,42 @@ def handle_document_removed(message: Message, deps: Deps) -> None:
     document_id = payload_id(message, "document_id")
     with keep_visible(message, deps.visibility_every_seconds):
         recheck_removed_document(listing_id, document_id, deps.listing, deps.agent)
+
+
+def handle_transcription_requested(message: Message, deps: Deps) -> None:
+    """Spec 043 TX-1: transcribe one read document, as its own job after the check, so the
+    check, the badges and NF-12 never wait for it. A failed transcription changes no fact,
+    badge or document status.
+
+    Twice is harmless: transcribing again replaces the document's text and transcript
+    chunks in one transaction (TX-5). A document no longer read, or a closed listing, is
+    skipped: a closed listing keeps no text (RT-2).
+    """
+    listing_id = _listing_id(message)
+    document_id = payload_id(message, "document_id")
+    listing = deps.listing.get_listing(listing_id)
+    if listing is None or listing.status == CLOSED:
+        log.info("listing closed or gone; no transcription", extra={"listing_id": listing_id})
+        return
+    document = next(
+        (d for d in deps.listing.list_documents(listing_id) if d.id == document_id), None
+    )
+    if document is None or document.status != "read" or document.document_type is None:
+        log.info("document not read; no transcription", extra={"document_id": document_id})
+        return
+    with keep_visible(message, deps.visibility_every_seconds):
+        result = deps.agent.transcribe_document(listing, document)
+    log.info(
+        "document transcribed",
+        extra={
+            "listing_id": listing_id,
+            "document_id": document_id,
+            "pages": result.get("pages"),
+            "chunks": result.get("chunks"),
+            "input_tokens": result.get("input_tokens"),
+            "output_tokens": result.get("output_tokens"),
+        },
+    )
 
 
 def handle_photos_changed(message: Message, deps: Deps) -> None:
@@ -254,6 +293,7 @@ HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
     "document.added": (handle_document_added,),
     "document.recheck": (handle_document_added,),
     "document.removed": (handle_document_removed,),
+    "document.transcription_requested": (handle_transcription_requested,),
     "listing.photos_changed": (handle_photos_changed,),
     "badges.reevaluate": (handle_badges_reevaluate, refresh_model_stats_chunks),
     "user.created": (handle_user_created,),

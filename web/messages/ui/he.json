@@ -791,6 +791,7 @@
     "add_photos": "הוספת תמונות",
     "documents_heading": "מסמכים",
     "documents_hint": "PDF, JPG או PNG, עד 10 מגה־בייט כל אחד. במסמך PDF עד 20 עמודים. שמות הקבצים מוצגים רק לך.",
+    "document_consent": "הקבצים נקראים על ידי מודל בינה מלאכותית (Claude ב-AWS Bedrock). פרטים אישיים לעולם לא מוצגים לקונים.",
     "add_documents": "הוספת מסמכים",
     "see_listing_checks": "לתגי הבדיקה ולנימוקים במודעה",
     "uploading": "מעלים את {name}",

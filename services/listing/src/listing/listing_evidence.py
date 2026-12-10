@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from listing import badge_rules
 from listing.badge_rules import BADGES
+from listing.buyer_guard import VIN_FACT_NAMES, BuyerGuard
 from listing.models import (
     Badge,
     Document,
@@ -29,6 +30,7 @@ from listing.models import (
     FactStatus,
     History,
     LicensedGarage,
+    Listing,
 )
 from listing.schemas import (
     BadgeColourOut,
@@ -214,9 +216,11 @@ def _document_fact[DocumentFactModel: DocumentFactOut](
 
 
 def public_documents(db: Session, listing_id: uuid.UUID) -> list[ListingDocumentOut]:
-    """Read documents only, with their verified facts (V-1)."""
+    """Read documents only, with their verified facts (V-1). Every value and quote passes
+    the buyer guard, and VIN facts are left out (043 GD-4d, GD-5)."""
     documents = documents_with_facts(db, listing_id)
     garages = _garage_names(db, documents)
+    guard = BuyerGuard(db.get(Listing, listing_id))
     return [
         ListingDocumentOut(
             id=document.id,
@@ -224,14 +228,19 @@ def public_documents(db: Session, listing_id: uuid.UUID) -> list[ListingDocument
             issue_date=document.issue_date,
             issue_date_found=document.issue_date_found,
             facts=[
-                _document_fact(DocumentFactOut, f, garages)
+                _guarded_fact(_document_fact(DocumentFactOut, f, garages), guard)
                 for f in facts
-                if f.status == FactStatus.verified.value
+                if f.status == FactStatus.verified.value and f.name not in VIN_FACT_NAMES
             ],
         )
         for document, facts in documents
         if document.status == DocumentStatus.read.value
     ]
+
+
+def _guarded_fact(fact: DocumentFactOut, guard: BuyerGuard) -> DocumentFactOut:
+    quote = guard.text(fact.quote) if fact.quote is not None else None
+    return fact.model_copy(update={"value": guard.value(fact.value), "quote": quote})
 
 
 def seller_document(
@@ -285,14 +294,16 @@ def seller_documents(
     return [seller_document(document, facts, now, garages) for document, facts in documents]
 
 
-def public_facts(db: Session, listing_id: uuid.UUID) -> list[ListingFactOut]:
-    """The registry and seller facts, so a reason can name its source (C-12.a)."""
-    facts = db.scalars(
-        select(Fact)
-        .where(
-            Fact.listing_id == listing_id,
-            Fact.source.in_([FactSource.registry.value, FactSource.seller.value]),
-        )
-        .order_by(Fact.source, Fact.name)
+def public_facts(
+    db: Session, listing_id: uuid.UUID, *, for_seller: bool = False
+) -> list[ListingFactOut]:
+    """The registry and seller facts, so a reason can name its source (C-12.a). Only the
+    seller sees the VIN facts (043 GD-5)."""
+    query = select(Fact).where(
+        Fact.listing_id == listing_id,
+        Fact.source.in_([FactSource.registry.value, FactSource.seller.value]),
     )
+    if not for_seller:
+        query = query.where(Fact.name.not_in(VIN_FACT_NAMES))
+    facts = db.scalars(query.order_by(Fact.source, Fact.name))
     return [ListingFactOut.model_validate(f, from_attributes=True) for f in facts]

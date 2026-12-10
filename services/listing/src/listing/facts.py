@@ -16,11 +16,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
+from tb_common.request_id import get_request_id
 
 from listing.auth import DB
 from listing.badge_rules import licence_mismatches, normalize_vin
 from listing.check_attempts import CheckAttempt, lock_document
 from listing.clock import Clock
+from listing.events import add_event
 from listing.models import (
     Dataset,
     Document,
@@ -39,6 +41,8 @@ internal_router = APIRouter(tags=["internal"])
 
 # Registry fact name -> the car card field it is copied from (F-2). `commercial_name` and
 # the tyre sizes are kept too, so the licence's model and tyres can be compared.
+TRANSCRIPTION_REQUESTED = "document.transcription_requested"
+
 REGISTRY_FACT_FIELDS = {
     "vin": "vin",
     "make": "make_he",
@@ -294,4 +298,16 @@ def replace_document_reading(
     _update_document(document, reading, status.value)
     if status is DocumentStatus.read:
         _add_document_facts(db, document, reading, now)
+        request_transcription(db, document, now)
     return status
+
+
+def request_transcription(db: Session, document: Document, now: datetime) -> None:
+    """043 TX-1: a read document is transcribed by its own worker job, after its facts are
+    stored and off the check's path (ADR 001)."""
+    payload = {
+        "document_id": str(document.id),
+        "listing_id": str(document.listing_id),
+        "request_id": get_request_id(),
+    }
+    add_event(db, TRANSCRIPTION_REQUESTED, payload, now)

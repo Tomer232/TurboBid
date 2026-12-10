@@ -310,6 +310,8 @@ def list_documents_internal(
             InternalDocumentOut(
                 **DocumentReceipt.model_validate(document, from_attributes=True).model_dump(),
                 document_type=document.document_type,
+                issue_date=document.issue_date if document.issue_date_found else None,
+                issuer=document.issuer,
                 check_attempt=document.check_attempt,
                 sha256=document.sha256,
                 s3_bucket=bucket,

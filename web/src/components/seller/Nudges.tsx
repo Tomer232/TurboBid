@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { inBadgeOrder } from "@/components/badges/badge-order";
 import type { DocumentType, SellerBadgeOut } from "@/lib/api/types";
 import { DOCUMENT_RULES } from "@/lib/file-rules";
+import { DocumentConsent } from "./DocumentConsent";
 import { FileButton } from "./FileButton";
 import { RowCard } from "./RowCard";
 import { SellerSection } from "./SellerSection";
@@ -70,6 +71,7 @@ export function Nudges({ badges, mileageNudges, onFiles }: NudgesProps) {
         </section>
       ))}
       {mileageNudges.length > 0 && <MileageNudges types={mileageNudges} onFiles={onFiles} />}
+      <DocumentConsent />
     </SellerSection>
   );
 }
