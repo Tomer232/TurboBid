@@ -47,12 +47,12 @@ function BellWithCount({ userId }: { userId: string }) {
     }
 
     window.addEventListener(NotificationsReadEvent.type, onRead);
-    queueMicrotask(async () => {
-      if (!current) return;
-      const nextCount = await getMyNotifications(1, 1).then((page) => page.unread_count, () => 0);
-      // A count request started before the read can return after it.
-      if (current && !markedRead) setCount(nextCount);
-    });
+    getMyNotifications(1, 1)
+      .then((page) => page.unread_count, () => 0)
+      .then((nextCount) => {
+        // A count request started before the read can return after it.
+        if (current && !markedRead) setCount(nextCount);
+      });
     return () => {
       current = false;
       window.removeEventListener(NotificationsReadEvent.type, onRead);
