@@ -4,13 +4,13 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { BadgeName, ReasonOut } from "@/lib/api/types";
-import { useReasonText } from "./BadgeReasons";
+import { useReasonText } from "./reason-text";
 import { NoticeMark } from "./NoticeMark";
 
 /** TB-3, AC-2: preview notices on hover and focus, with a toggle for deliberate activation. */
 export function BadgeNotice({ badge, notices }: { badge: BadgeName; notices: ReasonOut[] }) {
   const t = useTranslations("badges");
-  const reasonText = useReasonText();
+  const reasonText = useReasonText("buyer");
   const id = useId();
   const anchor = useRef<HTMLDivElement>(null);
   // A pointer press can follow a hover preview. Press again to dismiss the pinned notice.

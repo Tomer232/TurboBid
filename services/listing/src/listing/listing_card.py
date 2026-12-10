@@ -110,11 +110,53 @@ def _car_lines(car: dict[str, Any], seats: int | None) -> list[str | None]:
     ]
 
 
-def reason_text(locale: str, rule_id: str, params: dict[str, Any]) -> str:
-    """Fill the values a reason's sentence names (spec 019 MM-5, spec 012 MC-3)."""
+def _and_list(locale: str, items: list[str]) -> str:
+    """Items joined with the catalogue's "and", as the web joins them."""
+    if len(items) < 2:
+        return "".join(items)
+    return ui_label(locale, "badges.list_and").format(items=", ".join(items[:-1]), last=items[-1])
+
+
+def _licence_text(locale: str, params: dict[str, Any], *, for_seller: bool) -> str:
+    """045 LI-2, LI-3: the seller reads the differing values; a buyer only the field names."""
+    texts = ui_catalogue(locale)["badges"]["licence_check"]
+    names = texts["fields"]
+    unconfirmed = [names[field] for field in params["unconfirmed"]]
+    different = params["different"]
+    if not for_seller:
+        failed = unconfirmed + [names[item["field"]] for item in different]
+        return texts["buyer"].format(fields=_and_list(locale, failed))
+    sentences = [
+        texts["different"].format(
+            field=names[item["field"]], licence=item["licence"], registry=item["registry"]
+        )
+        for item in different
+    ]
+    if unconfirmed:
+        sentences.insert(0, texts["unconfirmed"].format(fields=_and_list(locale, unconfirmed)))
+    return " ".join([*sentences, texts["recheck"]])
+
+
+def _gaps_text(locale: str, gaps: list[dict[str, str]]) -> str:
+    """045 GP-1: the uncovered stretches of the ownership period, as one list."""
+    template = ui_label(locale, "badges.date_range")
+    return _and_list(locale, [template.format_map(gap) for gap in gaps])
+
+
+def reason_text(
+    locale: str, rule_id: str, params: dict[str, Any], *, for_seller: bool = False
+) -> str:
+    """Fill the values a reason's sentence names (spec 019 MM-5, spec 012 MC-3). The text is
+    the one a buyer reads unless it is for the listing's seller (045 LI-2)."""
+    badge, rule = rule_id.split(".", 1)
+    texts = ui_catalogue(locale)["badges"]
+    if rule_id == "seller.licence_incomplete" and "unconfirmed" in params:
+        return _licence_text(locale, params, for_seller=for_seller).removesuffix(".")
+    with_gaps = texts["with_gaps"].get(badge, {}).get(rule)
+    if with_gaps is not None and params.get("gaps"):
+        return with_gaps.format(gaps=_gaps_text(locale, params["gaps"])).removesuffix(".")
     if "from" not in params:
-        badge, rule = rule_id.split(".", 1)
-        empty = ui_catalogue(locale)["badges"]["empty_period"].get(badge, {}).get(rule)
+        empty = texts["empty_period"].get(badge, {}).get(rule)
         if empty is not None:
             return empty.removesuffix(".")
     return label(locale, f"badge_rules.{rule_id}").format_map(params)

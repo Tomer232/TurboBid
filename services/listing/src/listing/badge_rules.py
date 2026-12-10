@@ -522,34 +522,54 @@ def _same(name: str, licence_value: Any, registry_value: Any) -> bool:
     )
 
 
+# In the order `seller.licence_incomplete` names the fields that failed.
 LICENCE_MATCHES = {
     "plate": ("plate",),
     "vin": ("vin",),
     "model": ("model", "commercial_name"),
-    "year": ("year",),
     "validity_date": ("test_valid_until",),
+    "year": ("year",),
 }
 
 
-def _licence_matches(evidence: Evidence, licence: DocumentEvidence) -> list[Fact]:
-    matched = []
+@dataclass(frozen=True)
+class LicenceCheck:
+    """The licence's match fields against the registry (C-2, 045 LI-1)."""
+
+    matched: list[Fact]  # the licence and registry facts of every field that matches
+    unconfirmed: list[str]  # no verified value on the licence, or none in the registry
+    different: list[tuple[Fact, Fact]]  # (licence, registry) facts that disagree
+
+    @property
+    def confirmed(self) -> bool:
+        return not self.unconfirmed and not self.different
+
+    def params(self) -> dict[str, Any]:
+        return {
+            "unconfirmed": self.unconfirmed,
+            "different": [
+                {"field": licence.name, "licence": licence.value, "registry": registry.value}
+                for licence, registry in self.different
+            ],
+        }
+
+
+def _check_licence(evidence: Evidence, licence: DocumentEvidence) -> LicenceCheck:
+    matched: list[Fact] = []
+    unconfirmed: list[str] = []
+    different: list[tuple[Fact, Fact]] = []
     for name, registry_names in LICENCE_MATCHES.items():
         field = licence.field(name)
-        if field is None:
-            return []
-        match = next(
-            (
-                evidence.registry[key]
-                for key in registry_names
-                if key in evidence.registry
-                and _same(name, field.value, evidence.registry[key].value)
-            ),
-            None,
-        )
+        registry = [evidence.registry[key] for key in registry_names if key in evidence.registry]
+        if field is None or not registry:
+            unconfirmed.append(name)
+            continue
+        match = next((fact for fact in registry if _same(name, field.value, fact.value)), None)
         if match is None:
-            return []
-        matched.extend((field, match))
-    return matched
+            different.append((field, registry[0]))
+        else:
+            matched.extend((field, match))
+    return LicenceCheck(matched, unconfirmed, different)
 
 
 def _licence_findings(evidence: Evidence, licence: DocumentEvidence) -> list[Reason]:
@@ -878,7 +898,7 @@ class BadgeEvidence:
     service_window: Window
     ownership: Fact | None
     licence: DocumentEvidence | None
-    licence_matches: list[Fact]
+    licence_check: LicenceCheck | None
     claims: list[Fact]
     claims_gap: Reason | None
     visits: list[ServiceVisit]
@@ -909,7 +929,7 @@ def _badge_evidence(evidence: Evidence) -> BadgeEvidence:
         service_window=service_window,
         ownership=ownership,
         licence=licence,
-        licence_matches=_licence_matches(evidence, licence) if licence else [],
+        licence_check=_check_licence(evidence, licence) if licence else None,
         claims=claims,
         claims_gap=gap,
         visits=visits,
@@ -919,14 +939,20 @@ def _badge_evidence(evidence: Evidence) -> BadgeEvidence:
     )
 
 
+def _licence_incomplete(licence: DocumentEvidence, check: LicenceCheck) -> Reason:
+    differing = [fact for pair in check.different for fact in pair]
+    return _reason("seller.licence_incomplete", differing, **licence.describe(), **check.params())
+
+
 def _seller_badge(evidence: Evidence, checked: BadgeEvidence) -> BadgeResult:
     reasons = [reason for reason in checked.findings if reason.rule_id.startswith("seller.")]
-    if checked.licence is None:
+    licence, licence_check = checked.licence, checked.licence_check
+    if licence is None or licence_check is None:
         reasons.append(_reason("seller.no_licence", []))
-    elif not checked.licence_matches and not any(
+    elif not licence_check.confirmed and not any(
         RULES[reason.rule_id] == RED for reason in reasons
     ):
-        reasons.append(_reason("seller.licence_incomplete", [], **checked.licence.describe()))
+        reasons.append(_licence_incomplete(licence, licence_check))
     if evidence.photo_colour_mismatch:
         reasons.append(_reason("seller.photo_colour_mismatch", []))
     if checked.claims_gap is not None:
@@ -939,7 +965,7 @@ def _seller_badge(evidence: Evidence, checked: BadgeEvidence) -> BadgeResult:
             )
         )
     sources = {
-        "vehicle_licence": bool(checked.licence_matches),
+        "vehicle_licence": licence_check is not None and licence_check.confirmed,
         "claims_report": checked.claims_gap is None,
         "mileage": checked.mileage is not None,
     }
@@ -954,7 +980,8 @@ def _seller_badge(evidence: Evidence, checked: BadgeEvidence) -> BadgeResult:
                 )
             )
     if all(RULES[reason.rule_id] == NOTICE for reason in reasons):
-        sources_used = [checked.ownership, *checked.licence_matches, *checked.claims]
+        licence_facts = licence_check.matched if licence_check is not None else []
+        sources_used = [checked.ownership, *licence_facts, *checked.claims]
         sources_used.extend(visit.date_fact for visit in checked.visits_in_window)
         ids = tuple(fact.id for fact in sources_used if fact is not None)
         if checked.mileage is not None:
@@ -972,9 +999,11 @@ def _car_badge(evidence: Evidence, checked: BadgeEvidence) -> BadgeResult:
     claims_covered = checked.claims_gap is None
     if all(RULES[reason.rule_id] == NOTICE for reason in reasons):
         rule = "car.clean" if claims_covered else "car.not_enough_shown"
-        reasons.append(
-            _reason(rule, [checked.ownership, *checked.claims], **checked.window.params())
-        )
+        params: dict[str, Any] = checked.window.params()
+        # 045 GP-1: the Car badge names the same uncovered stretches as the Seller badge.
+        if checked.claims_gap is not None and "gaps" in checked.claims_gap.params:
+            params["gaps"] = checked.claims_gap.params["gaps"]
+        reasons.append(_reason(rule, [checked.ownership, *checked.claims], **params))
     return _badge(
         "car",
         reasons,
