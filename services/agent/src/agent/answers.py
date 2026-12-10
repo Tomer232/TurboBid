@@ -24,6 +24,9 @@ log = logging.getLogger("agent.answers")
 
 router = APIRouter(tags=["answers"])
 
+# 043 GD-7: the money the listing shows from its own sources, never masked in an answer.
+LISTING_MONEY_FACTS = frozenset({"list_price_nis"})
+
 
 @router.post(
     "/answers",
@@ -79,17 +82,14 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
 
 
 def listing_guard(db: Session, question: AnswerIn) -> ListingGuard:
-    """The listing's stored private terms. Kept: the plate (GD-3) and every number from a
-    source other than a document, such as the registry list price (GD-7)."""
+    """The listing's stored private terms. Kept: the plate (GD-3) and the listing's own money
+    from a source other than a document, the registry list price (GD-7)."""
     with db.begin():
         terms = listing_private_terms(db, question.listing.id)
     kept = [
         str(fact.value)
         for fact in question.facts
-        if fact.name == "plate" or (fact.source != FactSource.document and _is_number(fact.value))
+        if fact.name == "plate"
+        or (fact.name in LISTING_MONEY_FACTS and fact.source != FactSource.document)
     ]
     return ListingGuard(terms, kept)
-
-
-def _is_number(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
