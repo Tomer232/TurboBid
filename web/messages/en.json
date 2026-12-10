@@ -1,14 +1,4 @@
 {
-  "notifications": {
-    "title": "Notifications",
-    "unread_count": "{count, plural, one {# unread notification} other {# unread notifications}}",
-    "count_limit": "99+",
-    "unread": "Unread",
-    "details": "Message details",
-    "show_more": "Show more",
-    "retry": "Retry",
-    "empty": "No notifications yet. Emails about your listings, bids and questions will also appear here."
-  },
   "badge_colours": {
     "green": "Green",
     "yellow": "Yellow",
