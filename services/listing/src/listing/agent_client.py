@@ -32,6 +32,7 @@ from listing.schemas import (
     ListingTextOut,
     MyCar,
     PlatePhotoResult,
+    SellCarDetails,
     SellField,
     SellFieldsRequest,
     SellFieldsResult,
@@ -103,11 +104,17 @@ class AgentClient:
         )
 
     def sell_fields(
-        self, text: str, asked: list[SellField], my_cars: list[MyCar]
+        self,
+        text: str,
+        asked: list[SellField],
+        my_cars: list[MyCar],
+        current_car: SellCarDetails | None = None,
     ) -> SellFieldsResult:
         """SL-8: `502 sell_model_invalid`, `503 sell_unavailable` and a timeout all raise
         AgentUnavailable."""
-        request = SellFieldsRequest(text=text, asked=asked, my_cars=my_cars)
+        request = SellFieldsRequest(
+            text=text, asked=asked, my_cars=my_cars, current_car=current_car
+        )
         return self._post(
             SELL_FIELDS_PATH, request, SellFieldsResult, timeout_seconds=SELL_TIMEOUT_SECONDS
         )

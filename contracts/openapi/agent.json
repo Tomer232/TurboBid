@@ -1971,6 +1971,60 @@
         "title": "SearchMode",
         "type": "string"
       },
+      "SellCarDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "colour": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
+          "make": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Make"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "title": "SellCarDetails",
+        "type": "object"
+      },
       "SellField": {
         "description": "The draft fields the chat can ask for (SA-2).",
         "enum": [
@@ -1994,6 +2048,16 @@
             "maxItems": 5,
             "title": "Asked",
             "type": "array"
+          },
+          "current_car": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SellCarDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "my_cars": {
             "items": {
@@ -2104,6 +2168,18 @@
               }
             ],
             "title": "Starting Price"
+          },
+          "unsupported_duration": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when the seller states a duration outside the fixed choices",
+            "title": "Unsupported Duration"
           }
         },
         "required": [
@@ -2116,6 +2192,18 @@
         "additionalProperties": false,
         "description": "One of the seller's own open listings, as the model may see it: no plate, VIN or\nowner data (extra fields are refused).",
         "properties": {
+          "colour": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
           "make": {
             "anyOf": [
               {

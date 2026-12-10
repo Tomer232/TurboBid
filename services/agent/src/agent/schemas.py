@@ -443,14 +443,18 @@ class AuctionDuration(enum.StrEnum):
     one_month = "30d"
 
 
-class SellerCar(RequestModel):
+class SellCarDetails(RequestModel):
+    make: Annotated[StrictStr, Field(max_length=100)] | None = None
+    model: Annotated[StrictStr, Field(max_length=100)] | None = None
+    year: StrictInt | None = None
+    colour: Annotated[StrictStr, Field(max_length=100)] | None = None
+
+
+class SellerCar(SellCarDetails):
     """One of the seller's own open listings, as the model may see it: no plate, VIN or
     owner data (extra fields are refused)."""
 
     ref: Annotated[StrictStr, Field(min_length=1, max_length=64)]
-    make: Annotated[StrictStr, Field(max_length=100)] | None = None
-    model: Annotated[StrictStr, Field(max_length=100)] | None = None
-    year: StrictInt | None = None
     title: Annotated[StrictStr, Field(max_length=200)]
 
 
@@ -460,6 +464,7 @@ class SellFieldsIn(RequestModel):
         description="The fields the chat last asked for, in order"
     )
     my_cars: Annotated[list[SellerCar], Field(max_length=10)]
+    current_car: SellCarDetails | None = None
 
 
 SellPrice = Annotated[StrictInt, Field(ge=1, le=1_000_000_000, description="NIS")]
@@ -473,6 +478,9 @@ class SellFields(RequestModel):
     starting_price: SellPrice | None = None
     reserve_price: SellPrice | None = None
     duration: AuctionDuration | None = None
+    unsupported_duration: StrictBool | None = Field(
+        default=None, description="True when the seller states a duration outside the fixed choices"
+    )
 
 
 class SellFieldsOut(SellFields):

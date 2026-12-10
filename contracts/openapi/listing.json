@@ -4768,7 +4768,7 @@
       "SellProblem": {
         "properties": {
           "code": {
-            "description": "A plate lookup outcome, plate_already_listed, listing_limit_reached, mileage_below_registry or reserve_below_start",
+            "description": "A plate lookup outcome, plate_already_listed, listing_limit_reached, mileage_below_registry, reserve_below_start or duration_not_offered",
             "title": "Code",
             "type": "string"
           },

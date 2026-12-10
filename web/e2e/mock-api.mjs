@@ -612,6 +612,9 @@ async function sellTurn(request, response, user) {
   if (!draft.plate) delete draft.plate;
   const own = draft.plate ? ownListingOf(user, draft.plate) : null;
   const problems = [];
+  if (text === "run it for 5 days" || text === "להפעיל ל-5 ימים") {
+    problems.push({ field: "duration", code: "duration_not_offered" });
+  }
   let answerDraft = draft;
   let car = null;
   if (own && EDITABLE_STATUSES.has(own.status)) {
