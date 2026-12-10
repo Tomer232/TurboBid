@@ -10,6 +10,10 @@ ssh_allowed_cidrs = ["0.0.0.0/0"]
 # inference profile; check which form the account accepts.
 product_model_id = "us.anthropic.claude-sonnet-5-5"
 
+# Claude Haiku 5.5 translates buyers' questions and sellers' replies (spec 040 TR-4). This is
+# the default; set it empty to translate with the product model.
+translation_model_id = "us.anthropic.claude-haiku-5-5"
+
 # The evaluation judge (spec 013, ADR 005): the product model, then the Nova backups in the
 # order they are tried. Leave both out and the judge does not run.
 judge_model_id         = "us.anthropic.claude-sonnet-5-5"

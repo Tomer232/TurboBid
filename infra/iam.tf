@@ -12,6 +12,11 @@ locals {
       for index, model_id in var.judge_backup_model_ids : "JudgeBackupModel${index + 1}" => model_id
       if !contains([var.embedding_model_id, var.product_model_id, var.judge_model_id], model_id)
     },
+    (
+      contains(concat(["", var.embedding_model_id, var.product_model_id, var.judge_model_id], var.judge_backup_model_ids), var.translation_model_id)
+      ? {}
+      : { TranslationModel = var.translation_model_id }
+    ),
   )
 
   # A model id with a geography prefix (us.anthropic...) names a cross-region inference

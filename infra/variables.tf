@@ -69,6 +69,12 @@ variable "product_model_id" {
   type        = string
 }
 
+variable "translation_model_id" {
+  description = "Bedrock model, Claude Haiku 5.5, that translates a buyer's question or a seller's reply (spec 040 TR-4, agent-service TRANSLATION_MODEL_ID). A geography prefix such as us. means a cross-region inference profile. Empty: the product model translates and no permission is added."
+  type        = string
+  default     = "us.anthropic.claude-haiku-5-5"
+}
+
 variable "judge_model_id" {
   description = "Bedrock model of the evaluation judge (spec 013, ADR 005), Claude Sonnet 5.5. It may equal product_model_id. Empty: the judge does not run and no permission is added."
   type        = string

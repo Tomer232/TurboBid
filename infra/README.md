@@ -33,6 +33,7 @@ Fill in `terraform.tfvars`, reading the values from the account:
 | `ssh_key_name` | The name of your key pair (EC2, Key pairs) |
 | `ssh_allowed_cidrs` | `["0.0.0.0/0"]`, so the deploy can connect (see "SSH from the deploy" below) |
 | `product_model_id` | The Claude Sonnet 5.5 id the account accepts: with a `us.` prefix when it must go through the cross-region inference profile |
+| `translation_model_id` | Optional. The model that translates buyer questions and seller replies (spec 040 TR-4), written to `TRANSLATION_MODEL_ID`. Default `us.anthropic.claude-haiku-5-5`, Claude Haiku 5.5. Empty: the product model translates and no permission is added |
 | `owner` | Optional: your name, for the instance's `Owner` tag, as the class tags its instances. Empty: no tag |
 | `instance_type`, `root_volume_gb`, `availability_zone` | Optional; the defaults are `t3.xlarge`, 50 GB and `us-east-1a` (the default VPC's subnet there) |
 | `judge_model_id`, `judge_backup_model_ids` | The evaluation judge (spec 013, ADR 005): `us.anthropic.claude-sonnet-5-5`, then `["us.amazon.nova-pro-v1:0", "us.amazon.nova-2-lite-v1:0"]`, tried in that order. The judge may be the product model; each model is allowed once. Leave both out and the judge does not run |
