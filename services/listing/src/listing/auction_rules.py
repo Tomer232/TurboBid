@@ -9,6 +9,7 @@ from datetime import datetime
 from listing.models import Listing, ListingStatus, Outcome
 
 MIN_INCREMENT = 500  # NIS (B-2)
+MAXIMUM_BID = 5_000_000  # NIS (B-13): stops a typing slip from placing a bid of millions
 
 
 def minimum_bid(starting_price: int, current_price: int | None) -> int:

@@ -7174,7 +7174,7 @@
                 }
               }
             },
-            "description": "validation_error"
+            "description": "bid_too_high, validation_error"
           }
         },
         "summary": "Place Bid",
