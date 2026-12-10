@@ -325,6 +325,7 @@ export interface MyNotificationOut {
     | "bid_received"
     | "listing_changed";
   listing_id: string;
+  listing_title: LocalizedText;
   subject: string;
   body: string;
   read: boolean;

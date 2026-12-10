@@ -701,7 +701,7 @@ def test_ac3_no_public_route_returns_an_email_except_users_me():
 def test_040_ac1_every_list_item_matches_its_email_link(
     client: TestClient, sold: Callable[..., dict], db: Session
 ) -> None:
-    """Spec 040 NL-1: the route exposes the same destination as the email for every kind."""
+    """Spec 040 NL-1, NL-2: every API destination matches its email and carries both titles."""
     world = sold(seller_locale="he", buyer_locale="en")
     texts = render_every_kind(client, db, world)
     listing_id = world["listing"]["id"]
@@ -719,9 +719,42 @@ def test_040_ac1_every_list_item_matches_its_email_link(
             kind = item["kind"]
             kinds_seen.add(kind)
             assert item["path"] == expected_paths.get(kind, listing_path)
+            assert item["listing_title"] == world["listing"]["title"]
             assert texts[kind]["body"].split()[-1] == f"{SITE}/{locale}/{item['path']}"
 
     assert kinds_seen == set(KINDS)
+
+
+def test_040_ac6a_mark_one_notification_read(
+    client: TestClient,
+    sold: Callable[..., dict],
+    make_client: Callable[[], TestClient],
+    db: Session,
+) -> None:
+    """NL-2.a: mark one owned notification, preserving the timestamp and privacy on retries."""
+    world = sold()
+    listing_id = world["listing"]["id"]
+    seller_id, buyer_id = world["seller"]["id"], world["buyer"]["id"]
+    own = create(client, seller_id, "listing_live", listing_id).json()["id"]
+    another_own = create(client, seller_id, "listing_live", listing_id).json()["id"]
+    other = create(client, buyer_id, "listing_live", listing_id).json()["id"]
+    route = "/api/v1/users/me/notifications"
+
+    assert make_client().post(f"{route}/{own}/read").status_code == 401
+    for missing in (other, uuid.uuid4()):
+        response = client.post(f"{route}/{missing}/read")
+        assert (response.status_code, response.json()["code"]) == (404, "notification_not_found")
+
+    marked = client.post(f"{route}/{own}/read")
+    assert (marked.status_code, marked.json()) == (200, {"unread_count": 1})
+    record = db.get(Notification, uuid.UUID(own))
+    first_read = record.read_at
+    assert first_read is not None
+    assert client.post(f"{route}/{own}/read").json() == {"unread_count": 1}
+    db.refresh(record)
+    assert record.read_at == first_read
+    for still_unread in (another_own, other):
+        assert db.get(Notification, uuid.UUID(still_unread)).read_at is None
 
 
 def test_ac13_list_shows_only_my_records_newest_first_with_unread_count(client, sold, make_client):

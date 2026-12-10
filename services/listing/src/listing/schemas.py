@@ -1173,6 +1173,7 @@ class MyNotificationOut(BaseModel):
     id: uuid.UUID
     kind: NotificationKindCode
     listing_id: uuid.UUID
+    listing_title: LocalizedText
     subject: str
     body: str
     read: bool
