@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import io
 import json
+from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
+from uuid import UUID
 
 import httpx
 import pytest
@@ -43,6 +45,19 @@ GOOD_ANSWER = answered("The brakes are fine: pads at 40%.", [inspection_citation
 PARTLY_ANSWERED = {**GOOD_ANSWER, "status": "partly_answered"}
 
 
+class FakeClock:
+    def __init__(self) -> None:
+        self.seconds = 0.0
+        self.sleeps: list[float] = []
+
+    def now(self) -> float:
+        return self.seconds
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.seconds += seconds
+
+
 class World:
     """One run's fakes, and what the run did with them."""
 
@@ -51,6 +66,7 @@ class World:
         self.services = FakeServices()
         self.traces = FakeTraces()
         self.judge = fake_judge()
+        self.clock = FakeClock()
         self.connected = False
         self.out = io.StringIO()
 
@@ -67,7 +83,15 @@ class World:
         settings: EvalSettings = SETTINGS,
     ) -> int:
         options = RunOptions(sets=sets, partial=partial, label="test", yes=yes)
-        return run(options, settings, self.repo, connector=self.connect, out=self.out)
+        return run(
+            options,
+            settings,
+            self.repo,
+            connector=self.connect,
+            clock=self.clock.now,
+            sleep=self.clock.sleep,
+            out=self.out,
+        )
 
     def results(self) -> dict:
         [path] = (self.repo / "eval" / "results").glob("*.json")
@@ -133,15 +157,62 @@ def test_ac5_without_yes_the_estimate_is_printed_and_no_call_is_made(world: Worl
     assert not (world.repo / "eval" / "results").exists()
 
 
-def test_ev10_more_questions_on_a_listing_than_the_rate_limit_allows_are_warned_of(
-    world: World,
+def test_ac23_paces_25_questions_on_one_listing_and_five_on_another(
+    world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    write_set(world.repo, "answers.jsonl", [answer_case(f"a-{n}") for n in range(11)])
+    other_listing = UUID("00000000-0000-4000-8000-000000000099")
+    world.services.listing_ids.add(other_listing)
+    cases = [answer_case(f"first-{n}", question=f"First {n}?") for n in range(25)] + [
+        answer_case(f"other-{n}", listing_id=str(other_listing), question=f"Other {n}?")
+        for n in range(5)
+    ]
+    world.services.answers = {case["question"]: GOOD_ANSWER for case in cases}
+    write_set(world.repo, "answers.jsonl", cases)
     write_set(world.repo, "judge_review.jsonl", [])
+    handle = world.services.handle
+    asked_at: dict[str, list[float]] = defaultdict(list)
+    order = []
 
-    world.run(["answers"], yes=False)
+    def ask(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path.endswith("/questions"):
+            listing_id = request.url.path.split("/")[-2]
+            now = world.clock.now()
+            recent = [started for started in asked_at[listing_id] if now - started < 3600]
+            assert len(recent) < 10
+            asked_at[listing_id].append(now)
+            order.append(listing_id)
+        return handle(request)
 
-    assert "has 11 questions; the ask route takes 10 an hour" in world.out.getvalue()
+    monkeypatch.setattr(world.services, "handle", ask)
+    assert world.run(["answers"]) == 0
+    assert order == [str(LISTING_ID), str(other_listing)] * 5 + [str(LISTING_ID)] * 20
+    assert asked_at[str(LISTING_ID)] == [0] * 10 + [3600] * 10 + [7200] * 5
+    assert asked_at[str(other_listing)] == [0] * 5
+    assert world.clock.sleeps == [3600, 3600]
+    assert all(case["passed"] for case in world.results()["cases"])
+    printed = world.out.getvalue()
+    estimate = "Expected duration: at least 2:00:00 with answer pacing."
+    wait = f"Waiting 3600 s before asking on listing {LISTING_ID}."
+    assert printed.count(wait) == 2
+    assert printed.index(estimate) < printed.index(wait)
+
+
+def test_ac23_obeys_retry_after_for_questions_asked_before_the_run(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    small_answer_sets(world)
+    handle = world.services.handle
+
+    def ask(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/questions") and world.clock.now() == 0:
+            return httpx.Response(429, json={"code": "rate_limited"}, headers={"Retry-After": "23"})
+        return handle(request)
+
+    monkeypatch.setattr(world.services, "handle", ask)
+    assert world.run(["answers"]) == 0
+    assert world.clock.sleeps == [23]
+    assert "Waiting 23 s" in world.out.getvalue()
+    assert world.results()["summary"]["answers"]["p95_round_trip_seconds"] == 0
 
 
 def test_ac4_all_targets_met_exits_zero(world: World) -> None:

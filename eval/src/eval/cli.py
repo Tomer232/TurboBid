@@ -10,10 +10,11 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -21,6 +22,7 @@ from tb_common.settings import SettingsError
 
 from eval.estimate import estimate_run
 from eval.judge import Judge
+from eval.pacing import QUESTIONS_PER_LISTING_PER_HOUR, WINDOW_SECONDS, AnswerPacer
 from eval.report import (
     RunInfo,
     earlier_judge_verdicts,
@@ -52,8 +54,6 @@ from eval.summary import (
 from eval.traces import TraceStore, traces_from_settings
 
 RUNNABLE_SETS = ("extraction", "retrieval", "answers")
-# listing-service's rate limit on the ask route, per user and listing (spec 008, QA-2).
-QUESTIONS_PER_LISTING_PER_HOUR = 10
 TARGET_MISSED = 1
 NOT_VALID = 2
 # A deploy unpacks each commit into /opt/turbobid/releases/<time>-<12-character commit>
@@ -126,6 +126,8 @@ def run(
     *,
     connector: Callable[[EvalSettings], Connections] = connect,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
     out: TextIO = sys.stdout,
 ) -> int:
     sets = checked_sets(options, settings, repo, out)
@@ -139,7 +141,7 @@ def run(
     connections = connector(settings)
     started = now()
     try:
-        results = run_sets(options, sets, settings, connections)
+        results = run_sets(options, sets, settings, connections, AnswerPacer(clock, sleep, out))
     finally:
         connections.services.close()
     if connections.judge is not None:
@@ -202,18 +204,23 @@ def print_estimate(
         print("JUDGE_MODEL_ID is empty: the judge will not run, so the run is not final.", file=out)
     if "answers" in options.sets:
         questions = Counter(case.listing_id for case in sets.answers)
-        for listing_id, count in sorted(questions.items()):
-            if count > QUESTIONS_PER_LISTING_PER_HOUR:
-                print(
-                    f"Listing {listing_id} has {count} questions; the ask route takes "
-                    f"{QUESTIONS_PER_LISTING_PER_HOUR} an hour from one user, so the rest "
-                    "will fail with rate_limited.",
-                    file=out,
-                )
+        most_questions = max(questions.values(), default=1)
+        windows = (most_questions - 1) // QUESTIONS_PER_LISTING_PER_HOUR
+        if windows:
+            duration = timedelta(seconds=windows * WINDOW_SECONDS)
+            print(f"Expected duration: at least {duration} with answer pacing.", file=out)
+        else:
+            print(
+                "Expected duration: service and judge time, with no planned pacing waits.", file=out
+            )
 
 
 def run_sets(
-    options: RunOptions, sets: LoadedSets, settings: EvalSettings, connections: Connections
+    options: RunOptions,
+    sets: LoadedSets,
+    settings: EvalSettings,
+    connections: Connections,
+    pacer: AnswerPacer,
 ) -> list[CaseResult]:
     services = connections.services
     results: list[CaseResult] = []
@@ -228,6 +235,7 @@ def run_sets(
             lambda: services.sign_in(
                 settings.eval_user_email or "", settings.eval_user_password or ""
             ),
+            pacer,
         )
     return results
 

@@ -123,6 +123,7 @@ class FakeServices:
     text to the stored question; a text missing from it gets a 500."""
 
     def __init__(self) -> None:
+        self.listing_ids = {LISTING_ID}
         self.answers: dict[str, dict[str, Any]] = {}
         self.read_fields: list[dict[str, Any]] = [
             {"name": "plate", "value": "1234567", "quote": "12-345-67", "page": 1},
@@ -153,10 +154,12 @@ class FakeServices:
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         route = (request.method, request.url.host, request.url.path)
-        listing = f"/api/v1/listings/{LISTING_ID}"
+        listings = {f"/api/v1/listings/{listing_id}" for listing_id in self.listing_ids}
+        ask_routes = {f"{listing}/questions" for listing in listings}
         match route:
-            case ("GET", "listing.test", path) if path == listing:
-                return httpx.Response(200, json=self.listing_detail())
+            case ("GET", "listing.test", path) if path in listings:
+                detail = {**self.listing_detail(), "id": path.rsplit("/", 1)[-1]}
+                return httpx.Response(200, json=detail)
             case ("GET", "listing.test", path) if path == f"/internal/v1/listings/{LISTING_ID}":
                 return httpx.Response(200, json={"id": str(LISTING_ID), "plate": "1234567"})
             case ("GET", "listing.test", path) if path.endswith(f"{LISTING_ID}/documents"):
@@ -170,7 +173,7 @@ class FakeServices:
             case ("POST", "listing.test", "/api/v1/users"):
                 self.signed_up = True
                 return self.session_response(201)
-            case ("POST", "listing.test", path) if path == f"{listing}/questions":
+            case ("POST", "listing.test", path) if path in ask_routes:
                 if request.headers.get("cookie") != EVAL_SESSION_COOKIE:
                     return httpx.Response(401, json={"code": "not_authenticated"})
                 return self.ask(json.loads(request.content)["text"])

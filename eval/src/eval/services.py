@@ -27,10 +27,13 @@ EVAL_USER_DISPLAY_NAME = "TurboBid evaluation"
 class RequestFailed(RuntimeError):
     """A route answered with an error; the case that made the call fails with it (EV-14)."""
 
-    def __init__(self, route: str, status_code: int, code: str | None) -> None:
+    def __init__(
+        self, route: str, status_code: int, code: str | None, retry_after: int | None = None
+    ) -> None:
         super().__init__(f"{route} answered {status_code} {code or ''}".strip())
         self.status_code = status_code
         self.code = code
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True)
@@ -159,4 +162,10 @@ def _json(response: httpx.Response, route: str) -> dict[str, Any]:
         code = response.json().get("code")
     except ValueError:
         code = None
-    raise RequestFailed(route, response.status_code, code)
+    retry_after = response.headers.get("Retry-After", "")
+    raise RequestFailed(
+        route,
+        response.status_code,
+        code,
+        int(retry_after) if retry_after.isascii() and retry_after.isdecimal() else None,
+    )

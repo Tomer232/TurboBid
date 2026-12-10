@@ -6,7 +6,6 @@ A case whose request errors is a failed case with its error, and the run goes on
 from __future__ import annotations
 
 import logging
-import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -14,6 +13,7 @@ from typing import Any
 
 from eval.judge import CitedSentence, Judge
 from eval.metrics import answer_verdict, wrong_fields
+from eval.pacing import AnswerPacer, alternating_listings
 from eval.services import Services
 from eval.sets import AnswerCase, Case, ExpectedSource, ExtractionCase, RetrievalCase
 from eval.sources import DocumentsById, source_matches, source_of_citation, source_of_hit
@@ -130,7 +130,7 @@ def run_answers(
     cases: list[AnswerCase],
     services: Services,
     sign_in: Callable[[], None],
-    clock: Callable[[], float] = time.monotonic,
+    pacer: AnswerPacer,
 ) -> list[CaseResult]:
     """Sign in as the evaluation user, then ask every question. When the sign-in fails,
     every case fails with its error."""
@@ -141,17 +141,15 @@ def run_answers(
         failure = f"sign-in: {type(error).__name__}: {error}"
         return [CaseResult("answers", case.id, False, "error", error=failure) for case in cases]
     return [
-        run_case("answers", case, lambda case=case: check_answer(case, services, clock))
-        for case in cases
+        run_case("answers", case, lambda case=case: check_answer(case, services, pacer))
+        for case in alternating_listings(cases)
     ]
 
 
-def check_answer(case: AnswerCase, services: Services, clock: Callable[[], float]) -> CaseResult:
+def check_answer(case: AnswerCase, services: Services, pacer: AnswerPacer) -> CaseResult:
     """EV-10: ask through the public route and grade the stored question."""
     documents = services.listing(case.listing_id).documents
-    started = clock()
-    question = services.ask(case.listing_id, case.question)
-    round_trip_seconds = clock() - started
+    question, round_trip_seconds = pacer.ask(services, case)
     sentences = question.get("sentences", [])
     answer_text = " ".join(sentence["text"] for sentence in sentences)
     cited = [
