@@ -49,6 +49,9 @@ class Settings:
     seller_listing_limit: int = 3
     # Spec 024 SL-7: sell chat turns and plate photos per user per rolling hour.
     sell_rate_limit_per_hour: int = 30
+    # Spec 008 QA-2: questions per user per rolling hour, on one listing and across all.
+    questions_per_listing_per_hour: int = 30
+    questions_per_user_per_hour: int = 100
 
     def __post_init__(self) -> None:
         if not self.session_secret or len(self.session_secret) < MIN_SECRET_LENGTH:
@@ -83,6 +86,8 @@ class Settings:
             check_timeout_minutes=env_int("CHECK_TIMEOUT_MINUTES", 10),
             seller_listing_limit=env_int("SELLER_LISTING_LIMIT", 3),
             sell_rate_limit_per_hour=env_int("SELL_RATE_LIMIT_PER_HOUR", 30),
+            questions_per_listing_per_hour=env_int("QUESTIONS_PER_LISTING_PER_HOUR", 30),
+            questions_per_user_per_hour=env_int("QUESTIONS_PER_USER_PER_HOUR", 100),
         )
 
 
