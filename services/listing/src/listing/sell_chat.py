@@ -36,12 +36,14 @@ from listing.models import (
     SellRequest,
     SellRequestKind,
     User,
+    Vehicle,
 )
 from listing.rate_limit import check_hourly_limit, lock_requester
 from listing.registry import LISTABLE_OUTCOMES, lookup_plate
 from listing.schemas import (
     MyCar,
     PlatePhotoOut,
+    SellCarDetails,
     SellDraft,
     SellFieldsResult,
     SellProblem,
@@ -107,7 +109,7 @@ def elapsed_ms(started: float) -> int:
 # ---------- the model's values (SL-5.1, SL-5.2) ----------
 
 
-def my_car(ref: str, listing: Listing) -> MyCar:
+def my_car(ref: str, listing: Listing, *, include_colour: bool) -> MyCar:
     """What the model may see of an own listing: never the plate, VIN or owners."""
     car = listing.car
     return MyCar(
@@ -115,21 +117,46 @@ def my_car(ref: str, listing: Listing) -> MyCar:
         make=car.get("make_en") or car.get("make_he"),
         model=car.get("commercial_name") or car.get("model_he"),
         year=car.get("year"),
+        colour=car.get("colour_he") if include_colour else None,
         title=listing.title_he,
     )
 
 
+def current_car_details(
+    db: Session, body: SellTurnIn, own_listings: list[Listing]
+) -> SellCarDetails | None:
+    """SC-1: an unlisted car can be the one the seller is already talking about."""
+    plate = body.draft.plate
+    if not body.text or plate is None or any(listing.plate == plate for listing in own_listings):
+        return None
+    vehicle = db.get(Vehicle, plate)
+    if vehicle is None:
+        return SellCarDetails()
+    return SellCarDetails(
+        make=vehicle.make_en or vehicle.make_he,
+        model=vehicle.commercial_name or vehicle.model_he,
+        year=vehicle.year,
+        colour=vehicle.colour_he,
+    )
+
+
 def typed_values(
-    agent: AgentClient, body: SellTurnIn, own_listings: list[Listing]
+    agent: AgentClient,
+    body: SellTurnIn,
+    own_listings: list[Listing],
+    current_car: SellCarDetails | None,
 ) -> tuple[SellFieldsResult, Listing | None]:
     """The values the model read from the text, and the own listing its `my_car` names.
     Empty text makes no model call."""
     if not body.text:
         return SellFieldsResult(), None
     by_ref = {str(number): listing for number, listing in enumerate(own_listings[:MAX_MY_CARS], 1)}
-    my_cars = [my_car(ref, listing) for ref, listing in by_ref.items()]
+    my_cars = [
+        my_car(ref, listing, include_colour=current_car is not None)
+        for ref, listing in by_ref.items()
+    ]
     try:
-        reply = agent.sell_fields(body.text, body.asked, my_cars)
+        reply = agent.sell_fields(body.text, body.asked, my_cars, current_car)
     except AgentUnavailable as exc:
         raise sell_unavailable() from exc
     return reply, by_ref.get(reply.my_car or "")
@@ -137,6 +164,8 @@ def typed_values(
 
 def merged_draft(draft: SellDraft, reply: SellFieldsResult) -> SellDraft:
     returned = reply.model_dump(include=set(DRAFT_FIELDS), exclude_none=True)
+    if reply.unsupported_duration:
+        returned.pop("duration", None)
     return draft.model_copy(update=returned)
 
 
@@ -319,14 +348,18 @@ def take_sell_turn(
     settings: Settings = request.app.state.settings
     count_request(db, user, SellRequestKind.turn, clock(), settings.sell_rate_limit_per_hour)
     own_listings = own_open_listings(db, user.id)
+    current_car = current_car_details(db, body, own_listings)
     db.commit()
-    reply, named = typed_values(request.app.state.agent_client, body, own_listings)
+    reply, named = typed_values(request.app.state.agent_client, body, own_listings, current_car)
     draft = merged_draft(body.draft, reply)
     listing = turn_listing(db, user, body, draft, reply, named)
     if listing is None:
         answer = new_car_turn(db, user, draft, settings)
     else:
         answer = own_listing_turn(db, user, listing, draft, clock())
+    if reply.unsupported_duration:  # SC-2: the last valid duration, if any, is still in the draft.
+        answer.problems.append(SellProblem(field="duration", code="duration_not_offered"))
+        answer.ready = False
     log.info(
         "sell turn",
         extra={

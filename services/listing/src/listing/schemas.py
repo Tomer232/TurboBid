@@ -1348,7 +1348,7 @@ class SellProblem(BaseModel):
     code: str = Field(
         description=(
             "A plate lookup outcome, plate_already_listed, listing_limit_reached, "
-            "mileage_below_registry or reserve_below_start"
+            "mileage_below_registry, reserve_below_start or duration_not_offered"
         )
     )
 
@@ -1373,13 +1373,17 @@ class PlatePhotoOut(BaseModel):
 # ---------- the calls to agent-service for selling (spec 024, section 4) ----------
 
 
-class MyCar(BaseModel):
+class SellCarDetails(BaseModel):
+    make: str | None = None
+    model: str | None = None
+    year: int | None = None
+    colour: str | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class MyCar(SellCarDetails):
     """One of the seller's open listings as the model sees it: no plate, VIN or owners."""
 
     ref: str
-    make: str | None
-    model: str | None
-    year: int | None
     title: str
 
 
@@ -1387,6 +1391,7 @@ class SellFieldsRequest(BaseModel):
     text: str
     asked: list[SellField]
     my_cars: list[MyCar]
+    current_car: SellCarDetails | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class SellFieldsResult(BaseModel):
@@ -1398,6 +1403,7 @@ class SellFieldsResult(BaseModel):
     reserve_price: Price | None = None
     duration: ChatDuration | None = None
     my_car: str | None = None
+    unsupported_duration: bool | None = None
 
 
 class PlatePhotoResult(BaseModel):
