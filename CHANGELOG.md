@@ -18,6 +18,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Fixed
 
+- Format dates, odometer readings and other numbers in answer citations using the listing's Hebrew or English locale (spec 033 CL-2).
 - The sign-up form tells new users in English and Hebrew to click the AWS Notifications confirmation link once to receive TurboBid emails (N-6).
 - Listing and agent OpenAPI metadata and the listing MCP handshake report the release version from the installed service package.
 - Block listing submissions with a mismatched or unconfirmed vehicle licence, keep rejected licences out of listing evidence, and verify identifiers across text-layer formatting differences (spec 041 WC-1–WC-4).
