@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+from importlib.metadata import version
+
 import pytest
 from agent.app import create_app
 from agent.settings import Settings
 from agent_testkit import AWS_REGION, DOCUMENT_MODEL_ID
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from tb_common.settings import SettingsError
+
+
+def test_app_reports_installed_version(app: FastAPI) -> None:
+    assert app.version == version("turbobid-agent")
+    assert app.version != "0.1.0"
 
 
 def _assert_problem(resp, code: str) -> dict:

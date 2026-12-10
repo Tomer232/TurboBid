@@ -5,8 +5,10 @@ from __future__ import annotations
 import io
 import logging
 import re
+from importlib.metadata import version
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from listing.app import create_app
 from listing.db import make_engine, make_sessionmaker
@@ -198,6 +200,11 @@ def test_nf30_no_password_or_cookie_in_logs(client, log_stream):
     assert password not in out
     assert token not in out
     assert "$argon2" not in out
+
+
+def test_app_reports_installed_version(app: FastAPI) -> None:
+    assert app.version == version("turbobid-listing")
+    assert app.version != "0.1.0"
 
 
 def test_nf31_healthz(client):
