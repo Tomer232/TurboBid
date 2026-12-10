@@ -483,12 +483,89 @@ def test_037b_ow3_service_window_includes_visits_after_the_claims_cutoff() -> No
 def test_037b_cv1_coverage_lists_every_source_id() -> None:
     actual = badges(evidence(registry={"lookup_outcome": None, "last_test_km": None}))
     assert actual["seller"].coverage == rules.Coverage(
-        0,
-        5,
-        ("vehicle_licence", "claims_report", "mileage", "service_records", "inspection_report"),
+        0, 4, ("vehicle_licence", "claims_report", "mileage", "service_records")
     )
     assert actual["car"].coverage == rules.Coverage(
-        0, 4, ("registry", "claims_report", "service_records", "inspection_report")
+        0, 3, ("registry", "claims_report", "service_records")
+    )
+
+
+def test_045_ac8_coverage_counts_only_the_sources_a_badge_can_require() -> None:
+    """045 CV-1: no inspection is not a missing source, and a shown one adds nothing."""
+    actual = badges(complete())
+    assert actual["seller"].coverage == rules.Coverage(4, 4, ())
+    assert actual["car"].coverage == rules.Coverage(3, 3, ())
+    assert badges(complete(inspection("ok")))["seller"].coverage == rules.Coverage(4, 4, ())
+
+
+def test_045_ac10_licence_incomplete_names_the_failed_fields() -> None:
+    """045 LI-1: unconfirmed fields by name, differing ones with both values."""
+    unconfirmed = LICENCE | {"validity_date": None, "year": None}
+    reason = reasons(evidence(document("vehicle_licence", unconfirmed)))[
+        "seller.licence_incomplete"
+    ]
+    assert reason.params["unconfirmed"] == ["validity_date", "year"]
+    assert reason.params["different"] == []
+    assert reason.fact_ids == ()
+
+    other_model = document("vehicle_licence", LICENCE | {"model": "Other Model"})
+    reason = reasons(evidence(other_model))["seller.licence_incomplete"]
+    assert reason.params["unconfirmed"] == []
+    assert reason.params["different"] == [
+        {"field": "model", "licence": "Other Model", "registry": "Test Model"}
+    ]
+    assert reason.fact_ids == ("vehicle_licence:model", "registry:model")
+
+
+def test_045_li1_red_licence_findings_still_suppress_licence_incomplete() -> None:
+    painted = document("vehicle_licence", {"colour": "red"})
+    actual = reasons(evidence(painted, registry=PAINT_REGISTRY))
+    assert "seller.licence_colour_mismatch" in actual
+    assert "seller.licence_incomplete" not in actual
+
+
+def test_045_ac11_car_grey_reason_names_the_seller_gaps() -> None:
+    """045 GP-1: the Car badge's not_enough_shown carries the same uncovered stretches."""
+    actual = reasons(evidence(report(middle=False)))
+    gaps = actual["seller.claims_not_covered"].params["gaps"]
+    assert gaps == [{"from": "2025-07-31", "to": "2026-08-01"}]
+    assert actual["car.not_enough_shown"].params == {**WINDOW, "gaps": gaps}
+    scans = reasons(evidence(report(method="image")))
+    assert scans["car.not_enough_shown"].params == WINDOW
+
+
+LICENCE_FIELDS = {
+    "unconfirmed": ["validity_date", "year"],
+    "different": [{"field": "model", "licence": "A4", "registry": "A6"}],
+}
+GAPS = {**WINDOW, "gaps": [{"from": "2024-07-01", "to": "2026-07-31"}]}
+
+
+@pytest.mark.parametrize(
+    ("locale", "licence", "gaps"),
+    [
+        (
+            "en",
+            "Vehicle licence: validity date, year and model not confirmed",
+            "Claims history not shown for 2024-07-01 – 2026-07-31",
+        ),
+        (
+            "he",
+            "רישיון הרכב: לא ניתן לאמת את תאריך התוקף, שנת הייצור והדגם",
+            "היסטוריית התביעות לא הוצגה מ־2024-07-01 עד 2026-07-31",
+        ),
+    ],
+)
+def test_045_li3_gp1_buyer_text_names_fields_without_values_and_the_gaps(
+    locale: str, licence: str, gaps: str
+) -> None:
+    """045 LI-3, GP-1, TX-1: the text MCP results and the listing card carry."""
+    assert listing_card.reason_text(locale, "seller.licence_incomplete", LICENCE_FIELDS) == licence
+    for rule in ("seller.claims_not_covered", "car.not_enough_shown"):
+        assert listing_card.reason_text(locale, rule, GAPS) == gaps
+    # A reason stored before 045 keeps its general sentence.
+    assert listing_card.reason_text(locale, "seller.licence_incomplete", {}) == listing_card.label(
+        locale, "badge_rules.seller.licence_incomplete"
     )
 
 
@@ -525,8 +602,6 @@ def test_037b_ru2_ineligible_inspections_keep_only_their_odometer_evidence() -> 
     assert "car.mileage_rollback" in reasons(actual)
     assert "seller.inspection_expired" in reasons(actual)
     assert "seller.station_not_licensed" in reasons(actual)
-    assert "inspection_report" in badges(actual)["car"].coverage.missing
-    assert "inspection_report" not in badges(evidence(inspection("ok")))["car"].coverage.missing
 
 
 def test_037b_ru2_newer_unlisted_inspection_cannot_hide_the_latest_eligible_fault() -> None:
@@ -570,8 +645,6 @@ def test_037b_ac16_rank_order_and_tiebreaks() -> None:
     assert all(high > low for high, low in pairwise(keys))
     result = badges(EMPTY).values()
     assert trust_rank.rank_key(result, TODAY) > trust_rank.rank_key(result, None)
-    with_inspection = badges(evidence(inspection("ok"))).values()
-    assert trust_rank.rank_key(with_inspection, None) > trust_rank.rank_key(result, TODAY)
     assert keys[0] < 2**31
 
 

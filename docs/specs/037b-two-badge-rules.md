@@ -79,12 +79,12 @@ A badge's colour is the worst colour any firing rule gives (red, yellow, then gr
 | `car.not_enough_shown` | car | grey | the window is not covered and no red or yellow Car rule fires |
 
 - **RU-1** Every rule id of 006a, 016, 022 and 029 not in this table is removed, with its label. `history.owner_is_business`, `condition.invoices_only`, `condition.no_evidence`, the three `.unconfirmed` fallbacks and `history.document_expired` have no successor: the two-badge table always gives each badge a colour reason.
-- **RU-2** Red needs a fact (C-6): covered for every red rule with each input removed in turn (NF-40). An inspection that is expired or from an unlisted station (the two notices) contributes none of its findings and adds nothing to coverage; its dated, verified odometer still joins the timeline (overview, details of 9 Dec).
+- **RU-2** Red needs a fact (C-6): covered for every red rule with each input removed in turn (NF-40). An inspection that is expired or from an unlisted station (the two notices) contributes none of its findings; its dated, verified odometer still joins the timeline (overview, details of 9 Dec).
 - **RU-3** The rules stay one module of pure functions importing nothing that talks to a database, a network or Bedrock (C-10). `INFO` becomes `notice`.
 
 **Coverage, nudges, rank, card**
 
-- **CV-1** Seller coverage: vehicle licence, claims for the window, mileage evidence, service records (possible only when `seller.no_service_records` could fire), pre-purchase inspection (always possible, never required). Car coverage: registry, claims for the window, service records, pre-purchase inspection.
+- **CV-1** Seller coverage: vehicle licence, claims for the window, mileage evidence, service records (possible only when `seller.no_service_records` could fire). Car coverage: registry, claims for the window, service records. A pre-purchase inspection is never a coverage source (045 CV-1).
 - **CV-2** Nudges, Seller: `vehicle_licence` for the licence rules; `claims_report` for the two claims rules; `odometer_photo` and `garage_invoice` for mileage; `garage_invoice` for service records. Car: `claims_report` when grey. A green badge has none.
 - **CV-3** Trust rank (C-16): unchanged order and packing; green badges now count 0 to 2.
 - **CV-4** The listing card (R-5) has one line per badge, Seller then Car, with colour and reason labels; notices are listed after the colour reasons.

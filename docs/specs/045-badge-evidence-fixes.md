@@ -107,3 +107,14 @@ flowchart LR
 - LQ-2: value-on-page matching, the transcript re-read, or both. Pick the simpler one that meets AC-1 and AC-2.
 - CV-2: a data migration or a one-time re-evaluation of stored badges.
 - The exact wording of the example strings, inside the meaning given.
+
+## 8. Decided in review (10 Dec)
+
+- **LQ-2:** a vehicle licence whose match field fails on its text layer is read once more with a transcript (#247). Value-on-page matching was rejected: the layer holds `4202/7/42` for a printed `07/2024`, and without labels it cannot tell which field a glued value belongs to. LQ-1 is met for licences through that re-read. A non-licence document with labelled quotes that fail on its layer is unchanged.
+- **LQ-3 scope:** `validity_date`, `ownership_date`, `year` and `model` verify only when their quote prints the value, on any document type. `quote_holds_date` also accepts the ISO form of the exact date, never a year alone.
+- **OC-1 follow-up:** when a non-licence document prints the listing's plate, a verified `plate` that differs from it is not kept as verified, so a unit or certificate number is never published as the car's plate.
+- **CV-2:** a data migration (`0026`) rewrites stored coverage and lowers `rank_key` by one coverage place per shown inspection. On 10 Dec all 24 live badges counted the inspection as missing, so no rank changed. Reason details (licence fields, gaps) reach live listings at the next `badges.reevaluate`.
+- **LI-1:** `unconfirmed` also holds a field the registry has no value for. Only a value present on both sides that disagrees goes to `different`.
+- **GP-1:** the gaps are part of the reason sentence; the separate "uncovered periods" list is gone. Numeric dates in these sentences are not wrapped in `<ltr>`. Accepted, pending a look at the deployed Hebrew page.
+- **Known limit, not fixed:** on a text layer, a `year` quoted as its value alone verifies if the same four digits sit inside another field's date (the 037a substring rule). The real licence layer does not trigger it.
+

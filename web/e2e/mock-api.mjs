@@ -338,7 +338,7 @@ function unverifiedMileageBadge(listing) {
     badge: "seller",
     colour: "yellow",
     reasons: [{ rule_id: "seller.mileage_unverified", level: "colour", params: { mileage: listing.mileage }, fact_ids: [] }],
-    coverage: { present: 0, possible: 5, missing: ["vehicle_licence", "claims_report", "mileage", "service_records", "inspection_report"] },
+    coverage: { present: 0, possible: 4, missing: ["vehicle_licence", "claims_report", "mileage", "service_records"] },
     nudges: ["claims_report", "odometer_photo"],
   };
 }

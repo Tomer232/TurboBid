@@ -100,15 +100,15 @@ export function greenBadges(period = OWNERSHIP_WINDOW) {
       badge: "seller", colour: "green",
       reasons: [{ rule_id: "seller.complete", level: "colour", params: period, fact_ids: [FACTS.licencePlate] }],
       coverage: period.from
-        ? { present: 4, possible: 5, missing: ["inspection_report"] }
-        : { present: 3, possible: 4, missing: ["inspection_report"] },
+        ? { present: 4, possible: 4, missing: [] }
+        : { present: 3, possible: 3, missing: [] },
     },
     {
       badge: "car", colour: "green",
       reasons: [{ rule_id: "car.clean", level: "colour", params: period, fact_ids: [] }],
       coverage: period.from
-        ? { present: 3, possible: 4, missing: ["inspection_report"] }
-        : { present: 2, possible: 4, missing: ["service_records", "inspection_report"] },
+        ? { present: 3, possible: 3, missing: [] }
+        : { present: 2, possible: 3, missing: ["service_records"] },
     },
   ];
 }
@@ -226,7 +226,7 @@ function mazdaBadges() {
         },
         { rule_id: "car.service_recall_open", level: "notice", params: { recall_id: "S1" }, fact_ids: [FACTS.registryServiceRecall] },
       ],
-      coverage: { present: 3, possible: 4, missing: ["service_records"] },
+      coverage: { present: 2, possible: 3, missing: ["service_records"] },
     },
     greenBadges()[0],
   ];
@@ -307,9 +307,9 @@ export function endingSoonListing(nowMs) {
           },
           { rule_id: "seller.no_service_records", level: "colour", params: SERVICE_WINDOW, fact_ids: [] },
         ],
-        coverage: { present: 1, possible: 5, missing: ["vehicle_licence", "claims_report", "service_records", "inspection_report"] },
+        coverage: { present: 1, possible: 4, missing: ["vehicle_licence", "claims_report", "service_records"] },
       },
-      { badge: "car", colour: "grey", reasons: [{ rule_id: "car.not_enough_shown", level: "colour", params: OWNERSHIP_WINDOW, fact_ids: [] }], coverage: { present: 1, possible: 4, missing: ["claims_report", "service_records", "inspection_report"] } },
+      { badge: "car", colour: "grey", reasons: [{ rule_id: "car.not_enough_shown", level: "colour", params: { ...OWNERSHIP_WINDOW, gaps: [OWNERSHIP_WINDOW] }, fact_ids: [] }], coverage: { present: 1, possible: 3, missing: ["claims_report", "service_records"] } },
     ],
     documents: [],
     // Too few of this model on the road for statistics (MS-1).
@@ -431,7 +431,7 @@ export function sellerLiveListing(nowMs) {
     badge: "seller",
     colour: "yellow",
     reasons: [{ rule_id: "seller.no_service_records", level: "colour", params: SERVICE_WINDOW, fact_ids: [] }],
-    coverage: { present: 4, possible: 5, missing: ["service_records"] },
+    coverage: { present: 3, possible: 4, missing: ["service_records"] },
     nudges: ["garage_invoice"],
   } : badge);
   const [licence, ...others] = listing.documents;

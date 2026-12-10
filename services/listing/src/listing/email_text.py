@@ -25,6 +25,7 @@ TIME_ZONE = get_timezone("Asia/Jerusalem")
 BABEL_LOCALES = {"he": "he_IL", "en": "en_IL"}
 # Spec 010 I-5.a: numeric fields only, the same dates the web shows.
 DATE_PATTERNS = {"he": "d.M.yyyy", "en": "dd/MM/yyyy"}
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # I-9.e: SNS refuses a Subject of 100 characters or more, or one with a line break.
 MAX_SUBJECT_LENGTH = 99
 ELLIPSIS = "…"
@@ -58,18 +59,36 @@ def format_date_time(locale: str, moment: datetime) -> str:
     )
 
 
+def _email_value(locale: str, value: Any) -> Any:
+    """An ISO date in the email's numeric pattern; any other value, a plate's digits
+    included, as it is."""
+    on = as_date(value) if isinstance(value, str) and ISO_DATE.fullmatch(value) else None
+    if on is None:
+        return value
+    return format_date(on, DATE_PATTERNS[locale], locale=BABEL_LOCALES[locale])
+
+
 def _email_reason_params(locale: str, params: dict[str, Any]) -> dict[str, Any]:
     formatted = params.copy()
     for name in ("from", "to", "date"):
-        if (value := as_date(params.get(name))) is not None:
-            formatted[name] = format_date(
-                value, DATE_PATTERNS[locale], locale=BABEL_LOCALES[locale]
-            )
+        if name in params:
+            formatted[name] = _email_value(locale, params[name])
+    if "gaps" in params:
+        formatted["gaps"] = [
+            {edge: _email_value(locale, gap[edge]) for edge in ("from", "to")}
+            for gap in params["gaps"]
+        ]
+    if "different" in params:
+        formatted["different"] = [
+            item | {side: _email_value(locale, item[side]) for side in ("licence", "registry")}
+            for item in params["different"]
+        ]
     return formatted
 
 
 def badge_lines(locale: str, badges: list[Badge]) -> str:
-    """N-1.a: the badge, its colour and reasons in the recipient's language."""
+    """N-1.a: the badge, its colour and reasons in the recipient's language. Only the
+    listing's seller receives them (listing_live)."""
     catalogue = email_catalogue(locale)
     lines = []
     for badge in badges:
@@ -81,7 +100,10 @@ def badge_lines(locale: str, badges: list[Badge]) -> str:
         )
         reasons = " ".join(
             reason_text(
-                locale, reason["rule_id"], _email_reason_params(locale, reason["params"])
+                locale,
+                reason["rule_id"],
+                _email_reason_params(locale, reason["params"]),
+                for_seller=True,
             ).rstrip(".")
             + "."
             for reason in badge.reasons

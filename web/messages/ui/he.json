@@ -201,8 +201,29 @@
       "car": "הערות לתג הרכב"
     },
     "unchecked_headline": "הבדיקות טרם הושלמו",
-    "uncovered_periods": "תקופות ללא כיסוי",
-    "date_range": "מ־<ltr>{from}</ltr> עד <ltr>{to}</ltr>",
+    "date_range": "מ־{from} עד {to}",
+    "list_and": "{items} ו{last}",
+    "with_gaps": {
+      "seller": {
+        "claims_not_covered": "היסטוריית התביעות לא הוצגה {gaps}."
+      },
+      "car": {
+        "not_enough_shown": "היסטוריית התביעות לא הוצגה {gaps}."
+      }
+    },
+    "licence_check": {
+      "fields": {
+        "plate": "מספר הרכב",
+        "vin": "מספר השלדה",
+        "model": "הדגם",
+        "year": "שנת הייצור",
+        "validity_date": "תאריך התוקף"
+      },
+      "buyer": "רישיון הרכב: לא ניתן לאמת את {fields}.",
+      "unconfirmed": "לא ניתן היה לאמת ברישיון את {fields}.",
+      "different": "{field} ברישיון: {licence}. במאגר משרד התחבורה: {registry}.",
+      "recheck": "יש לבדוק את הרישיון שוב או להעלות עותק ברור יותר."
+    },
     "questions": {
       "seller": "האם המוכר הציג את כל מה שנדרש לתקופת הבעלות שלו?",
       "car": "מה אפשר ללמוד על הרכב מהמסמכים וממאגר משרד התחבורה?"

@@ -1428,3 +1428,60 @@ def test_0024_leaves_questions_outside_the_published_qa_alone(database_url):
         q: row for q, row in before.items() if q != published
     }
     engine.dispose()
+
+
+def _badge_0026(
+    conn: Connection, listing_id: uuid.UUID, badge: str, present: int, missing: list[str]
+) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO listing.badges (listing_id, badge, colour, reasons, coverage, nudges, "
+            "evaluated_at) VALUES (:listing, :badge, 'yellow', CAST(:reasons AS jsonb), "
+            "CAST(:coverage AS jsonb), '[]', now())"
+        ),
+        {
+            "listing": listing_id,
+            "badge": badge,
+            "reasons": json.dumps([{"rule_id": f"{badge}.x", "level": "colour", "params": {}}]),
+            "coverage": json.dumps(
+                {"present": present, "possible": present + len(missing), "missing": missing}
+            ),
+        },
+    )
+
+
+def test_0026_045_ac9_stored_coverage_loses_the_inspection_report(database_url: str) -> None:
+    """045 CV-2: stored badges show the new coverage and the trust rank follows it."""
+    url, engine = _scratch_database(database_url, "_mig0026")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0025")
+    without_inspection, _ = _seed_listing_0024(engine, "1000261")
+    with_inspection, _ = _seed_listing_0024(engine, "1000262")
+    with engine.begin() as conn:
+        _badge_0026(conn, without_inspection, "seller", 2, ["vehicle_licence", "inspection_report"])
+        _badge_0026(conn, without_inspection, "car", 1, ["claims_report", "inspection_report"])
+        _badge_0026(conn, with_inspection, "seller", 4, ["mileage"])
+        _badge_0026(conn, with_inspection, "car", 4, [])
+        conn.execute(text("UPDATE listing.listings SET rank_key = 16020000"))
+
+    command.upgrade(cfg, "0026")
+    with engine.connect() as conn:
+        coverage = {
+            (row.listing_id, row.badge): row.coverage
+            for row in conn.execute(text("SELECT listing_id, badge, coverage FROM listing.badges"))
+        }
+        ranks = dict(conn.execute(text("SELECT id, rank_key FROM listing.listings")).all())
+    assert coverage == {
+        (without_inspection, "seller"): {
+            "present": 2,
+            "possible": 3,
+            "missing": ["vehicle_licence"],
+        },
+        (without_inspection, "car"): {"present": 1, "possible": 2, "missing": ["claims_report"]},
+        (with_inspection, "seller"): {"present": 3, "possible": 4, "missing": ["mileage"]},
+        (with_inspection, "car"): {"present": 3, "possible": 3, "missing": []},
+    }
+    assert ranks == {without_inspection: 16020000, with_inspection: 14020000}
+    command.downgrade(cfg, "0025")
+    command.upgrade(cfg, "head")
+    engine.dispose()

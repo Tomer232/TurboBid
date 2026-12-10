@@ -477,6 +477,54 @@ def test_037b_ac18_badge_reason_email_dates_follow_the_recipient_locale(
     assert period == {"from": "2024-07-01", "to": "2026-11-09"}
 
 
+@pytest.mark.nodb
+@pytest.mark.parametrize(
+    ("locale", "licence", "gaps"),
+    [
+        (
+            "en",
+            "The licence's validity date and year could not be confirmed. The licence's model "
+            "is A4; the registry has A6. Re-check the licence or upload a clearer copy.",
+            "Claims history not shown for 01/07/2024 – 31/07/2026.",
+        ),
+        (
+            "he",
+            "לא ניתן היה לאמת ברישיון את תאריך התוקף ושנת הייצור. הדגם ברישיון: A4. "
+            "במאגר משרד התחבורה: A6. יש לבדוק את הרישיון שוב או להעלות עותק ברור יותר.",
+            "היסטוריית התביעות לא הוצגה מ־1.7.2024 עד 31.7.2026.",
+        ),
+    ],
+)
+def test_045_tx1_seller_email_names_licence_fields_and_claims_gaps(
+    locale: str, licence: str, gaps: str
+) -> None:
+    """045 LI-2, GP-1, TX-1: the listing_live email is the seller's, with the seller's text."""
+    seller = Badge(
+        badge="seller",
+        colour="yellow",
+        reasons=[
+            {
+                "rule_id": "seller.licence_incomplete",
+                "params": {
+                    "unconfirmed": ["validity_date", "year"],
+                    "different": [{"field": "model", "licence": "A4", "registry": "A6"}],
+                },
+            },
+            {
+                "rule_id": "seller.claims_not_covered",
+                "params": {
+                    "from": "2024-07-01",
+                    "to": "2026-11-09",
+                    "gaps": [{"from": "2024-07-01", "to": "2026-07-31"}],
+                },
+            },
+        ],
+    )
+    body = badge_lines(locale, [seller])
+    assert licence in body
+    assert gaps in body
+
+
 def test_035_ac5_ac16_account_emails_only_in_sale_messages(
     client: TestClient, sold: Callable[..., dict], db: Session
 ) -> None:

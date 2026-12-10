@@ -201,8 +201,29 @@
       "car": "Notices for Car"
     },
     "unchecked_headline": "Checks pending",
-    "uncovered_periods": "Uncovered periods",
-    "date_range": "<ltr>{from}</ltr> to <ltr>{to}</ltr>",
+    "date_range": "{from} – {to}",
+    "list_and": "{items} and {last}",
+    "with_gaps": {
+      "seller": {
+        "claims_not_covered": "Claims history not shown for {gaps}."
+      },
+      "car": {
+        "not_enough_shown": "Claims history not shown for {gaps}."
+      }
+    },
+    "licence_check": {
+      "fields": {
+        "plate": "plate number",
+        "vin": "VIN",
+        "model": "model",
+        "year": "year",
+        "validity_date": "validity date"
+      },
+      "buyer": "Vehicle licence: {fields} not confirmed.",
+      "unconfirmed": "The licence's {fields} could not be confirmed.",
+      "different": "The licence's {field} is {licence}; the registry has {registry}.",
+      "recheck": "Re-check the licence or upload a clearer copy."
+    },
     "questions": {
       "seller": "Did the seller show everything for their ownership period?",
       "car": "What do the documents and the registry show about the car?"

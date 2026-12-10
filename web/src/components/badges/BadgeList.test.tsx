@@ -59,7 +59,7 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     expect(within(car).getByText("נזק חלקי לפגוש אחורי")).toBeInTheDocument();
     const damageSource = within(car).getByText("נזק חלקי לפגוש אחורי").closest("li")!;
     expect(damageSource).toHaveTextContent("Insurance claims report, page 2");
-    expect(within(car).getByText("Based on 3 of 4 sources Missing: Service records")).toBeInTheDocument();
+    expect(within(car).getByText("Based on 2 of 3 sources Missing: Service records")).toBeInTheDocument();
   });
 
   it("AC-6: renders the same reasons from the Hebrew catalogue", async () => {
@@ -89,9 +89,9 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     }
   });
 
-  it("C-12: coverage names the document types that are missing", () => {
+  it("C-12, 045 CV-1: coverage names the document types that are missing, never the inspection", () => {
     renderBadges("en", endingSoonListing(NOW).badges);
-    expect(badgeRow("car")).toHaveTextContent("Based on 1 of 4 sources Missing: Insurance claims report");
+    expect(badgeRow("car")).toHaveTextContent("Based on 1 of 3 sources Missing: Insurance claims report and Service records");
   });
 
   it("C-12.a: a fact the listing does not list shows no source line", () => {
@@ -113,7 +113,7 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
 
   it("a reason with no facts still shows its sentence", () => {
     const [noFacts] = renderBadges("en", [
-      { badge: "seller", colour: "yellow", reasons: [{ rule_id: "seller.no_licence", level: "colour", params: {}, fact_ids: [] }], coverage: { present: 2, possible: 4, missing: ["vehicle_licence", "inspection_report"] } },
+      { badge: "seller", colour: "yellow", reasons: [{ rule_id: "seller.no_licence", level: "colour", params: {}, fact_ids: [] }], coverage: { present: 2, possible: 3, missing: ["vehicle_licence"] } },
     ]).container.querySelectorAll("[data-badge]");
     expect(noFacts).toHaveTextContent("No readable vehicle licence");
   });
@@ -140,11 +140,71 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     renderBadges(locale, [{
       badge: "car",
       colour: "yellow",
-      coverage: { present: 3, possible: 4, missing: ["inspection_report"] },
+      coverage: { present: 3, possible: 3, missing: [] },
       reasons: [{ rule_id: "car.body_repair", level: "colour", params: { date: "2026-03-02", count: 3 }, fact_ids: [] }],
     }]);
     expect(badgeRow("car")).toHaveTextContent(reasonText);
     expect(within(badgeRow("car")).getAllByText(date)[0]).toHaveAttribute("dir", "ltr");
+  });
+
+  it.each([
+    [
+      "en",
+      "The licence's validity date and year could not be confirmed. Re-check the licence or upload a clearer copy.",
+      "The licence's model is A4; the registry has A6. The licence's validity date is 31/01/2027; the registry has 31/01/2026.",
+    ],
+    [
+      "he",
+      "לא ניתן היה לאמת ברישיון את תאריך התוקף ושנת הייצור. יש לבדוק את הרישיון שוב או להעלות עותק ברור יותר.",
+      "הדגם ברישיון: A4. במאגר משרד התחבורה: A6. תאריך התוקף ברישיון: 31.1.2027. במאגר משרד התחבורה: 31.1.2026.",
+    ],
+  ] as const)("045 LI-2, AC-10: the seller reads which licence fields failed, with both values, in %s", (locale, unconfirmed, different) => {
+    const licence = (params: Record<string, unknown>): BadgeOut[] => [{
+      badge: "seller",
+      colour: "yellow",
+      reasons: [{ rule_id: "seller.licence_incomplete", level: "colour", params, fact_ids: [] }],
+      coverage: { present: 2, possible: 3, missing: ["vehicle_licence"] },
+    }];
+    const { unmount } = renderBadges(locale, licence({ unconfirmed: ["validity_date", "year"], different: [] }));
+    expect(within(badgeRow("seller")).getByRole("listitem")).toHaveTextContent(unconfirmed);
+    unmount();
+    renderBadges(locale, licence({
+      unconfirmed: [],
+      different: [
+        { field: "model", licence: "A4", registry: "A6" },
+        { field: "validity_date", licence: "2027-01-31", registry: "2026-01-31" },
+      ],
+    }));
+    expect(within(badgeRow("seller")).getByRole("listitem")).toHaveTextContent(different);
+  });
+
+  it("045 LI-1: a licence reason stored before 045 keeps its general sentence", () => {
+    renderBadges("en", [{
+      badge: "seller",
+      colour: "yellow",
+      reasons: [{ rule_id: "seller.licence_incomplete", level: "colour", params: {}, fact_ids: [] }],
+      coverage: { present: 2, possible: 3, missing: ["vehicle_licence"] },
+    }]);
+    expect(badgeRow("seller")).toHaveTextContent("The vehicle licence does not confirm all required details");
+  });
+
+  it.each([
+    ["en", "Claims history not shown for 01/07/2024 – 31/07/2026."],
+    ["he", "היסטוריית התביעות לא הוצגה מ־1.7.2024 עד 31.7.2026."],
+  ] as const)("045 GP-1, AC-11: the seller page names the uncovered claims stretch in %s", (locale, sentence) => {
+    renderBadges(locale, [{
+      badge: "seller",
+      colour: "yellow",
+      reasons: [{
+        rule_id: "seller.claims_not_covered",
+        level: "colour",
+        params: { ...OWNERSHIP_WINDOW, gaps: [{ from: "2024-07-01", to: "2026-07-31" }] },
+        fact_ids: [],
+      }],
+      coverage: { present: 2, possible: 3, missing: ["claims_report"] },
+    }]);
+    expect(within(badgeRow("seller")).getByRole("button")).toHaveTextContent(sentence);
+    expect(within(badgeRow("seller")).getByRole("listitem")).toHaveTextContent(sentence);
   });
 
   it("never shows a badge without a reason, and logs it", () => {

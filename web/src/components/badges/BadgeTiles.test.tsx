@@ -21,7 +21,9 @@ const copy = {
     claims: "Insurance claims were reported",
     clean: "No claims were found for",
     checked: "The Car badge covers the current owner's period, up to three years.",
-    gaps: "Uncovered periods",
+    gaps: "Claims history not shown for 01/05/2024 – 01/08/2024 and 20/05/2026 – 09/11/2026.",
+    licence: "Vehicle licence: validity date and year not confirmed.",
+    model: "Vehicle licence: model not confirmed.",
   },
   he: {
     seller: "כל האסמכתאות הוצגו",
@@ -33,7 +35,9 @@ const copy = {
     claims: "דווח על תביעות ביטוח",
     clean: "לא נמצאו תביעות בתקופה מ־",
     checked: "תג הרכב מתייחס לתקופת הבעלות הנוכחית בלבד, עד שלוש שנים",
-    gaps: "תקופות ללא כיסוי",
+    gaps: "היסטוריית התביעות לא הוצגה מ־1.5.2024 עד 1.8.2024 ומ־20.5.2026 עד 9.11.2026.",
+    licence: "רישיון הרכב: לא ניתן לאמת את תאריך התוקף ושנת הייצור.",
+    model: "רישיון הרכב: לא ניתן לאמת את הדגם.",
   },
 };
 
@@ -130,21 +134,44 @@ describe.each(["en", "he"] as const)("037c listing tiles in %s", (locale) => {
     expect(tile("car")).toHaveTextContent(locale === "en" ? "No adverse findings in the evidence provided." : "לא נמצאו ממצאים חריגים במידע שהוצג.");
   });
 
-  it("TB-4, C-12: lists each uncovered claims period in the expanded reason", async () => {
-    const gaps = [{ from: OWNERSHIP_WINDOW.from, to: "2024-08-01" }, { from: "2026-05-20", to: OWNERSHIP_WINDOW.to }];
-    renderTiles(locale, [{
+  it("045 GP-1, AC-11: names each uncovered claims stretch on Seller and on the grey Car", async () => {
+    const params = { ...OWNERSHIP_WINDOW, gaps: [{ from: OWNERSHIP_WINDOW.from, to: "2024-08-01" }, { from: "2026-05-20", to: OWNERSHIP_WINDOW.to }] };
+    renderTiles(locale, [
+      {
+        badge: "seller",
+        colour: "yellow",
+        reasons: [{ rule_id: "seller.claims_not_covered", level: "colour", params, fact_ids: [] }],
+        coverage: { present: 2, possible: 3, missing: ["claims_report"] },
+      },
+      {
+        badge: "car",
+        colour: "grey",
+        reasons: [{ rule_id: "car.not_enough_shown", level: "colour", params, fact_ids: [] }],
+        coverage: { present: 2, possible: 3, missing: ["claims_report"] },
+      },
+    ]);
+    expect(tile("seller")).toHaveTextContent(labels.gaps);
+    expect(tile("car")).toHaveTextContent(labels.gaps);
+    await userEvent.click(tile("seller"));
+    expect(panel("seller")).toHaveTextContent(labels.gaps);
+  });
+
+  it("045 LI-3, AC-10: a buyer reads which licence fields failed, without their values", async () => {
+    const licence = (params: Record<string, unknown>): BadgeOut[] => [{
       badge: "seller",
       colour: "yellow",
-      reasons: [{ rule_id: "seller.claims_not_covered", level: "colour", params: { ...OWNERSHIP_WINDOW, gaps }, fact_ids: [] }],
-      coverage: { present: 3, possible: 4, missing: ["claims_report"] },
-    }]);
+      reasons: [{ rule_id: "seller.licence_incomplete", level: "colour", params, fact_ids: [] }],
+      coverage: { present: 2, possible: 3, missing: ["vehicle_licence"] },
+    }];
+    const { unmount } = renderTiles(locale, licence({ unconfirmed: ["validity_date", "year"], different: [] }));
+    expect(tile("seller")).toHaveTextContent(labels.licence);
+    unmount();
+    renderTiles(locale, licence({ unconfirmed: [], different: [{ field: "model", licence: "A4", registry: "A6" }] }));
     await userEvent.click(tile("seller"));
-    const rows = within(panel("seller")).getByText(labels.gaps).parentElement!.querySelectorAll("li");
-    expect(rows).toHaveLength(2);
-    for (const [index, gap] of gaps.entries()) {
-      expect(rows[index]).toHaveTextContent(createFormats(locale).date(gap.from));
-      expect(rows[index]).toHaveTextContent(createFormats(locale).date(gap.to));
-      expect(rows[index].querySelectorAll('[dir="ltr"]')).toHaveLength(2);
+    expect(panel("seller")).toHaveTextContent(labels.model);
+    for (const value of ["A4", "A6"]) {
+      expect(tile("seller")).not.toHaveTextContent(value);
+      expect(panel("seller")).not.toHaveTextContent(value);
     }
   });
 
