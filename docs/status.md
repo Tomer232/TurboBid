@@ -27,6 +27,30 @@ Tomer supplied fifteen real documents for two cars on 9 Dec and decided the rewo
 
 The Audi now has a licence, an individual insurer's claims report, two job cards and insurance papers. These documents are available for the 013b evaluation.
 
+## Live QA of specs 033 and 034 on the Audi, 10 Dec 2026, 14:45–15:10
+
+Run in T3's browser, which had no Chrome connection: as the buyer "Journey Check", and as the seller `tomer232` in a private tab. Every check passed. Three display defects were found.
+
+| Check | Observed | Verdict |
+|---|---|---|
+| EN, job cards: kilometres between the July 2025 and August 2026 services | "The difference between the two readings is 9,937 km (19980 minus 10043)". Both odometer and date facts are cited to page 1 of each garage invoice | Pass |
+| EN, policy: insured use, model, year | Private ("social and private purposes", page 4); "Audi Q3 (new) 40TFSI automatic", 2024, page 1 | Pass |
+| HE, claims report: insurer and plate | איי.די.איי. חברה לביטוח בע"מ; 857-37-003, page 1 | Pass |
+| HE, job cards: garage and its licence number | צ'מפיון מוטורס בע"מ מרכז שרות; 3053. The two visit dates in the sentence are not cited | Pass |
+| AS-3: "Is the manufacturer's warranty still valid, and until when?" | `not_provided`, then shown in the seller's view with a reply box | Pass |
+| 033: seller reply, then edit | Buyer sees the edited reply, marked "Edited 10/12/2026, 15:00" / "נערכה 10.12.2026, 15:00". The buyer has no Edit control | Pass |
+| 033: seller removes a question | Confirmed in the in-page dialog. The question is gone from the seller's page without a reload, from the buyer's page, from the public API and from the waiting list | Pass |
+| 034: Publish as is | Shown only on the `partly_answered` brake-pads question. No reload. The reply box is gone. The question shows "המוכר לא הוסיף תשובה לחלק הזה" and has the green and grey blocks. Buyer view in English matches. Not on the waiting list. 034 AC-9 (the button on the awaiting-reply page) was not checked | Pass |
+
+**Audi after the run (Tomer's yes, 10 Dec).** The warranty test exchange was removed. So were four older questions that still read "documents do not answer this": three tyre-size questions, which the licence now answers, and the 9 Dec service-cost question. The public total is 22 and none is `not_provided`. The seller's waiting list is empty. Five new questions remain as demo content: four document questions, and the brake-pads question, which was published as is.
+
+**Defects, briefs for Builders**
+
+- **F-3, Builder running on `fix/note-stray-brace`:** the published brake-pads note ends with a stray `}`: "…אינו מופיע בהם.}". The model left its JSON brace inside `unanswered_note`, and `buyer_safe_note` (`services/agent/src/agent/assistant.py`) passes it through. The fix does not edit the stored note, so it stays on the Audi until the question is removed or re-asked.
+- **F-1, queued until PR #207 merges, because #207 changes the same files:** some document citations show the raw quote, for example "קילומטראז - 19980" and the garage name and garage-licence quotes. Others show label and value, for example "Odometer: 10043" and "Insurer: …". The difference holds on both language pages. `CitationQuote.tsx` falls back to the quote when it finds no fact or no label. The Builder finds which applies from the cited `source_id` values. Expected: every citation of a listed catalogue fact reads as its label and value.
+- **F-2, queued with F-1:** a `not_provided` handoff shows "A document that would answer it: Other document." Expected: leave the suggestion line out when the type is `other`. Tomer agreed on 10 Dec. The brief includes a one-line note in the spec that governs the suggested document line.
+- Not briefed yet: citation dates display as raw ISO ("Date: 2025-07-31").
+
 ## Audi seller uploads and buyer Q&A, 10 Dec 2026
 
 The seller uploaded five PDFs to the live 2024 Audi Q3. Each reached a terminal result on check attempt 1. Together with the existing licence, the listing has six documents. The public evidence section shows the licence and four new documents with 30 new verified facts.
