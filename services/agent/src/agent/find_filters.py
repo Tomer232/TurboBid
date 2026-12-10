@@ -60,6 +60,7 @@ REPLY_SCHEMA: dict[str, Any] = {
         "fuel": _any_of(Fuel),
         "gearbox": {"type": "string", "enum": [g.value for g in Gearbox]},
         "min_seats": {"type": "integer"},
+        "max_owners": {"type": "integer"},
         "make": {"type": "string"},
         "no_red": {"type": "boolean"},
         "green": _any_of(BadgeName),

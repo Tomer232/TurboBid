@@ -21,7 +21,7 @@ from listing.agent_client import AgentClient
 from listing.app import create_app
 from listing.find import blend, client_address
 from listing.find_why import ListingFacts, why_line
-from listing.models import Badge, FindRequest
+from listing.models import Badge, FindRequest, Listing, Ownership
 from listing.schemas import FindFilters
 from listing_testkit import TEST_ADDRESS_HASH_SALT, close_now, sign_up
 from sqlalchemy import select
@@ -152,6 +152,43 @@ def test_spec036_ac6_find_why_names_drive(
     assert found.status_code == 200, found.text
     [result] = found.json()["results"]
     assert result["why"] == expected
+
+
+def test_spec038_ac1_ac2_owner_limit_on_find_and_list(
+    client, engine, db, add_vehicle, agent, no_listing_limit
+) -> None:
+    """OC-1, OC-2, OC-4: both routes cap recorded hands and exclude unknown counts."""
+    sign_up(client)
+    owner_periods = {
+        "1000001": ("leasing",),
+        "1000002": ("private", "rental"),
+        "1000003": ("leasing", "private", "rental"),
+        "1000004": (),
+        "1000005": (),
+        "1000006": ("private",),
+    }
+    db.add_all(
+        Ownership(plate=plate, start_month=f"2024-{month:02d}", owner_type=owner_type)
+        for plate, owners in owner_periods.items()
+        for month, owner_type in enumerate(owners, start=1)
+    )
+    db.commit()
+    ids = {plate: live_car(client, engine, add_vehicle, plate) for plate in owner_periods}
+    missing = db.get(Listing, uuid.UUID(ids["1000005"]))
+    missing.car = {key: value for key, value in missing.car.items() if key != "owner_count"}
+    db.commit()
+
+    one_owner = {ids["1000001"], ids["1000006"]}
+    for limit, expected in [(1, one_owner), (2, one_owner | {ids["1000002"]})]:
+        agent.filters = {"max_owners": limit}
+        found = find_cars(client)
+        assert found.status_code == 200, found.text
+        assert found.json()["filters"] == agent.filters
+        assert {result["listing"]["id"] for result in found.json()["results"]} == expected
+
+        listed = client.get("/api/v1/listings", params={"max_owners": limit})
+        assert listed.status_code == 200, listed.text
+        assert {item["id"] for item in listed.json()["items"]} == expected
 
 
 def test_ac6_at_most_200_candidates(client, engine, add_vehicle, agent, monkeypatch):
@@ -468,6 +505,26 @@ def test_ac9_why_covers_every_filter():
     assert why_line("he", filters, FACTS) == (
         "סדאן · 5 מושבים · טויוטה יפן · בלי בדיקה אדומה · הרכב: ירוק"
     )
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(
+    ("language", "owner_count", "expected"),
+    [
+        ("en", 1, "5 seats · 1 owner · Toyota"),
+        ("en", 2, "5 seats · 2 owners · Toyota"),
+        ("he", 1, "5 מושבים · יד ראשונה · טויוטה יפן"),
+        ("he", 2, "5 מושבים · יד 2 · טויוטה יפן"),
+    ],
+)
+def test_spec038_ac4_why_names_actual_owners_in_filter_order(
+    language: str, owner_count: int, expected: str
+) -> None:
+    """OC-5 / Q-14: the localized fact follows seats and precedes make."""
+    filters = FindFilters(min_seats=5, max_owners=3, make="Toyota")
+    facts = replace(FACTS, car={**CAR, "owner_count": owner_count})
+
+    assert why_line(language, filters, facts) == expected
 
 
 @pytest.mark.nodb

@@ -220,6 +220,49 @@ describe("home after a search (HM-13 to HM-18)", () => {
     expect(chipTexts()).toEqual(["עד 100,000 ₪", "סדאן או האצ'בק", "אוטומטית", "בלי בדיקה אדומה"]);
   });
 
+  it.each([
+    ["en", 1, "First hand", "Remove filter First hand"],
+    ["en", 2, "Up to 2 owners", "Remove filter Up to 2 owners"],
+    ["he", 1, "יד ראשונה", "הסרת הסינון יד ראשונה"],
+    ["he", 2, "עד יד 2", "הסרת הסינון עד יד 2"],
+  ] as const)("Spec 038 AC-5 (OC-6): the %s chip for %i is removable", async (locale, count, label, removeLabel) => {
+    stubFetch(jsonResponse(200, answerWith({ filters: { max_owners: count } })));
+    renderHome(locale);
+    await find("owners");
+
+    expect(chipTexts()).toEqual([label]);
+    const chip = screen.getByText(label).closest("li")!;
+    expect(within(chip).getByRole("button", { name: removeLabel })).toBeVisible();
+  });
+
+  it("OC-6, HM-15: removing the owner chip drops the owner limit from the list query", async () => {
+    const filters: FindFilters = { max_owners: 2, gearbox: "automatic" };
+    const fetch = stubFetch(jsonResponse(200, answerWith({ filters })));
+    renderHome();
+    await find("automatic, up to 2 owners");
+    fetch.mockResolvedValue(jsonResponse(200, { items: [], page: 1, page_size: 12, total: 0 }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove filter Up to 2 owners" })));
+
+    const [url] = fetch.mock.calls[1];
+    const query = new URL(String(url), "http://x").searchParams;
+    expect(Object.fromEntries(query)).toEqual({ sort: "rank", gearbox: "automatic", page: "1", page_size: "12" });
+    expect(chipTexts()).toEqual(["Automatic"]);
+  });
+
+  it("OC-6: removing another chip keeps the owner limit in the list query", async () => {
+    const filters: FindFilters = { max_owners: 2, gearbox: "automatic" };
+    const fetch = stubFetch(jsonResponse(200, answerWith({ filters })));
+    renderHome();
+    await find("automatic, up to 2 owners");
+    fetch.mockResolvedValue(jsonResponse(200, { items: [], page: 1, page_size: 12, total: 0 }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove filter Automatic" })));
+
+    const [url] = fetch.mock.calls[1];
+    const query = new URL(String(url), "http://x").searchParams;
+    expect(Object.fromEntries(query)).toEqual({ sort: "rank", max_owners: "2", page: "1", page_size: "12" });
+    expect(chipTexts()).toEqual(["Up to 2 owners"]);
+  });
+
   it("F-1: every filter has its chip; unset ones have none", async () => {
     const filters: FindFilters = { min_year: 2018, fuel: ["hybrid_petrol", "electric"], min_seats: 7, make: "טויוטה", green: ["seller", "car"] };
     stubFetch(jsonResponse(200, answerWith({ filters })));

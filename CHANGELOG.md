@@ -6,6 +6,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Added
 
+- Find and browse live cars by maximum registry owner count, with a bilingual match explanation and a removable filter chip in Find (spec 038).
 - Read whole vehicle documents into a fixed fact catalogue, scrub private details and money, and build searchable chunks from verified facts. The assistant and search filters use the Seller and Car badges (spec 037a).
 - Score Seller disclosure and Car findings separately using catalogue facts, with ownership-window claims and service checks, notices, and automatic rechecks of existing live documents (spec 037b, ADR 008).
 - The web app shows Seller and Car badges with separate notices, groups document findings by kind, and points sellers to the Har HaBituach report when claims evidence is missing (spec 037c).

@@ -107,6 +107,7 @@
       "max_price": "Up to <ltr>{price}</ltr>",
       "min_year": "<ltr>{year}</ltr> or newer",
       "min_seats": "At least {count} seats",
+      "max_owners": "{count, plural, =1 {First hand} other {Up to # owners}}",
       "make": "Make: <foreign>{make}</foreign>",
       "no_red": "No red checks",
       "green": "Green: {badges}"
@@ -114,6 +115,8 @@
     "why": {
       "separator": " · ",
       "seats": "{count} seats",
+      "one_owner": "{count} owner",
+      "owners": "{count} owners",
       "no_red": "no red checks",
       "green": "{badge}: green"
     }

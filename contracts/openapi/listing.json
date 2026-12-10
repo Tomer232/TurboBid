@@ -2024,6 +2024,19 @@
             ],
             "title": "Make"
           },
+          "max_owners": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Owners"
+          },
           "max_price": {
             "anyOf": [
               {
@@ -6435,6 +6448,26 @@
               ],
               "description": "Minimum seats",
               "title": "Min Seats"
+            }
+          },
+          {
+            "description": "Maximum owners, including leasing and rental",
+            "in": "query",
+            "name": "max_owners",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Maximum owners, including leasing and rental",
+              "title": "Max Owners"
             }
           },
           {

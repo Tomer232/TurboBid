@@ -16,7 +16,7 @@ interface Chip {
 
 /** One chip per filter that was set, in F-1's order. A list of values reads as "any of". */
 function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, formats: Formats): Chip[] {
-  const { max_price, min_year, body_type, fuel, gearbox, min_seats, make, no_red, green } = filters;
+  const { max_price, min_year, body_type, fuel, gearbox, min_seats, max_owners, make, no_red, green } = filters;
   const chips: Chip[] = [];
   if (max_price != null) {
     chips.push({ filter: "max_price", label: t.rich("find.chips.max_price", { price: formats.price(max_price), ...BIDI_TAGS }) });
@@ -28,6 +28,7 @@ function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, fo
   if (fuel?.length) chips.push({ filter: "fuel", label: formats.alternatives(fuel.map((kind) => t(`enums.fuel.${kind}`))) });
   if (gearbox) chips.push({ filter: "gearbox", label: t(`enums.gearbox.${gearbox}`) });
   if (min_seats != null) chips.push({ filter: "min_seats", label: t("find.chips.min_seats", { count: min_seats }) });
+  if (max_owners != null) chips.push({ filter: "max_owners", label: t("find.chips.max_owners", { count: max_owners }) });
   if (make) chips.push({ filter: "make", label: t.rich("find.chips.make", { make, ...BIDI_TAGS }) });
   if (no_red) chips.push({ filter: "no_red", label: t("find.chips.no_red") });
   const greenBadges = BADGE_ORDER.filter((badge) => green?.includes(badge));
@@ -42,7 +43,7 @@ interface FilterChipsProps {
   onRemove: (filter: keyof FindFilters) => void;
 }
 
-/** FC-2, HM-14, HM-15: the filters the API applied, as chips in the page's language, each
+/** FC-2, HM-14, HM-15, OC-6: the filters the API applied, as chips in the page's language, each
  * with a remove control named after its chip. Nothing when no filter was set. */
 export function FilterChips({ filters, onRemove }: FilterChipsProps) {
   const t = useTranslations();

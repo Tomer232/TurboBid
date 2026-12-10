@@ -8,6 +8,11 @@ Fill a filter only when the words state it or clearly imply it. Leave every othe
 - `fuel`: one or more of the listed fuels. "Hybrid" means both `hybrid_petrol` and `hybrid_diesel`.
 - `gearbox`: `automatic` or `manual`.
 - `min_seats`: the fewest seats the visitor needs, 2 to 9. "7 seats" or "7 מקומות" is 7.
+- `max_owners`: the most registry owners (hands) the visitor accepts, including leasing and rental companies. The server accepts integers from 1 to 9.
+  - "First hand", "one owner", "יד ראשונה" and "יד 1" all mean 1.
+  - "Fewer than N hands/owners" or "פחות מ-N ידיים/בעלים" means N minus 1. For example, "פחות מ-2 ידיים" means 1 and "fewer than 1 hand" gives 0, which the server drops.
+  - "Up to N", "no more than N", "at most N", "עד N ידיים" and "לא יותר מ-N בעלים" mean N. "יד שנייה לכל היותר" means 2.
+  - "Second hand" alone means used and sets no owner limit.
 - `make`: the car's make as the visitor wrote it, for example "Toyota" or "טויוטה". Only one make.
 - `no_red`: true when the visitor asks for no red badge, nothing red, no warnings or no problems flagged.
 - `green`: the badges the visitor wants green: `seller` (disclosure for the seller's own ownership period) and `car` (what the evidence shows about the car). A green Car badge covers the current owner's period, at most three years. It says nothing about earlier owners.
