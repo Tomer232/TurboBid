@@ -1,7 +1,7 @@
 """Evaluate (spec 006a E-1, E-2): run the badge rules on a listing and store the result.
 
-Only a licence that contradicts the registry stops a listing. A mileage nobody verified does
-not: it lowers the History badge instead (spec 022 MU-1).
+A licence that contradicts the registry or has no verified identity stops a submission (041).
+A mileage nobody verified lowers the Seller badge instead (spec 022 MU-1, spec 037b).
 
 This module loads what the rules need and writes what they return; every decision is in
 `badge_rules`. An explicit evidence refresh may read exterior photos before evaluation.
@@ -32,6 +32,7 @@ from listing.colour_checks import (
     refresh_review,
 )
 from listing.events import announce_listing_change
+from listing.facts import submission_licence_block
 from listing.listing_card import CardInputs, render_card
 from listing.listing_evidence import (
     badge_colours,
@@ -44,54 +45,17 @@ from listing.model_stats import model_ref
 from listing.models import (
     Badge,
     Document,
-    Fact,
     Listing,
     ListingColourReview,
     ListingStatus,
 )
 from listing.registry import car_seat_count
-from listing.schemas import (
-    BlockedOut,
-    EvaluateOut,
-    LicenceMismatchOut,
-)
+from listing.schemas import EvaluateOut
 from listing.trust_rank import rank_key
 
 internal_router = APIRouter(tags=["internal"])
 
 NOT_EVALUABLE = {ListingStatus.draft.value, ListingStatus.closed.value}
-
-
-def _licence_block(
-    listing: Listing, facts: Sequence[Fact], documents: Sequence[Document]
-) -> list[badge_rules.FieldMismatch]:
-    """E-2 / C-2: the first read licence whose verified plate or VIN differs."""
-    for document in documents:
-        if document.document_type != "vehicle_licence":
-            continue
-        licence = {
-            f.name: f.value
-            for f in facts
-            if f.document_id == document.id and f.status == "verified"
-        }
-        mismatches = badge_rules.licence_mismatches(licence, listing.plate, listing.car.get("vin"))
-        if mismatches:
-            return mismatches
-    return []
-
-
-def _block(
-    listing: Listing, facts: Sequence[Fact], documents: Sequence[Document]
-) -> BlockedOut | None:
-    """What stops a `checking` listing from going live: a contradicting licence (C-2)."""
-    mismatches = _licence_block(listing, facts, documents)
-    if mismatches:
-        fields = [
-            LicenceMismatchOut(name=m.name, registry=str(m.registry), licence=str(m.licence))
-            for m in mismatches
-        ]
-        return BlockedOut(code="licence_mismatch", fields=fields)
-    return None
 
 
 def store_badges(
@@ -149,20 +113,16 @@ def _prepare_colour_review(
     if listing is None:
         raise ProblemError(404, "listing_not_found", "No such listing.")
     _check_evaluable(listing, check_attempt)
-    facts = list(db.scalars(select(Fact).where(Fact.listing_id == listing_id)))
-    documents = read_documents(db, listing_id)
-    cached = db.get(ListingColourReview, listing_id)
-    if listing.status == ListingStatus.checking.value and _block(listing, facts, documents):
+    if listing.status == ListingStatus.checking.value and submission_licence_block(db, listing_id):
         return
     photos = listing_photos(db, listing_id)
     evidence, _ = load_colour_evidence(
         db,
         listing_id,
         now.date(),
-        facts=facts,
-        documents=documents,
         photo_ids=(photo.id for photo in photos),
     )
+    cached = db.get(ListingColourReview, listing_id)
     state = request.app.state
     refresh_review(
         db, listing_id, photos, evidence, cached, state.agent_client, state.file_store.bucket, now
@@ -223,16 +183,13 @@ def evaluate_in_transaction(
     document_after: str | None = None,
 ) -> EvaluateOut:
     """Evaluate the current evidence while the caller holds the listing lock."""
-    facts = list(db.scalars(select(Fact).where(Fact.listing_id == listing.id)))
-    documents = read_documents(db, listing.id)
     if listing.status == ListingStatus.checking.value:
-        blocked = _block(listing, facts, documents)
+        blocked = submission_licence_block(db, listing.id)
         if blocked is not None:
             return EvaluateOut(blocked=blocked)
 
-    evidence, inputs = load_colour_evidence(
-        db, listing.id, now.date(), facts=facts, documents=documents
-    )
+    documents = read_documents(db, listing.id)
+    evidence, inputs = load_colour_evidence(db, listing.id, now.date(), documents=documents)
     check = current_check(evidence, db.get(ListingColourReview, listing.id))
     result = badge_rules.evaluate(
         replace(

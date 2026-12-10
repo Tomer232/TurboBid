@@ -23,7 +23,7 @@ from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
 from listing.colour_checks import current_check, listing_photos, load_colour_evidence
 from listing.events import add_event as add_event
-from listing.facts import replace_submission_facts
+from listing.facts import replace_submission_facts, submission_licence_block
 from listing.gallery import cover_refs, photo_refs
 from listing.listing_evidence import (
     badge_colours,
@@ -869,6 +869,9 @@ def transition(
         raise ProblemError(
             409, "invalid_transition", f"Cannot move a listing from {listing.status} to {body.to}."
         )
+    # Another delivery can finish storing a licence after this worker evaluated the listing.
+    if body.to == ListingStatus.live and submission_licence_block(db, listing.id):
+        raise ProblemError(409, "invalid_transition", "The vehicle licence blocks this listing.")
     old = listing.status
     reason = body.reason.model_dump()
     listing.status = body.to

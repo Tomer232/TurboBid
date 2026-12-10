@@ -507,6 +507,32 @@ def test_ac6_broken_text_layer_repeats_once_with_transcript(client, s3, bedrock)
     )
 
 
+def test_041_wc4_ac4_formatted_plate_keeps_text_method(client, s3, bedrock) -> None:
+    key = put_file(s3, pdf(["1234567"]), "application/pdf")
+    plate = field("plate", PLATE, "מספר רכב: 12-345-67")
+    bedrock.replies = [extracted("vehicle_licence", [plate])]
+
+    result = read(client, key)
+
+    assert result["read_method"] == "text"
+    assert result["fields"] == [{**plate, "status": "verified"}]
+    assert len(bedrock.message_calls) == 1
+
+
+def test_041_wc1_licence_without_fields_keeps_its_type(client, s3, bedrock) -> None:
+    key = put_file(s3, pdf(["Vehicle licence"]), "application/pdf")
+    bedrock.replies = [extracted("vehicle_licence", [])]
+
+    result = read(client, key)
+
+    assert (result["outcome"], result["document_type"], result["fields"]) == (
+        "read",
+        "vehicle_licence",
+        [],
+    )
+    assert len(bedrock.message_calls) == 1
+
+
 @pytest.mark.parametrize(
     ("name", "value", "printed", "stored"),
     [

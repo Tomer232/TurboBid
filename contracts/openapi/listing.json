@@ -415,13 +415,14 @@
           "code": {
             "enum": [
               "licence_mismatch",
+              "licence_unconfirmed",
               "mileage_evidence_missing"
             ],
             "title": "Code",
             "type": "string"
           },
           "fields": {
-            "description": "The differing licence fields; empty for `mileage_evidence_missing`. Always present: a worker released before spec 019 reads it (ME-8.a)",
+            "description": "The differing licence fields; empty for other codes. Always present: a worker released before spec 019 reads it (ME-8.a)",
             "items": {
               "$ref": "#/components/schemas/LicenceMismatchOut"
             },
@@ -1644,6 +1645,16 @@
             ],
             "title": "Issue Date Found"
           },
+          "licence_issue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LicenceIssueOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "original_filename": {
             "title": "Original Filename",
             "type": "string"
@@ -2383,6 +2394,36 @@
           "check_attempt"
         ],
         "title": "InternalListingOut",
+        "type": "object"
+      },
+      "LicenceIssueOut": {
+        "properties": {
+          "code": {
+            "enum": [
+              "licence_mismatch",
+              "licence_unconfirmed"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "plate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Verified plate from the licence, when available",
+            "title": "Plate"
+          }
+        },
+        "required": [
+          "code",
+          "plate"
+        ],
+        "title": "LicenceIssueOut",
         "type": "object"
       },
       "LicenceMismatchOut": {
@@ -5428,6 +5469,16 @@
               }
             ],
             "title": "Issue Date Found"
+          },
+          "licence_issue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LicenceIssueOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "original_filename": {
             "title": "Original Filename",

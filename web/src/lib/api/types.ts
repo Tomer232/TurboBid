@@ -265,6 +265,7 @@ export interface SellerListingDocumentOut {
   issue_date: string | null;
   issue_date_found: boolean | null;
   unreadable_reason: DocumentUnreadableReason | null;
+  licence_issue?: { code: "licence_mismatch" | "licence_unconfirmed"; plate: string | null } | null;
   facts: SellerDocumentFactOut[];
   /** Optional until listing-service sends it (016a). */
   check_status?: DocumentCheckStatus;

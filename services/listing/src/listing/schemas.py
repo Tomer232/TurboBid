@@ -740,6 +740,14 @@ class ListingDocumentOut(BaseModel):
     facts: list[DocumentFactOut] = Field(description="Verified facts only")
 
 
+LicenceBlockCode = Literal["licence_mismatch", "licence_unconfirmed"]
+
+
+class LicenceIssueOut(BaseModel):
+    code: LicenceBlockCode
+    plate: str | None = Field(description="Verified plate from the licence, when available")
+
+
 class SellerListingDocumentOut(BaseModel):
     """V-2: every document of the seller's listing, with its status and every fact."""
 
@@ -750,6 +758,7 @@ class SellerListingDocumentOut(BaseModel):
     issue_date: date | None
     issue_date_found: bool | None
     unreadable_reason: Literal["illegible", "empty", "extraction_invalid"] | None
+    licence_issue: LicenceIssueOut | None = None
     facts: list[SellerDocumentFactOut]
     check_status: DocumentCheckStatusCode = Field(
         description="C-15: `pending` until the current check reads it; the public view has none"
@@ -832,9 +841,9 @@ class LicenceMismatchOut(BaseModel):
 class BlockedOut(BaseModel):
     """Why evaluate stopped a `checking` listing (C-2, spec 019 ME-1)."""
 
-    code: Literal["licence_mismatch", "mileage_evidence_missing"]
+    code: Literal[LicenceBlockCode, "mileage_evidence_missing"]
     fields: list[LicenceMismatchOut] = Field(
-        description="The differing licence fields; empty for `mileage_evidence_missing`. "
+        description="The differing licence fields; empty for other codes. "
         "Always present: a worker released before spec 019 reads it (ME-8.a)"
     )
 
