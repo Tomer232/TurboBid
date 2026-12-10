@@ -333,6 +333,19 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
     expect(screen.getByRole("status")).toHaveTextContent("");
   });
 
+  it("CB-6: text typed while the answer is pending stays in the bar when the answer arrives", async () => {
+    const answer = deferred<Response>();
+    vi.spyOn(globalThis, "fetch").mockReturnValue(answer.promise);
+    renderSection({ user: BUYER });
+    typeQuestion("Were there claims?");
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    typeQuestion("Is there a lien on the car?");
+
+    await act(async () => answer.resolve(jsonResponse(201, askedQuestion("answered"))));
+    expect(questionItems()[0]).toHaveTextContent("Were there claims?");
+    expect(screen.getByLabelText("Ask about this car")).toHaveValue("Is there a lien on the car?");
+  });
+
   it.each([
     ["declined", "This question is not about the car, so it was not answered."],
     ["failed", "The answer could not be prepared. Try again in a moment."],

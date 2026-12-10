@@ -2,7 +2,7 @@
 
 import { ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import type { FormEvent, ReactNode, Ref } from "react";
+import { useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,15 @@ const AGENT_MARK = "grid size-10 flex-none place-items-center rounded-md bg-agen
 
 // CB-7: the thin card. DR-3: the bar and this card are the only surfaces with a shadow.
 const THIN_CARD = "type-body-sm flex-row items-start gap-2 rounded-lg border-ink bg-surface-0 px-4 py-2.5 shadow-float";
+
+function subscribeToNothing(): () => void {
+  return () => {};
+}
+
+/** False in the server's HTML and while React hydrates it, true from then on. */
+function useHydrated(): boolean {
+  return useSyncExternalStore(subscribeToNothing, () => true, () => false);
+}
 
 interface ChatBarProps {
   /** The input's visually hidden label. */
@@ -72,6 +81,7 @@ export function ChatBar({
   tools,
 }: ChatBarProps) {
   const t = useTranslations("chat");
+  const hydrated = useHydrated();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,7 +133,14 @@ export function ChatBar({
             onChange={(event) => onTextChange(event.target.value)}
           />
           {tools}
-          <Button type="submit" className="h-11 flex-none px-6 max-md:h-10.5 max-md:px-3" disabled={disabled || pending}>
+          {/* Enter in the input presses this button, so Enter does nothing while it is disabled.
+              Before hydration the form has no handler, and Enter would reload the page with the
+              text in its URL. */}
+          <Button
+            type="submit"
+            className="h-11 flex-none px-6 max-md:h-10.5 max-md:px-3"
+            disabled={disabled || pending || !hydrated}
+          >
             {submitLabel}
           </Button>
         </form>
