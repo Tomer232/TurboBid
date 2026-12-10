@@ -557,6 +557,10 @@
       "claims_count": "מספר תביעות",
       "basis": "מקור הנתון"
     },
+    "policy_period": {
+      "from": "תחילת ביטוח",
+      "to": "סיום ביטוח"
+    },
     "service_visit": {
       "date": "תאריך",
       "odometer": "קילומטראז׳",
@@ -896,6 +900,7 @@
       "identity": "זיהוי הרכב",
       "claims_period": "תקופות ביטוח ותביעות",
       "claim": "תביעות",
+      "policy_period": "תקופת ביטוח",
       "use": "שימוש ברכב",
       "service_visit": "ביקורים במוסך",
       "inspection": "בדיקת הרכב",

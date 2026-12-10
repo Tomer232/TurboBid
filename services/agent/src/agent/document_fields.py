@@ -56,6 +56,9 @@ FIELDS = {
     "colour": FieldKind.short_text,
     "ownership_date": FieldKind.date,
     "validity_date": FieldKind.date_may_be_future,
+    # The period the document's own policy covers; never claims evidence (spec 042 PC-1).
+    "policy_period.from": FieldKind.date_may_be_future,
+    "policy_period.to": FieldKind.date_may_be_future,
     "tyre_front": FieldKind.text,
     "tyre_rear": FieldKind.text,
     "use": FieldKind.use,

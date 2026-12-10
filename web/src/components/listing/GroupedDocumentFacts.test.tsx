@@ -22,6 +22,22 @@ it.each([
   expect(rows[1]).toHaveTextContent(`Repaired the window (${unverified})`);
 });
 
+it.each([
+  { locale: "en", group: "Insurance period", claims: "Claims periods", labels: ["Coverage start", "Coverage end"] },
+  { locale: "he", group: "תקופת ביטוח", claims: "תקופות ביטוח ותביעות", labels: ["תחילת ביטוח", "סיום ביטוח"] },
+] as const)("042 AC-8, WB-1: the policy period has its own group after the claims in $locale", ({ locale, group, claims, labels }) => {
+  renderInApp(<GroupedDocumentFacts facts={[
+    { id: "to", name: "policy_period.to", value: "2027-07-31", quote: null, page: 1 },
+    { id: "from", name: "policy_period.from", value: "2026-08-01", quote: null, page: 1 },
+    { id: "period", name: "claims_period.1.claims_count", value: 0, quote: null, page: 1 },
+  ]} />, { locale });
+  const policyGroup = screen.getByRole("group", { name: group });
+  for (const label of labels) expect(within(policyGroup).getByText(label, { exact: true })).toBeVisible();
+  expect(policyGroup).toHaveTextContent("2026");
+  expect(policyGroup).toHaveTextContent("2027");
+  expect(screen.getAllByRole("group").map((element) => element.getAttribute("aria-label"))).toEqual([claims, group]);
+});
+
 it("TB-9a: registration still appears when the registered name is absent", () => {
   renderInApp(<GroupedDocumentFacts facts={[{
     id: "registered", name: "service_visit.1.garage_licence_number", value: "12345",

@@ -35,6 +35,22 @@ _CURRENCY_WORD = r'(?<![^\W\d])(?:ש["״]ח|שח|שקל|שקלים|USD|EUR|NIS|I
 _CURRENCY = rf"(?:[₪$€]|{_CURRENCY_WORD})"
 MONEY = re.compile(rf"(?:{_CURRENCY}\s*{_AMOUNT}|{_AMOUNT}\s*{_CURRENCY})", re.IGNORECASE)
 
+# 042 PI-2: a policy, claim, customer, account, card, reference or contract number is
+# found by the label beside it, in either order and on the same line. Only the number is
+# removed. A number followed by `/` or `.` and a digit is part of a date.
+_HEBREW_LABEL = r"(?<![א-ת])[לבהמוש]?(?:פוליסה|פוליסת|תביעה|לקוח|חשבון|כרטיס|אסמכתא|חוזה)(?![א-ת])"
+_ENGLISH_LABEL = r"\b(?:policy|claim|customer|account|card|reference|ref|contract)\b"
+_LABEL = rf"(?:{_HEBREW_LABEL}|{_ENGLISH_LABEL})"
+_LABEL_TO_NUMBER = r"[ \t:#]*(?:(?:מס['׳]|מספר|no\.?)[ \t:#]*)?"
+_NUMBER = r"\d+(?:(?:[ \t]*-[ \t]*|[ \t]+)\d+)*(?![0-9A-Za-z/]|\.\d)"
+LABELLED_NUMBER = re.compile(
+    rf"{_LABEL}{_LABEL_TO_NUMBER}(?P<after>{_NUMBER})"
+    rf"|(?<![0-9A-Za-z/.\-])(?P<before>{_NUMBER}){_LABEL_TO_NUMBER}{_LABEL}",
+    re.IGNORECASE,
+)
+_DASHED_DATE = re.compile(r"\d{1,2}\s*-\s*\d{1,2}\s*-\s*\d{2,4}|\d{4}\s*-\s*\d{1,2}\s*-\s*\d{1,2}")
+_SHORTEST_IDENTIFIER = 5
+
 
 def scrub_fields(
     fields: list[ReadField], personal_details: Iterable[str], listing_plate: str | None
@@ -80,6 +96,7 @@ def private_spans(
     kept = _kept_spans(text, kept_values)
     chassis_spans = set(_kept_spans(text, [chassis_number])) if chassis_number else set()
     id_candidates = _listed_spans(text, personal_details) + _id_spans(text)
+    id_candidates.extend(_labelled_number_spans(text))
     matches = [span for span in id_candidates if span not in chassis_spans]
     matches.extend(
         match.span()
@@ -150,6 +167,18 @@ def _id_spans(text: str) -> list[Span]:
         for match in ISRAELI_ID.finditer(text)
         if is_valid_israeli_id(re.sub(r"\D", "", match.group()))
     ]
+
+
+def _labelled_number_spans(text: str) -> list[Span]:
+    spans: list[Span] = []
+    for match in LABELLED_NUMBER.finditer(text):
+        group = "after" if match["after"] is not None else "before"
+        number = match[group]
+        if len(re.sub(r"\D", "", number)) >= _SHORTEST_IDENTIFIER and not _DASHED_DATE.fullmatch(
+            number
+        ):
+            spans.append(match.span(group))
+    return spans
 
 
 def _kept_spans(text: str, kept_values: Iterable[str]) -> list[Span]:

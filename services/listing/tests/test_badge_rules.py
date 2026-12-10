@@ -597,3 +597,16 @@ def test_037b_ac23_rules_module_imports_no_io() -> None:
             imported.add(node.module or "")
     forbidden = ("boto3", "botocore", "httpx", "sqlalchemy", "listing")
     assert not [name for name in imported if name.startswith(forbidden)]
+
+
+@pytest.mark.parametrize(
+    "base",
+    [(), (report(),), (MATCHING, report(), visits(("2025-07-01", "routine")))],
+    ids=["no-evidence", "claims-report", "complete"],
+)
+def test_042_ac7_policy_period_is_not_claims_evidence(base: tuple) -> None:
+    """042 PC-1: a policy's own period changes no badge, coverage or nudge."""
+    policy = document(
+        "insurance_policy", {"policy_period.from": "2024-08-01", "policy_period.to": "2026-12-31"}
+    )
+    assert rules.evaluate(evidence(*base, policy)) == rules.evaluate(evidence(*base))

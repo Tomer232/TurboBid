@@ -29,7 +29,7 @@ def test_ac6_listed_details_id_phones_removed_plate_and_vin_kept():
         "Mobile 052-1234567, also 0521234567 or +972-52-123-4567 or +972521234567\n"
         "Home 03-6123456, office +972 3 6123456\n"
         "Plate 12-345-67, VIN WVWZZZ1KZAW123456\n"
-        "Policy 123456789"
+        "Serial 123456789"
     )
 
     result = removed(page, ["Dana Levi", "12 Herzl St, Haifa"])
@@ -40,7 +40,7 @@ def test_ac6_listed_details_id_phones_removed_plate_and_vin_kept():
         "Mobile [removed], also [removed] or [removed] or [removed]\n"
         "Home [removed], office [removed]\n"
         "Plate 12-345-67, VIN WVWZZZ1KZAW123456\n"
-        "Policy 123456789"
+        "Serial 123456789"
     )
 
 
@@ -137,7 +137,7 @@ def test_pd2_israeli_id_check_digit(digits, valid):
 def test_ac7_scrub_drops_values_and_redacts_quotes_preserving_identifiers() -> None:
     quote = (
         f"Request: Oil changed; {VALID_ID}, 052-1234567, example@example.test, 1,250 ₪; "
-        f"reference {INVALID_ID}; plate 12-345-67; VIN {VIN}; ending 000000018."
+        f"serial {INVALID_ID}; plate 12-345-67; VIN {VIN}; ending 000000018."
     )
     fields = [
         ReadField(
@@ -168,7 +168,7 @@ def test_ac7_scrub_drops_values_and_redacts_quotes_preserving_identifiers() -> N
     assert kind.value == "routine"
     assert kind.quote == (
         f"Request: Oil changed; [removed], [removed], [removed], [removed]; "
-        f"reference {INVALID_ID}; plate 12-345-67; VIN {VIN}; ending [removed]."
+        f"serial {INVALID_ID}; plate 12-345-67; VIN {VIN}; ending [removed]."
     )
     assert vin == fields[2]
     assert ending == fields[3]
@@ -220,3 +220,45 @@ def test_sc1_money_patterns_accept_both_currency_orders(amount: str) -> None:
 @pytest.mark.parametrize("text", ["100 שחיקים", "100 שחוקים", "שחוקים 100", "NISSAN 90"])
 def test_sc1_currency_codes_must_be_whole_words(text: str) -> None:
     assert removed(text) == text
+
+
+# Spec 042 PI-2, PI-3. Every number below is made up.
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("דוח עבר ביטוחי לפוליסה 5550001234", "דוח עבר ביטוחי לפוליסה [הוסר]"),
+        ("Policy no. 55500-01234", "Policy no. [removed]"),
+        ("5550001234 :מספר תביעה", "[הוסר] :מספר תביעה"),
+        ("מספר פוליסה:5550001234:תקופת הביטוח", "מספר פוליסה:[הוסר]:תקופת הביטוח"),
+        ("Claim #12345 on 01.08.2026", "Claim #[removed] on 01.08.2026"),
+        ("CUSTOMER 55500 01234", "CUSTOMER [removed]"),
+        ("מס' חוזה 77700012", "מס' חוזה [הוסר]"),
+    ],
+)
+def test_042_ac5_pi2_labelled_identifiers_are_removed(text: str, expected: str) -> None:
+    assert removed(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "תקופת הפוליסה: 01/08/2026",
+        "תקופת הפוליסה: 01-08-2026",
+        "קילומטראז - 10043",
+        "רשיון משרד התחבורה 3053",
+        "פוליסה 1234",
+        "פוליסה\n5550001234",
+        "Policy for plate 12-345-67",
+        "פוליסה 12-345-67",
+        "חשבונית 5550001234",
+    ],
+)
+def test_042_ac5_pi3_dates_unlabelled_numbers_and_the_plate_are_kept(text: str) -> None:
+    assert removed(text) == text
+
+
+def test_042_ac5_value_holding_a_policy_number_is_dropped() -> None:
+    note = ReadField(
+        name="note.1", value="פוליסה 5550001234", quote="פוליסה", page=1, status="verified"
+    )
+    assert scrub_fields([note], [], PLATE) == []
