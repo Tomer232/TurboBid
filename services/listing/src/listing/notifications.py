@@ -21,8 +21,9 @@ from listing.auth import DB, CurrentUser
 from listing.email_text import omit_removed_badge_lines, render
 from listing.listings import PageNo, PageSize, utcnow
 from listing.models import Listing, Notification, User
-from listing.notification_content import kind_values, notification_link
+from listing.notification_content import kind_values, notification_link, notification_path
 from listing.schemas import (
+    LocalizedText,
     MyNotificationOut,
     MyNotificationPage,
     NotificationIn,
@@ -165,8 +166,9 @@ def my_notifications(
     """N-7.a: the signed-in user's own records, newest first, with the unread count."""
     mine = Notification.user_id == user.id
     total = db.scalar(select(func.count()).select_from(Notification).where(mine))
-    rows = db.scalars(
-        select(Notification)
+    rows = db.execute(
+        select(Notification, Listing.title_he, Listing.title_en)
+        .join(Listing, Listing.id == Notification.listing_id)
         .where(mine)
         .order_by(Notification.created_at.desc(), Notification.id)
         .offset((page - 1) * page_size)
@@ -177,12 +179,14 @@ def my_notifications(
             id=row.id,
             kind=row.kind,
             listing_id=row.listing_id,
+            listing_title=LocalizedText(he=title_he, en=title_en),
             subject=row.subject,
             body=omit_removed_badge_lines(row.kind, row.body),
             read=row.read_at is not None,
             created_at=row.created_at,
+            path=notification_path(row.kind, row.listing_id),
         )
-        for row in rows
+        for row, title_he, title_en in rows
     ]
     return MyNotificationPage(
         items=items,
@@ -205,5 +209,26 @@ def mark_my_notifications_read(user: CurrentUser, db: DB) -> UnreadCountOut:
         .where(Notification.user_id == user.id, Notification.read_at.is_(None))
         .values(read_at=utcnow())
     )
+    db.commit()
+    return UnreadCountOut(unread_count=_unread_count(db, user.id))
+
+
+@router.post(
+    "/users/me/notifications/{notification_id}/read",
+    response_model=UnreadCountOut,
+    responses=errors((401, "not_authenticated"), (404, "notification_not_found")),
+)
+def mark_my_notification_read(
+    notification_id: uuid.UUID, user: CurrentUser, db: DB
+) -> UnreadCountOut:
+    """NL-2.a: only the owner can mark an item; repeat presses keep its first read time."""
+    marked_id = db.scalar(
+        update(Notification)
+        .where(Notification.id == notification_id, Notification.user_id == user.id)
+        .values(read_at=func.coalesce(Notification.read_at, utcnow()))
+        .returning(Notification.id)
+    )
+    if marked_id is None:
+        raise ProblemError(404, "notification_not_found", "No such notification.")
     db.commit()
     return UnreadCountOut(unread_count=_unread_count(db, user.id))

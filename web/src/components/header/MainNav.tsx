@@ -51,7 +51,7 @@ function NavLinks({ current }: { current: Section | null }) {
       <nav
         id="main-nav"
         aria-label={t("main_label")}
-        className={cn("flex items-center gap-[clamp(14px,2vw,30px)]", open ? OPEN_PANEL : "max-md:hidden")}
+        className={cn("flex items-center gap-[clamp(14px,2vw,30px)] md:max-lg:gap-2", open ? OPEN_PANEL : "max-md:hidden")}
       >
         {LINKS.map(({ section, href }) => (
           <Link
