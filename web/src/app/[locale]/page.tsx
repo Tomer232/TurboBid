@@ -109,9 +109,11 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
       <HomeSearch>
         <Masthead />
         {pageHeading}
-        <EmptyNotice>
-          {t("empty")} <Link href="/sell">{t("empty_action")}</Link>
-        </EmptyNotice>
+        <div id={LIST_ID} tabIndex={-1} className={LIST_SECTION}>
+          <EmptyNotice>
+            {t("empty")} <Link href="/sell">{t("empty_action")}</Link>
+          </EmptyNotice>
+        </div>
       </HomeSearch>
     );
   }
