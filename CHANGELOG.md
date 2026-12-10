@@ -33,6 +33,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 - Listing migration 0024 removes the published AI answer sentences from before the 037 cutover whose citations name a legacy document reading. Questions, seller replies, removed questions, sentences citing only registry, seller or retired-badge evidence, and catalogue-era answers are kept; an answer left with no sentences becomes `not_provided`, available for a seller reply, with no notification sent.
 - Langfuse traces from deployed services and CLIs identify their source with a `turbobid-<service>` name by default (spec 008, QB-12, NF-29).
 - Sell chat keeps the current car on a make-only reference, explains the available auction lengths, localizes registry cards, and avoids empty log turns and input loss during page load (spec 041).
+- Listing Q&A omits generic “Other document” suggestions from seller handoff notices in Hebrew and English (spec 008, QA-9).
 
 ## v0.7.0 - 2026-12-09
 
