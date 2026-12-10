@@ -7,6 +7,7 @@ import logging
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from importlib.metadata import version
 
 from fastapi import FastAPI
 from tb_common.errors import install_error_handlers
@@ -99,7 +100,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
 
     app = FastAPI(
         title="TurboBid listing-service",
-        version="0.1.0",
+        version=version("turbobid-listing"),
         lifespan=lifespan,
         description=(
             "Users, sessions, listings (spec 001), the registry copy (spec 014), "

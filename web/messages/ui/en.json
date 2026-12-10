@@ -47,6 +47,27 @@
     "my_listings": "My listings",
     "my_bids": "My bids"
   },
+  "notifications": {
+    "title": "Notifications",
+    "unread_count": "{count, plural, one {# unread notification} other {# unread notifications}}",
+    "count_limit": "99+",
+    "unread": "Unread",
+    "show_more": "Show more",
+    "retry": "Retry",
+    "empty": "No notifications yet. Emails about your listings, bids and questions will also appear here.",
+    "kinds": {
+      "listing_live": { "title": "Your auction is live", "description": "for <foreign>{car}</foreign>" },
+      "check_failed": { "title": "Checks failed", "description": "for <foreign>{car}</foreign>" },
+      "outbid": { "title": "You were outbid", "description": "on <foreign>{car}</foreign>" },
+      "question_for_seller": { "title": "New question", "description": "about <foreign>{car}</foreign>" },
+      "question_answered": { "title": "Your question was answered", "description": "about <foreign>{car}</foreign>" },
+      "auction_won": { "title": "You won the auction", "description": "for <foreign>{car}</foreign>" },
+      "auction_sold": { "title": "Sale complete", "description": "for <foreign>{car}</foreign>" },
+      "auction_unsold": { "title": "Auction ended without a sale", "description": "for <foreign>{car}</foreign>" },
+      "bid_received": { "title": "New bid", "description": "on <foreign>{car}</foreign>" },
+      "listing_changed": { "title": "Listing updated", "description": "for <foreign>{car}</foreign>" }
+    }
+  },
   "language": {
     "other": "עברית"
   },
@@ -312,6 +333,7 @@
     "password_hint": "At least 8 characters.",
     "display_name": "Display name",
     "display_name_hint": "Other people see only this name.",
+    "email_hint": "We'll send a confirmation email from AWS Notifications. Click its link once to get TurboBid emails.",
     "sign_in_submit": "Sign in",
     "sign_up_submit": "Create account",
     "submitting": "Sending",

@@ -47,6 +47,27 @@
     "my_listings": "המודעות שלי",
     "my_bids": "ההצעות שלי"
   },
+  "notifications": {
+    "title": "התראות",
+    "unread_count": "{count, plural, one {התראה אחת שלא נקראה} other {# התראות שלא נקראו}}",
+    "count_limit": "99+",
+    "unread": "לא נקראה",
+    "show_more": "הצגת עוד התראות",
+    "retry": "ניסיון חוזר",
+    "empty": "אין עדיין התראות. גם הודעות דוא״ל על המודעות, ההצעות והשאלות שלך יופיעו כאן.",
+    "kinds": {
+      "listing_live": { "title": "המכירה שלך נפתחה", "description": "עבור <foreign>{car}</foreign>" },
+      "check_failed": { "title": "הבדיקות נכשלו", "description": "עבור <foreign>{car}</foreign>" },
+      "outbid": { "title": "התקבלה הצעה גבוהה משלך", "description": "על <foreign>{car}</foreign>" },
+      "question_for_seller": { "title": "שאלה חדשה", "description": "על <foreign>{car}</foreign>" },
+      "question_answered": { "title": "השאלה שלך נענתה", "description": "בנוגע ל־<foreign>{car}</foreign>" },
+      "auction_won": { "title": "זכית במכירה", "description": "של <foreign>{car}</foreign>" },
+      "auction_sold": { "title": "המכירה הושלמה", "description": "עבור <foreign>{car}</foreign>" },
+      "auction_unsold": { "title": "המכירה הסתיימה ללא עסקה", "description": "עבור <foreign>{car}</foreign>" },
+      "bid_received": { "title": "הצעה חדשה", "description": "על <foreign>{car}</foreign>" },
+      "listing_changed": { "title": "המודעה עודכנה", "description": "עבור <foreign>{car}</foreign>" }
+    }
+  },
   "language": {
     "other": "English"
   },
@@ -312,6 +333,7 @@
     "password_hint": "לפחות 8 תווים.",
     "display_name": "שם לתצוגה",
     "display_name_hint": "משתמשים אחרים רואים רק את השם הזה.",
+    "email_hint": "נשלח אליך מייל אישור מ-AWS Notifications. יש ללחוץ על הקישור שבו פעם אחת כדי לקבל מיילים מטורבוביד.",
     "sign_in_submit": "כניסה",
     "sign_up_submit": "יצירת חשבון",
     "submitting": "שולח",

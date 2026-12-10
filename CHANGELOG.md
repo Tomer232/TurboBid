@@ -6,6 +6,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Added
 
+- See unread notifications in the header and open individual listing, bid and question updates in the site language (spec 040).
 - Evaluation runs report recall@1, MRR and candidate counts alongside recall@5, pace questions by listing, and offer `eval cleanup` to remove recorded questions. The Audi and Polo draft cases are in `eval/sets/` for review (spec 013, D-18 to D-21).
 - Find and browse live cars by maximum registry owner count, with a bilingual match explanation and a removable filter chip in Find (spec 038).
 - Read whole vehicle documents into a fixed fact catalogue, scrub private details and money, and build searchable chunks from verified facts. The assistant and search filters use the Seller and Car badges (spec 037a).
@@ -19,6 +20,9 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 ### Fixed
 
 - The question bar shows its whole placeholder on phones (360 and 390 px) in Hebrew and English, and an empty bar follows the page's direction, so a Hebrew placeholder is no longer cut at its start; shorter placeholder copy and a Hebrew "שליחה" button on the car page (spec 020 CB-4.a).
+- Listing answers cite matching verified document facts with their stored quote and page so the web app can show the localized fact label and value (spec 008, QB-6a).
+- The sign-up form tells new users in English and Hebrew to click the AWS Notifications confirmation link once to receive TurboBid emails (N-6).
+- Listing and agent OpenAPI metadata and the listing MCP handshake report the release version from the installed service package.
 - Block listing submissions with a mismatched or unconfirmed vehicle licence, keep rejected licences out of listing evidence, and verify identifiers across text-layer formatting differences (spec 041 WC-1–WC-4).
 - The bid form shows the minimum bid in the page language when a bid is below the minimum, empty, or fractional (B-6).
 - Planned web service restarts now log a clean stop when Next.js exits with status 143 after SIGTERM.
@@ -33,6 +37,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 - Listing migration 0024 removes the published AI answer sentences from before the 037 cutover whose citations name a legacy document reading. Questions, seller replies, removed questions, sentences citing only registry, seller or retired-badge evidence, and catalogue-era answers are kept; an answer left with no sentences becomes `not_provided`, available for a seller reply, with no notification sent.
 - Langfuse traces from deployed services and CLIs identify their source with a `turbobid-<service>` name by default (spec 008, QB-12, NF-29).
 - Sell chat keeps the current car on a make-only reference, explains the available auction lengths, localizes registry cards, and avoids empty log turns and input loss during page load (spec 041).
+- Listing Q&A omits generic “Other document” suggestions from seller handoff notices in Hebrew and English (spec 008, QA-9).
 
 ## v0.7.0 - 2026-12-09
 

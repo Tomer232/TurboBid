@@ -1,6 +1,6 @@
 [project]
 name = "turbobid-worker"
-version = "0.1.0"
+version = "0.7.0"
 description = "TurboBid worker: consumes the events queue and closes auctions on time"
 requires-python = ">=3.12,<3.13"
 dependencies = [

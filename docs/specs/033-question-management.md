@@ -51,7 +51,7 @@ flowchart LR
 ### Readable fact citations
 
 - **CL-1 (amends 030 RA-4, 032 RE-5).** A citation of kind `fact` whose fact the listing lists shows `<label>: <value>` in place of the raw quote: the localized fact-name label (`fact_names`, including the nested `safety` and `finding` names, and new labels for the four change flags `flag.structural_change`, `flag.lpg_added`, `flag.colour_changed` and `flag.tyre_changed`) and the value as below. The source line under it (document and page, registry and date, or seller) stays as today.
-- **CL-2, values.** `true` and `false` read "Yes" and "No" in the page's locale. A value with an existing label map (fuel, gearbox, owner type, and any other the page already localizes) shows its label. A number, a date, a tyre size, a VIN or any other text shows as stored, wrapped for bidi as the quote is today.
+- **CL-2, values.** `true` and `false` read "Yes" and "No" in the page's locale. A value with an existing label map (fuel, gearbox, owner type, and any other the page already localizes) shows its label. A date, a mileage or another number shows in the page's locale format, the way the listing page words the same fact (changed 10 Dec 2026, Tomer: raw ISO dates such as 2025-07-31 read as a defect). A tyre size, a VIN, a plate or any other text shows as stored. Every value is wrapped for bidi as the quote is today.
 - **CL-3.** A fact citation whose fact name has no label, or whose fact the listing no longer lists, shows the stored quote exactly as today. Citations of the other kinds (`document`, `statement`, `badge`, model statistics) do not change.
 - **CL-4.** The stored answer and the quote check (Q-3) do not change. This is display only.
 

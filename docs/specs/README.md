@@ -78,6 +78,7 @@ flowchart LR
 | [039](039-photo-finish.md) | Photo Finish restyle of the whole web app: paper and ink theme, vermilion brand rule, lilac agent, bundled Barlow/Heebo/Plex fonts, editorial masthead. Visual only, no contract change | web | W-1 to W-13, I-1 to I-5, I-13 | implementation and review (10 Dec) | after 038 |
 | [040](040-notifications-list.md) | In-app notifications: a `path` on each item of the existing list route, a header bell with the unread count, the `/me/notifications` page that marks all read | listing, web | N-7, W-8 | ready (10 Dec) | 039 (merged 10 Dec) |
 | [041](041-sell-and-licence-fixes.md) | Wrong-car licences (unconfirmed licence blocks, a blocking licence contributes no facts, reader plate quote check) and sell-chat fixes (`current_car` for "my Audi", unsupported duration, card language, speaker label, typing before load). Amends 024 SL-5 and the C-2 block | agent, listing, web | C-2, D-6, Q-17, Q-19, L-4, I-13 | ready (10 Dec) | none |
+| [042](042-policy-coverage-dates.md) | Policy coverage start and end facts with a glued-text-layer date quote check, and a code scrub of policy, claim, customer and account numbers in quotes. Amends 037a | agent, web | D-5, D-13, NF-26 | ready (10 Dec) | none |
 
 After 001, three tracks run at the same time because each touches a different service: **A** listing-service (014, then 002, then 003), **B** agent-service (004), **C** worker (005). Two specs on the same service never run in parallel: they would collide on that service's contract file.
 

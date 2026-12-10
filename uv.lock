@@ -1525,7 +1525,7 @@ dev = [
 
 [[package]]
 name = "turbobid-agent"
-version = "0.1.0"
+version = "0.7.0"
 source = { editable = "services/agent" }
 dependencies = [
     { name = "alembic" },
@@ -1600,7 +1600,7 @@ requires-dist = [
 
 [[package]]
 name = "turbobid-listing"
-version = "0.1.0"
+version = "0.7.0"
 source = { editable = "services/listing" }
 dependencies = [
     { name = "alembic" },
@@ -1639,7 +1639,7 @@ requires-dist = [
 
 [[package]]
 name = "turbobid-worker"
-version = "0.1.0"
+version = "0.7.0"
 source = { editable = "services/worker" }
 dependencies = [
     { name = "boto3" },

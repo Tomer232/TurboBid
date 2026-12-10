@@ -113,8 +113,10 @@ export async function expectOnlyItsOwnLanguage(page: Page, locale: string) {
   expect(text).not.toMatch(RAW_KEY);
   if (locale === "he") {
     const fragments = englishFragments();
+    // The sign-up hint uses the confirmation email's sender name in both locales.
+    const localizedText = text.replaceAll("AWS Notifications", "");
     expect(fragments.length).toBeGreaterThan(100);
-    expect(fragments.filter((fragment) => text.includes(fragment))).toEqual([]);
+    expect(fragments.filter((fragment) => localizedText.includes(fragment))).toEqual([]);
   }
 }
 

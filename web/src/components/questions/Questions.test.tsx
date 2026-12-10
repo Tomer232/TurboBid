@@ -152,6 +152,27 @@ describe("the Q&A list (Q-5.a)", () => {
   });
 });
 
+describe.each(["en", "he"] as const)("document suggestions on the %s listing page (spec 008 QA-9)", (locale) => {
+  it.each([
+    ["not_provided", "en", "This listing's documents do not answer this. The question was sent to the seller."],
+    ["not_provided", "he", "המסמכים של המודעה לא עונים על זה. השאלה נשלחה למוכר."],
+    ["partly_answered", "en", "The part not answered was sent to the seller."],
+    ["partly_answered", "he", "החלק שלא נענה נשלח למוכר."],
+    ["accepted_by_seller", "en", "The seller did not add an answer to this part."],
+    ["accepted_by_seller", "he", "המוכר לא הוסיף תשובה לחלק הזה."],
+  ] as const)("omits an other-document suggestion for %s in %s", (status, language, expected) => {
+    const question = askedQuestion(status, {
+      language,
+      sentences: status === "not_provided" ? [] : [CLAIMS_ANSWER[1]],
+      suggested_document_type: "other",
+    });
+    renderSection({ questions: [question], locale });
+
+    const line = questionItems()[0].querySelector(`[lang=${language}]`);
+    expect(line?.textContent).toBe(expected);
+  });
+});
+
 describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
   it("AC-5: one input with the car's placeholder and one Ask button, after the list", () => {
     renderSection({ user: BUYER });
