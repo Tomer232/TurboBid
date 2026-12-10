@@ -132,7 +132,7 @@ flowchart LR
 - **TR-1 Where.** The button appears under a question's text and under a seller's reply, everywhere the web shows them: the listing page's questions, and the seller's questions waiting for a reply. It is shown only to a signed-in user. On a question it is shown when the question's `language` differs from the site language. On a seller reply it is always shown, because replies carry no stored language.
 - **TR-2 What it does.** Pressing it shows the translation in place of the original, with a "Show original" button that switches back without another call. While the call runs, the button is disabled. On failure, a short error line in the site language and the original text stay; pressing again retries. One model call per press; nothing is cached (Builder may cache in the browser for the page's lifetime).
 - **TR-3 listing-service route.** `POST /api/v1/questions/{question_id}/translation` with body `{part: "question" | "reply", target: "he" | "en"}`. The service reads the text from the database; the web never sends the text to translate, so the route cannot be used to translate arbitrary text. It requires a signed-in user. It translates only text the user can already see: a question shown on the public listing, or any question on a listing the user sells, or the user's own question. Any other question is `404 question_not_found`; a `reply` part with no reply is `404 reply_not_found`. Reuse the visibility rules the question routes already apply. Returns `{text}`.
-- **TR-4 agent-service route.** `POST /internal/v1/translations` with `{text, target}` returns `{text}`. One Bedrock call through the existing client, with a short system prompt: translate into the target language, keep names, numbers and units exactly, add nothing, return only the translation. Text over 2,000 characters is `422`. The model is a new setting `TRANSLATION_MODEL_ID`; empty means `DOCUMENT_MODEL_ID` (Claude Sonnet), as `LISTING_TEXT_MODEL_ID` does. No new model and no infra change.
+- **TR-4 agent-service route.** `POST /internal/v1/translations` with `{text, target}` returns `{text}`. One Bedrock call through the existing client, with a short system prompt: translate into the target language, keep names, numbers and units exactly, add nothing, return only the translation. Text over 2,000 characters is `422`. The model is a new setting `TRANSLATION_MODEL_ID`; empty means `DOCUMENT_MODEL_ID` (Claude Sonnet), as `LISTING_TEXT_MODEL_ID` does. On the instance it is Claude Haiku 5.5 (`us.anthropic.claude-haiku-5-5`, Tomer, 10 Dec), set the way `DOCUMENT_MODEL_ID` is: a Terraform variable that writes the SSM parameter and adds the model to the instance role's Bedrock permissions.
 - **TR-5 Tracing.** Each call is one Langfuse trace named `translation` with the request id, the target and the text length, as the listing-text route traces; the trace may hold the text (it is already public on the listing).
 - **TR-6 Language.** Button and error labels in `web/messages/ui/{he,en}.json`. The translated text renders with the `Bidi` helpers.
 
@@ -141,7 +141,7 @@ flowchart LR
 | | |
 |---|---|
 | Latency | p95 under 5 s for a 500-character text; the web gives up after 15 s and shows the error |
-| Cost | One Sonnet call per press, at most about 1,000 input and 1,000 output tokens: well under $0.02 a press. No batch; no translation at page load |
+| Cost | One Haiku call per press (Sonnet if the setting is empty), at most about 1,000 input and 1,000 output tokens: well under $0.02 a press. No batch; no translation at page load |
 | Failure | Bedrock failing: `503 model_unavailable` from agent-service, passed on by listing-service as `503`; the page keeps the original |
 | Security | Signed-in only; text comes from the database, never from the request; output rendered as text |
 | Tests, NF-34 | Bedrock and Langfuse mocked in agent-service tests; agent-service mocked in listing-service tests; the web with the API mocked |
@@ -167,3 +167,10 @@ Both contracts regenerated; `deploy/settings.env` gains `TRANSLATION_MODEL_ID=` 
 ### Out of scope
 
 Translating listing titles, descriptions, AI answers or notifications. Detecting a reply's language. Storing translations. Translating for signed-out visitors.
+
+## 10. Decided in review (10 Dec)
+
+- **040:** the shared "my items" hook and the bell may load inside the effect directly; the extra `queueMicrotask` added in #220 is removed in a follow-up fix (`fix/notification-effects`).
+- **040b:** a translation is kept in the browser for the page's lifetime, per locale (TR-2 allowed it). An empty or refused model reply is `503 model_unavailable`. listing-service waits 12 s for agent-service so its `503` arrives before the web gives up at 15 s. The seller may translate any question on their own listing, the asker their own question, anyone else only a listed public question.
+- **040b model:** Haiku 5.5 on the instance (Tomer, 10 Dec), through `fix/translation-haiku`.
+- **Wording:** the Hebrew and English Translate strings in #230 are accepted (Tomer, 10 Dec).
