@@ -59,7 +59,7 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     expect(within(car).getByText("נזק חלקי לפגוש אחורי")).toBeInTheDocument();
     const damageSource = within(car).getByText("נזק חלקי לפגוש אחורי").closest("li")!;
     expect(damageSource).toHaveTextContent("Insurance claims report, page 2");
-    expect(within(car).getByText("Based on 3 of 4 sources Missing: Service records")).toBeInTheDocument();
+    expect(within(car).getByText("Based on 2 of 3 sources Missing: Service records")).toBeInTheDocument();
   });
 
   it("AC-6: renders the same reasons from the Hebrew catalogue", async () => {
@@ -89,9 +89,9 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     }
   });
 
-  it("C-12: coverage names the document types that are missing", () => {
+  it("C-12, 045 CV-1: coverage names the document types that are missing, never the inspection", () => {
     renderBadges("en", endingSoonListing(NOW).badges);
-    expect(badgeRow("car")).toHaveTextContent("Based on 1 of 4 sources Missing: Insurance claims report");
+    expect(badgeRow("car")).toHaveTextContent("Based on 1 of 3 sources Missing: Insurance claims report and Service records");
   });
 
   it("C-12.a: a fact the listing does not list shows no source line", () => {
@@ -113,7 +113,7 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
 
   it("a reason with no facts still shows its sentence", () => {
     const [noFacts] = renderBadges("en", [
-      { badge: "seller", colour: "yellow", reasons: [{ rule_id: "seller.no_licence", level: "colour", params: {}, fact_ids: [] }], coverage: { present: 2, possible: 4, missing: ["vehicle_licence", "inspection_report"] } },
+      { badge: "seller", colour: "yellow", reasons: [{ rule_id: "seller.no_licence", level: "colour", params: {}, fact_ids: [] }], coverage: { present: 2, possible: 3, missing: ["vehicle_licence"] } },
     ]).container.querySelectorAll("[data-badge]");
     expect(noFacts).toHaveTextContent("No readable vehicle licence");
   });
@@ -140,7 +140,7 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     renderBadges(locale, [{
       badge: "car",
       colour: "yellow",
-      coverage: { present: 3, possible: 4, missing: ["inspection_report"] },
+      coverage: { present: 3, possible: 3, missing: [] },
       reasons: [{ rule_id: "car.body_repair", level: "colour", params: { date: "2026-03-02", count: 3 }, fact_ids: [] }],
     }]);
     expect(badgeRow("car")).toHaveTextContent(reasonText);

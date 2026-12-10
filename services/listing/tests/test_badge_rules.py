@@ -483,13 +483,19 @@ def test_037b_ow3_service_window_includes_visits_after_the_claims_cutoff() -> No
 def test_037b_cv1_coverage_lists_every_source_id() -> None:
     actual = badges(evidence(registry={"lookup_outcome": None, "last_test_km": None}))
     assert actual["seller"].coverage == rules.Coverage(
-        0,
-        5,
-        ("vehicle_licence", "claims_report", "mileage", "service_records", "inspection_report"),
+        0, 4, ("vehicle_licence", "claims_report", "mileage", "service_records")
     )
     assert actual["car"].coverage == rules.Coverage(
-        0, 4, ("registry", "claims_report", "service_records", "inspection_report")
+        0, 3, ("registry", "claims_report", "service_records")
     )
+
+
+def test_045_ac8_coverage_counts_only_the_sources_a_badge_can_require() -> None:
+    """045 CV-1: no inspection is not a missing source, and a shown one adds nothing."""
+    actual = badges(complete())
+    assert actual["seller"].coverage == rules.Coverage(4, 4, ())
+    assert actual["car"].coverage == rules.Coverage(3, 3, ())
+    assert badges(complete(inspection("ok")))["seller"].coverage == rules.Coverage(4, 4, ())
 
 
 def test_037b_ac12_ac14_only_the_licence_conflicts_on_colour() -> None:
@@ -525,8 +531,6 @@ def test_037b_ru2_ineligible_inspections_keep_only_their_odometer_evidence() -> 
     assert "car.mileage_rollback" in reasons(actual)
     assert "seller.inspection_expired" in reasons(actual)
     assert "seller.station_not_licensed" in reasons(actual)
-    assert "inspection_report" in badges(actual)["car"].coverage.missing
-    assert "inspection_report" not in badges(evidence(inspection("ok")))["car"].coverage.missing
 
 
 def test_037b_ru2_newer_unlisted_inspection_cannot_hide_the_latest_eligible_fault() -> None:
@@ -570,8 +574,6 @@ def test_037b_ac16_rank_order_and_tiebreaks() -> None:
     assert all(high > low for high, low in pairwise(keys))
     result = badges(EMPTY).values()
     assert trust_rank.rank_key(result, TODAY) > trust_rank.rank_key(result, None)
-    with_inspection = badges(evidence(inspection("ok"))).values()
-    assert trust_rank.rank_key(with_inspection, None) > trust_rank.rank_key(result, TODAY)
     assert keys[0] < 2**31
 
 

@@ -788,13 +788,8 @@ def _inspection_date(inspection: DocumentEvidence) -> date | None:
     )
 
 
-@dataclass(frozen=True)
-class InspectionResult:
-    eligible: bool
-    reasons: list[Reason]
-
-
-def _assess_inspections(evidence: Evidence) -> InspectionResult:
+def _inspection_reasons(evidence: Evidence) -> list[Reason]:
+    """The findings of the newest eligible inspection, or the notices of the newest one."""
     candidates = sorted(
         (
             document
@@ -809,10 +804,10 @@ def _assess_inspections(evidence: Evidence) -> InspectionResult:
     for inspection in candidates:
         notices = _inspection_notices(evidence, inspection)
         if not notices:
-            return InspectionResult(eligible=True, reasons=_inspection_findings(inspection))
+            return _inspection_findings(inspection)
         if newest_notices is None:
             newest_notices = notices
-    return InspectionResult(eligible=False, reasons=newest_notices or [])
+    return newest_notices or []
 
 
 def _findings(inspection: DocumentEvidence, sections: tuple[str, ...], level: str) -> list[Fact]:
@@ -889,7 +884,6 @@ class BadgeEvidence:
     visits: list[ServiceVisit]
     visits_in_window: list[ServiceVisit]
     mileage: Reading | None
-    inspection_shown: bool
     findings: list[Reason]
 
 
@@ -909,7 +903,6 @@ def _badge_evidence(evidence: Evidence) -> BadgeEvidence:
     in_window = [
         visit for visit in visits if service_window.start <= visit.on <= service_window.end
     ]
-    inspection = _assess_inspections(evidence)
     licence_findings = _licence_findings(evidence, licence) if licence else []
     return BadgeEvidence(
         window=window,
@@ -922,8 +915,7 @@ def _badge_evidence(evidence: Evidence) -> BadgeEvidence:
         visits=visits,
         visits_in_window=in_window,
         mileage=evidence.mileage_evidence(),
-        inspection_shown=inspection.eligible,
-        findings=inspection.reasons + licence_findings,
+        findings=_inspection_reasons(evidence) + licence_findings,
     )
 
 
@@ -961,7 +953,6 @@ def _seller_badge(evidence: Evidence, checked: BadgeEvidence) -> BadgeResult:
                     **checked.service_window.params(),
                 )
             )
-    sources["inspection_report"] = checked.inspection_shown
     if all(RULES[reason.rule_id] == NOTICE for reason in reasons):
         sources_used = [checked.ownership, *checked.licence_matches, *checked.claims]
         sources_used.extend(visit.date_fact for visit in checked.visits_in_window)
@@ -991,7 +982,6 @@ def _car_badge(evidence: Evidence, checked: BadgeEvidence) -> BadgeResult:
             "registry": "lookup_outcome" in evidence.registry,
             "claims_report": claims_covered,
             "service_records": bool(checked.visits_in_window),
-            "inspection_report": checked.inspection_shown,
         },
     )
 
