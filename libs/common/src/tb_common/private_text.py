@@ -98,12 +98,19 @@ CHASSIS_NUMBER = re.compile(
 # GD-7: an amount after a price label, also when it is printed without a currency.
 # A number followed by "km" is an odometer reading and one followed by `/` a date.
 _KILOMETRES = r'(?:km|ק["״]?מ)'
-LABELLED_AMOUNT = re.compile(
+_MONEY_LABEL = (
     r"(?:(?<![א-ת])(?:סה[\"״]כ|מחיר|עלות|פרמיה|לתשלום|מע[\"״]מ|סכום|השתתפות עצמית)(?![א-ת])"
     r"|\b(?:total|price|cost|premium|amount|VAT|excess|deductible)\b)"
+)
+LABELLED_AMOUNT = re.compile(
+    rf"{_MONEY_LABEL}"
     rf"(?:(?!{_KILOMETRES})[^\n|0-9]){{0,20}}?(?P<value>\d[\d,.]*+)(?![/\-]\d|\s*{_KILOMETRES})",
     re.IGNORECASE,
 )
+# GD-7: a table prints its money labels once, in the header row, and its amounts in the
+# cells below without a currency.
+MONEY_HEADER = re.compile(rf"{_MONEY_LABEL}|{_CURRENCY}", re.IGNORECASE)
+_TABLE_NUMBER = re.compile(r"\d[\d,.]*")
 
 SHORTEST_TERM = 3
 
@@ -121,7 +128,7 @@ def guard_text(
 def guard_spans(text: str, private_terms: Iterable[str], kept_values: Iterable[str]) -> list[Span]:
     candidates = _term_spans(text, private_terms) + _pattern_spans(text)
     candidates += _value_spans(PERSON_VALUE, text) + _value_spans(CHASSIS_NUMBER, text)
-    candidates += _value_spans(LABELLED_AMOUNT, text)
+    candidates += _value_spans(LABELLED_AMOUNT, text) + _table_money_spans(text)
     candidates += [match.span() for match in VIN.finditer(text)]
     return _outside(candidates, _kept_spans(text, kept_values))
 
@@ -230,6 +237,47 @@ def _value_spans(pattern: re.Pattern[str], text: str) -> list[Span]:
         if end > start:
             spans.append((start, end))
     return spans
+
+
+def _table_money_spans(text: str) -> list[Span]:
+    """GD-7: the numbers in each table cell whose column header names money or a currency.
+    A table is a run of lines holding `|`; its first line is the header."""
+    spans: list[Span] = []
+    money_columns: set[int] = set()
+    in_table = False
+    line_start = 0
+    for line in text.splitlines(keepends=True):
+        if "|" not in line:
+            in_table = False
+        elif not in_table:
+            in_table = True
+            cells = enumerate(_table_cells(line))
+            money_columns = {column for column, (_, cell) in cells if MONEY_HEADER.search(cell)}
+        else:
+            for column, (cell_start, cell) in enumerate(_table_cells(line)):
+                if column in money_columns:
+                    start = line_start + cell_start
+                    spans += [
+                        (start + number.start(), start + number.end())
+                        for number in _TABLE_NUMBER.finditer(cell)
+                    ]
+        line_start += len(line)
+    return spans
+
+
+def _table_cells(line: str) -> list[tuple[int, str]]:
+    """Each cell of a table row with where it starts in the line. A row may be written with
+    or without its outer `|`, so the empty cell outside each one is dropped."""
+    cells: list[tuple[int, str]] = []
+    cell_start = 0
+    for cell in line.split("|"):
+        cells.append((cell_start, cell))
+        cell_start += len(cell) + 1
+    if not cells[0][1].strip():
+        cells = cells[1:]
+    if cells and not cells[-1][1].strip():
+        cells = cells[:-1]
+    return cells
 
 
 def _kept_spans(text: str, kept_values: Iterable[str]) -> list[Span]:

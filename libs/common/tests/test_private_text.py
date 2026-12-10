@@ -174,3 +174,44 @@ def test_gd7_a_kept_amount_stands_with_separators_and_a_currency_sign(text: str)
 def test_gd7_an_amount_that_is_not_kept_is_masked() -> None:
     assert guard_text("Premium 1,250 ₪", [], ["189900"]) == f"Premium {E}"
     assert guard_text("Total 1,189,900 ₪", [], ["189900"]) == f"Total {E}"
+
+
+def test_gd7_hebrew_table_masks_the_amounts_under_money_headers() -> None:
+    table = "| כיסוי | השתתפות עצמית | פרמיה |\n|---|---|---|\n| פרק א' | 1,234 | 5,678 |"
+    expected = f"| כיסוי | השתתפות עצמית | פרמיה |\n|---|---|---|\n| פרק א' | {H} | {H} |"
+    assert guarded(table) == expected
+
+
+def test_gd7_a_body_row_without_outer_pipes_lines_up_with_its_header() -> None:
+    header = "| כיסוי | הערה | השתתפות עצמית | פרמיה |"
+    row = "פרק א' - ביטוח הרכב - בתוקף | | 1,234 | 700 |"
+    expected_row = f"פרק א' - ביטוח הרכב - בתוקף | | {H} | {H} |"
+    assert guarded(f"{header}\n{row}") == f"{header}\n{expected_row}"
+
+
+def test_gd7_english_table_masks_the_amounts_under_money_headers() -> None:
+    table = "| Cover | Excess | Premium |\n| --- | --- | --- |\n| Chapter A | 1,234 | 5,678 |"
+    expected = f"| Cover | Excess | Premium |\n| --- | --- | --- |\n| Chapter A | {E} | {E} |"
+    assert guarded(table) == expected
+
+
+def test_gd7_a_currency_in_the_header_marks_a_money_column() -> None:
+    table = "| Part | Count | ₪ |\n| Brake pads | 2 | 350 |"
+    assert guarded(table) == f"| Part | Count | ₪ |\n| Brake pads | 2 | {E} |"
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        '| שנה | ק"מ |\n|---|---|\n| 2021 | 45,000 |\n| 2023 | 61,500 |',
+        "| Date | Part | Count | Tyre |\n| 01/08/2026 | Brake pads | 2 | 205/55R16 |",
+    ],
+)
+def test_gd7_a_table_without_money_headers_keeps_its_numbers(table: str) -> None:
+    assert guarded(table) == table
+
+
+def test_gd7_a_kept_price_in_a_money_column_stays_visible() -> None:
+    table = "| Item | Price |\n| --- | --- |\n| List price | 189,900 |\n| Extras | 1,234 |"
+    expected = f"| Item | Price |\n| --- | --- |\n| List price | 189,900 |\n| Extras | {E} |"
+    assert guard_text(table, [], ["189900"]) == expected
