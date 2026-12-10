@@ -522,13 +522,13 @@ def _same(name: str, licence_value: Any, registry_value: Any) -> bool:
     )
 
 
-# In the order `seller.licence_incomplete` names the fields that failed.
+# In the order `seller.licence_incomplete` names the fields that failed. A licence prints no
+# model year, so `year` is compared only when the licence shows one (045 LQ-7).
 LICENCE_MATCHES = {
     "plate": ("plate",),
     "vin": ("vin",),
     "model": ("model", "commercial_name"),
     "validity_date": ("test_valid_until",),
-    "year": ("year",),
 }
 
 
@@ -569,6 +569,13 @@ def _check_licence(evidence: Evidence, licence: DocumentEvidence) -> LicenceChec
             different.append((field, registry[0]))
         else:
             matched.extend((field, match))
+    year, registry_year = licence.field("year"), evidence.registry.get("year")
+    if (
+        year is not None
+        and registry_year is not None
+        and not _same("year", year.value, registry_year.value)
+    ):
+        different.append((year, registry_year))
     return LicenceCheck(matched, unconfirmed, different)
 
 
