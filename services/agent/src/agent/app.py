@@ -26,6 +26,7 @@ from agent import (
     model_stats,
     retrieval,
     sell,
+    translation,
 )
 from agent.assistant import AnswerModel
 from agent.bedrock import BedrockClient, EmbeddingModel, bedrock_runtime_client
@@ -94,6 +95,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     )
     app.state.find_model_id = settings.find_model_id or app.state.answer_model.model_id
     app.state.listing_text_model_id = settings.listing_text_model_id or app.state.document_model_id
+    app.state.translation_model_id = settings.translation_model_id or app.state.document_model_id
     app.state.bedrock = BedrockClient(
         bedrock_runtime_client(region),
         tracer_from_settings(settings),
@@ -126,6 +128,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(listing_text.router, prefix=INTERNAL_PREFIX)
     app.include_router(sell.router, prefix=INTERNAL_PREFIX)
     app.include_router(colour_review.router, prefix=INTERNAL_PREFIX)
+    app.include_router(translation.router, prefix=INTERNAL_PREFIX)
 
     logging.getLogger("agent").info("app created")
     return app

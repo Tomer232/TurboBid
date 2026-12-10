@@ -582,5 +582,18 @@ class ListingTextOut(BaseModel):
     description: LocalizedText
 
 
+# Spec 040 TR-4: a question is at most 500 characters and a reply 1,000.
+TRANSLATION_MAX_LENGTH = 2000
+
+
+class TranslationIn(RequestModel):
+    text: Annotated[StrictStr, Field(min_length=1, max_length=TRANSLATION_MAX_LENGTH)]
+    target: Language
+
+
+class TranslationOut(BaseModel):
+    text: str
+
+
 class HealthOut(BaseModel):
     status: str

@@ -2294,6 +2294,39 @@
         "title": "SellerStatementIn",
         "type": "object"
       },
+      "TranslationIn": {
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/Language"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "target"
+        ],
+        "title": "TranslationIn",
+        "type": "object"
+      },
+      "TranslationOut": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TranslationOut",
+        "type": "object"
+      },
       "UnreadableReason": {
         "enum": [
           "illegible",
@@ -3173,6 +3206,58 @@
         "summary": "Read Plate Photo",
         "tags": [
           "sell"
+        ]
+      }
+    },
+    "/internal/v1/translations": {
+      "post": {
+        "description": "TR-4, TR-5: one model call, traced as `translation`.",
+        "operationId": "translate_internal_v1_translations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "model_unavailable"
+          }
+        },
+        "summary": "Translate",
+        "tags": [
+          "translation"
         ]
       }
     }
