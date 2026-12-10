@@ -68,7 +68,7 @@ def test_ac1_agent_has_its_own_ci_job_with_pgvector_and_contract_check():
     workflow = WORKFLOW.read_text(encoding="utf-8")
     jobs = re.split(r"\n  (?=[\w-]+:\n)", workflow.split("\njobs:\n", 1)[1])
     (job,) = [j for j in jobs if j.lstrip().startswith("test-agent:")]
-    assert "needs: lint" in job
+    assert "needs: [lint, changes]" in job
     assert "pgvector/pgvector:pg16" in job
     assert "uv run python -m agent.openapi --check" in job
     assert "uv run pytest" in job and "services/agent/tests" in job
