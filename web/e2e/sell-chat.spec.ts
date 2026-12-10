@@ -102,6 +102,45 @@ async function reachSummary(page: Page, mileage = "86400") {
   await expect(page.getByRole("region", { name: "Your listing" })).toBeVisible();
 }
 
+test("041 AC-7 (SC-6): the home bar waits for hydration before it can send", async ({ page }) => {
+  let loadScripts!: () => void;
+  const deferredScripts = new Promise<void>((resolve) => { loadScripts = resolve; });
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    await deferredScripts;
+    await route.continue();
+  });
+
+  const input = page.locator("#chat-bar-input");
+  try {
+    await page.goto("/en", { waitUntil: "commit" });
+    await expect(input).toBeVisible();
+    await expect(input).toBeDisabled();
+    await expect(bar(page).getByRole("button", { name: "Find" })).toBeDisabled();
+  } finally {
+    loadScripts();
+  }
+
+  await expect(input).toBeEnabled();
+  const find = nextRequest(page, "/listings/find");
+  await say(page, "I want to sell my car");
+  expect((await find).postDataJSON()).toMatchObject({ text: "I want to sell my car" });
+});
+
+for (const locale of ["he", "en"] as const) {
+  test(`041 AC-6 (SC-2, L-4): explains the fixed auction lengths in ${locale}`, async ({ page }) => {
+    await signIn(page, BUYER_ACCOUNT, locale);
+    await openHome(page, locale);
+    await say(page, PLATES.ok);
+    await expect(log(page).getByRole("region")).toBeVisible();
+    await say(page, locale === "he" ? "להפעיל ל-5 ימים" : "run it for 5 days");
+
+    const choices = locale === "he" ? ["10 דקות", "שעה", "24 שעות", "7 ימים", "30 ימים"] :
+      ["10 minutes", "1 hour", "24 hours", "7 days", "30 days"];
+    const problem = log(page).getByRole("alert");
+    for (const choice of choices) await expect(problem).toContainText(choice);
+  });
+}
+
 test.describe("AC-18 (SW-1, SW-2): the bar's icons", () => {
   for (const locale of ["he", "en"] as const) {
     test(`home has the attach button and, with a fine pointer, no camera, on /${locale}`, async ({ page }) => {
@@ -243,6 +282,7 @@ test("AC-21, AC-25, AC-27 (SW-8, SW-13, SW-15): the summary creates the draft; p
     description: GENERATED_TEXT.description,
   });
   await expect(log(page)).toContainText("The draft is saved");
+  await expect(log(page).getByText("TurboBid:", { exact: true })).toHaveCount(2); // 041 AC-7, SC-5
   await expect(page).toHaveURL("/en");
   await expect(page.getByRole("region", { name: "Your listing is saved as a draft" })).toBeVisible();
 
@@ -393,6 +433,9 @@ test.describe("AC-23 (SW-11, SW-12)", () => {
     const scan = await new AxeBuilder({ page }).analyze();
     const serious = scan.violations.filter((violation) => ["serious", "critical"].includes(violation.impact ?? ""));
     expect(serious.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target).join(", ")}`)).toEqual([]);
+    await page.getByRole("button", { name: "יצירת טיוטה" }).click();
+    await expect(log(page)).toContainText("הטיוטה נשמרה");
+    await expect(log(page).getByText("טורבוביד:", { exact: true })).toHaveCount(3); // 041 AC-7, SC-5
   });
 });
 

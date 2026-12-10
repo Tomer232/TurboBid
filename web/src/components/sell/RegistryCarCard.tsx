@@ -5,7 +5,7 @@ import { BIDI_TAGS, Foreign, Ltr } from "@/components/text/Bidi";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { CarCard } from "@/lib/api/types";
-import { carName } from "@/lib/car";
+import { carName, registryColour } from "@/lib/car";
 
 /** W-3, AC-20: the registry's card for an `ok` plate, so the seller sees which car this is
  * before typing anything else. */
@@ -15,6 +15,7 @@ export function RegistryCarCard({ car }: { car: CarCard }) {
   const formats = useFormats();
   const enumLabel = useEnumLabel();
   const name = carName(car, locale);
+  const colour = registryColour(locale, car.colour_he);
   // The sell chat can show more than one car's card (spec 024 SW-6).
   const headingId = useId();
 
@@ -23,8 +24,7 @@ export function RegistryCarCard({ car }: { car: CarCard }) {
     [t("listing.year"), car.year && <Ltr>{car.year}</Ltr>],
     [t("listing.fuel"), enumLabel("fuel", car.fuel)],
     [t("listing.gearbox"), enumLabel("gearbox", car.specs?.gearbox)],
-    // The registry gives the colour in Hebrew only.
-    [t("sell.colour"), car.colour_he && <Foreign>{car.colour_he}</Foreign>],
+    [t("sell.colour"), colour && <Foreign>{colour}</Foreign>],
   ];
 
   return (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { browseQuery, countPanelFilters, findFiltersQuery, pageQuery } from "./browse-query";
-import { joinMakeAndModel } from "./car";
+import { joinMakeAndModel, registryColour } from "./car";
 import { safeNextPath } from "./next-path";
 import { timeLeft } from "./time-left";
 
@@ -101,5 +101,12 @@ describe("joinMakeAndModel", () => {
     expect(joinMakeAndModel(null, "CX-5")).toBe("CX-5");
     expect(joinMakeAndModel("Mazda", null)).toBe("Mazda");
     expect(joinMakeAndModel(null, null)).toBe("");
+  });
+});
+
+describe("registryColour (041 SC-3, I-13)", () => {
+  it("keeps the original registry label when it has no English name", () => {
+    expect(registryColour("en", "צבע מיוחד")).toBe("צבע מיוחד");
+    expect(registryColour("he", "שחור")).toBe("שחור");
   });
 });

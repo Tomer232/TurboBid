@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import re
 from typing import Any
 
 import pytest
@@ -28,7 +29,15 @@ from PIL import Image
 
 FIELDS_URL = "/internal/v1/sell/fields"
 PHOTO_URL = "/internal/v1/sell/plate-photo"
-SIX_FIELDS = {"plate", "mileage", "starting_price", "reserve_price", "duration", "my_car"}
+FIELDS = {
+    "plate",
+    "mileage",
+    "starting_price",
+    "reserve_price",
+    "duration",
+    "unsupported_duration",
+    "my_car",
+}
 MY_CARS = [
     {"ref": "1", "make": "Audi", "model": "A4", "year": 2019, "title": "Audi A4 2019, one owner"},
     {"ref": "2", "make": "Toyota", "model": "Corolla", "year": 2021, "title": "Corolla hybrid"},
@@ -66,9 +75,9 @@ def sent_image(call: dict[str, Any]) -> tuple[str, Image.Image]:
 # ---------- the fields route ----------
 
 
-def test_ac2_one_structured_output_call_with_the_six_fields(client, bedrock, app):
+def test_ac2_one_structured_output_call_with_optional_fields(client, bedrock, app):
     """AC-2 / SA-2: one Messages call to the find model whose structured output schema is
-    exactly the six fields, all optional, with no `tool_choice`, no sampling parameters
+    all optional fields, with no `tool_choice`, no sampling parameters
     and no `thinking`, capped at 1000 tokens."""
     original = app.state.find_model_id
     app.state.find_model_id = "test.find-model"
@@ -80,10 +89,11 @@ def test_ac2_one_structured_output_call_with_the_six_fields(client, bedrock, app
 
     (call,) = bedrock.message_calls
     (schema,) = bedrock.reply_schemas()
-    assert set(schema["properties"]) == SIX_FIELDS
+    assert set(schema["properties"]) == FIELDS
     assert "required" not in schema
     assert schema["additionalProperties"] is False
     assert schema["properties"]["duration"]["enum"] == ["10m", "1h", "24h", "7d", "30d"]
+    assert schema["properties"]["unsupported_duration"] == {"type": "boolean"}
     assert call["modelId"] == "test.find-model"
     assert "tool_choice" not in call and "tools" not in call
     assert "temperature" not in call and "top_p" not in call and "thinking" not in call
@@ -102,9 +112,36 @@ def test_ac2_prompt_input_carries_asked_my_cars_and_the_message(client, bedrock)
     (block,) = call["messages"][0]["content"]
     prompt = block["text"]
     assert '<asked>["mileage", "starting_price"]</asked>' in prompt
-    assert f"<my_cars>{json.dumps(MY_CARS, ensure_ascii=False)}</my_cars>" in prompt
+    (cars,) = re.findall(r"<my_cars>(.*)</my_cars>", prompt)
+    assert json.loads(cars) == MY_CARS
+    assert "<current_car>" not in prompt
     assert f"<message>{text}</message>" in prompt
     assert "plate" not in prompt
+
+
+def test_041_ac5_current_car_reaches_the_single_model_call(client, bedrock):
+    """SC-1, Q-19: the registry car accompanies the own listings without its plate."""
+    bedrock.replies = [{"mileage": 46_500}]
+    current = {"make": "Audi", "model": "Q3", "year": 2022, "colour": "שחור"}
+    result = read_fields(client, fields_body("My Audi has 46,500 km", current_car=current))
+
+    assert result == {"mileage": 46_500, "dropped": []}
+    (call,) = bedrock.message_calls
+    (block,) = call["messages"][0]["content"]
+    (details,) = re.findall(r"<current_car>(.*)</current_car>", block["text"])
+    assert json.loads(details) == current
+    assert "distinguishes an own listing from the current car" in call["system"]
+    assert '"My Audi" or "האאודי שלי" stays' in call["system"]
+
+
+def test_041_ac6_unsupported_duration_reaches_listing_service(client, bedrock):
+    """SC-2, L-4: distinguish an unsupported length from a turn with no duration."""
+    bedrock.replies = [{"unsupported_duration": True}]
+    result = read_fields(client, fields_body("run it for 5 days"))
+
+    assert result == {"unsupported_duration": True, "dropped": []}
+    (call,) = bedrock.message_calls
+    assert "run it for 5 days" in call["system"]
 
 
 def test_ac2_a_car_with_a_plate_vin_or_owner_is_refused(client, bedrock):

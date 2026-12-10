@@ -31,6 +31,7 @@ type Notice =
 export function HomeSearch({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const { user } = useSession();
+  const sessionLoading = user === undefined;
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [finding, setFinding] = useState(false);
@@ -156,6 +157,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
         onTextChange={setText}
         onSubmit={submit}
         pending={finding || sell.pending !== null}
+        disabled={sessionLoading}
         pendingMessage={pendingMessage}
         notice={notice && <NoticeText notice={notice} />}
         onCloseNotice={() => setNotice(null)}
@@ -165,7 +167,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
             attachLabel={addsDocuments ? t("sell_chat.attach_document") : t("sell_chat.attach")}
             cameraLabel={t("sell_chat.camera")}
             accept={(addsDocuments ? DOCUMENT_RULES : PLATE_PHOTO_RULES).types}
-            disabled={finding || sell.pending !== null || documentsLoading}
+            disabled={sessionLoading || finding || sell.pending !== null || documentsLoading}
             onFile={chooseFile}
           />
         }

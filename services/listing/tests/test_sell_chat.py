@@ -188,6 +188,59 @@ def test_ac10_my_cars_are_the_open_listings_without_plates(client, agent, add_ve
     assert "TESTVIN" not in sent
 
 
+@pytest.mark.parametrize("words", ["My Audi has 46,500 km", "האאודי שלי עם 46,500 ק״מ"])
+def test_041_ac5_make_only_reference_keeps_the_unlisted_current_car(
+    client, agent, add_vehicle, words
+):
+    """SC-1, Q-19: own Audi A and a chat about unlisted Audi B of the same make."""
+    audi = {"make_en": "Audi", "make_he": "אאודי", "commercial_name": "Q3", "year": 2022}
+    add_vehicle(PLATE, **audi, colour_he="לבן")
+    add_vehicle(OTHER_PLATE, **audi, colour_he="שחור")
+    sign_up(client)
+    create_listing(client, PLATE, title=TITLE_A)
+    agent.fields = {"plate": OTHER_PLATE}
+    opened = answer(turn(client, OTHER_PLATE))
+    agent.fields = {"mileage": 46_500}
+
+    body = answer(turn(client, words, draft=opened["draft"]))
+
+    request = agent.field_requests[-1]
+    assert request["current_car"] == {"make": "Audi", "model": "Q3", "year": 2022, "colour": "שחור"}
+    assert request["my_cars"][0]["colour"] == "לבן"
+    assert all(plate not in json.dumps(request) for plate in (PLATE, OTHER_PLATE))
+    assert body["listing"] is None
+    assert body["draft"] == {"plate": OTHER_PLATE, "mileage": 46_500}
+
+
+def test_041_ac5_distinguishing_detail_can_switch_to_an_own_listing(
+    client, agent, two_cars, add_vehicle
+):
+    """SC-1, Q-19: a distinguishing detail can still select an own listing."""
+    add_vehicle("3000009", make_en="Audi", commercial_name="Q3")
+    agent.fields = names_b
+
+    body = answer(turn(client, "my other Audi", draft={"plate": "3000009"}))
+
+    assert body["listing"]["id"] == two_cars["B"]["id"]
+
+
+@pytest.mark.parametrize("duration", [None, "7d"])
+def test_041_ac6_unsupported_duration_is_reported_without_overwriting_a_valid_choice(
+    client, agent, add_vehicle, duration
+):
+    """SC-2, L-4: report the problem and calculate missing from the retained draft."""
+    add_vehicle(PLATE)
+    sign_up(client)
+    agent.fields = {"unsupported_duration": True}
+
+    body = answer(turn(client, "run it for 5 days", draft={**FULL_DRAFT, "duration": duration}))
+
+    assert body["draft"].get("duration") == duration
+    assert body["missing"] == ([] if duration else ["duration"])
+    assert body["problems"] == [{"field": "duration", "code": "duration_not_offered"}]
+    assert body["ready"] is False
+
+
 # ---------- AC-11 (SL-5.7): a car the seller has not listed ----------
 
 
