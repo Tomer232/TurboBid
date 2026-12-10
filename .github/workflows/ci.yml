@@ -104,6 +104,7 @@ jobs:
         if: matrix.shard == 1
         run: uv run python -m listing.openapi --check
       - name: Buyer guard has full line and branch coverage (spec 043 AC-20)
+        if: matrix.shard == 1
         run: >-
           uv run pytest -q libs/common/tests/test_private_text.py -p no:cacheprovider
           --cov=tb_common.private_text --cov-branch --cov-report=term-missing
