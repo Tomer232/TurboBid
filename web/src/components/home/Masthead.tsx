@@ -1,7 +1,7 @@
 import { ArrowDown, MessageSquareText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ConceptArtwork } from "@/components/brand/ConceptArtwork";
-import { CHAT_BAR_ID } from "@/components/chat/ChatBar";
+import { CHAT_INPUT_ID } from "@/components/chat/chat-ids";
 import { LIST_ID } from "./list-id";
 
 const ACTION = "inline-flex min-h-12 items-center gap-2 rounded-sm px-5 font-semibold whitespace-nowrap no-underline";
@@ -27,7 +27,7 @@ export function Masthead() {
         </h2>
         <p className="max-w-[420px] text-[19px] leading-[1.4] text-ink-soft">{t("lead")}</p>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <a href={`#${CHAT_BAR_ID}`} className={`${ACTION} bg-ink text-surface-0 hover:bg-ink-soft hover:text-surface-0`}>
+          <a href={`#${CHAT_INPUT_ID}`} className={`${ACTION} bg-ink text-surface-0 hover:bg-ink-soft hover:text-surface-0`}>
             <MessageSquareText size={18} strokeWidth={1.75} aria-hidden="true" />
             {t("ask")}
           </a>

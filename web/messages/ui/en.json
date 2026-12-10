@@ -87,14 +87,14 @@
     "next": "Next featured car"
   },
   "masthead": {
-    "overline": "Evidence-led car auctions",
-    "title_first": "Read the car",
-    "title_second": "before you bid",
-    "lead": "Every car arrives with its documents. Ask the agent and get an answer with its source, or the question goes to the seller.",
+    "overline": "Featured model",
+    "title_first": "Audi Q3",
+    "title_second": "2024",
+    "lead": "Describe the car you want. Open a listing to inspect its photos, check its evidence and ask the seller about the gaps.",
     "ask": "Ask the agent",
     "browse": "Browse auctions",
     "artwork_tag": "Model study / Audi Q3",
-    "artwork_caption": "Concept artwork, not a listing photo",
+    "artwork_caption": "Editorial artwork",
     "artwork_alt": "Concept artwork: a grey Audi Q3 in profile against a vermilion wall"
   },
   "chat": {

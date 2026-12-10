@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
-export const CHAT_BAR_ID = "chat-bar";
+import { CHAT_BAR_ID, CHAT_INPUT_ID } from "./chat-ids";
 
 // CB-3: a layer of its own behind the bar, from the window's bottom to 48px above the 60px
 // bar (132px, 124px under 700px where the bar sits lower), fading out at its top edge. It
@@ -99,12 +99,12 @@ export function ChatBar({
           <span className={AGENT_MARK} aria-hidden="true">
             <ScanText size={20} strokeWidth={1.75} />
           </span>
-          <label htmlFor={`${CHAT_BAR_ID}-input`} className="sr-only">
+          <label htmlFor={CHAT_INPUT_ID} className="sr-only">
             {label}
           </label>
           <Input
             ref={inputRef}
-            id={`${CHAT_BAR_ID}-input`}
+            id={CHAT_INPUT_ID}
             className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent px-1 py-0 text-[17px] placeholder:text-ink-muted placeholder:opacity-100 hover:border-0 focus-visible:outline-none max-md:text-[16px]"
             name="text"
             type="text"
