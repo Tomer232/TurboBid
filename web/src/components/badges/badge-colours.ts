@@ -6,5 +6,5 @@ export const COLOUR_TINT: Record<BadgeColour, string> = {
   green: "bg-verified-tint text-verified",
   yellow: "bg-seller-tint text-seller",
   red: "bg-flag-tint text-flag",
-  grey: "bg-surface-2 text-ink-muted",
+  grey: "bg-surface-3 text-ink-muted",
 };

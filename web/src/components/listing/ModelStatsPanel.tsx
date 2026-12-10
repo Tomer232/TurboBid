@@ -47,7 +47,7 @@ export function ModelStatsPanel({ car, stats }: ModelStatsPanelProps) {
     // MS-4: a neutral card under its own heading, apart from the badges; no level colour, so it
     // never reads as a finding about this car.
     <section className="max-w-reading" aria-labelledby="model-stats-heading" data-testid="model-stats">
-      <Card className="gap-2 p-4">
+      <Card className="gap-2 border-ink p-5 max-md:p-4">
         <h2 id="model-stats-heading" className="type-h2 flex items-center gap-2">
           <Car size={20} strokeWidth={1.5} aria-hidden="true" />
           <span>{t.rich("heading", { name, year: car.year, ...BIDI_TAGS })}</span>

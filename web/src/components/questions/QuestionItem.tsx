@@ -70,8 +70,8 @@ export function QuestionItem({
   }
 
   return (
-    <li id={questionAnchor(question.id)} className="scroll-mt-4" data-question-status={question.status}>
-      <Card className="gap-2 p-4">
+    <li id={questionAnchor(question.id)} className="scroll-mt-24" data-question-status={question.status}>
+      <Card className="gap-3 rounded-none border-0 border-b bg-transparent px-0 py-5">
         {context}
         <p className="type-body-sm text-ink-muted">
           {t.rich("asked_by", {
@@ -80,7 +80,11 @@ export function QuestionItem({
             ...BIDI_TAGS,
           })}
         </p>
-        <p dir="auto" className="foreign font-semibold whitespace-pre-line wrap-anywhere">
+        {/* The question reads as the asker's speech bubble. */}
+        <p
+          dir="auto"
+          className="foreign w-fit max-w-[88%] rounded-[10px] rounded-ee-[2px] bg-surface-3 px-3.5 py-2.5 font-semibold whitespace-pre-line wrap-anywhere max-md:max-w-full"
+        >
           {question.text}
         </p>
         {question.sentences.length > 0 && (

@@ -12,6 +12,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 - Score Seller disclosure and Car findings separately using catalogue facts, with ownership-window claims and service checks, notices, and automatic rechecks of existing live documents (spec 037b, ADR 008).
 - The web app shows Seller and Car badges with separate notices, groups document findings by kind, and points sellers to the Har HaBituach report when claims evidence is missing (spec 037c).
 
+### Changed
+
+- Restyle the web app in Photo Finish with cream paper, ink, a vermilion brand rule, lilac for the assistant, bundled fonts and an editorial masthead with labelled concept artwork (spec 039).
+
 ### Fixed
 
 - Planned web service restarts now log a clean stop when Next.js exits with status 143 after SIGTERM.

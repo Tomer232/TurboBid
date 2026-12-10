@@ -20,7 +20,7 @@ export function ColourCheck({ check, photos }: ColourCheckProps) {
   const hasLabels = SOURCES.every((source) => check[source].label);
 
   return (
-    <section aria-label={t("heading")} className="mt-4 grid gap-2 rounded-lg border p-4">
+    <section aria-label={t("heading")} className="mt-4 grid gap-2 rounded-md border border-line-strong p-4">
       <h2 className="type-label font-semibold">{t("heading")}</h2>
       <p className="font-semibold" role="status">{t(`status.${check.status}`)}</p>
       <dl className="grid gap-2 text-sm sm:grid-cols-3">

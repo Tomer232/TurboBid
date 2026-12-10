@@ -9,8 +9,8 @@ import { isPersonalImport } from "@/lib/car";
  * to the car page. */
 export function CardName({ listing }: { listing: ListingOut }) {
   return (
-    <h3 className="text-[15px] leading-5 font-semibold wrap-anywhere">
-      <Link href={`/listings/${listing.id}`} className="no-underline after:absolute after:inset-0">
+    <h3 className="type-h2 mt-1 text-[24px] leading-[24px] wrap-anywhere">
+      <Link href={`/listings/${listing.id}`} className="no-underline group-hover:text-brand after:absolute after:inset-0">
         <BuyerListingName listing={listing} />
       </Link>
     </h3>

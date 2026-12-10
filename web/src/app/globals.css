@@ -6,8 +6,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* TW-3: the site is dark only. The dark variant points at a `.dark` class that nothing sets,
-   so it can never switch on through the system setting. */
+/* TW-3: the site has one theme, Photo Finish paper. The dark variant points at a `.dark` class
+   that nothing sets, so it can never switch on through the system setting. */
 @custom-variant dark (&:is(.dark *));
 
 /* TW-2: docs/design/tokens.json is the only source. Tailwind's own palette, fonts, sizes,
@@ -45,6 +45,13 @@
   --color-seller-tint: var(--seller-tint);
   --color-flag: var(--flag);
   --color-flag-tint: var(--flag-tint);
+  --color-surface-3: var(--surface-3);
+  --color-ink-soft: var(--ink-soft);
+  --color-signal: var(--signal);
+  --color-agent: var(--agent);
+  --color-agent-tint: var(--agent-tint);
+  --color-agent-ink: var(--agent-ink);
+  --color-focus: var(--focus);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -68,8 +75,8 @@
   --font-display: var(--face-display);
   --font-sans: var(--face-sans);
   --font-mono: var(--face-mono);
-  /* The wordmark is Latin text, in Archivo in both locales (docs/design/README.md, Logo). */
-  --font-wordmark: var(--font-archivo), var(--family-display);
+  /* The wordmark is Latin text, in Barlow Condensed italic in both locales. */
+  --font-wordmark: var(--font-barlow-condensed), var(--family-display);
 
   --spacing-1: var(--space-1);
   --spacing-2: var(--space-2);
@@ -85,8 +92,8 @@
   --container-content: var(--content-width);
   --container-reading: var(--reading-width);
 
-  /* DR-3: the chat bar and the card above it are the only surfaces with a shadow. */
-  --shadow-float: 0 12px 32px color-mix(in srgb, black 60%, transparent);
+  /* DR-3: the chat bar, the card above it and open popovers are the only surfaces with a shadow. */
+  --shadow-float: 0 12px 32px color-mix(in srgb, var(--ink) 22%, transparent);
 }
 
 /* TW-2: shadcn's variables, each one of our tokens. */
@@ -113,19 +120,19 @@
   --radius: var(--radius-md);
 }
 
-/* Faces: the loaded font first, then the token's stack. In Hebrew, display and text start
-   with IBM Plex Sans Hebrew (spec 010 section 2); numbers stay in IBM Plex Mono. */
+/* Faces: the loaded font first, then the token's stack. Barlow Condensed has no Hebrew, so a
+   Hebrew headline falls through to Heebo at the same heavy weight while Latin model names and
+   numbers inside it stay condensed; Hebrew text reads in Heebo, numbers stay in IBM Plex Mono. */
 :root {
-  --face-display: var(--font-archivo), var(--family-display);
-  --face-sans: var(--font-plex-sans), var(--family-sans);
+  --face-display: var(--font-barlow-condensed), var(--font-heebo), var(--family-display);
+  --face-sans: var(--font-barlow), var(--font-heebo), var(--family-sans);
   --face-mono: var(--font-plex-mono), var(--family-mono);
-  --content-width: 1200px;
+  --content-width: 1420px;
   --reading-width: 720px;
 }
 
 :root:lang(he) {
-  --face-display: var(--font-plex-sans-hebrew), var(--family-display);
-  --face-sans: var(--font-plex-sans-hebrew), var(--font-plex-sans), var(--family-sans);
+  --face-sans: var(--font-heebo), var(--font-barlow), var(--family-sans);
 }
 
 /* What the pages rely on that the reset takes away or leaves to the browser. */
@@ -137,8 +144,40 @@
 
   body {
     font-family: var(--face-sans);
-    font-size: 16px;
-    line-height: 24px;
+    font-size: 17px;
+    line-height: 25px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Photo Finish headlines: condensed capitals in English, heavy Heebo in Hebrew. */
+  .type-display,
+  .type-h1,
+  .type-h2 {
+    text-transform: uppercase;
+  }
+
+  :lang(he) :is(.type-display, .type-h1, .type-h2) {
+    font-weight: 850;
+    letter-spacing: -0.01em;
+    line-height: 1.08;
+  }
+
+  /* Labels are mono capitals in English; Hebrew has no capitals, so it reads in Heebo. */
+  .type-label {
+    font-family: var(--face-mono);
+    text-transform: uppercase;
+  }
+
+  :lang(he) .type-label {
+    font-family: var(--face-sans);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  ::selection {
+    background: var(--agent);
+    color: var(--ink);
   }
 
   /* A border with no colour of its own is a hairline (design README, principle 5). */
@@ -151,15 +190,16 @@
   /* Links are underlined unless a component says otherwise. */
   a {
     text-decoration: underline;
+    text-underline-offset: 4px;
   }
 
   a:hover {
     color: var(--brand);
   }
 
-  /* States: 2px brand focus ring with a 2px offset on every interactive element. */
+  /* States: a 3px violet focus ring with a 2px offset on every interactive element. */
   :focus-visible {
-    outline: 2px solid var(--brand);
+    outline: 3px solid var(--focus);
     outline-offset: 2px;
   }
 }
@@ -169,6 +209,24 @@
   font-family: var(--face-mono);
   font-variant-numeric: tabular-nums;
   unicode-bidi: isolate;
+}
+
+/* The slanted vermilion rule in front of an overline. */
+@utility rule-dash {
+  display: inline-block;
+  flex: none;
+  inline-size: 36px;
+  block-size: 5px;
+  background: var(--signal);
+  transform: skewX(-17deg);
+}
+
+/* The italic year after a model name, in the headline's face. */
+@utility year {
+  font-family: var(--face-display);
+  font-style: italic;
+  font-weight: 800;
+  color: var(--ink-soft);
 }
 
 /* I-4.a: text in an unknown language keeps its own direction. */
@@ -191,8 +249,8 @@
   inset-block-start: -100px;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm);
-  background: var(--brand);
-  color: var(--on-brand);
+  background: var(--ink);
+  color: var(--surface-0);
 
   &:focus {
     inset-block-start: var(--space-2);

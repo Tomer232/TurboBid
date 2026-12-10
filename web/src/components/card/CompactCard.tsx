@@ -11,7 +11,7 @@ import { CardName } from "./CarSummary";
 
 // CD-6: the photo, 96x72, at the inline start.
 const PHOTO =
-  "relative grid h-18 w-24 flex-none place-items-center overflow-hidden rounded-sm bg-surface-2 text-center text-ink-muted";
+  "relative grid h-18 w-24 flex-none place-items-center overflow-hidden rounded-[2px] bg-surface-3 text-center text-ink-muted";
 
 /** CD-6: a live listing in a sidebar: the photo at the inline start, its name, the time left
  * as of the server's answer and the current bid, or the starting price, stacked beside it.
@@ -24,7 +24,7 @@ export function CompactCard({ listing }: { listing: ListingOut }) {
 
   return (
     <article className="group relative">
-      <Card className="flex-row items-center gap-3 p-2">
+      <Card className="flex-row items-center gap-3 rounded-none border-0 border-t border-ink bg-transparent px-0 py-2.5 group-hover:text-brand">
         <div className={PHOTO}>
           {cover ? (
             <Image
@@ -49,7 +49,7 @@ export function CompactCard({ listing }: { listing: ListingOut }) {
           )}
           <p className="type-data">
             <span className="sr-only">{hasBids ? t("current_price") : t("starting_price")} </span>
-            <span className="text-brand">
+            <span className="font-semibold text-ink">
               <Ltr>{formats.price(listing.current_price ?? listing.starting_price)}</Ltr>
             </span>
           </p>

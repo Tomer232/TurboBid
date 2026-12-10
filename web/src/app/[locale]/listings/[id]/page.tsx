@@ -25,8 +25,8 @@ import { cn } from "@/lib/utils";
 
 const PAGE = "flex flex-col gap-6 px-4 pt-6 pb-12";
 
-// CP-1: the car's name in 36px display type.
-const CAR_NAME = "font-display text-[36px] leading-[42px] font-extrabold tracking-[-0.01em] wrap-anywhere";
+// CP-1: the car's name as the page's headline, in condensed display capitals.
+const CAR_NAME = "type-display text-[clamp(48px,6.2vw,96px)] leading-[0.9] wrap-anywhere";
 
 // CP-11: one column under 1,000px, the sidebar after the main column. From 1,000px a 280px
 // sidebar beside it (EndingSoon places itself); with no sidebar the main column takes the width.
@@ -100,9 +100,15 @@ export default async function ListingPage({ params }: ListingPageProps) {
     // SH-3: on a live car, room for the last content to scroll clear of the chat bar.
     <div className={cn(PAGE, live && "pb-40")}>
       <CarQuestions listingId={listing.id} sellerId={listing.seller.id} live={live} initialQuestions={questions}>
-        <h1 className={CAR_NAME}>
-          <BuyerListingName listing={listing} />
-        </h1>
+        <div className="flex flex-col gap-3">
+          <p className="type-label flex items-center gap-2.5 uppercase">
+            <span className="rule-dash" aria-hidden="true" />
+            {t("car_file_label")}
+          </p>
+          <h1 className={CAR_NAME}>
+            <BuyerListingName listing={listing} />
+          </h1>
+        </div>
         <Gallery photos={listing.photos} />
         <div className={LAYOUT}>
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">

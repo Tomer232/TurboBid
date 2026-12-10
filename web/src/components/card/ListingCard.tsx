@@ -31,7 +31,7 @@ export function ListingCard({ listing, why }: ListingCardProps) {
 
   const content = (
     <>
-      <div className="relative grid aspect-4/3 place-items-center overflow-hidden rounded-md bg-surface-2 text-ink-muted">
+      <div className="relative grid aspect-4/3 place-items-center overflow-hidden rounded-[2px] bg-surface-3 text-ink-muted">
         {cover ? (
           <Image
             src={photoSource(cover.url)}
@@ -39,7 +39,7 @@ export function ListingCard({ listing, why }: ListingCardProps) {
             fill
             sizes={PHOTO_SIZES}
             unoptimized
-            className="object-cover group-hover:opacity-90"
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.035] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
           />
         ) : (
           <span className="type-body-sm">{t("no_photo")}</span>
@@ -53,11 +53,12 @@ export function ListingCard({ listing, why }: ListingCardProps) {
   );
 
   // CD-4: in rows and lists a card has no frame.
-  if (!why) return <article className="group relative flex min-w-0 flex-col gap-2">{content}</article>;
+  // Photo Finish: each card stands on an ink rule, like a column in a printed table.
+  if (!why) return <article className="group relative flex min-w-0 flex-col gap-2 border-t border-ink pt-3">{content}</article>;
   // CD-5: a search result is framed, with its "why" line under a hairline.
   return (
     <article className="group relative flex min-w-0">
-      <Card className="min-w-0 flex-1 gap-2 p-2.5">
+      <Card className="min-w-0 flex-1 gap-2 border-ink p-2.5">
         {content}
         <p
           lang={why.language}

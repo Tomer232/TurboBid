@@ -1,30 +1,34 @@
 "use client";
 
-import { X } from "lucide-react";
+import { ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { FormEvent, ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
-export const CHAT_BAR_ID = "chat-bar";
+import { CHAT_BAR_ID, CHAT_INPUT_ID } from "./chat-ids";
 
 // CB-3: a layer of its own behind the bar, from the window's bottom to 48px above the 60px
 // bar (132px, 124px under 700px where the bar sits lower), fading out at its top edge. It
 // never takes a click.
 const HAZE =
-  "pointer-events-none fixed inset-x-0 bottom-0 z-3 h-33 bg-linear-to-t/srgb from-surface-0/90 to-transparent mask-t-from-70% backdrop-blur-[6px] max-md:h-31";
+  "pointer-events-none fixed inset-x-0 bottom-0 z-3 h-33 bg-linear-to-t/srgb from-surface-0/95 from-55% to-transparent max-md:h-31";
 
 // The bar, the thin card above it, 10px apart; only their own parts take a click.
 const DOCK =
   "pointer-events-none fixed inset-x-0 bottom-6 z-3 mx-auto flex w-[min(760px,100%-2*var(--space-6))] flex-col gap-2.5 *:pointer-events-auto max-md:bottom-4 max-md:w-[calc(100%-2*var(--space-4))]";
 
-// CB-2: one rounded bar holding the input and its button; it shows the input's focus ring.
+// CB-2: the agent's composer: an ink-ruled bar led by the lilac agent mark, holding the input
+// and its button; it shows the input's focus ring.
 const BAR =
-  "flex h-15 items-center gap-2 rounded-full border border-line-strong bg-surface-1 ps-5.5 pe-1.75 shadow-float has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-brand";
+  "flex h-15 items-center gap-2 rounded-lg border border-ink bg-surface-1 px-2 shadow-float has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus max-md:h-13.5 max-md:gap-1.5 max-md:px-1.5";
+
+// Lilac is the agent's colour: its mark at the bar's start.
+const AGENT_MARK = "grid size-10 flex-none place-items-center rounded-md bg-agent text-ink max-md:size-8.5";
 
 // CB-7: the thin card. DR-3: the bar and this card are the only surfaces with a shadow.
-const THIN_CARD = "type-body-sm flex-row items-start gap-2 rounded-lg px-4 py-2.5 shadow-float";
+const THIN_CARD = "type-body-sm flex-row items-start gap-2 rounded-lg border-ink bg-surface-0 px-4 py-2.5 shadow-float";
 
 interface ChatBarProps {
   /** The input's visually hidden label. */
@@ -92,13 +96,16 @@ export function ChatBar({
           </Card>
         )}
         <form id={CHAT_BAR_ID} tabIndex={-1} className={BAR} onSubmit={submit} noValidate aria-busy={pending}>
-          <label htmlFor={`${CHAT_BAR_ID}-input`} className="sr-only">
+          <span className={AGENT_MARK} aria-hidden="true">
+            <ScanText size={20} strokeWidth={1.75} />
+          </span>
+          <label htmlFor={CHAT_INPUT_ID} className="sr-only">
             {label}
           </label>
           <Input
             ref={inputRef}
-            id={`${CHAT_BAR_ID}-input`}
-            className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent p-0 placeholder:text-ink-muted placeholder:opacity-100 focus-visible:outline-none"
+            id={CHAT_INPUT_ID}
+            className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent px-1 py-0 text-[17px] placeholder:text-ink-muted placeholder:opacity-100 hover:border-0 focus-visible:outline-none max-md:text-[16px]"
             name="text"
             type="text"
             dir="auto"
@@ -110,7 +117,7 @@ export function ChatBar({
             onChange={(event) => onTextChange(event.target.value)}
           />
           {tools}
-          <Button type="submit" className="h-11 flex-none rounded-full px-6 max-md:px-4" disabled={pending}>
+          <Button type="submit" className="h-11 flex-none px-6 max-md:h-10.5 max-md:px-3.5" disabled={pending}>
             {submitLabel}
           </Button>
         </form>

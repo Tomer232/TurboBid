@@ -21,9 +21,9 @@ import { useLiveListing } from "./useLiveListing";
 const PANEL_ID = "bid-panel";
 
 // Stability NFR: tabular digits in a box that does not change width as bids arrive.
-const HIGH_BID = "min-w-[8ch] font-mono text-[34px] leading-10 font-semibold text-brand";
+const HIGH_BID = "min-w-[8ch] font-mono text-[40px] leading-11 font-medium tracking-[-0.04em] text-ink max-md:text-[34px]";
 
-const PLACE_BID = "rounded-full px-6 no-underline hover:text-on-brand";
+const PLACE_BID = "min-h-12 px-6 text-[17px] no-underline hover:text-surface-0";
 
 /** A value above its label. The value is placed first, so the stats share its baseline. */
 function Stat({ label, children }: { label: string; children: ReactNode }) {
@@ -103,7 +103,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
         {t("heading")}
       </h2>
       {/* CP-7: one wrapping row, the values on a common baseline, "Place bid" at the inline end. */}
-      <Card className="flex-row flex-wrap items-center gap-x-6 gap-y-4 px-6 py-4 max-md:px-4">
+      <Card className="flex-row flex-wrap items-center gap-x-6 gap-y-4 border-ink px-6 py-5 max-md:px-4">
         <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
           <Stat label={listing.current_price === null ? t("starting_price") : t("high_bid")}>
             <dd className={HIGH_BID} data-testid="current-price">
@@ -149,7 +149,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
         </div>
       </Card>
       {/* CP-8: the bid form and the history, under the bar. */}
-      <Card id={PANEL_ID} className="gap-6 px-6 py-4 max-md:px-4" hidden={panel === null}>
+      <Card id={PANEL_ID} className="gap-6 border-ink px-6 py-4 max-md:px-4" hidden={panel === null}>
         {panel === "bid" && live && (
           <BidForm listingId={listing.id} minimumBid={listing.minimum_bid} onBidPlaced={onBidPlaced} />
         )}

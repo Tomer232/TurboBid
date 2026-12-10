@@ -9,7 +9,7 @@ import { Link } from "@/i18n/navigation";
 import { countPanelFilters } from "@/lib/browse-query";
 import { cn } from "@/lib/utils";
 import { LIST_ID } from "./list-id";
-import { TOOL_PANEL } from "./tool-panel";
+import { TOOL_BUTTON, TOOL_PANEL } from "./tool-panel";
 
 /** HM-8: the Filter button, showing how many filters are set, and its panel. The panel is a
  * plain GET form, so the filters live in the URL: a reload and the back button keep them. The
@@ -29,6 +29,7 @@ export function FilterPanel({ query: queryString }: { query: string }) {
         ref={buttonRef}
         type="button"
         variant="secondary"
+        className={TOOL_BUTTON}
         aria-expanded={open}
         aria-controls="filter-panel"
         onClick={toggle}
@@ -38,7 +39,7 @@ export function FilterPanel({ query: queryString }: { query: string }) {
         {count > 0 && (
           <>
             <span
-              className="inline-grid min-w-5 place-items-center rounded-sm bg-surface-2 px-1 font-mono text-[12px]"
+              className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-signal px-1.25 font-mono text-[11px] text-ink"
               aria-hidden="true"
             >
               {count}

@@ -103,7 +103,7 @@ export function SellSummary({ draft, car, onCreated }: SellSummaryProps) {
       : [];
 
   return (
-    <Card role="region" aria-labelledby="sell-summary-heading" className="gap-3 p-4">
+    <Card role="region" aria-labelledby="sell-summary-heading" className="gap-3 border-ink p-4">
       <h2 id="sell-summary-heading" className="type-h2">
         {t("summary_heading")}
       </h2>
