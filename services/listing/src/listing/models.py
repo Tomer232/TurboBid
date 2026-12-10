@@ -452,6 +452,7 @@ class Document(Base):
     issuer: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str | None] = mapped_column(Text)
     unreadable_reason: Mapped[str | None] = mapped_column(String(24))
+    licence_block: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # Spec 016a CP-1. Rows from before it read as finished.
     check_status: Mapped[str] = mapped_column(
         String(8), server_default=DocumentCheckStatus.done.value

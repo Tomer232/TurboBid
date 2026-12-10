@@ -754,6 +754,9 @@
       "read": "Read as: {type}",
       "unreadable": "Could not be read",
       "other_car": "This document is about another car. Add a document for this car.",
+      "licence_mismatch": "This licence is for another car.",
+      "licence_mismatch_plate": "This licence is for car <ltr>{plate}</ltr>.",
+      "licence_unconfirmed": "We couldn’t confirm the plate or VIN on this licence.",
       "service_failure": "The check could not finish. Retry the check.",
       "file_missing": "The original file is missing. Upload a replacement."
     },
@@ -780,6 +783,7 @@
     "submitting": "Sending",
     "check_failed": {
       "licence_mismatch": "The vehicle licence does not match the registry. Upload this car's licence, then submit again.",
+      "licence_unconfirmed": "We couldn’t confirm the plate or VIN on the vehicle licence. Upload a clearer copy or delete the licence, then submit again.",
       "ai_unavailable": "The document reader is not available right now. Your listing is fine; submit again in a few minutes.",
       "internal_error": "Something went wrong on our side during the check. Submit again.",
       "check_timeout": "The check took too long. Your listing is fine; submit again.",

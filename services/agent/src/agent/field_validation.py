@@ -17,6 +17,8 @@ from agent.schemas import FieldStatus, ReadField
 FieldValue = str | int | bool
 LATIN_RUN = re.compile(r"[A-Za-z0-9]+")
 QUOTE_LIMIT = 300
+IDENTIFIER_SPACES = " \t\u00a0\u2007\u2009\u202f"
+IDENTIFIER_DASHES = "\u002d\u2010\u2011\u2012\u2013\u2212"
 
 
 @dataclass(frozen=True)
@@ -56,8 +58,8 @@ def validate_fields(
             normalised is not None
             and value_is_valid(kind, normalised, today)
             and (start is None or (end is not None and end >= start))
-            and quote_is_on_page(
-                field.quote, page_texts.get(field.page), allow_reordered=allow_reordered
+            and field_quote_is_on_page(
+                field, page_texts.get(field.page), allow_reordered=allow_reordered
             )
         )
         checked.append(
@@ -80,7 +82,7 @@ def normalise(kind: FieldKind, value: FieldValue) -> FieldValue | None:
     if not isinstance(value, str):
         return None
     if kind == FieldKind.plate:
-        return re.sub(r"[\s-]", "", value)
+        return "".join(c for c in value if not c.isspace() and c not in IDENTIFIER_DASHES)
     if kind in (FieldKind.vin, FieldKind.vin_ending):
         return re.sub(r"[^A-Za-z0-9]", "", value).upper()
     return value.strip()
@@ -121,6 +123,57 @@ def parse_date(value: str) -> date | None:
         return date.fromisoformat(value) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) else None
     except ValueError:
         return None
+
+
+def field_quote_is_on_page(
+    field: ExtractedField, page_text: str | None, *, allow_reordered: bool
+) -> bool:
+    kind = field_kind(field.name)
+    if kind not in (FieldKind.plate, FieldKind.vin):
+        return quote_is_on_page(field.quote, page_text, allow_reordered=allow_reordered)
+    identifier = normalise(kind, field.value)
+    if page_text is None or not isinstance(identifier, str) or not identifier.isascii():
+        return False
+    if not 7 <= len(identifier) <= 17 or not identifier.isalnum() or len(field.quote) > QUOTE_LIMIT:
+        return False
+    if not identifier_in_text(identifier, field.quote):
+        return False
+    # A text layer can split the identifier or place the Hebrew label on its other side.
+    if identifier_in_text(identifier, page_text):
+        return allow_reordered or quote_is_on_page(field.quote, page_text)
+    return (
+        allow_reordered
+        and kind == FieldKind.vin
+        and not identifier.isdecimal()
+        and normalise(kind, field.quote) == identifier
+        and reordered_latin_quote(field.quote.strip(), page_text)
+    )
+
+
+def identifier_in_text(identifier: str, text: str) -> bool:
+    spaces = f"[{IDENTIFIER_SPACES}]*"
+    dash = f"[{re.escape(IDENTIFIER_DASHES)}]"
+    separator = rf"{spaces}(?:{dash}{spaces})?"
+    characters = separator.join(re.escape(char) for char in identifier)
+    pattern = re.compile(
+        rf"(?<![A-Za-z0-9]){characters}(?![A-Za-z0-9]|{spaces}{dash}{spaces}[A-Za-z0-9])",
+        re.IGNORECASE | re.ASCII,
+    )
+    # A partial match inside a longer hyphenated number is not the identifier.
+    prefix = re.compile(rf"[A-Za-z0-9]{spaces}{dash}{spaces}$")
+    for match in pattern.finditer(text):
+        before = text[: match.start()]
+        if prefix.search(before) is not None:
+            continue
+        if identifier.isdecimal() and len(match[0]) > len(identifier):
+            after = text[match.end() :]
+            if (
+                before.rstrip(IDENTIFIER_SPACES)[-1:].isdigit()
+                or after.lstrip(IDENTIFIER_SPACES)[:1].isdigit()
+            ):
+                continue
+        return True
+    return False
 
 
 def quote_is_on_page(quote: str, page_text: str | None, *, allow_reordered: bool = False) -> bool:
