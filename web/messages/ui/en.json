@@ -312,6 +312,7 @@
     "password_hint": "At least 8 characters.",
     "display_name": "Display name",
     "display_name_hint": "Other people see only this name.",
+    "email_hint": "We'll send a confirmation email from AWS Notifications. Click its link once to get TurboBid emails.",
     "sign_in_submit": "Sign in",
     "sign_up_submit": "Create account",
     "submitting": "Sending",

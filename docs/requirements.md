@@ -245,7 +245,7 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 
 | ID | Requirement | P |
 |---|---|---|
-| N-6 | Every notification is sent by email through SNS. At sign-up the user's email is subscribed to the topic with a filter on their user id; they confirm once by clicking the SNS link | M |
+| N-6 | Every notification is sent by email through SNS. At sign-up the user's email is subscribed to the topic with a filter on their user id; they confirm once by clicking the SNS link. The sign-up form says so under the email field, in the page language, before the account is created | M |
 | N-7 | Notifications are also stored and shown in an in-app list with an unread count | S |
 | N-8 | A notification is sent once per event, even if its message is delivered twice | M |
 

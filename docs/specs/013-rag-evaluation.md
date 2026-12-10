@@ -158,6 +158,19 @@ Out of scope for both briefs: the injection cases' test listing, the extraction 
 - The Audi auction ends on 15 Dec 2026 at 11:24 UTC. The answers run must finish before then.
 - The three injection cases need the test listing of EV-4. Under ADR 008 document text reaches the assistant only as catalogue facts, so the injected text is placed in a seller reply on that listing, which the assistant reads as data (NF-25).
 
+**013b Bedrock budget, approved by Tomer on 10 Dec 2026: up to $10 in total.**
+
+| Item | Estimate (USD) | Basis |
+|---|---:|---|
+| Answers, 60 questions | 3.00 | $0.040 measured per live Audi answer on 9–10 Dec, planned at $0.05 |
+| Judge on Sonnet, up to 60 calls | 0.46 | 2,000 input × $2.20/M + 300 output × $11/M = $0.0077 per call |
+| Retrieval table, 100 Titan embeddings | 0.0001 | 50 questions × 2 embedded modes × 50 tokens × $0.02/M |
+| Four Polo job cards read at upload | 0.21 | $0.053 measured mean per Polo job card |
+| Extraction set, 25 reads (optional) | about 1.70 | $0.067 measured mean per document on 9 Dec |
+
+- The run starts only when every case is `reviewed: true` and the Polo job cards are on the live Polo listing. It runs inside the instance's keeper window (stopped at 01:00, 08:00 and 16:00 Israel time) and finishes before the Audi auction closes on 15 Dec 2026 at 11:24 UTC.
+- The Architect records the actual spend from Langfuse after each run and stops before the total reaches $10. A second paid run of the same set needs a reason written here first.
+
 ## 3. Non-functional requirements
 
 | ID | In this spec |
