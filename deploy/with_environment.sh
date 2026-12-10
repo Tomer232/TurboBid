@@ -17,6 +17,9 @@ set -a
 source "${TURBOBID_ENVIRONMENT_FILE:-/etc/turbobid/turbobid.env}"
 set +a
 
+# OpenTelemetry uses this name to identify the service in Langfuse traces.
+export OTEL_SERVICE_NAME="${OTEL_SERVICE_NAME:-turbobid-$service}"
+
 own_database_url="${service^^}_DATABASE_URL"
 if [[ -n "${!own_database_url:-}" ]]; then
   export DATABASE_URL="${!own_database_url}"
