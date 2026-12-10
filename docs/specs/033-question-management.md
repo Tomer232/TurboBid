@@ -91,7 +91,7 @@ The web proxy must route both calls; check the deploy-files test covers the new 
 2. **AC-2** The asker removes their own question: `204`. A third signed-in user gets `403 not_owner`; a signed-out caller `401`.
 3. **AC-3** A removed `not_provided` question is absent from the seller's awaiting-reply list; replying to it is `404`.
 4. **AC-4** A removed `answered_by_seller` question is absent from the seller statements of the next answer request (Q-9).
-5. **AC-5** QM-3: an asker with 10 questions in the hour, one of them removed, still gets `429` on the next.
+5. **AC-5** QM-3: an asker with 30 questions on one listing in the hour (QA-2), one of them removed, still gets `429` on the next.
 6. **AC-6** Removing a question twice is `404`; removing on a closed listing is `409 listing_closed`.
 7. **AC-7** The seller edits a reply: `200`, new text, `seller_replied_at` unchanged, `seller_reply_edited_at` set; the next answer request carries the new text. The asker and a third user get `403`; a `not_provided` question gets `409 question_not_answered_by_seller`; an empty or over-long text `422`.
 8. **AC-8** No outbox event is written by a removal or an edit.
