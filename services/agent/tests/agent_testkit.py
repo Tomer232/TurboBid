@@ -10,6 +10,7 @@ import math
 import os
 import random
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,7 @@ import pytest
 from agent.chunking import DocumentPiece
 from agent.documents import DocumentRevision, store_document
 from agent.models import VECTOR_DIMENSION
-from agent.settings import DEFAULT_EMBEDDING_MODEL_ID
+from agent.settings import DEFAULT_EMBEDDING_MODEL_ID, DEFAULT_QUERY_TRANSLATION_MODEL_ID
 from alembic.config import Config
 from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
@@ -36,6 +37,7 @@ DEFAULT_URL = "postgresql+psycopg://turbobid:turbobid@127.0.0.1:5432/turbobid_te
 AWS_REGION = "us-east-1"
 MODEL_ID = DEFAULT_EMBEDDING_MODEL_ID
 DOCUMENT_MODEL_ID = "test.document-model"
+QUERY_TRANSLATION_MODEL_ID = DEFAULT_QUERY_TRANSLATION_MODEL_ID
 LISTING_SERVICE_URL = "http://listing.test"
 BUCKET = "turbobid-test-files"
 
@@ -165,12 +167,20 @@ class FakeBedrockRuntime:
         self.replies: list[Any] = []
         self.messages_fail_always: Exception | None = None
 
+        # Calls to the query translation model (spec 008 QB-3a) never take a scripted reply:
+        # `translator` gets the query text and returns the translation, or raises. By default
+        # it returns the query unchanged, so the second search finds what the first found.
+        self.translation_calls: list[dict[str, Any]] = []
+        self.translator: Callable[[str], str] = lambda query: query
+
     def pin(self, marker: str, vector: list[float]) -> None:
         self.pinned[marker] = vector
 
     def invoke_model(self, *, modelId: str, body: str, contentType: str, accept: str) -> Any:
         request = json.loads(body)
-        if "anthropic_version" in request:
+        if modelId == QUERY_TRANSLATION_MODEL_ID:
+            payload = self._translate_query(request)
+        elif "anthropic_version" in request:
             payload = self._answer_message(modelId, request)
         else:
             payload = self._embed(modelId, request)
@@ -195,6 +205,19 @@ class FakeBedrockRuntime:
             "content": reply.content,
             "stop_reason": reply.stop_reason,
             "usage": {"input_tokens": 1200, "output_tokens": 300},
+        }
+
+    def _translate_query(self, request: dict[str, Any]) -> dict[str, Any]:
+        self.translation_calls.append(request)
+        (message,) = request["messages"]
+        (block,) = message["content"]
+        translation = self.translator(block["text"])
+        return {
+            "type": "message",
+            "role": "assistant",
+            "content": [{"type": "text", "text": json.dumps({"text": translation})}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 60, "output_tokens": 20},
         }
 
     def _embed(self, model_id: str, request: dict[str, Any]) -> dict[str, Any]:

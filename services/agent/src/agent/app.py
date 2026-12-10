@@ -95,6 +95,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
         step_max_tokens=settings.answer_step_max_tokens,
         final_max_tokens=settings.answer_final_max_tokens,
         effort=settings.answer_effort,
+        query_translation_model_id=settings.query_translation_model_id,
     )
     app.state.find_model_id = settings.find_model_id or app.state.answer_model.model_id
     app.state.listing_text_model_id = settings.listing_text_model_id or app.state.document_model_id

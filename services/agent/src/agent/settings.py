@@ -22,6 +22,8 @@ DOCUMENT_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_ANSWER_STEP_MAX_TOKENS = 2000
 DEFAULT_ANSWER_FINAL_MAX_TOKENS = 2500
 DEFAULT_ANSWER_EFFORT = "low"
+# Claude Haiku 5.5 (spec 008 QB-3a), as a US cross-region inference profile.
+DEFAULT_QUERY_TRANSLATION_MODEL_ID = "us.anthropic.claude-haiku-5-5"
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,9 @@ class Settings:
     answer_step_max_tokens: int = DEFAULT_ANSWER_STEP_MAX_TOKENS
     answer_final_max_tokens: int = DEFAULT_ANSWER_FINAL_MAX_TOKENS
     answer_effort: str = DEFAULT_ANSWER_EFFORT
+    # The model that turns the assistant's search for a question not in Hebrew into Hebrew
+    # (spec 008 QB-3a).
+    query_translation_model_id: str = DEFAULT_QUERY_TRANSLATION_MODEL_ID
     # The model that turns a visitor's words into search filters (spec 015a). Unset means
     # the answer model.
     find_model_id: str | None = None
@@ -94,6 +99,9 @@ class Settings:
                 "ANSWER_FINAL_MAX_TOKENS", DEFAULT_ANSWER_FINAL_MAX_TOKENS
             ),
             answer_effort=env_str("ANSWER_EFFORT", DEFAULT_ANSWER_EFFORT),
+            query_translation_model_id=env_str(
+                "QUERY_TRANSLATION_MODEL_ID", DEFAULT_QUERY_TRANSLATION_MODEL_ID
+            ),
             find_model_id=env_str("FIND_MODEL_ID"),
             listing_text_model_id=env_str("LISTING_TEXT_MODEL_ID"),
             translation_model_id=env_str("TRANSLATION_MODEL_ID"),

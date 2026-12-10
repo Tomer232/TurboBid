@@ -73,6 +73,9 @@ class ModelCall:
     effort: str
     trace_content: bool = True
     trace_input: dict[str, Any] | None = None
+    # False turns adaptive thinking off. Claude Haiku 5.5 accepts that at effort high or
+    # below; Claude Sonnet 5.5 refuses it (BR-2), so calls to Sonnet keep the default.
+    thinking: bool = True
 
 
 @dataclass(frozen=True)
@@ -171,12 +174,14 @@ class BedrockClient:
     def ask_json(self, call: ModelCall, trace: Any | None, name: str) -> ModelReply:
         """One Messages call whose reply follows `call.reply_schema` (BR-1, BR-2). It is
         traced as one generation named `name` inside `trace` (NF-29)."""
-        body = {
+        body: dict[str, Any] = {
             "max_tokens": call.max_tokens,
             "system": call.system,
             "messages": [{"role": "user", "content": call.content}],
             "output_config": _output_config(call.reply_schema, call.effort),
         }
+        if not call.thinking:
+            body["thinking"] = {"type": "disabled"}
         return self._ask(
             call.model_id,
             body,
@@ -257,7 +262,8 @@ class BedrockClient:
         """The Anthropic Messages request on InvokeModel: unlike the Converse document
         block, it gives Claude a PDF's page images as well as its text (BR-1). What Claude
         Sonnet 5.5 refuses is left out of every body (BR-2): no sampling parameters, no
-        `thinking` field (adaptive is the default), no forced tool."""
+        `thinking` field (adaptive is the default) unless a call to another model turns
+        thinking off, no forced tool."""
         response = self._runtime.invoke_model(
             modelId=model_id,
             contentType="application/json",
