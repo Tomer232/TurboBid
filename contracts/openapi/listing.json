@@ -3819,6 +3819,11 @@
             "title": "Listing Id",
             "type": "string"
           },
+          "path": {
+            "description": "Site path and optional fragment, without the locale prefix",
+            "title": "Path",
+            "type": "string"
+          },
           "read": {
             "title": "Read",
             "type": "boolean"
@@ -3835,7 +3840,8 @@
           "subject",
           "body",
           "read",
-          "created_at"
+          "created_at",
+          "path"
         ],
         "title": "MyNotificationOut",
         "type": "object"

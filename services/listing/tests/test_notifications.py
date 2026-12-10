@@ -119,7 +119,7 @@ def sold(client, make_client, add_vehicle, db, engine):
             buyer_client, email="buyer@example.com", display_name="Amir", locale=buyer_locale
         )
         assert bid(buyer_client, listing["id"], 65000).status_code == 201
-        return {"seller": seller, "buyer": buyer, "listing": listing}
+        return {"seller": seller, "buyer": buyer, "listing": listing, "buyer_client": buyer_client}
 
     return _make
 
@@ -696,6 +696,32 @@ def test_ac3_no_public_route_returns_an_email_except_users_me():
 
 
 # ---------- the user's own list (AC-13, N-7.a) ----------
+
+
+def test_040_ac1_every_list_item_matches_its_email_link(
+    client: TestClient, sold: Callable[..., dict], db: Session
+) -> None:
+    """Spec 040 NL-1: the route exposes the same destination as the email for every kind."""
+    world = sold(seller_locale="he", buyer_locale="en")
+    texts = render_every_kind(client, db, world)
+    listing_id = world["listing"]["id"]
+    listing_path = f"listings/{listing_id}"
+    expected_paths = {
+        "check_failed": f"sell/{listing_id}",
+        "question_for_seller": f"{listing_path}#questions-heading",
+    }
+
+    kinds_seen = set()
+    for locale, recipient in (("he", client), ("en", world["buyer_client"])):
+        response = recipient.get("/api/v1/users/me/notifications")
+        assert response.status_code == 200
+        for item in response.json()["items"]:
+            kind = item["kind"]
+            kinds_seen.add(kind)
+            assert item["path"] == expected_paths.get(kind, listing_path)
+            assert texts[kind]["body"].split()[-1] == f"{SITE}/{locale}/{item['path']}"
+
+    assert kinds_seen == set(KINDS)
 
 
 def test_ac13_list_shows_only_my_records_newest_first_with_unread_count(client, sold, make_client):

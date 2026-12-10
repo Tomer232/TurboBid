@@ -21,7 +21,7 @@ from listing.auth import DB, CurrentUser
 from listing.email_text import omit_removed_badge_lines, render
 from listing.listings import PageNo, PageSize, utcnow
 from listing.models import Listing, Notification, User
-from listing.notification_content import kind_values, notification_link
+from listing.notification_content import kind_values, notification_link, notification_path
 from listing.schemas import (
     MyNotificationOut,
     MyNotificationPage,
@@ -181,6 +181,7 @@ def my_notifications(
             body=omit_removed_badge_lines(row.kind, row.body),
             read=row.read_at is not None,
             created_at=row.created_at,
+            path=notification_path(row.kind, row.listing_id),
         )
         for row in rows
     ]

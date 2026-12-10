@@ -310,6 +310,38 @@ export interface MyBidPage {
   total: number;
 }
 
+export interface MyNotificationOut {
+  id: string;
+  kind:
+    | "listing_live"
+    | "check_failed"
+    | "outbid"
+    | "question_for_seller"
+    | "question_answered"
+    | "auction_won"
+    | "auction_sold"
+    | "auction_unsold"
+    | "bid_received"
+    | "listing_changed";
+  listing_id: string;
+  subject: string;
+  body: string;
+  read: boolean;
+  created_at: string;
+  path: string;
+}
+
+export interface UnreadCountOut {
+  unread_count: number;
+}
+
+export interface MyNotificationPage extends UnreadCountOut {
+  items: MyNotificationOut[];
+  page: number;
+  page_size: number;
+  total: number;
+}
+
 export interface ListingPage {
   items: ListingOut[];
   page: number;
