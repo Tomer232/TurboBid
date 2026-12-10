@@ -66,6 +66,7 @@ revision           as in 027
 |---|---|---|
 | Identity | `plate`, `vin`, `vin_ending`, `make`, `model`, `year`, `colour`, `ownership_date`, `validity_date`, `tyre_front`, `tyre_rear` | as in 006; `vin_ending` is 5 to 16 letters and digits, used when the document prints only part of the chassis number |
 | Claims period | `claims_period.N.insurer`, `.from`, `.to`, `.claims_count`, `.basis` | dates; integer ≥ 0; basis is one of `official_report` (Har HaBituach), `insurer_report`, `insurer_record` (a renewal table row marked as the insurer's own record), `previous_insurer_letter`, `declaration`, `not_verified` |
+| Policy period | `policy_period.from`, `policy_period.to` | dates, may be in the future; the period the document's own policy covers; never claims evidence (spec 042) |
 | Claim | `claim.N.date`, `claim.N.damage_type`, `claim.N.loss_of_value_percent` | date; `partial`, `theft` or `total_loss`; integer 0 to 100 |
 | Use | `use` | `private` or `commercial` |
 | Mileage | `odometer` | positive integer, dated by the document's issue date (an odometer photo: its upload day) |
@@ -76,7 +77,7 @@ revision           as in 027
 
 Limits per document: 10 claims periods, 20 claims, 20 service visits, 20 equipment items, 10 notes. A `claims_period` without an explicit number has no `.claims_count` field: a blank is never sent as 0.
 
-Never a field, a value or part of a quote: a person's name, ID number, address, phone number, email or birth date; a driver's record; any amount of money; payment details; policy terms and conditions; a statement about the future (for example expected yearly mileage); a damage diagram.
+Never a field, a value or part of a quote: a person's name, ID number, address, phone number, email or birth date; a policy, claim, customer, account, card, reference or contract number (spec 042); a driver's record; any amount of money; payment details; policy terms and conditions; a statement about the future (for example expected yearly mileage); a damage diagram.
 
 ### Badge (037b returns it; 037a receives it with a question; 037c shows it)
 
