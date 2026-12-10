@@ -13,7 +13,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Changed
 
-- The web app moves from the dark theme to Photo Finish: cream paper and ink, a vermilion accent, lilac reserved for the agent, Barlow Condensed, Barlow, Heebo and IBM Plex Mono fonts shipped with the app, a home masthead with labelled concept artwork, and an ink-headed questions desk. Routes, API calls and behaviour are unchanged.
+- Restyle the web app in Photo Finish with cream paper, ink, a vermilion brand rule, lilac for the assistant, bundled fonts and an editorial masthead with labelled concept artwork (spec 039).
 
 ### Fixed
 

@@ -67,6 +67,8 @@ flowchart LR
 | pricing-service | Price range for a car | Model file in S3 |
 | worker | Consumes SQS: runs the checks, starts the nightly load, sends emails, closes auctions | Nothing (calls the services) |
 
+The web UI uses the Photo Finish design in Hebrew and English: cream paper, ink text, a vermilion brand rule, lilac for the assistant, and bundled Barlow, Heebo and IBM Plex Mono fonts (docs/design/).
+
 ## 5. Requirements
 
 | FR | |
