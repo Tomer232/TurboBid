@@ -56,7 +56,7 @@ revision           as in 027
 
 `document_type` is a label for display and nudges. It no longer limits which facts a document may yield: any type may carry any field below. `insurance_policy` is new: a policy schedule or a compulsory-insurance certificate. `claims_report` covers the Har HaBituach report and an insurer's claims or no-claims report. `garage_invoice` covers invoices, job cards and service-book pages. A document with no catalogue fact is `other` with empty `fields`.
 
-`read_method` is `text` when the quotes were checked against the PDF's own text layer, `image` when they were checked against the model's transcript (037a RD-3). C-18 reads it.
+`read_method` reports the file: `text` for a PDF with a text layer on every page, even a garbled one; `image` for an image file or a PDF with a page without a text layer. Which text the quotes were checked against is a separate, internal choice (037a RD-3, amended by 045 OR-1). C-18 reads it.
 
 ### The catalogue: every field name that may exist
 
@@ -110,14 +110,14 @@ Nudges: "seller only" is the audience. Both badge objects carry `nudges` in the 
 
 Labels: 037b owns `badge_rules.*` in `web/messages/he.json` and `en.json` and the email catalogues. 037c owns the fact labels and fact-group names the web shows, in `web/messages/ui/*.json`, including a Use group for `use`. This narrows 037b SF-2's last sentence to the names listing-service renders itself.
 
-Coverage source ids, also used in `coverage.missing[]`: Seller `vehicle_licence`, `claims_report`, `mileage`, `service_records`, `inspection_report`; Car `registry`, `claims_report`, `service_records`, `inspection_report`. Nudges stay document types.
+Coverage source ids, also used in `coverage.missing[]`: Seller `vehicle_licence`, `claims_report`, `mileage`, `service_records`; Car `registry`, `claims_report`, `service_records` (045 CV-1: the inspection is never a coverage source). Nudges stay document types.
 
-Rule labels: `badge_rules.<rule_id>` is one leaf per rule with the placeholders `from` and `to`. The web renders `gaps` as its own list and owns the wording for a reason with no period, under `badges.empty_period` in the ui catalogues.
+Rule labels: `badge_rules.<rule_id>` is one leaf per rule with the placeholders `from` and `to`. The reason sentence names the `gaps` stretches itself (045 GP-1), and the web owns the wording for a reason with no period, under `badges.empty_period` in the ui catalogues.
 
 Rules (037b):
 
 - `car.inspection_mismatch` is removed. It could not be reached: a chassis mismatch makes the document `other_car` (SR-2) and an odometer that does not fit is `car.mileage_rollback`.
-- RU-2 is narrowed. An inspection older than 90 days or from an unlisted station contributes none of its findings and does not count in coverage. Its dated, verified odometer is still a fact: it joins the mileage timeline and counts as mileage evidence.
+- RU-2 is narrowed. An inspection older than 90 days or from an unlisted station contributes none of its findings. Its dated, verified odometer is still a fact: it joins the mileage timeline and counts as mileage evidence.
 - The Seller badge's mileage item needs the registry reading, a dated verified document reading that fits the timeline, or a verified odometer photo (ADR 008, over 022 MU-2). The C-8 mileage label is unchanged.
 - "Seller yellow, Car grey" for a listing with no document facts is the typical outcome, not a rule. The migration applies the common rules: a short window can be green, and a registry finding takes precedence.
 
