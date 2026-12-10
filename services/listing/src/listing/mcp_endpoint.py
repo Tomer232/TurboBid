@@ -60,6 +60,8 @@ class ListingMCP(FastApiMCP):
     def __init__(self, app: FastAPI) -> None:
         self.call_limit = CallLimit()
         super().__init__(app, name="TurboBid", include_operations=list(TOOL_INPUTS), headers=[])
+        # fastapi-mcp 0.4 passes the description into the SDK's version argument.
+        self.server.version = app.version
 
         for tool in self.tools:
             # The REST examples include fields outside the MCP projection.

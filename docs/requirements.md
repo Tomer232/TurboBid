@@ -2,7 +2,7 @@
 
 The full requirement set for the December build. `docs/spec.md` is the 4-page course view of this file; each `docs/specs/NNN-*.md` implements a slice of it and cites these IDs.
 
-**Status:** version 3, 2 Dec 2026; sell in chat and the two seller rules added 8 Dec (ADR 006, spec 024). Matches the spec the course staff approved on 2 Dec 2026. Section 17 records the decisions; section 18 maps every ID from the 29 Nov version to this one.
+**Status:** version 3, 2 Dec 2026; sell in chat and the two seller rules added 8 Dec (ADR 006, spec 024); two badges 9 Dec (ADR 008, spec 037); registry answer facts (specs 030, 032, 036), owner-count filter (spec 038) and find-flow wording aligned with the build on 10 Dec. Matches the spec the course staff approved on 2 Dec 2026. Section 17 records the decisions; section 18 maps every ID from the 29 Nov version to this one.
 
 **What this build is for:** a demo that gets Tomer hired by the companies watching it. Requirements are judged by what an engineer reviewing the system will see and probe: architecture, correctness, failure handling, AI grounding, tests. Hardening for real customers (legal, consent, account recovery, abuse at scale) is out unless it is nearly free.
 
@@ -62,7 +62,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | G-6 | History is kept: when a car's last-test mileage, test date, validity date or owner rows differ from the previous load, the previous values are appended to `registry_history` with the date. Nothing in that table is overwritten | M |
 | G-7 | Normalisation on load, in code: VIN stripped to letters and digits; owner types mapped to one enum across datasets (the registry and the ownership timeline spell leasing differently); original-use values matched loosely (one contains a stray quote); a last-test mileage of 0 stored as "never tested", never as 0 km | M |
 | G-8 | Plate lookup returns one of six outcomes, each with a stable code: `ok` (in the vehicles table); `ok_personal_import` (personal import, no model code, so no specs or list price); `vehicle_class_not_supported`; `vehicle_inactive`; `vehicle_cancelled`; `plate_not_found`. Lookup order: vehicles, personal imports, out-of-scope classes, inactive, cancelled | M |
-| G-9 | For `ok` the lookup returns the car card: make, model, trim, year, colour, fuel, VIN, first registration date, current owner type, owner periods with type and start month, last test date, test validity date, last-test mileage or "never tested", change flags, open recalls with type and fix, list price when new, and spec highlights (engine, gearbox, body, airbags, safety systems) | M |
+| G-9 | For `ok` the lookup returns the car card: make, model, trim, year, colour, fuel, VIN, first registration date, current owner type, owner periods with type and start month, last test date, test validity date, last-test mileage or "never tested", change flags, open recalls with type and fix, list price when new, and spec highlights (engine, gearbox, body, drive technology, airbags, safety systems) | M |
 | G-10 | A car first registered before 2017 has no mileage or ownership rows. The card says so in words; it is not an error | M |
 | G-11 | The first load is a documented one-off command. The nightly load can also be started by hand. Both are safe to re-run | M |
 | G-12 | The ministry's list of licensed garages and test stations is loaded with the other datasets. It is used only to grade inspection reports and invoices (C-5). The Builder confirms the dataset id on day one; if it cannot be loaded, the Architect decides by ADR | M |
@@ -135,7 +135,7 @@ The model reads documents. Code decides everything in this section.
 
 | ID | Requirement | P |
 |---|---|---|
-| C-1 | Facts come from two sources: the registry (copied to the listing at submission, with the data date) and documents (D-6). Seller-typed values are facts too, with source `seller` | M |
+| C-1 | Facts come from two sources: the registry (copied to the listing at submission, with the data date) and documents (D-6). Seller-typed values are facts too, with source `seller`. The registry facts are the car card's identity, owner, test and tyre fields, and, so the assistant can cite every value the page shows: fuel, trim, gearbox, body type, horsepower, engine size and model, seats (spec 030); list price and importer, airbags, weight and one fact per safety system the model has (spec 032); drive technology (spec 036). A value the card lacks is absent, never null | M |
 | C-2 | **Block.** If an uploaded vehicle licence has a VIN or plate that differs from the registry after normalisation, the listing stops at `check_failed` with both values shown | M |
 | C-3 | **Seller badge**: did the seller show everything asked for their own ownership period. By the Seller table below | M |
 | C-4 | **Car badge**: what the evidence shows about the car. By the Car table below | M |
@@ -186,7 +186,7 @@ Claims evidence that counts toward the window: the Har HaBituach report or an in
 
 ## 7. The assistant (Q)
 
-One LangGraph agent with two jobs: answer questions about a listing, and find listings from a description. Sell in chat (Q-16 to Q-19) is not that agent: one structured call per message, with code in charge (ADR 006).
+A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) is not that agent: one structured call fills the typed filters and code does the search (spec 015). Sell in chat (Q-16 to Q-20) shares that call: one structured call per message, with code in charge (ADR 006).
 
 | ID | Requirement | P |
 |---|---|---|
@@ -200,11 +200,11 @@ One LangGraph agent with two jobs: answer questions about a listing, and find li
 | Q-8 | Rate limit: 10 questions per user per listing per hour, else `429` | S |
 | Q-9 | Published seller replies become retrievable for later questions, at the "seller's statement" level | S |
 | Q-10 | Follow-up questions that use the earlier turns of the same chat | C |
-| Q-11 | **Find me a car.** From the browse page, a user describes what they need in plain words. The assistant fills the typed filter set of `search_listings(filters, text)` and returns up to 5 live listings, each with one line saying why it matches, taken from that listing's facts | M |
+| Q-11 | **Find me a car.** From the browse page, a user describes what they need in plain words. One model call fills the typed filter set (Q-12), listing-service runs the search, and the page shows up to 5 live listings, each with one line saying why it matches, taken from that listing's facts | M |
 | Q-12 | The filter set is fixed and typed: maximum price, minimum year, body type, fuel, gearbox, seats, make, badge colours, maximum owner count ("hands", spec 038). The model never writes SQL. Results are ordered by similarity on listing cards (R-5) blended with the trust rank | M |
 | Q-13 | Statements from per-model statistics are worded as about the model, never about this car | M |
 | Q-14 | The assistant answers in the language of the question, Hebrew or English, whatever the page's locale (I-10) | M |
-| Q-15 | Tools: `get_facts`, `search_chunks`, `ask_seller`, `search_listings`, and `get_price_range` once the price range is resumed. No others | M |
+| Q-15 | The question agent's tools: `get_facts`, `search_chunks`, `ask_seller`, and `get_price_range` once the price range is resumed. No others. `search_listings` is the MCP tool and the find route, not an agent tool | M |
 | Q-16 | **Sell in chat.** In the home chat bar a signed-in user says they want to sell a car and gives its plate. The same model call that fills the find filters (Q-11) also says whether the message is about finding a car or about the user's own car. The chat shows the registry car and collects mileage, starting price, optional reserve and duration over as many messages as it takes (spec 024) | S |
 | Q-17 | In the sell chat the model only returns typed values: plate, mileage, prices, duration, and which of the seller's own cars is meant. Code validates each with the sell form's rules and decides what is still missing. The draft is created, or an existing draft changed, by the form's own routes and only when the seller presses the button on the summary. The model has no tool that writes | S |
 | Q-18 | The plate can be given as a photo of the car's plate or of the vehicle licence (JPEG or PNG, up to 10 MB). One model call reads the plate or says it cannot; it never guesses a digit. The photo is not stored | S |
