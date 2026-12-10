@@ -20,6 +20,7 @@ from agent.document_source import DocumentSource, PdfCannotBeOpened, prepare_sou
 from agent.documents import DocumentRevision, clear_legacy_chunks, store_document
 from agent.field_validation import (
     field_quote_is_on_page,
+    identifier_in_text,
     parse_date,
     quote_is_on_page,
     validate_fields,
@@ -41,6 +42,8 @@ from agent.schemas import (
 
 log = logging.getLogger("agent.document_reading")
 router = APIRouter(tags=["documents"])
+# What 037b compares between a licence and the registry, and the ownership date.
+LICENCE_MATCH_FIELDS = ("plate", "vin", "model", "year", "validity_date", "ownership_date")
 
 
 @router.post(
@@ -112,18 +115,24 @@ def read_file(
         source = prepare_source(data, content_type)
     except (PdfCannotBeOpened, ImageCannotBeOpened):
         return unreadable(document_id, ReadMethod.image, UnreadableReason.illegible)
+    # The reading reports the file (045 OR-1); the quotes can still be checked against a
+    # transcript when the file's text layer does not hold them.
     method = source.read_method
     if source.page_count == 0:
         return unreadable(document_id, method, UnreadableReason.empty)
+    quotes_from = method
     try:
-        extraction = model.extract(source, method)
-        if method == ReadMethod.text and broken_text_layer(source, extraction):
-            method = ReadMethod.image
-            extraction = model.extract(source, method)
+        extraction = model.extract(source, quotes_from)
+        if quotes_from == ReadMethod.text and (
+            broken_text_layer(source, extraction)
+            or licence_field_unconfirmed(source, extraction, today)
+        ):
+            quotes_from = ReadMethod.image
+            extraction = model.extract(source, quotes_from)
         if extraction.blank:
             return unreadable(document_id, method, UnreadableReason.empty)
         if extraction.document_type == DocumentType.odometer_photo:
-            second = model.extract(source, method)
+            second = model.extract(source, quotes_from)
             number = odometer_value(extraction)
             if second.blank or number is None or number != odometer_value(second):
                 return unreadable(document_id, method, UnreadableReason.illegible)
@@ -133,8 +142,17 @@ def read_file(
     except ExtractionInvalid:
         return unreadable(document_id, method, UnreadableReason.extraction_invalid)
 
-    pages = source.page_texts if method == ReadMethod.text else extraction.transcript_pages()
-    return checked_reading(document_id, method, extraction, pages, listing_plate, today)
+    return checked_reading(document_id, source, quotes_from, extraction, listing_plate, today)
+
+
+def licence_field_unconfirmed(source: DocumentSource, extraction: Extraction, today: date) -> bool:
+    """A licence's text layer holds only the values, while the model quotes them with their
+    printed labels, so a field can fail there and pass against a transcript (045 LQ-2)."""
+    if extraction.document_type != DocumentType.vehicle_licence:
+        return False
+    fields = [f for f in extraction.extracted_fields() if f.name in LICENCE_MATCH_FIELDS]
+    checked = validate_fields(fields, source.page_texts, today, allow_reordered=True)
+    return any(field.status == FieldStatus.unverified for field in checked)
 
 
 def broken_text_layer(source: DocumentSource, extraction: Extraction) -> bool:
@@ -156,23 +174,36 @@ def odometer_value(extraction: Extraction) -> int | None:
 
 def checked_reading(
     document_id: uuid.UUID,
-    method: ReadMethod,
+    source: DocumentSource,
+    quotes_from: ReadMethod,
     extraction: Extraction,
-    page_texts: dict[int, str],
     listing_plate: str | None,
     today: date,
 ) -> DocumentReading:
+    transcript = extraction.transcript_pages()
+    in_text_layer = quotes_from == ReadMethod.text
+    page_texts = source.page_texts if in_text_layer else transcript
     fields = validate_fields(
-        extraction.extracted_fields(), page_texts, today, allow_reordered=method == ReadMethod.text
+        extraction.extracted_fields(), page_texts, today, allow_reordered=in_text_layer
     )
     document_type = extraction.document_type
-    if listing_plate and is_other_car(document_type, fields, listing_plate):
+    all_page_texts = [*source.page_texts.values(), *transcript.values()]
+    if listing_plate and is_other_car(document_type, fields, listing_plate, all_page_texts):
         return DocumentReading(
             document_id=document_id,
             outcome=ReadOutcome.other_car,
             document_type=document_type,
-            read_method=method,
+            read_method=source.read_method,
         )
+    if listing_plate and document_type != DocumentType.vehicle_licence:
+        # Here the listing's plate is printed on the document, so a different plate the reply
+        # named is another number on the page and must not be published as verified.
+        fields = [
+            field.model_copy(update={"status": FieldStatus.unverified})
+            if is_another_plate(field, listing_plate)
+            else field
+            for field in fields
+        ]
     fields = scrub_fields(fields, extraction.personal_details, listing_plate)
     issuer = None
     if extraction.issuer is not None and len(extraction.issuer) <= SHORT_TEXT_LIMIT:
@@ -184,21 +215,33 @@ def checked_reading(
         document_id=document_id,
         outcome=ReadOutcome.read,
         document_type=document_type,
-        read_method=method,
+        read_method=source.read_method,
         issue_date=document_issue_date(issue_date, today),
         issuer=issuer,
         fields=fields,
     )
 
 
-def is_other_car(document_type: DocumentType, fields: list[ReadField], listing_plate: str) -> bool:
+def is_other_car(
+    document_type: DocumentType,
+    fields: list[ReadField],
+    listing_plate: str,
+    all_page_texts: list[str],
+) -> bool:
+    """A certificate can print other 7- or 8-digit numbers beside the plate, so a document
+    that prints the listing's plate is this car's whatever the reply named (045 OC-1)."""
     if document_type == DocumentType.vehicle_licence:
         return False
-    return any(
+    return any(is_another_plate(field, listing_plate) for field in fields) and not any(
+        identifier_in_text(listing_plate, text) for text in all_page_texts
+    )
+
+
+def is_another_plate(field: ReadField, listing_plate: str) -> bool:
+    return (
         field.name == "plate"
         and field.status == FieldStatus.verified
         and field.value != listing_plate
-        for field in fields
     )
 
 
