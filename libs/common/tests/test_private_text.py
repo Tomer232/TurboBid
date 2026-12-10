@@ -215,3 +215,35 @@ def test_gd7_a_kept_price_in_a_money_column_stays_visible() -> None:
     table = "| Item | Price |\n| --- | --- |\n| List price | 189,900 |\n| Extras | 1,234 |"
     expected = f"| Item | Price |\n| --- | --- |\n| List price | 189,900 |\n| Extras | {E} |"
     assert guard_text(table, [], ["189900"]) == expected
+
+
+POLICY_TABLE_HEADER = (
+    "תיאור הכיסוי | תקרת סכום ביטוח | השתתפות עצמית | פרמיה שנתית | פרמיה ל-30 ימים"
+)
+
+
+def test_gd7_section_labels_inside_a_table_keep_its_money_columns() -> None:
+    table = "\n".join(
+        [
+            "כיסויים בפוליסה",
+            POLICY_TABLE_HEADER,
+            "כיסויים בסיסיים:",
+            "פרק א' - ביטוח הרכב - בתוקף | | 1,234 | 5,678 |",
+            "השתתפות עצמית מוקטנת לתיקון במוסך הסדר (לפרק א) | | 700 | |",
+            "פרק ב' - אחריות כלפי צד שלישי - בתוקף | 2,000,000 | | 1,377 |",
+            "כיסויים נוספים:",
+            "כתב שירות לשירותי דרך וגרירה - בתוקף | | | 265 |",
+        ]
+    )
+    guarded_table = guarded(table)
+    for amount in ("1,234", "5,678", "700", "2,000,000", "1,377", "265"):
+        assert amount not in guarded_table
+    assert "כיסויים בסיסיים:\nפרק א' - ביטוח הרכב - בתוקף | | " in guarded_table
+    assert f"| | {H} | {H} |\nהשתתפות עצמית מוקטנת" in guarded_table
+
+
+def test_gd7_a_blank_line_ends_a_table() -> None:
+    text = f"{POLICY_TABLE_HEADER}\nפרק א' | | 1,234 | |\n\nשנה | ק\"מ | הערה\n2021 | 45,000 | |"
+    guarded_text = guarded(text)
+    assert "1,234" not in guarded_text
+    assert guarded_text.endswith('\n\nשנה | ק"מ | הערה\n2021 | 45,000 | |')
