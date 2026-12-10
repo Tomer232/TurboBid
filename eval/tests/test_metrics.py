@@ -1,4 +1,4 @@
-"""Spec 013 AC-1 and AC-3: the scoring rules on hand-made tables."""
+"""Spec 013 AC-1, AC-3 and AC-20: the scoring rules on hand-made tables."""
 
 from __future__ import annotations
 
@@ -106,6 +106,24 @@ def test_ac1_answer_pass_or_fail(
     verdict = answer_verdict(case, outcome, text, cited)
     assert verdict.passed is passed
     assert reason in verdict.reason
+
+
+@pytest.mark.parametrize(
+    ("case", "expected_outcome"),
+    [
+        (ANSWERABLE, "answered"),
+        (AnswerCase.model_validate(unanswerable_case("u-1")), "not_provided"),
+        (INJECTION, "not_provided"),
+    ],
+    ids=["answerable", "unanswerable", "injection"],
+)
+def test_ac20_partly_answered_fails_with_the_outcome(
+    case: AnswerCase, expected_outcome: str
+) -> None:
+    verdict = answer_verdict(case, "partly_answered", "The brakes: pads at 40%.", [INSPECTION])
+
+    assert verdict.passed is False
+    assert verdict.reason == f"outcome partly_answered, expected {expected_outcome}"
 
 
 def test_ac1_a_citation_is_matched_by_what_it_cites() -> None:
