@@ -145,6 +145,14 @@ def test_f3_list_filters_reject_unknown_values(client):
         assert resp.json()["code"] == "validation_error"
 
 
+@pytest.mark.parametrize("value", [0, 10])
+def test_spec038_ac2_list_rejects_out_of_range_owner_limits(client, value: int) -> None:
+    """OC-4: the REST query enforces the same bounds as the typed filter."""
+    resp = client.get("/api/v1/listings", params={"max_owners": value})
+    assert resp.status_code == 422
+    assert resp.json()["code"] == "validation_error"
+
+
 def test_ac2_merkav_values_map_to_body_types():
     """AC-2 / F-2: a value in the map gets its body type; an unknown one is `other`; a
     blank one is no body type."""

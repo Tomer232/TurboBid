@@ -743,6 +743,9 @@ def browse_listings(
     fuel: Annotated[list[Fuel] | None, Query(description="Match any of these fuel types")] = None,
     gearbox: Annotated[Gearbox | None, Query(description="Required transmission type")] = None,
     min_seats: Annotated[int | None, Query(ge=2, le=9, description="Minimum seats")] = None,
+    max_owners: Annotated[
+        int | None, Query(ge=1, le=9, description="Maximum owners, including leasing and rental")
+    ] = None,
     no_red: Annotated[bool | None, Query(description="Exclude listings with any red badge")] = None,
     green: Annotated[
         list[BadgeName] | None, Query(description="Require these badges to be green")
@@ -762,6 +765,7 @@ def browse_listings(
         fuel=fuel,
         gearbox=gearbox,
         min_seats=min_seats,
+        max_owners=max_owners,
         make=make,
         no_red=no_red,
         green=green,

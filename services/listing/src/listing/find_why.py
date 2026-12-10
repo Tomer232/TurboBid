@@ -11,8 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from babel.numbers import format_decimal
+
 from listing.badge_rules import GREEN
-from listing.email_text import format_price
+from listing.email_text import BABEL_LOCALES, format_price
 from listing.listing_card import badge_name, reason_text, ui_label
 from listing.listing_filters import HYBRID_FUEL_BY_BASE
 from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge
@@ -66,6 +68,11 @@ def filter_facts(language: str, filters: FindFilters, facts: ListingFacts) -> li
         parts.append(words(f"enums.gearbox.{specs['gearbox']}"))
     if filters.min_seats is not None:
         parts.append(words("find.why.seats").format(count=facts.seats))
+    if filters.max_owners is not None:
+        owner_count = facts.car["owner_count"]
+        key = "one_owner" if owner_count == 1 else "owners"
+        count = format_decimal(owner_count, locale=BABEL_LOCALES[language])
+        parts.append(words(f"find.why.{key}").format(count=count))
     if filters.make:
         parts.append(_make_name(language, facts.car))
     if filters.no_red:

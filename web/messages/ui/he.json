@@ -107,6 +107,7 @@
       "max_price": "עד <ltr>{price}</ltr>",
       "min_year": "משנת <ltr>{year}</ltr> ומעלה",
       "min_seats": "לפחות {count} מושבים",
+      "max_owners": "{count, plural, =1 {יד ראשונה} other {עד יד #}}",
       "make": "יצרן: <foreign>{make}</foreign>",
       "no_red": "בלי בדיקה אדומה",
       "green": "ירוק: {badges}"
@@ -114,6 +115,8 @@
     "why": {
       "separator": " · ",
       "seats": "{count} מושבים",
+      "one_owner": "יד ראשונה",
+      "owners": "יד {count}",
       "no_red": "בלי בדיקה אדומה",
       "green": "{badge}: ירוק"
     }

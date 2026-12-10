@@ -455,6 +455,7 @@ export interface FindFilters {
   fuel?: Fuel[];
   gearbox?: "automatic" | "manual";
   min_seats?: number;
+  max_owners?: number;
   make?: string;
   no_red?: boolean;
   green?: BadgeName[];

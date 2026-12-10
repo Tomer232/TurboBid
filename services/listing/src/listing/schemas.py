@@ -1195,6 +1195,7 @@ class FindFilters(RequestModel):
     fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
     gearbox: Gearbox | None = None
     min_seats: Annotated[StrictInt, Field(ge=2, le=9)] | None = None
+    max_owners: Annotated[StrictInt, Field(ge=1, le=9)] | None = None
     make: Annotated[StrictStr, Field(min_length=1, max_length=100)] | None = None
     no_red: StrictBool | None = None
     green: (

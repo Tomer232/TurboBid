@@ -867,6 +867,19 @@
             ],
             "title": "Make"
           },
+          "max_owners": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Owners"
+          },
           "max_price": {
             "anyOf": [
               {

@@ -92,6 +92,7 @@ async def test_ac1_tool_allow_list_and_input_schemas(mcp_app: FastAPI) -> None:
             "fuel",
             "gearbox",
             "min_seats",
+            "max_owners",
             "make",
             "no_red",
             "green",
@@ -126,9 +127,12 @@ async def test_ac2_search_matches_filtered_rest_order(
         badges={"seller": "green", "car": "grey"},
     )
     live_car(client, db.bind, add_vehicle, "1000003", price=90_001)
-    listing = db.get(Listing, uuid.UUID(second))
-    listing.current_price = 76_000
-    listing.bid_count = 2
+    first_listing = db.get(Listing, uuid.UUID(first))
+    first_listing.car = {**first_listing.car, "owner_count": 1}
+    second_listing = db.get(Listing, uuid.UUID(second))
+    second_listing.car = {**second_listing.car, "owner_count": 2}
+    second_listing.current_price = 76_000
+    second_listing.bid_count = 2
     db.commit()
     filters = {
         "max_price": 80_000,
@@ -137,6 +141,7 @@ async def test_ac2_search_matches_filtered_rest_order(
         "fuel": ["hybrid_petrol", "petrol"],
         "gearbox": "automatic",
         "min_seats": 5,
+        "max_owners": 2,
         "make": "Toyota",
         "no_red": True,
         "green": ["seller"],
@@ -145,10 +150,14 @@ async def test_ac2_search_matches_filtered_rest_order(
     assert {item["id"] for item in rest} == {first, second}
     async with connect(mcp_app) as session:
         found = result_data(await session.call_tool("search_listings", filters))["items"]
+        first_hand = result_data(
+            await session.call_tool("search_listings", {**filters, "max_owners": 1})
+        )["items"]
         limited = result_data(await session.call_tool("search_listings", {**filters, "limit": 1}))[
             "items"
         ]
     assert [item["id"] for item in found] == [item["id"] for item in rest]
+    assert [item["id"] for item in first_hand] == [first]  # Spec 038 OC-4
     assert limited == found[:1]
     for item, public in zip(found, rest, strict=True):
         assert item["title"] == public["title"]["en"]

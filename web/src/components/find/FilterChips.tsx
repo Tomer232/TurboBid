@@ -6,8 +6,7 @@ import { useFormats, type Formats } from "@/i18n/format";
 import { Button } from "@/components/ui/button";
 import { BADGE_ORDER, type FindFilters } from "@/lib/api/types";
 
-// A filter chip with its remove control: a rounded outline, not a status pill.
-const CHIP = "type-body-sm inline-flex items-center gap-1 rounded-full border border-line bg-surface-1 ps-2 pe-1";
+const CHIP = "type-body-sm inline-flex items-center gap-1 rounded-full border border-line bg-surface-1 ps-2";
 
 interface Chip {
   filter: keyof FindFilters;
@@ -16,7 +15,7 @@ interface Chip {
 
 /** One chip per filter that was set, in F-1's order. A list of values reads as "any of". */
 function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, formats: Formats): Chip[] {
-  const { max_price, min_year, body_type, fuel, gearbox, min_seats, make, no_red, green } = filters;
+  const { max_price, min_year, body_type, fuel, gearbox, min_seats, max_owners, make, no_red, green } = filters;
   const chips: Chip[] = [];
   if (max_price != null) {
     chips.push({ filter: "max_price", label: t.rich("find.chips.max_price", { price: formats.price(max_price), ...BIDI_TAGS }) });
@@ -28,6 +27,7 @@ function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, fo
   if (fuel?.length) chips.push({ filter: "fuel", label: formats.alternatives(fuel.map((kind) => t(`enums.fuel.${kind}`))) });
   if (gearbox) chips.push({ filter: "gearbox", label: t(`enums.gearbox.${gearbox}`) });
   if (min_seats != null) chips.push({ filter: "min_seats", label: t("find.chips.min_seats", { count: min_seats }) });
+  if (max_owners != null) chips.push({ filter: "max_owners", label: t("find.chips.max_owners", { count: max_owners }) });
   if (make) chips.push({ filter: "make", label: t.rich("find.chips.make", { make, ...BIDI_TAGS }) });
   if (no_red) chips.push({ filter: "no_red", label: t("find.chips.no_red") });
   const greenBadges = BADGE_ORDER.filter((badge) => green?.includes(badge));
@@ -42,8 +42,7 @@ interface FilterChipsProps {
   onRemove: (filter: keyof FindFilters) => void;
 }
 
-/** FC-2, HM-14, HM-15: the filters the API applied, as chips in the page's language, each
- * with a remove control named after its chip. Nothing when no filter was set. */
+/** FC-2, HM-14, HM-15, OC-6: the applied filters as chips in the page's language. */
 export function FilterChips({ filters, onRemove }: FilterChipsProps) {
   const t = useTranslations();
   const formats = useFormats();
@@ -60,21 +59,26 @@ export function FilterChips({ filters, onRemove }: FilterChipsProps) {
         {t("find.remove_filter")}
       </span>
       <ul className="flex flex-wrap gap-2" aria-labelledby={`${id}-label`}>
-        {chips.map(({ filter, label }) => (
-          <li key={filter} className={CHIP} data-filter={filter}>
-            <span id={`${id}-${filter}`}>{label}</span>
-            <Button
-              type="button"
-              variant="quiet"
-              size="inline"
-              className="size-7 rounded-full text-ink-muted no-underline hover:text-ink"
-              aria-labelledby={`${id}-remove ${id}-${filter}`}
-              onClick={() => onRemove(filter)}
-            >
-              <X size={14} strokeWidth={1.5} aria-hidden="true" />
-            </Button>
-          </li>
-        ))}
+        {chips.map(({ filter, label }) => {
+          const readOnly = filter === "max_owners";
+          return (
+            <li key={filter} className={`${CHIP} ${readOnly ? "min-h-7 pe-2" : "pe-1"}`} data-filter={filter}>
+              <span id={`${id}-${filter}`}>{label}</span>
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="inline"
+                  className="size-7 rounded-full text-ink-muted no-underline hover:text-ink"
+                  aria-labelledby={`${id}-remove ${id}-${filter}`}
+                  onClick={() => onRemove(filter)}
+                >
+                  <X size={14} strokeWidth={1.5} aria-hidden="true" />
+                </Button>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </>
   );

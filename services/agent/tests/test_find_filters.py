@@ -30,6 +30,7 @@ F1_FIELDS = {
     "fuel",
     "gearbox",
     "min_seats",
+    "max_owners",
     "make",
     "no_red",
     "green",
@@ -51,7 +52,7 @@ def find(client, text: str = "family car, automatic, up to 80 thousand") -> dict
 def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
     """AC-3 / FA-1, 024 AC-1: one InvokeModel Messages call whose structured output schema
     is F-1 plus `query`, `language` and `intent`, with no `tool_choice` and no sampling
-    parameters."""
+    parameters. Spec 038 AC-3 / OC-3 adds the optional integer `max_owners`."""
     bedrock.replies = [model_reply(gearbox="automatic")]
 
     find(client)
@@ -61,6 +62,7 @@ def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
     assert set(schema["properties"]) == F1_FIELDS | {"query", "language", "intent"}
     assert schema["required"] == ["query", "language", "intent"]
     assert schema["properties"]["intent"]["enum"] == ["find", "sell"]
+    assert schema["properties"]["max_owners"] == {"type": "integer"}
     assert schema["additionalProperties"] is False
     assert "tool_choice" not in call and "tools" not in call
     assert "temperature" not in call and "top_p" not in call and "thinking" not in call
@@ -141,6 +143,7 @@ def test_fa3_valid_filters_are_returned_as_given(client, bedrock):
         "fuel": ["hybrid_petrol"],
         "gearbox": "automatic",
         "min_seats": 7,
+        "max_owners": 2,
         "make": "טויוטה",
         "no_red": True,
         "green": ["car", "seller"],
@@ -185,6 +188,17 @@ def test_ac4_invalid_field_is_dropped_and_named(client, bedrock, caplog):
     assert result["dropped"] == [{"field": "gearbox", "value": "cvt"}]
     (record,) = [r for r in caplog.records if r.message == "find filter dropped"]
     assert (record.field, record.value) == ("gearbox", "cvt")
+
+
+@pytest.mark.parametrize("value", [0, 10, "2", 2.0, True])
+def test_spec038_ac3_invalid_owner_limits_are_dropped(client, bedrock, value: Any) -> None:
+    """OC-3 / NF-25: invalid or non-integer owner limits leave a successful reply."""
+    bedrock.replies = [model_reply(language="he", max_owners=value, make="טויוטה")]
+
+    result = find(client, "טויוטה עם פחות מ-1 ידיים")
+
+    assert result["filters"] == {"make": "טויוטה"}
+    assert result["dropped"] == [{"field": "max_owners", "value": value}]
 
 
 @pytest.mark.parametrize(

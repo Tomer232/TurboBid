@@ -111,6 +111,9 @@ def filter_conditions(filters: FindFilters) -> list[ColumnElement[bool]]:
     if filters.min_seats is not None:
         # A listing with no known seat count compares as null, so it never matches.
         conditions.append(seat_count() >= filters.min_seats)
+    if filters.max_owners is not None:
+        # Zero means the registry had no ownership rows.
+        conditions.append(Listing.car["owner_count"].as_integer().between(1, filters.max_owners))
     if filters.make:
         conditions.append(make_matches(filters.make))
     if filters.no_red:
