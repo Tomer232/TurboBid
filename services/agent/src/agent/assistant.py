@@ -44,6 +44,7 @@ MAX_NOTE_CHARACTERS = 200
 # Five or more digits in a row, also when split by spaces or hyphens as plates and phone
 # numbers are written: a note must not carry a plate, a VIN fragment or a phone number.
 LONG_NUMBER = re.compile(r"\d(?:[- ]?\d){4,}")
+JSON_TEXT_EDGES = re.compile(r'^[\s{}\[\]"]+|[\s{}\[\]"]+$')
 
 ASK_SELLER_RESULT = (
     "The unanswered part will be passed to the seller. Now give your final answer. "
@@ -367,7 +368,10 @@ def answer_of_run(state: AssistantState) -> AnswerOut:
     if final.outcome == "not_provided":
         return not_provided(suggested_document_type)
     proposed = [
-        ProposedSentence(s.text, [ProposedCitation(c.source_id, c.quote) for c in s.citations])
+        ProposedSentence(
+            trim_json_delimiters(s.text),
+            [ProposedCitation(c.source_id, c.quote) for c in s.citations],
+        )
         for s in final.sentences
     ]
     sentences = checked_sentences(proposed, state["sources"])
@@ -390,10 +394,15 @@ def answer_of_run(state: AssistantState) -> AnswerOut:
 def buyer_safe_note(note: str | None) -> str | None:
     """PA-2, NF-24: the note is model text without a quote behind it, so it is shown only
     when short and free of long numbers; otherwise it is dropped and the outcome stands."""
-    note = (note or "").strip()
+    note = trim_json_delimiters(note or "")
     if not note or len(note) > MAX_NOTE_CHARACTERS or LONG_NUMBER.search(note):
         return None
     return note
+
+
+def trim_json_delimiters(text: str) -> str:
+    """The model can leave JSON delimiters inside the edges of a text field."""
+    return JSON_TEXT_EDGES.sub("", text)
 
 
 def not_provided(document_type: Any) -> AnswerOut:

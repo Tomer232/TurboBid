@@ -49,6 +49,10 @@ def test_ac3_unit_restarts_on_failure_and_logs_to_the_journal(service: ServiceLi
     assert unit["WantedBy"] == ["multi-user.target"]
 
 
+def test_ac3_web_treats_sigterm_exit_status_as_success() -> None:
+    assert unit_file("web").get("SuccessExitStatus") == ["143"]
+
+
 @pytest.mark.parametrize(
     "service",
     [service for service in SERVICES if service.health_check != "-"],
