@@ -27,6 +27,7 @@ from agent.schemas import (
     AnswerOut,
     AnswerOutcome,
     DocumentType,
+    FactIn,
     Language,
     SearchMode,
 )
@@ -349,7 +350,7 @@ def render_source(source: Source) -> str:
     )
 
 
-def answer_of_run(state: AssistantState) -> AnswerOut:
+def answer_of_run(state: AssistantState, facts: list[FactIn]) -> AnswerOut:
     """The outcome the caller gets. Only sentences that pass the quote check are kept; with
     none left, the outcome is `not_provided` (QB-5). A final answer that does not fit the
     schema is treated as one with no sentences. The seller request supplies a fallback
@@ -374,7 +375,7 @@ def answer_of_run(state: AssistantState) -> AnswerOut:
         )
         for s in final.sentences
     ]
-    sentences = checked_sentences(proposed, state["sources"])
+    sentences = checked_sentences(proposed, state["sources"], facts)
     if not sentences:
         if state["asked_seller"] or final.outcome == "answer":
             return not_provided(asked_document_type)
