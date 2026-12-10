@@ -497,7 +497,8 @@ def test_ac6_broken_text_layer_repeats_once_with_transcript(client, s3, bedrock)
 
     result = read(client, key)
 
-    assert result["read_method"] == "image"
+    # The quotes are checked against the transcript, but the file has a text layer (045 OR-1).
+    assert result["read_method"] == "text"
     assert [fact["status"] for fact in result["fields"]] == ["verified"]
     schemas = bedrock.reply_schemas()
     assert ["transcript" in schema["required"] for schema in schemas] == [False, True]
@@ -611,7 +612,7 @@ def test_nf17_text_fallback_and_schema_retry_have_separate_budgets(client, s3, b
     bedrock.replies = [NOT_JSON, without_transcript, without_transcript]
     result = read(client, key)
     assert result["unreadable_reason"] == "extraction_invalid"
-    assert result["read_method"] == "image"
+    assert result["read_method"] == "text"
     assert len(bedrock.message_calls) == 3
 
 
@@ -994,3 +995,211 @@ def test_006b_ac14_file_name_never_reaches_model_or_logs(client, s3, bedrock, ca
 
     assert file_name not in repr(bedrock.message_calls)
     assert file_name not in caplog.text
+
+
+# Spec 045. Every plate, VIN, number and name below is made up.
+UNIT_NUMBER = "8806512"
+CERTIFICATE_PAGE = (
+    f"אישור מיגון\nהננו לאשר כי ברכב מס' רשוי/שלדה: {PLATE}\n"
+    f"הותקנה מערכת איתור מספר יחידה {UNIT_NUMBER}"
+)
+
+
+def text_layer_file(s3, monkeypatch, page_texts: dict[int, str]) -> str:
+    """The test PDF's font is Latin-1 only, so the Hebrew text layer is set where pypdf's
+    output is read."""
+    pages = {number: f"{text}\n{FOOTER}" for number, text in page_texts.items()}
+    monkeypatch.setattr(agent.document_source, "pdf_page_texts", lambda data: pages)
+    return put_file(s3, pdf(["Text layer"] * len(pages)), "application/pdf")
+
+
+@pytest.mark.parametrize(
+    ("listing_plate_printed", "outcome"), [(PLATE, "read"), (OTHER_PLATE, "other_car")]
+)
+def test_045_ac6_certificate_printing_the_listing_plate_is_not_another_car(
+    client, s3, bedrock, monkeypatch, listing_plate_printed: str, outcome: str
+) -> None:
+    """045 OC-1, OC-2: the reply names another number printed on the certificate as the
+    plate. Only a certificate that does not print the listing's plate is another car's."""
+    page = CERTIFICATE_PAGE.replace(PLATE, listing_plate_printed)
+    key = text_layer_file(s3, monkeypatch, {1: page})
+    bedrock.replies = [
+        extracted(
+            "other",
+            [
+                field("plate", UNIT_NUMBER, f"מספר יחידה {UNIT_NUMBER}"),
+                field("equipment.1", "מערכת איתור", "הותקנה מערכת איתור"),
+            ],
+        )
+    ]
+
+    assert read(client, key)["outcome"] == outcome
+
+
+def test_045_oc1_listing_plate_in_a_scans_transcript_is_this_car(client, s3, bedrock) -> None:
+    key = put_file(s3, scanned_pdf(1), "application/pdf")
+    plate = field("plate", UNIT_NUMBER, f"מספר יחידה {UNIT_NUMBER}")
+    bedrock.replies = [extracted("other", [plate], transcript=[CERTIFICATE_PAGE])]
+
+    assert read(client, key)["outcome"] == "read"
+
+
+VIN = "TESTVIN0000000045"
+MODEL = "AB12CD"
+# A Ministry licence's text layer holds only the values, glued and partly reversed; the
+# labels are part of the printed form (045 section 1, item 1).
+LICENCE_TEXT_LAYER = (
+    f"{PLATE}M1פרטי נוסעים27/07/2027\n28/07/2406/12/2628/07/24\n4202/7/42\n{VIN}\n{MODEL}\n"
+    "לבן מטאלי235/55R18235/55R18"
+)
+LICENCE_TRANSCRIPT = (
+    f"רישיון רכב\nמספר רכב {PLATE} בתוקף עד 27/07/2027\n"
+    f"מספר שלדה {VIN} דגם {MODEL}\n"
+    "מועד עליה לכביש 07/2024 תאריך בעלות 28/07/24\n"
+    "צבע לבן מטאלי צמיג קדמי 235/55R18 צמיג אחורי 235/55R18"
+)
+LICENCE_FIELDS = [
+    field("plate", PLATE, f"מספר רכב {PLATE}"),
+    field("vin", VIN, f"מספר שלדה {VIN}"),
+    field("model", MODEL, f"דגם {MODEL}"),
+    field("year", 2024, "מועד עליה לכביש 07/2024"),
+    field("validity_date", "2027-07-27", "בתוקף עד 27/07/2027"),
+    field("ownership_date", "2024-07-28", "תאריך בעלות 28/07/24"),
+    # Quoted by value alone, these hold on the text layer, so it is not broken (037a RD-3).
+    field("colour", "לבן מטאלי", "לבן מטאלי"),
+    field("tyre_front", "235/55R18", "235/55R18"),
+    field("tyre_rear", "235/55R18", "235/55R18"),
+]
+
+
+def test_045_ac1_licence_quotes_with_printed_labels_verify(
+    client, s3, bedrock, monkeypatch
+) -> None:
+    """045 LQ-1, LQ-2, OR-1: the labelled quotes fail on the text layer, so the licence is
+    read once more with a transcript, and the reading still reports the text layer."""
+    key = text_layer_file(s3, monkeypatch, {1: LICENCE_TEXT_LAYER})
+    bedrock.replies = [
+        extracted("vehicle_licence", LICENCE_FIELDS),
+        extracted("vehicle_licence", LICENCE_FIELDS, transcript=[LICENCE_TRANSCRIPT]),
+    ]
+
+    result = read(client, key)
+
+    assert result["read_method"] == "text"
+    assert [(f["name"], f["value"], f["status"]) for f in result["fields"]] == [
+        (fact["name"], fact["value"], "verified") for fact in LICENCE_FIELDS
+    ]
+    assert ["transcript" in s["required"] for s in bedrock.reply_schemas()] == [False, True]
+
+
+def test_045_ac2_licence_field_not_printed_or_label_only_stays_unverified(
+    client, s3, bedrock, monkeypatch
+) -> None:
+    """045 LQ-3 on the same licence, after its one transcript reading."""
+    key = text_layer_file(s3, monkeypatch, {1: LICENCE_TEXT_LAYER})
+    wrong = [
+        field("year", 2024, "מועד עליה לכביש"),
+        field("validity_date", "2028-07-27", "בתוקף עד 27/07/2028"),
+        field("ownership_date", "2027-07-27", "תאריך בעלות 28/07/24"),
+    ]
+    reply = [*LICENCE_FIELDS[:3], *wrong, *LICENCE_FIELDS[6:]]
+    bedrock.replies = [
+        extracted("vehicle_licence", reply),
+        extracted("vehicle_licence", reply, transcript=[LICENCE_TRANSCRIPT]),
+    ]
+
+    result = read(client, key)
+
+    assert {f["name"]: f["status"] for f in result["fields"]} == {
+        "plate": "verified",
+        "vin": "verified",
+        "model": "verified",
+        "year": "unverified",
+        "validity_date": "unverified",
+        "ownership_date": "unverified",
+        "colour": "verified",
+        "tyre_front": "verified",
+        "tyre_rear": "verified",
+    }
+    assert len(bedrock.message_calls) == 2
+
+
+def test_045_lq2_licence_confirmed_by_its_text_layer_needs_no_second_call(
+    client, s3, bedrock, monkeypatch
+) -> None:
+    """045 NFR cost: the extra call is only for a licence field the layer cannot confirm."""
+    key = text_layer_file(s3, monkeypatch, {1: LICENCE_TEXT_LAYER})
+    values_only = [
+        field("plate", PLATE, f"מספר רכב {PLATE}"),
+        field("vin", VIN, VIN),
+        field("model", MODEL, MODEL),
+        field("validity_date", "2027-07-27", "27/07/2027"),
+        field("ownership_date", "2024-07-28", "28/07/24"),
+    ]
+    bedrock.replies = [extracted("vehicle_licence", values_only)]
+
+    result = read(client, key)
+
+    assert {f["status"] for f in result["fields"]} == {"verified"}
+    assert len(bedrock.message_calls) == 1
+
+
+# An insurer's no-claims letter whose fonts encode Hebrew as glyph codes (045 section 1,
+# items 2 and 3).
+GLYPH_CODE_LAYER = " ".join(f"/C{code:02X}" for code in range(0x20, 0x40))
+INSURER_LETTER = (
+    "אישור היעדר תביעות\n"
+    f"שנת ביטוח: 2026 מספר רישוי: {PLATE} לא הוגשו תביעות\n"
+    "שנת ביטוח: 2025 לא היה מבוטח בחברתנו\n"
+    "שנת ביטוח: 2024 לא היה מבוטח בחברתנו\n"
+    "תאריך תחילת הפוליסה שבנדון ביום 01/08/26 וסיומה ביום 31/07/27"
+)
+
+
+def test_045_ac4_ac5_insurance_year_takes_the_printed_policy_dates(
+    client, s3, bedrock, monkeypatch
+) -> None:
+    """045 CY-2, CY-3, OR-1: read through the transcript, reported as the original."""
+    key = text_layer_file(s3, monkeypatch, {1: GLYPH_CODE_LAYER})
+    policy_line = INSURER_LETTER.splitlines()[-1]
+    period = [
+        field("claims_period.1.from", "2026-08-01", policy_line),
+        field("claims_period.1.to", "2027-07-31", policy_line),
+        field("claims_period.1.claims_count", 0, "שנת ביטוח: 2026"),
+        field("claims_period.1.basis", "insurer_report", "אישור היעדר תביעות"),
+    ]
+    bedrock.replies = [
+        extracted("claims_report", period),
+        extracted("claims_report", period, transcript=[INSURER_LETTER]),
+    ]
+
+    result = read(client, key)
+
+    assert result["read_method"] == "text"
+    assert [(f["name"], f["value"], f["status"]) for f in result["fields"]] == [
+        ("claims_period.1.from", "2026-08-01", "verified"),
+        ("claims_period.1.to", "2027-07-31", "verified"),
+        ("claims_period.1.claims_count", 0, "verified"),
+        ("claims_period.1.basis", "insurer_report", "verified"),
+    ]
+    prompt = bedrock.message_calls[0]["system"]
+    assert "names only an insurance year (שנת ביטוח)" in prompt
+    assert "give .from and .to from those printed dates and quote that line" in prompt
+    assert "When no dates are printed, omit .from and .to" in prompt
+    assert "(לא היה מבוטח בחברתנו) is never a claims period" in prompt
+
+
+def test_045_ac5_pdf_with_a_page_without_text_layer_reports_image(client, s3, bedrock) -> None:
+    key = put_file(s3, text_pdf([f"Odometer: 123456 km\n{FOOTER}", ""]), "application/pdf")
+    bedrock.replies = [
+        extracted(
+            "other",
+            [field("odometer", 123456, "Odometer: 123456 km")],
+            transcript=["Odometer: 123456 km", "Signature"],
+        )
+    ]
+
+    result = read(client, key)
+
+    assert result["read_method"] == "image"
+    assert result["fields"][0]["status"] == "verified"
