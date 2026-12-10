@@ -982,6 +982,15 @@ class AwaitingReplyList(BaseModel):
     items: list[AwaitingReplyOut] = Field(description="Oldest first")
 
 
+class TranslationIn(RequestModel):
+    part: Literal["question", "reply"] = Field(description="The question's text or its reply")
+    target: Locale = Field(description="The site language to translate into")
+
+
+class TranslationOut(BaseModel):
+    text: str
+
+
 # ---------- the call to agent-service (spec 008, section 4) ----------
 
 
@@ -1245,6 +1254,13 @@ class FindOut(BaseModel):
 
 
 # ---------- the calls to agent-service for find (spec 015, section 4) ----------
+
+
+class TranslationRequest(BaseModel):
+    """agent-service's `POST /internal/v1/translations` body (spec 040b TR-4)."""
+
+    text: str
+    target: Locale
 
 
 class FindFiltersRequest(BaseModel):

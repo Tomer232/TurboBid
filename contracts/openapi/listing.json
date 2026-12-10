@@ -6124,6 +6124,48 @@
         "title": "TransitionIn",
         "type": "object"
       },
+      "TranslationIn": {
+        "additionalProperties": false,
+        "properties": {
+          "part": {
+            "description": "The question's text or its reply",
+            "enum": [
+              "question",
+              "reply"
+            ],
+            "title": "Part",
+            "type": "string"
+          },
+          "target": {
+            "description": "The site language to translate into",
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part",
+          "target"
+        ],
+        "title": "TranslationIn",
+        "type": "object"
+      },
+      "TranslationOut": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TranslationOut",
+        "type": "object"
+      },
       "UnreadCountOut": {
         "properties": {
           "unread_count": {
@@ -8386,6 +8428,90 @@
           }
         },
         "summary": "Reply To Question",
+        "tags": [
+          "questions"
+        ]
+      }
+    },
+    "/api/v1/questions/{question_id}/translation": {
+      "post": {
+        "description": "TR-3: one agent-service call per press. A removed question is not found (spec 033).",
+        "operationId": "translate_question_api_v1_questions__question_id__translation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "question_not_found, reply_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "model_unavailable"
+          }
+        },
+        "summary": "Translate Question",
         "tags": [
           "questions"
         ]

@@ -5,10 +5,12 @@
 - `POST /internal/v1/retrieval/listing-cards`: rank listing cards by a query (spec 004).
 - `POST /internal/v1/listing-texts`: write a listing's title and description (spec 021).
 - `POST /internal/v1/sell/fields` and `/sell/plate-photo`: the sell chat (spec 024).
+- `POST /internal/v1/translations`: translate a question or a reply (spec 040b).
 
 No retries: a failed question is stored as such and the buyer can send it again (QA-11),
 a failed find is the visitor's to retry (FB-8), a seller without generated text types
-it (spec 021 WS-4), and the sell chat's draft stays in the browser (spec 024 SL-8).
+it (spec 021 WS-4), the sell chat's draft stays in the browser (spec 024 SL-8), and a
+failed translation leaves the original text, with the button to press again (TR-2).
 """
 
 from __future__ import annotations
@@ -36,6 +38,8 @@ from listing.schemas import (
     SellField,
     SellFieldsRequest,
     SellFieldsResult,
+    TranslationOut,
+    TranslationRequest,
 )
 
 ANSWERS_PATH = "/internal/v1/answers"
@@ -44,11 +48,14 @@ LISTING_CARDS_PATH = "/internal/v1/retrieval/listing-cards"
 LISTING_TEXTS_PATH = "/internal/v1/listing-texts"
 SELL_FIELDS_PATH = "/internal/v1/sell/fields"
 SELL_PLATE_PHOTO_PATH = "/internal/v1/sell/plate-photo"
+TRANSLATIONS_PATH = "/internal/v1/translations"
 # Spec 024 NFR: a turn answers within 4 s and a photo within 6 s at p95; past this, the
 # seller is better served by "try again".
 SELL_TIMEOUT_SECONDS = 15
 # Spec 021 LS-4: the seller waits at most this long for the generated text.
 LISTING_TEXT_TIMEOUT_SECONDS = 20
+# Spec 040b: the web gives up after 15 s, so listing-service answers its 503 before that.
+TRANSLATION_TIMEOUT_SECONDS = 12
 # Spec 004 caps card ranking at 20 results a call.
 CARD_RANK_MAX_RESULTS = 20
 
@@ -102,6 +109,14 @@ class AgentClient:
         return self._post(
             LISTING_TEXTS_PATH, facts, ListingTextOut, timeout_seconds=LISTING_TEXT_TIMEOUT_SECONDS
         )
+
+    def translate(self, text: str, target: str) -> str:
+        """TR-4: `503 model_unavailable` and a timeout both raise AgentUnavailable."""
+        request = TranslationRequest(text=text, target=target)
+        result = self._post(
+            TRANSLATIONS_PATH, request, TranslationOut, timeout_seconds=TRANSLATION_TIMEOUT_SECONDS
+        )
+        return result.text
 
     def sell_fields(
         self,
