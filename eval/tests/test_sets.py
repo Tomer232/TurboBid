@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import io
+import json
 from pathlib import Path
 
 import pytest
 from eval.cli import RunOptions, run
-from eval.sets import SetsInvalid, load_sets
 from eval_testkit import (
     SETTINGS,
     answer_case,
@@ -17,6 +17,8 @@ from eval_testkit import (
     unanswerable_case,
     write_set,
 )
+
+from eval.sets import SetsInvalid, load_sets
 
 
 def sets_dir(repo: Path) -> Path:
@@ -51,6 +53,19 @@ def test_ac2_a_case_not_reviewed_is_refused_by_name(tmp_path: Path) -> None:
     assert problems_of(tmp_path, ["extraction"]) == [
         "extraction.jsonl line 1 (case x-1): not reviewed"
     ]
+
+
+def test_ac25_r6_full_load_refuses_every_unreviewed_draft_case() -> None:
+    repo = Path(__file__).resolve().parents[2]
+    problems = problems_of(repo, ["extraction", "retrieval", "answers"], partial=False)
+    for name in ("retrieval.jsonl", "answers.jsonl"):
+        rows = (sets_dir(repo) / name).read_text(encoding="utf-8").splitlines()
+        assert rows
+        expected = [
+            f"{name} line {line} (case {json.loads(row)['id']}): not reviewed"
+            for line, row in enumerate(rows, start=1)
+        ]
+        assert [problem for problem in problems if problem.startswith(name)] == expected
 
 
 def test_ac2_a_duplicate_id_is_refused(tmp_path: Path) -> None:

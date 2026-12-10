@@ -1,6 +1,6 @@
 # 013b evaluation questions: review table
 
-Draft of 10 Dec 2026 from the live Audi Q3 evidence and the original Polo GTI job cards (spec 013, D-21). Every case is `reviewed: false` in `retrieval.draft.jsonl` and `answers.draft.jsonl`. For each row, check the question and the expected answer against the source, then mark it OK, edit it, or drop it.
+Draft of 10 Dec 2026 from the live Audi Q3 evidence and the original Polo GTI job cards (spec 013, D-21). Every case is `reviewed: false` in [retrieval.jsonl](../../../eval/sets/retrieval.jsonl) and [answers.jsonl](../../../eval/sets/answers.jsonl). For each row, check the question and the expected answer against the source, then mark it OK, edit it, or drop it.
 
 - Rows `a`/`p` (40): each is one retrieval case (Hebrew, plus English where given) and one answerable answer case, asked in the language in the *Asked* column. The answer passes when every checked fact appears and one cited source is listed.
 - Rows `u` (17) and `i` (3): expected `not_provided`, forwarded to the seller.
