@@ -17,7 +17,7 @@ from agent.assistant import Assistant, answer_of_run, guarded_answer
 from agent.bedrock import BedrockClient, ModelUnavailable
 from agent.db import DB
 from agent.document_text import ListingGuard, listing_private_terms
-from agent.schemas import AnswerIn, AnswerOut
+from agent.schemas import AnswerIn, AnswerOut, FactSource
 from agent.tracing import GuardedTracer
 
 log = logging.getLogger("agent.answers")
@@ -79,8 +79,17 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
 
 
 def listing_guard(db: Session, question: AnswerIn) -> ListingGuard:
-    """The listing's stored private terms; the plate, from the facts, is kept (GD-3)."""
+    """The listing's stored private terms. Kept: the plate (GD-3) and every number from a
+    source other than a document, such as the registry list price (GD-7)."""
     with db.begin():
         terms = listing_private_terms(db, question.listing.id)
-    plates = [str(fact.value) for fact in question.facts if fact.name == "plate"]
-    return ListingGuard(terms, plates)
+    kept = [
+        str(fact.value)
+        for fact in question.facts
+        if fact.name == "plate" or (fact.source != FactSource.document and _is_number(fact.value))
+    ]
+    return ListingGuard(terms, kept)
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)

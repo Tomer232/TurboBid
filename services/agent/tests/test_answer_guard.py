@@ -263,3 +263,54 @@ def test_as5_prompt_says_removed_details_are_never_reconstructed(client, bedrock
     ask(client, body_for(uuid.uuid4(), "What is the owner's ID number?"))
     system = bedrock.message_calls[0]["system"]
     assert "[removed]" in system and "[הוסר]" in system and "declined" in system
+
+
+LIST_PRICE_FACT = {
+    "id": str(uuid.uuid4()),
+    "source": "registry",
+    "name": "list_price_nis",
+    "value": 189900,
+    "as_of": "2026-11-01",
+}
+
+
+def test_gd7_the_registry_list_price_stands_and_a_document_premium_is_masked(
+    client, engine, bedrock
+):
+    """GD-7 as decided in review: money from a source other than a document is kept; a
+    premium in a transcript chunk is masked."""
+    listing_id = uuid.uuid4()
+    _, source_id = seed_transcript(client, engine, listing_id, "Premium 1,250 ₪", [])
+    bedrock.replies = [
+        call("get_facts"),
+        call("search_chunks", query="premium"),
+        answer(
+            sentence(
+                "The list price is 189,900 ₪.",
+                (f"fact:{LIST_PRICE_FACT['id']}", "list_price_nis: 189900"),
+            ),
+            sentence("The premium is 1,250 ₪.", (source_id, "Premium [removed]")),
+        ),
+    ]
+
+    result = ask(
+        client,
+        question_body(listing_id, text="What did it cost?", facts=[PLATE_FACT, LIST_PRICE_FACT]),
+    )
+
+    texts = [item["text"] for item in result["sentences"]]
+    assert texts == ["The list price is 189,900 ₪.", "The premium is [removed]."]
+
+
+def test_gd7_an_amount_only_a_document_holds_is_masked(client, engine, bedrock):
+    """GD-7: with no registry fact holding it, the same amount from a document is masked."""
+    listing_id = uuid.uuid4()
+    _, source_id = seed_transcript(client, engine, listing_id, "Insured value 189,900 ₪", [])
+    bedrock.replies = [
+        call("search_chunks", query="insured value"),
+        answer(sentence("It is insured for 189,900 ₪.", (source_id, "Insured value [removed]"))),
+    ]
+
+    result = ask(client, body_for(listing_id, "What is it insured for?"))
+
+    assert result["sentences"][0]["text"] == "It is insured for [removed]."

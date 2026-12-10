@@ -161,3 +161,16 @@ def test_removal_mark_follows_the_dominant_script() -> None:
 )
 def test_israeli_id_check_digit(digits: str, valid: bool) -> None:
     assert is_valid_israeli_id(digits) is valid
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["The list price is 189,900 ₪.", "List price ₪189900", "מחיר מחירון 189,900 ש״ח"],
+)
+def test_gd7_a_kept_amount_stands_with_separators_and_a_currency_sign(text: str) -> None:
+    assert guard_text(text, [], ["189900"]) == text
+
+
+def test_gd7_an_amount_that_is_not_kept_is_masked() -> None:
+    assert guard_text("Premium 1,250 ₪", [], ["189900"]) == f"Premium {E}"
+    assert guard_text("Total 1,189,900 ₪", [], ["189900"]) == f"Total {E}"

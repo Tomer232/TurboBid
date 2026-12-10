@@ -234,20 +234,22 @@ def _value_spans(pattern: re.Pattern[str], text: str) -> list[Span]:
 
 def _kept_spans(text: str, kept_values: Iterable[str]) -> list[Span]:
     """Where the kept values stand in `text`, written with or without separators: the plate
-    `1234567` is found as `12-345-67` too. Digits just before or after it, even across a
-    hyphen or space, mean it is part of a longer number, such as a phone number."""
+    `1234567` is found as `12-345-67` and a kept price `189900` as `189,900 ₪` or `₪189900`
+    (GD-7). Digits just before or after it, even across a separator, mean it is part of a
+    longer number, such as a phone number."""
     spans: list[Span] = []
     for value in kept_values:
         characters = "".join(char for char in value if char.isalnum())
         if not characters:
             continue
-        whole = rf"(?<![0-9A-Za-z])(?<!\d[- ]){_separated(characters)}(?![0-9A-Za-z])(?![- ]\d)"
+        written = rf"(?:{_CURRENCY}\s*)?{_separated(characters, '[-., ]')}(?:\s*{_CURRENCY})?"
+        whole = rf"(?<![0-9A-Za-z])(?<!\d[-., ]){written}(?![0-9A-Za-z])(?![-., ]\d)"
         spans += [match.span() for match in re.finditer(whole, text, re.IGNORECASE)]
     return spans
 
 
-def _separated(characters: str) -> str:
-    return "[- ]?".join(re.escape(char) for char in characters)
+def _separated(characters: str, separator: str = "[- ]") -> str:
+    return f"{separator}?".join(re.escape(char) for char in characters)
 
 
 def _outside(spans: list[Span], kept: list[Span]) -> list[Span]:
