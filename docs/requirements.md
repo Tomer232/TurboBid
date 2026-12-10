@@ -233,6 +233,9 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 | B-10 | Closing is idempotent. A duplicate or late close message changes nothing | M |
 | B-11 | Anti-sniping: a bid in the last 2 minutes extends the auction by 2 minutes | C |
 | B-12 | Reserve price: optional, set by the seller at creation, at or above the starting price, never shown to buyers. The listing shows only "reserve met" or "reserve not met" | M |
+| B-13 | The maximum bid is ₪5,000,000. The bid route refuses a higher amount with `422 bid_too_high` and `maximum_bid` in the body; the web form refuses it with its own localized message before sending (Tomer, 10 Dec 2026, spec 044) | M |
+| B-14 | The web asks the user to confirm the exact amount in a dialog before a bid is sent: Confirm places it, Edit (or Escape) returns to the field with the amount kept and sends nothing (Tomer, 10 Dec 2026, spec 044) | M |
+| B-15 | The bid field prefilled with the minimum selects its value on focus, so typing replaces the minimum instead of appending to it (spec 044) | M |
 
 ## 9. Notifications (N)
 
