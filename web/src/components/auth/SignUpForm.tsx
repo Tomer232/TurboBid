@@ -35,6 +35,7 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
         {problem && <ProblemMessage problem={problem} />}
         <TextField
           label={t("email")}
+          hint={t("email_hint")}
           name="email"
           type="email"
           autoComplete="email"
