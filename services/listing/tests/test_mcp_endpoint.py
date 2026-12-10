@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from find_testkit import live_car
 from listing.app import create_app
 from listing.listing_card import badge_name, label, reason_text, ui_catalogue
+from listing.mcp_endpoint import ListingMCP
 from listing.models import Badge, Document, Fact, Listing
 from listing.settings import Settings
 from listing_testkit import create_listing, sign_up
@@ -67,6 +68,15 @@ def tool_error(result: CallToolResult) -> str:
     assert result.isError
     assert isinstance(result.content[0], TextContent)
     return result.content[0].text
+
+
+@pytest.mark.nodb
+def test_mcp_initialization_reports_listing_version() -> None:
+    app = FastAPI(version="0.1.0", description="TurboBid listing-service description")
+    options = ListingMCP(app).server.create_initialization_options()
+
+    assert options.server_name == "TurboBid"
+    assert options.server_version == app.version
 
 
 @pytest.mark.nodb
