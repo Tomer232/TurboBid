@@ -8,8 +8,10 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels its older run. Every push to main gets its own group, so a
+# run on main is never cancelled or replaced and each merge reaches Deploy.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -25,11 +27,53 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check --output-format=github .
       - run: uv run ruff format --check .
+      - name: Changelog fragments are well formed
+        run: uv run python scripts/changelog.py check
+      - name: pytest (scripts)
+        run: uv run pytest -q scripts/tests
 
-  test:
-    name: test (pytest, Postgres 16 + pgvector)
-    needs: lint
+  changes:
+    name: changes (code or docs only)
     runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      # On a PR the checkout is GitHub's merge commit: its first parent is the base branch.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: diff
+        name: Did anything besides docs change?
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Read the list first so a failed diff fails the step instead of skipping the tests.
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          code=false
+          while read -r path; do
+            echo "$path"
+            case "$path" in
+              # The web build reads the design tokens and a listing test reads the README.
+              docs/design/* | README.md) code=true ;;
+              docs/* | .claude/* | changelog.d/*) ;;
+              */*) code=true ;;
+              *.md) ;;
+              *) code=true ;;
+            esac
+          done <<< "$changed"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  test-shard:
+    name: test shard ${{ matrix.shard }}/2 (pytest, Postgres 16 + pgvector)
+    needs: [lint, changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -46,6 +90,9 @@ jobs:
           --health-retries 30
     env:
       TEST_DATABASE_URL: postgresql+psycopg://turbobid:turbobid@localhost:5432/turbobid_test
+      # services/listing/tests/conftest.py keeps every second test for this shard.
+      TEST_SHARD_INDEX: ${{ matrix.shard }}
+      TEST_SHARD_TOTAL: 2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -54,6 +101,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
       - name: OpenAPI contract is current (NF-35)
+        if: matrix.shard == 1
         run: uv run python -m listing.openapi --check
       - name: pytest (libs/common, services/listing)
         run: uv run pytest -q libs/common/tests services/listing/tests --junitxml=pytest-report.xml
@@ -61,12 +109,31 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pytest-report
+          name: pytest-report-${{ matrix.shard }}
           path: pytest-report.xml
+
+  # Branch protection requires this name. It passes when every shard passed, or when the
+  # shards were skipped because the PR changes only docs.
+  test:
+    name: test (pytest, Postgres 16 + pgvector)
+    if: always()
+    needs: [changes, test-shard]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every shard passed
+        env:
+          CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ needs.test-shard.result }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" = "skipped" ] && [ "$CODE_CHANGED" = "false" ]; then continue; fi
+            if [ "$result" != "success" ]; then echo "::error::a needed job ended $result"; exit 1; fi
+          done
 
   test-agent:
     name: test agent (pytest, Postgres 16 + pgvector, Bedrock mocked)
-    needs: lint
+    needs: [lint, changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -105,7 +172,8 @@ jobs:
 
   test-worker:
     name: test worker (pytest, SQS/Scheduler/listing-service mocked)
-    needs: lint
+    needs: [lint, changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -125,7 +193,8 @@ jobs:
 
   test-eval:
     name: test eval runner (pytest, services, Bedrock and Langfuse mocked)
-    needs: lint
+    needs: [lint, changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -145,6 +214,8 @@ jobs:
 
   infra:
     name: infra (terraform fmt, validate, test with AWS mocked)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -163,7 +234,8 @@ jobs:
 
   deploy-files:
     name: deploy files (proxy routes, units, deploy script, settings sources)
-    needs: lint
+    needs: [lint, changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     env:
       CADDY_VERSION: "2.10.0"
@@ -188,14 +260,15 @@ jobs:
           name: pytest-deploy-report
           path: pytest-deploy-report.xml
 
-  web:
-    name: web (lint, types, Vitest, build, Playwright with the API mocked)
+  web-static:
+    name: web static (lint, types, Vitest, build)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: web
     env:
-      # The build bakes this into its /api rewrites; the browser tests start a mock API here.
       LISTING_API_URL: http://127.0.0.1:4010
     steps:
       - uses: actions/checkout@v4
@@ -211,13 +284,69 @@ jobs:
       - run: npm run check:styles
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+
+  # Each shard builds and serves its own app and mock API, so `workers: 1` state isolation
+  # holds inside a shard; every spec file resets the mock API before its tests.
+  web-e2e:
+    name: web e2e shard ${{ matrix.shard }}/3 (Playwright with the API mocked)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: web
+    env:
+      # The build bakes this into its /api rewrites; the browser tests start a mock API here.
+      LISTING_API_URL: http://127.0.0.1:4010
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - id: playwright
+        name: Resolved Playwright version
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+      # The browser download is cached per Playwright version; the OS packages are not.
+      - id: browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - run: npx playwright test --shard=${{ matrix.shard }}/3
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             web/playwright-report
             web/test-results
+
+  # Branch protection requires this name; same rule as the `test` job above.
+  web:
+    name: web (lint, types, Vitest, build, Playwright with the API mocked)
+    if: always()
+    needs: [changes, web-static, web-e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Static checks and every shard passed
+        env:
+          CODE_CHANGED: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ needs.web-static.result }} ${{ needs.web-e2e.result }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" = "skipped" ] && [ "$CODE_CHANGED" = "false" ]; then continue; fi
+            if [ "$result" != "success" ]; then echo "::error::a needed job ended $result"; exit 1; fi
+          done
