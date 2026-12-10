@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from sqlalchemy.orm import Session
 from tb_common.openapi import errors
+from tb_common.private_text import guard_text
 
 from agent.bedrock import BedrockClient
 from agent.chunking import document_pieces
@@ -83,7 +84,7 @@ def read_document(body: ReadDocumentIn, request: Request, db: DB) -> DocumentRea
     except Exception as exc:
         bedrock.tracer.end(trace, error=type(exc).__name__)
         raise
-    bedrock.tracer.end(trace, output=reading_trace_output(reading))
+    bedrock.tracer.end(trace, output=reading_trace_output(reading, personal_details, body.plate))
     log.info(
         "document read",
         extra={
@@ -97,8 +98,19 @@ def read_document(body: ReadDocumentIn, request: Request, db: DB) -> DocumentRea
     return reading
 
 
-def reading_trace_output(reading: DocumentReading) -> dict[str, Any]:
-    return reading.model_dump(mode="json", include={"document_type", "outcome", "fields"})
+def reading_trace_output(
+    reading: DocumentReading, private_terms: list[str], listing_plate: str | None
+) -> dict[str, Any]:
+    """NF-26: the Langfuse copy of the reading passes the buyer guard (043 GD-1). The reading
+    itself keeps the VIN for the seller (GD-5), and the reader's scrub misses a name after its
+    label and an amount printed without a currency."""
+    kept_values = [listing_plate] if listing_plate else []
+    output = reading.model_dump(mode="json", include={"document_type", "outcome", "fields"})
+    for field in output["fields"]:
+        field["quote"] = guard_text(field["quote"], private_terms, kept_values)
+        if isinstance(field["value"], str):
+            field["value"] = guard_text(field["value"], private_terms, kept_values)
+    return output
 
 
 def today_utc() -> date:

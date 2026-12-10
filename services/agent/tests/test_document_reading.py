@@ -12,7 +12,16 @@ from typing import Any
 
 import agent
 import pytest
+from agent.document_reading import reading_trace_output
 from agent.models import Chunk
+from agent.schemas import (
+    DocumentReading,
+    DocumentType,
+    FieldStatus,
+    ReadField,
+    ReadMethod,
+    ReadOutcome,
+)
 from agent.tracing import Tracer
 from agent_testkit import (
     BUCKET,
@@ -938,6 +947,95 @@ def test_ac10_trace_and_logs_hold_no_transcript_or_dropped_facts(
     ):
         assert private not in observed
     assert [fact["name"] for fact in result["fields"]] == ["service_visit.1.kind"]
+
+
+# Made up: a 17-character VIN in the valid format, a name and an amount.
+TRACE_VIN = "ZZZ1FAKE2345VN678"
+TRACE_NAME = "Dana Fictional"
+TRACE_AMOUNT = "1,250"
+
+
+def test_nf26_gd5_trace_output_masks_vin_name_and_money_and_keeps_the_plate() -> None:
+    """NF-26, 043 GD-5: the reading's structure reaches Langfuse, its private text does not."""
+    reading = DocumentReading(
+        document_id=uuid.uuid4(),
+        outcome=ReadOutcome.read,
+        document_type=DocumentType.garage_invoice,
+        read_method=ReadMethod.text,
+        fields=[
+            ReadField(
+                name="plate",
+                value=PLATE,
+                quote="Plate: 12-345-67",
+                page=1,
+                status=FieldStatus.verified,
+            ),
+            ReadField(
+                name="vin",
+                value=TRACE_VIN,
+                quote=f"מספר שלדה {TRACE_VIN}",
+                page=1,
+                status=FieldStatus.verified,
+            ),
+            ReadField(
+                name="service_visit.1.work",
+                value=f"{TRACE_NAME} collected the car",
+                quote=f"Collected by {TRACE_NAME}",
+                page=2,
+                status=FieldStatus.unverified,
+            ),
+            ReadField(
+                name="note.1",
+                value=f"Paid {TRACE_AMOUNT} ₪",
+                quote=f"Total: {TRACE_AMOUNT}",
+                page=2,
+                status=FieldStatus.verified,
+            ),
+            ReadField(
+                name="service_visit.1.odometer",
+                value=123456,
+                quote="Odometer: 123456 km",
+                page=2,
+                status=FieldStatus.verified,
+            ),
+        ],
+    )
+
+    output = reading_trace_output(reading, [TRACE_NAME], PLATE)
+
+    traced = json.dumps(output, ensure_ascii=False)
+    for private in (TRACE_VIN, TRACE_NAME, TRACE_AMOUNT):
+        assert private not in traced
+    assert output["document_type"] == "garage_invoice" and output["outcome"] == "read"
+    assert [(f["name"], f["status"], f["page"]) for f in output["fields"]] == [
+        (f.name, f.status, f.page) for f in reading.fields
+    ]
+    plate, _, _, _, odometer = output["fields"]
+    assert (plate["value"], plate["quote"]) == (PLATE, "Plate: 12-345-67")
+    assert (odometer["value"], odometer["quote"]) == (123456, "Odometer: 123456 km")
+
+
+def test_nf26_reading_returned_keeps_the_vin_that_the_trace_masks(
+    client, s3, bedrock, install_bedrock, monkeypatch
+) -> None:
+    """NF-26, 043 GD-5: only the Langfuse copy is masked; the seller's reading is unchanged."""
+    langfuse = FakeLangfuse()
+    install_bedrock(bedrock, Tracer(langfuse))
+    page = f"Vehicle licence\nPlate {PLATE}\nChassis {TRACE_VIN}"
+    key = text_layer_file(s3, monkeypatch, {1: page})
+    facts = [field("plate", PLATE, f"Plate {PLATE}"), field("vin", TRACE_VIN, TRACE_VIN)]
+    bedrock.replies = [extracted("vehicle_licence", facts)]
+
+    result = read(client, key)
+
+    assert [(f["name"], f["value"]) for f in result["fields"]] == [
+        ("plate", PLATE),
+        ("vin", TRACE_VIN),
+    ]
+    (trace,) = [o for o in langfuse.observations if o.started["as_type"] == "span"]
+    (update,) = [u["output"] for u in trace.updates if "output" in u]
+    assert [f["value"] for f in update["fields"]] == [PLATE, "[removed]"]
+    assert TRACE_VIN not in json.dumps(langfuse.observations, default=vars)
 
 
 def test_va2_oversized_text_never_leaves_the_reader(client, s3, bedrock, install_bedrock) -> None:
