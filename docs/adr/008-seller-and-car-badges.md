@@ -66,6 +66,8 @@ A service visit's kind is judged from the description of the work, never from a 
 
 ### 3. Privacy by construction
 
+> Superseded by ADR 009 (10 Dec 2026): page text is now stored as a transcript and guarded at every output. The scrub of facts below still holds.
+
 - Page text and transcripts are used inside the reading request and are not stored.
 - The chunks the assistant retrieves are built from a document's stored facts, not from its pages.
 - Code scrubs every stored value and quote for ID numbers, phone numbers, emails and money amounts. The allowlist is the main defence; the scrub is the second.

@@ -145,7 +145,7 @@ const EQUIPMENT_QUESTIONS = {
       {
         question: "What was the list price when new?",
         sentence: "The list price when new was ₪302,600.",
-        quote: "List price when new (₪): 302600",
+        quote: "List price when new (₪): 302,600",
       },
       { question: "Does it have a reverse camera?", sentence: "The car has a reverse camera.", quote: "Reverse camera: Yes" },
     ],
@@ -158,7 +158,7 @@ const EQUIPMENT_QUESTIONS = {
       {
         question: "מה היה מחיר המחירון כשהרכב היה חדש?",
         sentence: "מחיר המחירון כחדש היה 302,600 ₪.",
-        quote: "מחיר מחירון כחדש (₪): 302600",
+        quote: "מחיר מחירון כחדש (₪): 302,600",
       },
       { question: "יש לרכב מצלמת רוורס?", sentence: "לרכב יש מצלמת רוורס.", quote: "מצלמת רוורס: כן" },
     ],
