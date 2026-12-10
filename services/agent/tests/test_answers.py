@@ -283,8 +283,8 @@ def test_spec036_ac10_hybrid_fact_answers_both_parts_of_the_charging_question(
         "value": "hybrid",
         "as_of": "2026-12-01",
     }
-    quote = "drive_technology: hybrid"
-    answer_text = "Yes, it is a regular hybrid and does not charge from a socket."
+    quote = "a regular hybrid, not a plug-in, and not charged from a socket"
+    answer_text = "Yes, it is a regular hybrid, not a plug-in, and does not charge from a socket."
     bedrock.replies = [
         call("get_facts"),
         answer(sentence(answer_text, (f"fact:{fact_id}", quote))),
@@ -302,9 +302,8 @@ def test_spec036_ac10_hybrid_fact_answers_both_parts_of_the_charging_question(
     sent = tool_results_sent(bedrock, 1)
     assert (
         f'<source id="fact:{fact_id}" kind="fact" scope="listing">\n'
-        "<note>From the national vehicle registry. "
-        "This car is a regular hybrid, not a plug-in, and is not charged from a socket.</note>\n"
-        f"<text>\n{quote}\nas of 2026-12-01\n</text>"
+        "<note>From the national vehicle registry.</note>\n"
+        f"<text>\ndrive_technology: hybrid ({quote})\nas of 2026-12-01\n</text>"
     ) in sent
     assert result["outcome"] == "answered"
     assert result["suggested_document_type"] is None

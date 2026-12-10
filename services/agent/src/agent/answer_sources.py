@@ -34,9 +34,9 @@ FACT_ORIGINS = {
 }
 
 DRIVE_TECHNOLOGY_MEANINGS = {
-    "conventional": "This car is not a hybrid.",
-    "hybrid": "This car is a regular hybrid, not a plug-in, and is not charged from a socket.",
-    "plug_in_hybrid": "This car is a plug-in hybrid charged from a socket.",
+    "conventional": "not a hybrid",
+    "hybrid": "a regular hybrid, not a plug-in, and not charged from a socket",
+    "plug_in_hybrid": "a plug-in hybrid charged from a socket",
 }
 
 
@@ -69,7 +69,12 @@ def context_sources(question: AnswerIn) -> list[Source]:
 
 
 def fact_source(fact: FactIn) -> Source:
-    lines = [f"{fact.name}: {display_value(fact.value)}", f"as of {as_date(fact.as_of)}"]
+    value_text = display_value(fact.value)
+    if fact.name == "drive_technology" and isinstance(fact.value, str):
+        meaning = DRIVE_TECHNOLOGY_MEANINGS.get(fact.value)
+        if meaning:
+            value_text = f"{value_text} ({meaning})"
+    lines = [f"{fact.name}: {value_text}", f"as of {as_date(fact.as_of)}"]
     if fact.quote:
         lines.append(f"document text: {fact.quote}")
     if fact.source == FactSource.document:
@@ -77,10 +82,6 @@ def fact_source(fact: FactIn) -> Source:
         note = f"Read from the seller's document ({document_type}), page {fact.page}."
     else:
         note = FACT_ORIGINS[fact.source]
-    if fact.name == "drive_technology" and isinstance(fact.value, str):
-        meaning = DRIVE_TECHNOLOGY_MEANINGS.get(fact.value)
-        if meaning:
-            note = f"{note} {meaning}"
     return Source(
         id=f"fact:{fact.id}",
         kind=CitationKind.fact,
