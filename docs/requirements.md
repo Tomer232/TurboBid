@@ -150,13 +150,13 @@ The model reads documents. Code decides everything in this section.
 | C-9 | A badge is stored with at least one reason. Each reason has the rule id, the facts it used, and their sources and dates. A badge without a reason is rejected on write, in code | M |
 | C-10 | No model output can set a badge green or red. Badge code takes validated evidence in and gives colours and reasons out, and has no Bedrock dependency. The one model-derived input is the exterior colour review (C-20): its paint label is compared in code and can only add a yellow Seller reason (ADR 007) | M |
 | C-11 | The listing shows the registry data date and each document's type and issue date | M |
-| C-12 | **Coverage.** Each badge shows how many of its possible sources were present ("based on 2 of 4 sources") and names the missing ones | M |
+| C-12 | **Coverage.** Each badge shows how many of its possible sources were present ("based on 2 of 4 sources") and names the missing ones. Only sources the badge can require count: an optional source is never "missing" (045) | M |
 | C-13 | **Seller nudge.** For each badge that is not green, the seller sees which document would improve it. Computed from the rules, not by a model | M |
 | C-14 | The listing carries a fixed notice of what is not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim | M |
 | C-15 | A seller sees check progress while the listing is in `checking`: each document as pending, running, done or failed, then the badges | S |
 | C-16 | **Trust rank.** A sort key stored on the listing: no red badge first; then more green badges; then higher coverage; then the newest document date. A listing with only grey badges ranks above any listing with a red one. The number is never shown | M |
 | C-17 | **Expiry.** A claims report covers the ownership window only up to its own issue date, and the window ends 30 days before today, so a report older than 30 days leaves a gap and the Seller badge drops to yellow. An inspection counts for 90 days; after that it is a notice and counts for nothing. A nightly job re-evaluates | M |
-| C-18 | Only an original PDF with a text layer counts toward claims coverage. A photo or scan of a claims report does not complete the window, and the reason says so | S |
+| C-18 | Only an original PDF with a text layer counts toward claims coverage, even when that layer is garbled (045 OR-1). A photo, or a PDF with a page without a text layer, does not complete the window, and the reason says so | S |
 | C-19 | Per-model statistics (G-13) appear beside the badges as context, labelled as about the model. They never change a colour | S |
 | C-20 | **Exterior colour check.** One vision generation uses the gallery as one source beside the accepted licence and transport registry. Three usable, mutually compatible observations clear the colour check. Every clear conflict is visible with its source labels. Missing or unusable sources leave the check incomplete when there is no known conflict. A photo disagreement can add a yellow Seller reason. Changes refresh the evidence without a model call on reads or nightly badge evaluation. See spec 029. | S |
 
@@ -173,7 +173,7 @@ The full rule table, with rule ids, is in `docs/specs/037b-two-badge-rules.md`.
 | Green | Every required item is present |
 | Grey | Not used |
 
-A pre-purchase inspection is optional: it raises coverage and is never required.
+A pre-purchase inspection is optional: it is never required and never counts toward coverage (045 CV-1).
 
 **Car: what does the evidence show?**
 
