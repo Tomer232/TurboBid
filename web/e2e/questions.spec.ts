@@ -75,7 +75,7 @@ const FUEL_QUESTIONS = {
   he: {
     question: "איזה דלק הרכב צורך?",
     askLabel: "שאלה על הרכב",
-    askButton: "שליחת השאלה",
+    askButton: "שליחה",
     sentence: "הרכב מונע בבנזין.",
     readable: "דלק: בנזין",
     registry: "מאגר משרד התחבורה, נתונים מתאריך",
@@ -152,7 +152,7 @@ const EQUIPMENT_QUESTIONS = {
   },
   he: {
     askLabel: "שאלה על הרכב",
-    askButton: "שליחת השאלה",
+    askButton: "שליחה",
     registry: "מאגר משרד התחבורה, נתונים מתאריך",
     questions: [
       {
@@ -202,7 +202,7 @@ const TYRE_QUESTIONS = {
   he: {
     question: "מה מידת הצמיג האחורי ברישיון, ועד מתי הוא בתוקף?",
     askLabel: "שאלה על הרכב",
-    askButton: "שליחת השאלה",
+    askButton: "שליחה",
     sentence: "מידת הצמיג האחורי היא 205/55R16.",
     source: "רישיון רכב, עמוד 1",
     noteLabel: "הערת העוזר",
