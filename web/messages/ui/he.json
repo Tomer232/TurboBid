@@ -312,6 +312,7 @@
     "password_hint": "לפחות 8 תווים.",
     "display_name": "שם לתצוגה",
     "display_name_hint": "משתמשים אחרים רואים רק את השם הזה.",
+    "email_hint": "נשלח אליך מייל אישור מ-AWS Notifications. יש ללחוץ על הקישור שבו פעם אחת כדי לקבל מיילים מ-TurboBid.",
     "sign_in_submit": "כניסה",
     "sign_up_submit": "יצירת חשבון",
     "submitting": "שולח",

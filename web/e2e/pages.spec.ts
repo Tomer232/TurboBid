@@ -39,7 +39,9 @@ test.describe("AC-9: sign up and sign out", () => {
     await page.getByRole("button", { name: "Create account" }).click();
 
     await expect(page.locator("main").getByRole("alert")).toHaveText("Some fields need a change.");
-    await expect(page.getByLabel("Email")).toHaveAccessibleDescription("This value is not valid.");
+    await expect(page.getByLabel("Email")).toHaveAccessibleDescription(
+      "We'll send a confirmation email from AWS Notifications. Click its link once to get TurboBid emails. This value is not valid.",
+    );
     await expect(page.getByLabel("Display name")).toHaveAccessibleDescription(/This is too short\./);
   });
 });

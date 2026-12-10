@@ -2,7 +2,23 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { jsonResponse, renderInApp } from "../../../test/render";
+import { SignInForm } from "./SignInForm";
 import { SignUpForm } from "./SignUpForm";
+
+const englishConfirmationHint =
+  "We'll send a confirmation email from AWS Notifications. Click its link once to get TurboBid emails.";
+const confirmationHints = [
+  {
+    locale: "en",
+    emailLabel: "Email",
+    hint: englishConfirmationHint,
+  },
+  {
+    locale: "he",
+    emailLabel: "אימייל",
+    hint: "נשלח אליך מייל אישור מ-AWS Notifications. יש ללחוץ על הקישור שבו פעם אחת כדי לקבל מיילים מ-TurboBid.",
+  },
+] as const;
 
 async function fillAndSend() {
   await userEvent.type(screen.getByLabelText("Email"), "new@example.test");
@@ -12,6 +28,20 @@ async function fillAndSend() {
 }
 
 describe("sign up (W-5)", () => {
+  it.each(confirmationHints)("N-6: shows the $locale confirmation hint on sign-up", ({ locale, emailLabel, hint }) => {
+    renderInApp(<SignUpForm nextPath="/" />, { locale });
+
+    expect(screen.getByText(hint)).toBeVisible();
+    expect(screen.getByLabelText(emailLabel)).toHaveAccessibleDescription(hint);
+  });
+
+  it.each(confirmationHints)("N-6: omits the $locale confirmation hint from sign-in", ({ locale, emailLabel, hint }) => {
+    renderInApp(<SignInForm nextPath="/" />, { locale });
+
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(emailLabel)).not.toHaveAccessibleDescription();
+  });
+
   it("sends email, display name, password and the page's locale", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       jsonResponse(201, { id: "u-1", display_name: "Noa", locale: "he", created_at: "2026-12-04T10:00:00Z" }),
@@ -49,7 +79,9 @@ describe("sign up (W-5)", () => {
     await fillAndSend();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Some fields need a change.");
-    expect(screen.getByLabelText("Email")).toHaveAccessibleDescription("This value is not valid.");
+    expect(screen.getByLabelText("Email")).toHaveAccessibleDescription(
+      `${englishConfirmationHint} This value is not valid.`,
+    );
     expect(screen.getByLabelText("Display name")).toHaveAccessibleDescription(
       "Other people see only this name. This is too short.",
     );
