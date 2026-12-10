@@ -6,6 +6,7 @@ named in it is dropped and recreated, then migrated from empty to head.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -36,6 +37,21 @@ from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 TEST_SECRET = "test-secret-" + "s" * 40
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """CI splits this suite over parallel jobs: with TEST_SHARD_INDEX (1-based) and
+    TEST_SHARD_TOTAL set, keep every TEST_SHARD_TOTAL-th test. Taking tests round-robin
+    spreads the slow files over every shard."""
+    index = os.environ.get("TEST_SHARD_INDEX")
+    total = os.environ.get("TEST_SHARD_TOTAL")
+    if not index or not total:
+        return
+    shard = int(index) - 1
+    kept = [item for position, item in enumerate(items) if position % int(total) == shard]
+    deselected = [item for position, item in enumerate(items) if position % int(total) != shard]
+    config.hook.pytest_deselected(items=deselected)
+    items[:] = kept
 
 
 @pytest.fixture(scope="session")
