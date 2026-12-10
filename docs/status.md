@@ -134,7 +134,7 @@ Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The 
 - [ ] Sell in chat on the site with a plate that is not listed yet (024 AC-24)
 - [ ] Seller-side controls on the Audi with Tomer's login: edit a reply, remove a question, Publish as is (033, 034)
 - [ ] Look at the site: 023 AC-16 in both languages, 021 AC-30, 022 AC-15, the sell view (024c), the real photos on the ten listings
-- [ ] `docs/spec.md` is still 4 pages after 024b's 120 words
+- [ ] `docs/spec.md` page count: 4 pages at 10 pt and 1.5 cm margins, 6 at 11 pt (1,885 words after the 10 Dec audit trim). Tomer decides whether to cut further
 - [ ] Langfuse, Settings, Models: add a price for `amazon.titan-embed-text-v2:0` (NF-20)
 - [ ] Decide what the next Builder takes: the notifications list (N-7, W-8) or only the small fixes below
 
@@ -148,14 +148,14 @@ Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The 
 
 **Buildable without Tomer, not started (all should-level or small)**
 
-- [ ] In-app notifications list with an unread count (N-7, W-8, 009 N-7.a and AC-13): needs a short spec first
+- [ ] In-app notifications list with an unread count (N-7, W-8, 009 N-7.a and AC-13): the listing-service routes and their test exist (`notifications.py:157`, `:196`); only the web page is missing (spec 040)
 - [ ] The MCP server reports the service description as its `version`
 - [ ] The sign-up page does not say that emails need the SNS confirmation link
 - [ ] A too-low bid is stopped by the browser's validation bubble, in the browser's language
 - [ ] The eval runner judges only `answered`; `partly_answered` is neither judged nor counted as forwarded (`eval/src/eval/runner.py`). Needs a decision in spec 013 before 013b
 - [ ] The assistant does not read `hybrid` as "not plug-in" (031 section 8, out of scope there)
 - [ ] The nightly `registry.sync` (02:00) and `badges.reevaluate` (04:00) fire while the instance is stopped and run at the next start: decide whether to move them
-- [ ] `docs/spec.md` and `docs/requirements.md` still list the registry facts without those of 030, 032 and 036
+- [x] `docs/spec.md` and `docs/requirements.md` list the registry facts of 030, 032 and 036 (10 Dec audit, [promised vs built](audit/2026-12-10-promised-vs-built.md), which also holds the gap list for 13 and 15 Dec)
 - [ ] `docs/design/` is still the US-era copy: refresh it from the design system
 - [ ] 011 AC-9 (a broken commit leaves the previous release serving) and 024d (photo check in the sell chat): on hold since 8 Dec
 - [ ] R-10 trigram matching: only if 013b shows it raises recall@5
