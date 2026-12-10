@@ -201,7 +201,7 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 | Q-5 | The seller's reply is published on the listing, labelled as the seller's statement and not verified. Questions and answers are public on the listing | M |
 | Q-6 | The assistant declines anything that is not about this listing, its model, finding a car or listing the user's own car (Q-16), and gives no buy, sell or bid advice | M |
 | Q-7 | Retrieval for a listing reads only that listing's facts, chunks and seller statements, plus statistics for its model. Another listing's documents can never be retrieved | M |
-| Q-8 | Rate limit: 10 questions per user per listing per hour, else `429` | S |
+| Q-8 | Rate limit: 30 questions per user per listing per hour, and 100 per user per hour across all listings, else `429`. At $0.03 a question at most, one user can spend at most $3 an hour | S |
 | Q-9 | Published seller replies become retrievable for later questions, at the "seller's statement" level | S |
 | Q-10 | Follow-up questions that use the earlier turns of the same chat | C |
 | Q-11 | **Find me a car.** From the browse page, a user describes what they need in plain words. One model call fills the typed filter set (Q-12), listing-service runs the search, and the page shows up to 5 live listings, each with one line saying why it matches, taken from that listing's facts | M |
