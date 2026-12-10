@@ -818,7 +818,8 @@ export function mockAnswer(text) {
   if (/fuel|דלק/i.test(text)) return { status: "answered", sentences: fuelAnswer(/דלק/.test(text)), suggested: null };
   if (/hybrid|היברידי/i.test(text)) {
     const answer = language === "he" ? "כן, הרכב היברידי." : "Yes, the car is a hybrid.";
-    const sentences = registryAnswer(FACTS.registryDrive, "drive_technology: hybrid", answer);
+    const quote = "a regular hybrid, not a plug-in, and not charged from a socket";
+    const sentences = registryAnswer(FACTS.registryDrive, quote, answer);
     return { status: "answered", sentences, suggested: null };
   }
   if (/list price|מחירון/i.test(text)) {
