@@ -109,6 +109,55 @@ Acceptance criteria, in CI with Bedrock mocked:
 
 Out of scope: running the evaluation (013b), a second judge side by side, any change to the judge's prompt. Left to the Builder: how the chain and the two request shapes are split into functions, the wording of the report lines, test layout.
 
+### Decided on 10 Dec 2026: ready for the 013b run
+
+Found while drafting the sets from the real Audi and Polo documents. Requirements: R-6 to R-9, NF-25. R-7's targets do not change.
+
+```mermaid
+flowchart LR
+    Q[asked question] --> O{outcome}
+    O -->|answered| J[judged]
+    O -->|partly_answered| J
+    O -->|partly_answered| F[forwarded to the seller]
+    O -->|not_provided| F
+    J --> R[report: faithfulness]
+    F --> R2[report: outcome counts per case type]
+```
+
+**Brief 1, branch `fix/eval-partly-answered`.**
+
+- **D-17 Partly answered (spec 031).** The runner judges every answers case whose outcome is `answered` or `partly_answered` and that has at least one sentence; the judge sees only the cited sentences, as today (D-4). Pass rules do not change: an answerable case needs `answered`, an unanswerable or injection case needs `not_provided`, so `partly_answered` fails both, with the reason naming the outcome. The report's answers section adds one line per case type (answerable, unanswerable, injection) counting `answered`, `partly_answered`, `not_provided` and errors, and a line "forwarded to the seller", counting `partly_answered` plus `not_provided` (031 PA-3). R-7's unanswerable target still counts `not_provided` only. The results file keeps each case's outcome as today.
+
+Acceptance criteria, in CI with Bedrock and the services mocked:
+
+19. **AC-19** A `partly_answered` case with one sentence is judged, and its verdict and `judge_model_id` are in the results file; a `not_provided` case and a `partly_answered` case with no sentence are not judged.
+20. **AC-20** An answerable case that ends `partly_answered` fails with a reason naming the outcome; so does an unanswerable one.
+21. **AC-21** The summary and the report show the outcome counts per case type and the forwarded count; the R-7 line still counts `not_provided` only.
+
+**Brief 2, branch `fix/eval-run-readiness`, after brief 1 merges.**
+
+- **D-18 Ranking beside recall@5.** After ADR 008 a listing's search candidates are its fact-built document chunks (037a CK-1) plus its model's statistics chunk: 3 on the Audi, 4 or 5 on the Polo. Top 5 then holds every chunk, so recall@5 is 1.0 in every mode by construction and R-8's table cannot tell the modes apart. The runner also records the rank of the first expected source in each mode and language, and the report shows recall@1 and MRR (mean of 1/rank, 0 when not in the top 5) beside recall@5 in the same table, plus the smallest, median and largest number of candidates a search returned. R-7's target stays on recall@5.
+- **D-19 Pacing.** The ask route takes 10 questions per listing per hour from one user (QA-2, D-5). The sets put up to 25 questions on one listing, because only the Audi and the Polo hold documents. The runner asks in an order that alternates listings, and when a listing has had 10 questions within the last hour it waits until the oldest of them is an hour old, printing the wait. The estimate printed before the run gives the expected duration. No exemption from the rate limit and no second evaluation user.
+- **D-20 Cleanup.** `python -m eval cleanup <results file>` removes every question the evaluation user asked in that run, through the asker's existing `DELETE /questions/{id}`, and prints how many it removed and every failure. It makes no model call. It runs after Tomer has given his hand verdicts (EV-5), which read the answers from the results file, so the run's questions do not stay on the public listings for the 13 and 16 Dec demos.
+- **D-21 The draft sets.** `docs/specs/013b/retrieval.draft.jsonl` and `answers.draft.jsonl` move to `eval/sets/retrieval.jsonl` and `eval/sets/answers.jsonl` unchanged, every case `reviewed: false`, so a full run refuses them until Tomer has checked each case (EV-6). The review table is `docs/specs/013b/questions.md`.
+
+Acceptance criteria, in CI with Bedrock and the services mocked:
+
+22. **AC-22** On a hand-made table of ranked hits, recall@1 and MRR per mode and language are right, including a miss (0) and an errored case (a miss in every mode).
+23. **AC-23** With a fake clock, 25 cases on one listing and 5 on another: no listing receives an 11th question within any hour, the runner waits instead of failing a case, and the estimate prints the expected duration.
+24. **AC-24** `eval cleanup` on a results file with three questions, one of which the route reports gone: two removed, one failure named, exit code non-zero; no model call.
+25. **AC-25** `eval/sets/` holds the two draft files, and a full run refuses them because no case is reviewed.
+
+Out of scope for both briefs: the injection cases' test listing, the extraction set and the judge review set (013b, by hand). Left to the Builder: function split, report wording, test layout.
+
+**013b sets: what the drafts rest on.**
+
+- The 40 retrieval questions are also the 40 answerable answer cases: each answer case asks the Hebrew text, or the English text on the 10 cases that have one. Every one is answered by a service visit or the claims period, the only facts that become chunks (CK-1). Licence and policy facts are covered by the extraction set instead.
+- The Polo cases need its four garage job cards uploaded to the live Polo listing. On 10 Dec the listing holds no document.
+- A case names its document by type and issue date as stored. The Audi's August 2026 job card is stored with issue date 2026-12-10, the upload date, because the reader did not find its print date (`docs/status.md`). An extraction run re-reads documents (D-8) and can change that date, so the answers and retrieval sets run before the extraction set.
+- The Audi auction ends on 15 Dec 2026 at 11:24 UTC. The answers run must finish before then.
+- The three injection cases need the test listing of EV-4. Under ADR 008 document text reaches the assistant only as catalogue facts, so the injected text is placed in a seller reply on that listing, which the assistant reads as data (NF-25).
+
 ## 3. Non-functional requirements
 
 | ID | In this spec |
