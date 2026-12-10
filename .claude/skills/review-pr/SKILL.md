@@ -52,16 +52,16 @@ For a bug-hunting pass beyond the spec, run `/code-review` on the PR and fold in
 
 ## 5. Verdict
 
-**Pass** means every row is met or not verifiable for a stated reason, steps 3 and 4 are clean, and `gh pr checks <number>` shows every job finished and green.
+**Pass** means every row is met or not verifiable for a stated reason, steps 3 and 4 are clean, and no check in `gh pr checks <number>` has failed.
 
 On a pass:
 
 ```bash
 gh pr checks <number>
-gh pr merge <number> --merge --delete-branch
+gh pr merge <number> --auto --merge
 ```
 
-Run the checks command and read its result before the merge command. Never chain the merge to a wait on CI. Then delete the local branch and its worktree, and tell Tomer what merged and why in two or three lines.
+Auto-merge is on for this repository (Tomer, 10 Dec 2026): GitHub merges the PR as soon as every required check is green, or at once if they already are, and deletes the branch on GitHub. A check that fails later leaves the PR open; look at it again. Do not wait on CI in a loop. Delete the local branch and its worktree once it has merged, and tell Tomer what merged and why in two or three lines.
 
 On a fail, send the findings to the same Builder (it has the context), each with the id, the file and line, and what the spec requires. Do not fix anything yourself. Review again from step 1 when it reports back.
 
