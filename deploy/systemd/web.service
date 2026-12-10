@@ -9,6 +9,7 @@ Group=turbobid
 WorkingDirectory=/opt/turbobid/current/web
 Environment=NODE_ENV=production
 ExecStart=/opt/turbobid/current/deploy/with_environment.sh web /usr/bin/node /opt/turbobid/current/web/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000
+SuccessExitStatus=143
 Restart=on-failure
 RestartSec=2
 StandardOutput=journal

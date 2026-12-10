@@ -13,6 +13,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Fixed
 
+- Planned web service restarts now log a clean stop when Next.js exits with status 143 after SIGTERM.
 - The evaluation runner judges partly answered questions with cited sentences and reports outcomes and seller forwards. The unanswerable target still counts only `not_provided` (spec 013, D-17).
 - The `/mcp` handshake reports the listing service version in `serverInfo.version`.
 - The listing assistant can use the registry's drive technology to explain that a regular hybrid cannot be charged from a socket (spec 036 HD-9).
