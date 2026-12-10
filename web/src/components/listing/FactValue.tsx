@@ -6,7 +6,7 @@ import { documentFactCatalogueKey } from "./document-fact-names";
 import { Mileage } from "./Mileage";
 
 const DATE_FIELDS = new Set([
-  "ownership_date", "validity_date",
+  "ownership_date", "validity_date", "policy_period.from", "policy_period.to",
   "claims_period.from", "claims_period.to", "claim.date", "service_visit.date", "inspection.date",
 ]);
 const ODOMETER_FIELDS = new Set(["odometer", "service_visit.odometer", "inspection.odometer"]);

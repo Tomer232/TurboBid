@@ -557,6 +557,10 @@
       "claims_count": "Claims count",
       "basis": "Basis for the count"
     },
+    "policy_period": {
+      "from": "Coverage start",
+      "to": "Coverage end"
+    },
     "service_visit": {
       "date": "Date",
       "odometer": "Odometer",
@@ -896,6 +900,7 @@
       "identity": "Vehicle identity",
       "claims_period": "Claims periods",
       "claim": "Claims",
+      "policy_period": "Insurance period",
       "use": "Vehicle use",
       "service_visit": "Service visits",
       "inspection": "Inspection",
