@@ -195,6 +195,15 @@ def checked_reading(
             document_type=document_type,
             read_method=source.read_method,
         )
+    if listing_plate and document_type != DocumentType.vehicle_licence:
+        # Here the listing's plate is printed on the document, so a different plate the reply
+        # named is another number on the page and must not be published as verified.
+        fields = [
+            field.model_copy(update={"status": FieldStatus.unverified})
+            if is_another_plate(field, listing_plate)
+            else field
+            for field in fields
+        ]
     fields = scrub_fields(fields, extraction.personal_details, listing_plate)
     issuer = None
     if extraction.issuer is not None and len(extraction.issuer) <= SHORT_TEXT_LIMIT:
@@ -223,14 +232,16 @@ def is_other_car(
     that prints the listing's plate is this car's whatever the reply named (045 OC-1)."""
     if document_type == DocumentType.vehicle_licence:
         return False
-    names_another_plate = any(
+    return any(is_another_plate(field, listing_plate) for field in fields) and not any(
+        identifier_in_text(listing_plate, text) for text in all_page_texts
+    )
+
+
+def is_another_plate(field: ReadField, listing_plate: str) -> bool:
+    return (
         field.name == "plate"
         and field.status == FieldStatus.verified
         and field.value != listing_plate
-        for field in fields
-    )
-    return names_another_plate and not any(
-        identifier_in_text(listing_plate, text) for text in all_page_texts
     )
 
 

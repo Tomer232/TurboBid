@@ -1033,7 +1033,25 @@ def test_045_ac6_certificate_printing_the_listing_plate_is_not_another_car(
         )
     ]
 
-    assert read(client, key)["outcome"] == outcome
+    result = read(client, key)
+
+    assert result["outcome"] == outcome
+    if outcome == "read":
+        plate_facts = [(f["value"], f["status"]) for f in result["fields"] if f["name"] == "plate"]
+        assert plate_facts == [(UNIT_NUMBER, "unverified")]
+
+
+def test_045_oc1_certificate_naming_the_listing_plate_keeps_it_verified(
+    client, s3, bedrock, monkeypatch
+) -> None:
+    key = text_layer_file(s3, monkeypatch, {1: CERTIFICATE_PAGE})
+    plate = field("plate", PLATE, f"מס' רשוי/שלדה: {PLATE}")
+    bedrock.replies = [extracted("other", [plate])]
+
+    result = read(client, key)
+
+    assert result["outcome"] == "read"
+    assert result["fields"] == [{**plate, "status": "verified"}]
 
 
 def test_045_oc1_listing_plate_in_a_scans_transcript_is_this_car(client, s3, bedrock) -> None:
