@@ -882,6 +882,7 @@
                 "type": "null"
               }
             ],
+            "description": "In the seller's own views only; buyers never see a VIN (043 GD-5)",
             "title": "Vin"
           },
           "year": {
@@ -910,7 +911,6 @@
           "fuel",
           "owner_type_he",
           "owner_type",
-          "vin",
           "last_test_date",
           "test_valid_until",
           "first_registration",

@@ -7,6 +7,6 @@
 
 ### Changed
 
-- One buyer guard in `tb_common` masks names, ID numbers, phones, emails, policy and other labelled numbers, VINs and money in every chunk the assistant sees, every answer sentence and quote, the retrieval route, public document facts, the MCP tools and the Langfuse traces (spec 043 GD-1 to GD-7, TR-2).
-- `vin` and `vin_ending` facts are no longer shown to buyers or sent to the assistant; the seller still sees them (spec 043 GD-5).
+- One buyer guard in `tb_common` masks names, ID numbers, phones, emails, policy and other labelled numbers, VINs and money from documents in every chunk the assistant sees, every answer sentence and quote, the retrieval route, public document facts, the MCP tools and the Langfuse traces; the plate and money from other sources, such as the registry list price and the starting price, stand (spec 043 GD-1 to GD-7, TR-2).
+- Buyers never see a VIN: the registry card's `vin`, the `vin` registry fact and `vin` and `vin_ending` document facts are left out of every buyer payload and of what the assistant gets; the seller still sees them (spec 043 GD-5).
 - Deleting a document, or closing its listing, deletes its transcript text and chunks (spec 043 RT-1, RT-2).

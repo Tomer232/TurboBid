@@ -859,7 +859,7 @@ def test_c12a_public_listing_names_registry_and_seller_facts_by_source(
     client, make_client, add_vehicle, engine
 ):
     """C-12.a, spec 033 CL-1: registry and seller facts with their source, date and stored
-    value, so an answer citing one can show it; no document fact."""
+    value, so an answer citing one can show it; no document fact and (043 GD-5) no VIN."""
     sign_up(client)
     listing_id, _ = live_with_evidence(client, add_vehicle, engine)
     body = make_client().get(f"/api/v1/listings/{listing_id}").json()
@@ -870,7 +870,9 @@ def test_c12a_public_listing_names_registry_and_seller_facts_by_source(
     assert by_name[("registry", "last_test_km")]["as_of"] == "2026-12-01"
     assert {f["source"] for f in body["facts"]} == {"registry", "seller"}
     assert {f["id"] for f in body["facts"]} == {
-        fact_id for fact_id, fact in stored.items() if fact.source != "document"
+        fact_id
+        for fact_id, fact in stored.items()
+        if fact.source != "document" and fact.name != "vin"
     }
     assert all(set(f) == {"id", "source", "name", "value", "as_of"} for f in body["facts"])
     assert all(f["value"] == stored[f["id"]].value for f in body["facts"])
@@ -1135,6 +1137,23 @@ def test_043_ac9_vin_facts_are_shown_to_the_seller_only(client, make_client, add
     assert [fact["name"] for fact in document["facts"]] == ["claims_period.1.claims_count"]
     seller = client.get(f"/api/v1/listings/{listing_id}").json()
     assert {"vin", "vin_ending"} <= {fact["name"] for fact in seller["documents"][0]["facts"]}
+
+
+def test_043_gd5_no_buyer_payload_holds_the_registry_vin(client, make_client, add_vehicle, engine):
+    """043 GD-5 as decided in review: the public listing, the browse cards and the buyer's
+    bids hold no `vin` key and no VIN string; the seller's own view keeps it."""
+    sign_up(client)
+    listing_id, _documents = live_with_evidence(client, add_vehicle, engine)
+    buyer = make_client()
+    sign_up(buyer, email="buyer@example.com", display_name="Buyer")
+    assert buyer.post(f"/api/v1/listings/{listing_id}/bids", json={"amount": 60000}).is_success
+
+    public = buyer.get(f"/api/v1/listings/{listing_id}")
+    assert "vin" not in public.json()["car"]
+    for response in (public, buyer.get("/api/v1/listings"), buyer.get("/api/v1/users/me/bids")):
+        assert response.status_code == 200, response.text
+        assert VIN not in response.text
+    assert client.get(f"/api/v1/listings/{listing_id}").json()["car"]["vin"] == VIN
 
 
 def test_043_answer_context_holds_no_vin_fact(client, add_vehicle, engine, db):

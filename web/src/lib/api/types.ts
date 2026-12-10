@@ -25,7 +25,8 @@ export interface CarCard {
   commercial_name: string | null;
   trim?: string | null;
   year: number | null;
-  vin: string | null;
+  /** Spec 043 GD-5: in the seller's own views only. */
+  vin?: string | null;
   fuel: string | null;
   colour_he?: string | null;
   owner_type: string | null;

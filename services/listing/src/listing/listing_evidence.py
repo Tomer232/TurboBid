@@ -294,14 +294,16 @@ def seller_documents(
     return [seller_document(document, facts, now, garages) for document, facts in documents]
 
 
-def public_facts(db: Session, listing_id: uuid.UUID) -> list[ListingFactOut]:
-    """The registry and seller facts, so a reason can name its source (C-12.a)."""
-    facts = db.scalars(
-        select(Fact)
-        .where(
-            Fact.listing_id == listing_id,
-            Fact.source.in_([FactSource.registry.value, FactSource.seller.value]),
-        )
-        .order_by(Fact.source, Fact.name)
+def public_facts(
+    db: Session, listing_id: uuid.UUID, *, for_seller: bool = False
+) -> list[ListingFactOut]:
+    """The registry and seller facts, so a reason can name its source (C-12.a). Only the
+    seller sees the VIN facts (043 GD-5)."""
+    query = select(Fact).where(
+        Fact.listing_id == listing_id,
+        Fact.source.in_([FactSource.registry.value, FactSource.seller.value]),
     )
+    if not for_seller:
+        query = query.where(Fact.name.not_in(VIN_FACT_NAMES))
+    facts = db.scalars(query.order_by(Fact.source, Fact.name))
     return [ListingFactOut.model_validate(f, from_attributes=True) for f in facts]

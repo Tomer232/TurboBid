@@ -48,6 +48,13 @@ describe("the specs table (CP-9, spec 026)", () => {
     ]);
   });
 
+  it("043 GD-5: a buyer's listing has no VIN, so no VIN row", () => {
+    const car = Object.fromEntries(Object.entries(listing.car).filter(([name]) => name !== "vin")) as typeof listing.car;
+    renderInApp(<CarFacts listing={{ ...listing, car }} />);
+    const labels = specRows("details dl > div").map((row) => row.split(":")[0]);
+    expect(labels).toEqual(["Registered manufacturer", "Registered model", "Registry model code", "Plate"]);
+  });
+
   it("AC-24: no row for a value the API left empty", () => {
     const toyota = endingSoonListing(Date.parse("2026-12-04T10:00:00Z"));
     renderInApp(<CarFacts listing={toyota} />);

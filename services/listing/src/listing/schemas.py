@@ -173,7 +173,11 @@ class CarCard(BaseModel):
     fuel: Literal["petrol", "diesel", "electric", "hybrid_petrol", "hybrid_diesel", "lpg"] | None
     owner_type_he: str | None
     owner_type: OwnerTypeCode | None
-    vin: str | None
+    vin: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="In the seller's own views only; buyers never see a VIN (043 GD-5)",
+    )
     last_test_date: str | None = Field(description="YYYY-MM-DD")
     test_valid_until: str | None = Field(description="YYYY-MM-DD")
     first_registration: str | None = Field(description="YYYY-MM")
