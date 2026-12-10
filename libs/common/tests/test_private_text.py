@@ -163,6 +163,29 @@ def test_israeli_id_check_digit(digits: str, valid: bool) -> None:
     assert is_valid_israeli_id(digits) is valid
 
 
+@pytest.mark.parametrize("text", ["235/50 R19 99 V", "DNN 123453 235/50 R19 99 V", "205/55R16 91H"])
+def test_gd1_gd2_a_tyre_size_is_kept_after_a_number_on_the_same_line(text: str) -> None:
+    assert guarded(text) == text
+
+
+def test_gd2_digits_that_run_on_into_a_slash_and_a_digit_are_not_an_id() -> None:
+    # The live licence page: an engine number, then the tyre width; together they pass the
+    # ID check digit.
+    assert is_valid_israeli_id("123453235")
+    assert guarded("DNN 123453 235/50 R19 99 V") == "DNN 123453 235/50 R19 99 V"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("123456782 expires 12/2026", f"{E} expires 12/2026"),
+        ("123456782, 12/2026", f"{E}, 12/2026"),
+    ],
+)
+def test_gd2_an_id_before_a_date_is_still_masked(text: str, expected: str) -> None:
+    assert guarded(text) == expected
+
+
 @pytest.mark.parametrize(
     "text",
     ["The list price is 189,900 ₪.", "List price ₪189900", "מחיר מחירון 189,900 ש״ח"],
