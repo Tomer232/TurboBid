@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Last session | 2026-12-09 |
-| TurboBid `main` synced to | `131c03c` (PR #195), deployed 9 Dec at 21:30 UTC. Listing migration 0024 and agent migration 0003. Last tag `v0.7.0` on `1642188`. |
-| Course repo synced to | 9c2c6ec (unchanged on 9 Dec; 8 Dec: lesson 22, the MCP tutorial `tutorials/ai_mcp.md`; no requirement change. `tasks/mid_project.md` unchanged since 25 Nov) |
+| Last session | 2026-12-10 |
+| TurboBid `main` synced to | `12b1f56` (PR #197, standing approval to start the existing TurboBid EC2 instance). Listing migration 0024 and agent migration 0003. Last tag `v0.7.0` on `1642188`. |
+| Course repo synced to | `9c2c6ec`, unchanged on 10 Dec. |
 
 ## Sprint to 13 Dec: ADR 008, spec 037 (9 Dec, evening)
 
@@ -19,13 +19,50 @@ Tomer supplied fifteen real documents for two cars on 9 Dec and decided the rewo
 - [x] [Main-push CI](https://github.com/Tomer232/TurboBid/actions/runs/48382658124) and [EC2 deployment](https://github.com/Tomer232/TurboBid/actions/runs/48384267966) passed. Public health checks and both language homepages returned 200. The internal route returned 404 from outside.
 - [x] The licence was reread automatically. All 11 live listings show both badges. The closed listing also has both badges in the database.
 - [x] Signed-in buyer Q&A on the live Audi passed the Hebrew licence-evidence check and English AS-3 seller handoff below.
-- [ ] Upload the additional Audi documents through the seller session, then check types, verified facts and their sources, the resulting badge reasons, and Q&A on the newly uploaded evidence.
+- [x] Verified the five seller uploads, both badges and three signed-in buyer answers against the original PDFs. Four uploads supplied verified facts. The protection certificate was rejected. See the 10 Dec results below.
 - [x] One hand run on 15 original documents. Per-document token counts, costs and outcomes are recorded below.
 - [ ] Next spec: Google sign-in and Gmail import, for 16 Dec, started only when 037 is live
 - [ ] Tomer has not yet reacted to the four details at the end of ADR 008, to D-1 going from 5 to 10 pages per PDF (his own policy schedule has 7), or to the Hebrew badge names "שקיפות" and "הרכב"
 - [x] The plates on both the Audi and Polo documents match the respective live listings.
 
-The real documents make the first "Waiting on Tomer" item below partly done: the Audi has a licence, the Har HaBituach report, two job cards and insurance papers. 013b can use them once 037 is live.
+The Audi now has a licence, an individual insurer's claims report, two job cards and insurance papers. These documents are available for the 013b evaluation.
+
+## Audi seller uploads and buyer Q&A, 10 Dec 2026
+
+The seller uploaded five PDFs to the live 2024 Audi Q3. Each reached a terminal result on check attempt 1. Together with the existing licence, the listing has six documents. The public evidence section shows the licence and four new documents with 30 new verified facts.
+
+| Uploaded document | Production result | Evidence available to buyers |
+|---|---|---|
+| July 2025 job card, 2 pages | Garage invoice, image read, 10/10 facts verified | Routine service on 31 July 2025 at 10,043 km. |
+| August 2026 job card, 2 pages | Garage invoice, image read, 10/10 facts verified | Routine service on 7 August 2026 at 19,980 km. The visit date is present even though the reader did not find the document issue date. |
+| Insurer claims report, 1 page | Claims report, image read, 5/5 facts verified | Report basis, insurer, start and end dates, and vehicle plate. The reader returned no claims count. |
+| Policy, 7 pages | Insurance policy, image read, 5/5 facts verified | Make, model, plate, vehicle use and year. No policy dates or coverage terms were verified. |
+| Protection certificate, 1 page | Classified as `other`; vehicle check returned `other_car` | False rejection. Page 1 labels the listing plate “registration/chassis”. The agent returned a verified VIN ending that matches the plate suffix. Listing-service compared it with the registry VIN and withheld the document. |
+
+All 11 live listings still had both badges. The Audi's Seller badge was yellow. Its reasons were incomplete licence evidence and missing claims coverage for 1 July 2024 through 10 November 2026. Its Car badge was grey for insufficient claims evidence over the same period. The insurer report states a date range, but the badge rule also requires a verified count for the period.
+
+Three questions were submitted once each in the Hebrew and English views of the live listing, signed in as a buyer. The full published Q&A entries showed these citations.
+
+| Buyer question | Answer and source check | Verdict |
+|---|---|---|
+| מה היה מד המרחק בביקור הטיפול התקופתי באוגוסט 2026 לפי כרטיס העבודה שהועלה? | The Hebrew answer gave 19,980 for the visit on 07/08/26. It cited both the odometer and the visit date on page 1 of the August garage invoice. Both match the original job card. | Pass |
+| What start and end dates does the uploaded insurer claims report give for the period it covers? | The English answer gave 8 December 2023 through 8 December 2026. Both citations match the printed report dates on page 1. The letter says the vehicle was uninsured **with this insurer** in 2024 and 2025 and reports no claims for the 2026 policy year. The answer omitted that distinction. | Dates pass. Actual coverage is incomplete in the answer. |
+| According to the July 2025 garage job card, what odometer reading was recorded at the routine service? | The English answer gave 10,043 for 31 July 2025. The three citations for odometer, visit kind and date matched page 1 of the job card. | Pass |
+
+**Source-check findings still open.** A public evidence quote retained a policy identifier. The 2026 job card shows a print date, but the reader used the upload date as its issue-date fallback. Its verified make field cites a model line that does not name the make.
+
+**Measured usage.** The five uploads generated six reader traces. The worker timed out after 90 seconds on the seven-page policy. Its retry produced the stored reading while the original agent request continued. Six distinct file hashes remained on the listing, including the existing licence. Langfuse recorded the following Sonnet usage, priced at the US regional rates used in the 9 Dec measurements.
+
+| Reader trace | Input tokens | Output tokens | USD |
+|---|---:|---:|---:|
+| July 2025 job card | 9,097 | 1,054 | 0.0316 |
+| August 2026 job card | 18,140 | 1,735 | 0.0590 |
+| Insurer claims report | 10,492 | 1,275 | 0.0371 |
+| Policy, result stored | 50,324 | 1,253 | 0.1245 |
+| Policy, result discarded | 50,324 | 1,201 | 0.1239 |
+| Protection certificate | 10,498 | 1,642 | 0.0412 |
+
+The reads cost $0.4173, including both policy traces. The three buyer answers cost another $0.1188. Together with the 9 Dec measurements, measured Sonnet usage totals about $2.15 against the approved $5.
 
 ## Live cutover and buyer Q&A, 9 Dec 2026
 
