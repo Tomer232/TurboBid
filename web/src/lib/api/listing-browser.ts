@@ -15,12 +15,15 @@ import type {
   PhotoOut,
   PlateLookupOut,
   PlatePhotoOut,
+  QuestionLanguage,
   QuestionOut,
   SellerListingDetailOut,
   SellerListingOut,
   SellerListingPage,
   SellTurnIn,
   SellTurnOut,
+  TranslationOut,
+  TranslationPart,
   UserOut,
 } from "./types";
 import { uploadFile } from "./upload";
@@ -168,6 +171,18 @@ export function editReply(questionId: string, text: string): Promise<QuestionOut
 /** Spec 033 QM-1: the listing's seller, or the asker, removes a question. */
 export function removeQuestion(questionId: string): Promise<void> {
   return apiRequest(`${BASE}/questions/${encodeURIComponent(questionId)}`, { method: "DELETE" });
+}
+
+/** Spec 040b TR-2: the web gives up on a translation after 15 s and shows the error. */
+const TRANSLATION_TIMEOUT_MS = 15_000;
+
+/** Spec 040b TR-3: listing-service reads the text itself; only the part and target are sent. */
+export function translateQuestion(questionId: string, part: TranslationPart, target: QuestionLanguage): Promise<TranslationOut> {
+  return apiRequest(`${BASE}/questions/${encodeURIComponent(questionId)}/translation`, {
+    method: "POST",
+    ...jsonBody({ part, target }),
+    signal: AbortSignal.timeout(TRANSLATION_TIMEOUT_MS),
+  });
 }
 
 export function getAwaitingReplies(): Promise<AwaitingReplyList> {

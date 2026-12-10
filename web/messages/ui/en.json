@@ -861,7 +861,11 @@
     "edit_reply": "Edit reply",
     "edit_reply_submit": "Save reply",
     "saving_reply": "Saving",
-    "reply_edited": "Edited <ltr>{date}</ltr>"
+    "reply_edited": "Edited <ltr>{date}</ltr>",
+    "translate": "Translate",
+    "translating": "Translating",
+    "show_original": "Show original",
+    "translate_failed": "The translation could not be made. Try again."
   },
   "question_language": {
     "not_provided": "This listing's documents do not answer this. The question was sent to the seller.",

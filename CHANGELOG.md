@@ -6,6 +6,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Added
 
+- Translate on a buyer's question and on a seller's reply, for signed-in users: the text shows as written, and Translate swaps in a translation into the site language, with Show original to switch back. listing-service `POST /api/v1/questions/{id}/translation` reads the text from the database and translates only a question the user can already see; agent-service `POST /internal/v1/translations` makes one Claude call on `TRANSLATION_MODEL_ID` (else `DOCUMENT_MODEL_ID`), traced in Langfuse as `translation` (spec 040b, TR-1 to TR-6).
 - Evaluation runs report recall@1, MRR and candidate counts alongside recall@5, pace questions by listing, and offer `eval cleanup` to remove recorded questions. The Audi and Polo draft cases are in `eval/sets/` for review (spec 013, D-18 to D-21).
 - Find and browse live cars by maximum registry owner count, with a bilingual match explanation and a removable filter chip in Find (spec 038).
 - Read whole vehicle documents into a fixed fact catalogue, scrub private details and money, and build searchable chunks from verified facts. The assistant and search filters use the Seller and Car badges (spec 037a).

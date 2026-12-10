@@ -861,7 +861,11 @@
     "edit_reply": "עריכת התשובה",
     "edit_reply_submit": "שמירת התשובה",
     "saving_reply": "שומרים",
-    "reply_edited": "נערכה <ltr>{date}</ltr>"
+    "reply_edited": "נערכה <ltr>{date}</ltr>",
+    "translate": "תרגום",
+    "translating": "מתרגמים",
+    "show_original": "הצגת המקור",
+    "translate_failed": "לא הצלחנו לתרגם. אפשר לנסות שוב."
   },
   "question_language": {
     "not_provided": "המסמכים של המודעה לא עונים על זה. השאלה נשלחה למוכר.",

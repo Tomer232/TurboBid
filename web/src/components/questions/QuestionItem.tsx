@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import type { FactSource } from "@/components/badges/ReasonSources";
 import { BIDI_TAGS } from "@/components/text/Bidi";
@@ -14,6 +14,7 @@ import { NotProvided } from "./NotProvided";
 import { RemoveQuestion } from "./RemoveQuestion";
 import { ReplyForm } from "./ReplyForm";
 import { SellerReply } from "./SellerReply";
+import { TranslatableText } from "./TranslatableText";
 import { UnansweredNote } from "./UnansweredNote";
 
 /** CP-14: the id of a question in a list, for a link that scrolls to it. */
@@ -58,6 +59,7 @@ export function QuestionItem({
 }: QuestionItemProps) {
   const t = useTranslations("questions");
   const formats = useFormats();
+  const locale = useLocale();
   const [editing, setEditing] = useState(false);
   const awaitingReply = question.status === "not_provided" || question.status === "partly_answered";
   const answeredInPart = question.status === "partly_answered" || question.status === "accepted_by_seller";
@@ -81,12 +83,13 @@ export function QuestionItem({
           })}
         </p>
         {/* The question reads as the asker's speech bubble. */}
-        <p
-          dir="auto"
+        <TranslatableText
+          questionId={question.id}
+          part="question"
+          text={question.text}
+          mayNeedTranslation={question.language !== locale}
           className="foreign w-fit max-w-[88%] rounded-[10px] rounded-ee-[2px] bg-surface-3 px-3.5 py-2.5 font-semibold whitespace-pre-line wrap-anywhere max-md:max-w-full"
-        >
-          {question.text}
-        </p>
+        />
         {question.sentences.length > 0 && (
           <Answer
             sentences={question.sentences}
@@ -121,7 +124,7 @@ export function QuestionItem({
               onCancel={() => setEditing(false)}
             />
           ) : (
-            <SellerReply reply={sellerReply} editedAt={question.seller_reply_edited_at} />
+            <SellerReply questionId={question.id} reply={sellerReply} editedAt={question.seller_reply_edited_at} />
           ))}
         {(showsEdit || canRemove) && (
           <div className="flex flex-wrap items-center gap-2">
