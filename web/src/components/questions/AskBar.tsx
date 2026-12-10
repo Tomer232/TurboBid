@@ -65,7 +65,7 @@ interface AskBarProps {
 /** CP-13, CP-14, Q-1.a: the car page's chat bar. It sends the question to the listing's
  * questions route and shows the answer in the thin card; a published answer also joins the
  * Q&A list. A signed-out visitor is asked to sign in first. The text stays in the bar after a
- * refusal and leaves it once the question is answered. */
+ * refusal and leaves it once the question is answered, unless a new one was typed meanwhile. */
 export function AskBar({ listingId, onAsked }: AskBarProps) {
   const t = useTranslations("questions");
   const { user } = useSession();
@@ -93,7 +93,8 @@ export function AskBar({ listingId, onAsked }: AskBarProps) {
         onAsked(asked);
         setNotice({ kind: "answer", question: asked });
       }
-      if (asked.status !== "failed") setText("");
+      // `text` is the question as sent; a new one typed while waiting stays in the bar.
+      if (asked.status !== "failed") setText((current) => (current === text ? "" : current));
     } catch (error) {
       const problem = problemOf(error);
       const textError = textErrorOf(problem);
