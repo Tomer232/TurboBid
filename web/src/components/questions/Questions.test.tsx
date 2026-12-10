@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { ListingStatus, QuestionOut, UserOut } from "@/lib/api/types";
+import type { ListingDocumentOut, ListingStatus, QuestionOut, UserOut } from "@/lib/api/types";
 import {
   CLAIMS_ANSWER,
   FACTS,
@@ -26,13 +26,16 @@ interface SectionOptions {
   user?: UserOut | null;
   locale?: "he" | "en";
   status?: ListingStatus;
+  documents?: ListingDocumentOut[];
 }
 
 /** The Q&A list and the chat bar as the car page puts them together. */
-function renderSection({ questions = liveListingQuestions(NOW), user = null, locale = "en", status = "live" }: SectionOptions = {}) {
+function renderSection({
+  questions = liveListingQuestions(NOW), user = null, locale = "en", status = "live", documents = LISTING.documents,
+}: SectionOptions = {}) {
   return renderInApp(
     <CarQuestions listingId={LISTING.id} sellerId={SELLER.id} live={status === "live"} initialQuestions={questions}>
-      <QuestionsSection sellerId={SELLER.id} documents={LISTING.documents} facts={LISTING.facts} />
+      <QuestionsSection sellerId={SELLER.id} documents={documents} facts={LISTING.facts} />
     </CarQuestions>,
     { user, locale },
   );
@@ -529,8 +532,8 @@ describe("readable fact citations (spec 033 CL-1 to CL-3)", () => {
     });
   }
 
-  function citationOf(factId: string, quote: string, locale: "he" | "en"): HTMLElement {
-    renderSection({ questions: [citing(factId, quote)], locale });
+  function citationOf(factId: string, quote: string, locale: "he" | "en", documents?: ListingDocumentOut[]): HTMLElement {
+    renderSection({ questions: [citing(factId, quote)], locale, documents });
     return document.querySelector<HTMLElement>("li[data-kind=fact]")!;
   }
 
@@ -539,14 +542,14 @@ describe("readable fact citations (spec 033 CL-1 to CL-3)", () => {
     ["he", FACTS.registryReverseCamera, "safety.reverse_camera: true", "מצלמת רוורס: כן", "מאגר משרד התחבורה"],
     ["en", FACTS.registryFuel, "fuel: petrol", "Fuel: Petrol", "Ministry of Transport registry"],
     ["he", FACTS.registryFuel, "fuel: petrol", "דלק: בנזין", "מאגר משרד התחבורה"],
-    ["en", FACTS.registryListPrice, "list_price_nis: 302600", "List price when new (₪): 302600", "Ministry of Transport registry"],
-    ["he", FACTS.registryListPrice, "list_price_nis: 302600", "מחיר מחירון כחדש (₪): 302600", "מאגר משרד התחבורה"],
+    ["en", FACTS.registryListPrice, "list_price_nis: 302600", "List price when new (₪): 302,600", "Ministry of Transport registry"],
+    ["he", FACTS.registryListPrice, "list_price_nis: 302600", "מחיר מחירון כחדש (₪): 302,600", "מאגר משרד התחבורה"],
     ["en", FACTS.registryOwnerCount, "owner_count: 1", "Owners: 1", "Ministry of Transport registry"],
     ["he", FACTS.registryOwnerCount, "owner_count: 1", "מספר בעלים: 1", "מאגר משרד התחבורה"],
-    ["en", FACTS.registryTestValidUntil, "test_valid_until: 2027-07-27", "Test valid until: 2027-07-27", "Ministry of Transport registry"],
-    ["he", FACTS.registryTestValidUntil, "test_valid_until: 2027-07-27", "תוקף טסט עד: 2027-07-27", "מאגר משרד התחבורה"],
-    ["en", FACTS.sellerMileage, "mileage: 86400", "Mileage (km): 86400", "Stated by the seller"],
-    ["he", FACTS.sellerMileage, "mileage: 86400", "קילומטראז׳ (ק״מ): 86400", "לפי המוכר"],
+    ["en", FACTS.registryTestValidUntil, "test_valid_until: 2027-07-27", "Test valid until: 27/07/2027", "Ministry of Transport registry"],
+    ["he", FACTS.registryTestValidUntil, "test_valid_until: 2027-07-27", "תוקף טסט עד: 27.7.2027", "מאגר משרד התחבורה"],
+    ["en", FACTS.sellerMileage, "mileage: 86400", "Mileage (km): 86,400", "Stated by the seller"],
+    ["he", FACTS.sellerMileage, "mileage: 86400", "קילומטראז׳ (ק״מ): 86,400", "לפי המוכר"],
     ["en", FACTS.registryOriginalUse, "original_use: leasing", "Original use: Leasing", "Ministry of Transport registry"],
     ["he", FACTS.registryOriginalUse, "original_use: leasing", "שימוש מקורי: ליסינג", "מאגר משרד התחבורה"],
     ["en", FACTS.registryOwnerType, "owner_type: private", "Owner type: Private", "Ministry of Transport registry"],
@@ -558,9 +561,29 @@ describe("readable fact citations (spec 033 CL-1 to CL-3)", () => {
     expect(citation).toHaveTextContent(registry);
   });
 
-  it("CL-2: a number or other stored text is isolated for bidi, as the quote is", () => {
+  it.each([
+    ["en", "garage_invoice", "service_visit.1.date", "2025-07-31", "Date: 31/07/2025"],
+    ["he", "garage_invoice", "service_visit.1.date", "2025-07-31", "תאריך: 31.7.2025"],
+    ["en", "vehicle_licence", "validity_date", "2026-12-07", "Valid until: 07/12/2026"],
+    ["he", "vehicle_licence", "validity_date", "2026-12-07", "בתוקף עד: 7.12.2026"],
+    ["en", "garage_invoice", "service_visit.1.odometer", 10043, "Odometer: 10,043 km"],
+    ["he", "garage_invoice", "service_visit.1.odometer", 10043, "קילומטראז׳: 10,043 ק״מ"],
+  ] as const)("CL-2: in %s, a %s formats %s as on the listing", (locale, documentType, name, value, readable) => {
+    const factId = "f0000000-0000-4000-8000-000000000012";
+    const quote = `${name}: ${value}`;
+    const citation = citationOf(factId, quote, locale, [{
+      id: "d0000000-0000-4000-8000-000000000004",
+      document_type: documentType,
+      issue_date: "2025-07-31",
+      issue_date_found: true,
+      facts: [{ id: factId, name, value, quote, page: 1 }],
+    }]);
+    expect(within(citation).getByTestId("cited-fact")).toHaveTextContent(readable);
+  });
+
+  it("CL-2: a formatted number reads left to right on the Hebrew page", () => {
     const citation = citationOf(FACTS.registryListPrice, "list_price_nis: 302600", "he");
-    expect(within(citation).getByText("302600")).toHaveAttribute("dir", "auto");
+    expect(within(citation).getByText("302,600")).toHaveAttribute("dir", "ltr");
   });
 
   it("AC-13 / CL-3: a fact without a label shows its stored quote exactly as before", () => {

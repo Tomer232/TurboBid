@@ -12,6 +12,7 @@ import type {
   ListingTextIn,
   ListingTextOut,
   MyBidPage,
+  MyNotificationPage,
   PhotoOut,
   PlateLookupOut,
   PlatePhotoOut,
@@ -24,6 +25,7 @@ import type {
   SellTurnOut,
   TranslationOut,
   TranslationPart,
+  UnreadCountOut,
   UserOut,
 } from "./types";
 import { uploadFile } from "./upload";
@@ -140,6 +142,16 @@ export function getMyListings(): Promise<SellerListingPage> {
 
 export function getMyBids(): Promise<MyBidPage> {
   return apiRequest(`${BASE}/users/me/bids?${LARGEST_PAGE}`, { cache: "no-store" });
+}
+
+const MY_NOTIFICATIONS = `${BASE}/users/me/notifications`;
+
+export function getMyNotifications(page = 1, pageSize = 20): Promise<MyNotificationPage> {
+  return apiRequest(`${MY_NOTIFICATIONS}?page=${page}&page_size=${pageSize}`, { cache: "no-store" });
+}
+
+export function markMyNotificationRead(id: string, signal: AbortSignal): Promise<UnreadCountOut> {
+  return apiRequest(`${MY_NOTIFICATIONS}/${encodeURIComponent(id)}/read`, { method: "POST", signal });
 }
 
 // ---------- questions (Q-1, Q-4) ----------

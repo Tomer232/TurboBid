@@ -51,7 +51,7 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
             if isinstance(exc, ClientError | BotoCoreError):
                 raise ModelUnavailable(type(exc).__name__) from exc
             raise
-        answer = answer_of_run(run)
+        answer = answer_of_run(run, body.facts)
         bedrock.tracer.end(
             trace,
             output={

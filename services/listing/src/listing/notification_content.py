@@ -29,15 +29,18 @@ UNKNOWN_CHECK_FAILURE = "unknown"
 RESERVE_OUTCOMES = {None: "no_reserve", False: "not_met", True: "met"}
 
 
+def notification_path(kind: str, listing_id: uuid.UUID) -> str:
+    """NL-1 / I-9.d: the page shared by an email and its in-app notification."""
+    if kind == NotificationKind.check_failed:
+        return f"sell/{listing_id}"
+    if kind == NotificationKind.question_for_seller:
+        return f"listings/{listing_id}#questions-heading"
+    return f"listings/{listing_id}"
+
+
 def notification_link(site_base_url: str, locale: str, kind: str, listing_id: uuid.UUID) -> str:
     """I-9.d: a page of the site in the recipient's language."""
-    if kind == NotificationKind.check_failed:
-        path = f"sell/{listing_id}"  # the seller's listing status page
-    elif kind == NotificationKind.question_for_seller:
-        path = f"listings/{listing_id}#questions-heading"
-    else:
-        path = f"listings/{listing_id}"
-    return f"{site_base_url.rstrip('/')}/{locale}/{path}"
+    return f"{site_base_url.rstrip('/')}/{locale}/{notification_path(kind, listing_id)}"
 
 
 def kind_values(

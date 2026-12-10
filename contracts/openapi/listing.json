@@ -3860,6 +3860,14 @@
             "title": "Listing Id",
             "type": "string"
           },
+          "listing_title": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "path": {
+            "description": "Site path and optional fragment, without the locale prefix",
+            "title": "Path",
+            "type": "string"
+          },
           "read": {
             "title": "Read",
             "type": "boolean"
@@ -3873,10 +3881,12 @@
           "id",
           "kind",
           "listing_id",
+          "listing_title",
           "subject",
           "body",
           "read",
-          "created_at"
+          "created_at",
+          "path"
         ],
         "title": "MyNotificationOut",
         "type": "object"
@@ -9203,6 +9213,70 @@
           }
         },
         "summary": "Mark My Notifications Read",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/users/me/notifications/{notification_id}/read": {
+      "post": {
+        "description": "NL-2.a: only the owner can mark an item; repeat presses keep its first read time.",
+        "operationId": "mark_my_notification_read_api_v1_users_me_notifications__notification_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "notification_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Mark My Notification Read",
         "tags": [
           "notifications"
         ]

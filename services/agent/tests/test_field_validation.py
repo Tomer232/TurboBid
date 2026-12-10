@@ -160,6 +160,31 @@ def test_041_ac4_vehicle_identifiers_in_a_text_layer(
     assert (checked.status, checked.value, checked.quote) == (status, value, quote)
 
 
+GLUED_LICENCE_PAGE = "12345678M1פרטי נוסעים04/08/2024\n12345678-24-0\nמספר רשומה 12345678-24-00"
+
+
+@pytest.mark.parametrize(
+    ("page_text", "status"),
+    [
+        (GLUED_LICENCE_PAGE, "verified"),
+        ("פרטי12345678M1", "verified"),
+        ("12345678-24-0\n12345678-24-00", "unverified"),
+        ("123456781M1פרטי נוסעים", "unverified"),
+        ("912345678M1פרטי נוסעים", "unverified"),
+        ("12345478M1פרטי נוסעים", "unverified"),
+    ],
+)
+def test_041_wc4_plate_glued_to_a_neighbouring_field(page_text: str, status: str) -> None:
+    for allow_reordered in (False, True):
+        (checked,) = validate_fields(
+            [ExtractedField("plate", "12345678", "12345678", 1)],
+            {1: page_text},
+            TODAY,
+            allow_reordered=allow_reordered,
+        )
+        assert checked.status == status
+
+
 @pytest.mark.parametrize(
     ("quote", "stored", "status"),
     [

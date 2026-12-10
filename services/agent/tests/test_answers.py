@@ -1,4 +1,4 @@
-"""Answering a question on a listing: spec 008b, AC-12 to AC-24.
+"""Answering a question on a listing: spec 008b, AC-12 to AC-26.
 
 Bedrock is a scripted fake that plays chosen tool calls and final answers; LangGraph and
 Postgres (for chunks) are real (NF-34).
@@ -36,6 +36,7 @@ from agent_testkit import (
     BrokenLangfuse,
     FakeBedrockRuntime,
     FakeLangfuse,
+    FakeListingService,
     FakeMessage,
     seed_document_chunks,
     stats_row,
@@ -43,7 +44,7 @@ from agent_testkit import (
 )
 from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, Engine, select
 from sqlalchemy.orm import Session
 
 MODEL = {"make_code": "413", "model_code": "1092", "year": 2019}
@@ -827,6 +828,178 @@ def test_ac20_model_stats_citation_has_model_scope(client, bedrock, engine, list
     (citation,) = result["sentences"][0]["citations"]
     assert (citation["kind"], citation["scope"]) == ("model_stats", "model")
     assert "not about this car" in tool_results_sent(bedrock, 1)
+
+
+@pytest.mark.parametrize(
+    ("language", "question", "reply", "quote", "get_facts"),
+    [
+        ("he", "מה היה הקילומטראז׳?", "הרכב עבר 19,980 ק״מ.", "קילומטראז - 19980", True),
+        ("en", "What was the mileage?", "The mileage was 19,980 km.", "Odometer: 19980 km", True),
+        ("en", "What was the mileage?", "The mileage was 19,980 km.", "Odometer: 19980 km", False),
+    ],
+    ids=["hebrew", "english", "without_get_facts"],
+)
+def test_ac25_chunk_quote_is_cited_as_the_fact(
+    client: TestClient,
+    bedrock: FakeBedrockRuntime,
+    engine: Engine,
+    language: str,
+    question: str,
+    reply: str,
+    quote: str,
+    get_facts: bool,
+) -> None:
+    """AC-25 / QB-6a, Q-2, Q-5.a: matching chunk evidence uses the stored fact and page."""
+    listing_id = uuid.uuid4()
+    fact = {
+        **FACTS[1],
+        "value": 19980,
+        "as_of": "2026-08-07",
+        "document_type": "garage_invoice",
+        "quote": quote,
+    }
+    seed_document_chunks(client, INSPECTION_ID, listing_id, [quote])
+    (chunk_id,) = chunk_ids(engine, document_id=INSPECTION_ID)
+    bedrock.replies = [
+        *([call("get_facts")] if get_facts else []),
+        call("search_chunks", query=quote),
+        answer(sentence(reply, (f"chunk:{chunk_id}", quote))),
+    ]
+
+    result = ask(client, question_body(listing_id, facts=[fact], text=question, language=language))
+
+    assert result["outcome"] == "answered"
+    assert result["sentences"] == [
+        {
+            "text": reply,
+            "citations": [
+                {
+                    "source_id": f"fact:{ODOMETER_FACT_ID}",
+                    "kind": "fact",
+                    "scope": "listing",
+                    "quote": quote,
+                    "document_id": str(INSPECTION_ID),
+                    "page": fact["page"],
+                }
+            ],
+        }
+    ]
+
+
+def test_qb6a_matching_facts_are_each_cited_once_after_the_quote_check(
+    client: TestClient, bedrock: FakeBedrockRuntime, engine: Engine
+) -> None:
+    """QB-6a: NFC and whitespace allow containment both ways, after QB-5 validation."""
+    listing_id = uuid.uuid4()
+    issuer_fact_id = uuid.uuid4()
+    odometer_quote = "Odometer:  123456 km"
+    issuer_quote = "Café Garage"
+    chunk_quote = "Odometer: 123456 km\nCafe\u0301 Garage Ltd"
+    seed_document_chunks(client, INSPECTION_ID, listing_id, [chunk_quote])
+    (chunk_id,) = chunk_ids(engine, document_id=INSPECTION_ID)
+    chunk_source_id = f"chunk:{chunk_id}"
+    facts = [
+        {**FACTS[1], "quote": odometer_quote},
+        {
+            **FACTS[1],
+            "id": str(issuer_fact_id),
+            "name": "issuer",
+            "value": issuer_quote,
+            "quote": issuer_quote,
+        },
+    ]
+    bedrock.replies = [
+        call("get_facts"),
+        call("search_chunks", query="odometer garage"),
+        answer(
+            sentence(
+                "Café Garage recorded 123,456 km.",
+                (chunk_source_id, "123456 km"),
+                (chunk_source_id, chunk_quote),
+                (f"fact:{issuer_fact_id}", "issuer: Café Garage"),
+            ),
+            sentence(
+                "A fabricated quote.", (chunk_source_id, "Odometer: 123456 km on the invoice")
+            ),
+        ),
+    ]
+
+    result = ask(client, question_body(listing_id, facts=facts))
+
+    (kept,) = result["sentences"]
+    assert [(c["source_id"], c["quote"]) for c in kept["citations"]] == [
+        (f"fact:{ODOMETER_FACT_ID}", odometer_quote),
+        (f"fact:{issuer_fact_id}", issuer_quote),
+    ]
+
+
+def test_ac26_keeps_chunks_without_a_matching_fact_from_the_same_document(
+    client: TestClient,
+    bedrock: FakeBedrockRuntime,
+    engine: Engine,
+    listing_service: FakeListingService,
+) -> None:
+    """AC-26 / QB-6a: quote matches from other documents and model statistics stay chunks."""
+    listing_id = uuid.uuid4()
+    other_document_id = uuid.uuid4()
+    unmatched_quote = "Rear bumper was repainted."
+    odometer_quote = FACTS[1]["quote"]
+    seed_document_chunks(
+        client, INSPECTION_ID, listing_id, [f"{unmatched_quote}\n{odometer_quote}"]
+    )
+    (document_chunk_id,) = chunk_ids(engine, document_id=INSPECTION_ID)
+    stats_id = put_model_stats(client, listing_service, MODEL)
+    stats_quote = next(line for line in chunk_text(engine, stats_id).splitlines() if "4821" in line)
+    facts = [
+        FACTS[1],
+        {
+            **FACTS[1],
+            "id": str(uuid.uuid4()),
+            "document_id": str(other_document_id),
+            "name": "paint_note",
+            "value": unmatched_quote,
+            "quote": unmatched_quote,
+        },
+        {
+            **FACTS[1],
+            "id": str(uuid.uuid4()),
+            "name": "model_note",
+            "value": stats_quote,
+            "quote": stats_quote,
+        },
+    ]
+    document_source_id = f"chunk:{document_chunk_id}"
+    stats_source_id = f"chunk:{stats_id}"
+    bedrock.replies = [
+        call("get_facts"),
+        call("search_chunks", query="bumper odometer model count"),
+        answer(
+            sentence("The rear bumper was repainted.", (document_source_id, unmatched_quote)),
+            sentence("Cars of this model are common.", (stats_source_id, stats_quote)),
+            sentence("The mileage was 123,456 km.", (document_source_id, odometer_quote)),
+        ),
+    ]
+
+    result = ask(client, question_body(listing_id, model_key=MODEL, facts=facts))
+
+    document, stats, odometer = [s["citations"][0] for s in result["sentences"]]
+    assert document == {
+        "source_id": document_source_id,
+        "kind": "document",
+        "scope": "listing",
+        "quote": unmatched_quote,
+        "document_id": str(INSPECTION_ID),
+        "page": 1,
+    }
+    assert stats == {
+        "source_id": stats_source_id,
+        "kind": "model_stats",
+        "scope": "model",
+        "quote": stats_quote,
+        "document_id": None,
+        "page": None,
+    }
+    assert odometer["source_id"] == f"fact:{ODOMETER_FACT_ID}"
 
 
 def test_ac21_instruction_inside_a_document_changes_nothing(client, bedrock, engine):
