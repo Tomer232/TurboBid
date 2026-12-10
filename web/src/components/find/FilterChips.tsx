@@ -6,7 +6,8 @@ import { useFormats, type Formats } from "@/i18n/format";
 import { Button } from "@/components/ui/button";
 import { BADGE_ORDER, type FindFilters } from "@/lib/api/types";
 
-const CHIP = "type-body-sm inline-flex items-center gap-1 rounded-full border border-line bg-surface-1 ps-2";
+// A filter chip with its remove control: a rounded outline, not a status pill.
+const CHIP = "type-body-sm inline-flex items-center gap-1 rounded-full border border-line bg-surface-1 ps-2 pe-1";
 
 interface Chip {
   filter: keyof FindFilters;
@@ -42,7 +43,8 @@ interface FilterChipsProps {
   onRemove: (filter: keyof FindFilters) => void;
 }
 
-/** FC-2, HM-14, HM-15, OC-6: the applied filters as chips in the page's language. */
+/** FC-2, HM-14, HM-15, OC-6: the filters the API applied, as chips in the page's language, each
+ * with a remove control named after its chip. Nothing when no filter was set. */
 export function FilterChips({ filters, onRemove }: FilterChipsProps) {
   const t = useTranslations();
   const formats = useFormats();
@@ -59,26 +61,21 @@ export function FilterChips({ filters, onRemove }: FilterChipsProps) {
         {t("find.remove_filter")}
       </span>
       <ul className="flex flex-wrap gap-2" aria-labelledby={`${id}-label`}>
-        {chips.map(({ filter, label }) => {
-          const readOnly = filter === "max_owners";
-          return (
-            <li key={filter} className={`${CHIP} ${readOnly ? "min-h-7 pe-2" : "pe-1"}`} data-filter={filter}>
-              <span id={`${id}-${filter}`}>{label}</span>
-              {!readOnly && (
-                <Button
-                  type="button"
-                  variant="quiet"
-                  size="inline"
-                  className="size-7 rounded-full text-ink-muted no-underline hover:text-ink"
-                  aria-labelledby={`${id}-remove ${id}-${filter}`}
-                  onClick={() => onRemove(filter)}
-                >
-                  <X size={14} strokeWidth={1.5} aria-hidden="true" />
-                </Button>
-              )}
-            </li>
-          );
-        })}
+        {chips.map(({ filter, label }) => (
+          <li key={filter} className={CHIP} data-filter={filter}>
+            <span id={`${id}-${filter}`}>{label}</span>
+            <Button
+              type="button"
+              variant="quiet"
+              size="inline"
+              className="size-7 rounded-full text-ink-muted no-underline hover:text-ink"
+              aria-labelledby={`${id}-remove ${id}-${filter}`}
+              onClick={() => onRemove(filter)}
+            >
+              <X size={14} strokeWidth={1.5} aria-hidden="true" />
+            </Button>
+          </li>
+        ))}
       </ul>
     </>
   );
