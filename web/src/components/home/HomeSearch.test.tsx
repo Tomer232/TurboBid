@@ -61,7 +61,7 @@ describe("the chat bar on home (CB-2, CB-4 to CB-8)", () => {
 
   it("AC-5: and in Hebrew", () => {
     renderHome("he");
-    expect(screen.getByLabelText("תיאור הרכב שמחפשים")).toHaveAttribute("placeholder", "הקלידו כאן את החיפוש");
+    expect(screen.getByLabelText("תיאור הרכב שמחפשים")).toHaveAttribute("placeholder", "איזה רכב מחפשים?");
     const form = within(document.querySelector<HTMLFormElement>("#chat-bar")!);
     expect(form.getByRole("button", { name: "חיפוש" })).toHaveAttribute("type", "submit");
     expect(form.getByRole("button", { name: "צירוף תמונה של לוחית הרישוי או של רישיון הרכב" })).toBeVisible();

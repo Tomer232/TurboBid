@@ -181,7 +181,7 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
     renderSection({ user: BUYER });
     const inputs = screen.getAllByLabelText("Ask about this car");
     expect(inputs).toHaveLength(1);
-    expect(inputs[0]).toHaveAttribute("placeholder", "Type your question about this car");
+    expect(inputs[0]).toHaveAttribute("placeholder", "Ask about this car");
     expect(screen.getAllByRole("button", { name: "Ask" })).toHaveLength(1);
     const list = document.querySelector("ul");
     expect(list!.compareDocumentPosition(inputs[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -189,8 +189,8 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
 
   it("AC-5: in Hebrew, the placeholder and the button are worded in Hebrew", () => {
     renderSection({ user: BUYER, locale: "he" });
-    expect(screen.getByLabelText("שאלה על הרכב")).toHaveAttribute("placeholder", "הקלידו כאן שאלה על הרכב");
-    expect(screen.getByRole("button", { name: "שליחת השאלה" })).toBeInTheDocument();
+    expect(screen.getByLabelText("שאלה על הרכב")).toHaveAttribute("placeholder", "שאלה על הרכב");
+    expect(screen.getByRole("button", { name: "שליחה" })).toBeInTheDocument();
   });
 
   it("AC-4: the seller gets no bar", () => {
@@ -290,7 +290,7 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
     );
     renderSection({ user: BUYER, locale: "he" });
     fireEvent.change(screen.getByLabelText("שאלה על הרכב"), { target: { value: "האם היו תביעות?" } });
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "שליחת השאלה" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "שליחה" })));
 
     expect(screen.getByRole("alert")).toHaveTextContent("העוזר לא זמין כרגע. אפשר לנסות שוב בעוד רגע.");
     expect(screen.getByLabelText("שאלה על הרכב")).toHaveValue("האם היו תביעות?");

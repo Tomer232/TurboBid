@@ -22,7 +22,7 @@ const DOCK =
 // CB-2: the agent's composer: an ink-ruled bar led by the lilac agent mark, holding the input
 // and its button; it shows the input's focus ring.
 const BAR =
-  "flex h-15 items-center gap-2 rounded-lg border border-ink bg-surface-1 px-2 shadow-float has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus max-md:h-13.5 max-md:gap-1.5 max-md:px-1.5";
+  "flex h-15 items-center gap-2 rounded-lg border border-ink bg-surface-1 px-2 shadow-float has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus max-md:h-13.5 max-md:gap-1 max-md:px-1.5";
 
 // Lilac is the agent's colour: its mark at the bar's start.
 const AGENT_MARK = "grid size-10 flex-none place-items-center rounded-md bg-agent text-ink max-md:size-8.5";
@@ -105,13 +105,15 @@ export function ChatBar({
           <label htmlFor={CHAT_INPUT_ID} className="sr-only">
             {label}
           </label>
+          {/* CB-4.a: an empty dir="auto" input is left to right, which cut a Hebrew placeholder
+              at its start; empty, it takes the page's direction instead. */}
           <Input
             ref={inputRef}
             id={CHAT_INPUT_ID}
-            className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent px-1 py-0 text-[17px] placeholder:text-ink-muted placeholder:opacity-100 hover:border-0 focus-visible:outline-none max-md:text-[16px]"
+            className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent px-1 py-0 text-[17px] placeholder:text-ink-muted placeholder:opacity-100 hover:border-0 focus-visible:outline-none max-md:px-0.5 max-md:text-[16px]"
             name="text"
             type="text"
-            dir="auto"
+            dir={text ? "auto" : undefined}
             autoComplete="off"
             enterKeyHint="send"
             maxLength={maxLength}
@@ -121,7 +123,7 @@ export function ChatBar({
             onChange={(event) => onTextChange(event.target.value)}
           />
           {tools}
-          <Button type="submit" className="h-11 flex-none px-6 max-md:h-10.5 max-md:px-3.5" disabled={disabled || pending}>
+          <Button type="submit" className="h-11 flex-none px-6 max-md:h-10.5 max-md:px-3" disabled={disabled || pending}>
             {submitLabel}
           </Button>
         </form>
