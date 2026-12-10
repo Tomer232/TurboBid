@@ -55,7 +55,7 @@ One pure function, in the shared library so both services run the same rules, ma
 
 The listing's plate follows the existing rules: it is never masked. Business names (an insurer, a garage, a dealer) are not private.
 
-It runs at five boundaries: when transcript chunks are built (so embeddings and full-text search never index a private term), when chunks are read for the assistant (so the model and its traces see masked text), on every answer sentence and citation quote, on every buyer-facing text field in listing-service (public evidence, questions and answers, the MCP endpoint), and on every email and notification. A prompt instruction not to reveal private data is an extra layer, never the boundary.
+It runs at five boundaries: when transcript chunks are built (so embeddings and full-text search never index a private term), when chunks are read for the assistant (so the model and its traces see masked text), on every answer sentence and citation quote, on every document-derived or AI-written text field in listing-service (public evidence, assistant answers, the MCP endpoint), and on such text in every email and notification. Text a seller types, a reply included, is shown as written: it is the seller's choice and responsibility (Tomer, 10 Dec). An AI answer that cites a seller reply is still guarded, so the AI never repeats a private detail from a document. Money from documents is never shown to buyers (Tomer, 10 Dec). A prompt instruction not to reveal private data is an extra layer, never the boundary.
 
 A buyer never sees a VIN: the `vin` and `vin_ending` facts stay for the seller and the badge rules and are left out of public evidence.
 
