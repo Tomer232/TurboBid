@@ -86,7 +86,7 @@ A diagnostic repeat on the same scan counted transcript page numbers without rec
 
 ## To do, as of 9 Dec 16:00
 
-Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The instance is started by hand (Tomer's yes each time); the keeper stops it at 01:00, 08:00 and 16:00.
+Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The instance is started by hand whenever project work needs it (Tomer's standing approval, 10 Dec; only the one Terraform `instance_id` names); the keeper stops it at 01:00, 08:00 and 16:00.
 
 **Waiting on Tomer**
 
@@ -253,7 +253,7 @@ Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The 
 - **9 Dec 2026.** The site is at https://turbobid.oz-ai.click. Course staff own `oz-ai.click` in Route 53 in the course account. Our one A record points to the Elastic IP. Caddy renews the Let's Encrypt certificate. Extra cost $0. The name lasts as long as the course keeps the domain.
 
 ## Other open items and operating notes
-- **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; it is started by hand before each demo, the 13 Dec presentation and the 15 Dec review
+- **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; it is started by hand whenever project work needs it, including before each demo, the 13 Dec presentation and the 15 Dec review. Tomer gave standing approval on 10 Dec for that start, limited to the single existing instance Terraform's `instance_id` output names; other billed resources and Bedrock batches still need his yes
 - **On hold (Tomer, 8 Dec, low on usage):** 024d (photo check, one Opus Builder; first part of 024 to drop) and spec 011 AC-9 (a broken commit leaves the previous release serving; a small Builder PR and its revert)
 - **Spec 024 AC-24:** Tomer runs it on the site. Needs a plate that is not listed yet: a typed plate in Hebrew, a plate photo from a phone, a licence photo, "my Audi", one draft taken to `checking` in the chat with a document from the attach icon
 - **`docs/spec.md` page count:** 024b added about 120 words (1992 to 2112). Tomer checks it is still 4 pages; trim if not
