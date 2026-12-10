@@ -30,3 +30,22 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "files" {
     }
   }
 }
+
+# Spec 043 RT-3 (ADR 009 section 5): document text deleted from the database leaves the
+# nightly dumps within 14 days.
+resource "aws_s3_bucket_lifecycle_configuration" "files" {
+  bucket = aws_s3_bucket.files.id
+
+  rule {
+    id     = "expire-backups"
+    status = "Enabled"
+
+    filter {
+      prefix = "backups/"
+    }
+
+    expiration {
+      days = 14
+    }
+  }
+}
