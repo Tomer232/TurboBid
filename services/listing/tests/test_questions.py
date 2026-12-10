@@ -1440,3 +1440,37 @@ def test_043_ac16_seller_reply_is_shown_as_written_and_an_answer_citing_it_is_gu
     assert "0521234567" not in sentence["text"]
     assert "0521234567" not in sentence["citations"][0]["quote"]
     assert "[removed]" in sentence["text"]
+
+
+def test_043_answers_keep_the_plate_and_the_price_and_mask_the_listings_vin(
+    client, add_vehicle, buyer, agent
+):
+    """043 GD-3, GD-5, GD-7 through the public questions route: the guard is the listing's,
+    so its plate and starting price stand and its VIN is masked."""
+    listing = live_listing(client, add_vehicle)
+    vin = "TESTVIN0000000001"
+    citation = {
+        "source_id": "fact:00000000-0000-0000-0000-000000000001",
+        "kind": "fact",
+        "scope": "listing",
+        "quote": "claims_count: 0",
+        "document_id": None,
+        "page": None,
+    }
+    agent.body = {
+        "outcome": "answered",
+        "sentences": [
+            {"text": f"The plate is {PLATE}.", "citations": [citation]},
+            {"text": "Bidding starts at 50,000 ₪.", "citations": [citation]},
+            {"text": f"The VIN is {vin}.", "citations": [citation]},
+        ],
+        "suggested_document_type": None,
+    }
+    ask(buyer, listing["id"], "What are the plate, the price and the VIN?")
+
+    [item] = public_list(buyer, listing["id"])["items"]
+    assert [sentence["text"] for sentence in item["sentences"]] == [
+        f"The plate is {PLATE}.",
+        "Bidding starts at 50,000 ₪.",
+        "The VIN is [removed].",
+    ]

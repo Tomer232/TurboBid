@@ -101,10 +101,10 @@ def question_language(text: str) -> str:
     return "he" if HEBREW_LETTER.search(text) else "en"
 
 
-def question_view(question: Question, asker_display_name: str) -> QuestionOut:
-    """The AI's sentences, quotes and note pass the buyer guard; the seller's reply is shown
-    as the seller wrote it (043 GD-4d)."""
-    guard = BuyerGuard()
+def question_view(question: Question, asker_display_name: str, listing: Listing) -> QuestionOut:
+    """The AI's sentences, quotes and note pass the listing's buyer guard; the seller's reply
+    is shown as the seller wrote it (043 GD-4d)."""
+    guard = BuyerGuard(listing)
     return QuestionOut(
         id=question.id,
         listing_id=question.listing_id,
@@ -295,7 +295,8 @@ def ask_question(
             "The assistant is unavailable. Send the question again later.",
             headers={"Retry-After": str(AI_RETRY_AFTER_SECONDS)},
         ) from exc
-    return question_view(store_answer(db, question.id, result, clock()), user.display_name)
+    answered = store_answer(db, question.id, result, clock())
+    return question_view(answered, user.display_name, db.get(Listing, listing_id))
 
 
 @router.get(
@@ -326,7 +327,7 @@ def list_questions(
         .limit(page_size)
     ).all()
     return QuestionPage(
-        items=[question_view(question, name) for question, name in rows],
+        items=[question_view(question, name, listing) for question, name in rows],
         page=page,
         page_size=page_size,
         total=total,
@@ -364,7 +365,7 @@ def reply_to_question(
     add_event(db, QUESTION_ANSWERED, question_event(question, seller_id), now)
     db.commit()
     asker = db.get(User, question.asker_id)
-    return question_view(question, asker.display_name)
+    return question_view(question, asker.display_name, db.get(Listing, question.listing_id))
 
 
 @router.post(
@@ -394,7 +395,7 @@ def publish_as_is(question_id: uuid.UUID, user: CurrentUser, db: DB) -> Question
     question.status = QuestionStatus.accepted_by_seller.value
     db.commit()
     asker = db.get(User, question.asker_id)
-    return question_view(question, asker.display_name)
+    return question_view(question, asker.display_name, db.get(Listing, question.listing_id))
 
 
 def check_listing_live(db: Session, listing_id: uuid.UUID) -> None:
@@ -463,7 +464,7 @@ def edit_reply(
     question.seller_reply_edited_at = clock()
     db.commit()
     asker = db.get(User, question.asker_id)
-    return question_view(question, asker.display_name)
+    return question_view(question, asker.display_name, db.get(Listing, question.listing_id))
 
 
 @router.get(
@@ -476,7 +477,7 @@ def awaiting_reply(user: CurrentUser, db: DB) -> AwaitingReplyList:
     """QA-10, spec 031 PA-5: the seller's questions waiting for a reply across their
     listings, oldest first."""
     rows = db.execute(
-        select(Question, User.display_name, Listing.title_he, Listing.title_en)
+        select(Question, User.display_name, Listing)
         .join(Listing, Listing.id == Question.listing_id)
         .join(User, User.id == Question.asker_id)
         .where(
@@ -489,9 +490,9 @@ def awaiting_reply(user: CurrentUser, db: DB) -> AwaitingReplyList:
     return AwaitingReplyList(
         items=[
             AwaitingReplyOut(
-                **question_view(question, name).model_dump(),
-                listing_title=LocalizedText(he=title_he, en=title_en),
+                **question_view(question, name, listing).model_dump(),
+                listing_title=LocalizedText(he=listing.title_he, en=listing.title_en),
             )
-            for question, name, title_he, title_en in rows
+            for question, name, listing in rows
         ]
     )
