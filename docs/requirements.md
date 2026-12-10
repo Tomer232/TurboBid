@@ -92,6 +92,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | L-17 | A listing stores its title and description in both languages; each reader sees their own (spec 021) | M |
 | L-18 | A seller has at most 3 listings in `checking` or `live` at once. Creating a draft or submitting past the limit is refused (`listing_limit_reached`). Counted under a per-seller lock, so two simultaneous requests cannot both pass (spec 024) | M |
 | L-19 | A seller has at most one open listing (`draft`, `checking`, `check_failed`, `live`) per car. Creating a second is refused (`car_already_yours`). A closed listing does not count, so a car can be listed again (spec 024) | M |
+| L-20 | The starting price is at least ₪500 and at most ₪5,000,000, and the reserve price at most ₪5,000,000, on the sell form, in the sell chat's draft and on the create and edit routes. Outside the bounds: `422 starting_price_too_low`, `starting_price_too_high` or `reserve_price_too_high`, shown as our own localized field message (Tomer, 10 Dec 2026, spec 044) | M |
 
 ## 5. Documents (D)
 

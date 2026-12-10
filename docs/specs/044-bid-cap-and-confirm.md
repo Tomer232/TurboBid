@@ -1,10 +1,10 @@
 # Spec 044: bid cap, confirm before placing, and the prefilled amount
 
-Amends 002 (B-2.a, the bid route's errors) and the bid box of 010a/020b/039. Everything they say still holds unless this spec changes it.
+Amends 002 (B-2.a, the bid route's errors), the listing create and edit routes of 001/021, the sell chat value rules of 024, and the bid box of 010a/020b/039. Everything they say still holds unless this spec changes it.
 
 ## 1. Goal
 
-A typing slip can no longer place a bid of millions. The bid route refuses anything above ₪5,000,000, the web form asks the user to confirm the exact amount before any request is sent, and typing into the prefilled field replaces the minimum instead of appending to it. Implements `docs/spec.md` section 5 (bid row) and the listing page's bid box (W-2, B-6).
+A typing slip can no longer place a bid of millions. The bid route refuses anything above ₪5,000,000, the web form asks the user to confirm the exact amount before any request is sent, and typing into the prefilled field replaces the minimum instead of appending to it. A listing's starting price is held between ₪500 and ₪5,000,000. Implements `docs/spec.md` section 5 (bid row) and the listing page's bid box (W-2, B-6).
 
 ## Why (incident, 10 Dec 2026 ~15:15 UTC)
 
@@ -47,6 +47,15 @@ The bid and its side effects were removed by hand the same day.
 - **PF-1** The field still shows the minimum until the user types (unchanged). When the field gains focus by any means (click, tap, Tab, or focus returned by Edit when the value is still the prefilled minimum), its whole value is selected, so the first keystroke replaces it. After Edit returns focus with a user-typed amount, the caret goes to the end and the value is kept (the user is correcting their own number).
 - **PF-2** No other behaviour of the field changes: the typed value survives the poll, a `bid_too_low` minimum still replaces it.
 
+**Starting price bounds (L-20, new; Tomer, 10 Dec 2026)**
+
+- **SP-1** A listing's starting price is at least ₪500 and at most ₪5,000,000 (the bid cap, BC-1). The two bounds are constants in listing-service next to the bid cap.
+- **SP-2** The listing create route and the listing edit route (`PATCH`) refuse a starting price outside the bounds with `422 starting_price_too_low` (body `minimum_starting_price: 500`) or `422 starting_price_too_high` (body `maximum_starting_price: 5000000`), the same problem pattern as `reserve_below_start`. The schema's `Price` bound (`le=1_000_000_000`) stays as the sanity limit.
+- **SP-3** The reserve price is held to the same ₪5,000,000 maximum with `422 reserve_price_too_high` (body `maximum_reserve_price: 5000000`): a reserve above the highest possible bid could never be met. Its minimum already follows from `reserve_below_start`.
+- **SP-4** Sell chat (spec 024): in `apply_value_rules`, a starting price or reserve outside the bounds, whether the model proposed it from the seller's message or the seller edited the draft value, leaves the draft and becomes a `SellProblem` on its field with the same code, exactly as `reserve_below_start` does today. The draft creation call then cannot carry it, and SP-2 still guards the route.
+- **SP-5** Web sell form and the chat's draft values: `web/src/lib/listing-fields.ts` checks both bounds before sending and shows our own field message (no `min`/`max` attributes that bring the browser bubble): "The starting price must be at least ₪500." / "מחיר הפתיחה חייב להיות לפחות ₪500.", "The starting price can be at most ₪5,000,000." / "מחיר הפתיחה יכול להיות לכל היותר ₪5,000,000.", and for the reserve "The reserve price can be at most ₪5,000,000." / "מחיר המינימום יכול להיות לכל היותר ₪5,000,000.". Amounts through `useFormats().price` in `<ltr>`. A server problem with one of these codes lands on its field, as `reserve_below_start` does in `ListingForm`.
+- **SP-6** Existing listings are not changed. On 10 Dec all 11 live listings were checked: starting prices run from ₪9,500 to ₪300,000, none outside the bounds. A listing edit that leaves the starting price unchanged is not refused because of it.
+
 **MCP (M-3)**
 
 - **MC-1** The MCP endpoint is read-only and exposes no bid operation (M-3), so it is not changed. Any client that bids goes through the bid route and gets BC-1.
@@ -66,6 +75,8 @@ The bid and its side effects were removed by hand the same day.
 | Method and path | Change |
 |---|---|
 | `POST /api/v1/listings/{id}/bids` | New error `422 bid_too_high`, body adds `maximum_bid` (int, whole NIS). All other codes unchanged |
+| `POST /api/v1/listings`, `PATCH /api/v1/listings/{id}` | New errors `422 starting_price_too_low` (`minimum_starting_price`), `422 starting_price_too_high` (`maximum_starting_price`), `422 reserve_price_too_high` (`maximum_reserve_price`) |
+| Sell chat responses | `SellProblem.code` may also be `starting_price_too_low`, `starting_price_too_high`, `reserve_price_too_high` |
 
 No table, event or migration change. Web: `BidForm` gains the dialog and the focus behaviour; new message keys under `auction` (button, dialog title, Confirm, Edit, maximum error) and `errors.bid_too_high`.
 
@@ -101,6 +112,13 @@ Backend (`services/listing/tests/test_bids.py`):
 4. **AC-4** An amount above 1,000,000,000 still returns `422 validation_error`.
 5. **AC-5** The committed `contracts/openapi/listing.json` matches the code (CI check) and lists `bid_too_high` on the bid route.
 
+Starting price (listing-service tests and web unit tests):
+
+- **AC-16** Create with starting price 499 returns `422 starting_price_too_low` with `minimum_starting_price` 500; 500 is accepted. 5,000,001 returns `422 starting_price_too_high`; 5,000,000 is accepted. The same four cases hold on `PATCH` of a draft.
+- **AC-17** A reserve of 5,000,001 returns `422 reserve_price_too_high`.
+- **AC-18** Sell chat: an agent reply proposing a starting price of 300 leaves `starting_price` unset in the draft and returns a `SellProblem` on `starting_price` with `starting_price_too_low`; the same for 6,000,000 with `starting_price_too_high`.
+- **AC-19** Web sell form: a starting price of 300 or of 6,000,000 shows our localized field message in English and Hebrew and sends no request; a server `starting_price_too_low` problem lands on the starting price field.
+
 Web unit (`BidForm.test.tsx`), in English and Hebrew where text is checked:
 
 6. **AC-6** Focusing the prefilled field selects its value; typing `30000` then gives `30000`, not the minimum with `30000` appended.
@@ -122,7 +140,7 @@ Live (Architect, after deploy):
 
 ## 6. Out of scope
 
-- A cap on the starting or reserve price at listing creation (a listing could start above ₪5,000,000 and take no bids). Not asked; raised to Tomer as a follow-up.
+- Changing existing listings that break SP-1 (none do on 10 Dec).
 - A per-listing or relative cap (for example a multiple of the current price).
 - Bidding from the chat or MCP; neither can bid today.
 - Undo or cancelling an accepted bid.
