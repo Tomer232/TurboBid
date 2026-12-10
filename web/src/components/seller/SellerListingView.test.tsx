@@ -519,6 +519,52 @@ describe("a draft says it is a draft (spec 021 W-12, WS-6)", () => {
 });
 
 describe("a failed check (AC-25)", () => {
+  it.each([
+    { locale: "en", message: "This licence is for car 7654321." },
+    { locale: "he", message: "הרישיון הזה של רכב 7654321." },
+  ] as const)("041 WC-3 / AC-3: a rejected licence shows its plate in $locale", async ({ locale, message }) => {
+    const base = checkFailedListing(NOW);
+    const document: SellerListingDocumentOut = {
+      ...base.documents[0],
+      status: "other_car",
+      licence_issue: { code: "licence_mismatch", plate: "7654321" },
+    };
+    const listing = { ...base, documents: [document] };
+    stubApi({ listing });
+    renderInApp(<SellerListingView listingId={listing.id} />, { user: SELLER_USER, locale });
+    await settle();
+
+    const status = screen.getByRole("status", { name: document.original_filename });
+    expect(status).toHaveTextContent(message);
+    expect(within(status).getByText("7654321")).toHaveAttribute("dir", "ltr");
+    expect(status.closest("li")).not.toHaveTextContent(/\(verified\)|\(אומת\)/);
+  });
+
+  it.each([
+    { locale: "en", card: "We couldn’t confirm the plate or VIN on this licence.", retry: "Upload a clearer copy or delete the licence, then submit again." },
+    { locale: "he", card: "לא הצלחנו לאמת את מספר הרכב או את מספר השלדה ברישיון הזה.", retry: "צריך להעלות עותק ברור יותר או למחוק את הרישיון, ואז לשלוח שוב." },
+  ] as const)("041 WC-1 / AC-1: an unconfirmed licence shows the card and retry reason in $locale", async ({ locale, card, retry }) => {
+    const base = checkFailedListing(NOW);
+    const document: SellerListingDocumentOut = {
+      ...base.documents[0],
+      status: "unreadable",
+      licence_issue: { code: "licence_unconfirmed", plate: null },
+      facts: [],
+    };
+    const listing = {
+      ...base,
+      status_reason: { code: "licence_unconfirmed", message: "", details: { fields: [] } },
+      documents: [document],
+    };
+    stubApi({ listing });
+    renderInApp(<SellerListingView listingId={listing.id} />, { user: SELLER_USER, locale });
+    await settle();
+
+    expect(screen.getByRole("status", { name: document.original_filename })).toHaveTextContent(card);
+    expect(screen.getByRole("alert")).toHaveTextContent(retry);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("AC-25: licence_mismatch shows both values of each differing field side by side, and submit again", async () => {
     stubApi({ listing: checkFailedListing(NOW) });
     renderSellerPage(checkFailedListing(NOW));

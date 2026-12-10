@@ -131,6 +131,36 @@ def test_va2_quote_on_another_page_or_a_missing_page_is_unverified() -> None:
 
 
 @pytest.mark.parametrize(
+    ("name", "value", "quote", "page_text", "status"),
+    [
+        ("plate", "12345678", "מספר רכב: 123-45-678", "12345678 :בכר רפסמ", "verified"),
+        ("plate", "12345678", "12345678", "בכר רפסמ: 123 45 678", "verified"),
+        (
+            "vin",
+            "TESTVIN0000000001",
+            "מספר שלדה: TESTVIN0000000001",
+            "TESTVIN-0000000001 הדלש רפסמ",
+            "verified",
+        ),
+        ("plate", "12345678", "מספר רכב: 123-45-678", "12345478 :בכר רפסמ", "unverified"),
+        ("plate", "12345678", "12345478", "12345478", "unverified"),
+        ("plate", "12345678", "12345678", "012345678", "unverified"),
+        ("plate", "12345678", "12345678", "0-123-45-678", "unverified"),
+        ("plate", "12345678", "12345678", "0 123 45 678", "unverified"),
+        ("plate", "12345678", "12345678", "123\n45 678", "unverified"),
+        ("plate", "12345678", "12345678", "45 678 123", "unverified"),
+    ],
+)
+def test_041_ac4_vehicle_identifiers_in_a_text_layer(
+    name: str, value: str, quote: str, page_text: str, status: str
+) -> None:
+    (checked,) = validate_fields(
+        [ExtractedField(name, value, quote, 1)], {1: page_text}, TODAY, allow_reordered=True
+    )
+    assert (checked.status, checked.value, checked.quote) == (status, value, quote)
+
+
+@pytest.mark.parametrize(
     ("quote", "stored", "status"),
     [
         ("Q-3", "-3Q", "verified"),

@@ -18,7 +18,12 @@ from agent.document_fields import SHORT_TEXT_LIMIT
 from agent.document_model import DocumentModel, Extraction, ExtractionInvalid
 from agent.document_source import DocumentSource, PdfCannotBeOpened, prepare_source
 from agent.documents import DocumentRevision, clear_legacy_chunks, store_document
-from agent.field_validation import parse_date, quote_is_on_page, validate_fields
+from agent.field_validation import (
+    field_quote_is_on_page,
+    parse_date,
+    quote_is_on_page,
+    validate_fields,
+)
 from agent.image_scaling import ImageCannotBeOpened
 from agent.personal_details import private_spans, scrub_fields
 from agent.problems import EMBEDDING_ERROR_CODES
@@ -133,10 +138,15 @@ def read_file(
 
 
 def broken_text_layer(source: DocumentSource, extraction: Extraction) -> bool:
-    found = sum(
-        quote_is_on_page(field.quote, source.page_texts.get(field.page), allow_reordered=True)
-        for field in extraction.fields
-    )
+    found = 0
+    for field in extraction.extracted_fields():
+        page_text = source.page_texts.get(field.page)
+        # A quote can confirm the text layer is usable even if it fails to support its value.
+        if quote_is_on_page(field.quote, page_text, allow_reordered=True) or (
+            field.name in ("plate", "vin")
+            and field_quote_is_on_page(field, page_text, allow_reordered=True)
+        ):
+            found += 1
     return not extraction.blank and found * 2 < len(extraction.fields)
 
 
@@ -169,10 +179,12 @@ def checked_reading(
     if extraction.issuer is not None and len(extraction.issuer) <= SHORT_TEXT_LIMIT:
         issuer = discard_private_metadata(extraction.issuer, extraction.personal_details)
     issue_date = discard_private_metadata(extraction.issue_date, extraction.personal_details)
+    if not fields and document_type != DocumentType.vehicle_licence:
+        document_type = DocumentType.other
     return DocumentReading(
         document_id=document_id,
         outcome=ReadOutcome.read,
-        document_type=document_type if fields else DocumentType.other,
+        document_type=document_type,
         read_method=method,
         issue_date=document_issue_date(issue_date, today),
         issuer=issuer,
