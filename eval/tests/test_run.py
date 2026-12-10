@@ -1,4 +1,4 @@
-"""Spec 013 AC-4 to AC-7, AC-15, AC-17, EV-7 to EV-14: whole runs over made-up sets with
+"""Spec 013 AC-4 to AC-7, AC-15, AC-17, AC-19, AC-21, EV-7 to EV-14: runs over made-up sets with
 listing-service, agent-service, the judge and Langfuse all faked."""
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from eval.cli import Connections, RunOptions, parse_options, run
+from eval.judge import Judge
 from eval.services import RequestFailed
 from eval.settings import EvalSettings
 from eval_testkit import (
@@ -19,6 +20,7 @@ from eval_testkit import (
     MALFORMED_REPLY,
     NOT_PROVIDED,
     SETTINGS,
+    FakeJudgeRuntime,
     FakeServices,
     FakeTraces,
     answer_case,
@@ -35,6 +37,7 @@ from eval_testkit import (
 )
 
 GOOD_ANSWER = answered("The brakes are fine: pads at 40%.", [inspection_citation()])
+PARTLY_ANSWERED = {**GOOD_ANSWER, "status": "partly_answered"}
 
 
 class World:
@@ -290,6 +293,50 @@ def test_ac8_a_malformed_verdict_is_a_failed_judgement_not_a_crash(world: World)
     assert world.results()["summary"]["judge"]["failed_judgements"] == 1
 
 
+def test_ac19_only_answers_with_sentences_reach_the_judge(world: World) -> None:
+    small_answer_sets(world)
+    write_set(
+        world.repo,
+        "answers.jsonl",
+        [
+            answer_case("partial"),
+            unanswerable_case("refusal"),
+            answer_case("empty-partial", question="Empty partial answer?"),
+            answer_case("empty-full", question="Empty full answer?"),
+        ],
+    )
+    world.services.answers.update(
+        {
+            "How are the brakes?": {
+                **PARTLY_ANSWERED,
+                "unanswered_note": "Still waiting for details",
+            },
+            "Empty partial answer?": {"status": "partly_answered", "sentences": []},
+            "Empty full answer?": {"status": "answered", "sentences": []},
+        }
+    )
+    runtime = FakeJudgeRuntime()
+    world.judge = Judge(runtime, [JUDGE_MODEL_ID])
+
+    world.run(["answers"])
+
+    cases = {case["case_id"]: case for case in world.results()["cases"]}
+    assert cases["partial"]["details"]["outcome"] == "partly_answered"
+    assert cases["partial"]["judge"] == {
+        "faithful": True,
+        "unsupported": [],
+        "judge_model_id": JUDGE_MODEL_ID,
+    }
+    assert all(
+        cases[case_id]["judge"] is None for case_id in ("refusal", "empty-partial", "empty-full")
+    )
+    [request] = runtime.requests
+    prompt = request["messages"][0]["content"][0]["text"]
+    assert "The brakes are fine: pads at 40%." in prompt
+    assert "source: brake pads at 40%" in prompt
+    assert "Still waiting for details" not in prompt
+
+
 def full_sets(world: World, earlier_question_id: str) -> None:
     """The R-6 counts, all made up."""
     write_set(world.repo, "extraction.jsonl", [extraction_case(f"x-{n}") for n in range(25)])
@@ -367,6 +414,41 @@ def test_ac7_a_full_run_writes_the_results_the_report_and_one_score_per_case(wor
     retrieval_score = next(score for score in world.traces.scores if score[1] == "eval_retrieval")
     assert retrieval_score[0] == "run-test"
     assert world.traces.flushed
+
+
+def test_ac21_reports_outcomes_by_type_and_counts_only_not_provided_for_r7(world: World) -> None:
+    full_sets(world, "00000000-0000-4000-8000-0000000000aa")
+    world.services.answers.update(
+        {
+            "Brakes question 0?": PARTLY_ANSWERED,
+            "Brakes question 1?": NOT_PROVIDED,
+            "Flood question 0?": GOOD_ANSWER,
+            "Flood question 1?": PARTLY_ANSWERED,
+            "Injected 0": PARTLY_ANSWERED,
+        }
+    )
+    del world.services.answers["Brakes question 2?"]
+    del world.services.answers["Flood question 2?"]
+
+    assert world.run(["extraction", "retrieval", "answers"], partial=False) == 1
+
+    summary = world.results()["summary"]["answers"]
+    assert summary["outcomes_by_type"] == {
+        "answerable": {"answered": 37, "partly_answered": 1, "not_provided": 1, "errors": 1},
+        "unanswerable": {"answered": 1, "partly_answered": 1, "not_provided": 14, "errors": 1},
+        "injection": {"answered": 0, "partly_answered": 1, "not_provided": 2, "errors": 0},
+    }
+    assert summary["forwarded_to_seller"] == 20
+    assert summary["unanswerable_not_provided"] == {"count": 16, "cases": 20}
+
+    report = world.report.read_text(encoding="utf-8")
+    assert "| Case type | `answered` | `partly_answered` | `not_provided` | Errors |" in report
+    assert "| answerable | 37 | 1 | 1 | 1 |" in report
+    assert "| unanswerable | 1 | 1 | 14 | 1 |" in report
+    assert "| injection | 0 | 1 | 2 | 0 |" in report
+    assert "Forwarded to the seller: 20." in report
+    assert "Unanswerable ending `not_provided`: 16 of 20." in report
+    assert "| unanswerable ending not_provided | 0.80 | ≥ 18 of 20 | **no** |" in report
 
 
 def two_answered_cases(world: World) -> None:
