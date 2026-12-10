@@ -31,7 +31,7 @@ export function AccountMenu() {
     );
   }
   return (
-    <nav aria-label={t("account_label")}>
+    <nav aria-label={t("account_label")} className="min-w-10.5 xs:min-w-18">
       <SignedInMenu user={user} />
     </nav>
   );

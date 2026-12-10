@@ -16,12 +16,12 @@ const WORDMARK =
 export function SiteHeader() {
   return (
     <header className={HEADER}>
-      <div className="relative mx-auto flex min-h-19 max-w-content items-center gap-8 px-[clamp(16px,4.3vw,56px)] max-md:min-h-15.5 max-md:gap-2">
+      <div className="relative mx-auto flex min-h-19 max-w-content items-center gap-8 px-[clamp(16px,4.3vw,56px)] max-md:min-h-15.5 max-md:gap-2 md:max-lg:gap-3">
         <Link href="/" lang="en" dir="ltr" className={WORDMARK}>
           Turbo<span className="text-brand">Bid</span>
         </Link>
         <MainNav />
-        <div className="ms-auto flex items-center gap-3 max-xs:gap-1">
+        <div className="ms-auto flex min-w-0 items-center gap-3 max-lg:gap-1">
           <LanguageSwitch />
           <NotificationBell />
           <AccountMenu />

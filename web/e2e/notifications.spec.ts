@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { MyNotificationOut } from "../src/lib/api/types";
 import { LISTING_IDS } from "../test/fixtures.mjs";
-import { BUYER_ACCOUNT, openSignedIn, resetApi } from "./helpers";
+import { BUYER_ACCOUNT, resetApi, signIn } from "./helpers";
 
 const item: MyNotificationOut = {
   id: "notification-a",
@@ -20,7 +20,7 @@ for (const { locale, count, title, details } of [
   { locale: "en", count: "120 unread notifications", title: "Notifications", details: "Message details" },
   { locale: "he", count: "120 התראות שלא נקראו", title: "התראות", details: "פרטי ההודעה" },
 ]) {
-  test(`NL-10: /${locale} signed-in masthead and notifications fit at 360px`, async ({ page, request }) => {
+  test(`NL-10: /${locale} header and notifications fit at 360px and the header breakpoints`, async ({ page, request }) => {
     await resetApi(request);
     let unread = 120;
     await page.route("**/api/listing/users/me/notifications**", async (route) => {
@@ -33,12 +33,19 @@ for (const { locale, count, title, details } of [
       await route.fulfill({ json: { items: [item], page: 1, page_size: pageSize, total: 1, unread_count: unread } });
     });
 
-    await openSignedIn(page, BUYER_ACCOUNT, locale, "/me/bids");
+    await signIn(page, BUYER_ACCOUNT, locale);
+    await page.route("**/api/listing/users/me", (route) => route.fulfill({
+      json: { id: "buyer", display_name: "A very long display name for a signed-in bidder", locale },
+    }));
+    await page.goto(`/${locale}/me/bids`);
     const header = page.locator("header");
     const bell = header.getByRole("link", { name: count, exact: true });
     await expect(bell).toHaveText("99+");
     const overflow = () => page.locator("html").evaluate((root) => root.scrollWidth - root.clientWidth);
-    expect(await overflow()).toBe(0);
+    for (const width of [700, 480, 360]) {
+      await page.setViewportSize({ width, height: 740 });
+      expect(await overflow(), `${width}px`).toBe(0);
+    }
 
     await bell.click();
     await expect(page).toHaveURL(`/${locale}/me/notifications`);
