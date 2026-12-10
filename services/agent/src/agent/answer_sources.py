@@ -33,6 +33,12 @@ FACT_ORIGINS = {
     FactSource.seller: "Stated by the seller when listing the car.",
 }
 
+DRIVE_TECHNOLOGY_MEANINGS = {
+    "conventional": "This car is not a hybrid.",
+    "hybrid": "This car is a regular hybrid, not a plug-in, and is not charged from a socket.",
+    "plug_in_hybrid": "This car is a plug-in hybrid charged from a socket.",
+}
+
 
 @dataclass(frozen=True)
 class Source:
@@ -71,6 +77,10 @@ def fact_source(fact: FactIn) -> Source:
         note = f"Read from the seller's document ({document_type}), page {fact.page}."
     else:
         note = FACT_ORIGINS[fact.source]
+    if fact.name == "drive_technology" and isinstance(fact.value, str):
+        meaning = DRIVE_TECHNOLOGY_MEANINGS.get(fact.value)
+        if meaning:
+            note = f"{note} {meaning}"
     return Source(
         id=f"fact:{fact.id}",
         kind=CitationKind.fact,
