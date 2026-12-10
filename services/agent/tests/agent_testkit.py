@@ -30,7 +30,9 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
-DEFAULT_URL = "postgresql+psycopg://turbobid:turbobid@localhost:5432/turbobid_test"
+# 127.0.0.1, not localhost: on Windows localhost tries IPv6 ::1 first, which hangs for
+# up to 130 s per connection when Postgres runs in WSL (only IPv4 is forwarded).
+DEFAULT_URL = "postgresql+psycopg://turbobid:turbobid@127.0.0.1:5432/turbobid_test"
 AWS_REGION = "us-east-1"
 MODEL_ID = DEFAULT_EMBEDDING_MODEL_ID
 DOCUMENT_MODEL_ID = "test.document-model"
