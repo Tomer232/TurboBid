@@ -5,7 +5,7 @@ from __future__ import annotations
 from listing.models import Listing, Vehicle
 from listing.registry import car_card
 from listing_testkit import create_listing, listing_body, make_live, sign_up, transition
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 
 def test_ac6_create_requires_session(client, add_vehicle):
@@ -87,6 +87,66 @@ def test_ac8_reserve_below_start(client, add_vehicle):
     no_reserve = listing_body("7654321")
     del no_reserve["reserve_price"]
     assert client.post("/api/v1/listings", json=no_reserve).status_code == 201
+
+
+def test_044_ac16_starting_price_bounds_on_create(client, add_vehicle):
+    """044 AC-16 / SP-1, SP-2: a starting price from 500 to 5,000,000 on create."""
+    add_vehicle()
+    add_vehicle("7654321")
+    sign_up(client)
+    low = client.post("/api/v1/listings", json=listing_body(starting_price=499, reserve_price=None))
+    assert low.status_code == 422
+    assert low.json()["code"] == "starting_price_too_low"
+    assert low.json()["minimum_starting_price"] == 500
+    high = client.post(
+        "/api/v1/listings", json=listing_body(starting_price=5_000_001, reserve_price=None)
+    )
+    assert high.status_code == 422
+    assert high.json()["code"] == "starting_price_too_high"
+    assert high.json()["maximum_starting_price"] == 5_000_000
+    create_listing(client, starting_price=500, reserve_price=None)
+    create_listing(client, "7654321", starting_price=5_000_000, reserve_price=None)
+
+
+def test_044_ac16_starting_price_bounds_on_patch(client, add_vehicle):
+    """044 AC-16 / SP-2: the same four cases on PATCH of a draft."""
+    add_vehicle()
+    sign_up(client)
+    url = f"/api/v1/listings/{create_listing(client, reserve_price=None)['id']}"
+    low = client.patch(url, json={"starting_price": 499})
+    assert (low.status_code, low.json()["code"]) == (422, "starting_price_too_low")
+    assert low.json()["minimum_starting_price"] == 500
+    assert client.patch(url, json={"starting_price": 500}).status_code == 200
+    high = client.patch(url, json={"starting_price": 5_000_001})
+    assert (high.status_code, high.json()["code"]) == (422, "starting_price_too_high")
+    assert high.json()["maximum_starting_price"] == 5_000_000
+    assert client.patch(url, json={"starting_price": 5_000_000}).status_code == 200
+
+
+def test_044_ac17_reserve_above_the_cap(client, add_vehicle):
+    """044 AC-17 / SP-3: a reserve of 5,000,001 -> 422 reserve_price_too_high, on create
+    and on PATCH."""
+    add_vehicle()
+    sign_up(client)
+    created = client.post("/api/v1/listings", json=listing_body(reserve_price=5_000_001))
+    assert created.status_code == 422
+    assert created.json()["code"] == "reserve_price_too_high"
+    assert created.json()["maximum_reserve_price"] == 5_000_000
+    url = f"/api/v1/listings/{create_listing(client)['id']}"
+    patched = client.patch(url, json={"reserve_price": 5_000_001})
+    assert (patched.status_code, patched.json()["code"]) == (422, "reserve_price_too_high")
+    assert client.patch(url, json={"reserve_price": 5_000_000}).status_code == 200
+
+
+def test_044_sp6_stored_starting_price_is_not_rejudged(client, add_vehicle, engine):
+    """044 SP-6: an edit that leaves an out-of-bounds stored starting price alone succeeds."""
+    add_vehicle()
+    sign_up(client)
+    listing = create_listing(client, reserve_price=None)
+    with engine.begin() as conn:
+        conn.execute(update(Listing).where(Listing.id == listing["id"]).values(starting_price=100))
+    resp = client.patch(f"/api/v1/listings/{listing['id']}", json={"mileage": 90000})
+    assert resp.status_code == 200, resp.text
 
 
 def test_l1a_field_rules(client, add_vehicle):

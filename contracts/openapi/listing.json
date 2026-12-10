@@ -4772,7 +4772,7 @@
       "SellProblem": {
         "properties": {
           "code": {
-            "description": "A plate lookup outcome, plate_already_listed, listing_limit_reached, mileage_below_registry, reserve_below_start or duration_not_offered",
+            "description": "A plate lookup outcome, plate_already_listed, listing_limit_reached, mileage_below_registry, starting_price_too_low, starting_price_too_high, reserve_price_too_high, reserve_below_start or duration_not_offered",
             "title": "Code",
             "type": "string"
           },
@@ -6715,7 +6715,7 @@
                 }
               }
             },
-            "description": "validation_error, invalid_plate, reserve_below_start, mileage_below_registry, custom_end_out_of_range, vehicle_class_not_supported, vehicle_inactive, vehicle_cancelled, plate_not_found"
+            "description": "validation_error, invalid_plate, starting_price_too_low, starting_price_too_high, reserve_price_too_high, reserve_below_start, mileage_below_registry, custom_end_out_of_range, vehicle_class_not_supported, vehicle_inactive, vehicle_cancelled, plate_not_found"
           }
         },
         "summary": "Create Listing",
@@ -7004,7 +7004,7 @@
                 }
               }
             },
-            "description": "validation_error, reserve_below_start, mileage_below_registry, custom_end_out_of_range"
+            "description": "validation_error, starting_price_too_low, starting_price_too_high, reserve_price_too_high, reserve_below_start, mileage_below_registry, custom_end_out_of_range"
           }
         },
         "summary": "Patch Listing",

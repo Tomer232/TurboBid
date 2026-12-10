@@ -346,6 +346,36 @@ def test_ac12_a_reserve_under_the_start_is_removed(client, agent, add_vehicle):
     assert body["ready"] is False
 
 
+@pytest.mark.parametrize(
+    ("price", "code"), [(300, "starting_price_too_low"), (6_000_000, "starting_price_too_high")]
+)
+def test_044_ac18_a_starting_price_out_of_bounds_is_removed(
+    client, agent, add_vehicle, price, code
+):
+    """044 AC-18 / SP-4: a proposed starting price outside 500 to 5,000,000 leaves the draft."""
+    add_vehicle(PLATE)
+    sign_up(client)
+    agent.fields = {"starting_price": price}
+
+    body = answer(turn(client, f"start at {price}", draft=FULL_DRAFT))
+
+    assert body["problems"] == [{"field": "starting_price", "code": code}]
+    assert "starting_price" not in body["draft"]
+    assert body["missing"] == ["starting_price"]
+    assert body["ready"] is False
+
+
+def test_044_sp4_a_reserve_above_the_cap_is_removed(client, agent, add_vehicle):
+    add_vehicle(PLATE)
+    sign_up(client)
+
+    body = answer(turn(client, draft={**FULL_DRAFT, "reserve_price": 5_000_001}))
+
+    assert body["problems"] == [{"field": "reserve_price", "code": "reserve_price_too_high"}]
+    assert "reserve_price" not in body["draft"]
+    assert body["ready"] is False
+
+
 # ---------- AC-13 (SL-5.9): what is missing, and ready ----------
 
 

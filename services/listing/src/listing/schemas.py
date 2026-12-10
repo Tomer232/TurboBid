@@ -1375,7 +1375,8 @@ class SellProblem(BaseModel):
     code: str = Field(
         description=(
             "A plate lookup outcome, plate_already_listed, listing_limit_reached, "
-            "mileage_below_registry, reserve_below_start or duration_not_offered"
+            "mileage_below_registry, starting_price_too_low, starting_price_too_high, "
+            "reserve_price_too_high, reserve_below_start or duration_not_offered"
         )
     )
 
