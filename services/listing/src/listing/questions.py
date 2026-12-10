@@ -21,6 +21,7 @@ from tb_common.request_id import get_request_id
 from listing.agent_client import AgentClient, AgentUnavailable
 from listing.answer_context import answer_request
 from listing.auth import DB, CurrentUser
+from listing.buyer_guard import BuyerGuard
 from listing.clock import Clock
 from listing.listings import PUBLIC_STATUSES, PageNo, PageSize, add_event, load_for_update
 from listing.models import Document, Listing, ListingStatus, Question, QuestionStatus, User
@@ -101,6 +102,9 @@ def question_language(text: str) -> str:
 
 
 def question_view(question: Question, asker_display_name: str) -> QuestionOut:
+    """The AI's sentences, quotes and note pass the buyer guard; the seller's reply is shown
+    as the seller wrote it (043 GD-4d)."""
+    guard = BuyerGuard()
     return QuestionOut(
         id=question.id,
         listing_id=question.listing_id,
@@ -110,9 +114,9 @@ def question_view(question: Question, asker_display_name: str) -> QuestionOut:
         language=question.language,
         created_at=question.created_at,
         status=question.status,
-        sentences=question.sentences,
+        sentences=guard.sentences(question.sentences),
         suggested_document_type=question.suggested_document_type,
-        unanswered_note=question.unanswered_note,
+        unanswered_note=guard.text(question.unanswered_note) if question.unanswered_note else None,
         seller_reply=question.seller_reply,
         seller_replied_at=question.seller_replied_at,
         seller_reply_edited_at=question.seller_reply_edited_at,

@@ -618,6 +618,10 @@ class InternalDocumentOut(DocumentReceipt):
     """For the worker and agent-service, which read the object from S3 themselves."""
 
     document_type: DocumentTypeCode | None = Field(description="Null until read")
+    issue_date: date | None = Field(
+        default=None, description="The issue date printed on the document; null when none was found"
+    )
+    issuer: str | None = Field(default=None, description="The issuing organisation, when read")
     check_attempt: int = Field(description="The current live document check, or zero")
     sha256: str
     s3_bucket: str
@@ -869,6 +873,10 @@ class InternalListingOut(BaseModel):
     plate: str
     model_key: ModelRef | None = Field(description="Null for a personal import")
     check_attempt: int = Field(description="The listing's current submission (spec 017 CA-1)")
+    vin: str | None = Field(
+        default=None,
+        description="The registry VIN, for agent-service's guard to mask (spec 043 GD-2.5)",
+    )
 
 
 class ListingIdsOut(BaseModel):

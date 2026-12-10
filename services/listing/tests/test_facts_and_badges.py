@@ -10,10 +10,11 @@ from functools import partial
 
 import pytest
 from listing import listing_card
-from listing.answer_context import answer_request
+from listing.answer_context import answer_request, buyer_visible_facts
 from listing.badge_rules import BadgeResult, Coverage
 from listing.colour_checks import load_colour_evidence
 from listing.evaluation import store_badges
+from listing.facts import TRANSCRIPTION_REQUESTED
 from listing.models import (
     Badge,
     Document,
@@ -23,10 +24,13 @@ from listing.models import (
     ListPrice,
     Mileage,
     ModelSpec,
+    Outbox,
     Ownership,
     Question,
 )
 from listing.registry_sources import SAFETY_FLAGS
+from listing.request_transcripts import main as request_transcripts_main
+from listing.request_transcripts import request_transcripts
 from listing_testkit import (
     add_document,
     create_listing,
@@ -942,8 +946,8 @@ def test_ac21_browse_follows_the_trust_rank(client, add_vehicle, engine):
 
 
 def test_ac22_internal_listing_in_any_status(client, add_vehicle, engine):
-    """AC-22: status, plate, (spec 016a) model key and (spec 017 CA-2) check attempt of a
-    draft; 404 for an unknown id."""
+    """AC-22: status, plate, (spec 016a) model key, (spec 017 CA-2) check attempt and
+    (spec 043 TX-2) VIN of a draft; 404 for an unknown id."""
     sign_up(client)
     listing_id, _ = draft(client, add_vehicle, engine)
     resp = client.get(f"/internal/v1/listings/{listing_id}")
@@ -953,6 +957,7 @@ def test_ac22_internal_listing_in_any_status(client, add_vehicle, engine):
         "plate": PLATE,
         "model_key": {"make_code": "413", "model_code": "1092", "year": 2019},
         "check_attempt": 0,
+        "vin": VIN,
     }
     resp = client.get(f"/internal/v1/listings/{uuid.uuid4()}")
     assert (resp.status_code, resp.json()["code"]) == (404, "listing_not_found")
@@ -1067,3 +1072,77 @@ def test_037b_ac10_browse_badges_carry_derived_notice_flag(
         {"badge": "seller", "colour": "yellow", "has_notice": False},
         {"badge": "car", "colour": "grey", "has_notice": True},
     ]
+
+
+# ---------- spec 043: transcription requests and the VIN ----------
+
+
+def transcription_requests(db: Session) -> list[dict]:
+    rows = db.scalars(select(Outbox).where(Outbox.event_type == TRANSCRIPTION_REQUESTED))
+    return [row.payload for row in rows]
+
+
+def test_043_ac1_a_read_document_requests_one_transcription(client, add_vehicle, engine, db):
+    """043 AC-1 / TX-1: a read document emits one job; unreadable and other_car emit none."""
+    sign_up(client)
+    listing_id, [read, unreadable, other_car] = draft(client, add_vehicle, engine, documents=3)
+    put_reading(client, reading(read, "vehicle_licence", [field("plate", PLATE)]))
+    put_reading(client, {"document_id": unreadable, "outcome": "unreadable"})
+    put_reading(client, {"document_id": other_car, "outcome": "other_car"})
+    [payload] = transcription_requests(db)
+    assert (payload["document_id"], payload["listing_id"]) == (read, listing_id)
+
+
+def test_043_tx6_backfill_requests_every_read_document_of_the_listings(
+    client, add_vehicle, engine, db, capsys
+):
+    """043 TX-6: one job per read document of the given listings, with no fact read again."""
+    sign_up(client)
+    listing_id, [first, second, unreadable] = draft(client, add_vehicle, engine, documents=3)
+    put_reading(client, reading(first, "claims_report", []))
+    put_reading(client, reading(second, "odometer_photo", []))
+    put_reading(client, {"document_id": unreadable, "outcome": "unreadable"})
+    db.execute(delete(Outbox))
+    db.commit()
+    facts_before = len(facts_of(engine, listing_id))
+
+    jobs = request_transcripts(db, [uuid.UUID(listing_id), uuid.uuid4()], NOW)
+
+    assert jobs == 2
+    assert {payload["document_id"] for payload in transcription_requests(db)} == {first, second}
+    assert len(facts_of(engine, listing_id)) == facts_before
+    assert request_transcripts_main(["not-a-uuid"]) == 2
+    assert "usage" in capsys.readouterr().err
+
+
+def test_043_ac9_vin_facts_are_shown_to_the_seller_only(client, make_client, add_vehicle, engine):
+    """043 AC-9 / GD-5: no `vin` or `vin_ending` fact in the public payload; the seller
+    sees both."""
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    fields = [
+        field("vin", VIN),
+        field("vin_ending", VIN[-5:]),
+        field("claims_period.1.claims_count", 0),
+    ]
+    assert put_reading(client, reading(document_id, "claims_report", fields)).status_code == 200
+    assert evaluate(client, listing_id).status_code == 200
+    assert transition(client, listing_id, "live").status_code == 200
+
+    public = make_client().get(f"/api/v1/listings/{listing_id}")
+    [document] = public.json()["documents"]
+    assert [fact["name"] for fact in document["facts"]] == ["claims_period.1.claims_count"]
+    seller = client.get(f"/api/v1/listings/{listing_id}").json()
+    assert {"vin", "vin_ending"} <= {fact["name"] for fact in seller["documents"][0]["facts"]}
+
+
+def test_043_answer_context_holds_no_vin_fact(client, add_vehicle, engine, db):
+    """043 GD-5: the facts sent to the assistant leave the VIN out."""
+    sign_up(client)
+    listing_id, [document_id] = draft(client, add_vehicle, engine, documents=1)
+    submit(client, listing_id)
+    fields = [field("vin", VIN), field("vin_ending", VIN[-5:])]
+    put_reading(client, reading(document_id, "claims_report", fields))
+    names = {fact.name for fact in buyer_visible_facts(db, uuid.UUID(listing_id))}
+    assert not names & {"vin", "vin_ending"}

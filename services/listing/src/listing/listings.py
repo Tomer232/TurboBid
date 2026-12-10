@@ -1008,4 +1008,5 @@ def internal_listing(listing_id: uuid.UUID, db: DB) -> InternalListingOut:
         plate=listing.plate,
         model_key=model_ref(listing.car),
         check_attempt=listing.check_attempt,
+        vin=(listing.car or {}).get("vin"),
     )
