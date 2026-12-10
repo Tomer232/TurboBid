@@ -52,10 +52,10 @@ flowchart LR
 - **GD-4** It runs at these boundaries, and nowhere is unguarded text served instead:
   - **a.** building transcript chunks (TC-2);
   - **b.** every chunk row before it is put in front of the assistant model, with the listing's current private terms and rules, so a rule added later protects chunks built earlier;
-  - **c.** every answer sentence, citation quote and `unanswered_note` in `AnswerOut`, after the quote check (Q-3), with the listing's private terms;
-  - **d.** in listing-service, every buyer-facing text field: public document facts (value and quote), question and answer text, seller replies shown to buyers, the listing page payload and both MCP operations; patterns and labels (listing-service holds no private terms);
-  - **d2.** a seller reply, when it is published to buyers, is first guarded by agent-service with the listing's private terms (`POST /internal/v1/text/guard`), and the guarded text is what buyers see; if agent-service is unavailable the publish fails with `503` and nothing unguarded is shown;
-  - **e.** every email and in-app notification body sent to a buyer or bidder.
+  - **c.** every answer sentence, citation quote and `unanswered_note` in `AnswerOut`, after the quote check (Q-3), with the listing's private terms, whatever the source cited, a seller statement included: the AI never repeats a private detail from a document, even when a seller reply holds it;
+  - **d.** in listing-service, every buyer-facing text field that comes from a document or from the AI: public document facts (value and quote), assistant answers and their quotes, the listing page payload and both MCP operations; patterns and labels (listing-service holds no private terms). Text a seller types (replies, title, description) is shown as written: it is the seller's choice and responsibility (Tomer, 10 Dec);
+  - **e.** every document-derived or AI-written text in an email or in-app notification to a buyer or bidder.
+- **GD-7** Money is never shown to buyers from any document: premiums, service costs and every other amount (Tomer, 10 Dec; ADR 008).
 - **GD-5** Buyers never see a VIN: `vin` and `vin_ending` facts are left out of public evidence and the MCP output; the seller still sees them, and the badge rules still read them.
 - **GD-6** No route returns raw transcript text or private terms. `POST /internal/v1/retrieval/search` returns the guarded chunk text, as the assistant sees it.
 
@@ -95,7 +95,6 @@ flowchart LR
 ## 4. Interfaces
 
 - `POST /internal/v1/documents/transcribe` (agent). Request: `document_id`, `listing_id`, `s3_bucket`, `s3_key`, `content_type`, `document_type`, `issue_date`, `issuer`, `plate`, `vin` (nullable). Response `200`: `document_id`, `pages`, `chunks`, `missing_pages`, `incomplete_pages`, `truncated_pages` (lists of page numbers), `input_tokens`, `output_tokens`. Errors: `404 object_not_found`, `503 ai_unavailable`, `503 storage_unavailable`, the embedding errors.
-- `POST /internal/v1/text/guard` (agent): request `listing_id`, `texts: [string]` (each ≤ 4,000 characters, ≤ 20); response the guarded `texts` in order (GD-4d2).
 - `DELETE /internal/v1/listings/{listing_id}/document-text` (agent): `204`, also when there was none (RT-2).
 - `DELETE /internal/v1/chunks/documents/{id}` with no query (agent): also deletes the document's `document_text` row and transcript chunks (RT-1).
 - Outbox event `document.transcription_requested` `{document_id, listing_id}`, written by listing-service in the transaction that stores a `read` document's facts (ADR 001). The worker reads what else it needs through existing internal routes.
@@ -123,7 +122,7 @@ Bedrock, S3 and Langfuse are mocked. Every name, number and VIN below is made up
 13. **AC-13** Langfuse: for AC-10 to AC-12, no trace, generation or observation input or output holds a raw private term, `<ID>`, or the planted VIN, including the mocked model reply of AC-10 that writes `<ID>` itself. The transcription trace holds no page text.
 14. **AC-14** MCP: `search_listings` and `get_listing` on a listing whose public fact quote and answered question hold a phone `052-123-4567`, an email, `<ID>` and a policy number return each masked.
 15. **AC-15** Email and notifications: each buyer and bidder notification kind rendered with planted private data in every text parameter holds none of it.
-16. **AC-16** Seller reply: a seller's published reply `call me on 0521234567` is shown to buyers as `call me on [removed]`; a reply `The owner is Dana Levi` on a listing whose stored terms hold `Dana Levi` is shown as `The owner is [removed]`; with agent-service down the publish returns `503`; the seller's own view shows their text.
+16. **AC-16** Seller reply: a seller's published reply `call me on 0521234567` is shown to buyers as written. An assistant answer that cites that reply, or a seller statement `The owner is Dana Levi` on a listing whose stored terms hold `Dana Levi`, holds neither value: the sentence and quote are guarded (GD-4c) whatever the source.
 17. **AC-17** Retention: deleting a document removes its `document_text` row and transcript chunks; closing a listing removes all of the listing's, and keeps its facts, fact chunks and badges.
 18. **AC-18** CN-1: the notice renders beside each upload control in both languages (component test). No checkbox.
 19. **AC-19** `POST /internal/v1/retrieval/search` never returns a raw private term planted in `document_text`.
