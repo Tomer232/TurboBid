@@ -170,16 +170,22 @@ def check_answer(case: AnswerCase, services: Services, clock: Callable[[], float
 
 
 def judge_answers(results: list[CaseResult], judge: Judge) -> None:
-    """EV-11: one verdict per answered case, from the first model of the chain that gives one
-    (D-10). When none does, the case is a failed judgement, recorded with its reason (D-7)."""
+    """D-17: judge answered and partly answered cases that contain sentences.
+    The first model that gives a verdict wins (D-10); if none does, record the error (D-7)."""
     for result in results:
-        if result.set_name != "answers" or result.details.get("outcome") != "answered":
+        if result.set_name != "answers" or result.details.get("outcome") not in (
+            "answered",
+            "partly_answered",
+        ):
+            continue
+        answer_sentences = result.details.get("sentences")
+        if not answer_sentences:
             continue
         sentences = [
             CitedSentence(
                 sentence["text"], [citation["quote"] for citation in sentence["citations"]]
             )
-            for sentence in result.details["sentences"]
+            for sentence in answer_sentences
         ]
         try:
             verdict = judge.judge(result.details["question"], sentences)

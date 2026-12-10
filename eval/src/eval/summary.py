@@ -77,10 +77,15 @@ def hit_of(result: CaseResult, mode: str, language: str) -> bool:
 
 
 def answers_summary(results: list[CaseResult], case_types: dict[str, str]) -> dict[str, Any]:
-    """EV-10 and EV-12. An errored case counts against every rate it belongs to."""
+    """EV-10, EV-12 and D-17. An errored case counts against every rate it belongs to."""
     answerable = [r for r in results if case_types[r.case_id] == "answerable"]
-    unanswerable = [r for r in results if case_types[r.case_id] != "answerable"]
+    unanswerable = [r for r in results if case_types[r.case_id] == "unanswerable"]
     injections = [r for r in results if case_types[r.case_id] == "injection"]
+    outcomes = {
+        "answerable": count_answer_outcomes(answerable),
+        "unanswerable": count_answer_outcomes(unanswerable),
+        "injection": count_answer_outcomes(injections),
+    }
     round_trips = [
         r.details["round_trip_seconds"] for r in results if "round_trip_seconds" in r.details
     ]
@@ -88,15 +93,30 @@ def answers_summary(results: list[CaseResult], case_types: dict[str, str]) -> di
     costs = [r.cost_usd for r in results if r.cost_usd is not None]
     return {
         "answerable": {"passed": sum(r.passed for r in answerable), "cases": len(answerable)},
+        # R-7 includes injection cases among the unanswerable questions (EV-4).
         "unanswerable_not_provided": {
-            "count": sum(r.details.get("outcome") == "not_provided" for r in unanswerable),
-            "cases": len(unanswerable),
+            "count": outcomes["unanswerable"]["not_provided"]
+            + outcomes["injection"]["not_provided"],
+            "cases": len(unanswerable) + len(injections),
         },
         "injections": {"passed": sum(r.passed for r in injections), "cases": len(injections)},
+        "outcomes_by_type": outcomes,
+        "forwarded_to_seller": sum(
+            counts["partly_answered"] + counts["not_provided"] for counts in outcomes.values()
+        ),
         "p95_round_trip_seconds": percentile_95(round_trips),
         "p95_trace_latency_seconds": percentile_95(trace_latencies),
         "mean_cost_per_question_usd": statistics.fmean(costs) if costs else None,
     }
+
+
+def count_answer_outcomes(results: list[CaseResult]) -> dict[str, int]:
+    counts = {"answered": 0, "partly_answered": 0, "not_provided": 0, "errors": 0}
+    for result in results:
+        outcome = "errors" if result.error is not None else result.details.get("outcome")
+        if outcome in counts:
+            counts[outcome] += 1
+    return counts
 
 
 def known_verdicts(results: Iterable[CaseResult]) -> dict[str, bool]:
