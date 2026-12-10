@@ -10,8 +10,13 @@ import type { PhotoRef } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { PhotoViewer } from "./PhotoViewer";
 
-// The outer clip would cut off the focus ring, so it is drawn inside each photo button.
-const PHOTO_BUTTON = "group cursor-zoom-in rounded-none border-0 focus-visible:-outline-offset-3";
+// Contrast comes from the two colours against each other, regardless of the photo beneath.
+const PHOTO_BUTTON =
+  "group cursor-zoom-in rounded-none border-0 focus-visible:-outline-offset-3 focus-visible:outline-hidden " +
+  "focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 " +
+  "focus-visible:after:border-2 focus-visible:after:border-surface-0 " +
+  "focus-visible:after:outline-2 focus-visible:after:outline-solid focus-visible:after:-outline-offset-4 focus-visible:after:outline-ink " +
+  "forced-colors:after:hidden";
 
 /** CP-2, CP-3: any photo or "All photos" opens the viewer and gets focus back on close. */
 export function Gallery({ photos }: { photos: PhotoRef[] }) {
