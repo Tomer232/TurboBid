@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from time import monotonic
 
 import pytest
@@ -17,7 +17,6 @@ from listing.settings import Settings
 from listing_testkit import (
     alembic_config,
     create_listing,
-    make_live,
     recreate_database,
     sign_up,
     transition,
@@ -50,16 +49,24 @@ def test_037b_ac20_migration_and_first_service_start(
         # Set up the old database before starting the new app's lifespan.
         client = TestClient(app)
         sign_up(client)
-        live_id = uuid.UUID(make_live(client, "1234567")["id"])
-        closed_id = uuid.UUID(make_live(client, "7654321")["id"])
+        live_id = uuid.UUID(create_listing(client, "1234567")["id"])
+        closed_id = uuid.UUID(create_listing(client, "7654321")["id"])
+        for listing_id in (live_id, closed_id):
+            assert client.post(f"/api/v1/listings/{listing_id}/submit").status_code == 202
         document_id = uuid.uuid4()
         failed_id = create_listing(client, "1111111")["id"]
         failed_document_id = str(uuid.uuid4())
         assert client.post(f"/api/v1/listings/{failed_id}/submit").status_code == 202
         assert transition(client, failed_id, "check_failed", "licence_mismatch").status_code == 200
         with Session(engine) as db:
-            db.get(Listing, closed_id).status = "closed"
-            db.get(Listing, closed_id).rank_key = 17
+            # Seed the pre-upgrade auction state without running the current live gate.
+            live = db.get(Listing, live_id)
+            live.status = "live"
+            live.ends_at = now + timedelta(days=1)
+            closed = db.get(Listing, closed_id)
+            closed.status = "closed"
+            closed.ends_at = now
+            closed.rank_key = 17
             db.execute(
                 text(
                     "INSERT INTO listing.documents (id, listing_id, s3_key, original_filename, "
