@@ -1,20 +1,26 @@
-import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { AccountMenu } from "./AccountMenu";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { MainNav } from "./MainNav";
 
+// Photo Finish: a restrained masthead on paper, ruled off in ink. It stays at the top from 700px;
+// on a phone the chat bar is the only fixed element (CP-11).
+const HEADER = "z-3 border-b border-ink bg-surface-0 md:sticky md:top-0";
+
+// The wordmark: condensed italic capitals, "Bid" in vermilion. Read as one word, "TurboBid".
+const WORDMARK =
+  "font-wordmark text-[40px] leading-[0.9] font-extrabold tracking-[-0.05em] whitespace-nowrap text-ink italic no-underline hover:text-ink max-md:text-[32px]";
+
 /** SH-1: one row: the wordmark, the site links, then the language switch and the account. */
 export function SiteHeader() {
-  const t = useTranslations("app");
   return (
-    <header className="border-b border-line bg-surface-0">
-      <div className="relative mx-auto flex min-h-16 max-w-content items-center gap-6 px-4 max-md:gap-2">
-        <Link href="/" lang="en" className="type-h2 font-extrabold font-wordmark no-underline">
-          {t("name")}
+    <header className={HEADER}>
+      <div className="relative mx-auto flex min-h-19 max-w-content items-center gap-8 px-[clamp(16px,4.3vw,56px)] max-md:min-h-15.5 max-md:gap-2">
+        <Link href="/" lang="en" dir="ltr" className={WORDMARK}>
+          Turbo<span className="text-brand">Bid</span>
         </Link>
         <MainNav />
-        <div className="ms-auto flex items-center gap-4">
+        <div className="ms-auto flex items-center gap-3">
           <LanguageSwitch />
           <AccountMenu />
         </div>

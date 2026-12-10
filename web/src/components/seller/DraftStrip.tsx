@@ -52,7 +52,7 @@ export function DraftStrip({ status, reason, hasPhoto, needsOdometerPhoto, hasOd
     { label: t("submit"), done: false },
   ];
   return (
-    <Card role="region" aria-labelledby="draft-strip-heading" className="gap-2 p-4">
+    <Card role="region" aria-labelledby="draft-strip-heading" className="gap-2 border-ink p-4">
       <div>
         <h2 id="draft-strip-heading" className="type-body">
           <strong>{t(status)}</strong>

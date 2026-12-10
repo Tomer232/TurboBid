@@ -21,7 +21,7 @@ export function DocumentFacts({ documents }: { documents: ListingDocumentOut[] }
       ) : (
         documents.map((document) => (
           <article key={document.id}>
-            <Card className="gap-2 p-4">
+            <Card className="gap-2 border-ink/40 p-4">
               <h3 className="type-body">
                 <strong>{t(`document_types.${document.document_type}`)}</strong>
               </h3>

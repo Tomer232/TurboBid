@@ -15,9 +15,9 @@ import { COLOUR_TINT } from "./badge-colours";
 // A tile sits on its colour's tint; the shield carries the colour, the words stay readable
 // in ink.
 const TILE =
-  "flex min-w-0 flex-1 items-center justify-start gap-3 rounded-md border border-transparent px-4 py-3 text-start text-ink";
+  "flex min-w-0 flex-1 items-center justify-start gap-3 rounded-sm border border-ink/30 px-4 py-3.5 text-start text-ink hover:border-ink";
 
-const HEADLINE = "font-display text-[17px] leading-[22px] font-bold";
+const HEADLINE = "type-h2 text-[24px] leading-[26px]";
 
 function panelId(badge: BadgeName): string {
   return `badge-panel-${badge}`;
@@ -40,7 +40,7 @@ function BadgeTile({ badge, expanded, onToggle, hasNotice }: BadgeTileProps) {
     <Button
       type="button"
       variant="outline"
-      className={cn(COLOUR_TINT[badge.colour], TILE, "bg-clip-border whitespace-normal aria-expanded:border-line-strong", hasNotice && "gap-8")}
+      className={cn(COLOUR_TINT[badge.colour], TILE, "bg-clip-border whitespace-normal aria-expanded:border-ink aria-expanded:shadow-[inset_0_-3px_0_var(--ink)]", hasNotice && "gap-8")}
       aria-expanded={expanded}
       aria-controls={panelId(badge.badge)}
       onClick={onToggle}

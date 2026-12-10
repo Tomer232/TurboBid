@@ -41,7 +41,7 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
                   {t("skip_to_content")}
                 </a>
                 <SiteHeader />
-                <main id="main" className="mx-auto max-w-content">
+                <main id="main" className="mx-auto max-w-content md:px-[clamp(0px,calc(4.3vw-16px),40px)]">
                   {children}
                 </main>
               </QuestionLanguageProvider>

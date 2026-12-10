@@ -10,6 +10,7 @@ import { FilterPanel } from "@/components/home/FilterPanel";
 import { HomeSearch } from "@/components/home/HomeSearch";
 import { LIST_ID } from "@/components/home/list-id";
 import { ListingRow } from "@/components/home/ListingRow";
+import { Masthead } from "@/components/home/Masthead";
 import { SectionHeading } from "@/components/home/SectionHeading";
 import { SortMenu } from "@/components/home/SortMenu";
 import { Link } from "@/i18n/navigation";
@@ -23,7 +24,7 @@ import { cn } from "@/lib/utils";
 const PAGE = "flex flex-col gap-12 px-4 pt-6 pb-12";
 
 // "See all" moves focus to the list; its ring only shows for the keyboard, 4px out.
-const LIST_SECTION = "scroll-mt-4 focus:outline-none focus-visible:outline-solid focus-visible:outline-offset-4";
+const LIST_SECTION = "scroll-mt-24 focus:outline-none focus-visible:outline-solid focus-visible:outline-offset-4";
 
 interface HomePageProps {
   params: Promise<{ locale: Locale }>;
@@ -106,6 +107,7 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
   if (!("code" in ranked) && ranked.total === 0) {
     return (
       <HomeSearch>
+        <Masthead />
         {pageHeading}
         <EmptyNotice>
           {t("empty")} <Link href="/sell">{t("empty_action")}</Link>
@@ -116,6 +118,7 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
 
   return (
     <HomeSearch>
+      <Masthead />
       {featured.length > 0 ? <Featured cars={featured} /> : pageHeading}
       {"code" in ranked && <ProblemMessage problem={ranked} />}
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-6">

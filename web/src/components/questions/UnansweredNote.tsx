@@ -18,7 +18,7 @@ interface UnansweredNoteProps {
 export function UnansweredNote({ note, language, suggestedDocumentType, publishedAsIs }: UnansweredNoteProps) {
   const t = useTranslations("questions");
   return (
-    <div className="type-body-sm flex flex-col gap-2 rounded-sm bg-surface-2 px-4 py-2" data-testid="unanswered-part">
+    <div className="type-body-sm flex flex-col gap-2 rounded-sm border border-dashed border-line-strong bg-surface-2 px-4 py-2.5" data-testid="unanswered-part">
       {note && (
         <div className="flex flex-col gap-1" data-testid="unanswered-note">
           <p className="type-label text-ink-muted">{t("assistant_note")}</p>

@@ -19,9 +19,9 @@ import type { ListingOut } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import type { FeaturedCar } from "./featured-cars";
 
-const PHOTO = "object-cover group-hover:opacity-92";
+const PHOTO = "object-cover transition-transform duration-700 group-hover:scale-[1.02] motion-reduce:transition-none";
 
-const ARROW = "rounded-full bg-surface-0 hover:border-ink";
+const ARROW = "size-10 border-ink bg-surface-0 hover:bg-surface-2";
 // HM-4: how long each featured car stays before the next one.
 const ADVANCE_AFTER_MS = 8000;
 
@@ -42,7 +42,7 @@ function FeaturedPills({ listing }: { listing: ListingOut }) {
   const t = useTranslations("featured");
   return (
     <>
-      <Badge asChild className="absolute start-4 top-4 border border-line bg-surface-0 py-0.5">
+      <Badge asChild className="absolute start-4 top-4 rounded-[2px] bg-ink py-1 text-surface-0">
         <p>{t("label_all_green")}</p>
       </Badge>
       <PricePill listing={listing} showBidWord className="start-4 bottom-4" />
@@ -89,7 +89,7 @@ export function Featured({ cars }: { cars: FeaturedCar[] }) {
       <div className={cn(PHOTO_BAND_WIDTH, "relative")}>
         <Link
           href={`/listings/${listing.id}`}
-          className="group relative block overflow-hidden rounded-lg text-ink no-underline"
+          className="group relative block overflow-hidden rounded-[2px] text-ink no-underline"
           data-listing={listing.id}
         >
           <PhotoCollage
@@ -125,8 +125,8 @@ export function Featured({ cars }: { cars: FeaturedCar[] }) {
           </div>
         )}
       </div>
-      {/* HM-5: one wrapping row under the mosaic. */}
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+      {/* HM-5: one wrapping row under the mosaic, on an ink rule. */}
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-2 border-t border-ink pt-3">
         <h1 className="type-h1 wrap-anywhere">
           <Foreign>{name}</Foreign>
         </h1>

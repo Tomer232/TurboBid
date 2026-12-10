@@ -11,6 +11,10 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 - Score Seller disclosure and Car findings separately using catalogue facts, with ownership-window claims and service checks, notices, and automatic rechecks of existing live documents (spec 037b, ADR 008).
 - The web app shows Seller and Car badges with separate notices, groups document findings by kind, and points sellers to the Har HaBituach report when claims evidence is missing (spec 037c).
 
+### Changed
+
+- The web app moves from the dark theme to Photo Finish: cream paper and ink, a vermilion accent, lilac reserved for the agent, Barlow Condensed, Barlow, Heebo and IBM Plex Mono fonts shipped with the app, a home masthead with labelled concept artwork, and an ink-headed questions desk. Routes, API calls and behaviour are unchanged.
+
 ### Fixed
 
 - The assistant takes every verified fact of a listing with many read documents: agent-service's answer request accepts up to 3,000 facts, enough for ten full 037 catalogues with the registry and seller facts, and its body limit grows from 1 MiB to about 6.9 MiB, derived from that cap, so a full Hebrew catalogue is no longer refused with 413.

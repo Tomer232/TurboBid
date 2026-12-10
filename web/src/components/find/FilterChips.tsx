@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { BADGE_ORDER, type FindFilters } from "@/lib/api/types";
 
 // A filter chip with its remove control: a rounded outline, not a status pill.
-const CHIP = "type-body-sm inline-flex items-center gap-1 rounded-full border border-line bg-surface-1 ps-2 pe-1";
+// What the agent understood, in its lilac.
+const CHIP = "type-body-sm inline-flex items-center gap-1 rounded-[2px] border border-agent-ink/40 bg-agent-tint ps-2.5 pe-1";
 
 interface Chip {
   filter: keyof FindFilters;

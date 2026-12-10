@@ -8,7 +8,7 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        neutral: "bg-surface-2 text-ink",
+        neutral: "bg-surface-3 text-ink",
         verified: "bg-verified-tint text-verified",
         model: "bg-model-tint text-model",
         seller: "bg-seller-tint text-seller",

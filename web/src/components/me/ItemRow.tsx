@@ -14,7 +14,7 @@ interface ItemRowProps {
 export function ItemRow({ href, title, status, children }: ItemRowProps) {
   return (
     <li>
-      <Card className="gap-2 p-4">
+      <Card className="gap-2 rounded-none border-0 border-t border-ink bg-transparent px-0 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2 gap-x-4">
           <Link href={href} dir="auto" className="foreign font-semibold wrap-anywhere">
             {title}

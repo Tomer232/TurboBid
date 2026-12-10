@@ -29,7 +29,7 @@ export function OwnListing({ listing, draft }: OwnListingProps) {
   const locale = useLocale();
   const editable = isEditable(listing);
   return (
-    <Card className="gap-3 p-4">
+    <Card className="gap-3 border-ink p-4">
       <div className="flex flex-wrap items-center gap-2 gap-x-4">
         <p dir="auto" className="foreign font-semibold wrap-anywhere">
           {inLocale(listing.title, locale)}

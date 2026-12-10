@@ -7,8 +7,8 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-surface-2 text-ink",
-        destructive: "bg-flag-tint text-flag",
+        default: "border-s-3 border-ink bg-surface-2 text-ink",
+        destructive: "border-s-3 border-flag bg-flag-tint text-flag",
       },
     },
     defaultVariants: {

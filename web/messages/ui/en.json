@@ -86,6 +86,17 @@
     "previous": "Previous featured car",
     "next": "Next featured car"
   },
+  "masthead": {
+    "overline": "Evidence-led car auctions",
+    "title_first": "Read the car",
+    "title_second": "before you bid",
+    "lead": "Every car arrives with its documents. Ask the agent and get an answer with its source, or the question goes to the seller.",
+    "ask": "Ask the agent",
+    "browse": "Browse auctions",
+    "artwork_tag": "Model study / Audi Q3",
+    "artwork_caption": "Concept artwork, not a listing photo",
+    "artwork_alt": "Concept artwork: a grey Audi Q3 in profile against a vermilion wall"
+  },
   "chat": {
     "close": "Close",
     "skip_to_bar": "Skip to the search bar",
@@ -250,7 +261,8 @@
       "registry": "from the registry",
       "confirmed_by_document": "confirmed by a document",
       "seller_reported": "stated by the seller"
-    }
+    },
+    "car_file_label": "Car file"
   },
   "model_stats": {
     "vehicle_model": "vehicle model",

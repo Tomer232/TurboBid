@@ -9,7 +9,7 @@ import { timeLeft } from "@/lib/time-left";
 // CD-1: on the photo at the inline start, on its own solid background so it reads over any
 // photo.
 const PILL =
-  "type-data absolute bottom-2 start-2 flex max-w-[calc(100%-2*var(--space-2))] flex-wrap gap-x-2 gap-y-1 rounded-sm border border-line bg-surface-0 px-2 py-0.5 text-ink";
+  "type-data absolute bottom-2 start-2 flex max-w-[calc(100%-2*var(--space-2))] flex-wrap gap-x-2 gap-y-1 rounded-[2px] bg-ink/90 px-2 py-0.5 text-surface-0";
 
 interface PricePillProps {
   listing: ListingOut;
@@ -39,11 +39,11 @@ export function PricePill({ listing, showBidWord = false, className }: PricePill
       )}
       <span>
         {showBidWord ? (
-          <span className="text-ink-muted">{t("bid")} </span>
+          <span className="text-surface-3">{t("bid")} </span>
         ) : (
           <span className="sr-only">{hasBids ? t("current_price") : t("starting_price")} </span>
         )}
-        <span className="text-brand">
+        <span className="font-semibold">
           <Ltr>{formats.price(listing.current_price ?? listing.starting_price)}</Ltr>
         </span>
       </span>

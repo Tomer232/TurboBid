@@ -41,7 +41,7 @@ export function SignedInMenu({ user }: { user: UserOut }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="gap-1 px-2 py-0">
+        <Button variant="outline" className="min-h-10.5 gap-1.5 px-3 py-0">
           <UserRound size={18} strokeWidth={1.5} aria-hidden="true" />
           {/* On a small phone the button is its icon; the name stays its accessible name. */}
           <span className="max-w-[140px] truncate max-xs:sr-only">

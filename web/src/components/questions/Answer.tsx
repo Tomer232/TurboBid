@@ -1,8 +1,9 @@
-import { Car } from "lucide-react";
+import { Car, ScanText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DocumentPage, FactSourceLine, type FactSource } from "@/components/badges/ReasonSources";
 import { Badge } from "@/components/ui/badge";
 import type { CitationOut, SentenceOut } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
 import { citedFactId, CitationQuote } from "./CitationQuote";
 
 /** The document a citation points into: its type and page, or the seller's document when its
@@ -47,17 +48,24 @@ export function Answer({ sentences, factSources, answersInPart }: AnswerProps) {
   const t = useTranslations("questions");
   return (
     <div
-      className={answersInPart ? "flex flex-col gap-2 rounded-sm bg-verified-tint px-4 py-2" : "flex flex-col gap-2"}
+      className={cn(
+        "flex flex-col gap-3 rounded-sm px-4 py-3",
+        // Lilac is the agent's colour; an answer to part of the question keeps the verified tint (PP-11).
+        answersInPart ? "bg-verified-tint" : "bg-agent",
+      )}
       data-testid="cited-answer"
     >
-      <p className="type-label text-ink-muted">{t("answered_from_sources")}</p>
+      <p className="type-label inline-flex items-center gap-1.5 text-agent-ink">
+        <ScanText size={15} strokeWidth={1.75} aria-hidden="true" />
+        {t("answered_from_sources")}
+      </p>
       <ul className="flex flex-col gap-4">
         {sentences.map((sentence, sentenceIndex) => (
           <li key={sentenceIndex}>
             <p dir="auto" className="foreign">
               {sentence.text}
             </p>
-            <ul className="type-body-sm mt-1 flex flex-col gap-2 text-ink-muted">
+            <ul className="type-body-sm mt-1.5 flex flex-col gap-2 text-agent-ink">
               {sentence.citations.map((citation, citationIndex) => (
                 <li key={citationIndex} data-kind={citation.kind}>
                   <CitationQuote citation={citation} factSources={factSources} />

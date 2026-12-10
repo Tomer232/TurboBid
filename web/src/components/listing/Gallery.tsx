@@ -31,7 +31,7 @@ export function Gallery({ photos }: { photos: PhotoRef[] }) {
 
   return (
     <>
-      <div className={cn(PHOTO_BAND_WIDTH, "relative overflow-hidden rounded-lg")}>
+      <div className={cn(PHOTO_BAND_WIDTH, "relative overflow-hidden rounded-[2px]")}>
         <PhotoCollage
           photos={photos}
           empty={t("no_photos")}
@@ -50,7 +50,7 @@ export function Gallery({ photos }: { photos: PhotoRef[] }) {
                 fill
                 preload={index === 0}
                 unoptimized
-                className="object-cover group-hover:opacity-92"
+                className="object-cover transition-opacity group-hover:opacity-92"
               />
             </Button>
           )}
@@ -60,7 +60,7 @@ export function Gallery({ photos }: { photos: PhotoRef[] }) {
             type="button"
             variant="secondary"
             size="inline"
-            className="type-body-sm absolute end-4 bottom-4 min-h-9 rounded-sm bg-surface-0 px-4 font-semibold hover:border-ink md:rtl:start-4 md:rtl:end-auto"
+            className="type-body-sm absolute end-4 bottom-4 min-h-9 rounded-[2px] border-0 bg-ink/90 px-4 font-semibold text-surface-0 hover:bg-ink md:rtl:start-4 md:rtl:end-auto"
             onClick={(event) => open(0, event.currentTarget)}
           >
             {t("all_photos", { count })}

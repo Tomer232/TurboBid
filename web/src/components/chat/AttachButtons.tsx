@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 // SW-1: a 44px quiet button, its name for screen readers only.
-const ICON_BUTTON = "flex-none rounded-full text-ink-muted no-underline hover:text-ink";
+const ICON_BUTTON = "size-10 flex-none rounded-md text-ink-muted no-underline hover:bg-surface-2 hover:text-ink max-md:size-9";
 
 interface IconPickerProps {
   icon: LucideIcon;
