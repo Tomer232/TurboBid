@@ -7,8 +7,9 @@ const item: MyNotificationOut = {
   id: "notification-a",
   kind: "question_for_seller",
   listing_id: LISTING_IDS.live,
+  listing_title: { en: `Family car ${"A".repeat(100)}`, he: `רכב משפחתי ${"A".repeat(100)}` },
   subject: "שאלה על הרכב שלך",
-  body: `פרטים\n${"A".repeat(300)}`,
+  body: "Private email text",
   read: false,
   created_at: "2026-12-05T15:09:00Z",
   path: `listings/${LISTING_IDS.live}#questions-heading`,
@@ -16,16 +17,18 @@ const item: MyNotificationOut = {
 
 test.use({ viewport: { width: 360, height: 740 } });
 
-for (const { locale, count, title, details } of [
-  { locale: "en", count: "120 unread notifications", title: "Notifications", details: "Message details" },
-  { locale: "he", count: "120 התראות שלא נקראו", title: "התראות", details: "פרטי ההודעה" },
-]) {
-  test(`NL-10: /${locale} header and notifications fit at 360px and the header breakpoints`, async ({ page, request }) => {
+for (const { locale, unreadLabel, itemTitle } of [
+  { locale: "en", unreadLabel: "unread notifications", itemTitle: "New question" },
+  { locale: "he", unreadLabel: "התראות שלא נקראו", itemTitle: "שאלה חדשה" },
+] as const) {
+  test(`NL-7, NL-10: /${locale} fits at 360px and marks an item when opened by keyboard`, async ({ page, request }) => {
     await resetApi(request);
     let unread = 120;
+    const markedPaths: string[] = [];
     await page.route("**/api/listing/users/me/notifications**", async (route) => {
       if (route.request().method() === "POST") {
-        unread = 0;
+        markedPaths.push(new URL(route.request().url()).pathname);
+        unread -= 1;
         await route.fulfill({ json: { unread_count: unread } });
         return;
       }
@@ -39,7 +42,7 @@ for (const { locale, count, title, details } of [
     }));
     await page.goto(`/${locale}/me/bids`);
     const header = page.locator("header");
-    const bell = header.getByRole("link", { name: count, exact: true });
+    const bell = header.getByRole("link", { name: `120 ${unreadLabel}`, exact: true });
     await expect(bell).toHaveText("99+");
     const overflow = () => page.locator("html").evaluate((root) => root.scrollWidth - root.clientWidth);
     for (const width of [700, 480, 360]) {
@@ -49,14 +52,16 @@ for (const { locale, count, title, details } of [
 
     await bell.click();
     await expect(page).toHaveURL(`/${locale}/me/notifications`);
-    await expect(header.getByRole("link", { name: title, exact: true })).toHaveText("");
-    const itemLink = page.getByRole("link", { name: item.subject });
+    await expect(bell).toHaveText("99+");
+    const itemLink = page.getByRole("link", { name: new RegExp(itemTitle) });
     await expect(itemLink).toHaveAttribute("href", `/${locale}/${item.path}`);
-    await itemLink.focus();
-    await page.keyboard.press("Tab");
-    await expect(page.locator("summary", { hasText: details })).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page.locator("details[open] p")).toBeVisible();
+    await expect(itemLink).toContainText(item.listing_title[locale]);
+    expect(markedPaths).toEqual([]);
     expect(await overflow()).toBe(0);
+    await itemLink.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`/${locale}/${item.path}`);
+    await expect(header.getByRole("link", { name: `119 ${unreadLabel}`, exact: true })).toHaveText("99+");
+    expect(markedPaths).toEqual([`/api/listing/users/me/notifications/${item.id}/read`]);
   });
 }

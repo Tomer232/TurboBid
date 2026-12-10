@@ -1,10 +1,12 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode, useState } from "react";
+import { StrictMode, useState, type ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SignedInMenu } from "@/components/header/SignedInMenu";
 import { SiteHeader } from "@/components/header/SiteHeader";
 import type { MyNotificationOut, MyNotificationPage, UserOut } from "@/lib/api/types";
+import english from "../../../messages/ui/en.json";
+import hebrew from "../../../messages/ui/he.json";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { MyNotifications } from "./MyNotifications";
 
@@ -24,21 +26,42 @@ vi.mock("next/navigation", () => ({
   permanentRedirect: vi.fn(),
 }));
 
+vi.mock("next/link", async (importOriginal) => {
+  const { default: NextLink } = await importOriginal<typeof import("next/link")>();
+  return {
+    default: (props: ComponentProps<typeof NextLink>) => {
+      const { href, onNavigate, children } = props;
+      if (!onNavigate) return <NextLink {...props} />;
+      return (
+        <a href={String(href)} onClick={(event) => {
+          event.preventDefault();
+          let cancelled = false;
+          onNavigate({ preventDefault: () => { cancelled = true; } });
+          if (!cancelled) navigation.router.push(href);
+        }}>
+          {children}
+        </a>
+      );
+    },
+  };
+});
+
 const USER: UserOut = { id: "user-a", display_name: "Dana", locale: "he" };
 const API = "/api/listing/users/me/notifications";
 const COUNT_URL = `${API}?page=1&page_size=1`;
 const LIST_URL = `${API}?page=1&page_size=20`;
-const READ_URL = `${API}/read`;
 const FIRST: MyNotificationOut = {
   id: "first",
   kind: "question_for_seller",
   listing_id: "listing-a",
+  listing_title: { en: "Family car", he: "רכב משפחתי" },
   subject: "שאלה על הרכב שלך",
-  body: "<b>Was it serviced?</b>\nAt the dealership?",
+  body: "<b>Was it serviced?</b> dealer@example.test",
   read: false,
   created_at: "2026-12-05T15:09:00Z",
   path: "listings/listing-a#questions-heading",
 };
+const READ_URL = `${API}/${FIRST.id}/read`;
 const SECOND: MyNotificationOut = {
   ...FIRST,
   id: "second",
@@ -57,6 +80,7 @@ beforeEach(() => {
   navigation.pathname = "/en/me/notifications";
   navigation.query = "";
   navigation.router.replace.mockClear();
+  navigation.router.push.mockClear();
 });
 
 describe("notifications bell and menu", () => {
@@ -123,54 +147,66 @@ describe("notifications bell and menu", () => {
 
 describe("my notifications", () => {
   it.each([
-    { locale: "en", date: "05/12/2026, 17:09", details: "Message details" },
-    { locale: "he", date: "5.12.2026, 17:09", details: "פרטי ההודעה" },
-  ] as const)("NL-6, NL-9 / AC-5: API order, stored text, Israel time and links in $locale", async ({ locale, date, details }) => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(jsonResponse(200, page([FIRST, SECOND])))
-      .mockResolvedValueOnce(jsonResponse(200, { unread_count: 0 }));
+    { locale: "en", date: "05/12/2026, 17:09", summary: "New question about Family car", second: "Checks failed for Family car" },
+    { locale: "he", date: "5.12.2026, 17:09", summary: "שאלה חדשה על רכב משפחתי", second: "הבדיקות נכשלו עבור רכב משפחתי" },
+  ] as const)("NL-6, NL-6.a, NL-9 / AC-5: localized summary, API order and Israel time in $locale", async ({ locale, date, summary, second }) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(200, page([FIRST, SECOND])));
     renderInApp(<MyNotifications />, { user: USER, locale });
 
     const rows = await screen.findAllByRole("listitem");
     const links = rows.map((row) => within(row).getByRole("link"));
-    expect(links.map((link) => link.textContent)).toEqual([FIRST.subject, SECOND.subject]);
+    expect(links[0]).toHaveTextContent(summary);
+    expect(links[1]).toHaveTextContent(second);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([`/${locale}/${FIRST.path}`, `/${locale}/${SECOND.path}`]);
     expect(links[0].querySelector("bdi")).toHaveAttribute("dir", "auto");
+    expect(links[0].querySelector("bdi")).toHaveTextContent(FIRST.listing_title[locale]);
     expect(within(rows[0]).getByText(date)).toHaveAttribute("dir", "ltr");
-
-    const disclosure = rows[0].querySelector("details")!;
-    expect(disclosure).not.toHaveAttribute("open");
-    await userEvent.setup().click(within(rows[0]).getByText(details));
-    expect(disclosure).toHaveAttribute("open");
-    const body = disclosure.querySelector("p")!;
-    expect(body.textContent).toBe(FIRST.body);
-    expect(body.querySelector("b")).toBeNull();
+    expect(screen.queryByText(FIRST.subject)).toBeNull();
+    expect(screen.queryByText(SECOND.subject)).toBeNull();
+    expect(screen.queryByText(/dealer@example\.test|Was it serviced/)).toBeNull();
+    expect(rows[0].querySelector("details")).toBeNull();
   });
 
-  it("NL-7 / AC-6: posts once after rendering, clears the bell, and preserves the unread marker", async () => {
-    let sawRenderedItem = false;
+  it.each(["en", "he"] as const)("NL-6.a / AC-5: every notification kind has a %s title and car description", (locale) => {
+    const kinds = { en: english, he: hebrew }[locale].notifications.kinds;
+    expect(kinds).toEqual(Object.fromEntries([
+      "listing_live", "check_failed", "outbid", "question_for_seller", "question_answered",
+      "auction_won", "auction_sold", "auction_unsold", "bid_received", "listing_changed",
+    ].map((kind) => [kind, { title: expect.any(String), description: expect.stringContaining("<foreign>{car}</foreign>") }])));
+  });
+
+  it("NL-7 / AC-6: opening marks nothing; pressing unread posts once, updates the bell, then navigates", async () => {
     const mark = Promise.withResolvers<Response>();
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
       if (url === COUNT_URL) return jsonResponse(200, { unread_count: 3 });
       if (url === LIST_URL) return jsonResponse(200, page([FIRST, SECOND]));
-      sawRenderedItem = screen.queryByRole("link", { name: FIRST.subject }) !== null;
       return mark.promise;
     });
     renderInApp(<StrictMode><SiteHeader /><MyNotifications /></StrictMode>, { user: USER });
 
     await screen.findByRole("link", { name: "3 unread notifications" });
     const rows = await screen.findAllByRole("listitem");
-    expect(sawRenderedItem).toBe(true);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([COUNT_URL, LIST_URL]);
     expect(within(rows[0]).getByText("Unread")).toBeVisible();
     expect(within(rows[1]).queryByText("Unread")).toBeNull();
-    mark.resolve(jsonResponse(200, { unread_count: 0 }));
-    expect((await screen.findByRole("link", { name: "Notifications" })).textContent).toBe("");
-    expect(within(rows[0]).getByText("Unread")).toBeVisible();
+    const link = within(rows[0]).getByRole("link");
+    const user = userEvent.setup();
+    await user.click(link);
+    await user.click(link);
+    expect(navigation.router.push).not.toHaveBeenCalled();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([COUNT_URL, LIST_URL, READ_URL]);
     expect(fetchMock.mock.calls[2][1]?.method).toBe("POST");
+    mark.resolve(jsonResponse(200, { unread_count: 2 }));
+    await screen.findByRole("link", { name: "2 unread notifications" });
+    expect(within(rows[0]).queryByText("Unread")).toBeNull();
+    expect(navigation.router.push).toHaveBeenCalledExactlyOnceWith(`/en/${FIRST.path}`);
+
+    await user.click(within(rows[1]).getByRole("link"));
+    expect(navigation.router.push).toHaveBeenLastCalledWith(`/en/${SECOND.path}`);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it("NL-7 / AC-6: ignores a count that returns after mark-all-read", async () => {
+  it("NL-7 / AC-6: ignores a count that returns after an item is marked", async () => {
     const count = Promise.withResolvers<Response>();
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
       if (url === COUNT_URL) return count.promise;
@@ -178,25 +214,41 @@ describe("my notifications", () => {
       return jsonResponse(200, { unread_count: 0 });
     });
     renderInApp(<><SiteHeader /><MyNotifications /></>, { user: USER });
-    await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toContain(READ_URL));
+    await userEvent.setup().click(await screen.findByRole("link", { name: /New question/ }));
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(READ_URL);
+    await waitFor(() => expect(navigation.router.push).toHaveBeenCalled());
     await act(async () => count.resolve(jsonResponse(200, { unread_count: 3 })));
     expect(screen.getByRole("link", { name: "Notifications" }).textContent).toBe("");
   });
 
-  it("NL-6: show more appends a second page and does not mark again", async () => {
+  it.each(["failure", "timeout"])("NL-7 / AC-6: read %s still navigates and keeps the marker", async (outcome) => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      if (url === LIST_URL) return jsonResponse(200, page([FIRST]));
+      if (outcome === "failure") throw new Error("offline");
+      return new Promise((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+      });
+    });
+    renderInApp(<MyNotifications />, { user: USER });
+    await userEvent.setup().click(await screen.findByRole("link", { name: /New question/ }));
+    await waitFor(() => expect(navigation.router.push).toHaveBeenCalledWith(`/en/${FIRST.path}`), { timeout: 1_500 });
+    expect(screen.getByText("Unread")).toBeVisible();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([LIST_URL, READ_URL]);
+  });
+
+  it("NL-6: show more appends a second page without marking items read", async () => {
     const firstPage = Array.from({ length: 20 }, (_, index) => ({ ...FIRST, id: `item-${index}` }));
     const fetchMock = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(jsonResponse(200, page(firstPage, { total: 21 })))
-      .mockResolvedValueOnce(jsonResponse(200, { unread_count: 0 }))
       .mockResolvedValueOnce(jsonResponse(200, page([SECOND], { page: 2, total: 21 })));
     renderInApp(<MyNotifications />, { user: USER });
     await userEvent.setup().click(await screen.findByRole("button", { name: "Show more" }));
-    await screen.findByRole("link", { name: SECOND.subject });
+    await screen.findByRole("link", { name: /Checks failed/ });
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(21);
-    expect(within(rows[20]).getByRole("link")).toHaveTextContent(SECOND.subject);
+    expect(within(rows[20]).getByRole("link")).toHaveTextContent("Checks failed");
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([LIST_URL, READ_URL, `${API}?page=2&page_size=20`]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([LIST_URL, `${API}?page=2&page_size=20`]);
   });
 
   it("NL-8 / AC-7: the empty message sends no mark-read", async () => {
@@ -209,14 +261,13 @@ describe("my notifications", () => {
   it("NL-8 / AC-7: shows the problem and retry reloads the first page", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch")
       .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce(jsonResponse(200, page([FIRST])))
-      .mockResolvedValueOnce(jsonResponse(200, { unread_count: 0 }));
+      .mockResolvedValueOnce(jsonResponse(200, page([FIRST])));
     renderInApp(<MyNotifications />, { user: USER });
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach TurboBid");
     await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByRole("link", { name: FIRST.subject })).toBeVisible();
+    expect(await screen.findByRole("link", { name: /New question/ })).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([LIST_URL, LIST_URL, READ_URL]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([LIST_URL, LIST_URL]);
   });
 
   it("NL-8: signed-out visitors are sent to sign in with a return path", () => {

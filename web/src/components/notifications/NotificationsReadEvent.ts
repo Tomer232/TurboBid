@@ -1,4 +1,4 @@
-/** NL-7: update the header after mark-all-read without another count request. */
+/** NL-7: update the header as soon as an item is read. */
 export class NotificationsReadEvent extends Event {
   static readonly type = "turbobid:notifications-read";
 

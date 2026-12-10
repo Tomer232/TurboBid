@@ -50,7 +50,7 @@ function BellWithCount({ userId }: { userId: string }) {
     queueMicrotask(async () => {
       if (!current) return;
       const nextCount = await getMyNotifications(1, 1).then((page) => page.unread_count, () => 0);
-      // A count read started before mark-all-read can arrive after it.
+      // A count request started before the read can return after it.
       if (current && !markedRead) setCount(nextCount);
     });
     return () => {

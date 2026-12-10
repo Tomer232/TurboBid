@@ -6,7 +6,7 @@ Versions follow `v0.MINOR.PATCH`: a new feature bumps MINOR, a fix bumps PATCH.
 
 ### Added
 
-- See unread notifications in the header and open your stored listing, bid and question messages from the account menu (spec 040).
+- See unread notifications in the header and open individual listing, bid and question updates in the site language (spec 040).
 - Evaluation runs report recall@1, MRR and candidate counts alongside recall@5, pace questions by listing, and offer `eval cleanup` to remove recorded questions. The Audi and Polo draft cases are in `eval/sets/` for review (spec 013, D-18 to D-21).
 - Find and browse live cars by maximum registry owner count, with a bilingual match explanation and a removable filter chip in Find (spec 038).
 - Read whole vehicle documents into a fixed fact catalogue, scrub private details and money, and build searchable chunks from verified facts. The assistant and search filters use the Seller and Car badges (spec 037a).
