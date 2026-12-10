@@ -263,6 +263,8 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "check_deadline",
         "check_failure",
         "reading_revision",
+        # Spec 041 WC-2: the stored licence rejection survives resubmission.
+        "licence_block",
     }
     assert {"facts", "badges"} <= set(insp.get_table_names(schema="listing"))
     assert {"mileage_label", "registry_data_date"} <= listing_columns
