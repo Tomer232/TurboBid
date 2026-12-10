@@ -27,6 +27,19 @@ Tomer supplied fifteen real documents for two cars on 9 Dec and decided the rewo
 
 The Audi now has a licence, an individual insurer's claims report, two job cards and insurance papers. These documents are available for the 013b evaluation.
 
+## Sell chat and wrong-car licence QA, spec 041, 10 Dec 2026
+
+Live QA of 024 AC-24 and a wrong-car document found that a wrong-car licence could go live when the reader left plate and VIN unverified, that its facts still fed the colour check, and that "my Audi" jumped to another own listing. Tomer chose: an unconfirmed licence blocks; the chat's car wins for a make-only reference. Spec 041 (#209, renumbered in #214) was built in #219 (licences), #218 (sell chat) and #232 (a plate glued to the next field in a PDF text layer, found in the re-check). Re-checked live on release `af3af25`, as Journey Check:
+
+| Check | Result |
+|---|---|
+| "My Audi has 46,500 km…" in a chat on another Audi's plate, Hebrew and English | Pass: stays on that plate. "my other Audi, the white one" still switches to the own draft |
+| "5 days" | Pass: names the five allowed lengths, both languages |
+| English colour, Hebrew car name, one speaker label after Create draft | Pass ("Black"; "אאודי הונגריה Q3 SBACK ETRON") |
+| The Polo licence on an Audi draft | Pass: `check_failed` in 7.1 s, plate and VIN rows, card "הרישיון הזה של רכב 28364802", no Polo facts or colour |
+
+The three test drafts (`8c745b58…`, `aca7cfc9…`, `558d70c1…`) were deleted on Tomer's instruction, with their rows and S3 files: 3 listings, 141 facts, 11 status events, 8 outbox rows, 3 documents, 3 photos, 4 notifications, 6 S3 objects. Live model calls cost under $0.50.
+
 ## Live QA of specs 033 and 034 on the Audi, 10 Dec 2026, 14:45–15:10
 
 Run in T3's browser, which had no Chrome connection: as the buyer "Journey Check", and as the seller `tomer232` in a private tab. Every check passed. Three display defects were found.
@@ -155,7 +168,7 @@ Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The 
 - [ ] About an hour on the 40 evaluation questions, once they are drafted (013)
 - [ ] MCP from Claude (012 AC-8): add `https://turbobid.oz-ai.click/mcp` as a custom connector and ask for a family car under 80,000 shekels; works only while the instance is up
 - [ ] Hebrew review: `web/messages/ui/he.json` (the 7 Dec strings, 024c's `sell_chat` and `errors`, and today's `badges.not_checked`, `badges.source_coverage`, `enums.drive_technology`, `listing.drive_technology`) and `web/messages/email/he.json` (009, 035)
-- [ ] Sell in chat on the site with a plate that is not listed yet (024 AC-24)
+- [x] Sell in chat on the site with a plate that is not listed yet (024 AC-24): done by the Architect on 10 Dec, both languages, typed plates; see "Sell chat and wrong-car licence QA" below. Still open from AC-24: a plate photo from a phone and a licence photo, and "my Audi" while Tomer's Audi is live (needs Tomer's login)
 - [ ] Seller-side controls on the Audi with Tomer's login: edit a reply, remove a question, Publish as is (033, 034)
 - [ ] Look at the site: 023 AC-16 in both languages, 021 AC-30, 022 AC-15, the sell view (024c), the real photos on the ten listings
 - [ ] `docs/spec.md` page count: 4 pages at 10 pt and 1.5 cm margins, 6 at 11 pt (1,885 words after the 10 Dec audit trim). Tomer decides whether to cut further
@@ -166,8 +179,9 @@ Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The 
 
 - [ ] The worker after a real stop and start: no failed first messages, no sweep errors (PR #171)
 - [ ] The 035 emails not yet seen in a mailbox: `listing_changed`, `listing_live`, the sold emails
-- [ ] A wrong-car document, and a photo change that triggers a colour review
-- [ ] The whole sell flow in the browser, both languages
+- [x] A wrong-car document (10 Dec, spec 041, passes live)
+- [ ] A photo change that triggers a colour review: only possible on a `live` listing (`announce_photo_change` emits for `live` only), so it needs a live listing whose gallery may change
+- [x] The whole sell flow in the browser, both languages (10 Dec, up to `check_failed`; never published)
 - [ ] 013b as soon as the documents arrive: sets, the real run (Tomer's yes for the Bedrock cost, with an estimate), the three-way retrieval table, 20 hand verdicts, the Titan against Cohere ADR (R-3)
 
 **Buildable without Tomer, not started (all should-level or small)**
@@ -183,6 +197,9 @@ Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The 
 - [ ] `docs/design/` is still the US-era copy: refresh it from the design system
 - [ ] 011 AC-9 (a broken commit leaves the previous release serving) and 024d (photo check in the sell chat): on hold since 8 Dec
 - [ ] R-10 trigram matching: only if 013b shows it raises recall@5
+- [ ] Deploy runs end "skipped" when merges land close together (10 Dec: `28af943`, `b5c1518`); the plate fix only went live with the next commit's deploy. Check the Deploy workflow's trigger and concurrency so the newest `main` commit always deploys
+- [ ] Langfuse Cloud removed `/api/public/traces` on 16 Nov (410); reads must use `/api/public/v2/observations`. Check `eval/` and any trace-reading tooling
+- [ ] The live Polo's gallery photo is a stock grey Polo GTI (German plate) while the registry says red: replace it with a real photo (Tomer)
 
 **Vehicle data research, for follow-up**
 
@@ -282,7 +299,7 @@ Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The 
 - Two older tyre citations (`tyre_rear`, `tyre_front`) also show raw; probably they cite facts of the licence reading that "Check again" replaced (CL-3), not confirmed.
 - Accepted in review: the worker drops a `question_for_seller` email refused with `404 question_not_found` instead of retrying it into the dead-letter queue. The "edited" mark shows a full date and time.
 
-- [ ] **Still not exercised live:** a wrong-car document; a photo change on a live listing triggering a colour review; the whole flow through the browser UI in both languages (every check above went through the public API, not the pages).
+- [ ] **Still not exercised live:** a photo change on a live listing triggering a colour review. The wrong-car document and the browser sell flow in both languages were done on 10 Dec (spec 041).
 **Answer quality batch on the Audi, 8 Dec 21:20 Israel time, release 5e98ce3 (all 2.7 to 3.7 s):**
 
 | Question | Result |
@@ -316,7 +333,7 @@ Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The 
 ## Other open items and operating notes
 - **Check the instance state first.** The keeper stops it at 01:00, 08:00 and 16:00 Israel time; it is started by hand whenever project work needs it, including before each demo, the 13 Dec presentation and the 15 Dec review. Tomer gave standing approval on 10 Dec for that start, limited to the single existing instance Terraform's `instance_id` output names; other billed resources and Bedrock batches still need his yes
 - **On hold (Tomer, 8 Dec, low on usage):** 024d (photo check, one Opus Builder; first part of 024 to drop) and spec 011 AC-9 (a broken commit leaves the previous release serving; a small Builder PR and its revert)
-- **Spec 024 AC-24:** Tomer runs it on the site. Needs a plate that is not listed yet: a typed plate in Hebrew, a plate photo from a phone, a licence photo, "my Audi", one draft taken to `checking` in the chat with a document from the attach icon
+- **Spec 024 AC-24:** typed plates, "my Audi" against an own draft, and a draft to `checking` with a document from the attach icon passed on 10 Dec (spec 041 section below). Left: a plate photo from a phone, a licence photo, and "my Audi" while Tomer's Audi is live, with his login
 - **`docs/spec.md` page count:** 024b added about 120 words (1992 to 2112). Tomer checks it is still 4 pages; trim if not
 - **Tomer looks at the site:** 023 AC-16 in both languages, 021 AC-30, 022 AC-15, the sell view (024c) in both languages, and the real photos on the ten listings
 1. **Langfuse is on (9 Dec).** Cloud project `TurboBid`, EU region; both keys are in SSM and deployed. One real `find_filters` trace checked: environment `production`, Sonnet cost calculated ($0.0038 for the call). Open: (a) no live `answer` trace has been read yet, so spec 008 QB-12 and AC-24 as changed in PRs #159 and #160 are verified by tests only; ask one question as a signed-in buyer and read the trace (root `agent` with question and answer, session = listing id, `retriever` and `tool` children); (b) Langfuse has no price for `amazon.titan-embed-text-v2:0`, so embedding cost is empty (NF-20). The project API key may not create model prices: Tomer adds it in Langfuse, Settings, Models (input price per token 0.00000002, to be checked against the Bedrock price page); (c) the service name in traces is `unknown_service:python`. The Langfuse skill is in `.claude/skills/langfuse/`
