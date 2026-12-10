@@ -13,6 +13,11 @@ Spec 004:
 - `POST /internal/v1/chunks/model-stats/refresh`: `200 {refreshed, removed}` (G-13.d, spec 016
   MS-3); `409 embedding_model_mismatch`, `503 registry_unavailable`.
 
+Spec 043:
+- `POST /internal/v1/documents/transcribe` body `{document_id, listing_id, s3_bucket, s3_key,
+  content_type, document_type, issue_date, issuer, plate, vin}`: `200` page and chunk counts.
+- `DELETE /internal/v1/listings/{listing_id}/document-text`: `204`, also when there was none.
+
 `503 ai_unavailable` or `503 embedding_unavailable` after the retries, from the read or the
 card store, raises AiUnavailable (006c O-4). Any other 4xx raises RejectedRequest (O-7).
 """
@@ -25,16 +30,25 @@ from typing import Any
 import httpx
 
 from worker.listing_client import DocumentRef, ListingRef, ModelKey, UnexpectedResponse
-from worker.service_client import ServiceClient, ServiceUnavailable, require_status
+from worker.service_client import (
+    ServiceClient,
+    ServiceUnavailable,
+    require_status,
+    response_json,
+)
 
 READ_PATH = "/internal/v1/documents/read"
 LISTING_CARD_PATH = "/internal/v1/chunks/listing-cards/{listing_id}"
 DOCUMENT_CHUNKS_PATH = "/internal/v1/chunks/documents/{document_id}"
 MODEL_STATS_PATH = "/internal/v1/chunks/model-stats"
 MODEL_STATS_REFRESH_PATH = "/internal/v1/chunks/model-stats/refresh"
+TRANSCRIBE_PATH = "/internal/v1/documents/transcribe"
+LISTING_TEXT_PATH = "/internal/v1/listings/{listing_id}/document-text"
 
 # Reading one document makes two or three model calls; 006b allows 60 s at p95.
 READ_TIMEOUT_SECONDS = 90.0
+# 043 latency: a 5-page document within 120 s at p95; twenty pages take five batches.
+TRANSCRIBE_TIMEOUT_SECONDS = 300.0
 
 
 # Both mean Bedrock kept failing: the model (006b) or the embeddings (004).
@@ -87,6 +101,31 @@ class AgentClient:
         if document_attempt is None:
             reading.pop("revision", None)
         return reading
+
+    def transcribe_document(self, listing: ListingRef, document: DocumentRef) -> dict[str, Any]:
+        """043 TX-1: transcribe one read document; the counts come back, never text."""
+        body = {
+            "document_id": document.id,
+            "listing_id": listing.id,
+            "s3_bucket": document.s3_bucket,
+            "s3_key": document.s3_key,
+            "content_type": document.content_type,
+            "document_type": document.document_type,
+            "issue_date": document.issue_date,
+            "issuer": document.issuer,
+            "plate": listing.plate,
+            "vin": listing.vin,
+        }
+        response = self._request(
+            "POST", TRANSCRIBE_PATH, json=body, timeout=TRANSCRIBE_TIMEOUT_SECONDS
+        )
+        require_status(response, 200, f"POST {TRANSCRIBE_PATH}")
+        return response_json(response)
+
+    def delete_listing_text(self, listing_id: str) -> None:
+        """043 RT-2: a closed listing's document text and transcript chunks."""
+        response = self._request("DELETE", LISTING_TEXT_PATH.format(listing_id=listing_id))
+        require_status(response, 204, f"DELETE {LISTING_TEXT_PATH}")
 
     def store_listing_card(self, listing_id: str, text: str) -> None:
         response = self._request(
