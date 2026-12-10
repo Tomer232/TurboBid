@@ -11,3 +11,6 @@ node_modules/
 pytest-report.xml
 .ruff_cache/
 .coverage
+
+# Local design proposals hold real listing photos and fonts; never committed.
+docs/design/proposals/
