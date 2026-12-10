@@ -1,16 +1,17 @@
 ---
 name: instance
-description: Read, start, stop and verify TurboBid's EC2 instance in the course AWS account, and re-run a failed Deploy. Use when the site is down, a Deploy run timed out, before a demo or review, or when Tomer asks for the instance state. Starting the instance costs money and needs Tomer's yes each time.
+description: Read, start, stop and verify TurboBid's EC2 instance in the course AWS account, and re-run a failed Deploy. Use when the site is down, a Deploy run timed out, before a demo or review, or when Tomer asks for the instance state. Starting this one instance is covered by Tomer's standing approval of 10 Dec 2026.
 ---
 
 # The TurboBid instance
 
 The course's budget keeper stops every running instance at about 01:00, 08:00 and 16:00 Israel time. A site that is down or a Deploy run that fails on an SSH timeout is, first, a stopped instance.
 
+Tomer gave standing approval on 10 Dec 2026 to start this instance whenever project work needs it. It covers only the single existing instance that Terraform's `instance_id` output names: never another instance in the account, never a new or resized resource, and never a batch of Bedrock calls (see "Real model calls").
+
 ```mermaid
 flowchart LR
-    S[state] -->|stopped| A{Tomer's yes?}
-    A -->|yes| ST[start] --> W[wait until running]
+    S[state] -->|stopped, work needs it| ST[start: standing approval] --> W[wait until running]
     W --> D[re-run the last Deploy if it failed]
     D --> V[verify from outside]
     S -->|running| V
@@ -38,9 +39,9 @@ AWS_PROFILE=turbobid-course aws ec2 describe-instances --region us-east-1 \
 
 Report the state and the next keeper stop.
 
-## Start (billed: Tomer's yes first)
+## Start (billed, covered by the standing approval)
 
-Ask with the reason and the cost: about $0.17 an hour while running, and it runs until the next keeper stop unless stopped sooner. An earlier yes does not cover a later start.
+Start it when project work needs it, without asking first. Tell Tomer the reason and the cost: about $0.17 an hour while running, and it runs until the next keeper stop unless stopped sooner. Use only the id from Terraform's `instance_id` output.
 
 ```bash
 AWS_PROFILE=turbobid-course aws ec2 start-instances --region us-east-1 \
@@ -99,4 +100,4 @@ A Hebrew request body sent from Git Bash with `curl -d` arrives mangled. Write i
 
 ## Before a demo, the presentation or the staff review
 
-State, start with Tomer's yes, verify, and tell Tomer the time of the next keeper stop so the session does not run across it.
+State, start (standing approval), verify, and tell Tomer the time of the next keeper stop so the session does not run across it.
