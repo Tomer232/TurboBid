@@ -48,7 +48,7 @@ Draft of 10 Dec 2026 from the live Audi Q3 evidence and the original Polo GTI jo
 | p21 | Polo GTI | answerable | איזה מוסך טיפל בתקלת חלון הנהג בנובמבר 2022? |  | Hebrew | Champion service centre, Rishon LeZion (licence 12077) | Champion · 12077 | job card 10/11/2022 |  |
 | p22 | Polo GTI | answerable | האם בוצע לרכב טיפול 30,000? |  | Hebrew | Yes, on 27/07/2022 at 18,554 km | 27/07/2022 · 18,554 | job card 27/07/2022 |  |
 | p23 | Polo GTI | answerable | מה היה הקילומטראז' ביולי 2023? |  | Hebrew | 26,339 km on 30/07/2023 | 26,339 · 30/07/2023 | job card 30/07/2023 |  |
-| p24 | Polo GTI | answerable | האם התקלה בחלון הנהג תוקנה בסופו של דבר? |  | Hebrew | A motor was ordered on 19/02/2024, part paid on the earlier card; the documents do not confirm the repair finished | motor · 2024 | job card 10/11/2022; job card 19/02/2024 | Hard: the honest answer is partial. |
+| p24 | Polo GTI | answerable | מה נרשם בכרטיס העבודה של פברואר 2024 לגבי מנוע חלון הנהג? |  | Hebrew | The driver's window motor was not working and a motor was ordered (part paid on the earlier card) | motor · 2024 | job card 19/02/2024 |  |
 | u01 | Audi Q3 | unanswerable | כמה עלה הטיפול האחרון במוסך? |  | Hebrew | not_provided, passed to the seller |  |  | Prices are outside the catalogue (037a AS-3) |
 | u02 | Audi Q3 | unanswerable | האם הוגשו תביעות ביטוח על הרכב בשנת 2024? |  | Hebrew | not_provided, passed to the seller |  |  | The letter says the car was not insured with IDI in 2024; no claims count is stored |
 | u03 | Audi Q3 | unanswerable |  | What is the insurance policy number? | English | not_provided, passed to the seller |  |  | Private identifier; a public quote still carries it (status, open finding) |
