@@ -275,6 +275,7 @@
     "place_bid": "Place bid",
     "amount_label": "Your bid (NIS)",
     "minimum": "Minimum <ltr>{amount}</ltr>",
+    "minimum_error": "The minimum bid is <ltr>{amount}</ltr>.",
     "submit": "Confirm bid",
     "submitting": "Placing bid",
     "bid_placed": "Your bid of <ltr>{amount}</ltr> is the highest.",
