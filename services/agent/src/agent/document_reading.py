@@ -142,9 +142,8 @@ def broken_text_layer(source: DocumentSource, extraction: Extraction) -> bool:
     for field in extraction.extracted_fields():
         page_text = source.page_texts.get(field.page)
         # A quote can confirm the text layer is usable even if it fails to support its value.
-        if quote_is_on_page(field.quote, page_text, allow_reordered=True) or (
-            field.name in ("plate", "vin")
-            and field_quote_is_on_page(field, page_text, allow_reordered=True)
+        if quote_is_on_page(field.quote, page_text, allow_reordered=True) or field_quote_is_on_page(
+            field, page_text, allow_reordered=True
         ):
             found += 1
     return not extraction.blank and found * 2 < len(extraction.fields)

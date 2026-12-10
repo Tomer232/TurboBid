@@ -17,6 +17,9 @@ from agent.schemas import FieldStatus, ReadField
 FieldValue = str | int | bool
 LATIN_RUN = re.compile(r"[A-Za-z0-9]+")
 QUOTE_LIMIT = 300
+# What a glued text layer drops or moves (042 QC-1): whitespace, `: - – ( ) ,` and the
+# left-to-right and right-to-left marks.
+GLUE = re.compile(r"[\s:\-\u2013(),\u200e\u200f]")
 IDENTIFIER_SPACES = " \t\u00a0\u2007\u2009\u202f"
 IDENTIFIER_DASHES = "\u002d\u2010\u2011\u2012\u2013\u2212"
 
@@ -40,7 +43,7 @@ def validate_fields(
     starts = {
         field.name.removesuffix(".from"): parse_date(field.value.strip())
         for field in fields
-        if field.name.startswith("claims_period.")
+        if field.name.startswith(("claims_period.", "policy_period."))
         and field.name.endswith(".from")
         and isinstance(field.value, str)
     }
@@ -58,6 +61,10 @@ def validate_fields(
             normalised is not None
             and value_is_valid(kind, normalised, today)
             and (start is None or (end is not None and end >= start))
+            and (
+                not field.name.startswith("policy_period.")
+                or quote_holds_date(field.quote, str(normalised))
+            )
             and field_quote_is_on_page(
                 field, page_texts.get(field.page), allow_reordered=allow_reordered
             )
@@ -128,7 +135,13 @@ def parse_date(value: str) -> date | None:
 def field_quote_is_on_page(
     field: ExtractedField, page_text: str | None, *, allow_reordered: bool
 ) -> bool:
+    """VA-2 for one field. `allow_reordered` is set for a PDF text layer, which can store
+    Latin runs out of order (037a) and glue words together (042 QC-1)."""
     kind = field_kind(field.name)
+    if kind in (FieldKind.date, FieldKind.date_may_be_future):
+        return quote_is_on_page(field.quote, page_text, allow_reordered=allow_reordered) or (
+            allow_reordered and glued_quote_on_one_line(field.quote, page_text)
+        )
     if kind not in (FieldKind.plate, FieldKind.vin):
         return quote_is_on_page(field.quote, page_text, allow_reordered=allow_reordered)
     identifier = normalise(kind, field.value)
@@ -188,6 +201,30 @@ def quote_is_on_page(quote: str, page_text: str | None, *, allow_reordered: bool
     return (
         allow_reordered and len(quote) <= QUOTE_LIMIT and reordered_latin_quote(wanted, page_text)
     )
+
+
+def glued_quote_on_one_line(quote: str, page_text: str | None) -> bool:
+    """042 QC-1: a text layer can drop the spaces between words and move a colon, hyphen or
+    bracket, so a date quote is also looked for with those removed, inside one line."""
+    wanted = without_glue(quote)
+    if page_text is None or not wanted:
+        return False
+    return any(wanted in without_glue(line) for line in page_text.splitlines())
+
+
+def without_glue(text: str) -> str:
+    return GLUE.sub("", text)
+
+
+def quote_holds_date(quote: str, iso_date: str) -> bool:
+    """042 PC-3: the quote prints the field's own date, day first, with `/`, `.` or `-`."""
+    parsed = parse_date(iso_date)
+    if parsed is None:
+        return False
+    separator = r"[/.\-]"
+    year = rf"(?:{parsed.year}|{parsed.year % 100:02d})"
+    printed = rf"(?<!\d)0?{parsed.day}{separator}0?{parsed.month}{separator}{year}(?!\d)"
+    return re.search(printed, quote) is not None
 
 
 def reordered_latin_quote(quote: str, page_text: str) -> bool:

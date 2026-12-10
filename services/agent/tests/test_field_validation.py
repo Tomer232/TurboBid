@@ -230,3 +230,110 @@ def test_ac16_validation_and_scrub_import_no_bedrock(module_path: str) -> None:
             imported.add(node.module or "")
     forbidden = ("boto3", "botocore", "agent.bedrock", "agent.document_model", "langfuse")
     assert not {module for module in imported if module.startswith(forbidden)}
+
+
+# Spec 042. Every number below is made up.
+GLUED_POLICY_LINE = "מספר פוליסה:5550001234:תקופת הביטוחמ-01/08/2026-עד31/07/2027()בחצות"
+PRINTED_POLICY_PERIOD = "תקופת הביטוח: מ-01/08/2026 עד-31/07/2027 (בחצות)"
+
+
+def check_in_text_layer(name: str, value: FieldValue, quote: str, page_text: str) -> ReadField:
+    (checked,) = validate_fields(
+        [ExtractedField(name, value, quote, 1)], {1: page_text}, TODAY, allow_reordered=True
+    )
+    return checked
+
+
+@pytest.mark.parametrize(
+    ("name", "value"), [("policy_period.from", "2026-08-01"), ("policy_period.to", "2027-07-31")]
+)
+def test_042_qc1_glued_text_layer_verifies_a_policy_period(name: str, value: str) -> None:
+    """042 PC-1, PC-3, QC-1: both dates may be in the future."""
+    checked = check_in_text_layer(name, value, PRINTED_POLICY_PERIOD, GLUED_POLICY_LINE)
+    assert (checked.status, checked.value) == ("verified", value)
+
+
+@pytest.mark.parametrize(
+    ("quote", "value", "status"),
+    [
+        ("תקופת הביטוח: מ-01/08/2026", "2027-07-31", "unverified"),
+        ("תקופת הביטוח: מ-01/08/2026", "2026-08-01", "verified"),
+        ("תקופת הביטוח: מ-1.8.26 עד-31.7.27", "2026-08-01", "verified"),
+        ("תקופת הביטוח: מ-1.8.26 עד-31.7.27", "2027-07-31", "verified"),
+        ("תקופת הביטוח: מ-11/08/2026", "2026-08-01", "unverified"),
+        ("תקופת הביטוח", "2026-08-01", "unverified"),
+    ],
+)
+def test_042_ac3_pc3_policy_period_quote_must_print_its_own_date(
+    quote: str, value: str, status: str
+) -> None:
+    assert check("policy_period.to", value, quote, quote).status == status
+
+
+def test_042_ac3_pc2_policy_period_end_before_start_is_unverified() -> None:
+    quote = "תקופת הביטוח: מ-01/08/2027 עד-31/07/2026"
+    fields = [
+        ExtractedField("policy_period.from", "2027-08-01", quote, 1),
+        ExtractedField("policy_period.to", "2026-07-31", quote, 1),
+    ]
+    start, end = validate_fields(fields, {1: quote}, TODAY)
+    assert (start.status, end.status) == ("verified", "unverified")
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "quote", "page_text", "text_layer", "status"),
+    [
+        pytest.param(
+            "policy_period.to",
+            "2027-07-31",
+            "תקופת הביטוח: מ-01/08/2026 עד-31/07/2027",
+            "תקופת הביטוחמ-01/08/2026\n-עד31/07/2027()בחצות",
+            True,
+            "unverified",
+            id="never-across-lines",
+        ),
+        pytest.param(
+            "claims_period.1.from",
+            "2024-01-01",
+            "מתאריך: 01/01/2024",
+            "מתאריך01/01/2024-",
+            True,
+            "verified",
+            id="claims-period-date",
+        ),
+        pytest.param(
+            "service_visit.1.work",
+            "החלפת שמן",
+            "החלפת שמן (תקופתי)",
+            "החלפתשמן()תקופתי",
+            True,
+            "unverified",
+            id="not-for-non-date-field",
+        ),
+        pytest.param(
+            "policy_period.to",
+            "2027-07-31",
+            PRINTED_POLICY_PERIOD,
+            GLUED_POLICY_LINE,
+            False,
+            "unverified",
+            id="not-for-transcript",
+        ),
+        pytest.param(
+            "policy_period.to",
+            "2027-07-31",
+            "תקופת הביטוח: מ-01/08/2026 עד-31/07/2027",
+            "תקופת הביטוחמ-01082026-עד31/07/2027",
+            True,
+            "unverified",
+            id="slash-is-kept",
+        ),
+    ],
+)
+def test_042_ac4_qc1_limits(
+    name: str, value: str, quote: str, page_text: str, text_layer: bool, status: str
+) -> None:
+    (checked,) = validate_fields(
+        [ExtractedField(name, value, quote, 1)], {1: page_text}, TODAY, allow_reordered=text_layer
+    )
+    assert checked.status == status

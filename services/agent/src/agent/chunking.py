@@ -23,6 +23,8 @@ FIELD_LABELS = {
     "claims_period.to": "סיום תקופה / Period end",
     "claims_period.claims_count": "מספר תביעות / Claim count",
     "claims_period.basis": "מקור המידע / Claims evidence",
+    "policy_period.from": "תחילת ביטוח / Coverage start",
+    "policy_period.to": "סיום ביטוח / Coverage end",
     "claim.date": "תאריך תביעה / Claim date",
     "claim.damage_type": "סוג נזק / Damage type",
     "claim.loss_of_value_percent": "אחוז ירידת ערך / Loss of value (%)",
