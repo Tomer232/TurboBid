@@ -21,15 +21,19 @@ import { useLiveListing } from "./useLiveListing";
 const PANEL_ID = "bid-panel";
 
 // Stability NFR: tabular digits in a box that does not change width as bids arrive.
-const HIGH_BID = "min-w-[8ch] font-mono text-[40px] leading-11 font-medium tracking-[-0.04em] text-ink max-md:text-[34px]";
+const HIGH_BID = "min-w-[8ch] font-mono text-[38px] leading-11 font-medium tracking-[-0.04em] text-ink max-md:text-[32px]";
 
-const PLACE_BID = "min-h-12 px-6 text-[17px] no-underline hover:text-surface-0";
+// RV-7: the time left and the number of bids, a size under the high bid.
+const SECONDARY_FIGURE = "type-data text-[24px] leading-11";
 
-/** A value above its label. The value is placed first, so the stats share its baseline. */
-function Stat({ label, children }: { label: string; children: ReactNode }) {
+const PLACE_BID = "min-h-14 px-6 text-[18px] no-underline hover:text-surface-0 md:min-w-[230px]";
+
+/** RV-7: one figure in its own column, its label above it, a hairline between columns. Each
+ * column grows by its share and wraps under the others when the bar is too narrow. */
+function Stat({ label, className, children }: { label: string; className: string; children: ReactNode }) {
   return (
-    <div className="grid">
-      <dt className="type-label row-start-2 text-ink-muted uppercase">{label}</dt>
+    <div className={cn("flex min-w-0 flex-col justify-center gap-0.5 border-s border-line px-7 first:border-s-0 first:ps-0 max-md:px-4", className)}>
+      <dt className="type-label text-ink-muted uppercase">{label}</dt>
       {children}
     </div>
   );
@@ -76,8 +80,8 @@ interface PriceBarProps {
   initialBids: BidOut[];
 }
 
-/** CP-7, CP-8, B-6, B-7: the high bid, time left, number of bids and reserve state in one
- * row, kept current while the auction runs, with "Place bid" at its end. The bid form and the
+/** CP-7, CP-8, B-6, B-7, RV-7: the high bid, time left and number of bids, each in its own
+ * column, and the reserve state in one row, kept current while the auction runs, with "Place bid" at its end. The bid form and the
  * history open in a panel under the bar; the number of bids opens the history alone, for
  * every visitor and after the auction closed too. */
 export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
@@ -102,28 +106,28 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
       <h2 id="auction-heading" className="sr-only">
         {t("heading")}
       </h2>
-      {/* CP-7: one wrapping row, the values on a common baseline, "Place bid" at the inline end. */}
-      <Card className="flex-row flex-wrap items-center gap-x-6 gap-y-4 border-ink px-6 py-5 max-md:px-4">
-        <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-          <Stat label={listing.current_price === null ? t("starting_price") : t("high_bid")}>
+      {/* CP-7, RV-7: the figures across the bar's width, "Place bid" at the inline end. */}
+      <Card className="flex-row flex-wrap items-center gap-x-6 gap-y-4 border-ink px-6 py-4 max-md:px-4">
+        <dl className="flex min-w-0 flex-1 flex-wrap gap-y-3">
+          <Stat label={listing.current_price === null ? t("starting_price") : t("high_bid")} className="flex-[1.15_1_auto]">
             <dd className={HIGH_BID} data-testid="current-price">
               <Ltr>{formats.price(listing.current_price ?? listing.starting_price)}</Ltr>
             </dd>
           </Stat>
           {left && (
-            <Stat label={t("time_left")}>
-              <dd className={cn("type-data", isLastHour(left) && "text-brand")} data-testid="time-left">
+            <Stat label={t("time_left")} className="flex-[1.15_1_auto]">
+              <dd className={cn(SECONDARY_FIGURE, "whitespace-nowrap", isLastHour(left) && "text-brand")} data-testid="time-left">
                 <TimeLeftText left={left} />
               </dd>
             </Stat>
           )}
-          <Stat label={t("bids")}>
-            <dd className="type-data">
+          <Stat label={t("bids")} className="flex-[0.6_1_auto]">
+            <dd className={SECONDARY_FIGURE}>
               <Button
                 type="button"
                 variant="quiet"
                 size="inline"
-                className="min-h-6 underline-offset-3"
+                className="min-h-11 underline-offset-5"
                 aria-expanded={panel === "history"}
                 aria-controls={PANEL_ID}
                 onClick={() => toggle("history")}

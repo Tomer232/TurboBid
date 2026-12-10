@@ -176,6 +176,84 @@ describe.each(["en", "he"] as const)("document suggestions on the %s listing pag
   });
 });
 
+describe("a long Q&A list and its sources (spec 046 RV-9)", () => {
+  /** `count` answered questions, newest first, numbered from 1. */
+  function manyQuestions(count: number): QuestionOut[] {
+    return Array.from({ length: count }, (_, index) =>
+      askedQuestion("answered", {
+        id: `9e000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        text: `Question ${index + 1}?`,
+        created_at: new Date(NOW - index * 60_000).toISOString(),
+      }),
+    );
+  }
+
+  it("AC-8: with 25 questions, 3 show; see more adds 3, 5, then the rest, and the header follows", () => {
+    renderSection({ questions: manyQuestions(25) });
+    const count = screen.getByTestId("questions-count");
+    expect(questionItems()).toHaveLength(3);
+    expect(questionItems()[0]).toHaveTextContent("Question 1?");
+    expect(count).toHaveTextContent("3 of 25 questions");
+
+    for (const [label, shown] of [["Show 3 more questions", 6], ["Show 5 more questions", 11], ["Show 14 more questions", 25]] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(questionItems()).toHaveLength(shown);
+      expect(count).toHaveTextContent(`${shown} of 25 questions`);
+    }
+    expect(screen.queryByRole("button", { name: /^Show \d+ more/ })).toBeNull();
+  });
+
+  it("AC-8: in Hebrew, the count and the button are worded in Hebrew", () => {
+    renderSection({ questions: manyQuestions(4), locale: "he" });
+    expect(screen.getByTestId("questions-count")).toHaveTextContent("3 מתוך 4 שאלות");
+    fireEvent.click(screen.getByRole("button", { name: "עוד שאלה אחת" }));
+    expect(questionItems()).toHaveLength(4);
+  });
+
+  it("AC-8: three questions or fewer show with no see more button", () => {
+    renderSection();
+    expect(questionItems()).toHaveLength(3);
+    expect(screen.getByTestId("questions-count")).toHaveTextContent("3 of 3 questions");
+    expect(screen.queryByRole("button", { name: /^Show \d+ more/ })).toBeNull();
+  });
+
+  it("AC-9: three citations show the first and a 2 more sources toggle that reveals the other two", () => {
+    const [first, second] = CLAIMS_ANSWER;
+    const threeSources = askedQuestion("answered", {
+      sentences: [first, { ...second, citations: [...second.citations, { ...second.citations[0], source_id: "chunk:other", quote: "Second quote" }] }],
+    });
+    renderSection({ questions: [threeSources] });
+    const citations = [...questionItems()[0].querySelectorAll<HTMLElement>("li[data-kind]")];
+    expect(citations.map((citation) => citation.hidden)).toEqual([false, true, true]);
+
+    const toggle = screen.getByRole("button", { name: "2 more sources" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(citations.map((citation) => citation.hidden)).toEqual([false, false, false]);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAccessibleName("Fewer sources");
+    fireEvent.click(toggle);
+    expect(citations.map((citation) => citation.hidden)).toEqual([false, true, true]);
+  });
+
+  it("AC-9: in Hebrew the toggle reads עוד 2 מקורות, then פחות מקורות", () => {
+    const [first, second] = CLAIMS_ANSWER;
+    const threeSources = askedQuestion("answered", {
+      sentences: [first, { ...second, citations: [...second.citations, { ...second.citations[0], source_id: "chunk:other", quote: "Second quote" }] }],
+    });
+    renderSection({ questions: [threeSources], locale: "he" });
+    fireEvent.click(screen.getByRole("button", { name: "עוד 2 מקורות" }));
+    expect(screen.getByRole("button", { name: "פחות מקורות" })).toBeInTheDocument();
+  });
+
+  it("RV-9.a: one citation has no toggle; a quote two sentences share is listed once", () => {
+    const [first] = CLAIMS_ANSWER;
+    renderSection({ questions: [askedQuestion("answered", { sentences: [first, { ...first, text: "Again." }] })] });
+    expect(questionItems()[0].querySelectorAll("li[data-kind]")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /more sources/ })).toBeNull();
+  });
+});
+
 describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
   it("AC-5: one input with the car's placeholder and one Ask button, after the list", () => {
     renderSection({ user: BUYER });
@@ -243,7 +321,9 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
     expect(JSON.parse(String(init?.body))).toEqual({ text: "Were there claims?" });
 
     await act(async () => answer.resolve(jsonResponse(201, askedQuestion("answered"))));
-    expect(questionItems()).toHaveLength(4);
+    // RV-9: the 3 newest show, the new one first.
+    expect(questionItems()).toHaveLength(3);
+    expect(screen.getByTestId("questions-count")).toHaveTextContent("3 of 4 questions");
     expect(questionItems()[0]).toHaveTextContent("Were there claims?");
     expect(questionItems()[0]).toHaveTextContent("Insurance claims report, page 2");
     const toSources = screen.getByRole("link", { name: "See the answer's sources" });

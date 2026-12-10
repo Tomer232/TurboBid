@@ -170,3 +170,78 @@ test.describe("AC-26 (CP-13, CP-14): asking from the chat bar", () => {
     await expect(input).toHaveValue("Were there any claims?");
   });
 });
+
+test.describe("spec 046: the car page after the canvas review", () => {
+  test("AC-5 (RV-6): no colour check box; the badges are still there", async ({ page }) => {
+    await page.goto(`/en${LIVE_LISTING}`);
+    await expect(page.locator('#checks-heading + ul [data-badge="car"]')).toBeVisible();
+    await expect(page.getByText("Exterior colour check")).toHaveCount(0);
+    await page.goto(`/he${LIVE_LISTING}`);
+    await expect(page.getByText("בדיקת צבע חיצוני")).toHaveCount(0);
+  });
+
+  test("AC-6 (RV-7): at 1,440px bid, time left and bid count sit side by side, the bid button about 230px", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/he${LIVE_LISTING}`);
+    const [bid, left, count] = await Promise.all(
+      ["current-price", "time-left", "bid-count"].map((id) => page.getByTestId(id).boundingBox()),
+    );
+    // Right to left in Hebrew: each column starts where the one before it ends.
+    expect(left!.y).toBeCloseTo(bid!.y, -1);
+    expect(count!.y).toBeCloseTo(bid!.y, -1);
+    expect(left!.x + left!.width).toBeLessThan(bid!.x);
+    expect(count!.x + count!.width).toBeLessThan(left!.x);
+    const signIn = (await page.getByRole("link", { name: "כניסה כדי להציע" }).boundingBox())!;
+    expect(signIn.width).toBeGreaterThanOrEqual(230);
+  });
+
+  test("AC-7 (RV-8): the documents start as one bar; a row opens its facts, and the next closes it", async ({ page }) => {
+    await page.goto(`/en${LIVE_LISTING}`);
+    const documents = page.getByRole("region", { name: "Facts verified in documents", exact: true });
+    const bar = documents.getByRole("button", { name: /^Facts verified in documents/ });
+    await expect(bar).toHaveAttribute("aria-expanded", "false");
+    await expect(bar).toContainText("3 documents");
+    await expect(documents.getByRole("listitem")).toHaveCount(0);
+
+    await bar.click();
+    await expect(documents.getByRole("listitem")).toHaveCount(3);
+    const claims = documents.getByRole("button", { name: /^Insurance claims report/ });
+    await claims.click();
+    await expect(documents.getByText("Damage type")).toBeVisible();
+    await documents.getByRole("button", { name: /^Inspection report/ }).click();
+    await expect(claims).toHaveAttribute("aria-expanded", "false");
+    await expect(documents.getByText("Damage type")).toHaveCount(0);
+    await expect(documents.getByText("Brakes")).toBeVisible();
+  });
+
+  test("RV-9: the Q&A section takes the content column's full width on desktop", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/en${LIVE_LISTING}`);
+    const questions = (await page.locator('section[aria-labelledby="questions-heading"]').boundingBox())!;
+    const bidBar = (await page.locator('section[aria-labelledby="auction-heading"]').boundingBox())!;
+    expect(questions.width).toBeCloseTo(bidBar.width, 0);
+    expect(questions.width).toBeGreaterThan(900);
+  });
+
+  test("NFR phone: at 390px the car page does not scroll sideways with the documents and a row open", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`/he${LIVE_LISTING}`);
+    const documents = page.getByRole("region", { name: "עובדות שאומתו במסמכים", exact: true });
+    await documents.getByRole("button", { name: /^עובדות שאומתו במסמכים/ }).click();
+    await documents.getByRole("button", { name: /^דוח תביעות ביטוח/ }).click();
+    expect(await page.locator("html").evaluate((root) => root.scrollWidth)).toBe(390);
+  });
+});
+
+test.describe("spec 046 AC-11 (RV-10): the sign-in and sign-up pages", () => {
+  for (const path of ["/sign-in", "/sign-up"]) {
+    test(`${path}: the TurboBid logo on desktop, no concept artwork; hidden on a phone`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/he${path}`);
+      await expect(page.locator("main").getByRole("img", { name: "TurboBid" })).toBeVisible();
+      await expect(page.locator('img[src*="model-study"], figure')).toHaveCount(0);
+      await page.setViewportSize({ width: 390, height: 800 });
+      await expect(page.locator("main").getByRole("img", { name: "TurboBid" })).toBeHidden();
+    });
+  }
+});

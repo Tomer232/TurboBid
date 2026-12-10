@@ -77,6 +77,20 @@ describe("the price bar (CP-7)", () => {
     expect(screen.getByText("Reserve met")).toBeInTheDocument();
   });
 
+  it("spec 046 AC-6 (RV-7): bid, time left and bid count each in a column, its label above, a rule between", () => {
+    stubApi({ listing: LISTING, bids: [] });
+    renderBar();
+    const columns = [...document.querySelectorAll("dl > div")];
+    expect(columns).toHaveLength(3);
+    for (const column of columns) {
+      expect(column.firstElementChild?.tagName).toBe("DT");
+      expect(column).toHaveClass("border-s", "first:border-s-0");
+    }
+    expect(columns.map((column) => column.querySelector("dd")?.textContent)).toEqual([
+      "₪72,500", "2d 3h", "2 Bid history",
+    ]);
+  });
+
   it("AC-22: with no bids, the first figure is the starting price; reserve not met", () => {
     stubApi({ listing: endingSoonListing(NOW), bids: [] });
     renderBar(endingSoonListing(NOW));

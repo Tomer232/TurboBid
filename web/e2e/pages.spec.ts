@@ -7,13 +7,18 @@ test.beforeEach(async ({ request }) => {
   await resetApi(request);
 });
 
-/** Opens every folded part of the page (the badge rows, the badge panels, the bid history), so
- * the checks see all of it. */
+/** Opens every folded part of the page (the badge rows, the badge panels, the bid history, the
+ * documents section and its first document), so the checks see all of it. */
 async function openEveryPanel(page: Page): Promise<void> {
   await openBadgeRows(page);
   await page
     .locator('[id^="badge-panel-"], #bid-panel')
     .evaluateAll((panels) => panels.forEach((panel) => panel.removeAttribute("hidden")));
+  const documentButtons = page.locator('section[aria-labelledby="documents-heading"] button');
+  if ((await documentButtons.count()) > 0) {
+    await documentButtons.first().click();
+    if ((await documentButtons.count()) > 1) await documentButtons.nth(1).click();
+  }
 }
 
 test.describe("AC-9: sign up and sign out", () => {
