@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from importlib.metadata import version
 
 from fastapi import FastAPI
 from tb_common.errors import install_error_handlers
@@ -73,7 +74,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
 
     app = FastAPI(
         title="TurboBid agent-service",
-        version="0.1.0",
+        version=version("turbobid-agent"),
         description=(
             "Document chunks, listing cards, model statistics and retrieval (spec 004); "
             "reading uploaded documents (spec 037a); answering questions on a listing "
