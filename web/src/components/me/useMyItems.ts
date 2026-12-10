@@ -19,12 +19,11 @@ export function useMyItems<Page extends { items: unknown[] }>(
   useEffect(() => {
     if (!userId) return;
     let current = true;
-    // React can replay this effect before the microtask runs.
-    queueMicrotask(async () => {
-      if (!current) return;
-      const result = await load().catch((error: unknown) => ({ problem: problemOf(error) }));
-      if (current) setLoaded({ userId, attempt, result });
-    });
+    load()
+      .catch((error: unknown) => ({ problem: problemOf(error) }))
+      .then((result) => {
+        if (current) setLoaded({ userId, attempt, result });
+      });
     return () => { current = false; };
   }, [userId, load, attempt]);
 
