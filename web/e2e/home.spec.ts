@@ -17,22 +17,36 @@ function listCards(page: Page) {
   return page.locator("#all-auctions article");
 }
 
-test.describe("AC-1 (DR-1): dark only", () => {
-  test.use({ colorScheme: "light" });
+test.describe("Photo Finish: one paper theme", () => {
+  test.use({ colorScheme: "dark" });
 
-  test("a light system setting still gets the dark tokens", async ({ page }) => {
+  test("a dark system setting still gets the paper tokens", async ({ page }) => {
     await page.goto("/en");
     const root = await page.evaluate(() => {
       const style = getComputedStyle(document.documentElement);
       return { surface: style.getPropertyValue("--surface-0").trim(), scheme: style.colorScheme };
     });
-    expect(root).toEqual({ surface: "#121416", scheme: "dark" });
+    expect(root).toEqual({ surface: "#f5f2e9", scheme: "light" });
   });
+});
+
+test.describe("Spec 039 AC-3 (PF-4): home concept artwork", () => {
+  for (const [locale, caption] of [["en", "Concept artwork"], ["he", "איור להמחשה"]] as const) {
+    test(`${locale}: the artwork has a visible caption in its figure`, async ({ page }) => {
+      await page.goto(`/${locale}`);
+      const image = page.locator('img[src="/brand/model-study-q3.webp"]');
+      const figcaption = page.locator("figure").filter({ has: image }).locator("figcaption");
+
+      await expect(image).toBeVisible();
+      await expect(figcaption).toBeVisible();
+      await expect(figcaption).toHaveText(caption);
+    });
+  }
 });
 
 test.describe("AC-2 (SH-1, SH-2): the header", () => {
   for (const locale of ["he", "en"]) {
-    test(`${locale}: the wordmark is Archivo 800 (docs/design Logo)`, async ({ page }) => {
+    test(`${locale}: the wordmark is Barlow Condensed 800 (Photo Finish)`, async ({ page }) => {
       await page.goto(`/${locale}`);
       const wordmark = page.locator("header").getByRole("link", { name: "TurboBid" });
       const style = await wordmark.evaluate((element) => {
@@ -40,7 +54,7 @@ test.describe("AC-2 (SH-1, SH-2): the header", () => {
         return { weight: computed.fontWeight, family: computed.fontFamily };
       });
       expect(style.weight).toBe("800");
-      expect(style.family).toMatch(/^"?(__)?archivo/i);
+      expect(style.family).toMatch(/barlow.?condensed/i);
     });
   }
 

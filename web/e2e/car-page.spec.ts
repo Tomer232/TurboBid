@@ -107,6 +107,26 @@ test("AC-19 (CP-2, CP-3): All photos opens the viewer, arrows move, Escape close
   await expect(opener).toBeFocused();
 });
 
+test("Spec 039 NFR accessibility: a gallery photo has a two-tone keyboard focus ring", async ({ page }) => {
+  await page.goto(`/en${LIVE_LISTING}`);
+  const cover = page.getByRole("button", { name: "Photo 1 of 5" });
+  await page.keyboard.press("Tab");
+  await cover.focus();
+  await expect(cover).toBeFocused();
+
+  const ring = await cover.evaluate((button) => {
+    const { borderTop, outlineColor, outlineStyle, outlineWidth } = getComputedStyle(button, "::after");
+    return { borderTop, outlineColor, outlineStyle, outlineWidth };
+  });
+
+  expect(ring).toEqual({
+    borderTop: "2px solid rgb(245, 242, 233)",
+    outlineColor: "rgb(32, 32, 30)",
+    outlineStyle: "solid",
+    outlineWidth: "2px",
+  });
+});
+
 test("spec 025 (CP-2, CP-3): a side photo opens at its place in the gallery", async ({ page, request }) => {
   await resetApi(request, { featuredPhotos: 4 });
   await page.goto(`/en${LIVE_LISTING}`);

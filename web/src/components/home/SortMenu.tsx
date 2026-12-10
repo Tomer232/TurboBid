@@ -6,12 +6,12 @@ import { useDisclosure } from "@/components/disclosure/useDisclosure";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
-import { TOOL_PANEL } from "./tool-panel";
+import { TOOL_BUTTON, TOOL_PANEL } from "./tool-panel";
 
 const SORTS = ["rank", "ending"] as const;
 
 const SORT_LINK =
-  "block rounded-sm p-2 text-ink-muted no-underline aria-[current=true]:bg-surface-2 aria-[current=true]:font-semibold";
+  "block rounded-sm p-2 text-ink-muted no-underline hover:bg-surface-2 hover:text-ink aria-[current=true]:bg-surface-3 aria-[current=true]:text-ink aria-[current=true]:font-semibold";
 
 /** HM-8: the Sort button and its two orders, best documented (the default) and ending
  * soonest. The choice lives in the URL with the filters. */
@@ -27,6 +27,7 @@ export function SortMenu({ query: queryString }: { query: string }) {
         ref={buttonRef}
         type="button"
         variant="secondary"
+        className={TOOL_BUTTON}
         aria-expanded={open}
         aria-controls="sort-menu"
         onClick={toggle}

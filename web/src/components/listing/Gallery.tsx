@@ -10,8 +10,13 @@ import type { PhotoRef } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { PhotoViewer } from "./PhotoViewer";
 
-// The outer clip would cut off the focus ring, so it is drawn inside each photo button.
-const PHOTO_BUTTON = "group cursor-zoom-in rounded-none border-0 focus-visible:-outline-offset-3";
+// Contrast comes from the two colours against each other, regardless of the photo beneath.
+const PHOTO_BUTTON =
+  "group cursor-zoom-in rounded-none border-0 focus-visible:-outline-offset-3 focus-visible:outline-hidden " +
+  "focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 " +
+  "focus-visible:after:border-2 focus-visible:after:border-surface-0 " +
+  "focus-visible:after:outline-2 focus-visible:after:outline-solid focus-visible:after:-outline-offset-4 focus-visible:after:outline-ink " +
+  "forced-colors:after:hidden";
 
 /** CP-2, CP-3: any photo or "All photos" opens the viewer and gets focus back on close. */
 export function Gallery({ photos }: { photos: PhotoRef[] }) {
@@ -31,7 +36,7 @@ export function Gallery({ photos }: { photos: PhotoRef[] }) {
 
   return (
     <>
-      <div className={cn(PHOTO_BAND_WIDTH, "relative overflow-hidden rounded-lg")}>
+      <div className={cn(PHOTO_BAND_WIDTH, "relative overflow-hidden rounded-[2px]")}>
         <PhotoCollage
           photos={photos}
           empty={t("no_photos")}
@@ -50,7 +55,7 @@ export function Gallery({ photos }: { photos: PhotoRef[] }) {
                 fill
                 preload={index === 0}
                 unoptimized
-                className="object-cover group-hover:opacity-92"
+                className="object-cover transition-opacity group-hover:opacity-92"
               />
             </Button>
           )}
@@ -60,7 +65,7 @@ export function Gallery({ photos }: { photos: PhotoRef[] }) {
             type="button"
             variant="secondary"
             size="inline"
-            className="type-body-sm absolute end-4 bottom-4 min-h-9 rounded-sm bg-surface-0 px-4 font-semibold hover:border-ink md:rtl:start-4 md:rtl:end-auto"
+            className="type-body-sm absolute end-4 bottom-4 min-h-9 rounded-[2px] border-0 bg-ink/90 px-4 font-semibold text-surface-0 hover:bg-ink md:rtl:start-4 md:rtl:end-auto"
             onClick={(event) => open(0, event.currentTarget)}
           >
             {t("all_photos", { count })}

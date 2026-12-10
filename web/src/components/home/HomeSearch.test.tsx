@@ -235,6 +235,22 @@ describe("home after a search (HM-13 to HM-18)", () => {
     expect(within(chip).getByRole("button", { name: removeLabel })).toBeVisible();
   });
 
+  it.each([
+    ["en", 1, "Remove filter First hand"],
+    ["en", 2, "Remove filter Up to 2 owners"],
+    ["he", 1, "הסרת הסינון יד ראשונה"],
+    ["he", 2, "הסרת הסינון עד יד 2"],
+  ] as const)("Spec 039 AC-2 (PF-3): removing the sole owner chip in %s for %i clears the filter", async (locale, count, removeLabel) => {
+    stubFetch(jsonResponse(200, answerWith({ filters: { max_owners: count } })));
+    renderHome(locale);
+    await find("owners");
+    await userEvent.click(screen.getByRole("button", { name: removeLabel }));
+
+    expect(chipTexts()).toEqual([]);
+    expect(screen.getByText(BROWSING)).toBeInTheDocument();
+    expect(bar()).toHaveValue("");
+  });
+
   it("OC-6, HM-15: removing the owner chip drops the owner limit from the list query", async () => {
     const filters: FindFilters = { max_owners: 2, gearbox: "automatic" };
     const fetch = stubFetch(jsonResponse(200, answerWith({ filters })));

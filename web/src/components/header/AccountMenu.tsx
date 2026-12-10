@@ -22,7 +22,10 @@ export function AccountMenu() {
   if (user === null) {
     const query = AUTH_PAGES.has(pathname) ? undefined : { next: pathname };
     return (
-      <Link href={{ pathname: "/sign-in", query }} className="no-underline">
+      <Link
+        href={{ pathname: "/sign-in", query }}
+        className="inline-flex min-h-10.5 items-center rounded-sm bg-ink px-4 font-semibold whitespace-nowrap text-surface-0 no-underline hover:bg-ink-soft hover:text-surface-0"
+      >
         {t("sign_in")}
       </Link>
     );

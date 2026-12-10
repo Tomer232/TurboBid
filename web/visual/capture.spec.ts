@@ -65,8 +65,8 @@ const STATES: VisualState[] = [
     part: "public",
     path: "",
     prepare: async (page) => {
-      await page.locator("#chat-bar input").fill("family car, automatic");
-      await page.locator("#chat-bar input").press("Enter");
+      await page.locator("#chat-bar-input").fill("family car, automatic");
+      await page.locator("#chat-bar-input").press("Enter");
       await expect(page.locator("main [data-filter]").first()).toBeVisible();
     },
   },

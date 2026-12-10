@@ -12,7 +12,7 @@ interface RowCardProps extends ComponentProps<"li"> {
 export function RowCard({ cardClassName, children, ...item }: RowCardProps) {
   return (
     <li {...item}>
-      <Card className={cn("flex-row justify-between px-4 py-2", cardClassName)}>{children}</Card>
+      <Card className={cn("flex-row justify-between border-line-strong px-4 py-2.5", cardClassName)}>{children}</Card>
     </li>
   );
 }

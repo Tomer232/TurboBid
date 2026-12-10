@@ -88,7 +88,7 @@ function RegistryVerification({ listing }: { listing: ListingDetailOut }) {
   if (presentRows.length === 0) return null;
 
   return (
-    <details className="rounded-md border border-line px-4">
+    <details className="rounded-sm border border-line-strong px-4 open:bg-surface-1">
       <summary className="type-body-sm cursor-pointer py-2.5 font-semibold">{t("registry_verification")}</summary>
       <SpecRows rows={presentRows} />
     </details>
@@ -108,7 +108,7 @@ export function CarFacts({ listing }: { listing: ListingDetailOut }) {
         {t("car_heading")}
       </h2>
       {isPersonalImport(listing.car) && <p className="text-ink-muted">{t("personal_import")}</p>}
-      <Card className="block px-4 py-0">
+      <Card className="block rounded-none border-x-0 border-y border-ink bg-transparent px-0 py-0">
         <SpecRows rows={rows} />
       </Card>
       {listing.registry_data_date && (

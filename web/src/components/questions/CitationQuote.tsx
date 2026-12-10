@@ -5,7 +5,7 @@ import { factEnumKey, useFactLabel } from "@/components/listing/FactValue";
 import { Foreign } from "@/components/text/Bidi";
 import type { CitationOut } from "@/lib/api/types";
 
-const QUOTE_CLASS = "block border-s-2 border-line-strong ps-2 text-ink wrap-anywhere";
+const QUOTE_CLASS = "block border-s-2 border-agent-ink/50 ps-2 font-mono text-[14px] text-ink wrap-anywhere";
 
 /** agent-service names a cited fact `fact:<fact id>`, the id the listing's facts carry. */
 export function citedFactId(sourceId: string): string {
