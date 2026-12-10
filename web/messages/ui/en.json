@@ -367,6 +367,7 @@
     "find_unavailable": "Finding cars by description is not available right now. Try again later.",
     "text_unavailable": "Writing the listing is not available right now.",
     "mileage_below_registry": "The mileage is lower than the registry's reading at the car's last test.",
+    "duration_not_offered": "Choose an auction length of 10 minutes, 1 hour, 24 hours, 7 days, or 30 days.",
     "custom_end_out_of_range": "The end time must be from 10 minutes to 30 days from now.",
     "sell_unavailable": "Selling in the chat is not available right now. Try again in a moment, or use the sell form.",
     "listing_limit_reached": "You already have 3 cars being checked or live, the most you can sell at once.",

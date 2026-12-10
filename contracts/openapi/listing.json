@@ -4762,7 +4762,7 @@
       "SellProblem": {
         "properties": {
           "code": {
-            "description": "A plate lookup outcome, plate_already_listed, listing_limit_reached, mileage_below_registry or reserve_below_start",
+            "description": "A plate lookup outcome, plate_already_listed, listing_limit_reached, mileage_below_registry, reserve_below_start or duration_not_offered",
             "title": "Code",
             "type": "string"
           },
@@ -6271,7 +6271,7 @@
   "info": {
     "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a), find me a car (spec 015b), the generated listing text (spec 021b), sell in chat (spec 024b).",
     "title": "TurboBid listing-service",
-    "version": "0.1.0"
+    "version": "0.7.0"
   },
   "openapi": "3.1.0",
   "paths": {

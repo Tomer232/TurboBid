@@ -80,7 +80,7 @@ export function useSellChat() {
     setEntries((current) => [...current, ...added]);
   }
 
-  function lineFor(answer: SellTurnOut, text: string): ChatLine {
+  function lineFor(answer: SellTurnOut, text: string): ChatLine | null {
     const plate = answer.listing?.plate ?? answer.draft.plate ?? null;
     const newListing = answer.listing !== null && answer.listing.id !== listing?.id;
     const newCar = !newListing && answer.car !== null && plate !== shownPlate.current;
@@ -89,6 +89,7 @@ export function useSellChat() {
     if (mentionReserve) setReserveMentioned(true);
     const unchanged =
       text !== "" && !newCar && !newListing && answer.problems.length === 0 && sameDraft(turn?.draft ?? {}, answer.draft);
+    if (!newCar && !newListing && !unchanged && !answer.problems.length && !answer.missing.length) return null;
     return { kind: "turn", answer, newCar, newListing, unchanged, mentionReserve };
   }
 
@@ -96,7 +97,9 @@ export function useSellChat() {
    * `lines` go into the log before the answer, and only once the answer is there. */
   async function takeTurn(text: string, lines: ChatLine[], draft: SellDraft = turn?.draft ?? {}) {
     const answer = await sendSellTurn({ text, draft, asked: turn?.missing ?? [], listing_id: listing?.id });
-    addLines(...lines, lineFor(answer, text));
+    const line = lineFor(answer, text);
+    if (line) lines.push(line);
+    addLines(...lines);
     setTurn(answer);
     setListing(answer.listing);
   }

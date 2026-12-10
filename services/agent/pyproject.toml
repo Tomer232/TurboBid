@@ -1,6 +1,6 @@
 [project]
 name = "turbobid-agent"
-version = "0.1.0"
+version = "0.7.0"
 description = "TurboBid agent-service: document chunks, embeddings, retrieval and document reading"
 requires-python = ">=3.12,<3.13"
 dependencies = [

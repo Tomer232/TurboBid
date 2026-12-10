@@ -41,6 +41,8 @@ interface ChatBarProps {
   onSubmit: () => void;
   /** CB-6: while true the button is disabled and the thin card shows `pendingMessage`. */
   pending: boolean;
+  /** SC-6: the home bar waits for the initial session state before accepting input. */
+  disabled?: boolean;
   pendingMessage: string;
   /** CB-7: a refusal or an answer for the thin card, or null for none. */
   notice: ReactNode;
@@ -62,6 +64,7 @@ export function ChatBar({
   onTextChange,
   onSubmit,
   pending,
+  disabled = false,
   pendingMessage,
   notice,
   onCloseNotice,
@@ -72,7 +75,7 @@ export function ChatBar({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onSubmit();
+    if (!disabled) onSubmit();
   }
 
   return (
@@ -113,11 +116,12 @@ export function ChatBar({
             enterKeyHint="send"
             maxLength={maxLength}
             placeholder={placeholder}
+            disabled={disabled}
             value={text}
             onChange={(event) => onTextChange(event.target.value)}
           />
           {tools}
-          <Button type="submit" className="h-11 flex-none px-6 max-md:h-10.5 max-md:px-3.5" disabled={pending}>
+          <Button type="submit" className="h-11 flex-none px-6 max-md:h-10.5 max-md:px-3.5" disabled={disabled || pending}>
             {submitLabel}
           </Button>
         </form>
