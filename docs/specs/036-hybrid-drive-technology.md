@@ -50,6 +50,7 @@ flowchart LR
   The filter set, its types and the model's output schema do not change. The "why" line of a find result names the drive technology when the hybrid filter matched through it.
 - **HD-7, R-5.** The listing card's text names the drive technology in Hebrew and English when it is `hybrid` or `plug_in_hybrid`. The cards of existing live listings whose card changes are rebuilt, through the path that already rebuilds a card when badges change.
 - **HD-8, Q-2, Q-3.** No prompt change is expected. With the fact present, "is this a hybrid?" is answerable with a registry citation.
+- **HD-9, Q-2, Q-3 (added 10 Dec 2026).** The assistant is told what each `drive_technology` value means: `conventional` is not a hybrid; `hybrid` is a regular hybrid that is not plug-in and is not charged from a socket; `plug_in_hybrid` is charged from a socket. So "is it a hybrid, and does it charge?" about a `hybrid` car is answered in full (outcome `answer`): a hybrid that is not plug-in, cited to the `drive_technology` fact. This explanation is context beside the fact, not quotable text; the fact's quotable text does not change.
 
 ## 3. NFR
 
@@ -75,8 +76,11 @@ flowchart LR
 7. **AC-7** The listing card text of a hybrid names it in both languages; the card of a conventional car is byte-for-byte what it was.
 8. **AC-8** In the browser tests, in Hebrew and English: the car table of a hybrid shows the Drive row with its label, a conventional car shows no such row, and an answer citing the `drive_technology` fact shows the registry as its source with the localized label and value.
 9. **AC-9** The badge results of the existing evaluation tests are unchanged.
+10. **AC-10** (HD-9) The `get_facts` result the model sees for a `drive_technology` fact carries the meaning of its value, in English, for each of the three values; the quotable text of the fact is unchanged, and no other fact's source changes. A mocked-model test of the question "Is this car a hybrid, and does it charge?" on a `hybrid` car accepts an `answer` that cites the fact.
 
 After deploy the Architect repeats the two checks of section 1 on the live 2018 Niro EX, in Hebrew and English. Pass: the find returns it for a hybrid search, and the hybrid question is answered "yes" with a registry citation.
+
+For HD-9 the Architect asks "האם הרכב הזה היברידי, והאם הוא נטען?" and "Is this car a hybrid, and does it charge?" on the live Niro EX. Pass: outcome `answer`, saying it is a regular hybrid that is not plug-in and does not charge from a socket, cited to the registry's `drive_technology` fact.
 
 ## 6. Out of scope
 

@@ -112,4 +112,4 @@ The prompt already says not to call `ask_seller` when part is answerable. After 
 
 After deploy the Architect repeats the two questions of the incident table on the live Niro, each twice. Pass: `partly_answered` every time, with the hybrid sentence cited to the registry, a note about the other half, and the question forwarded to the seller.
 
-**Out of scope.** Telling the model that `hybrid` means "not plug-in" (the value set of an enum fact is not shown to it); removing `ask_seller`; the eval runner's handling of `partly_answered`.
+**Out of scope.** Telling the model that `hybrid` means "not plug-in" (the value set of an enum fact is not shown to it; added later as spec 036 HD-9); removing `ask_seller`; the eval runner's handling of `partly_answered`.

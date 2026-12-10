@@ -272,6 +272,52 @@ def test_spec030_ac4_ac5_a_registry_fuel_fact_answers_the_fuel_question(client, 
     assert [(c["kind"], c["quote"]) for c in only["citations"]] == [("fact", "fuel: petrol")]
 
 
+def test_spec036_ac10_hybrid_fact_answers_both_parts_of_the_charging_question(
+    client: TestClient, bedrock: FakeBedrockRuntime
+) -> None:
+    fact_id = uuid.uuid4()
+    drive_technology = {
+        "id": str(fact_id),
+        "source": "registry",
+        "name": "drive_technology",
+        "value": "hybrid",
+        "as_of": "2026-12-01",
+    }
+    quote = "drive_technology: hybrid"
+    answer_text = "Yes, it is a regular hybrid and does not charge from a socket."
+    bedrock.replies = [
+        call("get_facts"),
+        answer(sentence(answer_text, (f"fact:{fact_id}", quote))),
+    ]
+
+    result = ask(
+        client,
+        question_body(
+            uuid.uuid4(),
+            text="Is this car a hybrid, and does it charge?",
+            facts=[drive_technology],
+        ),
+    )
+
+    sent = tool_results_sent(bedrock, 1)
+    assert (
+        f'<source id="fact:{fact_id}" kind="fact" scope="listing">\n'
+        "<note>From the national vehicle registry. "
+        "This car is a regular hybrid, not a plug-in, and is not charged from a socket.</note>\n"
+        f"<text>\n{quote}\nas of 2026-12-01\n</text>"
+    ) in sent
+    assert result["outcome"] == "answered"
+    assert result["suggested_document_type"] is None
+    (only,) = result["sentences"]
+    assert only["text"] == answer_text
+    (citation,) = only["citations"]
+    assert (citation["source_id"], citation["kind"], citation["quote"]) == (
+        f"fact:{fact_id}",
+        "fact",
+        quote,
+    )
+
+
 def test_spec032_ac4_ac5_a_registry_safety_fact_answers_the_reverse_camera_question(
     client, bedrock
 ):
