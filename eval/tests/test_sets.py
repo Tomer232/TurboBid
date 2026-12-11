@@ -1,10 +1,9 @@
-"""Spec 013 EV-1 to EV-6, AC-2, AC-26, AC-25 and AC-27: every set file is checked before any
+"""Spec 013 EV-1 to EV-6, AC-2, AC-26, AC-27 and AC-31: every set file is checked before any
 call."""
 
 from __future__ import annotations
 
 import io
-import json
 from pathlib import Path
 
 import pytest
@@ -20,7 +19,7 @@ from eval_testkit import (
     write_set,
 )
 
-from eval.sets import SetsInvalid, load_sets
+from eval.sets import SET_SPECS, SetsInvalid, count_problems, load_sets, read_set_file
 
 
 def sets_dir(repo: Path) -> Path:
@@ -57,17 +56,13 @@ def test_ac2_a_case_not_reviewed_is_refused_by_name(tmp_path: Path) -> None:
     ]
 
 
-def test_ac25_r6_full_load_refuses_every_unreviewed_draft_case() -> None:
+@pytest.mark.parametrize("name", ["answers", "retrieval"])
+def test_ac31_the_committed_sets_are_valid_for_a_full_run(name: str) -> None:
     repo = Path(__file__).resolve().parents[2]
-    problems = problems_of(repo, ["extraction", "retrieval", "answers"], partial=False)
-    for name in ("retrieval.jsonl", "answers.jsonl"):
-        rows = (sets_dir(repo) / name).read_text(encoding="utf-8").splitlines()
-        assert rows
-        expected = [
-            f"{name} line {line} (case {json.loads(row)['id']}): not reviewed"
-            for line, row in enumerate(rows, start=1)
-        ]
-        assert [problem for problem in problems if problem.startswith(name)] == expected
+    cases, problems = read_set_file(sets_dir(repo) / SET_SPECS[name].file_name, name)
+    assert problems == []
+    assert all(case.reviewed for case in cases)
+    assert count_problems(name, cases) == []
 
 
 def test_ac2_a_duplicate_id_is_refused(tmp_path: Path) -> None:
