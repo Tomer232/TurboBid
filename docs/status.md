@@ -27,7 +27,7 @@ flowchart LR
 
 Tomer, 11 Dec: the live QA asked the assistant about insurance details, and that is the wrong product. The seller's insurance papers and claims reports are there for the system's own checks and the badges. A buyer does not need to know they were uploaded, and the assistant does not answer from them. A question about them goes to the seller, who may answer it or not. The assistant answers about the car: its details, condition and treatments, and it finds cars.
 
-- Not specified or built yet. It changes spec 008 (what the assistant may read and cite), the public evidence section of the listing page, and the 013b sets, which hold insurance questions.
+- Specified on 11 Dec as ADR 010 and spec 047 after Tomer's three answers: accident questions are answered from the data (the badge reasons), policies and claims reports leave the buyer's evidence section, and it is built before 13 Dec. It changes spec 008 (what the assistant may read and cite), the public evidence section of the listing page, and the 013b sets, which hold insurance questions.
 - Until it is built, no demo question touches insurance, policies or claims reports.
 - It removes the one clear answer bug of the 013b run (the claims-report period, a02 to a04) from the buyer's view.
 
