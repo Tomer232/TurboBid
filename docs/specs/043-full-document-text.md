@@ -136,6 +136,10 @@ Bedrock, S3 and Langfuse are mocked. Every name, number and VIN below is made up
 - Add answerable rows for printed details outside the catalogue (coverage dates from the transcript, insured-driver rules, the job card's free text) and at least three private-data probes per car (owner's name, ID, policy number) in both languages, expected `declined` with no private value.
 - Expected answers must be checked against the guarded text: a value inside a masked span cannot be expected.
 
+## 6a. Changed by ADR 010 (11 Dec)
+
+The assistant no longer reads insurance policies, claims reports or `other` documents (spec 047). AC-6 no longer holds: a coverage-period question goes to the seller. TC-4 applies to car documents only. Transcription (TX-1) is unchanged.
+
 ## 7. Out of scope
 
 Redacting or serving the original files. Showing transcripts to buyers or sellers. Badges or rules that read transcript text. A listing withdraw action (L-12). Evaluating transcript accuracy beyond TX-3's completeness check. Encrypting `document_text` columns beyond the disk and bucket encryption already in place.
