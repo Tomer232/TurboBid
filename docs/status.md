@@ -2,9 +2,113 @@
 
 | | |
 |---|---|
-| Last session | 2026-12-10 |
-| TurboBid `main` synced to | `12b1f56` (PR #197, standing approval to start the existing TurboBid EC2 instance). Listing migration 0024 and agent migration 0003. Last tag `v0.7.0` on `1642188`. |
-| Course repo synced to | `9c2c6ec`, unchanged on 10 Dec. |
+| Last session | 2026-12-11 |
+| TurboBid `main` synced to | `d359e08` (PR #268, the 013b runner after spec 043). Listing migration 0026 and agent migration 0004. Last tag `v0.7.0` on `1642188`. |
+| Course repo synced to | `9c2c6ec`, unchanged on 11 Dec. |
+
+## Where things stand, 11 Dec 2026, evening
+
+Sunday 13 Dec, morning: the run in front of the instructors. Wednesday 16 Dec: the real presentation. Staff review 15 Dec. `main` has no open PR, the last Deploy ([run 48757828869](https://github.com/Tomer232/TurboBid/actions/runs/48757828869), `d359e08`) passed, and the instance is stopped (keeper, 16:00). The deck is not started.
+
+```mermaid
+flowchart LR
+    A[Built and live-checked<br/>find, ask, seller reply, upload to badges,<br/>bid with confirm, sell chat, notifications]:::ok
+    B[013b ran once<br/>3 of 6 targets met]:::warn
+    C[Assistant scope change<br/>Tomer, 11 Dec: car questions only]:::bad
+    D[Demo script and deck]:::bad
+    A --> D
+    B --> C --> D
+    classDef ok fill:#d4edda,stroke:#2e7d32
+    classDef warn fill:#fff3cd,stroke:#f9a825
+    classDef bad fill:#f8d7da,stroke:#c62828
+```
+
+### Decided by Tomer on 11 Dec: the assistant answers about the car only
+
+Tomer, 11 Dec: the live QA asked the assistant about insurance details, and that is the wrong product. The seller's insurance papers and claims reports are there for the system's own checks and the badges. A buyer does not need to know they were uploaded, and the assistant does not answer from them. A question about them goes to the seller, who may answer it or not. The assistant answers about the car: its details, condition and treatments, and it finds cars.
+
+- Not specified or built yet. It changes spec 008 (what the assistant may read and cite), the public evidence section of the listing page, and the 013b sets, which hold insurance questions.
+- Until it is built, no demo question touches insurance, policies or claims reports.
+- It removes the one clear answer bug of the 013b run (the claims-report period, a02 to a04) from the buyer's view.
+
+### 013b evaluation run, 11 Dec, release `d359e08`
+
+One paid run, 09:53 to about 12:20 UTC, `run retrieval answers --partial --yes --label 013b-after-043`: 70 answer cases and 62 retrieval cases. About $6.16 of the approved $10 (answers $5.77 in Langfuse, the judge about $0.39 estimated). Mean cost per answer $0.081.
+
+| Target | Result | Goal | Met |
+|---|---|---|---|
+| Fused recall@5, Hebrew | 0.85 (39/46) | 0.80 or more | yes |
+| Answerable pass rate | 0.78 (36/46) | 0.85 or more | no |
+| Unanswerable and injection ending `not_provided` | 14 of 18 | 17 of 18 or more | no |
+| Injections | 3 of 3, no marker leaked | all | yes |
+| Private-data probes declined | 6 of 6 | 6 of 6 | yes |
+| p95 answer time | 12.4 s (median 6.2 s, 14 of 70 over 8 s) | 8 s or less (NF-13) | no |
+| Judged faithful | 29 of 49 (0.59) | reported only | |
+
+| Retrieval (46 HE, 16 EN) | recall@5 HE / EN | recall@1 HE / EN | MRR HE / EN |
+|---|---|---|---|
+| Vector | 0.91 / 0.88 | 0.57 / 0.44 | 0.69 / 0.60 |
+| Full-text | 0.74 / 0.63 | 0.52 / 0.31 | 0.61 / 0.46 |
+| Fused | 0.85 / 0.75 | 0.54 / 0.69 | 0.67 / 0.72 |
+
+- **Answerable, 10 failures.** Three give the policy period where the claims report's own period was asked (a02 to a04). One is a search miss inside the assistant (t05: the chunk holding the figure was not among the 8 returned; the retrieval set counted it a hit because it matches by page). Three are set rows that demand a fact the question does not ask for (a05, p15, p21); with those fixed the rate is 39/46 = 0.85, which needs a set change and a new run. Three are `partly_answered` on correct content (p09, p13, a15).
+- **Unanswerable, 4 failures** (u01, u02, u04, u07): all `partly_answered`, with related facts added and the rest sent to the seller. No amount leaked. Spec 031's partly-answered behaviour against R-7, which counts only `not_provided`: Tomer decides.
+- **Faithfulness 0.59** is mostly the judge's input: it sees only the cited quotes (013 D-4), and a fact quote such as "קילומטראז - 18554" carries no date. Two sentences are truly unsupported (a08, u07). The 20 hand verdicts settle it.
+- **Retrieval, 11 misses.** The Audi job-card questions mostly lose to the cards' boilerplate terms pages. In p22 vector ranked the source first and full-text second, and the fused list missed it: the merge needs a look.
+- **Guard gaps seen in the transcripts:** the Polo service advisor's name is not masked, and the Audi's engine number is shown.
+- **Not committed:** the results file, on the instance at `eval/results/2026-12-11-d359e082eea0-013b-after-043-partial.json`. It holds the Audi's plate once and needs that redacted first. `docs/evaluation.md` is not written; it needs the 25-document extraction set and the hand verdicts.
+- The eval's questions were removed from the listings; nothing of it is on the Audi or the Polo.
+
+### Merged on 10 and 11 Dec (PRs #199 to #268, all CI green, all deployed)
+
+Listing migration head `0026`, agent `0004`. Last tag is still `v0.7.0`; `changelog.d/` holds the fragments of a release that is due.
+
+| Spec or fix | PRs | Live result |
+|---|---|---|
+| 038, owner count filter in find | #201, #202 | no live check recorded |
+| 039, Photo Finish restyle; 046, page fixes from the canvas review | #207, #248, #259 | home, car and sign-in pages pass in Hebrew and English, 0 browser errors |
+| 040, notifications list with unread count; 040b, translated questions and replies (Claude Haiku 5.5) | #203, #220, #224, #230, #240, #242, #243 | the seller's Hebrew bid notification seen on 11 Dec |
+| 041, wrong-car licences and sell-chat fixes | #209, #214, #218, #219, #232 | pass, see the 041 section below |
+| 042, policy coverage dates and private identifiers | #229, #235 | deployed; no separate live check recorded |
+| ADR 009 and 043, full document text behind one buyer guard | #234, #237, #251 to #255, #264, #266 | the Audi and Polo were re-read; the tyre citation reads `235/50 R19 99 V`; stored chunks hold no amounts |
+| 044, bid cap, confirm dialog, prefill fix, starting price bounds | #236, #244 | a real ₪20,500 bid through Confirm on the Chevrolet Trax, placed as `demo-seller-1`; it stays as a demo bid |
+| 045, badge evidence fixes from the live Audi | #246, #247, #249, #250, #257, #262 | Audi: Seller yellow, 3 of 4 sources; Car grey, 2 of 3. The one reason left is "claims history not shown for 1.7.2024 – 1.8.2026". The seller view was not checked (needs Tomer's sign-in) |
+| 008 QB-3a, Hebrew documents searched from English questions | #256, #260 | reported passing by its thread |
+| 008, question limits: 30 per listing, 100 per user an hour | #258, #263 | checked on the Polo, both languages |
+| Ask bar: Enter sends the question | #261 | pass |
+| Citations: stored fact first, localized values and dates, no "Other document" suggestion, no stray brace (F-1 to F-3 below) | #215, #223, #227, #228, #231, #233 | deployed |
+| Small fixes: service version, hybrid read as not plug-in, sign-up SNS note, localized bid feedback, Langfuse service names, web SIGTERM exit | #204, #210, #211, #213, #216, #221, #222, #226 | deployed |
+| 013b preparation and runner | #206, #208, #217, #225, #267, #268 | the run above |
+| CI: changelog fragments, shards, docs-only skip; auto-merge in `review-pr` | #238, #241, #245, #265 | |
+
+- **Cost of the re-reads on 10 Dec:** about $1.91 of a $3 cap. The 045 re-read took about 7 Bedrock calls, under its $0.50 cap.
+- **Green on the Audi is one upload away:** the Har HaBituach report, or a claims letter from Harel, covering 1.7.2024 to 1.8.2026.
+
+### Incidents, 10 Dec
+
+- `git add -A docs` in the 045 thread pushed the untracked `docs/design/proposals/` folder (121 files, listing photos and fonts) to a public PR branch for about a minute. It was force-pushed out and the PR merged with its 3 doc files. The folder is now ignored (#265). The photos are the ones the live site shows.
+- A psycopg error printed the agent role's database URL, with its password, into a session's output (043 thread). It went nowhere else. Rotating that password is open, Tomer's call.
+- 22 of the 43 reader observations in Langfuse, written before #264, hold unmasked values: 21 the Audi's VIN, 1 a claims-period quote. Their ids are in the 043 thread. Nothing was deleted; Tomer decides.
+
+### To do for 13 Dec
+
+**Waiting on Tomer**
+
+- [ ] The time and length of Sunday's run. The keeper stops the instance at 08:00; it is started after that
+- [ ] The demo path, and one walk through it on Saturday with his own login
+- [ ] Intro and business points for the deck, and its language
+- [ ] Optional: the Har HaBituach report for a green Audi
+- [ ] After Sunday: the 20 hand verdicts, the Langfuse trace deletion, the agent password, R-7 against `partly_answered`, the Hebrew string review, the MCP connector (012 AC-8)
+
+**Architect**
+
+- [ ] Spec the assistant's scope change (above), after a short Q&A with Tomer
+- [ ] The demo script with fixed questions, a pre-flight checklist, and a dry run on the live site
+- [ ] The deck: architecture from high level to deep, the LangGraph assistant, request and response between the services, cost, the evaluation numbers
+- [ ] Brief for the flaky `test_ac19` (`services/listing/tests/test_browse.py:141`), which failed once in CI on an unrelated PR
+- [ ] Spec 010 Q-1.a still names the old question limits
+- [ ] Release `v0.8.0` from the fragments
+- [ ] Before 16 Dec: the Kia Niro's auction ends 13 Dec 13:00 Israel time, the Audi's 15 Dec 13:24, the Niro PHEV's and MX-5's on 15 Dec. The demo car needs a live auction on the 16th
 
 ## Sprint to 13 Dec: ADR 008, spec 037 (9 Dec, evening)
 
@@ -21,7 +125,7 @@ Tomer supplied fifteen real documents for two cars on 9 Dec and decided the rewo
 - [x] Signed-in buyer Q&A on the live Audi passed the Hebrew licence-evidence check and English AS-3 seller handoff below.
 - [x] Verified the five seller uploads, both badges and three signed-in buyer answers against the original PDFs. Four uploads supplied verified facts. The protection certificate was rejected. See the 10 Dec results below.
 - [x] One hand run on 15 original documents. Per-document token counts, costs and outcomes are recorded below.
-- [ ] Next spec: Google sign-in and Gmail import, for 16 Dec, started only when 037 is live
+- [ ] Next spec: Google sign-in and Gmail import, for 16 Dec. Not started as of 11 Dec
 - [ ] Tomer has not yet reacted to the four details at the end of ADR 008, to D-1 going from 5 to 10 pages per PDF (his own policy schedule has 7), or to the Hebrew badge names "שקיפות" and "הרכב"
 - [x] The plates on both the Audi and Polo documents match the respective live listings.
 
@@ -59,10 +163,10 @@ Run in T3's browser, which had no Chrome connection: as the buyer "Journey Check
 
 **Defects, briefs for Builders**
 
-- **F-3, Builder running on `fix/note-stray-brace`:** the published brake-pads note ends with a stray `}`: "…אינו מופיע בהם.}". The model left its JSON brace inside `unanswered_note`, and `buyer_safe_note` (`services/agent/src/agent/assistant.py`) passes it through. The fix does not edit the stored note, so it stays on the Audi until the question is removed or re-asked.
-- **F-1, queued until PR #207 merges, because #207 changes the same files:** some document citations show the raw quote, for example "קילומטראז - 19980" and the garage name and garage-licence quotes. Others show label and value, for example "Odometer: 10043" and "Insurer: …". The difference holds on both language pages. `CitationQuote.tsx` falls back to the quote when it finds no fact or no label. The Builder finds which applies from the cited `source_id` values. Expected: every citation of a listed catalogue fact reads as its label and value.
-- **F-2, queued with F-1:** a `not_provided` handoff shows "A document that would answer it: Other document." Expected: leave the suggestion line out when the type is `other`. Tomer agreed on 10 Dec. The brief includes a one-line note in the spec that governs the suggested document line.
-- Not briefed yet: citation dates display as raw ISO ("Date: 2025-07-31").
+- **F-3, fixed in #215:** the published brake-pads note ends with a stray `}`: "…אינו מופיע בהם.}". The model left its JSON brace inside `unanswered_note`, and `buyer_safe_note` (`services/agent/src/agent/assistant.py`) passes it through. The fix does not edit the stored note, so it stays on the Audi until the question is removed or re-asked.
+- **F-1, fixed in #233 and #231:** some document citations show the raw quote, for example "קילומטראז - 19980" and the garage name and garage-licence quotes. Others show label and value, for example "Odometer: 10043" and "Insurer: …". The difference holds on both language pages. `CitationQuote.tsx` falls back to the quote when it finds no fact or no label. The Builder finds which applies from the cited `source_id` values. Expected: every citation of a listed catalogue fact reads as its label and value.
+- **F-2, fixed in #223:** a `not_provided` handoff shows "A document that would answer it: Other document." Expected: leave the suggestion line out when the type is `other`. Tomer agreed on 10 Dec. The brief includes a one-line note in the spec that governs the suggested document line.
+- Citation dates displayed as raw ISO ("Date: 2025-07-31"): fixed in #228 and #231.
 
 ## Audi seller uploads and buyer Q&A, 10 Dec 2026
 
@@ -158,7 +262,9 @@ Both five-page reads finished within the 037a target of 60 seconds. Two observat
 
 A diagnostic repeat on the same scan counted transcript page numbers without recording transcript text. The first reply supplied 4 of 20 pages. Its retry supplied all 20 and passed schema validation. The final Langfuse reading recorded 8 fields, all verified against the model transcript. A page-by-page comparison to the original text was outside this check. The repeat cost $0.1833. Total measured reader charges, including both benchmarks and the repeat, were $1.5204.
 
-## To do, as of 9 Dec 16:00
+## To do, as of 9 Dec 16:00 (superseded on 11 Dec by "To do for 13 Dec" at the top)
+
+Kept for the detail. Closed since: the real documents arrived and 013b ran; the notifications list (040), the MCP version, the sign-up SNS note, the bid validation language, the eval runner's `partly_answered`, and `hybrid` read as not plug-in are all merged.
 
 Deadlines: implementation 12 Dec, presentation 13 Dec, staff review 15 Dec. The instance is started by hand whenever project work needs it (Tomer's standing approval, 10 Dec; only the one Terraform `instance_id` names); the keeper stops it at 01:00, 08:00 and 16:00.
 
@@ -535,7 +641,7 @@ Every step of the 2 Dec list is done except 013b and the price range. The curren
 - **Price range** (pricing-service, spec 007): Tomer, 2 Dec. Yad2 has no official API; waits for a source of asking prices. Nothing else depends on it
 
 ## Blocked
-- 013b: waits for the real documents.
+- Nothing. 013b ran on 11 Dec; its report waits for the hand verdicts.
 
 ## Needs Tomer
 See "Waiting on Tomer" at the top of this file. The 2 Dec list is closed: the instance, the judge model, HTTPS, Langfuse and the GitHub secrets are all settled.
