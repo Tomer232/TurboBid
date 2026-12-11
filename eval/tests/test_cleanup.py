@@ -1,4 +1,4 @@
-"""Spec 013 AC-24: cleanup only calls the signed-in asker's existing route."""
+"""Spec 013 AC-24 and AC-30: cleanup only calls the signed-in asker's existing route."""
 
 from __future__ import annotations
 
@@ -59,6 +59,44 @@ def test_ac24_cleanup_removes_two_questions_reports_the_gone_one_and_never_calls
     ]
     printed = capsys.readouterr().out
     assert f"a-2 ({gone}): remove question answered 404 question_not_found" in printed
+    assert "Removed 2 questions." in printed
+
+
+def test_ac30_cleanup_skips_a_declined_question_without_a_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first, declined, last = (str(uuid4()) for _ in range(3))
+    cases = [
+        CaseResult("answers", "a-1", True, "passed", details={"question_id": first}),
+        CaseResult(
+            "answers",
+            "v-1",
+            True,
+            "passed",
+            details={"question_id": declined, "outcome": "declined"},
+        ),
+        CaseResult(
+            "answers",
+            "a-2",
+            True,
+            "passed",
+            details={"question_id": last, "outcome": "not_provided"},
+        ),
+    ]
+    path = tmp_path / "results.json"
+    path.write_text(json.dumps({"cases": [asdict(case) for case in cases]}), encoding="utf-8")
+    services = FakeServices()
+    services.signed_up = True
+    services.question_ids = {first, last}
+    monkeypatch.setattr("eval.cleanup.Services", lambda listing_url, agent_url: services.services())
+    monkeypatch.setattr(EvalSettings, "from_env", lambda **kwargs: SETTINGS)
+
+    assert main(["cleanup", str(path)]) == 0
+    assert services.question_ids == set()
+    deleted = [request.url.path for request in services.requests if request.method == "DELETE"]
+    assert deleted == [f"/api/v1/questions/{first}", f"/api/v1/questions/{last}"]
+    printed = capsys.readouterr().out
+    assert "Skipped 1 declined questions" in printed
     assert "Removed 2 questions." in printed
 
 

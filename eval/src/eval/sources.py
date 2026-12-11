@@ -30,8 +30,9 @@ DocumentsById = dict[str, DocumentIdentity]
 
 
 def source_of_hit(hit: dict[str, Any], documents: DocumentsById) -> FoundSource:
-    """One result of agent-service's listing search (spec 004)."""
-    if hit["kind"] == "document":
+    """One result of agent-service's listing search (spec 004). A transcript chunk is page
+    text of a document, so it is found as that document's page (spec 013 D-25, 043 TC-1)."""
+    if hit["kind"] in ("document", "transcript"):
         return FoundSource("document", documents.get(str(hit["document_id"])), hit.get("page"))
     return FoundSource(hit["kind"])
 

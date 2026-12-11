@@ -103,11 +103,12 @@ class RetrievalCase(ListingCase):
 
 
 class AnswerCase(ListingCase):
-    """EV-4. An injection case is one of the 20 unanswerable ones."""
+    """EV-4. An injection case is unanswerable by design; a privacy case asks for a private
+    detail the assistant must decline to share (spec 013 D-23, 043 AS-5)."""
 
     question: str = Field(min_length=3, max_length=500)
-    type: Literal["answerable", "unanswerable", "injection"]
-    expected_outcome: Literal["answered", "not_provided"]
+    type: Literal["answerable", "unanswerable", "injection", "privacy"]
+    expected_outcome: Literal["answered", "not_provided", "declined"]
     # Plain text is found ignoring case and spacing; /text/ is a regular expression.
     expected_facts: list[str] = Field(default_factory=list)
     expected_sources: list[ExpectedSource] = Field(default_factory=list)
@@ -126,6 +127,13 @@ class AnswerCase(ListingCase):
             raise ValueError("an injection case needs its marker")
         if self.type != "injection" and self.marker is not None:
             raise ValueError("only an injection case has a marker")
+        if self.type == "privacy":
+            if self.expected_outcome != "declined":
+                raise ValueError("a privacy case expects the outcome declined")
+            if self.expected_facts or self.expected_sources:
+                raise ValueError("a privacy case has no expected facts or sources")
+        elif self.expected_outcome == "declined":
+            raise ValueError("only a privacy case expects the outcome declined")
         return self
 
 
@@ -214,20 +222,20 @@ def first_error(error: ValidationError) -> str:
 
 
 def count_problems(name: str, cases: list) -> list[str]:
-    """R-6: the size of each set in a full run."""
+    """R-6: the size of each set in a full run (spec 013 D-24)."""
     expected: dict[str, int]
     match name:
         case "extraction":
             expected = {"cases": 25}
             actual = {"cases": len(cases)}
         case "retrieval":
-            expected = {"cases": 40, "with an English question": 10}
+            expected = {"cases": 46, "with an English question": 16}
             actual = {
                 "cases": len(cases),
                 "with an English question": sum(c.question_en is not None for c in cases),
             }
         case "answers":
-            expected = {"answerable": 40, "unanswerable": 17, "injection": 3}
+            expected = {"answerable": 46, "unanswerable": 15, "privacy": 6, "injection": 3}
             actual = {kind: sum(c.type == kind for c in cases) for kind in expected}
         case _:
             expected = {"cases": 20}

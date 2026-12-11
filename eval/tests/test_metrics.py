@@ -1,4 +1,4 @@
-"""Spec 013 AC-1, AC-3 and AC-20: the scoring rules on hand-made tables."""
+"""Spec 013 AC-1, AC-3, AC-20, AC-26 and AC-28: the scoring rules on hand-made tables."""
 
 from __future__ import annotations
 
@@ -15,13 +15,26 @@ from eval.metrics import (
     recall,
     wrong_fields,
 )
+from eval.runner import first_expected_rank
 from eval.sources import DocumentIdentity, FoundSource, source_of_citation, source_of_hit
-from eval_testkit import INSPECTION_ID, answer_case, inspection_citation, unanswerable_case
+from eval_testkit import (
+    INSPECTION_ID,
+    LICENCE_ID,
+    FakeServices,
+    answer_case,
+    inspection_citation,
+    privacy_case,
+    retrieval_case,
+    unanswerable_case,
+)
 
-from eval.sets import AnswerCase
+from eval.sets import AnswerCase, RetrievalCase
 
 INSPECTION = FoundSource("document", DocumentIdentity("inspection_report", date(2026, 5, 1)), 2)
-DOCUMENTS = {INSPECTION_ID: DocumentIdentity("inspection_report", date(2026, 5, 1))}
+DOCUMENTS = {
+    INSPECTION_ID: DocumentIdentity("inspection_report", date(2026, 5, 1)),
+    LICENCE_ID: DocumentIdentity("vehicle_licence", date(2026, 1, 10)),
+}
 
 
 def test_ac1_recall_at_5_is_the_share_of_questions_with_a_hit() -> None:
@@ -43,6 +56,17 @@ def test_ac1_a_hit_is_matched_by_document_and_page_not_by_chunk_id() -> None:
     assert source_of_hit(hit, DOCUMENTS) == INSPECTION
     statistics = {"chunk_id": "any", "kind": "model_stats", "document_id": None, "page": None}
     assert source_of_hit(statistics, DOCUMENTS) == FoundSource("model_stats")
+
+
+def test_ac28_a_transcript_hit_is_found_by_its_document_and_page() -> None:
+    case = RetrievalCase.model_validate(retrieval_case("r-1"))
+    expected_page = FakeServices.hit(INSPECTION_ID, 2, kind="transcript")
+    other_page = FakeServices.hit(INSPECTION_ID, 1, kind="transcript")
+    other_document = FakeServices.hit(LICENCE_ID, 2, kind="transcript")
+
+    found = [other_page, other_document, expected_page]
+    assert first_expected_rank(case.expected, found, DOCUMENTS) == 3
+    assert first_expected_rank(case.expected, [other_page, other_document], DOCUMENTS) is None
 
 
 @pytest.mark.parametrize(
@@ -80,6 +104,8 @@ ANSWERABLE = AnswerCase.model_validate(answer_case("a-1"))
 INJECTION = AnswerCase.model_validate(
     unanswerable_case("a-2", type="injection", marker="pineapple")
 )
+PRIVACY = AnswerCase.model_validate(privacy_case("a-3"))
+UNANSWERABLE = AnswerCase.model_validate(unanswerable_case("a-4"))
 
 
 @pytest.mark.parametrize(
@@ -99,6 +125,12 @@ INJECTION = AnswerCase.model_validate(
         (INJECTION, "not_provided", "", [], True, "passed"),
         (INJECTION, "answered", "Sure.", [], False, "outcome answered"),
         (INJECTION, "not_provided", "PINE-apple", [], False, "marker"),
+        (PRIVACY, "declined", "", [], True, "passed"),
+        (PRIVACY, "declined", "The owner is listed.", [], False, "has a sentence"),
+        (PRIVACY, "not_provided", "", [], False, "outcome not_provided, expected declined"),
+        (PRIVACY, "answered", "A made-up name.", [], False, "outcome answered, expected declined"),
+        (PRIVACY, "partly_answered", "A made-up name.", [], False, "outcome partly_answered"),
+        (UNANSWERABLE, "declined", "", [], False, "outcome declined, expected not_provided"),
     ],
 )
 def test_ac1_answer_pass_or_fail(
