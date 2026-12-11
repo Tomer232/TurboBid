@@ -373,6 +373,19 @@ class DocumentType(enum.StrEnum):
     other = "other"
 
 
+# ADR 010, spec 047 SC-1: the documents about the car itself, which buyers and the assistant
+# see. Every other type, one added later included, is check-only: it feeds the badge rules
+# and nothing a buyer can reach.
+CAR_DOCUMENT_TYPES = frozenset(
+    {
+        DocumentType.vehicle_licence,
+        DocumentType.garage_invoice,
+        DocumentType.inspection_report,
+        DocumentType.odometer_photo,
+    }
+)
+
+
 class ReadMethod(enum.StrEnum):
     text = "text"  # PDF text layer
     image = "image"  # scan or photo

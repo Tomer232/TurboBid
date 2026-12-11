@@ -26,6 +26,7 @@ from agent.query_translation import hebrew_query
 from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
 from agent.retrieval import fuse_rankings, listing_candidates, rank_chunks
 from agent.schemas import (
+    CAR_DOCUMENT_TYPES,
     AnswerIn,
     AnswerOut,
     AnswerOutcome,
@@ -91,7 +92,7 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "document_type": {
                     "anyOf": [
-                        {"type": "string", "enum": [t.value for t in DocumentType]},
+                        {"type": "string", "enum": sorted(CAR_DOCUMENT_TYPES)},
                         {"type": "null"},
                     ]
                 }
@@ -464,6 +465,6 @@ def not_provided(document_type: Any) -> AnswerOut:
 
 
 def known_document_type(document_type: Any) -> DocumentType | None:
-    """QB-4: a document type that is not one of 006's types becomes null."""
-    known = document_type in {t.value for t in DocumentType}
+    """QB-4, 047 SC-9: a document type that is not one of the car documents becomes null."""
+    known = document_type in CAR_DOCUMENT_TYPES
     return DocumentType(document_type) if known else None

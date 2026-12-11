@@ -103,6 +103,28 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     expect(row).not.toHaveTextContent("Stated by the seller");
   });
 
+  it("spec 047 AC-5: a reason whose claims report the buyer payload left out keeps its text and has no source line", async () => {
+    const claimsFound: ReasonOut = {
+      rule_id: "car.claims_found",
+      level: "colour",
+      params: { document_type: "claims_report", issue_date: "2026-11-30" },
+      fact_ids: [],
+    };
+    const notEnough: ReasonOut = { rule_id: "car.not_enough_shown", level: "notice", params: OWNERSHIP_WINDOW, fact_ids: [] };
+    renderInApp(
+      <BadgeList
+        badges={[{ badge: "car", colour: "red", reasons: [claimsFound, notEnough], coverage: { present: 1, possible: 2, missing: [] } }]}
+        documents={[]}
+        facts={listing.facts}
+      />,
+    );
+    const car = badgeRow("car");
+    await userEvent.click(within(car).getByText("Car"));
+    expect(car).toHaveTextContent("Insurance claims were reported");
+    expect(car.querySelectorAll("ul ul")).toHaveLength(0);
+    expect(car).not.toHaveTextContent("Insurance claims report");
+  });
+
   it("I-4.a: a quote keeps its own direction; a page number reads left to right", async () => {
     renderBadges("en");
     const quote = screen.getAllByText("נזק חלקי לפגוש אחורי")[0];

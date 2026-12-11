@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 import pytest
+from car_documents_testkit import add_car_and_check_only_documents
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from find_testkit import live_car
@@ -462,3 +463,37 @@ async def test_043_ac9_ac14_mcp_output_holds_no_private_detail(
     for result in (found, detail):
         text = json.dumps(result_data(result), ensure_ascii=False)
         assert not [value for value in (*PLANTED, PLANTED_VIN) if value in text]
+
+
+async def test_spec047_ac4_ac5_get_listing_names_no_check_only_document(
+    mcp_app: FastAPI, client: TestClient, db: Session, add_vehicle: Any
+) -> None:
+    """047 AC-4, AC-5 / SC-3, SC-4: no policy, claims report or `other` document and none of
+    their facts; the Car badge keeps both reasons, each with a source line."""
+    sign_up(client, display_name="Seller")
+    listing_id = live_car(
+        client, db.bind, add_vehicle, "1000047", badges={"seller": "green", "car": "green"}
+    )
+    evidence = add_car_and_check_only_documents(db, listing_id)
+
+    async with connect(mcp_app) as session:
+        for lang in ("en", "he"):
+            detail = result_data(
+                await session.call_tool("get_listing", {"listing_id": listing_id, "lang": lang})
+            )
+            text = json.dumps(detail, ensure_ascii=False)
+            assert not [hidden for hidden in evidence.hidden_ids if hidden in text]
+            assert not [quote for quote in evidence.hidden_quotes if quote in text]
+            types = ui_catalogue(lang)["document_types"]
+            for document_type in ("insurance_policy", "claims_report", "other"):
+                assert types[document_type] not in text
+            seller, car = detail["badges"]
+            assert seller["reasons"][0]["sources"][0]["label"] == types["garage_invoice"]
+            assert [reason["text"] for reason in car["reasons"]] == [
+                reason_text(lang, "car.claims_found", {}).rstrip(".") + ".",
+                reason_text(
+                    lang, "car.not_enough_shown", {"from": "2024-01-01", "to": "2026-11-30"}
+                ).rstrip(".")
+                + ".",
+            ]
+            assert all(reason["sources"] for reason in car["reasons"])

@@ -142,7 +142,7 @@ flowchart TB
 
 - **Listing text.** One Sonnet call writes title and description in both languages from registry facts; code checks every number.
 - **Documents, all in Hebrew:** any file is read and labelled (licence, claims report, policy, inspection, garage invoice, odometer photo, other); the label does not limit which facts it yields.
-- **RAG, built by us.** Per listing: chunks of document facts and guarded page text, and one card for cross-listing search; per-model registry statistics as context only. One listing's documents are never retrievable from another. Vector similarity fused with Postgres full-text by reciprocal rank, in SQL; Titan Embed v2 or Cohere Embed v4, chosen by recall@5 on our Hebrew questions.
+- **RAG, built by us.** Per listing: chunks of document facts and guarded page text, from the car's own documents (licence, garage invoices, inspection report); insurance papers feed only the badges, and one card for cross-listing search; per-model registry statistics as context only. One listing's documents are never retrievable from another. Vector similarity fused with Postgres full-text by reciprocal rank, in SQL; Titan Embed v2 or Cohere Embed v4, chosen by recall@5 on our Hebrew questions.
 - **Evaluation.** 25 real documents, field exact match; 40 Hebrew retrieval questions, recall@5 ≥ 0.80, reported for vector, full-text and fused; 40 answerable and 20 unanswerable questions (3 injected): pass rate ≥ 0.85, 18 of 20 refused.
 
 ## 9. Test plan

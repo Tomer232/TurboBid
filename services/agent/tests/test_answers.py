@@ -500,14 +500,14 @@ def test_ac16_every_sentence_failing_gives_not_provided(client, bedrock):
 
 def test_ac17_ask_seller_names_the_document(client, bedrock):
     """AC-17 / QB-3, Q-4: ask_seller supplies the document that would answer."""
-    bedrock.replies = [call("ask_seller", document_type="claims_report"), final("not_provided")]
+    bedrock.replies = [call("ask_seller", document_type="inspection_report"), final("not_provided")]
 
     result = ask(client, question_body(uuid.uuid4()))
 
     assert result == {
         "outcome": "not_provided",
         "sentences": [],
-        "suggested_document_type": "claims_report",
+        "suggested_document_type": "inspection_report",
     }
     assert len(bedrock.message_calls) == 2
 
@@ -1632,14 +1632,14 @@ def test_spec031_ac10_ask_seller_keeps_the_partial_answer(
 
 
 @pytest.mark.parametrize(
-    ("suggested", "expected"), [(None, "claims_report"), ("garage_invoice", "garage_invoice")]
+    ("suggested", "expected"), [(None, "inspection_report"), ("garage_invoice", "garage_invoice")]
 )
 def test_spec031_ac11_missing_final_document_type_comes_from_ask_seller(
     client: TestClient, bedrock: FakeBedrockRuntime, suggested: str | None, expected: str
 ) -> None:
     """AC-11 / PA-9: the final answer's document type takes priority when supplied."""
     bedrock.replies = [
-        call("ask_seller", document_type="claims_report"),
+        call("ask_seller", document_type="inspection_report"),
         final("not_provided", suggested),
     ]
 
@@ -1654,12 +1654,15 @@ def test_spec031_ac12_invalid_final_answer_uses_ask_seller_document_type(
     client: TestClient, bedrock: FakeBedrockRuntime
 ) -> None:
     """AC-12 / PA-9: there is still a seller request if the final answer is malformed."""
-    bedrock.replies = [call("ask_seller", document_type="claims_report"), {"outcome": "invalid"}]
+    bedrock.replies = [
+        call("ask_seller", document_type="inspection_report"),
+        {"outcome": "invalid"},
+    ]
 
     assert ask(client, question_body(uuid.uuid4())) == {
         "outcome": "not_provided",
         "sentences": [],
-        "suggested_document_type": "claims_report",
+        "suggested_document_type": "inspection_report",
     }
 
 
@@ -1730,3 +1733,46 @@ def test_spec031_pa10_ask_seller_at_step_cap_gets_a_forced_final_answer(
     assert result["suggested_document_type"] == "vehicle_licence"
     assert len(bedrock.message_calls) == 6
     assert bedrock.message_calls[-1]["tool_choice"] == {"type": "none"}
+
+
+@pytest.mark.parametrize(
+    ("asked", "expected"),
+    [
+        ("insurance_policy", None),
+        ("claims_report", None),
+        ("other", None),
+        ("garage_invoice", "garage_invoice"),
+    ],
+)
+def test_spec047_ac7_a_check_only_document_is_never_suggested(
+    client: TestClient, bedrock: FakeBedrockRuntime, asked: str, expected: str | None
+) -> None:
+    """047 AC-7 / SC-9: a seller is asked only for a car document; a check-only type
+    becomes null in code."""
+    bedrock.replies = [call("ask_seller", document_type=asked), final("not_provided")]
+
+    assert ask(client, question_body(uuid.uuid4())) == {
+        "outcome": "not_provided",
+        "sentences": [],
+        "suggested_document_type": expected,
+    }
+
+
+def test_spec047_ac7_ask_seller_offers_only_car_documents() -> None:
+    """047 SC-9: the tool offers the model the car documents only."""
+    ask_seller = next(tool for tool in agent.assistant.TOOLS if tool["name"] == "ask_seller")
+    offered = ask_seller["input_schema"]["properties"]["document_type"]["anyOf"][0]["enum"]
+    assert offered == ["garage_invoice", "inspection_report", "odometer_photo", "vehicle_licence"]
+
+
+def test_spec047_ac8_the_prompt_scopes_the_assistant_to_the_car() -> None:
+    """047 AC-8 / SC-5 to SC-8: the scope, the insurance rule and the accident rule, and no
+    line about the policy period."""
+    prompt = agent.assistant.SYSTEM_PROMPT
+    assert "You answer about this car and its model" in prompt
+    assert "A question about the car's insurance" in prompt
+    assert "Call `ask_seller` with no document type" in prompt
+    assert "Do not decline it: it goes to the seller." in prompt
+    assert "A question about accidents, claims or damage is answered from the reasons" in prompt
+    assert "never name an insurer" in prompt
+    assert "policy_period" not in prompt

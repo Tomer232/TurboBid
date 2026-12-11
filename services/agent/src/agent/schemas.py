@@ -39,6 +39,18 @@ class DocumentType(enum.StrEnum):
     vehicle_licence = "vehicle_licence"
 
 
+# ADR 010: the documents about the car itself. The rest feed only listing-service's badge
+# rules, so the assistant never asks a seller for one.
+CAR_DOCUMENT_TYPES = frozenset(
+    {
+        DocumentType.vehicle_licence,
+        DocumentType.garage_invoice,
+        DocumentType.inspection_report,
+        DocumentType.odometer_photo,
+    }
+)
+
+
 class SearchMode(enum.StrEnum):
     fused = "fused"
     vector = "vector"

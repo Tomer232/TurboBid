@@ -121,7 +121,7 @@ def test_016_ac1_public_view_has_no_check_status(client, make_client, add_vehicl
         .where(Document.id == document_id)
         .values(
             status="read",
-            document_type="claims_report",
+            document_type="garage_invoice",
             read_method="text",
             issue_date=date(2026, 12, 1),
             issue_date_found=True,

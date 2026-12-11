@@ -36,12 +36,14 @@ from listing.gallery import cover_refs, photo_refs
 from listing.listing_evidence import (
     badge_colours,
     badge_out,
+    check_only_ids,
     public_badges,
     public_documents,
     public_facts,
     seller_badges,
     seller_documents,
     with_registry_history,
+    without_check_only_sources,
 )
 from listing.listing_filters import contains, filter_conditions
 from listing.model_stats import listing_model_stats, model_ref
@@ -232,7 +234,10 @@ def detail_view(
     summary = public_view(listing, seller, now, winner, photos=photos, badges=[])
     badges = public_badges(db, listing.id)
     if badges and refreshed_badges is not None:
-        badges = [BadgeOut.model_validate(badge.model_dump()) for badge in refreshed_badges]
+        badges = without_check_only_sources(
+            [BadgeOut.model_validate(badge.model_dump()) for badge in refreshed_badges],
+            check_only_ids(db, listing.id),
+        )
     return ListingDetailOut(
         **_fields(summary) | {"badges": badges},
         documents=public_documents(db, listing.id),
