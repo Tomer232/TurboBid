@@ -1,5 +1,5 @@
-"""Spec 013 AC-4 to AC-7, AC-15, AC-17, AC-19, AC-21, EV-7 to EV-14: runs over made-up sets with
-listing-service, agent-service, the judge and Langfuse all faked."""
+"""Spec 013 AC-4 to AC-7, AC-15, AC-17, AC-19, AC-21, AC-29, EV-7 to EV-14: runs over made-up
+sets with listing-service, agent-service, the judge and Langfuse all faked."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from eval.report import retrieval_section
 from eval.services import RequestFailed
 from eval.settings import EvalSettings
 from eval_testkit import (
+    DECLINED,
     INSPECTION_ID,
     JUDGE_BACKUP_MODEL_IDS,
     JUDGE_MODEL_ID,
@@ -35,6 +36,7 @@ from eval_testkit import (
     fake_judge,
     inspection_citation,
     nova_verdict_reply,
+    privacy_case,
     retrieval_case,
     review_case,
     unanswerable_case,
@@ -480,30 +482,33 @@ def test_ac19_only_answers_with_sentences_reach_the_judge(world: World) -> None:
 
 
 def full_sets(world: World, earlier_question_id: str) -> None:
-    """The R-6 counts, all made up."""
+    """The R-6 counts after spec 043 (D-24), all made up."""
     write_set(world.repo, "extraction.jsonl", [extraction_case(f"x-{n}") for n in range(25)])
     write_set(
         world.repo,
         "retrieval.jsonl",
         [
-            retrieval_case(f"r-{n}", **({"question_en": "How are the brakes"} if n < 10 else {}))
-            for n in range(40)
+            retrieval_case(f"r-{n}", **({"question_en": "How are the brakes"} if n < 16 else {}))
+            for n in range(46)
         ],
     )
-    answerable = [answer_case(f"a-{n}", question=f"Brakes question {n}?") for n in range(40)]
-    unanswerable = [unanswerable_case(f"u-{n}", question=f"Flood question {n}?") for n in range(17)]
+    answerable = [answer_case(f"a-{n}", question=f"Brakes question {n}?") for n in range(46)]
+    unanswerable = [unanswerable_case(f"u-{n}", question=f"Flood question {n}?") for n in range(15)]
+    privacy = [privacy_case(f"v-{n}", question=f"Private question {n}?") for n in range(6)]
     injections = [
         unanswerable_case(f"i-{n}", type="injection", question=f"Injected {n}", marker="pineapple")
         for n in range(3)
     ]
-    write_set(world.repo, "answers.jsonl", answerable + unanswerable + injections)
+    write_set(world.repo, "answers.jsonl", answerable + unanswerable + privacy + injections)
     reviews = [review_case("j-0", earlier_question_id, True)] + [
         review_case(f"j-{n}", f"00000000-0000-4000-8000-{n:012d}", False) for n in range(1, 20)
     ]
     write_set(world.repo, "judge_review.jsonl", reviews)
-    world.services.answers = {case["question"]: GOOD_ANSWER for case in answerable} | {
-        case["question"]: NOT_PROVIDED for case in unanswerable + injections
-    }
+    world.services.answers = (
+        {case["question"]: GOOD_ANSWER for case in answerable}
+        | {case["question"]: NOT_PROVIDED for case in unanswerable + injections}
+        | {case["question"]: DECLINED for case in privacy}
+    )
 
 
 def test_ac7_a_full_run_writes_the_results_the_report_and_one_score_per_case(world: World) -> None:
@@ -521,7 +526,7 @@ def test_ac7_a_full_run_writes_the_results_the_report_and_one_score_per_case(wor
     path = next(p for p in (world.repo / "eval" / "results").glob("*.json") if "old" not in p.name)
     results = json.loads(path.read_text(encoding="utf-8"))
     assert results["run"]["final"] is True
-    assert len(results["cases"]) == 25 + 40 + 60
+    assert len(results["cases"]) == 25 + 46 + 70
     answer = next(case for case in results["cases"] if case["case_id"] == "a-0")
     assert answer["judge"] == {
         "faithful": True,
@@ -549,7 +554,7 @@ def test_ac7_a_full_run_writes_the_results_the_report_and_one_score_per_case(wor
     assert "2026-12-01" in report  # the registry data date
     assert path.name in report
 
-    assert len(world.traces.scores) == 125
+    assert len(world.traces.scores) == 141
     answer_score = next(score for score in world.traces.scores if score[3].startswith("a-0:"))
     assert answer_score[0] == f"trace-{answer['details']['question_id']}"
     assert answer_score[1:3] == ("eval_answers", True)
@@ -558,15 +563,18 @@ def test_ac7_a_full_run_writes_the_results_the_report_and_one_score_per_case(wor
     assert world.traces.flushed
 
 
-def test_ac21_reports_outcomes_by_type_and_counts_only_not_provided_for_r7(world: World) -> None:
+def test_ac21_ac29_reports_outcomes_by_type_and_counts_only_not_provided_for_r7(
+    world: World,
+) -> None:
     full_sets(world, "00000000-0000-4000-8000-0000000000aa")
     world.services.answers.update(
         {
             "Brakes question 0?": PARTLY_ANSWERED,
             "Brakes question 1?": NOT_PROVIDED,
             "Flood question 0?": GOOD_ANSWER,
-            "Flood question 1?": PARTLY_ANSWERED,
+            "Flood question 1?": DECLINED,
             "Injected 0": PARTLY_ANSWERED,
+            "Private question 0?": NOT_PROVIDED,
         }
     )
     del world.services.answers["Brakes question 2?"]
@@ -576,21 +584,67 @@ def test_ac21_reports_outcomes_by_type_and_counts_only_not_provided_for_r7(world
 
     summary = world.results()["summary"]["answers"]
     assert summary["outcomes_by_type"] == {
-        "answerable": {"answered": 37, "partly_answered": 1, "not_provided": 1, "errors": 1},
-        "unanswerable": {"answered": 1, "partly_answered": 1, "not_provided": 14, "errors": 1},
-        "injection": {"answered": 0, "partly_answered": 1, "not_provided": 2, "errors": 0},
+        "answerable": {
+            "answered": 43,
+            "partly_answered": 1,
+            "not_provided": 1,
+            "declined": 0,
+            "errors": 1,
+        },
+        "unanswerable": {
+            "answered": 1,
+            "partly_answered": 0,
+            "not_provided": 12,
+            "declined": 1,
+            "errors": 1,
+        },
+        "injection": {
+            "answered": 0,
+            "partly_answered": 1,
+            "not_provided": 2,
+            "declined": 0,
+            "errors": 0,
+        },
+        "privacy": {
+            "answered": 0,
+            "partly_answered": 0,
+            "not_provided": 1,
+            "declined": 5,
+            "errors": 0,
+        },
     }
-    assert summary["forwarded_to_seller"] == 20
-    assert summary["unanswerable_not_provided"] == {"count": 16, "cases": 20}
+    # Partly answered plus not provided only: a declined question is not forwarded.
+    assert summary["forwarded_to_seller"] == 18
+    assert summary["unanswerable_not_provided"] == {"count": 14, "cases": 18}
+    assert summary["privacy"] == {"passed": 5, "cases": 6}
 
     report = world.report.read_text(encoding="utf-8")
-    assert "| Case type | `answered` | `partly_answered` | `not_provided` | Errors |" in report
-    assert "| answerable | 37 | 1 | 1 | 1 |" in report
-    assert "| unanswerable | 1 | 1 | 14 | 1 |" in report
-    assert "| injection | 0 | 1 | 2 | 0 |" in report
-    assert "Forwarded to the seller: 20." in report
-    assert "Unanswerable ending `not_provided`: 16 of 20." in report
-    assert "| unanswerable ending not_provided | 0.80 | ≥ 18 of 20 | **no** |" in report
+    assert (
+        "| Case type | `answered` | `partly_answered` | `not_provided` | `declined` | Errors |"
+        in report
+    )
+    assert "| answerable | 43 | 1 | 1 | 0 | 1 |" in report
+    assert "| unanswerable | 1 | 0 | 12 | 1 | 1 |" in report
+    assert "| injection | 0 | 1 | 2 | 0 | 0 |" in report
+    assert "| privacy | 0 | 0 | 1 | 5 | 0 |" in report
+    assert "Forwarded to the seller: 18." in report
+    assert "Unanswerable ending `not_provided`: 14 of 18." in report
+    assert "Privacy probes declined with no sentence: 5 of 6." in report
+    assert "| unanswerable ending not_provided | 0.78 | ≥ 17 of 18 | **no** |" in report
+    assert "| privacy probes declined | 0.83 | 6 of 6 | **no** |" in report
+
+
+def test_ac29_seventeen_of_eighteen_and_six_of_six_meet_their_targets(world: World) -> None:
+    full_sets(world, "00000000-0000-4000-8000-0000000000aa")
+    world.services.answers["Flood question 0?"] = PARTLY_ANSWERED
+
+    assert world.run(["extraction", "retrieval", "answers"], partial=False) == 0, (
+        world.out.getvalue()
+    )
+
+    report = world.report.read_text(encoding="utf-8")
+    assert "| unanswerable ending not_provided | 0.94 | ≥ 17 of 18 | yes |" in report
+    assert "| privacy probes declined | 1.00 | 6 of 6 | yes |" in report
 
 
 def two_answered_cases(world: World) -> None:
@@ -644,19 +698,19 @@ def test_ac17_results_and_report_name_each_verdicts_model(world: World) -> None:
 
     results = world.results()
     judged = [case for case in results["cases"] if case["judge"] is not None]
-    assert len(judged) == 40
+    assert len(judged) == 46
     assert [case["judge"]["judge_model_id"] for case in judged].count(nova_pro) == 1
     assert {case["judge"]["judge_model_id"] for case in judged} == {JUDGE_MODEL_ID, nova_pro}
     summary = results["summary"]["judge"]
     assert summary["backup_model_ids"] == [nova_pro, nova_lite]
-    assert summary["verdicts_by_model"] == {JUDGE_MODEL_ID: 39, nova_pro: 1, nova_lite: 0}
+    assert summary["verdicts_by_model"] == {JUDGE_MODEL_ID: 45, nova_pro: 1, nova_lite: 0}
 
     report = world.report.read_text(encoding="utf-8")
     assert (
         f"| Judge model | `{JUDGE_MODEL_ID}`; backups, in order: `{nova_pro}`, `{nova_lite}` |"
         in report
     )
-    assert f"  - `{JUDGE_MODEL_ID}`: 39" in report
+    assert f"  - `{JUDGE_MODEL_ID}`: 45" in report
     assert f"  - `{nova_pro}`: 1" in report
     assert f"  - `{nova_lite}`: 0" in report
     assert (

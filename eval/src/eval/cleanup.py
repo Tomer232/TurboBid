@@ -1,4 +1,4 @@
-"""Remove the evaluation user's questions from one run after hand review (D-20)."""
+"""Remove the evaluation user's questions from one run (D-20, D-28)."""
 
 from __future__ import annotations
 
@@ -13,26 +13,34 @@ from eval.services import RequestFailed, Services
 from eval.settings import EvalSettings
 
 
-def recorded_questions(path: Path) -> list[tuple[str, UUID]]:
+def recorded_questions(path: Path) -> tuple[list[tuple[str, UUID]], int]:
+    """The run's questions to remove, and how many declined ones are skipped: a declined
+    question is never listed and its remove route answers 404 (D-26)."""
     cases = json.loads(path.read_text(encoding="utf-8"))["cases"]
     if not isinstance(cases, list):
         raise ValueError("cases must be a list")
     questions = []
+    declined = 0
     for case in cases:
         if case["set_name"] != "answers":
             continue
         question_id = case["details"].get("question_id")
-        if question_id is not None:
+        if question_id is None:
+            continue
+        if case["details"].get("outcome") == "declined":
+            declined += 1
+        else:
             questions.append((case["case_id"], UUID(str(question_id))))
-    return questions
+    return questions, declined
 
 
 def cleanup(path: Path, settings: EvalSettings, out: TextIO) -> int:
     try:
-        questions = recorded_questions(path)
+        questions, declined = recorded_questions(path)
     except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
         print(f"Cannot read questions from {path}: {error}", file=out)
         return 2
+    print(f"Skipped {declined} declined questions: they are never listed.", file=out)
     if not questions:
         print("Removed 0 questions.", file=out)
         return 0

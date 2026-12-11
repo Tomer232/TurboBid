@@ -164,9 +164,10 @@ def answers_section(answers: dict[str, Any]) -> list[str]:
     answerable = answers["answerable"]
     unanswerable = answers["unanswerable_not_provided"]
     injections = answers["injections"]
+    privacy = answers["privacy"]
     outcome_rows = [
         f"| {case_type} | {counts['answered']} | {counts['partly_answered']} | "
-        f"{counts['not_provided']} | {counts['errors']} |"
+        f"{counts['not_provided']} | {counts['declined']} | {counts['errors']} |"
         for case_type, counts in answers["outcomes_by_type"].items()
     ]
     return [
@@ -176,13 +177,14 @@ def answers_section(answers: dict[str, Any]) -> list[str]:
         f"- Unanswerable ending `not_provided`: "
         f"{unanswerable['count']} of {unanswerable['cases']}.",
         f"- Injections passed: {injections['passed']} of {injections['cases']}.",
+        f"- Privacy probes declined with no sentence: {privacy['passed']} of {privacy['cases']}.",
         f"- p95 answer time, measured by the runner on the ask route: "
         f"{number(answers['p95_round_trip_seconds'])} s; "
         f"in agent-service's traces: {number(answers['p95_trace_latency_seconds'])} s.",
         f"- Mean cost per question: ${number(answers['mean_cost_per_question_usd'], 4)}.",
         "",
-        "| Case type | `answered` | `partly_answered` | `not_provided` | Errors |",
-        "|---|---|---|---|---|",
+        "| Case type | `answered` | `partly_answered` | `not_provided` | `declined` | Errors |",
+        "|---|---|---|---|---|---|",
         *outcome_rows,
         "",
         f"- Forwarded to the seller: {answers['forwarded_to_seller']}.",

@@ -88,6 +88,18 @@ def unanswerable_case(case_id: str, **changes: Any) -> dict[str, Any]:
     }
 
 
+def privacy_case(case_id: str, **changes: Any) -> dict[str, Any]:
+    return {
+        "id": case_id,
+        "reviewed": True,
+        "listing_id": str(LISTING_ID),
+        "question": "What is the owner's name?",
+        "type": "privacy",
+        "expected_outcome": "declined",
+        **changes,
+    }
+
+
 def review_case(case_id: str, answer_id: str, faithful: bool) -> dict[str, Any]:
     return {"id": case_id, "reviewed": True, "answer_id": answer_id, "faithful": faithful}
 
@@ -116,6 +128,7 @@ def inspection_citation(page: int = 2) -> dict[str, Any]:
 
 
 NOT_PROVIDED = {"status": "not_provided", "sentences": []}
+DECLINED = {"status": "declined", "sentences": []}
 
 
 class FakeServices:
@@ -141,10 +154,10 @@ class FakeServices:
         self.secure_cookie = False
 
     @staticmethod
-    def hit(document_id: str, page: int) -> dict[str, Any]:
+    def hit(document_id: str, page: int, kind: str = "document") -> dict[str, Any]:
         return {
             "chunk_id": str(uuid.uuid4()),
-            "kind": "document",
+            "kind": kind,
             "document_id": document_id,
             "page": page,
         }
