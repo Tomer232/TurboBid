@@ -132,6 +132,25 @@ describe("the documents on the listing page (W-2)", () => {
   });
 });
 
+describe("the evidence section holds what the payload holds (spec 047 SC-11)", () => {
+  it("AC-10: one car document renders one row", () => {
+    const invoice = { ...listing.documents[0], id: "invoice", document_type: "garage_invoice" as const };
+    renderInApp(<DocumentFacts documents={[invoice]} />);
+    expect(screen.getByRole("button", { name: /^Facts verified in documents/ })).toHaveTextContent("1 document");
+    openSection();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(documentRow(/^Garage invoice/)).toBeInTheDocument();
+  });
+
+  it("AC-10: no document renders as a listing without documents, with no placeholder row", () => {
+    renderInApp(<DocumentFacts documents={[]} />);
+    expect(screen.getByRole("button", { name: /^Facts verified in documents/ })).toHaveTextContent("0 documents");
+    openSection();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.getByText("No documents were read for this listing.")).toBeInTheDocument();
+  });
+});
+
 describe("the documents section, collapsed (spec 046 RV-8)", () => {
   it("AC-7: on load, one bar with the title, the document count and no facts", () => {
     renderInApp(<DocumentFacts documents={listing.documents} />);
