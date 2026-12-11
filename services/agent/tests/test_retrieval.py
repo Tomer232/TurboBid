@@ -302,3 +302,31 @@ def test_r4_limits_are_validated(client):
         resp = client.post(path, json=body)
         assert resp.status_code == 422, body
         assert resp.json()["code"] == "validation_error"
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_spec047_ac2_check_only_documents_are_never_searched(client, engine, mode):
+    """047 AC-2 / SC-2, 043 TC-3: with only the invoice in `document_revisions`, neither the
+    fact chunks nor the transcript chunks of the policy, the claims report or the `other`
+    document are returned, for a query matching their text exactly."""
+    listing_id = uuid.uuid4()
+    documents = {name: uuid.uuid4() for name in ("invoice", "policy", "claims", "other")}
+    for name, document_id in documents.items():
+        seed_document_chunks(client, document_id, listing_id, [f"Windscreen cover page {name}"])
+        with Session(engine) as db, db.begin():
+            for chunk in db.scalars(select(Chunk).where(Chunk.document_id == document_id)):
+                chunk.kind = ChunkKind.transcript
+        seed_document_chunks(client, document_id, listing_id, [f"Windscreen cover fact {name}"])
+
+    found = search(
+        client,
+        query="Windscreen cover",
+        listing_id=listing_id,
+        document_revisions={str(documents["invoice"]): None},
+        mode=mode,
+    )
+
+    assert {hit["document_id"] for hit in found} == {str(documents["invoice"])}
+    assert {hit["kind"] for hit in found} == {"document", "transcript"}
+    every = search(client, query="Windscreen cover", listing_id=listing_id, mode=mode)
+    assert {hit["document_id"] for hit in every} == {str(d) for d in documents.values()}
