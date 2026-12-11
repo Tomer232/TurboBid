@@ -1485,3 +1485,114 @@ def test_0026_045_ac9_stored_coverage_loses_the_inspection_report(database_url: 
     command.downgrade(cfg, "0025")
     command.upgrade(cfg, "head")
     engine.dispose()
+
+
+def _document_0027(conn: Connection, listing_id: uuid.UUID, document_type: str) -> uuid.UUID:
+    document_id = uuid.uuid4()
+    conn.execute(
+        text(
+            "INSERT INTO listing.documents (id, listing_id, s3_key, original_filename, "
+            "content_type, size_bytes, sha256, status, document_type) VALUES (:id, :listing, "
+            "'k', 'scan.pdf', 'application/pdf', 1, :sha, 'read', :type)"
+        ),
+        {
+            "id": document_id,
+            "listing": listing_id,
+            "sha": document_id.hex * 2,
+            "type": document_type,
+        },
+    )
+    return document_id
+
+
+def _document_fact_0027(conn: Connection, listing_id: uuid.UUID, document_id: uuid.UUID) -> str:
+    fact_id = uuid.uuid4()
+    conn.execute(
+        text(
+            "INSERT INTO listing.facts (id, listing_id, source, document_id, name, value, "
+            "status, as_of) VALUES (:id, :listing, 'document', :document, "
+            "'claims_period.claims_count', '0', 'verified', '2026-12-01')"
+        ),
+        {"id": fact_id, "listing": listing_id, "document": document_id},
+    )
+    return f"fact:{fact_id}"
+
+
+def test_0027_047_ac9_removes_sentences_citing_check_only_documents(database_url: str) -> None:
+    """047 AC-9 / SC-10: a sentence citing a policy, a claims report or an `other` document
+    goes; every other sentence, question and table stays as it was."""
+    url, engine = _scratch_database(database_url, "_mig0027")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0026")
+    listing_id, _ = _seed_listing_0024(engine, "1000027")
+    with engine.begin() as conn:
+        policy = _document_0027(conn, listing_id, "insurance_policy")
+        claims = _document_0027(conn, listing_id, "claims_report")
+        invoice = _document_0027(conn, listing_id, "garage_invoice")
+        claims_fact = _document_fact_0027(conn, listing_id, claims)
+    policy_sentence = _sentence(
+        "The policy covers towing.",
+        _citation(f"chunk:{uuid.uuid4()}", "document", "towing", str(policy)),
+    )
+    invoice_sentence = _sentence(
+        "The car was serviced.",
+        _citation(f"chunk:{uuid.uuid4()}", "document", "service", str(invoice)),
+    )
+    # A fact citation names the claims report through its fact alone.
+    claims_sentence = _sentence(
+        "No claims were made.", _citation(claims_fact, "fact", "claims_count: 0")
+    )
+    with engine.begin() as conn:
+        policy_only = _question_0024(
+            conn,
+            listing_id,
+            "answered",
+            [policy_sentence],
+            BEFORE_CUTOVER,
+            suggested_document_type="garage_invoice",
+        )
+        partly = _question_0024(
+            conn,
+            listing_id,
+            "partly_answered",
+            [invoice_sentence, claims_sentence],
+            BEFORE_CUTOVER,
+            unanswered_note="The rest.",
+            suggested_document_type="inspection_report",
+        )
+        registry_only = _question_0024(
+            conn, listing_id, "answered", [REGISTRY_SENTENCE], BEFORE_CUTOVER
+        )
+        removed = _question_0024(conn, listing_id, "answered", [policy_sentence], BEFORE_CUTOVER)
+        conn.execute(
+            text("UPDATE listing.questions SET removed_at = now() WHERE id = :id"),
+            {"id": removed},
+        )
+        suggested_claims = _question_0024(
+            conn,
+            listing_id,
+            "not_provided",
+            [],
+            BEFORE_CUTOVER,
+            suggested_document_type="claims_report",
+        )
+    before = _question_rows_0024(engine)
+    counts = _counts_0024(engine)
+
+    command.upgrade(cfg, "0027")
+    after = _question_rows_0024(engine)
+
+    assert after[policy_only]["status"] == "not_provided"
+    assert after[policy_only]["sentences"] == []
+    assert after[policy_only]["suggested_document_type"] is None
+    assert after[partly]["status"] == "partly_answered"
+    assert after[partly]["sentences"] == [invoice_sentence]
+    assert after[partly]["unanswered_note"] == "The rest."
+    assert after[partly]["suggested_document_type"] == "inspection_report"
+    assert after[registry_only] == before[registry_only]
+    assert after[removed] == before[removed]
+    assert after[suggested_claims] == before[suggested_claims] | {"suggested_document_type": None}
+    assert _counts_0024(engine) == counts
+    command.downgrade(cfg, "0026")
+    command.upgrade(cfg, "head")
+    engine.dispose()
