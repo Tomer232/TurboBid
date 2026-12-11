@@ -109,7 +109,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | D-9 | Each document gets an issue date from its content. Without one, the upload date is used and the document is marked "date not found" | M |
 | D-10 | Odometer photo: the model reads the number in two separate calls and the reading is kept only if both agree. It is stored as seller-reported | M |
 | D-11 | A document whose plate does not match the listing's plate contributes no facts and is shown to the seller as "this document is for another car". For the vehicle licence this blocks the listing (C-2) | M |
-| D-12 | Buyers see facts and quoted text, never the original file. Every quote a buyer sees has passed the guard (D-17) | M |
+| D-12 | Buyers see facts and quoted text, never the original file. Every quote a buyer sees has passed the guard (D-17). Buyers see the facts of car documents only; policies, claims reports and unclassified documents are used by the badge rules and shown to no buyer (ADR 010) | M |
 | D-13 | No stored fact holds private data: no person's name, ID number, address, phone number, email or birth date, no driver record, no amount of money, no payment detail, no policy, claim, customer or account number (spec 042). The catalogue has no place for them and code scrubs every fact value and quote (ADR 008). Page text is stored as-is in the transcript (D-16, ADR 009) and never served unguarded | M |
 | D-14 | Adding a document to a live listing re-runs extraction for that document, then the badges, the trust rank and the listing card | M |
 | D-15 | A seller can remove a document; its facts are removed and the badges are recomputed | S |
@@ -195,9 +195,9 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 | ID | Requirement | P |
 |---|---|---|
 | Q-1 | A signed-in user asks a question on a live listing, in a chat input at the bottom of the listing page. Each question is answered on its own | M |
-| Q-2 | An answer uses only: the listing's facts and badge reasons, its document chunks, published seller statements, per-model statistics and the price range. The model returns each factual sentence with a citation: a source id and a quote | M |
+| Q-2 | An answer uses only: the listing's facts and badge reasons, its document chunks (car documents only, ADR 010), published seller statements, per-model statistics and the price range. The model returns each factual sentence with a citation: a source id and a quote | M |
 | Q-3 | **Quote check, in code.** Each quote must appear word for word in its cited source after whitespace is normalised. A sentence whose quote fails is dropped. If no factual sentence is left, the answer is "not provided" | M |
-| Q-4 | On "not provided" the assistant says which document would answer the question, and forwards the question to the seller | M |
+| Q-4 | On "not provided" the assistant says which document would answer the question, and forwards the question to the seller. A question about the car's insurance is forwarded the same way and never answered from a document (ADR 010) | M |
 | Q-5 | The seller's reply is published on the listing, labelled as the seller's statement and not verified. Questions and answers are public on the listing | M |
 | Q-6 | The assistant declines anything that is not about this listing, its model, finding a car or listing the user's own car (Q-16), and gives no buy, sell or bid advice | M |
 | Q-7 | Retrieval for a listing reads only that listing's facts, chunks and seller statements, plus statistics for its model. Another listing's documents can never be retrieved | M |
