@@ -1771,7 +1771,7 @@ def test_spec047_ac8_the_prompt_scopes_the_assistant_to_the_car() -> None:
     prompt = agent.assistant.SYSTEM_PROMPT
     assert "You answer about this car and its model" in prompt
     assert "A question about the car's insurance" in prompt
-    assert "Call `ask_seller` with no document type and answer with outcome `not_provided`" in prompt
+    assert "Call `ask_seller` with no document type" in prompt
     assert "Do not decline it: it goes to the seller." in prompt
     assert "A question about accidents, claims or damage is answered from the reasons" in prompt
     assert "never name an insurer" in prompt

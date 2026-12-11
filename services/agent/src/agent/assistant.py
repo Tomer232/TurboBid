@@ -26,10 +26,10 @@ from agent.query_translation import hebrew_query
 from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
 from agent.retrieval import fuse_rankings, listing_candidates, rank_chunks
 from agent.schemas import (
+    CAR_DOCUMENT_TYPES,
     AnswerIn,
     AnswerOut,
     AnswerOutcome,
-    CAR_DOCUMENT_TYPES,
     AnswerSentence,
     CitationKind,
     DocumentType,
