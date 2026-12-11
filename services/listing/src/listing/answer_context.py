@@ -1,22 +1,24 @@
 """What listing-service sends agent-service with a question (spec 008a QA-6).
 
-Only what a buyer may see (NF-24): registry and seller facts, the verified facts of read
+Only what a buyer may see (NF-24): registry and seller facts, the verified facts of read car
 documents with their type, quote and page (never a VIN, 043 GD-5), the badges with their
 reasons, the model key, and the seller's published replies on this listing (Q-9). Never an
-unverified fact, a nudge, a file or a storage key.
+unverified fact, a nudge, a file, a storage key or anything of a check-only document (spec 047
+SC-2): leaving those out of `document_revisions` also keeps their chunks out of the search.
 """
 
 from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from listing.buyer_guard import VIN_FACT_NAMES
 from listing.listing_evidence import public_badges
 from listing.model_stats import model_ref
 from listing.models import (
+    CAR_DOCUMENT_TYPES,
     Document,
     DocumentStatus,
     Fact,
@@ -49,7 +51,9 @@ def answer_request(db: Session, listing: Listing, question: Question) -> AnswerR
             document_revisions=dict(
                 db.execute(
                     select(Document.id, Document.reading_revision).where(
-                        Document.listing_id == listing.id, Document.status == DocumentStatus.read
+                        Document.listing_id == listing.id,
+                        Document.status == DocumentStatus.read,
+                        Document.document_type.in_(CAR_DOCUMENT_TYPES),
                     )
                 ).all()
             ),
@@ -68,7 +72,13 @@ def buyer_visible_facts(db: Session, listing_id: uuid.UUID) -> list[ContextFact]
             Fact.listing_id == listing_id,
             Fact.status == FactStatus.verified.value,
             Fact.name.not_in(VIN_FACT_NAMES),
-            or_(Fact.document_id.is_(None), Document.status == DocumentStatus.read.value),
+            or_(
+                Fact.document_id.is_(None),
+                and_(
+                    Document.status == DocumentStatus.read.value,
+                    Document.document_type.in_(CAR_DOCUMENT_TYPES),
+                ),
+            ),
         )
         .order_by(Fact.source, Fact.name, Fact.id)
     )

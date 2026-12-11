@@ -1,8 +1,9 @@
 """What a listing shows of its evidence: badges, documents and facts (spec 006a V-1 to V-3).
 
-Buyers see badges without nudges, each read document's verified facts with quote and
-page (D-12), and the registry and seller facts without their values (C-12.a). The seller
-also sees the nudges, every document with its status and the unverified facts (NF-24).
+Buyers see badges without nudges, each read car document's verified facts with quote and
+page (D-12), and the registry and seller facts without their values (C-12.a). A check-only
+document (spec 047 SC-1) is shown to no buyer, and no badge reason cites it for them. The
+seller also sees the nudges, every document with its status and the unverified facts (NF-24).
 Nobody sees a file, its key or the rank key.
 """
 
@@ -13,6 +14,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,6 +23,7 @@ from listing import badge_rules
 from listing.badge_rules import BADGES
 from listing.buyer_guard import VIN_FACT_NAMES, BuyerGuard
 from listing.models import (
+    CAR_DOCUMENT_TYPES,
     Badge,
     Document,
     DocumentCheckStatus,
@@ -105,10 +108,56 @@ def badge_colours(
 
 
 def public_badges(db: Session, listing_id: uuid.UUID) -> list[BadgeOut]:
-    return [
+    badges = [
         BadgeOut(badge=b.badge, colour=b.colour, reasons=b.reasons, coverage=b.coverage)
         for b in badges_of(db, [listing_id])[listing_id]
     ]
+    return without_check_only_sources(badges, check_only_ids(db, listing_id))
+
+
+def check_only_ids(db: Session, listing_id: uuid.UUID) -> set[str]:
+    """The ids of the listing's check-only documents and of their facts."""
+    ids = set()
+    for document, facts in documents_with_facts(db, listing_id):
+        if document.document_type not in CAR_DOCUMENT_TYPES:
+            ids.add(str(document.id))
+            ids.update(str(fact.id) for fact in facts)
+    return ids
+
+
+def without_check_only_sources(badges: list[BadgeOut], hidden_ids: set[str]) -> list[BadgeOut]:
+    """Spec 047 SC-4: every reason stays, with its colour and text, but no longer names a
+    check-only document or one of its facts as its source."""
+    return [
+        badge.model_copy(
+            update={
+                "reasons": [
+                    reason.model_copy(
+                        update={
+                            "params": _without_documents(reason.params, hidden_ids),
+                            "fact_ids": [f for f in reason.fact_ids if str(f) not in hidden_ids],
+                        }
+                    )
+                    for reason in badge.reasons
+                ]
+            }
+        )
+        for badge in badges
+    ]
+
+
+def _without_documents(params: Any, hidden_ids: set[str]) -> Any:
+    """Reason params with each `document_id` that names a hidden document removed, at any depth
+    (a mileage reading nests its document)."""
+    if isinstance(params, dict):
+        return {
+            key: _without_documents(value, hidden_ids)
+            for key, value in params.items()
+            if not (key == "document_id" and str(value) in hidden_ids)
+        }
+    if isinstance(params, list):
+        return [_without_documents(item, hidden_ids) for item in params]
+    return params
 
 
 def seller_badges(db: Session, listing_id: uuid.UUID) -> list[SellerBadgeOut]:
@@ -216,8 +265,8 @@ def _document_fact[DocumentFactModel: DocumentFactOut](
 
 
 def public_documents(db: Session, listing_id: uuid.UUID) -> list[ListingDocumentOut]:
-    """Read documents only, with their verified facts (V-1). Every value and quote passes
-    the buyer guard, and VIN facts are left out (043 GD-4d, GD-5)."""
+    """Read car documents only, with their verified facts (V-1, spec 047 SC-3). Every value
+    and quote passes the buyer guard, and VIN facts are left out (043 GD-4d, GD-5)."""
     documents = documents_with_facts(db, listing_id)
     garages = _garage_names(db, documents)
     guard = BuyerGuard(db.get(Listing, listing_id))
@@ -235,6 +284,7 @@ def public_documents(db: Session, listing_id: uuid.UUID) -> list[ListingDocument
         )
         for document, facts in documents
         if document.status == DocumentStatus.read.value
+        and document.document_type in CAR_DOCUMENT_TYPES
     ]
 
 

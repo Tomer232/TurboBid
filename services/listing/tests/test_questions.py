@@ -294,7 +294,8 @@ def test_037_every_verified_fact_of_five_invoices_reaches_the_agent(
     """Spec 037 / QA-6: five read invoices of twenty visits give 600 document facts, all sent
     in one request that agent-service's committed contract accepts."""
     listing = live_listing(client, add_vehicle)
-    document_ids = [listing["document_id"]]
+    # The listing's claims report is check-only (spec 047 SC-2): only the invoices are sent.
+    document_ids = []
     for number in range(5):
         upload = add_document(client, listing["id"], pdf_bytes(seed=100 + number))
         assert upload.status_code == 201, upload.text
@@ -334,8 +335,9 @@ def test_qa1_unknown_or_unpublished_listing_and_bad_text(client, add_vehicle, bu
 
 
 def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer, agent, db):
-    """AC-2 / QA-6 / NF-24: verified document facts with type, quote and page; no
-    unverified fact, no nudge; only this listing's published seller statements."""
+    """AC-2 / QA-6 / NF-24: no unverified fact, no nudge, nothing of the listing's claims
+    report (check-only, spec 047 SC-2); only this listing's published seller statements.
+    047 AC-1 covers the verified facts of a car document."""
     listing = live_listing(client, add_vehicle)
     other = live_listing(client, add_vehicle, OTHER_PLATE)
     other_question = forwarded_question(agent, buyer, other["id"], "Service history?")
@@ -348,24 +350,9 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
     assert sent["listing"] == {
         "id": listing["id"],
         "model_key": {"make_code": "413", "model_code": "1092", "year": 2019},
-        "document_revisions": {listing["document_id"]: None},
+        "document_revisions": {},
     }
-    document_facts = [f for f in sent["facts"] if f["source"] == "document"]
-    assert document_facts == [
-        {
-            "id": document_facts[0]["id"],
-            "source": "document",
-            "name": "claims_period.1.claims_count",
-            "value": 0,
-            "as_of": "2026-11-30",
-            "document_id": listing["document_id"],
-            "document_type": "claims_report",
-            "quote": "claims_count: 0",
-            "page": 1,
-        }
-    ]
-    assert "claims_period.1.from" not in {f["name"] for f in sent["facts"]}
-    assert {f["source"] for f in sent["facts"]} == {"registry", "seller", "document"}
+    assert {f["source"] for f in sent["facts"]} == {"registry", "seller"}
     assert [b["badge"] for b in sent["badges"]] == ["seller", "car"]
     for badge in sent["badges"]:
         assert set(badge) == {"badge", "colour", "reasons"}

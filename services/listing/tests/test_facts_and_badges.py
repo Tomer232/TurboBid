@@ -724,22 +724,17 @@ def live_with_evidence(client, add_vehicle, engine) -> tuple[str, list[str]]:
 
 
 def test_ac19_public_listing_shows_verified_evidence_only(client, make_client, add_vehicle, engine):
-    """AC-19 / V-1 / D-12: no nudges, no file name, no unverified fact, no unreadable file."""
+    """AC-19 / V-1 / D-12: no nudges, no file name, no unverified fact, no unreadable file,
+    and no check-only claims report (spec 047 SC-3; 047 AC-3 covers a car document's facts)."""
     sign_up(client)
-    listing_id, documents = live_with_evidence(client, add_vehicle, engine)
+    listing_id, _documents = live_with_evidence(client, add_vehicle, engine)
     resp = make_client().get(f"/api/v1/listings/{listing_id}")
     assert resp.status_code == 200
     body = resp.json()
     assert [b["badge"] for b in body["badges"]] == ["seller", "car"]
     assert all("nudges" not in b and b["reasons"] and b["coverage"] for b in body["badges"])
     assert all(r["level"] == "colour" for b in body["badges"] for r in b["reasons"])
-    [document] = body["documents"]
-    assert document["id"] == documents[0]
-    assert (document["document_type"], document["issue_date"]) == ("claims_report", "2026-11-30")
-    assert document["issue_date_found"] is True
-    assert [(f["name"], f["value"], f["quote"], f["page"]) for f in document["facts"]] == [
-        ("claims_period.1.claims_count", 0, "claims_period.1.claims_count: 0", 1)
-    ]
+    assert body["documents"] == []
     assert body["registry_data_date"] == "2026-12-01"
     assert body["mileage_label"] == "registry"
     assert "original_filename" not in resp.text
@@ -1126,15 +1121,15 @@ def test_043_ac9_vin_facts_are_shown_to_the_seller_only(client, make_client, add
     fields = [
         field("vin", VIN),
         field("vin_ending", VIN[-5:]),
-        field("claims_period.1.claims_count", 0),
+        field("service_visit.1.odometer", 82000),
     ]
-    assert put_reading(client, reading(document_id, "claims_report", fields)).status_code == 200
+    assert put_reading(client, reading(document_id, "garage_invoice", fields)).status_code == 200
     assert evaluate(client, listing_id).status_code == 200
     assert transition(client, listing_id, "live").status_code == 200
 
     public = make_client().get(f"/api/v1/listings/{listing_id}")
     [document] = public.json()["documents"]
-    assert [fact["name"] for fact in document["facts"]] == ["claims_period.1.claims_count"]
+    assert [fact["name"] for fact in document["facts"]] == ["service_visit.1.odometer"]
     seller = client.get(f"/api/v1/listings/{listing_id}").json()
     assert {"vin", "vin_ending"} <= {fact["name"] for fact in seller["documents"][0]["facts"]}
 
