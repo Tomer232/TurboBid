@@ -181,3 +181,15 @@ def test_ac2_invalid_sets_stop_the_run_before_any_call(tmp_path: Path) -> None:
 
     assert status == 2
     assert "case x-1): not reviewed" in out.getvalue()
+
+
+def test_ev5_the_empty_judge_review_lets_the_committed_sets_run_partial() -> None:
+    repo = Path(__file__).resolve().parents[2]
+    names = ["retrieval", "answers"]
+
+    loaded = load_sets(sets_dir(repo), names, partial=True)
+    assert loaded.judge_review == []
+
+    assert problems_of(repo, names, partial=False) == [
+        "judge_review.jsonl: 0 cases, a full run needs 20"
+    ]
