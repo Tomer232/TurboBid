@@ -186,10 +186,15 @@ def _decode_conditions(raw: Any) -> dict[str, Any] | None:
     for name in ("bounds", "unsupported"):
         if name in fields and not isinstance(fields[name], list):
             return None
-    for name in ("prefer", "ambiguity"):
-        if name in fields and not isinstance(fields[name], dict):
-            return None
-    if not isinstance(fields.get("prefer", {}).get("bounds", []), list):
+    prefer = fields.get("prefer", {})
+    if not isinstance(prefer, dict) or not isinstance(prefer.get("bounds", []), list):
+        return None
+    ambiguity = fields.get("ambiguity", {})
+    if not isinstance(ambiguity, dict) or ambiguity.keys() - {"kind", "value", "unit", "thousands"}:
+        return None
+    if "value" in ambiguity and type(ambiguity["value"]) not in (int, float):
+        return None
+    if "thousands" in ambiguity and not isinstance(ambiguity["thousands"], bool):
         return None
     for item in fields.get("unsupported", []):
         if not isinstance(item, dict) or set(item) != {"topic", "required"}:
