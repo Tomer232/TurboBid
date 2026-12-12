@@ -2,7 +2,7 @@
 
 The full requirement set for the December build. `docs/spec.md` is the 4-page course view of this file; each `docs/specs/NNN-*.md` implements a slice of it and cites these IDs.
 
-**Status:** version 3, 2 Dec 2026; sell in chat and the two seller rules added 8 Dec (ADR 006, spec 024); two badges 9 Dec (ADR 008, spec 037); registry answer facts (specs 030, 032, 036), owner-count filter (spec 038) and find-flow wording aligned with the build on 10 Dec. Matches the spec the course staff approved on 2 Dec 2026. Section 17 records the decisions; section 18 maps every ID from the 29 Nov version to this one.
+**Status:** version 3, 2 Dec 2026; sell in chat and the two seller rules added 8 Dec (ADR 006, spec 024); two badges 9 Dec (ADR 008, spec 037); registry answer facts (specs 030, 032, 036), owner-count filter (spec 038) and find-flow wording aligned with the build on 10 Dec. Matches the spec the course staff approved on 2 Dec 2026. Section 17 records the decisions; section 18 maps every ID from the 29 Nov version to this one. [ADR 011](adr/011-disclosure-and-vehicle-history.md) records the 12 Dec badge revision awaiting implementation.
 
 **What this build is for:** a demo that gets Tomer hired by the companies watching it. Requirements are judged by what an engineer reviewing the system will see and probe: architecture, correctness, failure handling, AI grounding, tests. Hardening for real customers (legal, consent, account recovery, abuse at scale) is out unless it is nearly free.
 
@@ -86,7 +86,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | L-11 | A listing needs at least 1 photo to be submitted and can have up to 8. Photos are displayed and reviewed when the colour evidence changes (C-20). The odometer photo is a document (D-4), not one of these | M |
 | L-12 | A seller can withdraw a listing that has no bids | C |
 | L-13 | A plate that already has a listing in `checking` or `live` cannot be submitted again (`plate_already_listed`). Enforced by the database, so two simultaneous submits cannot both succeed | M |
-| L-14 | For a car whose mileage the registry does not hold (G-7), the create form says so and recommends an odometer photo. The listing goes live without one; its Seller badge is then yellow at best, with the reason that the mileage is the seller's word only (spec 022, replacing spec 019's block) | M |
+| L-14 | The create form explains when registry mileage is unavailable. The listing can go live without an odometer photo. The photo is required for the Seller basics group even if a registry reading exists (051) | M |
 | L-15 | The title and description are written by the model from registry facts and the typed mileage, in Hebrew and English in one call, under one fixed set of style rules. The seller can edit either language or regenerate. Nothing the facts do not support may appear (spec 021) | M |
 | L-16 | When the registry holds a last-test mileage for the car, a listing's mileage cannot be lower than it (`mileage_below_registry`) (spec 021) | M |
 | L-17 | A listing stores its title and description in both languages; each reader sees their own (spec 021) | M |
@@ -112,7 +112,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | D-12 | Buyers see facts and quoted text, never the original file. Every quote a buyer sees has passed the guard (D-17). Buyers see the facts of car documents only; policies, claims reports and unclassified documents are used by the badge rules and shown to no buyer (ADR 010) | M |
 | D-13 | No stored fact holds private data: no person's name, ID number, address, phone number, email or birth date, no driver record, no amount of money, no payment detail, no policy, claim, customer or account number (spec 042). The catalogue has no place for them and code scrubs every fact value and quote (ADR 008). Page text is stored as-is in the transcript (D-16, ADR 009) and never served unguarded | M |
 | D-14 | Adding a document to a live listing re-runs extraction for that document, then the badges, the trust rank and the listing card | M |
-| D-15 | A seller can remove a document; its facts are removed and the badges are recomputed | S |
+| D-15 | Removing a document withdraws its current listing facts and recomputes badges. Only an independently validated corrected source revision may supersede or invalidate a retained event (051b). A subsequent seller cannot delete verified vehicle history | S |
 | D-16 | Every read document, of any type, is transcribed in full: every page's text as printed, and the private terms on it, stored as-is. Transcription runs after the check and never delays it. Its text is searchable through chunks built from guarded text. A document's transcript is deleted with the document, and all of a listing's when it closes (spec 043, ADR 009) | M |
 | D-17 | One guard in code masks private data in every text that leaves toward a buyer or a model: AI answers and their citation quotes, public evidence, the MCP endpoint, document-derived or AI text in emails and notifications, and retrieved chunks. Text a seller types is shown as written. It masks the stored private terms, ID numbers, phones, emails, money, labelled policy, claim and account numbers, labelled names, addresses and birth dates, and VINs; never the plate. Buyers never see a VIN. A prompt rule is an extra layer, not the guard (spec 043, ADR 009) | M |
 
@@ -139,52 +139,53 @@ The model reads documents. Code decides everything in this section.
 
 | ID | Requirement | P |
 |---|---|---|
-| C-1 | Facts come from two sources: the registry (copied to the listing at submission, with the data date) and documents (D-6). Seller-typed values are facts too, with source `seller`. The registry facts are the car card's identity, owner, test and tyre fields, and, so the assistant can cite every value the page shows: fuel, trim, gearbox, body type, horsepower, engine size and model, seats (spec 030); list price and importer, airbags, weight and one fact per safety system the model has (spec 032); drive technology (spec 036). A value the card lacks is absent, never null | M |
+| C-1 | Current evidence includes the registry (copied to the listing at submission, with the data date) and documents (D-6). Seller entries use source `seller`. C-21 adds earlier validated events. The registry facts are the car card's identity, owner, test and tyre fields, and, so the assistant can cite every value the page shows: fuel, trim, gearbox, body type, horsepower, engine size and model, seats (spec 030); list price and importer, airbags, weight and one fact per safety system the model has (spec 032); drive technology (spec 036). A value the card lacks is absent, never null | M |
 | C-2 | **Block.** If an uploaded vehicle licence has a VIN or plate that differs from the registry after normalisation, the listing stops at `check_failed` with both values shown | M |
-| C-3 | **Seller badge**: did the seller show everything asked for their own ownership period. By the Seller table below | M |
-| C-4 | **Car badge**: what the evidence shows about the car. By the Car table below | M |
-| C-5 | **Ownership window and notices.** Evidence is asked for one period: from the later of the seller's ownership start (registry) and three years before today, to 30 days before today. A reason of level notice changes no colour and shows as a yellow "!" beside the badge (ADR 008) | M |
-| C-6 | Rules that hold for every badge: red needs a fact (a contradiction between sources, or an adverse finding in a document); missing evidence gives grey or yellow, never red; green needs evidence that does not come from the seller's word or photos alone | M |
+| C-3 | **Seller** measures disclosure in this ownership. The three segments are basics, service and claims history. See the table below | M |
+| C-4 | **Car** reports the strongest established finding across the vehicle’s known history, with the period checked and gaps | M |
+| C-5 | **Claims window.** Start at the later of current ownership and three calendar years before evaluation. End 30 days before evaluation. Prior owners’ records are optional. A short or empty window alone cannot earn green | M |
+| C-6 | Missing evidence gives incomplete coverage. Yellow and red need a supported finding. Green requires independent evidence. A notice changes no colour | M |
 | C-7 | **Mileage timeline.** All dated readings are put on one line: the registry's last test, `registry_history`, inspection reports, garage invoices, the odometer photo and the seller's typed mileage (dated at submission). Any reading lower than an earlier-dated one is a red Car reason naming both readings. Service visits join the line with their own dates | M |
 | C-8 | **Never-tested cars.** With no registry reading, the listing shows the mileage as "seller-reported". It becomes "confirmed by document" when a dated inspection report or garage invoice carries a reading that fits the timeline | M |
 | C-9 | A badge is stored with at least one reason. Each reason has the rule id, the facts it used, and their sources and dates. A badge without a reason is rejected on write, in code | M |
-| C-10 | No model output can set a badge green or red. Badge code takes validated evidence in and gives colours and reasons out, and has no Bedrock dependency. The one model-derived input is the exterior colour review (C-20): its paint label is compared in code and can only add a yellow Seller reason (ADR 007) | M |
-| C-11 | The listing shows the registry data date and each document's type and issue date | M |
-| C-12 | **Coverage.** Each badge shows how many of its possible sources were present ("based on 2 of 4 sources") and names the missing ones. Only sources the badge can require count: an optional source is never "missing" (045) | M |
-| C-13 | **Seller nudge.** For each badge that is not green, the seller sees which document would improve it. Computed from the rules, not by a model | M |
-| C-14 | The listing carries a fixed notice of what is not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim | M |
+| C-10 | Code evaluates verified facts and confirmed responses without Bedrock. A model may extract facts or request clarification. It cannot choose a badge, set rank or resolve a contradiction | M |
+| C-11 | Show the registry date and public car document types and dates. Report claims findings and coverage only through badge reasons (ADR 010) | M |
+| C-12 | Show completed groups, dates covered, missing periods and material findings. Optional sources are never missing. An incomplete basics group gates the number without discarding other evidence | M |
+| C-13 | One seller action per missing item across both badges. Explain the benefit, acceptable documents and dates. Allow dismissal without awarding credit. Recheck corrected values and replacement files before publication | M |
+| C-14 | State the period checked and remind buyers to inspect independently. Checks cannot establish document authenticity, annual-test defects or every accident repaired outside the available records | M |
 | C-15 | A seller sees check progress while the listing is in `checking`: each document as pending, running, done or failed, then the badges | S |
-| C-16 | **Trust rank.** A sort key stored on the listing: no red badge first; then more green badges; then higher coverage; then the newest document date. A listing with only grey badges ranks above any listing with a red one. The number is never shown | M |
-| C-17 | **Expiry.** A claims report covers the ownership window only up to its own issue date, and the window ends 30 days before today, so a report older than 30 days leaves a gap and the Seller badge drops to yellow. An inspection counts for 90 days; after that it is a notice and counts for nothing. A nightly job re-evaluates | M |
+| C-16 | **Trust rank.** Red last. Order by disclosure level, then distinct routine service visits, then actual share of the requested claims period covered. A disclosed repaired accident alone cannot put a comparable documented listing below one with no evidence. Never show the internal score | M |
+| C-17 | **Dates.** Claims coverage stops at the issue date at the latest. Keep dated service history. Ask about a gap after 24 calendar months without a documented routine service during current ownership. Until then, an unearned service segment stays visible without prompting. A gap alone never proves missed work. Retain the 90-day inspection rule and nightly recheck | M |
 | C-18 | Only an original PDF with a text layer counts toward claims coverage, even when that layer is garbled (045 OR-1). A photo, or a PDF with a page without a text layer, does not complete the window, and the reason says so | S |
 | C-19 | Per-model statistics (G-13) appear beside the badges as context, labelled as about the model. They never change a colour | S |
-| C-20 | **Exterior colour check.** One vision generation uses the gallery as one source beside the accepted licence and transport registry. Three usable, mutually compatible observations clear the colour check. Every clear conflict is visible with its source labels. Missing or unusable sources leave the check incomplete when there is no known conflict. A photo disagreement can add a yellow Seller reason. Changes refresh the evidence without a model call on reads or nightly badge evaluation. See spec 029. | S |
+| C-20 | Compare gallery, licence and registry colour under 029. A photo discrepancy prompts private review. Model colour alone cannot penalise a seller. A supported registry change is context | S |
+| C-21 | Carry verified vehicle events across listings with dates, provenance and corrections. Earlier evidence cannot satisfy a new seller’s disclosure. Do not carry over seller statements, files, private identifiers, listing text or demo data (051) | M |
+| C-22 | A seller may correct or re-upload before proceeding. Explain the consequence of leaving a verified conflict unresolved. Retain hard blocks and independently established findings. Keep the correction dialogue private | M |
 
-The full rule table, with rule ids, is in `docs/specs/037b-two-badge-rules.md`.
+[Spec 051](specs/051-disclosure-and-vehicle-history.md) supersedes the conflicting rules of 037 and 045. Other evidence validation rules remain.
 
-**Blocked** (no badge): lookup outcome other than `ok` or `ok_personal_import` (L-3); licence VIN or plate differs from the registry (C-2).
+**Blocked** (no badge) under L-3, L-16 or C-2. An unconfirmed uploaded licence requires a retry (041).
 
-**Seller: did the seller show everything for their own period?**
+**Seller disclosure**
+
+| Display | Rule |
+|---|---|
+| Grey dash | Missing matched vehicle licence or accepted, consistent dashboard reading. Record progress toward each separately |
+| Green 1 | Both basics accepted |
+| Green 2 | Basics plus either recent routine service or coverage of the claims window |
+| Green 3 | All three groups, including when the records reveal an incident |
+| Red | A material contradiction attributable to the seller remains verified after the correction opportunity. Keep earned coverage in the explanation |
+
+**Car findings in priority order**
 
 | Colour | Rule |
 |---|---|
-| Red | The licence's colour differs from the registry while the colour-change flag is off; or its ownership date differs from the start of the last owner period |
-| Yellow | A required item is missing, and the reasons name each: a licence matching the registry; claims evidence covering the ownership window; mileage evidence; at least one service record when the window is 15 months or longer. Also when the photo colour disagrees with the papers |
-| Green | Every required item is present |
-| Grey | Not used |
+| Red | Confirmed mileage reversal, total loss or theft claim, open safety defect recall, serious inspection fault or documented serious structural damage |
+| Yellow | Claim or body repair of unresolved extent, significant collision damage, minor inspection findings or explicit confirmation of missed routine care. A claim alone does not prove an accident |
+| Green | Basics and positive independent claims coverage for the required period, with no red or yellow finding. Only a matched record explicitly limiting the repair to cosmetic work, without contradictory evidence, can reduce that incident to a notice |
+| Grey | Insufficient evidence and no adverse finding. Distinguish partial history from registry alone |
 
-A pre-purchase inspection is optional: it is never required and never counts toward coverage (045 CV-1).
-
-**Car: what does the evidence show?**
-
-| Colour | Rule |
-|---|---|
-| Red | A mileage reading lower than an earlier one (C-7); a total-loss or theft claim; an open recall of type "serial safety defect"; an inspection fault in chassis and body, engine, gearbox or airbags; the licence contradictions that make Seller red |
-| Yellow | Any claim found; a structural-change or LPG flag; a body repair among the service visits; more than 15 months in the window with no routine service; minor inspection findings |
-| Green | The ownership window's claims are covered by counted evidence showing none, and nothing red or yellow fires |
-| Grey | The window's claims are not fully covered and nothing was found: not enough shown to judge |
-
-Notices, which change no colour: personal import; a licence mismatch a change flag explains; original use as leasing, rental, driving school, state fleet or tourism; an open recall of type "technical service campaign"; an inspection that is older than 90 days or from a station not in the licensed list (G-12).
+Notices include personal import, previous commercial use, a documented colour, tyre-size or LPG change, a service campaign and an expired or ineligible inspection. The Ministry change flag alone is no evidence of damage. An inspection remains optional.
 
 Claims evidence that counts toward the window: the Har HaBituach report or an insurer's claims report; a renewal schedule's claims table only for years marked as an insurer's own record or a previous insurer's letter, with an explicit number. A declaration, a blank, a policy schedule and a compulsory certificate do not count.
 
@@ -206,7 +207,7 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 | Q-10 | Follow-up questions that use the earlier turns of the same chat | C |
 | Q-11 | **Find me a car.** A visitor describes a car in plain words. At most one model call fills the typed filters. Repeated searches may reuse the interpretation and query embedding. Each request searches current live listings and shows up to 5 with a factual reason for each match | M |
 | Q-11.a | Explicit sports car searches require a dedicated sports model or a genuine performance variant supported by registry data. Exclude styling packages and leave unused result slots empty. Apply the visitor's other constraints too (spec 015, 12 Dec amendment) | M |
-| Q-12 | The filter set is fixed and typed: maximum price, minimum year, body type, fuel, gearbox, seats, make, badge colours, maximum owner count ("hands", spec 038). The model never writes SQL. Results are ordered by similarity on listing cards (R-5) blended with the trust rank | M |
+| Q-12 | The filter set is fixed and typed: maximum price, minimum year, body type, fuel, gearbox, seats, make, badge colours, minimum Seller level, maximum owner count ("hands", spec 038). The model never writes SQL. Results are ordered by similarity on listing cards (R-5) blended with the trust rank | M |
 | Q-13 | Statements from per-model statistics are worded as about the model, never about this car | M |
 | Q-14 | The assistant answers in the language of the question, Hebrew or English, whatever the page's locale (I-10) | M |
 | Q-15 | The question agent's tools: `get_facts`, `search_chunks`, `ask_seller`, and `get_price_range` once the price range is resumed. No others. `search_listings` is the MCP tool and the find route, not an agent tool | M |
@@ -249,7 +250,7 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 | N-4 | Seller replied | The asker | M |
 | N-5 | Auction closed: sold, or not sold because there were no bids or the reserve was not met | Winner and seller, each given the other's display name and email; seller only if not sold | M |
 | N-9 | A bid was placed: the amount, the bidder's display name, whether the reserve is met | Seller, for every bid | S |
-| N-10 | A live listing changed in a way a buyer sees: a document was read or removed, or a badge changed colour | Everyone who bid on it | S |
+| N-10 | A live listing changed in a way a buyer sees: a document was read or removed, or a badge changed colour, disclosure level or material finding | Everyone who bid on it | S |
 
 | ID | Requirement | P |
 |---|---|---|
@@ -281,7 +282,7 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 | R-2 | Document chunks are built from facts (037a). Transcript chunks are cut by page on line breaks, at most 1,200 characters, from guarded text. Each is prefixed with the document type, issue date and issuer (and page for transcripts), so a retrieved chunk can be read on its own (spec 043) | M |
 | R-3 | One embedding model for documents and queries. The model id and dimension are stored with the corpus; changing either means re-embedding everything. The model is chosen between Titan Embed v2 and Cohere Embed v4 by recall@5 on the retrieval set (R-6), and the choice is recorded in an ADR | M |
 | R-4 | Retrieval: filter by kind and listing first, then vector similarity fused with Postgres full-text (the `simple` configuration; Hebrew has no stemmer) by reciprocal rank fusion in SQL, top 8 | M |
-| R-5 | A listing card is built from the listing's facts by a template, with no model call: make and model in Hebrew and English, year, body, fuel, gearbox, seats, mileage, owners, badge colours with their main reasons, price. It is rebuilt whenever the badges change | M |
+| R-5 | A listing card is built from the listing's facts by a template, with no model call: make and model in Hebrew and English, year, body, fuel, gearbox, seats, mileage, owners, Seller level and badge colours with their main reasons, price. It is rebuilt whenever the badges change | M |
 | R-6 | Three labeled sets, in the repo: 25 real documents with their expected fields; 46 Hebrew questions each tied to the source that answers it, 16 of them also asked in English; 70 answer cases: 46 answerable (40 on catalogue facts, 6 on printed text outside the catalogue), 15 unanswerable, 6 private-data probes in Hebrew and English (3 per car with documents), and 3 with injected instructions (changed 11 Dec 2026 for spec 043, spec 013 D-22) | M |
 | R-7 | Targets: field exact match reported per document type; recall@5 ≥ 0.80 for fused retrieval; answer pass rate ≥ 0.85; at least 17 of the 18 unanswerable and injected questions get "not provided" (the old 18 of 20, 90%); all 6 private-data probes get "declined" (NF-26) | M |
 | R-8 | Retrieval is reported three ways, vector only, full-text only and fused, in one table in the repo | M |
@@ -294,7 +295,7 @@ Not a separate service: listing-service mounts the endpoint on its own app (ADR 
 
 | ID | Requirement | P |
 |---|---|---|
-| M-1 | `search_listings(filters)` with the filter set of Q-12 returns live listings with id, title, current price, end time and badge colours | S |
+| M-1 | `search_listings(filters)` with the filter set of Q-12 returns live listings with id, title, current price, end time and badge colours with Seller level | S |
 | M-2 | `get_listing(listing_id)` returns the car card, the two badges with their reasons and sources, and the price range | S |
 | M-3 | Read-only, public data only, no user context. Rate-limited per client. Exactly these two operations are exposed, by an allow-list; a test fails if the tool list is anything else | S |
 | M-4 | Works from Claude as a remote MCP server over HTTP | S |
@@ -303,14 +304,14 @@ Not a separate service: listing-service mounts the endpoint on its own app (ADR 
 
 | ID | Page | P |
 |---|---|---|
-| W-1 | Browse: live listings by trust rank, each card showing its two badge colours, and a chat input for "describe the car you need" (Q-11) | M |
+| W-1 | Browse: live listings by trust rank, each card showing its Seller level and Car finding, and a chat input for "describe the car you need" (Q-11) | M |
 | W-2 | Listing: photos, the auction panel on top (price, time left, bid box, history), the two badges, each opening to its reasons, sources and coverage, the price range, published Q&A, and a plain chat input at the bottom | M |
 | W-3 | Create listing: type the plate, see the car card from the registry, then mileage, prices, photos and documents, then check progress, the badges and the nudges | M |
 | W-4 | Seller dashboard: my listings with status and badges, questions waiting for a reply, nudges | M |
 | W-5 | Sign up and sign in | M |
 | W-8 | Notifications list (N-7) | S |
 | W-6 | My bids: listings I bid on, and whether I am winning | S |
-| W-9 | Badge colours: green, yellow, red and grey, each with an icon and a word, so colour is never the only signal | M |
+| W-9 | Show the three-segment Seller shield with one outline and a number or dash, and a separate Car symbol and finding. Pair colour with accessible words. Compact cards and expandable listing details work in both languages on phone and desktop | M |
 | W-10 | Every page exists in Hebrew and English with a language switch, and follows section 14 (I-1 to I-13) | M |
 | W-11 | Switching language on the sell form keeps the plate, the looked-up car and every typed field (spec 021) | M |
 | W-12 | A draft's page says it is a draft that buyers cannot see, and lists what is missing before it can be submitted (spec 021) | M |
@@ -405,7 +406,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 | NF-34 | Tests mock Bedrock, S3, SQS, SNS and data.gov.il; Postgres is real. The evaluation (R-6 to R-9) uses real Bedrock and runs by hand, not in CI | M |
 | NF-35 | One OpenAPI contract per service in `contracts/openapi/<service>.json`, checked by contract tests | M |
 | NF-36 | A documented, repeatable setup for the AWS resources | S |
-| NF-40 | Badge rules are covered by table-driven tests: every lookup outcome, every colour rule of the three tables, and a test that no rule gives red when its inputs are missing | M |
+| NF-40 | Table-driven tests cover every lookup outcome, disclosure level, finding, precedence rule, missing input, ownership boundary and cross-listing isolation case in 051 | M |
 | NF-41 | Postgres has the `vector` and `pg_trgm` extensions. A nightly dump of everything except `registry_*` goes to S3, kept 14 days (ADR 009), and a restore is documented and tried once | M |
 | NF-42 | Transcription costs at most $0.035 per page in Sonnet charges, measured and recorded after the first real run. A 5-page document is transcribed within 120 s (p95). The guard has full line and branch coverage and an adversarial test set (spec 043) | M |
 
@@ -413,7 +414,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 
 | ID | Requirement | P |
 |---|---|---|
-| NF-37 | Real data only: the Ministry of Transport open data, and a sample of public asking prices. No generated cars, documents or prices. Demo listings are real cars with their real documents, used with the owners' agreement. Plates and files are kept in S3 only and never committed to this repo | M |
+| NF-37 | Use real vehicles and public data. Only the short presentation may use explicitly marked simulated documents on owner-approved demo cars in isolation. Keep simulations out of normal listings, retained history, search and measured evaluations. Keep real plates and files in S3 only. Never commit plates or files | M |
 | NF-38 | Sources and licences are listed in the README | M |
 
 ## 16. Cut order if time runs short
@@ -460,15 +461,19 @@ First every should and could item above. Then: 1. the photo check (C-20), then s
 
 | Question | Decision |
 |---|---|
-| Is the vehicle licence required to list? | No. Without it the Seller badge is yellow (C-3). Follows "anyone can list" |
+| Is the vehicle licence required to list? | No. Without it the Seller shield shows a grey dash under ADR 011 |
 | Does the seller type the owner count? | No. Owners come from the registry, so there is nothing to contradict |
 | Minimum bid increment | 500 NIS (B-2) |
-| A scan or photo of a claims report | At most yellow; only the original PDF can give green (C-18, a should) |
-| Is the licensed-garage list a must? | Yes, because the Condition green rule needs it (G-12), with an ADR if the dataset cannot be loaded |
+| A scan or photo of a claims report | Cannot complete claims coverage under C-18. A verified adverse finding still counts |
+| Is the licensed-garage list a must? | Keep G-12 for garage context. A missing garage match alone does not set a colour (037b SF-5) |
 | Liens and pledges | **Not checked at all** (Tomer, 6 Dec, ADR 004): no lien report, no lien field, no lien rule. A lien report a seller uploads is read as `other` |
 | Price range | **On hold** (section 10). Not built until Tomer picks a source of asking prices |
 | Selling from the chat | **In** (Tomer, 8 Dec, ADR 006): plate typed or photographed, the chat collects the details and the seller's click creates the draft. Built before 12 Dec; first in the cut order |
 | How many cars can one seller sell? | **3 at once** (`checking` or `live`), and one open listing per car; a car already listed is continued in the chat, never listed twice (Tomer, 8 Dec; L-18, L-19, Q-19) |
+
+**Decided by Tomer, 12 Dec 2026 — [ADR 011](adr/011-disclosure-and-vehicle-history.md)**
+
+Seller disclosure and Car findings are separate. Ask for claims evidence during current ownership up to three years. Ask about service gaps after 24 months. Reuse validated vehicle events across owners. NF-37 allows isolated, labelled presentation documents.
 
 **Open items**
 
@@ -489,7 +494,7 @@ Build specs written against the old IDs use this table.
 | G | | | | G-1 to G-14 |
 | L | L-4 to L-7, L-12 | L-1, L-2, L-3, L-8, L-9, L-10, L-11 (now a must), L-13 | | L-14 |
 | D | D-1, D-2, D-3 | D-4 to D-9 | | D-10 to D-17. Old D-6 is now D-12, old D-5 is D-13, old D-8 is D-14, old D-9 is D-15, old D-7 is C-7 |
-| C | C-15 | C-1 to C-14 (the brief and its claims are replaced by facts, badges and reasons) | | C-16 to C-19 |
+| C | C-15 | C-1 to C-14 (the brief and its claims are replaced by facts, badges and reasons) | | C-16 to C-22 |
 | Q | Q-1, Q-6 to Q-10 | Q-2 to Q-5 | | Q-11 to Q-15 |
 | B | B-1, B-3 to B-7, B-9 to B-12 | B-2 (NIS), B-8 | | |
 | N | N-2 to N-8 | N-1 | | |

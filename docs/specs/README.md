@@ -4,6 +4,8 @@ How `docs/requirements.md` is cut into buildable specs, in what order, and the c
 
 ## Specs and order
 
+[051 · Seller disclosure and vehicle history](051-disclosure-and-vehicle-history.md) is specified in five build packages. Start with [051a](051/a-evaluation.md) and follow the dependency table. Product decisions are recorded in [ADR 011](../adr/011-disclosure-and-vehicle-history.md).
+
 ```mermaid
 flowchart LR
     S1[001 foundation +<br/>listing core] --> S14[014 registry]
