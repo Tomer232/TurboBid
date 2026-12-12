@@ -34,6 +34,8 @@ FIELD_LABELS = {
     "service_visit.garage_licence_number": "רישיון מוסך / Garage licence number",
     "service_visit.work": "תיאור העבודה / Work",
     "service_visit.kind": "סוג טיפול / Service kind",
+    "service_visit.repair_scope": "היקף התיקון / Repair scope",
+    "service_visit.incident_date": "תאריך אירוע / Incident date",
     "inspection.date": "תאריך בדיקה / Inspection date",
     "inspection.station_name": "מכון בדיקה / Inspection station",
     "inspection.station_licence_number": "רישיון מכון / Station licence number",

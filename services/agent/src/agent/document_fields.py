@@ -23,6 +23,7 @@ class FieldKind(enum.StrEnum):
     damage_type = "damage_type"
     claims_basis = "claims_basis"
     service_kind = "service_kind"
+    repair_scope = "repair_scope"
     use = "use"
     finding = "finding"
 
@@ -38,6 +39,8 @@ ENUM_VALUES = {
         "not_verified",
     ),
     FieldKind.service_kind: ("routine", "repair", "body_repair"),
+    # 051a A1: the extent a repair record states. The badge rules decide what it means.
+    FieldKind.repair_scope: ("cosmetic_only", "significant", "serious_structural", "unspecified"),
     FieldKind.use: ("private", "commercial"),
     FieldKind.finding: ("ok", "minor", "fault"),
 }
@@ -68,6 +71,10 @@ FIELDS = {
     "inspection.station_licence_number": FieldKind.text,
     "inspection.odometer": FieldKind.odometer,
     **{f"inspection.finding.{section}": FieldKind.finding for section in INSPECTION_SECTIONS},
+    # 051a A1: a vehicle licence's record of repaired and inspected safety damage. The date
+    # belongs to the repair, never to the accident.
+    "safety_repair.annotation": FieldKind.note_or_work,
+    "safety_repair.date": FieldKind.date,
 }
 
 INDEXED_FIELDS: dict[str, tuple[int, dict[str, FieldKind]]] = {
@@ -98,6 +105,9 @@ INDEXED_FIELDS: dict[str, tuple[int, dict[str, FieldKind]]] = {
             ".garage_licence_number": FieldKind.text,
             ".work": FieldKind.note_or_work,
             ".kind": FieldKind.service_kind,
+            ".repair_scope": FieldKind.repair_scope,
+            # The incident the repair refers to, only as printed; never the visit date.
+            ".incident_date": FieldKind.date,
         },
     ),
     "equipment": (20, {"": FieldKind.equipment}),

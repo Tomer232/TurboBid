@@ -41,10 +41,15 @@ Use and mileage
 Service visits, up to 20
 - service_visit.N.date (תאריך כניסה למוסך, תאריך טיפול), .odometer (ק״מ), .garage_name (שם מוסך), .garage_licence_number (מספר רישיון מוסך, as a string), .work (the requested or performed work, in the document's language, at most 200 characters), .kind (routine, repair, body_repair).
 - Determine kind from the description of the work (טיפול תקופתי, תיקון, תיקון פחחות). A category code or heading is not evidence for kind. A noisy window filed under body work does not indicate a body repair.
+- .repair_scope only for a repair whose record states its extent: cosmetic_only when the record explicitly limits the work to the paint or surface (תיקון שריטות, ליטוש, צביעה קוסמטית), significant for documented significant collision damage, serious_structural for documented serious structural damage (נזק מבני, נזק לשלדה), unspecified for a body or damage repair whose record does not state its extent. Quote the words that state the extent. Never infer the extent from a price, a part name, a depreciation value or anyone's explanation.
+- .incident_date (תאריך אירוע, תאריך נזק) only when the record prints the date of the incident the repair refers to. Never give the visit or repair date as the incident date.
 
 Inspection
 - inspection.date (תאריך בדיקה), inspection.station_name (מכון בדיקה), inspection.station_licence_number (מספר רישיון מכון, as a string), inspection.odometer (ק״מ).
 - inspection.finding.<section>: engine (מנוע), gearbox (תיבת הילוכים), brakes (בלמים), suspension (מתלים), chassis_body (שלדה ומרכב), airbags (כריות אוויר). Use ok, minor or fault where the report supports that finding (תקין, ליקוי קל, תקלה).
+
+Vehicle licence safety repair, only on a vehicle licence
+- safety_repair.annotation: the licence's wording that safety damage was repaired and inspected (תיקון נזק בטיחותי, נבדק), at most 200 characters. safety_repair.date: the date printed with that annotation. That date belongs to the repair, never to an accident.
 
 Equipment and notes
 - equipment.N: one safety system or anti-theft device (מערכות בטיחות, אמצעי מיגון), up to 80 characters and 20 items.
