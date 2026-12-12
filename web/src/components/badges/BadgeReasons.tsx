@@ -178,20 +178,11 @@ interface BadgeDetailProps {
   className: string;
 }
 
-/** C-12.a, D-12.a, 051e: everything behind one badge of the evidence row, then the
- * independent-inspection reminder. */
+/** C-12.a, D-12.a, 051e: everything behind one badge of the evidence row. */
 export function BadgeReasons({ badge, factSources, view, className }: BadgeDetailProps) {
-  const t = useTranslations("badges");
   let detail;
   if (!hasDisclosureLevel(badge)) detail = <LegacyReasons badge={badge} factSources={factSources} view={view} />;
   else if (badge.badge === "seller") detail = <SellerDetail badge={badge} factSources={factSources} view={view} />;
   else detail = <CarDetail badge={badge} factSources={factSources} view={view} />;
-  return (
-    <div className={cn("flex max-w-reading flex-col gap-3", className)}>
-      {detail}
-      <p className="type-body-sm text-ink-muted">
-        {t("detail.inspection")} {hasDisclosureLevel(badge) ? t("detail.not_checked") : t("not_checked")}
-      </p>
-    </div>
-  );
+  return <div className={cn("flex max-w-reading flex-col gap-3", className)}>{detail}</div>;
 }

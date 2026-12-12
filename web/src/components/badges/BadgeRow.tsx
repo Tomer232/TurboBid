@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { BadgeName, BadgeOut, ListingFactOut } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
-import { useBadgeHeadlines } from "./badge-headline";
+import { hasDisclosureLevel, useBadgeHeadlines } from "./badge-headline";
 import { BadgeReasons } from "./BadgeReasons";
 import { CarMark } from "./CarMark";
 import { NoticeMark } from "./NoticeMark";
@@ -128,6 +128,8 @@ export function BadgeRow({ badges, documents, facts, view }: BadgeRowProps) {
   const factSources = indexFactSources(documents, facts);
   const seller = badges.find((badge) => badge.badge === "seller");
   const car = badges.find((badge) => badge.badge === "car");
+  // C-14: the due-diligence notice stays in view under the row once anything is checked.
+  const checked = seller ?? car;
 
   function toggle(name: BadgeName): void {
     setOpen((current) => {
@@ -159,6 +161,11 @@ export function BadgeRow({ badges, documents, facts, view }: BadgeRowProps) {
           <PendingBadge badge="car" />
         )}
       </div>
+      {checked && (
+        <p className="type-body-sm text-ink-muted">
+          {hasDisclosureLevel(checked) ? `${t("detail.inspection")} ${t("detail.not_checked")}` : t("not_checked")}
+        </p>
+      )}
       {[seller, car].map(
         (badge) =>
           badge && (

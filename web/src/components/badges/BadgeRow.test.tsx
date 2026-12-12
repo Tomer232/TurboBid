@@ -151,7 +151,7 @@ describe("051e disclosure behaviour", () => {
     expect(panel("car")).toHaveAccessibleName(/Partial vehicle history/);
     await user.keyboard(" ");
     expect(panel("car")).not.toBeVisible();
-    expect(panel("seller")).toHaveTextContent("These checks do not replace an independent inspection before you buy.");
+    expect(screen.getByText(/These checks do not replace an independent inspection before you buy\./)).toBeVisible();
   });
 
   it("AC-9: a notice has its own spoken label and never changes the finding", () => {
