@@ -35,6 +35,7 @@ from agent.bedrock import BedrockClient, EmbeddingModel, bedrock_runtime_client
 from agent.db import make_engine, make_sessionmaker
 from agent.file_store import FileStore, s3_client
 from agent.problems import install_agent_error_handlers
+from agent.query_cache import ExpiringCache
 from agent.registry_client import RegistryClient
 from agent.schemas import MAX_LISTING_FACTS
 from agent.settings import Settings, required
@@ -98,6 +99,9 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
         query_translation_model_id=settings.query_translation_model_id,
     )
     app.state.find_model_id = settings.find_model_id or app.state.answer_model.model_id
+    # Spec 015: a repeat find search reuses its filter parse and its card query vector.
+    app.state.find_filters_cache = ExpiringCache()
+    app.state.card_query_vectors = ExpiringCache()
     app.state.listing_text_model_id = settings.listing_text_model_id or app.state.document_model_id
     app.state.translation_model_id = settings.translation_model_id or app.state.document_model_id
     app.state.bedrock = BedrockClient(
