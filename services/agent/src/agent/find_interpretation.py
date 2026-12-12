@@ -183,7 +183,7 @@ CONSTRAINT_FIELDS = (
     "exclude_category",
 )
 # Dropping one of these would only rank or ask differently, never widen a search.
-_SOFT_PARTS = ("prefer.", "ambiguity", "unsupported")
+_SOFT_PARTS = ("prefer.", "ambiguity")
 
 
 class Interpretation(BaseModel):
@@ -231,7 +231,7 @@ def in_km(value: Decimal, unit: Unit) -> Decimal:
     return value * KM_PER_MILE if unit is Unit.mi else value
 
 
-class _Bound(BaseModel):
+class _Bound(BaseModel, extra="forbid"):
     field: BoundField
     op: Comparison
     value: StrictInt | StrictFloat

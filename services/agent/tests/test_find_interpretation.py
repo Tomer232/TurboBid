@@ -8,6 +8,7 @@ the deterministic part, and that the same reply in English and Hebrew reads the 
 
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 from typing import Any
 
@@ -18,7 +19,7 @@ URL = "/internal/v1/find/filters"
 
 
 def reply(language: str, **fields: Any) -> dict[str, Any]:
-    return {"query": "", "language": language, "intent": "find", **fields}
+    return {"query": "", "language": language, "intent": "find", "conditions": json.dumps(fields)}
 
 
 def bound(field: str, op: str, value: float, unit: str = "none") -> dict[str, Any]:
@@ -338,7 +339,7 @@ def test_invalid_values_are_dropped_and_named(client, bedrock, fields, dropped_f
     assert "constraints" not in body and "preferences" not in body
     assert "ambiguity" not in body
     hard = dropped_field in ("bounds", "models", "exclude_makes", "makes", "powertrain") or (
-        dropped_field == "exclude_category"
+        dropped_field in ("exclude_category", "min_seats", "max_owners", "unsupported")
     )
     expected = [{"topic": "other", "required": True}] if hard else None
     assert body.get("unsupported") == expected

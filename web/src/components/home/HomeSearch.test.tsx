@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FindFilters, FindOut } from "@/lib/api/types";
 import { asCard, endingSoonListing, findAnswer } from "../../../test/fixtures.mjs";
 import { jsonResponse, renderInApp } from "../../../test/render";
@@ -44,6 +44,46 @@ function chipTexts(): string[] {
     (chip.textContent ?? "").replace(RIGHT_TO_LEFT_MARK, "").replace(/\s/g, " "),
   );
 }
+
+describe("CB-7: temporary composer errors", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it.each(["en", "he"] as const)("restarts five seconds for an identical failure in %s and keeps edits", async (locale) => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(503, { status: 503, code: "find_unavailable", request_id: "r-2" }),
+    );
+    renderHome(locale);
+    fireEvent.change(bar(), { target: { value: "sports car" } });
+    const form = bar().closest("form")!;
+    await act(async () => fireEvent.submit(form));
+    const card = screen.getByRole("alert").closest('[data-slot="card"]')!;
+    expect(card.querySelector('[data-slot="alert"]')).toBeNull();
+    expect(card.querySelector("svg.lucide-circle-alert")).toHaveAttribute("aria-hidden", "true");
+    act(() => vi.advanceTimersByTime(4000));
+    await act(async () => fireEvent.submit(form));
+    act(() => vi.advanceTimersByTime(4999));
+    fireEvent.change(bar(), { target: { value: "new draft" } });
+    expect(screen.getByRole("alert")).toBeVisible();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(bar()).toHaveValue("new draft");
+  });
+
+  it("cancels the timer on close and unmount", () => {
+    vi.useFakeTimers();
+    const { unmount } = renderHome();
+    const form = bar().closest("form")!;
+    const initial = vi.getTimerCount();
+    fireEvent.submit(form);
+    expect(vi.getTimerCount()).toBe(initial + 1);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(vi.getTimerCount()).toBe(initial);
+    fireEvent.submit(form);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
 
 describe("the chat bar on home (CB-2, CB-4 to CB-8)", () => {
   it("AC-5, as spec 024 SW-1 amends it: one text input, the attach and camera icons, and Find, in English", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { ScanText, X } from "lucide-react";
+import { CircleAlert, MessagesSquare, ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useLayoutEffect, useRef, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
@@ -37,6 +37,36 @@ const BAR =
 // Lilac is the agent's colour: its mark at the bar's start.
 const AGENT_MARK = "grid size-10 flex-none place-items-center rounded-md bg-agent text-ink max-md:size-8.5";
 
+function AgentMark() {
+  const t = useTranslations("conversation");
+  const { turns, open, subject, setCollapsed, setPane, wide } = useConversation();
+  if (!subject || !turns.length || open) {
+    return <span className={AGENT_MARK} aria-hidden="true"><ScanText size={20} strokeWidth={1.75} /></span>;
+  }
+
+  const label = t("reopen", { count: turns.length });
+  function showHistory() {
+    setCollapsed(false);
+    if (!wide) setPane("chat");
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="quiet"
+      size="icon"
+      className="-mx-0.5 rounded-md max-md:-mx-[5px]"
+      aria-label={label}
+      title={label}
+      onClick={showHistory}
+    >
+      <span className={`${AGENT_MARK} group-hover/button:bg-agent-ink group-hover/button:text-surface-0`}>
+        <MessagesSquare size={20} strokeWidth={1.75} aria-hidden="true" />
+      </span>
+    </Button>
+  );
+}
+
 // CB-7: the thin card. DR-3: the bar and this card are the only surfaces with a shadow.
 const THIN_CARD = "type-body-sm flex-row items-start gap-2 rounded-lg border-ink bg-surface-0 px-4 py-2.5 shadow-float";
 
@@ -65,6 +95,7 @@ interface ChatBarProps {
   pendingMessage: string;
   /** CB-7: a refusal or an answer for the thin card, or null for none. */
   notice: ReactNode;
+  error: boolean;
   onCloseNotice: () => void;
   /** For a page that moves focus to the input. */
   inputRef?: Ref<HTMLInputElement>;
@@ -89,6 +120,7 @@ export function ChatBar({
   disabled = false,
   pendingMessage,
   notice,
+  error,
   onCloseNotice,
   inputRef,
   tools,
@@ -113,10 +145,11 @@ export function ChatBar({
 
   const dock = (
     <>
-      <div role="status">{pending && <Card className={THIN_CARD}>{pendingMessage}</Card>}</div>
+      <div role="status" className="empty:sr-only">{pending && <Card className={THIN_CARD}>{pendingMessage}</Card>}</div>
       {!pending && notice && (
         <Card className={THIN_CARD}>
-          <div className="min-w-0 flex-1">{notice}</div>
+          {error && <CircleAlert className="mt-1 shrink-0 text-flag" size={18} aria-hidden="true" />}
+          <div className="min-w-0 flex-1" role={error ? "alert" : undefined}>{notice}</div>
           <Button
             type="button"
             variant="quiet"
@@ -131,9 +164,7 @@ export function ChatBar({
       )}
       <ContextLine onCompare={pending ? undefined : onCompare} />
       <form ref={form} id={CHAT_BAR_ID} tabIndex={-1} className={BAR} onSubmit={submit} noValidate aria-busy={pending}>
-        <span className={AGENT_MARK} aria-hidden="true">
-          <ScanText size={20} strokeWidth={1.75} />
-        </span>
+        <AgentMark />
         <label htmlFor={CHAT_INPUT_ID} className="sr-only">
           {label}
         </label>
