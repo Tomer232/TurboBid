@@ -101,8 +101,8 @@ EXTRA_REPLY_PROPERTIES: dict[str, Any] = {
     "exclude_fuel": _any_of(Fuel),
     "exclude_body_type": _any_of(BodyType),
     "powertrain": _any_of(Powertrain),
-    "category": {"type": "string", "enum": _enum_values(CarCategory)},
-    "exclude_category": {"type": "string", "enum": ["sports"]},
+    "category": {"type": "string", "enum": ["none", *_enum_values(CarCategory)]},
+    "exclude_category": {"type": "string", "enum": ["none", "sports"]},
     "prefer": {
         "type": "object",
         "properties": {
@@ -111,10 +111,20 @@ EXTRA_REPLY_PROPERTIES: dict[str, Any] = {
             "exclude_fuel": _any_of(Fuel),
             "powertrain": _any_of(Powertrain),
             "body_type": _any_of(BodyType),
-            "gearbox": {"type": "string", "enum": _enum_values(Gearbox)},
+            "gearbox": {"type": "string", "enum": ["none", *_enum_values(Gearbox)]},
             "make": {"type": "string"},
             "green": _any_of(BadgeName),
         },
+        "required": [
+            "bounds",
+            "fuel",
+            "exclude_fuel",
+            "powertrain",
+            "body_type",
+            "gearbox",
+            "make",
+            "green",
+        ],
         "additionalProperties": False,
     },
     "unsupported": {
@@ -132,12 +142,12 @@ EXTRA_REPLY_PROPERTIES: dict[str, Any] = {
     "ambiguity": {
         "type": "object",
         "properties": {
-            "kind": {"type": "string", "enum": _enum_values(AmbiguityKind)},
+            "kind": {"type": "string", "enum": ["none", *_enum_values(AmbiguityKind)]},
             "value": {"type": "number"},
             "unit": {"type": "string", "enum": _enum_values(Unit)},
             "thousands": {"type": "boolean"},
         },
-        "required": ["kind"],
+        "required": ["kind", "value", "unit", "thousands"],
         "additionalProperties": False,
     },
 }

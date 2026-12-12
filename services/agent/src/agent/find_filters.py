@@ -56,32 +56,52 @@ def _any_of(values: type[StrEnum]) -> dict[str, Any]:
 
 # FA-1: F-1 plus `query`, `language` and `intent` (spec 024 SA-1). Spec 050.2 moves F-1's
 # numbers into `bounds`, worded as the visitor worded them, and adds the conditions F-1 has
-# no field for. Bedrock allows 24 optional properties across the whole schema, including
-# prefer and ambiguity. Required top-level arrays use [] for absence, leaving 19 optional.
-ARRAY_FIELDS = (
-    "body_type",
-    "fuel",
-    "green",
-    *(name for name, field in EXTRA_REPLY_PROPERTIES.items() if field["type"] == "array"),
-)
+# no field for. Bedrock rejected even 19 optional fields for grammar size. Keep every
+# object fixed in shape and remove absence markers before validating the public filters.
+REPLY_PROPERTIES: dict[str, Any] = {
+    "body_type": _any_of(BodyType),
+    "fuel": _any_of(Fuel),
+    "gearbox": {"type": "string", "enum": ["none", *(g.value for g in Gearbox)]},
+    "make": {"type": "string"},
+    "min_seller_level": {"type": "integer"},
+    "no_red": {"type": "boolean"},
+    "green": _any_of(BadgeName),
+    **EXTRA_REPLY_PROPERTIES,
+    "query": {"type": "string"},
+    "language": {"type": "string", "enum": sorted(LANGUAGES)},
+    "intent": {"type": "string", "enum": [i.value for i in Intent]},
+}
 REPLY_SCHEMA: dict[str, Any] = {
     "type": "object",
-    "properties": {
-        "body_type": _any_of(BodyType),
-        "fuel": _any_of(Fuel),
-        "gearbox": {"type": "string", "enum": [g.value for g in Gearbox]},
-        "make": {"type": "string"},
-        "min_seller_level": {"type": "integer"},
-        "no_red": {"type": "boolean"},
-        "green": _any_of(BadgeName),
-        **EXTRA_REPLY_PROPERTIES,
-        "query": {"type": "string"},
-        "language": {"type": "string", "enum": sorted(LANGUAGES)},
-        "intent": {"type": "string", "enum": [i.value for i in Intent]},
-    },
-    "required": ["query", "language", "intent", *ARRAY_FIELDS],
+    "properties": REPLY_PROPERTIES,
+    "required": list(REPLY_PROPERTIES),
     "additionalProperties": False,
 }
+
+
+def _conditions(values: dict[str, Any], properties: dict[str, Any]) -> dict[str, Any]:
+    """Keep malformed values for FA-3, including empty lists on scalar fields."""
+    kept = {}
+    for name, value in values.items():
+        if value == [] and properties.get(name, {}).get("type") == "array":
+            continue
+        if name in ("gearbox", "category", "exclude_category") and value == "none":
+            continue
+        if name == "make" and value == "":
+            continue
+        if name == "min_seller_level" and value == -1:
+            continue
+        if name == "no_red" and value is False:
+            continue
+        if name == "prefer" and "prefer" in properties and isinstance(value, dict):
+            value = _conditions(value, properties["prefer"]["properties"])
+        if name == "ambiguity" and isinstance(value, dict):
+            if value.get("kind") == "none":
+                continue
+            if value.get("kind") == "gearbox_conflict":
+                value = {"kind": "gearbox_conflict"}
+        kept[name] = value
+    return kept
 
 
 @router.post(
@@ -158,8 +178,7 @@ def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | Non
     language = output.get("language")
     if not isinstance(query, str) or language not in LANGUAGES:
         return None
-    # Remove only empty placeholders. Invalid values still go through FA-3 validation.
-    output = {k: v for k, v in output.items() if k not in ARRAY_FIELDS or v != []}
+    output = _conditions(output, REPLY_PROPERTIES)
     interpretation = interpretation_of_reply(output)
     # A null filter is the same as an absent one. A number from `bounds` wins over the same
     # F-1 field given directly, as a reply from before spec 050.2 would give it.

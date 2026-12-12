@@ -1,3 +1,3 @@
 ### Fixed
 
-- Restored natural-language car search by keeping the filter schema within Bedrock's limit of 24 optional fields.
+- Simplified the natural-language car search schema so Bedrock can compile it without optional field combinations.
