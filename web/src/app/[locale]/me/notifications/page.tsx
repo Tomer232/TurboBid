@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Suspense } from "react";
 import { AccountPage } from "@/components/me/AccountPage";
 import { MyNotifications } from "@/components/me/MyNotifications";
 import type { Locale } from "@/i18n/routing";
@@ -20,7 +21,10 @@ export default async function MyNotificationsPage({ params }: MyNotificationsPag
   return (
     <AccountPage>
       <h1 className="type-h1">{t("title")}</h1>
-      <MyNotifications />
+      {/* The list reads `?open=` on the client. */}
+      <Suspense>
+        <MyNotifications />
+      </Suspense>
     </AccountPage>
   );
 }

@@ -150,8 +150,12 @@ export function getMyNotifications(page = 1, pageSize = 20): Promise<MyNotificat
   return apiRequest(`${MY_NOTIFICATIONS}?page=${page}&page_size=${pageSize}`, { cache: "no-store" });
 }
 
-export function markMyNotificationRead(id: string, signal: AbortSignal): Promise<UnreadCountOut> {
-  return apiRequest(`${MY_NOTIFICATIONS}/${encodeURIComponent(id)}/read`, { method: "POST", signal });
+export function markMyNotificationRead(id: string): Promise<UnreadCountOut> {
+  return apiRequest(`${MY_NOTIFICATIONS}/${encodeURIComponent(id)}/read`, { method: "POST" });
+}
+
+export function markAllMyNotificationsRead(): Promise<UnreadCountOut> {
+  return apiRequest(`${MY_NOTIFICATIONS}/read`, { method: "POST" });
 }
 
 // ---------- questions (Q-1, Q-4) ----------
