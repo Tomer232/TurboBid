@@ -3,8 +3,17 @@
 | | |
 |---|---|
 | Last session | 2026-12-12 |
-| TurboBid `main` synced to | `dbcb509` (PR #271, spec 047). Listing migration 0027 and agent migration 0004. Last tag `v0.7.0` on `1642188`. |
-| Course repo synced to | `9c2c6ec`, unchanged on 11 Dec. |
+| TurboBid `main` synced to | `3f28321` (PR #272, spec 047 review). Listing migration 0027 and agent migration 0004. Last tag `v0.7.0` on `1642188`. |
+| Course repo synced to | `9c2c6ec`, unchanged on 12 Dec. |
+
+## Release candidate, 12 Dec 2026
+
+[PR #273](https://github.com/Tomer232/TurboBid/pull/273) combines the bilingual conversation, search and evidence changes with seller actions, vehicle history, notifications and gallery controls. Production verification is pending.
+
+- The combined agent suite passed 848 tests with 97% coverage. The local listing, worker and agent smoke test used PostgreSQL and mocked external services. It checked public badge updates and private seller action isolation.
+- All 100 scripted English and Hebrew scenario pairs agreed on candidates and displayed order. Of 76 ordinary searches per language, 63 returned ordinary results, four required clarification and nine offered alternatives on empty fixture results. These figures measure scripted behavior. Live model accuracy and latency still need separate evaluation.
+- Before merging, check final CI and review the presentation rollout in [the deployment guide](../deploy/PRESENTATION.md). Verify the restored backup, migrations 0030 and 0005, inventory counts and zero retained demo history before opening traffic.
+- After deployment, verify the serving commit, both health endpoints, Hebrew and English pages, internal route isolation, published badges and a sports search against active inventory. Keep the paid evaluation batch separate.
 
 ## Where things stand, 11 Dec 2026, evening
 
@@ -114,7 +123,7 @@ Listing migration head `0026`, agent `0004`. Last tag is still `v0.7.0`; `change
 
 **Builder**
 
-- [ ] **049 follow-up · Keep the conversation and results when switching languages** (about 1 hour on `feat/049-conversation` or a `fix/` branch after merge). The production build against the mock API confirmed that switching languages keeps the browser page alive but remounts `app/[locale]/layout.tsx`, losing React state. Under [spec 049 §4](specs/049-conversation.md), keep history in a module-level memory store scoped to one tab and account. Clear it on sign-out, account change or New conversation. Restore the last search against fresh inventory as “Show these results” does. Add desktop and phone end-to-end tests for Hebrew → English and English → Hebrew.
+- [x] **049 language switch** keeps conversation and search results in memory across Hebrew and English navigation. Desktop and phone tests passed against the mock API. A hard reload clears the conversation.
 
 ## Sprint to 13 Dec: ADR 008, spec 037 (9 Dec, evening)
 
