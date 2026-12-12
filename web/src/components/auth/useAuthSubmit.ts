@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { useSession } from "@/components/session/SessionProvider";
 import { useRouter } from "@/i18n/navigation";
 import { problemOf } from "@/lib/api/request";
@@ -21,7 +22,9 @@ export function useAuthSubmit(nextPath: string) {
     setProblem(null);
     try {
       const user = await send();
-      setUser(user);
+      // A protected destination in another locale shares this provider. Commit the session
+      // before its route guard can see the old signed-out state and redirect back here.
+      flushSync(() => setUser(user));
       router.replace(nextPath, { locale: user.locale });
     } catch (error) {
       setProblem(problemOf(error));
