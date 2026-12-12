@@ -9,7 +9,9 @@ minutes, so the same words again make no model call (`query_cache`).
 
 from __future__ import annotations
 
+import json
 import logging
+import math
 from enum import StrEnum
 from typing import Any
 
@@ -35,13 +37,14 @@ from agent.schemas import (
     Gearbox,
     Intent,
     Language,
+    UnsupportedRequest,
+    UnsupportedTopic,
 )
 
 log = logging.getLogger("agent.find_filters")
 
 router = APIRouter(tags=["find"])
 
-SYSTEM_PROMPT = load_prompt("find_filters.md")
 # Spec 015 cost line: capped at 1000 tokens, thinking included, about $0.02 a request.
 MAX_OUTPUT_TOKENS = 1000
 EFFORT = "low"
@@ -54,54 +57,36 @@ def _any_of(values: type[StrEnum]) -> dict[str, Any]:
     return {"type": "array", "items": {"type": "string", "enum": [v.value for v in values]}}
 
 
-# FA-1: F-1 plus `query`, `language` and `intent` (spec 024 SA-1). Spec 050.2 moves F-1's
-# numbers into `bounds`, worded as the visitor worded them, and adds the conditions F-1 has
-# no field for. Bedrock rejected even 19 optional fields for grammar size. Keep every
-# object fixed in shape and remove absence markers before validating the public filters.
-REPLY_PROPERTIES: dict[str, Any] = {
-    "body_type": _any_of(BodyType),
-    "fuel": _any_of(Fuel),
-    "gearbox": {"type": "string", "enum": ["none", *(g.value for g in Gearbox)]},
-    "make": {"type": "string"},
-    "min_seller_level": {"type": "integer"},
-    "no_red": {"type": "boolean"},
-    "green": _any_of(BadgeName),
-    **EXTRA_REPLY_PROPERTIES,
-    "query": {"type": "string"},
-    "language": {"type": "string", "enum": sorted(LANGUAGES)},
-    "intent": {"type": "string", "enum": [i.value for i in Intent]},
-}
-REPLY_SCHEMA: dict[str, Any] = {
+# Bedrock cannot compile the full filter grammar, even with every field required.
+# Describe the sparse object in the prompt and validate its contents in Python.
+CONDITION_SCHEMA: dict[str, Any] = {
     "type": "object",
-    "properties": REPLY_PROPERTIES,
-    "required": list(REPLY_PROPERTIES),
+    "properties": {
+        "body_type": _any_of(BodyType),
+        "fuel": _any_of(Fuel),
+        "gearbox": {"type": "string", "enum": [g.value for g in Gearbox]},
+        "make": {"type": "string"},
+        "min_seller_level": {"type": "integer"},
+        "no_red": {"type": "boolean"},
+        "green": _any_of(BadgeName),
+        **EXTRA_REPLY_PROPERTIES,
+    },
     "additionalProperties": False,
 }
-
-
-def _conditions(values: dict[str, Any], properties: dict[str, Any]) -> dict[str, Any]:
-    """Keep malformed values for FA-3, including empty lists on scalar fields."""
-    kept = {}
-    for name, value in values.items():
-        if value == [] and properties.get(name, {}).get("type") == "array":
-            continue
-        if name in ("gearbox", "category", "exclude_category") and value == "none":
-            continue
-        if name == "make" and value == "":
-            continue
-        if name == "min_seller_level" and value == -1:
-            continue
-        if name == "no_red" and value is False:
-            continue
-        if name == "prefer" and "prefer" in properties and isinstance(value, dict):
-            value = _conditions(value, properties["prefer"]["properties"])
-        if name == "ambiguity" and isinstance(value, dict):
-            if value.get("kind") == "none":
-                continue
-            if value.get("kind") == "gearbox_conflict":
-                value = {"kind": "gearbox_conflict"}
-        kept[name] = value
-    return kept
+SYSTEM_PROMPT = (
+    load_prompt("find_filters.md") + "\n" + json.dumps(CONDITION_SCHEMA, separators=(",", ":"))
+)
+REPLY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "conditions": {"type": "string"},
+        "query": {"type": "string"},
+        "language": {"type": "string", "enum": sorted(LANGUAGES)},
+        "intent": {"type": "string", "enum": [i.value for i in Intent]},
+    },
+    "required": ["conditions", "query", "language", "intent"],
+    "additionalProperties": False,
+}
 
 
 @router.post(
@@ -169,6 +154,51 @@ def _end_trace(bedrock: BedrockClient, trace: Any, result: FindFiltersOut, cache
     )
 
 
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate condition")
+    return fields
+
+
+def _finite_number(raw: str) -> float:
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError("non-finite condition")
+    return value
+
+
+def _decode_conditions(raw: Any) -> dict[str, Any] | None:
+    """Reject broken containers before the interpreter could treat them as absent."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        fields = json.loads(
+            raw,
+            object_pairs_hook=_unique_keys,
+            parse_float=_finite_number,
+            parse_constant=_finite_number,
+        )
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(fields, dict) or fields.keys() & {"query", "language", "intent"}:
+        return None
+    for name in ("bounds", "unsupported"):
+        if name in fields and not isinstance(fields[name], list):
+            return None
+    for name in ("prefer", "ambiguity"):
+        if name in fields and not isinstance(fields[name], dict):
+            return None
+    if not isinstance(fields.get("prefer", {}).get("bounds", []), list):
+        return None
+    for item in fields.get("unsupported", []):
+        if not isinstance(item, dict) or set(item) != {"topic", "required"}:
+            return None
+        if not isinstance(item["required"], bool):
+            return None
+    return fields
+
+
 def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | None:
     """FA-3: the reply's filters, without any whose value fails F-1. None when the reply is
     not a JSON object with a string `query` and a known `language`."""
@@ -178,12 +208,14 @@ def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | Non
     language = output.get("language")
     if not isinstance(query, str) or language not in LANGUAGES:
         return None
-    output = _conditions(output, REPLY_PROPERTIES)
-    interpretation = interpretation_of_reply(output)
+    conditions = _decode_conditions(output.get("conditions"))
+    if conditions is None:
+        return None
+    interpretation = interpretation_of_reply(conditions)
     # A null filter is the same as an absent one. A number from `bounds` wins over the same
     # F-1 field given directly, as a reply from before spec 050.2 would give it.
     filter_values = {
-        k: v for k, v in output.items() if k not in NOT_FILTERS and v is not None
+        k: v for k, v in conditions.items() if k not in NOT_FILTERS and v is not None
     } | interpretation.numeric_filters
     kept: dict[str, Any] = {}
     dropped: list[DroppedFilter] = []
@@ -193,6 +225,11 @@ def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | Non
         else:
             log.warning("find filter dropped", extra={"field": name, "value": value})
             dropped.append(DroppedFilter(field=name, value=value))
+    # A malformed hard filter must never become a broader search (048 S3).
+    if dropped and not any(item.required for item in interpretation.unsupported):
+        interpretation.unsupported.append(
+            UnsupportedRequest(topic=UnsupportedTopic.other, required=True)
+        )
     return FindFiltersOut(
         filters=FindFilters.model_validate(kept),
         query=query,

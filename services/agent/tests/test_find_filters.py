@@ -6,6 +6,7 @@ Bedrock and Langfuse are fakes (NF-34); nothing is stored, so no table is read.
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from typing import Any
 
@@ -52,11 +53,6 @@ SPEC_050_FIELDS = {
     "unsupported",
     "ambiguity",
 }
-ARRAY_FIELDS = (SPEC_050_FIELDS - {"category", "exclude_category", "prefer", "ambiguity"}) | {
-    "body_type",
-    "fuel",
-    "green",
-}
 
 
 def optional_count(node: Any) -> int:
@@ -74,7 +70,12 @@ def optional_count(node: Any) -> int:
 def model_reply(
     query: str = "", language: str = "en", intent: str = "find", **filters: Any
 ) -> dict[str, Any]:
-    return {**filters, "query": query, "language": language, "intent": intent}
+    return {
+        "conditions": json.dumps(filters),
+        "query": query,
+        "language": language,
+        "intent": intent,
+    }
 
 
 def find(client, text: str = "family car, automatic, up to 80 thousand") -> dict[str, Any]:
@@ -94,17 +95,16 @@ def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
 
     (call,) = bedrock.message_calls
     (schema,) = bedrock.reply_schemas()
-    assert set(schema["properties"]) == (F1_FIELDS - F1_NUMBERS) | SPEC_050_FIELDS | {
-        "min_seller_level",
-        "query",
-        "language",
-        "intent",
-    }
+    assert set(schema["properties"]) == {"query", "language", "intent", "conditions"}
+    assert schema["properties"]["conditions"] == {"type": "string"}
     assert set(schema["required"]) == set(schema["properties"])
     assert optional_count(schema) == 0
-    assert schema["properties"]["min_seller_level"] == {"type": "integer"}
     assert schema["properties"]["intent"]["enum"] == ["find", "sell"]
-    bound = schema["properties"]["bounds"]["items"]["properties"]
+    conditions = json.loads(call["system"].splitlines()[-1])
+    assert set(conditions["properties"]) == (F1_FIELDS - F1_NUMBERS) | SPEC_050_FIELDS | {
+        "min_seller_level"
+    }
+    bound = conditions["properties"]["bounds"]["items"]["properties"]
     assert "owners" in bound["field"]["enum"] and bound["value"] == {"type": "number"}
     assert schema["additionalProperties"] is False
     assert "tool_choice" not in call and "tools" not in call
@@ -112,67 +112,43 @@ def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
     assert call["max_tokens"] == 1000
 
 
-def fixed_reply(language: str = "en") -> dict[str, Any]:
-    return model_reply(
-        language=language,
-        **{name: [] for name in ARRAY_FIELDS},
-        make="",
-        gearbox="none",
-        category="none",
-        exclude_category="none",
-        min_seller_level=-1,
-        no_red=False,
-        prefer={
-            "make": "",
-            "gearbox": "none",
-            "fuel": [],
-            "exclude_fuel": [],
-            "powertrain": [],
-            "body_type": [],
-            "green": [],
-            "bounds": [],
-        },
-        ambiguity={"kind": "none", "unit": "none", "value": 0, "thousands": False},
-    )
-
-
 @pytest.mark.parametrize(
     ("text", "language"), [("sports car\nunder 80k", "en"), ("רכב ספורט בפחות מ־80 אלף", "he")]
 )
-def test_fa3_empty_arrays_preserve_strict_bounds_and_cache(client, bedrock, text, language):
-    reply = fixed_reply(language)
-    reply["category"] = "sports"
-    reply["bounds"] = [{"field": "price", "op": "lt", "value": 80000, "unit": "nis"}]
-    bedrock.replies = [reply]
-
-    expected = model_reply(
-        language=language,
-        filters={"max_price": 79999},
-        constraints={"category": "sports"},
-        dropped=[],
-    )
-    assert find(client, text) == expected
-    assert find(client, text) == expected
+def test_fa3_encoded_conditions_preserve_strict_bounds_and_cache(client, bedrock, text, language):
+    bedrock.replies = [
+        model_reply(
+            language=language,
+            category="sports",
+            bounds=[{"field": "price", "op": "lt", "value": 80000, "unit": "nis"}],
+        )
+    ]
+    result = find(client, text)
+    assert result["filters"] == {"max_price": 79999}
+    assert result["constraints"] == {"category": "sports"}
+    assert result["dropped"] == []
+    assert find(client, text) == result
     assert len(bedrock.message_calls) == 1
 
 
-def test_fa3_empty_arrays_add_no_conditions(client, bedrock):
-    bedrock.replies = [fixed_reply()]
-    assert find(client, "anything") == model_reply(filters={}, dropped=[])
-
-
-def test_fa3_fixed_reply_preserves_hard_and_soft_conditions(client, bedrock):
-    reply = fixed_reply()
-    reply.update(make="Toyota", min_seller_level=2, no_red=True, exclude_fuel=["diesel"])
-    reply["prefer"].update(gearbox="automatic", fuel=["electric"])
-    reply["ambiguity"].update(kind="bare_number", value=80, thousands=True)
-    bedrock.replies = [reply]
-    result = find(client)
-    assert result["filters"] == {"make": "Toyota", "min_seller_level": 2, "no_red": True}
-    assert result["constraints"] == {"exclude_fuel": ["diesel"]}
-    assert result["preferences"] == {"gearbox": "automatic", "fuel": ["electric"]}
-    assert result["ambiguity"]["amount"] == 80000
-    assert result["dropped"] == []
+@pytest.mark.parametrize(
+    "raw",
+    [
+        None,
+        {},
+        "[]",
+        "{",
+        '{"bounds":{}}',
+        '{"bounds":[],"bounds":[]}',
+        '{"intent":"sell"}',
+        '{"unsupported":[{"topic":"family","required":"false"}]}',
+        '{"make":NaN}',
+    ],
+)
+def test_fa3_invalid_conditions_never_widen_or_cache(client, bedrock, raw):
+    bedrock.replies = [dict(model_reply(), conditions=raw), model_reply(make="Kia")]
+    assert client.post(URL, json={"text": "Kia"}).status_code == 502
+    assert find(client, "Kia")["filters"] == {"make": "Kia"}
 
 
 def test_ac3_enums_in_the_schema_are_f1s_value_sets(client, bedrock):
@@ -181,7 +157,7 @@ def test_ac3_enums_in_the_schema_are_f1s_value_sets(client, bedrock):
 
     find(client)
 
-    properties = bedrock.reply_schemas()[0]["properties"]
+    properties = json.loads(bedrock.message_calls[0]["system"].splitlines()[-1])["properties"]
     assert properties["body_type"]["items"]["enum"] == [
         "sedan", "hatchback", "station", "suv", "mpv",
         "coupe", "convertible", "pickup", "van", "other",
@@ -189,9 +165,9 @@ def test_ac3_enums_in_the_schema_are_f1s_value_sets(client, bedrock):
     assert properties["fuel"]["items"]["enum"] == [
         "petrol", "diesel", "electric", "hybrid_petrol", "hybrid_diesel", "lpg",
     ]  # fmt: skip
-    assert properties["gearbox"]["enum"] == ["none", "automatic", "manual"]
+    assert properties["gearbox"]["enum"] == ["automatic", "manual"]
     assert properties["green"]["items"]["enum"] == ["seller", "car"]
-    assert sorted(properties["language"]["enum"]) == ["en", "he"]
+    assert bedrock.reply_schemas()[0]["properties"]["language"]["enum"] == ["en", "he"]
 
 
 def test_fa2_model_sees_only_the_visitors_text(client, bedrock):
@@ -321,10 +297,9 @@ def test_spec038_ac3_invalid_owner_limits_are_dropped(client, bedrock, value: An
         ("min_seller_level", True),
         ("body_type", ["limousine"]),
         ("body_type", "suv"),
-        ("body_type", ["suv", "limousine"]),
-        ("gearbox", []),
+        ("body_type", []),
         ("fuel", ["hydrogen"]),
-        ("make", 42),
+        ("make", ""),
         ("no_red", "yes"),
         ("green", ["price"]),
         ("colour", "blue"),
@@ -339,6 +314,7 @@ def test_ac4_each_f1_bound_is_checked(client, bedrock, field, value):
     expected_filters = {} if field == "min_year" else {"min_year": 2015}
     assert result["filters"] == expected_filters
     assert result["dropped"] == [{"field": field, "value": value}]
+    assert result["unsupported"] == [{"topic": "other", "required": True}]
 
 
 @pytest.mark.parametrize(
@@ -483,6 +459,7 @@ def test_ac5_one_find_filters_trace(client, bedrock, install_bedrock):
         "language": "en",
         "intent": "find",
         "dropped": [{"field": "gearbox", "value": "cvt"}],
+        "unsupported": [{"topic": "other", "required": True}],
     }
     (generation,) = trace.children
     assert generation.started["as_type"] == "generation"

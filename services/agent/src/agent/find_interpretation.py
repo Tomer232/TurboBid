@@ -101,8 +101,8 @@ EXTRA_REPLY_PROPERTIES: dict[str, Any] = {
     "exclude_fuel": _any_of(Fuel),
     "exclude_body_type": _any_of(BodyType),
     "powertrain": _any_of(Powertrain),
-    "category": {"type": "string", "enum": ["none", *_enum_values(CarCategory)]},
-    "exclude_category": {"type": "string", "enum": ["none", "sports"]},
+    "category": {"type": "string", "enum": _enum_values(CarCategory)},
+    "exclude_category": {"type": "string", "enum": ["sports"]},
     "prefer": {
         "type": "object",
         "properties": {
@@ -111,20 +111,10 @@ EXTRA_REPLY_PROPERTIES: dict[str, Any] = {
             "exclude_fuel": _any_of(Fuel),
             "powertrain": _any_of(Powertrain),
             "body_type": _any_of(BodyType),
-            "gearbox": {"type": "string", "enum": ["none", *_enum_values(Gearbox)]},
+            "gearbox": {"type": "string", "enum": _enum_values(Gearbox)},
             "make": {"type": "string"},
             "green": _any_of(BadgeName),
         },
-        "required": [
-            "bounds",
-            "fuel",
-            "exclude_fuel",
-            "powertrain",
-            "body_type",
-            "gearbox",
-            "make",
-            "green",
-        ],
         "additionalProperties": False,
     },
     "unsupported": {
@@ -142,12 +132,12 @@ EXTRA_REPLY_PROPERTIES: dict[str, Any] = {
     "ambiguity": {
         "type": "object",
         "properties": {
-            "kind": {"type": "string", "enum": ["none", *_enum_values(AmbiguityKind)]},
+            "kind": {"type": "string", "enum": _enum_values(AmbiguityKind)},
             "value": {"type": "number"},
             "unit": {"type": "string", "enum": _enum_values(Unit)},
             "thousands": {"type": "boolean"},
         },
-        "required": ["kind", "value", "unit", "thousands"],
+        "required": ["kind"],
         "additionalProperties": False,
     },
 }
@@ -193,7 +183,7 @@ CONSTRAINT_FIELDS = (
     "exclude_category",
 )
 # Dropping one of these would only rank or ask differently, never widen a search.
-_SOFT_PARTS = ("prefer.", "ambiguity", "unsupported")
+_SOFT_PARTS = ("prefer.", "ambiguity")
 
 
 class Interpretation(BaseModel):
@@ -241,7 +231,7 @@ def in_km(value: Decimal, unit: Unit) -> Decimal:
     return value * KM_PER_MILE if unit is Unit.mi else value
 
 
-class _Bound(BaseModel):
+class _Bound(BaseModel, extra="forbid"):
     field: BoundField
     op: Comparison
     value: StrictInt | StrictFloat
