@@ -136,7 +136,7 @@ flowchart TB
 |---|---|---|---|---|
 | 1 | Document reader | Sonnet (vision) | file → catalogue facts with quotes, then a transcript | Structured output validated in code; no private data or money in facts. Odometer photo read twice, kept only if both agree. Photo paint vs licence and registry colour can only add a yellow Seller reason |
 | 2 | Ask about this car (LangGraph) | Sonnet, embeddings | question → quoted answer or "not provided" | Tools: `get_facts`, `search_chunks`, `ask_seller`. Quote check and private-data guard in code |
-| 3 | Find me a car | Sonnet, embeddings | description → ranked listings | One structured call fills typed filters (price, year, body, fuel and hybrid drive, gearbox, seats, make, badges, owner count), no SQL; card similarity blended with trust rank |
+| 3 | Find me a car | Sonnet, embeddings | description → ranked listings | Cache parsed filters and query vectors. Check sports models and trims against registry data before ranking live matches by relevance and trust |
 | 4 | Sell in chat | Sonnet (vision) | words or plate photo → draft fields | Typed values only, each validated in code; the form's own route creates the draft on the seller's click |
 | 5 | Evaluation judge | Sonnet, Nova backup | answer, sources → faithful? | 20 verdicts checked by hand; each records its model |
 

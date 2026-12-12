@@ -204,7 +204,8 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 | Q-8 | Rate limit: 30 questions per user per listing per hour, and 100 per user per hour across all listings, else `429`. At $0.03 a question at most, one user can spend at most $3 an hour | S |
 | Q-9 | Published seller replies become retrievable for later questions, at the "seller's statement" level | S |
 | Q-10 | Follow-up questions that use the earlier turns of the same chat | C |
-| Q-11 | **Find me a car.** From the browse page, a user describes what they need in plain words. One model call fills the typed filter set (Q-12), listing-service runs the search, and the page shows up to 5 live listings, each with one line saying why it matches, taken from that listing's facts | M |
+| Q-11 | **Find me a car.** A visitor describes a car in plain words. At most one model call fills the typed filters. Repeated searches may reuse the interpretation and query embedding. Each request searches current live listings and shows up to 5 with a factual reason for each match | M |
+| Q-11.a | Explicit sports car searches require a dedicated sports model or a genuine performance variant supported by registry data. Exclude styling packages and leave unused result slots empty. Apply the visitor's other constraints too (spec 015, 12 Dec amendment) | M |
 | Q-12 | The filter set is fixed and typed: maximum price, minimum year, body type, fuel, gearbox, seats, make, badge colours, maximum owner count ("hands", spec 038). The model never writes SQL. Results are ordered by similarity on listing cards (R-5) blended with the trust rank | M |
 | Q-13 | Statements from per-model statistics are worded as about the model, never about this car | M |
 | Q-14 | The assistant answers in the language of the question, Hebrew or English, whatever the page's locale (I-10) | M |

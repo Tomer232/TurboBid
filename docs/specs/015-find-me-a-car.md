@@ -2,6 +2,15 @@
 
 ## 1. Goal
 
+### 12 Dec amendment to FA-1, FA-4 and FB-3 through FB-8
+
+Tomer approved Q-11.a and repeat-search caching. These rules take precedence over the original single-call flow below.
+
+- For an explicit sports car request in either language, require a known sports model or genuine performance variant before the 200-candidate limit and before ranking. Match registry make, commercial name and trim. A hot hatch request is narrower and excludes roadsters. Keep other requested filters. An exact standalone category can skip both model calls. Count and record the request as usual.
+- Explain a sports match with model or trim evidence. Return zero to five matches, even if card ranking fails. Test the registry forms Mazda MX 5 S, Volkswagen POLO GTI and Hyundai I20N PERFORMANCE against ordinary variants, the Audi Q3 S LINE, both Niros, Captur and Atto 3. Test English and Hebrew, negation, sell intent, price limits and ended auctions.
+- Within one agent process, reuse validated find interpretations and listing-card query embeddings for up to ten minutes, at most 256 entries each. Keep model configurations separate. Preserve filter traces on hits. Exclude failures, sell turns and listing Q&A. Test expiry, eviction, repeated calls and model call counts with mocked Bedrock.
+- Always query current inventory and prices. A new bid or a closed auction must affect the next search even on a cache hit. No API shape changes.
+
 On the browse page, a visitor describes the car they need in plain words, in Hebrew or English ("family car, automatic, up to 80 thousand, nothing red"). One model call turns the words into the typed filter set of `search_listings`; listing-service runs those filters, ranks what is left by how well each listing card matches the words, blends in the trust rank, and returns up to 5 live listings, each with one line saying why it matches, built from that listing's facts. The model never writes SQL and never writes the "why" line.
 
 Implements `docs/spec.md` section 8, AI feature 3 ("find me a car"). Requirements: Q-11, Q-12, Q-14 (language), NF-13 (traced in Langfuse), NF-19, NF-24. Cut order item 2: this spec can be dropped on its own (Tomer's call only).
