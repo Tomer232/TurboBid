@@ -6,3 +6,4 @@
 ### Fixed
 
 - Keep two-car comparisons private and hold ambiguous questions for clarification before posting on a listing.
+- Refresh the notification count when overlapping read requests finish out of order.

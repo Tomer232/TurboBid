@@ -24,6 +24,22 @@ interface NotificationRowProps {
   opened: boolean;
 }
 
+/** Another read may commit after this one but reply first. In that case the older
+ * response still confirms this row, but its count cannot safely update the bell. */
+async function readNotification(userId: string, id: string): Promise<void> {
+  let overlapped = false;
+  function onRead(event: Event): void {
+    if (event instanceof NotificationsReadEvent && event.userId === userId) overlapped = true;
+  }
+  window.addEventListener(NotificationsReadEvent.type, onRead);
+  try {
+    const { unread_count } = await markMyNotificationRead(id);
+    window.dispatchEvent(new NotificationsReadEvent(userId, overlapped ? null : unread_count));
+  } finally {
+    window.removeEventListener(NotificationsReadEvent.type, onRead);
+  }
+}
+
 /** NL-7: a row expands to what the notification means and a link to its page. The details
  * are the kind's template, never the stored email, which can hold the other party's email
  * address (spec 040 security, NL-6.a). Expanding an unread row marks that one row read; a
@@ -39,11 +55,8 @@ function NotificationRow({ item, userId, opened }: NotificationRowProps) {
   function markRead(): void {
     if (read || reading.current) return;
     reading.current = true;
-    markMyNotificationRead(item.id)
-      .then(({ unread_count }) => {
-        setRead(true);
-        window.dispatchEvent(new NotificationsReadEvent(userId, unread_count));
-      })
+    readNotification(userId, item.id)
+      .then(() => setRead(true))
       // On failure the row stays marked unread; expanding it again retries.
       .catch(() => undefined)
       .finally(() => {
