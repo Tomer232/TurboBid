@@ -93,7 +93,7 @@ def buyer_visible_facts(db: Session, listing_id: uuid.UUID) -> list[ContextFact]
             as_of=rule_document(document).capture_day
             if document and document.document_type == "odometer_photo"
             else fact.as_of,
-            mileage_label=listing.mileage_label
+            mileage_label=listing.advertised_mileage_label
             if listing and fact.source == "seller" and fact.name == "mileage"
             else None,
             document_id=fact.document_id,

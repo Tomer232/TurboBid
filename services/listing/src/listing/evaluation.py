@@ -284,6 +284,7 @@ def evaluate_in_transaction(
         store_badges(db, listing.id, result.badges, now)
         listing.rank_key = rank_key(result.badges, _newest_document_date(documents))
         listing.mileage_label = result.mileage_label
+        listing.mileage_photo_verified = result.mileage_label == "confirmed_by_document"
     card_text = render_card(
         CardInputs(
             car=listing.car,

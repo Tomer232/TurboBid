@@ -18,6 +18,7 @@ from listing_testkit import (
     add_document,
     close_now,
     create_listing,
+    dashboard_photo,
     make_live,
     object_keys,
     pdf_bytes,
@@ -180,12 +181,36 @@ def test_035_ac7_document_removal_and_badge_change_share_one_event(
             )
         )
     db.commit()
+    photo_id = add_document(client, listing_id, dashboard_photo(clock())).json()["id"]
+    path = check_path(listing_id, photo_id, 1)
+    complete_reading(
+        client,
+        path,
+        start_check(client, path),
+        photo_id,
+        {
+            "outcome": "read",
+            "document_type": "odometer_photo",
+            "read_method": "image",
+            "fields": [
+                {
+                    "name": "odometer",
+                    "value": 85000,
+                    "quote": "85000",
+                    "page": 1,
+                    "status": "verified",
+                }
+            ],
+        },
+    )
+    [photo] = listing_changes(db)
+    assert photo["documents_added"] == ["odometer_photo"]
     document_id = document["id"]
     reading_path = check_path(listing_id, document_id, 1)
     complete_reading(
         client, reading_path, start_check(client, reading_path), document_id, LICENCE_READING
     )
-    [added] = listing_changes(db)
+    [added] = [event for event in listing_changes(db) if event != photo]
     assert added["documents_added"] == ["vehicle_licence"]
 
     assert client.post(recheck_path(listing_id, document_id)).status_code == 202
@@ -195,7 +220,7 @@ def test_035_ac7_document_removal_and_badge_change_share_one_event(
         json={"run": start_check(client, reading_path), "failure": "service_failure"},
     )
     assert failed.status_code == 200
-    assert listing_changes(db) == [added]
+    assert [event for event in listing_changes(db) if event != photo] == [added]
 
     if removal == "delete":
         assert (
@@ -211,7 +236,7 @@ def test_035_ac7_document_removal_and_badge_change_share_one_event(
         complete_reading(
             client, reading_path, start_check(client, reading_path), document_id, reading
         )
-    (removed,) = [event for event in listing_changes(db) if event != added]
+    (removed,) = [event for event in listing_changes(db) if event not in (photo, added)]
     assert removed["documents_removed"] == ["vehicle_licence"]
     assert removed["documents_added"] == []
     assert removed["badge_changes"] == [{"badge": "seller", "from": "green", "to": "yellow"}]

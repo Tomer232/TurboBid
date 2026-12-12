@@ -23,7 +23,15 @@ from listing.mcp_results import listing_detail
 from listing.models import Badge, Fact, Listing, Outbox, Question, Vehicle
 from listing.schemas import AnswerRequest, ListingDetailOut
 from listing.vehicle_history import HistoryEvaluation, evaluate_history
-from listing_testkit import FakeClock, add_document, create_listing, pdf_bytes, sign_up, transition
+from listing_testkit import (
+    FakeClock,
+    add_document,
+    create_listing,
+    dashboard_photo,
+    pdf_bytes,
+    sign_up,
+    transition,
+)
 from sqlalchemy import select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -166,7 +174,8 @@ def test_b1_ac7_c21_three_owners_no_private_evidence(
         "garage_invoice": {"service_visit.1.date": "2026-02-01", "service_visit.1.kind": "routine"},
     }
     for index, (kind, fields) in enumerate(evidence.items()):
-        upload = add_document(clients[2], c, pdf_bytes(seed=10 + index)).json()["id"]
+        data = dashboard_photo(NOW) if kind == "odometer_photo" else pdf_bytes(seed=10 + index)
+        upload = add_document(clients[2], c, data).json()["id"]
         recheck(clients[2], c, upload, fields, kind)
     scored = current(db, c).disclosure
     assert scored.seller.level == 3 and scored.car.colour == "yellow"

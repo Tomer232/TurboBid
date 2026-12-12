@@ -84,7 +84,7 @@ test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without
 
   await expect(page.locator("[data-status]")).toHaveText("Draft");
   const warning = page.getByRole("note");
-  await expect(warning).toContainText("its Seller badge is yellow at best");
+  await expect(warning).toContainText("The listing can go live without proof. Verification requires an original odometer photo taken within seven days of submission.");
   await expect(warning).not.toContainText("To publish");
   const documents = page.getByRole("region", { name: "Documents" });
   const warningBottom = await warning.evaluate((element) => element.getBoundingClientRect().bottom);
@@ -100,9 +100,8 @@ test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without
   await expect(page.locator('[data-badge="seller"] [data-segment="basics"]')).toHaveClass(/text-seller/);
 
   const mileage = page.getByRole("region", { name: "Improve your checks" }).getByRole("region", { name: "Mileage" });
-  await expect(mileage.getByRole("listitem")).toHaveCount(2);
-  await expect(mileage.getByRole("button", { name: "Upload: Garage invoice" })).toBeVisible();
-  await expect(mileage.getByRole("button", { name: "Upload: Inspection report" })).toBeVisible();
+  await expect(mileage.getByRole("listitem")).toHaveCount(1);
+  await expect(mileage.getByRole("button", { name: "Upload: Odometer photo" })).toBeVisible();
 
   await page.getByRole("link", { name: "See the public page" }).click();
   await expect(page).toHaveURL(/\/en\/listings\/0b5e7a10-/);

@@ -467,6 +467,34 @@ def test_confirmation_follows_only_its_original_service_gap(
     assert changes(db) == before + 2
 
 
+@pytest.mark.parametrize("legacy", ["confirmed_by_document", "registry"])
+def test_052_legacy_source_does_not_claim_current_verification(
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    make_client: Callable,
+    db: Session,
+    legacy: str,
+) -> None:
+    from listing.answer_context import buyer_visible_facts
+
+    add_vehicle("3333333", vin=VIN)
+    key, _ = submit(client, "3333333")
+    assert transition(client, key, "live").is_success
+    row = db.get(Listing, UUID(key))
+    row.mileage_label = legacy
+    db.commit()
+    before = (row.mileage, row.ends_at, row.bid_count, changes(db))
+    buyer = make_client()
+    assert buyer.get(f"{API}/{key}").json()["mileage_label"] == "seller_reported"
+    assert buyer.get(API).json()["items"][0]["mileage_label"] == "seller_reported"
+    [current] = [f for f in buyer_visible_facts(db, UUID(key)) if f.name == "mileage"]
+    assert current.mileage_label == "seller_reported"
+    db.refresh(row)
+    assert row.mileage_label == legacy
+    assert before == (row.mileage, row.ends_at, row.bid_count, changes(db))
+
+
 def test_052_live_correction_preserves_auction_and_notifies_once(
     published: FakeFindAgent,
     client: TestClient,

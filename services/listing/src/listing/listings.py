@@ -176,7 +176,7 @@ def public_view(
         winner=WinnerRef(display_name=sold_to.display_name) if sold_to is not None else None,
         photos=photos,
         badges=badges,
-        mileage_label=listing.mileage_label,
+        mileage_label=listing.advertised_mileage_label,
         registry_data_date=listing.registry_data_date,
     )
 
@@ -237,7 +237,7 @@ def detail_view(
             facts=public_facts(db, listing.id, for_seller=True),
             model_stats=model_stats,
             mileage_review=review_for(db, listing, now),
-            mileage_nudges=mileage_nudges(listing.mileage_label),
+            mileage_nudges=mileage_nudges(listing.advertised_mileage_label),
             badge_actions=owner_actions(db, listing.id),
         )
     summary = public_view(listing, seller, now, winner, photos=photos, badges=[])

@@ -272,6 +272,20 @@ class Listing(Base):
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Spec 006a: set by submit (registry_data_date) and by evaluate (mileage_label).
     mileage_label: Mapped[str | None] = mapped_column(String(24))
+    mileage_photo_verified: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+
+    @property
+    def advertised_mileage_label(self) -> str | None:
+        # Before 052, an invoice or undated photo could earn the same stored label.
+        if self.mileage_label == MileageLabel.registry:
+            return MileageLabel.seller_reported.value
+        if (
+            self.mileage_label == MileageLabel.confirmed_by_document
+            and not self.mileage_photo_verified
+        ):
+            return MileageLabel.seller_reported.value
+        return self.mileage_label
+
     registry_data_date: Mapped[date | None] = mapped_column(Date)
     # Spec 017 CA-1: which submission the running check belongs to; submit adds one.
     check_attempt: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
