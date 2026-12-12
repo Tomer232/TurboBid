@@ -24,6 +24,7 @@ from sqlalchemy import (
 )
 
 from listing.badge_rules import GREEN, RED
+from listing.find_registry import COLOR_BY_PAINT, ORIGIN_BY_MAKE
 from listing.models import (
     HYBRID_DRIVE_TECHNOLOGIES,
     Badge,
@@ -229,10 +230,30 @@ def _powertrain_in(powertrains: list[str]) -> ColumnElement[bool]:
     return or_(*matches)
 
 
+def _registry_value(column: ColumnElement[str], values: dict[str, str]) -> ColumnElement[str]:
+    # An unrecognised snapshot yields SQL NULL, so even an exclusion requires evidence.
+    return case(
+        values,
+        value=func.lower(func.trim(column)),
+    )
+
+
 def constraint_conditions(constraints: FindConstraints) -> list[ColumnElement[bool]]:
     """Spec 050.2: one condition per hard constraint that is set, before any limit. The
     sports categories are checked in Python by `sports_cars`, the one rule definition."""
     conditions: list[ColumnElement[bool]] = []
+    if constraints.brand_origin or constraints.exclude_brand_origin:
+        origin = _registry_value(Listing.car["make_en"].astext, ORIGIN_BY_MAKE)
+        if constraints.brand_origin:
+            conditions.append(origin.in_(constraints.brand_origin))
+        if constraints.exclude_brand_origin:
+            conditions.append(origin.not_in(constraints.exclude_brand_origin))
+    if constraints.exterior_color or constraints.exclude_exterior_color:
+        paint = _registry_value(Listing.car["colour_he"].astext, COLOR_BY_PAINT)
+        if constraints.exterior_color:
+            conditions.append(paint.in_(constraints.exterior_color))
+        if constraints.exclude_exterior_color:
+            conditions.append(paint.not_in(constraints.exclude_exterior_color))
     if constraints.min_price is not None:
         conditions.append(_price >= constraints.min_price)
     if constraints.min_mileage_km is not None:

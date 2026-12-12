@@ -25,6 +25,7 @@ from listing.agent_client import AgentClient
 from listing.models import Listing
 from listing_testkit import FakeClock
 from sqlalchemy import Engine, update
+from sqlalchemy.orm import Session
 
 __all__ = ["inventory"]
 
@@ -130,3 +131,75 @@ def test_bilingual_pipeline(
             if turn.id == "B098":
                 assert len(ids) == 5
     assert not replies
+
+
+@pytest.mark.parametrize(
+    "language,sports,budget,red,german,japanese",
+    [
+        ("en", "sports car", "under 80k", "red color", "German", "Japanese"),
+        ("he", "רכב ספורט", "עד 80 אלף", "צבע אדום", "גרמני", "יפני"),
+    ],
+)
+def test_registry_refinements(
+    client: TestClient,
+    model: Mock,
+    inventory: dict[str, str],
+    engine: Engine,
+    language: str,
+    sports: str,
+    budget: str,
+    red: str,
+    german: str,
+    japanese: str,
+) -> None:
+    """053, FB-3/6, Q-11/12. Only the budget needs the model, even on later refinements."""
+    names = ("polo_gti", "mx5", "i20n")
+    with Session(engine) as db:
+        for name in names:
+            car = db.get_one(Listing, UUID(inventory[name]))
+            car.current_price = 75_000
+            car.car = {**car.car, "colour_he": None if name == "i20n" else "לבן"}
+        db.commit()
+
+    def search(text: str, expected: tuple[str, ...]) -> dict[str, Any]:
+        response = client.post("/api/v1/listings/find", json={"text": text})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert not body.get("clarification")
+        assert body["language"] == language
+        assert {r["listing"]["id"] for r in body["results"]} == {inventory[n] for n in expected}
+        return body
+
+    search(sports, names)
+    search(f"{german} {sports}", ("polo_gti",))
+    assert not model.called
+    model.return_value = ModelReply(
+        {
+            "conditions": json.dumps(
+                {"bounds": [{"field": "price", "op": "le", "unit": "nis", "value": 80000}]}
+            ),
+            "language": language,
+            "intent": "find",
+            "query": "",
+        },
+        "end_turn",
+        0,
+        0,
+    )
+    base = f"{sports}\n{budget}"
+    assert search(base, names)["filters"]["max_price"] == 80000
+    none = search(f"{base}\n{red}", ())
+    assert "exterior_color" in {item["key"] for item in none["criteria"]}
+    polo = search(f"{base}\n{german}", ("polo_gti",))
+    assert "Volkswagen" in polo["results"][0]["why"]
+    assert polo["filters"]["max_price"] == 80000
+    search(f"{base}\n{german}\n{japanese}", ("mx5",))
+    assert model.call_count == 1
+
+    with Session(engine) as db:
+        car = db.get_one(Listing, UUID(inventory["mx5"]))
+        car.car = {**car.car, "colour_he": "אדום מטאלי"}
+        db.commit()
+    matched = search(f"{base}\n{red}", ("mx5",))
+    assert ("אדום" if language == "he" else "red") in matched["results"][0]["why"]
+    search(f"{sports}\n{'בלי' if language == 'he' else 'not'} {red}", ("polo_gti",))

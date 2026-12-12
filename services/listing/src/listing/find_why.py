@@ -13,6 +13,7 @@ from typing import Any
 
 from babel.numbers import format_decimal
 
+from listing import find_registry
 from listing.badge_rules import GREEN
 from listing.disclosure_text import description
 from listing.email_text import BABEL_LOCALES, format_price
@@ -127,6 +128,14 @@ def constraint_facts(
     words = CONSTRAINT_FACTS[language]
     specs = facts.car.get("specs") or {}
     parts: list[str] = []
+    if constraints.brand_origin or constraints.exclude_brand_origin:
+        make = facts.car["make_en"]
+        origin = find_registry.ORIGIN_BY_MAKE[make.strip().lower()]
+        parts.append(f"{find_registry.label(language, 'brand_origin', origin)} ({make})")
+    if constraints.exterior_color or constraints.exclude_exterior_color:
+        raw = facts.car["colour_he"].strip()
+        paint = find_registry.COLOR_BY_PAINT[raw]
+        parts.append(f"צבע רשום: {raw}" if language == "he" else f"Registered colour: {paint}")
     if constraints.makes and not filters.make:
         parts.append(_make_name(language, facts.car))
     if constraints.models or constraints.trims:

@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
-from listing import publication
+from listing import find_registry, publication
 from listing.agent_client import AgentClient, AgentUnavailable
 from listing.auth import DB, OptionalUser
 from listing.clock import Clock
@@ -55,6 +55,7 @@ from listing.models import (
 from listing.rate_limit import check_hourly_limit, lock_requester
 from listing.schemas import (
     FindChoice,
+    FindConstraints,
     FindFilters,
     FindFiltersResult,
     FindIn,
@@ -350,15 +351,19 @@ def find_cars(
         db, visitor, hashed, body.text, clock(), settings.find_rate_limit_per_hour
     )
     agent: AgentClient = request.app.state.agent_client
-    sports = sports_request_of(body.text)
-    if sports is not None and is_standalone_sports_request(body.text):
-        # Nothing but "sports car" in the words: no filter to fill and nothing for card
-        # similarity to add among sporty models, so neither model call is made.
+    remaining, registry = find_registry.extract(body.text)
+    sports = sports_request_of(remaining)
+    if not remaining or (sports is not None and is_standalone_sports_request(remaining)):
+        # Local rules cover the whole request, leaving no free words to rank.
         wanted = FindFiltersResult(
             filters=FindFilters(), query="", language=request_language(body.text)
         )
     else:
-        wanted = filters_from_agent(agent, body.text)
+        wanted = filters_from_agent(agent, remaining)
+    if registry:
+        wanted.constraints = FindConstraints.model_validate(
+            {**wanted.constraints.model_dump(), **registry}
+        )
 
     selling = wanted.intent == SELL_INTENT
     if selling:
