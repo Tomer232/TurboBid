@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -241,7 +242,8 @@ export function useConversationSubject(subject: Subject | null, car?: ComparedCa
     return () => setSubject(null);
   }, [subjectKey, setSubject]);
 
-  useEffect(() => {
+  // A buyer can request a comparison as soon as the newly opened car is visible.
+  useLayoutEffect(() => {
     const opened = JSON.parse(carKey) as ComparedCar | null;
     if (opened) viewCar(opened);
   }, [carKey, viewCar]);
