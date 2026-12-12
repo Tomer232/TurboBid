@@ -7,6 +7,7 @@ question is stored here; the chunk store is only read (QB-1).
 from __future__ import annotations
 
 import logging
+from time import monotonic
 
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Request
@@ -24,6 +25,9 @@ log = logging.getLogger("agent.answers")
 
 router = APIRouter(tags=["answers"])
 
+# QA-11: leave a second of listing-service's 25 s timeout for the HTTP round trip.
+ANSWER_BUDGET_SECONDS = 24.0
+
 # 043 GD-7: the money the listing shows from its own sources, never masked in an answer.
 LISTING_MONEY_FACTS = frozenset({"list_price_nis"})
 
@@ -38,11 +42,15 @@ LISTING_MONEY_FACTS = frozenset({"list_price_nis"})
 def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
     """Run the assistant on one question and return its outcome, with only the sentences
     whose quotes were found in their sources (QB-5)."""
+    started = monotonic()
     state = request.app.state
     guard = listing_guard(db, body)
+    timings = {"guard_ms": round((monotonic() - started) * 1000)}
     # 043 TR-2: nothing reaches Langfuse from this run without passing the guard.
     bedrock: BedrockClient = state.bedrock
-    bedrock = bedrock.with_tracer(GuardedTracer(bedrock.tracer, guard.text))
+    bedrock = bedrock.for_answer(
+        GuardedTracer(bedrock.tracer, guard.text), started + ANSWER_BUDGET_SECONDS
+    )
     # QB-12: one trace per question, read with the other questions on the same listing.
     with bedrock.tracer.session(str(body.listing.id)):
         trace = bedrock.tracer.start_trace(
@@ -51,23 +59,32 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
             metadata={"question_id": str(body.question_id), "listing_id": str(body.listing.id)},
             input_data=body.text,
         )
+        assistant_started = monotonic()
         try:
             run = Assistant(body, db, bedrock, state.answer_model, trace, guard).run()
+            checking_started = monotonic()
+            timings["assistant_ms"] = round((checking_started - assistant_started) * 1000)
+            answer = guarded_answer(answer_of_run(run, body.facts), guard)
         except Exception as exc:
-            bedrock.tracer.end(trace, error=type(exc).__name__)
+            now = monotonic()
+            timings.setdefault("assistant_ms", round((now - assistant_started) * 1000))
+            timings["total_ms"] = round((now - started) * 1000)
+            bedrock.tracer.end(trace, error=type(exc).__name__, metadata=timings)
             # QB-11: listing-service reads any status but 200 and 503 as a bug, so a Bedrock
             # error that is not retried (a refused request) is ai_unavailable too.
             if isinstance(exc, ClientError | BotoCoreError):
                 raise ModelUnavailable(type(exc).__name__) from exc
             raise
-        answer = guarded_answer(answer_of_run(run, body.facts), guard)
+        now = monotonic()
+        timings["checking_ms"] = round((now - checking_started) * 1000)
+        timings["total_ms"] = round((now - started) * 1000)
         bedrock.tracer.end(
             trace,
             output={
                 "outcome": answer.outcome,
                 "sentences": [sentence.text for sentence in answer.sentences],
             },
-            metadata={"model_steps": run["model_steps"], "sources": len(run["sources"])},
+            metadata={**timings, "model_steps": run["model_steps"], "sources": len(run["sources"])},
         )
     log.info(
         "question answered",

@@ -1,7 +1,7 @@
 """The one way agent-service calls Bedrock (A-2): retries and tracing live here.
 
 Bedrock is called with the environment's AWS credentials (NF-22). Throttling and 5xx answers
-are retried 3 times with backoff; after that the caller gets EmbeddingUnavailable or
+are retried up to 3 times with backoff; after that the caller gets EmbeddingUnavailable or
 ModelUnavailable, which the app turns into `503 embedding_unavailable` or `503 ai_unavailable`
 with Retry-After (NF-2, NF-3).
 """
@@ -12,18 +12,31 @@ import json
 import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from time import monotonic
 from typing import Any, TypeVar
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.exceptions import (
+    BotoCoreError,
+    ClientError,
+    ConnectionClosedError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+    ReadTimeoutError,
+    ResponseStreamingError,
+)
 
 from agent.tracing import Tracer
 
 log = logging.getLogger("agent.bedrock")
 
 RETRY_DELAYS_SECONDS = (0.5, 1.0, 2.0)
+# A synchronous SDK read can outlast the caller. Bound the number of outstanding
+# reads and keep all retries on the waiting side, never in a detached worker.
+_ANSWER_CALLS = ThreadPoolExecutor(thread_name_prefix="answer-bedrock")
 # The Messages API version Bedrock's InvokeModel takes for Claude.
 ANTHROPIC_VERSION = "bedrock-2023-05-31"
 RETRYABLE_ERROR_CODES = {
@@ -114,17 +127,26 @@ def bedrock_runtime_client(region: str) -> Any:
     return boto3.client(
         "bedrock-runtime",
         region_name=region,
-        config=Config(retries={"max_attempts": 1, "mode": "standard"}),
+        config=Config(retries={"total_max_attempts": 1, "mode": "standard"}),
     )
 
 
 def _is_retryable(error: Exception) -> bool:
-    if isinstance(error, BotoCoreError):  # connection errors and timeouts
+    if isinstance(
+        error,
+        (
+            EndpointConnectionError,
+            ConnectTimeoutError,
+            ConnectionClosedError,
+            ReadTimeoutError,
+            ResponseStreamingError,
+        ),
+    ):
         return True
     if isinstance(error, ClientError):
         code = error.response.get("Error", {}).get("Code")
         status = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0)
-        return code in RETRYABLE_ERROR_CODES or status >= 500
+        return code in RETRYABLE_ERROR_CODES or status in (408, 429) or status >= 500
     return False
 
 
@@ -137,21 +159,25 @@ class BedrockClient:
         *,
         retry_delays: Sequence[float] = RETRY_DELAYS_SECONDS,
         sleep: Callable[[float], None] = time.sleep,
+        deadline: float | None = None,
     ) -> None:
         self._runtime = runtime
         self.tracer = tracer
         self.model = model
         self._retry_delays = tuple(retry_delays)
         self._sleep = sleep
+        self._deadline = deadline
+        self._query_embeddings: dict[str, Embedding] = {}
 
-    def with_tracer(self, tracer: Tracer) -> BedrockClient:
-        """The same client, traced through `tracer` (043 TR-2)."""
+    def for_answer(self, tracer: Tracer, deadline: float) -> BedrockClient:
+        """Share the transport, but keep the guard, deadline and query vectors per question."""
         return BedrockClient(
             self._runtime,
             tracer,
             self.model,
             retry_delays=self._retry_delays,
             sleep=self._sleep,
+            deadline=deadline,
         )
 
     def embed(
@@ -163,12 +189,17 @@ class BedrockClient:
         observation = self.tracer.start(
             "embedding", model_id=self.model.model_id, metadata=trace_metadata, parent=trace_parent
         )
+        if text in self._query_embeddings:
+            self.tracer.end(observation, input_tokens=0, metadata={"cache_hit": True})
+            return self._query_embeddings[text]
         try:
             embedding = self._with_retries(lambda: self._invoke(text), EmbeddingUnavailable)
-        except EmbeddingUnavailable:
+        except (EmbeddingUnavailable, BotoCoreError, ClientError):
             self.tracer.end(observation, error="embedding_unavailable")
             raise
         self.tracer.end(observation, input_tokens=embedding.input_tokens)
+        if self._deadline is not None:
+            self._query_embeddings[text] = embedding
         return embedding
 
     def ask_json(self, call: ModelCall, trace: Any | None, name: str) -> ModelReply:
@@ -190,6 +221,9 @@ class BedrockClient:
             trace,
             name,
             trace_content=call.trace_content,
+            # The only JSON call in an answer is optional query translation. Its
+            # thread must not retry after the two-second fallback (QB-3a).
+            retry=self._deadline is None,
         )
 
     def ask_with_tools(self, step: ToolStep, trace: Any | None, name: str) -> ModelReply:
@@ -219,15 +253,18 @@ class BedrockClient:
         name: str,
         *,
         trace_content: bool = True,
+        retry: bool = True,
     ) -> ModelReply:
         generation = self.tracer.start_generation(
             trace, name, model_id=model_id, prompt=prompt, metadata=metadata
         )
         try:
             response = self._with_retries(
-                lambda: self._invoke_messages(model_id, body), ModelUnavailable
+                lambda: self._invoke_messages(model_id, body),
+                ModelUnavailable,
+                retry=retry,
             )
-        except ModelUnavailable:
+        except (ModelUnavailable, BotoCoreError, ClientError):
             self.tracer.end(generation, error="ai_unavailable")
             raise
         reply = _model_reply(response)
@@ -242,20 +279,49 @@ class BedrockClient:
         )
         return reply
 
-    def _with_retries(self, invoke: Callable[[], T], unavailable: type[BedrockUnavailable]) -> T:
-        attempts = 1 + len(self._retry_delays)
+    def _invoke_before_deadline(self, invoke: Callable[[], T]) -> T:
+        deadline = self._deadline
+        if deadline is None:
+            return invoke()
+
+        def start_if_current() -> T:
+            if monotonic() >= deadline:
+                raise TimeoutError
+            return invoke()
+
+        future = _ANSWER_CALLS.submit(start_if_current)
+        try:
+            result = future.result(timeout=deadline - monotonic())
+        except TimeoutError:
+            future.cancel()
+            raise
+        if monotonic() >= deadline:
+            raise TimeoutError
+        return result
+
+    def _with_retries(
+        self, invoke: Callable[[], T], unavailable: type[BedrockUnavailable], *, retry: bool = True
+    ) -> T:
+        attempts = 1 + len(self._retry_delays) if retry else 1
         for attempt in range(1, attempts + 1):
             try:
-                return invoke()
+                return self._invoke_before_deadline(invoke)
+            except TimeoutError as error:
+                raise unavailable("bedrock call timed out") from error
             except (BotoCoreError, ClientError) as error:
                 if not _is_retryable(error):
+                    if isinstance(error, BotoCoreError):
+                        raise unavailable(type(error).__name__) from error
                     raise
                 log.warning(
                     "bedrock call failed",
                     extra={"attempt": attempt, "attempts": attempts, "error": type(error).__name__},
                 )
                 if attempt < attempts:
-                    self._sleep(self._retry_delays[attempt - 1])
+                    delay = self._retry_delays[attempt - 1]
+                    if self._deadline is not None and monotonic() + delay >= self._deadline:
+                        raise unavailable("no time left to retry") from error
+                    self._sleep(delay)
         raise unavailable(f"bedrock call failed {attempts} times")
 
     def _invoke_messages(self, model_id: str, body: dict[str, Any]) -> dict[str, Any]:
