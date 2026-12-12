@@ -1,0 +1,59 @@
+import { useTranslations } from "next-intl";
+import type { BadgeColourOut, DisclosureGroup, ReasonOut } from "@/lib/api/types";
+
+/** What a headline needs of a badge: the summary on cards, the detail on the car page. */
+type BadgeSummary = Pick<BadgeColourOut, "colour" | "seller_level" | "headline_code">;
+
+// Headlines that name the year of the finding they describe.
+const YEAR_CODES = new Set(["collision_documented", "safety_repair"]);
+
+/** 051e: the year of the strongest finding, from its date parameter. */
+export function findingYear(reasons: ReasonOut[]): string | null {
+  const strongest = reasons.find((reason) => reason.level === "colour");
+  const date = strongest?.params.date;
+  return typeof date === "string" && /^\d{4}/.test(date) ? date.slice(0, 4) : null;
+}
+
+/** True when the badge comes from a listing-service that publishes 051 disclosure levels. */
+export function hasDisclosureLevel(badge: BadgeSummary): boolean {
+  return badge.seller_level !== undefined;
+}
+
+/** I-6, 051e: the words for each badge, in full beside the car page's marks and short on
+ * cards. Without 051 fields the older colour headline stays, so a colour is never turned
+ * into a level here. */
+export function useBadgeHeadlines() {
+  const t = useTranslations("badges");
+
+  function seller(badge: BadgeSummary, form: "full" | "short"): string {
+    if (badge.seller_level === undefined) {
+      const legacy = `headlines.seller.${badge.colour}`;
+      return form === "short" || !t.has(legacy) ? t("seller") : t(legacy);
+    }
+    const prefix = form === "short" ? "short_" : "";
+    if (badge.colour === "red") return t(`disclosure.${prefix}conflict`);
+    if (badge.seller_level === null) return t(`disclosure.${prefix}no_basics`);
+    return t(`disclosure.${prefix}level`, { level: badge.seller_level });
+  }
+
+  /** What a screen reader hears for the shield: the dash is never read as a bare symbol. */
+  function sellerSpoken(badge: BadgeSummary): string {
+    if (badge.seller_level === null && badge.colour !== "red") return t("disclosure.no_basics_spoken");
+    return seller(badge, "full");
+  }
+
+  function car(badge: BadgeSummary, reasons: ReasonOut[], form: "full" | "short"): string {
+    const code = badge.headline_code;
+    const key = `${form === "short" ? "car_short" : "car_headlines"}.${code}`;
+    const year = findingYear(reasons);
+    if (code && t.has(key) && (!YEAR_CODES.has(code) || year)) return t(key, { year: year ?? "" });
+    if (form === "short") return t("car");
+    return t(`headlines.car.${badge.colour}`);
+  }
+
+  function groups(names: DisclosureGroup[]): string[] {
+    return names.map((name) => t(`groups.${name}`));
+  }
+
+  return { seller, sellerSpoken, car, groups };
+}

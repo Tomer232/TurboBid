@@ -3,8 +3,10 @@
 import { useTranslations } from "next-intl";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { SkipToChatBar } from "@/components/chat/ChatBar";
+import { useConversationSubject } from "@/components/conversation/ConversationProvider";
 import { useSession } from "@/components/session/SessionProvider";
 import type { QuestionOut } from "@/lib/api/types";
+import type { ComparedCar } from "@/lib/conversation";
 import { AskBar } from "./AskBar";
 
 interface ListingQuestions {
@@ -32,17 +34,21 @@ interface CarQuestionsProps {
   /** CB-1: only a live car takes questions. */
   live: boolean;
   initialQuestions: QuestionOut[];
+  /** Spec 049 §5, §7: the car's public title and facts, for the buyer's conversation. */
+  car: ComparedCar;
   children: ReactNode;
 }
 
 /** CB-1, CB-8, CP-13: the questions of a car page, shared by its Q&A list (inside `children`)
  * and the chat bar, which comes after all of the page's content in the tab order. The bar
- * shows on a live car for anyone but its seller. */
-export function CarQuestions({ listingId, sellerId, live, initialQuestions, children }: CarQuestionsProps) {
+ * shows on a live car for anyone but its seller. Spec 049 §5: the rendered car is the subject of
+ * the buyer's next message from the moment the page shows. */
+export function CarQuestions({ listingId, sellerId, live, initialQuestions, car, children }: CarQuestionsProps) {
   const t = useTranslations("chat");
   const { user } = useSession();
   const [questions, setQuestions] = useState(initialQuestions);
   const showsBar = live && user?.id !== sellerId;
+  useConversationSubject({ kind: "listing", listingId, title: car.title, canAsk: showsBar }, car);
 
   function addQuestion(question: QuestionOut) {
     setQuestions((current) => [question, ...current]);
@@ -60,7 +66,7 @@ export function CarQuestions({ listingId, sellerId, live, initialQuestions, chil
     <ListingQuestionsContext.Provider value={{ questions, replaceQuestion, dropQuestion, live }}>
       {showsBar && <SkipToChatBar label={t("skip_to_question_bar")} />}
       {children}
-      {showsBar && <AskBar listingId={listingId} onAsked={addQuestion} />}
+      {showsBar && <AskBar listingId={listingId} title={car.title} onAsked={addQuestion} />}
     </ListingQuestionsContext.Provider>
   );
 }

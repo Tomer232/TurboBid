@@ -3,6 +3,9 @@
 import { ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
+import { ContextLine } from "@/components/conversation/ContextLine";
+import { useConversation } from "@/components/conversation/ConversationProvider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,6 +21,13 @@ const HAZE =
 // The bar, the thin card above it, 10px apart; only their own parts take a click.
 const DOCK =
   "pointer-events-none fixed inset-x-0 bottom-6 z-3 mx-auto flex w-[min(760px,100%-2*var(--space-6))] flex-col gap-2.5 *:pointer-events-auto max-md:bottom-4 max-md:w-[calc(100%-2*var(--space-4))]";
+
+// Spec 049 §2, §3: the same bar at the foot of the chat column or pane, its haze above it
+// fading into the history, clear of the phone's home indicator.
+const COLUMN_DOCK =
+  "relative flex flex-col gap-2.5 bg-surface-0 px-4 pt-2 pb-[max(var(--space-4),env(safe-area-inset-bottom))]";
+const COLUMN_HAZE =
+  "pointer-events-none absolute inset-x-0 bottom-full h-8 bg-linear-to-t/srgb from-surface-0/95 to-transparent";
 
 // CB-2: the agent's composer: an ink-ruled bar led by the lilac agent mark, holding the input
 // and its button; it shows the input's focus ring.
@@ -63,7 +73,9 @@ interface ChatBarProps {
 }
 
 /** CB-1 to CB-8: the one input bar floating at the bottom of the window, the thin card above
- * it and the haze behind it. It sits after the page's content in the tab order. */
+ * it and the haze behind it. It sits after the page's content in the tab order. Spec 049: the
+ * line above it names the conversation's subject, and an open conversation holds the bar in
+ * its chat column instead. */
 export function ChatBar({
   label,
   placeholder,
@@ -82,69 +94,86 @@ export function ChatBar({
 }: ChatBarProps) {
   const t = useTranslations("chat");
   const hydrated = useHydrated();
+  const { composerSlot } = useConversation();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!disabled) onSubmit();
   }
 
+  const dock = (
+    <>
+      <div role="status">{pending && <Card className={THIN_CARD}>{pendingMessage}</Card>}</div>
+      {!pending && notice && (
+        <Card className={THIN_CARD}>
+          <div className="min-w-0 flex-1">{notice}</div>
+          <Button
+            type="button"
+            variant="quiet"
+            size="inline"
+            className="size-7 flex-none rounded-sm text-ink-muted no-underline hover:text-ink"
+            onClick={onCloseNotice}
+          >
+            <X size={16} strokeWidth={1.5} aria-hidden="true" />
+            <span className="sr-only">{t("close")}</span>
+          </Button>
+        </Card>
+      )}
+      <ContextLine />
+      <form id={CHAT_BAR_ID} tabIndex={-1} className={BAR} onSubmit={submit} noValidate aria-busy={pending}>
+        <span className={AGENT_MARK} aria-hidden="true">
+          <ScanText size={20} strokeWidth={1.75} />
+        </span>
+        <label htmlFor={CHAT_INPUT_ID} className="sr-only">
+          {label}
+        </label>
+        {/* CB-4.a: an empty dir="auto" input is left to right, which cut a Hebrew placeholder
+            at its start; empty, it takes the page's direction instead. */}
+        <Input
+          ref={inputRef}
+          id={CHAT_INPUT_ID}
+          className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent px-1 py-0 text-[17px] placeholder:text-ink-muted placeholder:opacity-100 hover:border-0 focus-visible:outline-none max-md:px-0.5 max-md:text-[16px]"
+          name="text"
+          type="text"
+          dir={text ? "auto" : undefined}
+          autoComplete="off"
+          enterKeyHint="send"
+          maxLength={maxLength}
+          placeholder={placeholder}
+          disabled={disabled}
+          value={text}
+          onChange={(event) => onTextChange(event.target.value)}
+        />
+        {tools}
+        {/* Enter in the input presses this button, so Enter does nothing while it is disabled.
+            Before hydration the form has no handler, and Enter would reload the page with the
+            text in its URL. */}
+        <Button
+          type="submit"
+          className="h-11 flex-none px-6 max-md:h-10.5 max-md:px-3"
+          disabled={disabled || pending || !hydrated}
+        >
+          {submitLabel}
+        </Button>
+      </form>
+    </>
+  );
+
+  // Spec 049 §1: one bar only; while the conversation shows it, it moves into the chat column.
+  if (composerSlot) {
+    return createPortal(
+      <div className={COLUMN_DOCK}>
+        <div className={COLUMN_HAZE} aria-hidden="true" />
+        {dock}
+      </div>,
+      composerSlot,
+    );
+  }
+
   return (
     <>
       <div className={HAZE} aria-hidden="true" />
-      <div className={DOCK}>
-        <div role="status">{pending && <Card className={THIN_CARD}>{pendingMessage}</Card>}</div>
-        {!pending && notice && (
-          <Card className={THIN_CARD}>
-            <div className="min-w-0 flex-1">{notice}</div>
-            <Button
-              type="button"
-              variant="quiet"
-              size="inline"
-              className="size-7 flex-none rounded-sm text-ink-muted no-underline hover:text-ink"
-              onClick={onCloseNotice}
-            >
-              <X size={16} strokeWidth={1.5} aria-hidden="true" />
-              <span className="sr-only">{t("close")}</span>
-            </Button>
-          </Card>
-        )}
-        <form id={CHAT_BAR_ID} tabIndex={-1} className={BAR} onSubmit={submit} noValidate aria-busy={pending}>
-          <span className={AGENT_MARK} aria-hidden="true">
-            <ScanText size={20} strokeWidth={1.75} />
-          </span>
-          <label htmlFor={CHAT_INPUT_ID} className="sr-only">
-            {label}
-          </label>
-          {/* CB-4.a: an empty dir="auto" input is left to right, which cut a Hebrew placeholder
-              at its start; empty, it takes the page's direction instead. */}
-          <Input
-            ref={inputRef}
-            id={CHAT_INPUT_ID}
-            className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent px-1 py-0 text-[17px] placeholder:text-ink-muted placeholder:opacity-100 hover:border-0 focus-visible:outline-none max-md:px-0.5 max-md:text-[16px]"
-            name="text"
-            type="text"
-            dir={text ? "auto" : undefined}
-            autoComplete="off"
-            enterKeyHint="send"
-            maxLength={maxLength}
-            placeholder={placeholder}
-            disabled={disabled}
-            value={text}
-            onChange={(event) => onTextChange(event.target.value)}
-          />
-          {tools}
-          {/* Enter in the input presses this button, so Enter does nothing while it is disabled.
-              Before hydration the form has no handler, and Enter would reload the page with the
-              text in its URL. */}
-          <Button
-            type="submit"
-            className="h-11 flex-none px-6 max-md:h-10.5 max-md:px-3"
-            disabled={disabled || pending || !hydrated}
-          >
-            {submitLabel}
-          </Button>
-        </form>
-      </div>
+      <div className={DOCK}>{dock}</div>
     </>
   );
 }

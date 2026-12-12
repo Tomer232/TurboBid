@@ -2,8 +2,8 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { flatten, readCatalogue } from "../scripts/check-catalogues.mjs";
 import { LISTING_IDS, USERS } from "../test/fixtures.mjs";
 
-export const MOCK_API_PORT = 4010;
-export const APP_PORT = 3100;
+export const MOCK_API_PORT = Number(process.env.MOCK_API_PORT ?? 4010);
+export const APP_PORT = Number(process.env.APP_PORT ?? 3100);
 const MOCK_API_URL = `http://127.0.0.1:${MOCK_API_PORT}`;
 
 export const LOCALES = ["he", "en"] as const;
@@ -50,11 +50,22 @@ interface ApiSetup {
   failRank?: boolean;
   /** Spec 024 L-18: the most cars a seller can have checking or live; no limit when left out. */
   listingLimit?: number;
+  /** Spec 051: the live car's disclosure case (see the mock API's `disclosureState`). */
+  disclosure?: "audi" | "actions" | "retained";
 }
 
 /** Restores the mock API's fixtures, changed as `setup` asks. */
 export async function resetApi(request: APIRequestContext, setup: ApiSetup = {}): Promise<void> {
   await request.post(`${MOCK_API_URL}/__reset`, { data: setup });
+}
+
+/** Spec 051: a later evaluation of a listing, as a recheck or another tab would cause. */
+export async function evaluateAgain(
+  request: APIRequestContext,
+  listingId: string,
+  change: "claims_covered" | "newer",
+): Promise<void> {
+  await request.post(`${MOCK_API_URL}/__evaluate`, { data: { listingId, change } });
 }
 
 export async function languageCalls(request: APIRequestContext): Promise<{ locale: string }[]> {
@@ -90,9 +101,9 @@ export async function openSignedIn(page: Page, account: Account, locale: string,
   await expect(page.locator("main h1")).toBeVisible();
 }
 
-/** Opens every closed badge row (C-9.a), so a check sees its reasons. */
+/** Opens both badges' details (C-9.a, 051e), so a check sees their reasons. */
 export async function openBadgeRows(page: Page): Promise<void> {
-  const closed = page.locator('[data-badge] > [aria-expanded="false"]');
+  const closed = page.locator('button[data-badge][aria-expanded="false"]');
   while ((await closed.count()) > 0) await closed.first().click();
 }
 

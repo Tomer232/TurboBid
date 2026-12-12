@@ -1,24 +1,33 @@
 import { screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { BadgeOut, ListingDetailOut, ReasonOut } from "@/lib/api/types";
 import { endingSoonListing, FACTS, liveListing, OWNERSHIP_WINDOW } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
-import { BadgeList } from "./BadgeList";
-import { indexFactSources, ReasonSources } from "./ReasonSources";
+import { BadgeReasons } from "./BadgeReasons";
+import { indexFactSources, ReasonSources, type EvidenceDocument } from "./ReasonSources";
+import type { BadgeView } from "./reason-text";
 
 const NOW = Date.parse("2026-12-04T10:00:00Z");
 const listing: ListingDetailOut = liveListing(NOW);
 
+interface ReasonsProps {
+  badges: BadgeOut[];
+  documents?: EvidenceDocument[];
+  view?: BadgeView;
+}
+
+/** Each badge's details as the evidence row's panel shows them. */
+function AllReasons({ badges, documents = listing.documents, view = "seller" }: ReasonsProps) {
+  const factSources = indexFactSources(documents, listing.facts);
+  return badges.map((badge) => (
+    <div key={badge.badge} data-badge={badge.badge}>
+      <BadgeReasons badge={badge} factSources={factSources} view={view} className="" />
+    </div>
+  ));
+}
+
 function renderBadges(locale: "en" | "he", badges: BadgeOut[] = listing.badges) {
-  return renderInApp(
-    <BadgeList
-      badges={badges}
-      documents={listing.documents}
-      facts={listing.facts}
-    />,
-    { locale },
-  );
+  return renderInApp(<AllReasons badges={badges} />, { locale });
 }
 
 function badgeRow(badge: string): HTMLElement {
@@ -27,27 +36,10 @@ function badgeRow(badge: string): HTMLElement {
   return row;
 }
 
-describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
-  it("shows Seller and Car in that order, whatever the API's order", () => {
-    renderBadges("en");
-    const names = [...document.querySelectorAll<HTMLElement>("[data-badge]")].map((row) => row.dataset.badge);
-    expect(names).toEqual(["seller", "car"]);
-  });
-
-  it("shows the name, the colour and the first colour reason in the closed row", () => {
-    renderBadges("en");
-    const summary = within(badgeRow("car")).getByRole("button");
-    expect(summary).toHaveAttribute("aria-expanded", "false");
-    expect(summary).toHaveTextContent("Car");
-    expect(summary).toHaveTextContent("Yellow");
-    expect(summary).toHaveTextContent("Insurance claims were reported");
-  });
-
-  it("AC-6: separates notices from the colour reason in English, with a document source's quote and page", async () => {
+describe("badge details from a listing-service without 051 fields (C-9.a, C-12.a, D-12.a)", () => {
+  it("AC-6: separates notices from the colour reason in English, with a document source's quote and page", () => {
     renderBadges("en");
     const car = badgeRow("car");
-    await userEvent.click(within(car).getByText("Car"));
-    expect(within(car).getByRole("button")).toHaveAttribute("aria-expanded", "true");
     const reasons = within(car).getAllByRole("listitem").filter((item) => item.querySelector("p"));
     expect(reasons.map((item) => item.querySelector("p")?.textContent)).toEqual([
       "Insurance claims were reported",
@@ -62,10 +54,9 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     expect(within(car).getByText("Based on 2 of 3 sources Missing: Service records")).toBeInTheDocument();
   });
 
-  it("AC-6: renders the same reasons from the Hebrew catalogue", async () => {
+  it("AC-6: renders the same reasons from the Hebrew catalogue", () => {
     renderBadges("he");
     const car = badgeRow("car");
-    await userEvent.click(within(car).getByText("הרכב"));
     expect(car).toHaveTextContent("הרכב שימש במקור לצרכים מסחריים או כחלק מצי רכב");
     expect(car).toHaveTextContent("דווח על תביעות ביטוח");
     expect(within(car).getByText("נזק חלקי לפגוש אחורי").closest("li")).toHaveTextContent(
@@ -103,7 +94,7 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     expect(row).not.toHaveTextContent("Stated by the seller");
   });
 
-  it("spec 047 AC-5: a reason whose claims report the buyer payload left out keeps its text and has no source line", async () => {
+  it("spec 047 AC-5: a reason whose claims report the buyer payload left out keeps its text and has no source line", () => {
     const claimsFound: ReasonOut = {
       rule_id: "car.claims_found",
       level: "colour",
@@ -112,14 +103,13 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
     };
     const notEnough: ReasonOut = { rule_id: "car.not_enough_shown", level: "notice", params: OWNERSHIP_WINDOW, fact_ids: [] };
     renderInApp(
-      <BadgeList
+      <AllReasons
         badges={[{ badge: "car", colour: "red", reasons: [claimsFound, notEnough], coverage: { present: 1, possible: 2, missing: [] } }]}
         documents={[]}
-        facts={listing.facts}
+        view="buyer"
       />,
     );
     const car = badgeRow("car");
-    await userEvent.click(within(car).getByText("Car"));
     expect(car).toHaveTextContent("Insurance claims were reported");
     expect(car.querySelectorAll("ul ul")).toHaveLength(0);
     expect(car).not.toHaveTextContent("Insurance claims report");
@@ -225,14 +215,6 @@ describe("badges on the seller page (C-9.a, C-12.a, D-12.a)", () => {
       }],
       coverage: { present: 2, possible: 3, missing: ["claims_report"] },
     }]);
-    expect(within(badgeRow("seller")).getByRole("button")).toHaveTextContent(sentence);
     expect(within(badgeRow("seller")).getByRole("listitem")).toHaveTextContent(sentence);
-  });
-
-  it("never shows a badge without a reason, and logs it", () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    renderBadges("en", [{ ...listing.badges[0], reasons: [] }]);
-    expect(document.querySelectorAll("[data-badge]")).toHaveLength(0);
-    expect(logged).toHaveBeenCalledOnce();
   });
 });

@@ -289,3 +289,39 @@ describe("home after a search (HM-13 to HM-18)", () => {
     expect(screen.getByText("טויוטה")).toHaveAttribute("dir", "auto");
   });
 });
+
+describe("Q-11, I-11, 049 §7 and 050.2: additional criteria", () => {
+  it.each([
+    ["en", "sports car", "up to 50,000 km", "Automatic", "under 80k"],
+    ["he", "רכב ספורט", "עד 50,000 ק״מ", "אוטומטית", "עד 80 אלף"],
+  ] as const)("in %s, removing a criterion keeps the others for this search and the next refinement", async (locale, sports, distance, gearbox, budget) => {
+    const category = { key: "category", label: sports };
+    const filters = { gearbox: "automatic" } as const;
+    const fetch = stubFetch(jsonResponse(200, answerWith({
+      filters, criteria: [category, { key: "max_mileage_km", label: distance }],
+    }, locale)));
+    renderHome(locale);
+    await find(sports);
+    fetch.mockResolvedValueOnce(jsonResponse(200, answerWith({ filters, criteria: [category] }, locale)));
+    await userEvent.click(document.querySelector('[data-filter="max_mileage_km"] button')!);
+    const kept = `${sports}, ${gearbox}`;
+    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toEqual({ text: kept });
+    expect(chipTexts()).toEqual([gearbox, sports]);
+    fetch.mockResolvedValueOnce(jsonResponse(200, answerWith({ filters, criteria: [category] }, locale)));
+    await find(budget);
+    expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({ text: `${kept}\n${budget}` });
+  });
+
+  it("shows a clarification as plain text without claiming an empty search or sending an oversized revision", async () => {
+    const fetch = stubFetch(jsonResponse(200, answerWith({
+      results: [], filters: {}, clarification: { question: "<b>Budget?</b>", choices: [{ label: "Budget", text: "x".repeat(501) }] },
+    })));
+    renderHome();
+    await find("80?");
+    expect(screen.getByText("<b>Budget?</b>")).toBeVisible();
+    expect(screen.queryByText("No live car matches this right now.")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Budget" }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("This is too long.");
+  });
+});

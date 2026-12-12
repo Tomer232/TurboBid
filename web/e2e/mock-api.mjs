@@ -3,12 +3,21 @@
 // and the seller's listings in memory. Listings are kept in their seller's shape: the seller gets
 // that view, anyone else the public one. POST /__reset restores the fixtures, with `extraLive`
 // more live cars when asked; GET /__calls lists the PATCH /users/me calls; GET /__bid_calls
-// lists the amount of every bid request, accepted or not.
+// lists the amount of every bid request, accepted or not. POST /__evaluate stands in for a
+// later 051 evaluation of a listing (spec 051e browser tests).
 import { createServer } from "node:http";
 import {
   asCard,
   asPublicView,
   asSellerView,
+  AUDI_FULL_COVERAGE,
+  audiDisclosureBadges,
+  carFinding,
+  claimsPeriodAction,
+  mileageConflictAction,
+  retainedCollisionBadges,
+  sellerDisclosure,
+  serviceGapAction,
   checkFailedListing,
   checkingListing,
   draftListing,
@@ -82,6 +91,7 @@ function reset({
   extraLive = 0, featuredPhotos = 5, featuredMazda = false, endingSoonHasUncoveredClaims = false,
   sellerComplete = false, endingSoonHasEmptyOwnershipWindow = false,
   audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
+  disclosure = null,
 } = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, featuredPhotos) };
@@ -112,6 +122,7 @@ function reset({
       },
     ];
   }
+  if (disclosure) Object.assign(live, disclosureState(disclosure));
   const sold = asSellerView(soldListing(now));
   const endingSoon = endingSoonListing(now);
   if (endingSoonHasEmptyOwnershipWindow) endingSoon.badges = greenBadges({});
@@ -133,7 +144,105 @@ function reset({
     checkingReads: {},
     documentReads: new Map(),
     idsGiven: 0,
+    revisions: 1,
+    acceptedChoices: [],
   };
+}
+
+/** Spec 051: the live car's badges and private actions under a named disclosure case. `audi`
+ * is 051 AC-2 with its one request; `actions` adds a service gap and a mileage conflict;
+ * `retained` is a complete seller with a collision verified under an earlier owner. */
+function disclosureState(name) {
+  const badges = name === "retained" ? retainedCollisionBadges() : audiDisclosureBadges();
+  const actions = {
+    audi: [claimsPeriodAction()],
+    actions: [claimsPeriodAction(), serviceGapAction(), mileageConflictAction()],
+    retained: [],
+  }[name];
+  return {
+    badges: badges.map((badge) => ({ ...badge, nudges: [] })),
+    badge_actions: actions,
+    evaluation_revision: 1,
+  };
+}
+
+function nextRevision(listing) {
+  state.revisions += 1;
+  listing.evaluation_revision = state.revisions;
+}
+
+function replaceBadge(listing, badge) {
+  listing.badges = listing.badges.map((current) => (current.badge === badge.badge ? { ...badge, nudges: [] } : current));
+}
+
+/** What a seller's accepted choice does to the evaluation (051c). Recording a gap's reason
+ * changes no badge; only a confirmed missed service or an acknowledged conflict is public. */
+function applyChoice(listing, action, choice) {
+  const original = [claimsPeriodAction(), serviceGapAction(), mileageConflictAction()].find(({ id }) => id === action.id);
+  if (choice === "dismiss") Object.assign(action, { dismissed: true, allowed_choices: ["reopen"] });
+  else if (choice === "reopen") Object.assign(action, { dismissed: false, allowed_choices: original.allowed_choices, response: null });
+  else {
+    action.response = choice;
+    action.allowed_choices = ["missed_service", "acknowledge_conflict"].includes(choice)
+      ? []
+      : [...original.allowed_choices.filter((value) => value !== "dismiss"), "reopen"];
+  }
+  const seller = listing.badges.find(({ badge }) => badge === "seller");
+  if (choice === "missed_service") {
+    replaceBadge(listing, carFinding({
+      colour: "yellow",
+      headline: "missed_service",
+      reasons: [{ rule_id: "car.service_overdue", level: "colour", params: { from: action.missing[0].start.date, to: action.missing[0].end.date }, fact_ids: [], source_categories: ["seller_statement"] }],
+    }));
+  }
+  if (choice === "acknowledge_conflict") {
+    replaceBadge(listing, sellerDisclosure({ groups: seller.completed_groups, conflict: true, coverage: seller.history_coverage }));
+  }
+}
+
+/** `PUT /listings/{id}/badge-actions/{action}` (051c): bound to the evaluation the seller saw.
+ * An identical replay of an accepted choice returns the current state; any other stale choice
+ * answers 409. */
+async function chooseBadgeAction(request, response, listing, actionId) {
+  const { evaluation_revision: revision, choice, confirmed } = await readJson(request);
+  if (!Number.isInteger(revision) || revision < 0) return problem(response, 422, "validation_error");
+  const current = () => send(response, 200, { evaluation_revision: listing.evaluation_revision, badge_actions: listing.badge_actions });
+  const action = listing.badge_actions?.find(({ id }) => id === actionId);
+  if (!action) return problem(response, 404, "badge_action_not_found");
+  if (listing.status === "closed") return problem(response, 409, "listing_closed");
+  const last = state.acceptedChoices.findLast((accepted) => accepted.listingId === listing.id && accepted.actionId === actionId);
+  if (last?.choice === choice && last?.revision === revision) return current();
+  if (revision !== listing.evaluation_revision) return problem(response, 409, "stale_badge_action");
+  const offered = [claimsPeriodAction(), serviceGapAction(), mileageConflictAction()].find(({ id }) => id === actionId);
+  if (!offered.allowed_choices.includes(choice) && !(choice === "reopen" && offered.allowed_choices.includes("dismiss"))) {
+    return problem(response, 422, "unsupported_choice");
+  }
+  if (["missed_service", "acknowledge_conflict"].includes(choice) && confirmed !== true) {
+    return problem(response, 422, "confirmation_required");
+  }
+  if (!action.allowed_choices.includes(choice)) return problem(response, 409, "invalid_badge_action");
+  applyChoice(listing, action, choice);
+  state.acceptedChoices.push({ listingId: listing.id, actionId, choice, revision });
+  nextRevision(listing);
+  return current();
+}
+
+/** `POST /__evaluate`: a later evaluation of a listing. `claims_covered` is the Audi's missing
+ * period confirmed by a recheck (Seller 2 to 3, still green; Car grey to green); `newer` only
+ * advances the revision, as a check finishing in another tab would. */
+function evaluateAgain({ listingId, change }) {
+  const listing = state.listings.find(({ id }) => id === listingId);
+  if (change === "claims_covered") {
+    replaceBadge(listing, sellerDisclosure({ groups: ["basics", "service", "claims"], coverage: AUDI_FULL_COVERAGE }));
+    replaceBadge(listing, carFinding({
+      colour: "green",
+      headline: "clear_period",
+      coverage: AUDI_FULL_COVERAGE,
+      reasons: [{ rule_id: "car.clean", level: "colour", params: AUDI_FULL_COVERAGE.requested, fact_ids: [] }],
+    }));
+    listing.badge_actions = listing.badge_actions.filter(({ kind }) => kind !== "missing_evidence");
+  }
+  nextRevision(listing);
 }
 
 /** A fresh UUID-shaped id for something the tests create, with a recognisable prefix. */
@@ -447,10 +556,13 @@ function advanceLiveDocuments(listing) {
       state.documentReads.set(document.id, 2);
     } else {
       Object.assign(document, readLiveDocument(document));
-      listing.badges = listing.badges.map((badge) => badge.badge === "seller" ? {
-        ...badge, colour: "yellow",
-        reasons: [{ rule_id: "seller.photo_colour_mismatch", level: "colour", params: {}, fact_ids: [] }],
-      } : badge);
+      // A 051 listing changes only through a new evaluation (POST /__evaluate in the tests).
+      if (listing.evaluation_revision === undefined) {
+        listing.badges = listing.badges.map((badge) => badge.badge === "seller" ? {
+          ...badge, colour: "yellow",
+          reasons: [{ rule_id: "seller.photo_colour_mismatch", level: "colour", params: {}, fact_ids: [] }],
+        } : badge);
+      }
       state.documentReads.delete(document.id);
     }
   }
@@ -776,6 +888,25 @@ function awaitingReply(response, user) {
 
 // ---------- find me a car ----------
 
+// Spec 049 §7: the conversation's refinements, one line per message, a later line winning.
+const REFINEMENTS = [
+  [/sports|ספורט/i, (filters) => filters],
+  [/80/, (filters) => ({ ...filters, max_price: 80000 })],
+  [/automatic only|רק אוטומט/i, (filters) => ({ ...filters, gearbox: "automatic" })],
+  [/manual too|גם ידנית/i, (filters) => ({ ...filters, gearbox: undefined })],
+];
+
+/** The filters of a refined search, or null when its words hold no refinement. */
+function refinedFilters(text) {
+  const lines = text.split("\n").filter((line) => REFINEMENTS.some(([words]) => words.test(line)));
+  if (lines.length === 0) return null;
+  let filters = {};
+  for (const line of lines) {
+    for (const [words, apply] of REFINEMENTS) if (words.test(line)) filters = apply(filters);
+  }
+  return filters;
+}
+
 const HEBREW_LETTER = /[֐-׿]/;
 
 // The filters of "two filters": two chips to take off one at a time (spec 020 AC-15).
@@ -787,6 +918,7 @@ const PLATE_ALONE = /^\s*\d[\d\s-]{5,9}\d\s*$/;
 
 /** `POST /listings/find`, faked from the words: "nothing" finds no live car, "limit" is over
  * the rate limit, "down" is agent-service failing, "two filters" applies two filters only;
+ * the refinements of spec 049 apply theirs, a later line winning;
  * selling words or a plate alone are the `sell` intent, with no filters and no cars (SL-3);
  * anything else finds the two live cars. */
 async function find(request, response) {
@@ -799,6 +931,31 @@ async function find(request, response) {
     return send(response, 200, { ...answer, intent: "sell", filters: {}, results: [] });
   }
   if (text.includes("nothing")) return send(response, 200, { ...answer, results: [] });
+  const refined = refinedFilters(text);
+  if (refined) {
+    const results = answer.results.filter(({ listing }) => !refined.max_price || (listing.current_price ?? listing.starting_price) <= refined.max_price);
+    const he = language === "he";
+    const sports = he ? "רכב ספורט" : "sports car";
+    const criteria = /sports|ספורט/i.test(text) ? [{ key: "category", label: sports }] : [];
+    const found = { ...answer, filters: refined, results, criteria };
+    if (text.endsWith("80?")) {
+      return send(response, 200, {
+        ...found, filters: {}, results: [],
+        clarification: {
+          question: he ? "מה הכוונה ב־80?" : "What does 80 mean?",
+          choices: [{ label: he ? "תקציב" : "Budget", text: he ? "רכב ספורט עד 80 אלף" : "sports car up to 80k" }],
+        },
+      });
+    }
+    if (/up to 80k|ספורט עד 80 אלף/.test(text)) {
+      return send(response, 200, {
+        ...found, results: [],
+        notices: [he ? "אין מידע על הטווח" : "Range is unknown"],
+        alternatives: [{ label: he ? "ללא הגבלת מחיר" : "Remove price cap", text: sports }],
+      });
+    }
+    return send(response, 200, found);
+  }
   if (text.includes("two filters")) return send(response, 200, { ...answer, filters: TWO_FILTERS });
   if (text.includes("green badges") || text.includes("תגים ירוקים")) {
     return send(response, 200, { ...answer, filters: { green: ["seller", "car"], no_red: true } });
@@ -807,7 +964,7 @@ async function find(request, response) {
 }
 
 async function listingRoute(request, response, apiPath) {
-  const match = /^\/listings\/([^/]+)(?:\/(bids|questions|submit|photos|documents)(?:\/([^/]+)(\/recheck)?)?)?$/.exec(apiPath);
+  const match = /^\/listings\/([^/]+)(?:\/(bids|questions|submit|photos|documents|badge-actions)(?:\/([^/]+)(\/recheck)?)?)?$/.exec(apiPath);
   const listing = match && state.listings.find((candidate) => candidate.id === match[1]);
   const user = sessionUser(request);
   const isSeller = Boolean(listing && user?.id === listing.seller.id);
@@ -828,8 +985,10 @@ async function listingRoute(request, response, apiPath) {
   if (part === "questions") return listQuestions(response, listing);
   if (part) {
     if (!user) return problem(response, 401, "not_authenticated");
+    if (part === "badge-actions" && !isSeller) return problem(response, 404, "listing_not_found");
     if (!isSeller) return problem(response, 403, "not_owner");
     if (part === "submit") return submit(response, listing, user);
+    if (part === "badge-actions" && method === "PUT") return chooseBadgeAction(request, response, listing, fileId);
     if (part === "documents" && recheck && method === "POST") return recheckDocument(response, listing, fileId);
     if (method === "DELETE") return removeFile(response, listing, part, fileId);
     return part === "photos" ? addPhoto(request, response, listing) : addDocument(request, response, listing);
@@ -850,6 +1009,10 @@ async function route(request, response) {
 
   if (path === "/__reset" && method === "POST") {
     reset(await readJson(request));
+    return send(response, 204);
+  }
+  if (path === "/__evaluate" && method === "POST") {
+    evaluateAgain(await readJson(request));
     return send(response, 204);
   }
   if (path === "/__calls") return send(response, 200, state.languageCalls);

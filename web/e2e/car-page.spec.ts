@@ -174,7 +174,7 @@ test.describe("AC-26 (CP-13, CP-14): asking from the chat bar", () => {
 test.describe("spec 046: the car page after the canvas review", () => {
   test("AC-5 (RV-6): no colour check box; the badges are still there", async ({ page }) => {
     await page.goto(`/en${LIVE_LISTING}`);
-    await expect(page.locator('#checks-heading + ul [data-badge="car"]')).toBeVisible();
+    await expect(page.locator('[data-badge-row] [data-badge="car"]')).toBeVisible();
     await expect(page.getByText("Exterior colour check")).toHaveCount(0);
     await page.goto(`/he${LIVE_LISTING}`);
     await expect(page.getByText("בדיקת צבע חיצוני")).toHaveCount(0);

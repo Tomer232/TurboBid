@@ -349,8 +349,9 @@ export function liveListingBids(nowMs) {
 export function asCard(listing) {
   const card = {
     ...listing,
-    badges: listing.badges.map(({ badge, colour, reasons }) => ({
+    badges: listing.badges.map(({ badge, colour, reasons, seller_level, headline_code }) => ({
       badge, colour, has_notice: reasons.some((reason) => reason.level === "notice"),
+      ...(seller_level === undefined ? {} : { seller_level, headline_code }),
     })),
   };
   delete card.documents;
@@ -449,7 +450,11 @@ export function sellerLiveListing(nowMs) {
 export function asPublicView(listing) {
   const view = {
     ...listing,
-    badges: listing.badges.map(({ badge, colour, reasons, coverage }) => ({ badge, colour, reasons, coverage })),
+    badges: listing.badges.map((badge) => {
+      const visible = { ...badge };
+      delete visible.nudges;
+      return visible;
+    }),
     documents: listing.documents
       .filter((document) => document.status === "read" && document.document_type)
       .map(({ id, document_type, issue_date, issue_date_found, facts }) => ({
@@ -468,6 +473,8 @@ export function asPublicView(listing) {
   delete view.reserve_price;
   delete view.status_reason;
   delete view.mileage_nudges;
+  delete view.badge_actions;
+  delete view.evaluation_revision;
   return view;
 }
 
@@ -865,5 +872,164 @@ export function findAnswer(nowMs, language) {
     language,
     ranking: "blended",
     results: listings.map((listing, index) => ({ listing: asCard(listing), why: FIND_WHY[language][index] })),
+  };
+}
+
+// ---------- spec 051: disclosure levels, coverage and private actions ----------
+
+/** @typedef {import("../src/lib/api/types").BadgeOut} BadgeOut */
+/** @typedef {import("../src/lib/api/types").BadgeActionOut} BadgeActionOut */
+
+/** 051 AC-2: owned since July 2024 (month only), claims evidence from August 2026, evaluated
+ * in December 2026 with the 30-day reporting lag. */
+export const AUDI_COVERAGE = {
+  requested: { from: "2024-07-01", to: "2026-11-12" },
+  covered: [{ from: "2026-08-01", to: "2026-11-12" }],
+  uncovered: [{ from: "2024-07-01", to: "2026-07-31" }],
+  covered_days: 104,
+  requested_days: 865,
+  precision: "month",
+};
+
+/** The same period, wholly covered (051 AC-3). */
+export const AUDI_FULL_COVERAGE = {
+  ...AUDI_COVERAGE,
+  covered: [AUDI_COVERAGE.requested],
+  uncovered: [],
+  covered_days: 865,
+};
+
+/** A Seller badge under 051: the level follows the earned groups unless basics are missing.
+ * @param {{ groups: Array<"basics" | "service" | "claims">, conflict?: boolean, coverage?: object | null, reasons?: object[] }} options
+ * @returns {BadgeOut} */
+export function sellerDisclosure({ groups, conflict = false, coverage = AUDI_COVERAGE, reasons }) {
+  const level = groups.includes("basics") ? groups.length : null;
+  return {
+    badge: "seller",
+    colour: conflict ? "red" : level === null ? "grey" : "green",
+    seller_level: level,
+    headline_code: conflict ? "conflict" : level === null ? "no_basics" : "level",
+    completed_groups: groups,
+    history_coverage: coverage,
+    reasons: reasons ?? [{ rule_id: "seller.complete", level: "colour", params: AUDI_COVERAGE.requested, fact_ids: [] }],
+    coverage: { present: groups.length, possible: 3, missing: [] },
+  };
+}
+
+/** A Car badge under 051: its finding, the period checked and any earlier findings.
+ * @param {{ colour: "green" | "yellow" | "red" | "grey", headline: string, reasons: object[], coverage?: object | null }} options
+ * @returns {BadgeOut} */
+export function carFinding({ colour, headline, reasons, coverage = AUDI_COVERAGE }) {
+  return {
+    badge: "car",
+    colour,
+    seller_level: null,
+    headline_code: headline,
+    history_coverage: coverage,
+    reasons,
+    coverage: { present: 2, possible: 3, missing: [] },
+  };
+}
+
+/** 051 AC-2: Seller 2 (basics and two routine visits), Car grey with partial history. */
+export function audiDisclosureBadges() {
+  return [
+    sellerDisclosure({ groups: ["basics", "service"] }),
+    carFinding({
+      colour: "grey",
+      headline: "partial_history",
+      reasons: [{ rule_id: "car.not_enough_shown", level: "colour", params: AUDI_COVERAGE.requested, fact_ids: [] }],
+    }),
+  ];
+}
+
+/** 051 AC-3, AC-7: Seller 3 and clear current history, with a collision verified in 2020
+ * under an earlier owner. The retained finding carries no source ids. */
+export function retainedCollisionBadges() {
+  return [
+    sellerDisclosure({ groups: ["basics", "service", "claims"], coverage: AUDI_FULL_COVERAGE }),
+    carFinding({
+      colour: "yellow",
+      headline: "collision_documented",
+      coverage: AUDI_FULL_COVERAGE,
+      reasons: [
+        {
+          rule_id: "car.body_repair",
+          level: "colour",
+          params: { date: "2020-03-01", precision: "month" },
+          fact_ids: [],
+          source_categories: ["vehicle_history"],
+        },
+        { rule_id: "car.clean", level: "colour", params: AUDI_COVERAGE.requested, fact_ids: [] },
+        { rule_id: "car.structure_or_lpg", level: "notice", params: {}, fact_ids: [] },
+      ],
+    }),
+  ];
+}
+
+/** 051c: the Audi's one request: the uncovered claims period, never the previous owner's
+ * papers.
+ * @returns {BadgeActionOut} */
+export function claimsPeriodAction() {
+  return {
+    id: "ac000000-0000-4000-8000-000000000001",
+    kind: "missing_evidence",
+    reason_code: "claims_history_missing",
+    item: "claims_history",
+    source_values: [],
+    missing: [{ start: { date: AUDI_COVERAGE.uncovered[0].from, precision: "month" }, end: { date: AUDI_COVERAGE.uncovered[0].to, precision: "month" } }],
+    document_types: ["claims_report"],
+    affected_groups: ["car", "seller.claims"],
+    consequence: "disclosure_gain",
+    prompt: true,
+    response: null,
+    allowed_choices: ["dismiss"],
+    dismissed: false,
+    blocking: false,
+  };
+}
+
+/** 051c: more than 24 months without a documented routine visit.
+ * @returns {BadgeActionOut} */
+export function serviceGapAction() {
+  return {
+    id: "ac000000-0000-4000-8000-000000000002",
+    kind: "service_gap",
+    reason_code: "service_gap",
+    item: "routine_service",
+    source_values: [],
+    missing: [{ start: { date: "2024-11-01", precision: "month" }, end: { date: "2026-12-12", precision: "day" } }],
+    document_types: ["garage_invoice"],
+    affected_groups: ["seller.service"],
+    consequence: "service_question",
+    prompt: true,
+    response: null,
+    allowed_choices: ["dismiss", "serviced_without_records", "stored_unused", "missed_service"],
+    dismissed: false,
+    blocking: false,
+  };
+}
+
+/** 051 AC-8: a typed mileage the dashboard photo contradicts, above the registry floor.
+ * @returns {BadgeActionOut} */
+export function mileageConflictAction() {
+  return {
+    id: "ac000000-0000-4000-8000-000000000003",
+    kind: "seller_conflict",
+    reason_code: "mileage_contradicts_odometer",
+    item: "mileage",
+    source_values: [
+      { field: "mileage", source: "seller", document_type: null, value: 60000 },
+      { field: "mileage", source: "document", document_type: "odometer_photo", value: 85000 },
+    ],
+    missing: [],
+    document_types: ["odometer_photo"],
+    affected_groups: ["seller.basics"],
+    consequence: "seller_red",
+    prompt: true,
+    response: null,
+    allowed_choices: ["acknowledge_conflict"],
+    dismissed: false,
+    blocking: false,
   };
 }

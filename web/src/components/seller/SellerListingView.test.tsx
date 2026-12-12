@@ -4,6 +4,8 @@ import { ApiError } from "@/lib/api/request";
 import type { CarCard, ColourCheck, SellerListingDetailOut, SellerListingDocumentOut, UserOut } from "@/lib/api/types";
 import { uploadFile } from "@/lib/api/upload";
 import {
+  audiDisclosureBadges,
+  claimsPeriodAction,
   asPublicView,
   asSellerView,
   checkFailedListing,
@@ -240,12 +242,32 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
     renderSellerPage(sellerLiveListing(NOW));
     await settle();
 
-    const rows = [...document.querySelectorAll<HTMLElement>("[data-badge]")];
-    expect(rows.map((row) => row.dataset.badge)).toEqual(["seller", "car"]);
-    const car = rows[1];
-    fireEvent.click(within(car).getByText("Car"));
+    const controls = [...document.querySelectorAll<HTMLElement>("[data-badge]")];
+    expect(controls.map((control) => control.dataset.badge)).toEqual(["seller", "car"]);
+    fireEvent.click(controls[1]);
+    const car = document.getElementById("badge-panel-car")!;
+    expect(car).toBeVisible();
     expect(car).toHaveTextContent("Ministry of Transport registry, data as of 01/12/2026");
     expect(car).toHaveTextContent("Insurance claims report, page 2");
+  });
+
+  it("051c, 051e: a listing-service with private actions shows the buyer preview and one list in place of the nudges", async () => {
+    const listing = {
+      ...sellerLiveListing(NOW),
+      badges: audiDisclosureBadges().map((badge) => ({ ...badge, nudges: [] })),
+      badge_actions: [claimsPeriodAction()],
+      evaluation_revision: 1,
+    };
+    stubApi({ listing });
+    renderSellerPage(listing);
+    await settle();
+
+    expect(document.getElementById("badge-control-seller")).toHaveTextContent("Seller disclosure 2 of 3");
+    expect(document.getElementById("badge-control-car")).toHaveTextContent("Partial vehicle history");
+    expect(screen.queryByRole("region", { name: "Improve your checks" })).not.toBeInTheDocument();
+    const actions = section("What you can still add");
+    expect(within(actions).getAllByRole("listitem")).toHaveLength(1);
+    expect(actions).toHaveTextContent("Missing period: 07/2024 – 07/2026.");
   });
 
   it("AC-24: each nudge names its document type and has an upload action", async () => {
@@ -358,7 +380,7 @@ describe("live document checks (D-1, D-4, D-15, NF-24.a)", () => {
     expect(within(section("Documents")).getAllByText("new-licence.pdf")).toHaveLength(1);
     expect(within(section("Documents")).getByRole("alert")).toHaveTextContent("This file is already on the listing.");
     expect(screen.getByRole("progressbar", { name: "Uploading still-sending.png" })).toBeInTheDocument();
-    expect(document.querySelector('[data-badge="seller"] [data-colour="yellow"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-badge="seller"] [data-segment="basics"]')).toHaveClass("text-seller");
     const reads = listingReads(fetchMock, listing.id);
     await poll(3);
     expect(listingReads(fetchMock, listing.id)).toBe(reads);

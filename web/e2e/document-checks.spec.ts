@@ -56,7 +56,7 @@ for (const locale of ["en", "he"] as const) {
       await expect(status).toContainText(result, { timeout: 10_000 });
       await expect(rows).toContainText(`(${t.verified})`);
       if (!inChat) {
-        await expect(page.locator('[data-badge="seller"] [data-colour]')).toHaveAttribute("data-colour", "yellow");
+        await expect(page.locator('[data-badge="seller"] [data-segment="basics"]')).toHaveClass(/text-seller/);
       } else {
         await expect(rows.getByRole("group", { name: t.visits }).getByRole("listitem")).toHaveCount(2);
       }
