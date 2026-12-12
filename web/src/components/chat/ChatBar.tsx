@@ -2,7 +2,7 @@
 
 import { ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { ContextLine } from "@/components/conversation/ContextLine";
 import { useConversation } from "@/components/conversation/ConversationProvider";
@@ -70,6 +70,7 @@ interface ChatBarProps {
   inputRef?: Ref<HTMLInputElement>;
   /** Spec 024 SW-1: buttons between the input and the submit button (home only). */
   tools?: ReactNode;
+  onCompare?: (label: string) => void;
 }
 
 /** CB-1 to CB-8: the one input bar floating at the bottom of the window, the thin card above
@@ -91,10 +92,19 @@ export function ChatBar({
   onCloseNotice,
   inputRef,
   tools,
+  onCompare,
 }: ChatBarProps) {
   const t = useTranslations("chat");
   const hydrated = useHydrated();
   const { composerSlot } = useConversation();
+  const form = useRef<HTMLFormElement>(null);
+
+  // The browser can accept typing before React attaches the input's change handler.
+  useLayoutEffect(() => {
+    if (hydrated) return;
+    const input = form.current?.elements.namedItem("text");
+    if (input instanceof HTMLInputElement && input.value !== text) onTextChange(input.value);
+  }, [hydrated, onTextChange, text]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,8 +129,8 @@ export function ChatBar({
           </Button>
         </Card>
       )}
-      <ContextLine />
-      <form id={CHAT_BAR_ID} tabIndex={-1} className={BAR} onSubmit={submit} noValidate aria-busy={pending}>
+      <ContextLine onCompare={pending ? undefined : onCompare} />
+      <form ref={form} id={CHAT_BAR_ID} tabIndex={-1} className={BAR} onSubmit={submit} noValidate aria-busy={pending}>
         <span className={AGENT_MARK} aria-hidden="true">
           <ScanText size={20} strokeWidth={1.75} />
         </span>

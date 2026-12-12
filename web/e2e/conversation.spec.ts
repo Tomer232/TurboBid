@@ -302,6 +302,8 @@ for (const locale of LOCALES) {
       await expect(table.getByRole("columnheader")).toHaveText([titleA, titleB]);
       await expect(page.getByText(words(locale).comparison_private)).toBeVisible();
       await expect(chatInput(page)).toHaveValue("");
+      await contextLine(page).getByRole("button", { name: words(locale).compare_privately }).click();
+      await expect(conversation(page).locator('[data-turn="comparison"]')).toHaveCount(2);
       expect(posts).toEqual([]);
     });
 

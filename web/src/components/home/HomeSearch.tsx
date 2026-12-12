@@ -161,7 +161,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
   function compare(words: string) {
     const { turn, inChat } = conversation.compare(words);
     setText("");
-    if (!inChat) setNotice({ kind: "comparison", turn });
+    setNotice(inChat ? null : { kind: "comparison", turn });
   }
 
   /** SW-3, SW-14: a file from the attach or camera icon. */
@@ -231,6 +231,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
         text={text}
         onTextChange={setText}
         onSubmit={submit}
+        onCompare={selling ? undefined : compare}
         pending={finding || sell.pending !== null}
         disabled={sessionLoading}
         pendingMessage={pendingMessage}

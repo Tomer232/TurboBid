@@ -83,12 +83,27 @@ export function refinedSearchText(searchSoFar: string, words: string): string {
   return [searchSoFar, words.trim()].join("\n");
 }
 
-// Hebrew "compare" starts השוו, להשוו or תשוו; שווה alone means "worth", not "compare".
-const COMPARISON_WORDS = /\bcompare\b|\bcomparison\b|\bversus\b|\bvs\.?(?=\s|$)|(?:^|\s)(?:ל?השוו|תשוו)/iu;
+// §7: a reference to both cars takes precedence over evidence terms such as mileage.
+const TWO_CARS_EN = /\b(?:(?:two|both|2) (?:cars|vehicles|listings)|both of them|these two|those two|(?:other|previous|first|second|last) (?:one|car|vehicle|listing))\b/iu;
+const TWO_CARS_HE = /(?:שני|שתי) (?:ה?(?:רכבים|מכוניות|מודעות)|אלה|אלו)|(?:הרכב|המכונית|המודעה) (?:הקודמ|האחר|הראשו|השני)/u;
+const COMPARE = /\b(?:compare|comparison|comparing)\b|(?:^|\s)(?:ל?השוו|תשוו|השוה|תשוה)/iu;
+const VERSUS = /\b(?:versus|vs)\b|(?:^|\s)(?:מול|לעומת)(?:\s|$)/iu;
+const UNCLEAR_EN = /\b(?:which (?:one|is|of|has|would|do|car|vehicle)|between (?:them|the two)|cheaper|more expensive|better than|difference between|both of these|they differ|the other|either of them)\b/iu;
+const UNCLEAR_HE = /איזה מהם|איזו מהן|מי מהם|מי מהן|בין שניהם|בין שתיהן|ביניהם|ביניהן|מה ההבדל|יותר זול|זול יותר|עדיף|שניהם|שתיהן/u;
 
-/** §7: an explicit request to compare cars, answered from public facts in the browser only. */
 export function asksForComparison(words: string): boolean {
-  return COMPARISON_WORDS.test(words);
+  const text = words.trim().replace(/\s+/g, " ");
+  if (TWO_CARS_EN.test(text) || TWO_CARS_HE.test(text) || COMPARE.test(text)) return true;
+  // A mileage check against the dashboard compares two sources on the same listing.
+  const odometer = /\bodometer\b|מד (?:המרחק|הקילומטרים)/iu.test(text);
+  const mileage = /\bmileage\b|קילומטראז/iu.test(text);
+  return VERSUS.test(text) && !(odometer && mileage);
+}
+
+/** Unclear references never reach the public question endpoint. Ask for a narrower question. */
+export function mayReferToOtherCar(words: string): boolean {
+  const text = words.replace(/\s+/g, " ");
+  return UNCLEAR_EN.test(text) || UNCLEAR_HE.test(text);
 }
 
 /** The two most recently opened distinct cars, newest last, or null with fewer than two. */
