@@ -21,11 +21,12 @@ import { useCarousel, type Carousel } from "./useCarousel";
 
 const ACTION = "inline-flex min-h-12 items-center gap-2 rounded-sm px-5 font-semibold whitespace-nowrap no-underline";
 
-const HEADLINE = "type-display text-[clamp(48px,5.4vw,96px)] leading-[0.88] wrap-anywhere";
+// The page can share the viewport with chat. Size the name against the spread itself.
+const HEADLINE = "type-display text-[clamp(38px,4.8cqi,80px)] leading-[0.95] wrap-anywhere";
 
 // The header's wordmark at the headline's size: condensed italic capitals, "Bid" in vermilion.
 const WORDMARK =
-  "font-wordmark text-[clamp(48px,5.4vw,96px)] leading-[0.88] font-extrabold tracking-[-0.05em] whitespace-nowrap text-ink italic";
+  "font-wordmark text-[clamp(48px,5.4cqi,96px)] leading-[0.88] font-extrabold tracking-[-0.05em] whitespace-nowrap text-ink italic";
 
 // The cross-fade between covers; reduced motion switches at once. Anchored to the top right so
 // the orange DEMO label printed in that corner of the demo photos is never cropped, and keeps the
@@ -218,11 +219,11 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
       aria-labelledby={listing ? undefined : "masthead-title"}
       {...carousel.holdHandlers}
       className={cn(
-        "-mx-4 -mt-6 grid border-b border-ink md:-mx-[clamp(16px,4.3vw,56px)]",
+        "@container -mx-4 -mt-6 grid border-b border-ink md:-mx-[clamp(16px,4.3vw,56px)]",
         listing && "grid-cols-[0.82fr_1.18fr] max-lg:grid-cols-1",
       )}
     >
-      <div className="flex min-w-0 flex-col justify-center gap-8 px-[clamp(16px,4.3vw,56px)] py-[clamp(28px,4vw,58px)]">
+      <div className="flex min-w-0 flex-col justify-center gap-8 px-[clamp(16px,3cqi,56px)] py-[clamp(28px,4cqi,58px)]">
         {listing ? <CarOnSale listing={listing} /> : <BrandHeadline />}
         <Actions />
       </div>

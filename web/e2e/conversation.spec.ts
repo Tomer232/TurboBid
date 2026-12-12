@@ -119,6 +119,62 @@ for (const locale of LOCALES) {
   }
 
   test.describe(`${locale}, desktop`, () => {
+    test("049 §2, §4, CB-7: failed refinement keeps the last results through logo and Back", async ({ page }) => {
+      await page.setViewportSize({ width: 1900, height: 900 });
+      await openHome(page, locale);
+      const finds = recordPosts(page, (path) => path.endsWith("/listings/find"));
+      await send(page, "sports car");
+      await page.route("**/api/listing/listings/find", (route) =>
+        route.fulfill({ status: 503, json: { status: 503, code: "find_unavailable", request_id: "offline" } }),
+      );
+      await send(page, "under 80k");
+      const failed = conversation(page).getByText(words(locale).search_failed);
+      await expect(failed).toBeVisible();
+      await expect(conversation(page).getByRole("alert")).toBeVisible();
+      const results = page.locator("main [data-filter]");
+      await expect(results).toHaveCount(1);
+      const car = page.locator(`main a[href$="${CAR_A}"]`).first();
+      const column = page.locator("[data-conversation] > div").last();
+      for (const via of ["logo", "back"]) {
+        await car.click();
+        await expect(page).toHaveURL(new RegExp(`${CAR_A}$`));
+        await expect(conversation(page).getByRole("alert")).toHaveCount(0);
+        await column.evaluate((element) => element.scrollTo(0, 500));
+        if (via === "logo") await page.getByRole("link", { name: "TurboBid" }).click();
+        else await page.goBack();
+        await expect(page).toHaveURL(new RegExp(`/${locale}$`));
+        await expect(failed).toBeVisible();
+        await expect(conversation(page).getByRole("alert")).toHaveCount(0);
+        await expect(results).toHaveCount(1);
+        await expect(car).toBeInViewport();
+        await expect(column).toHaveJSProperty("scrollTop", 0);
+      }
+      expect(finds).toHaveLength(2);
+      await page.getByRole("button", { name: (CATALOGUE[locale].find as Record<string, string>).back }).click();
+      await expect(page.locator("main h1")).toBeInViewport();
+      // The reported 1900px display at 125% zoom, then the smallest split layout.
+      for (const width of [1520, 1200]) {
+        await page.setViewportSize({ width, height: 695 });
+        const lines = await page.locator("main h1 bdi").evaluate(async (title) => {
+          await document.fonts.ready;
+          // Exercise a longer make than the fixture's Mazda without changing the API fixture.
+          title.textContent = "Volkswagen Polo GTI";
+          const make = document.createRange();
+          make.setStart(title.firstChild!, 0);
+          make.setEnd(title.firstChild!, "Volkswagen".length);
+          return make.getClientRects().length;
+        });
+        expect(lines).toBe(1);
+        await expectNoSidewaysScroll(page);
+        expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(695);
+        const header = await page.locator("header").first().boundingBox();
+        const pane = await column.boundingBox();
+        expect(pane!.y).toBe(header!.height);
+        expect(pane!.y + pane!.height).toBe(695);
+        await expect(conversation(page).locator("#chat-bar")).toBeInViewport({ ratio: 1 });
+      }
+    });
+
     test("§1, §2, §7: refinements keep the search, the second turn opens the chat column, and a search comes back", async ({ page }) => {
       const finds = recordPosts(page, (path) => path === "/api/listing/listings/find");
       const [sports, under80, automatic, manualToo] = SEARCHES[locale];

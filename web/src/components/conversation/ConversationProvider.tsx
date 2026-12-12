@@ -156,7 +156,6 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
   const wide = useWideScreen();
   const [history, setHistory] = useState<History>(EMPTY_HISTORY);
   const [search, setSearch] = useState<Search | null>(null);
-  if (pathname !== "/" && search) setSearch(null);
   const [subject, setSubject] = useState<Subject | null>(null);
   const [paneOfRoute, setPaneOfRoute] = useState<{ route: string; pane: Pane }>({ route: pathname, pane: "page" });
   const [composerSlot, setComposerElement] = useState<HTMLElement | null>(null);
