@@ -273,6 +273,9 @@ class Listing(Base):
     registry_data_date: Mapped[date | None] = mapped_column(Date)
     # Spec 017 CA-1: which submission the running check belongs to; submit adds one.
     check_attempt: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
+    # Spec 051c: advances with every evaluation and every accepted seller action choice, so
+    # a choice made on an older view of the evidence is refused.
+    evaluation_revision: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
 
     def title_in(self, locale: str) -> str:
         return self.title_he if locale == "he" else self.title_en
@@ -540,6 +543,63 @@ class Badge(Base):
     coverage: Mapped[dict] = mapped_column(JSONB)
     nudges: Mapped[list] = mapped_column(JSONB)
     evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BadgeActionKind(enum.StrEnum):
+    missing_evidence = "missing_evidence"
+    service_gap = "service_gap"
+    seller_conflict = "seller_conflict"
+
+
+class BadgeActionResponse(enum.StrEnum):
+    serviced_without_records = "serviced_without_records"
+    stored_unused = "stored_unused"
+    missed_service = "missed_service"
+    acknowledge_conflict = "acknowledge_conflict"
+
+
+class BadgeAction(Base):
+    """Spec 051c: one private action for the listing's seller, keyed by its gap.
+
+    Never part of a buyer response. `active` is false once the gap no longer appears in the
+    current evaluation; the row is kept so a dismissal or answer survives the gap's return.
+    """
+
+    __tablename__ = "badge_actions"
+    __table_args__ = (
+        UniqueConstraint("listing_id", "gap_key"),
+        CheckConstraint(f"kind IN ({_in(BadgeActionKind)})", name="kind"),
+        CheckConstraint(
+            f"response IS NULL OR response IN ({_in(BadgeActionResponse)})", name="response"
+        ),
+        CheckConstraint("NOT (dismissed AND response IS NOT NULL)", name="dismissed_or_answered"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id")
+    )
+    seller_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
+    )
+    gap_key: Mapped[str] = mapped_column(String(32))
+    kind: Mapped[str] = mapped_column(String(24))
+    reason_code: Mapped[str] = mapped_column(String(64))
+    item: Mapped[str] = mapped_column(String(64))
+    # Affected groups, document types, missing periods, source values, blocking and prompt.
+    detail: Mapped[dict] = mapped_column(JSONB)
+    active: Mapped[bool] = mapped_column(Boolean)
+    dismissed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
+    response: Mapped[str | None] = mapped_column(String(32))
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The seller fact a confirmed missed service becomes, so a finding names its source.
+    answer_fact_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # The last accepted choice and the revision it was made on, to recognise a replay.
+    last_choice: Mapped[str | None] = mapped_column(String(32))
+    last_choice_revision: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Photo(Base):

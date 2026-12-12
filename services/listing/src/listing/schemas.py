@@ -823,6 +823,75 @@ class ListingDetailOut(ListingOut):
     )
 
 
+# ---------- private seller actions (spec 051c) ----------
+
+BadgeActionKindCode = Literal["missing_evidence", "service_gap", "seller_conflict"]
+BadgeActionChoiceCode = Literal[
+    "dismiss",
+    "reopen",
+    "serviced_without_records",
+    "stored_unused",
+    "missed_service",
+    "acknowledge_conflict",
+]
+BadgeActionResponseCode = Literal[
+    "serviced_without_records", "stored_unused", "missed_service", "acknowledge_conflict"
+]
+
+
+class BadgeActionDateOut(BaseModel):
+    date: date
+    precision: Literal["day", "month"]
+
+
+class BadgeActionPeriodOut(BaseModel):
+    start: BadgeActionDateOut
+    end: BadgeActionDateOut
+
+
+class BadgeActionSourceOut(BaseModel):
+    """One side of a contradiction. Values are the seller's entry, a field read from the
+    seller's own document or the registry's value, never a file reference."""
+
+    source: Literal["seller", "document", "registry"]
+    field: str
+    value: str | int
+    document_type: DocumentTypeCode | None
+
+
+class BadgeActionOut(BaseModel):
+    id: uuid.UUID = Field(description="Opaque; private to the seller")
+    kind: BadgeActionKindCode
+    reason_code: str = Field(description="Labelled by `badge_actions.<reason_code>` in web")
+    item: str = Field(description="The missing evidence or the contradicted field")
+    affected_groups: list[str] = Field(
+        description="`seller.basics`, `seller.service`, `seller.claims` or `car`"
+    )
+    document_types: list[DocumentTypeCode] = Field(description="Uploads that would answer it")
+    missing: list[BadgeActionPeriodOut] = Field(description="Missing dates, with precision")
+    source_values: list[BadgeActionSourceOut] = Field(description="Both sides of a conflict")
+    blocking: bool = Field(description="A hard block: correction or replacement only")
+    prompt: bool = Field(description="False: show quietly, without a request or notification")
+    consequence: Literal["disclosure_gain", "car_history", "seller_red", "service_question"]
+    allowed_choices: list[BadgeActionChoiceCode]
+    dismissed: bool
+    response: BadgeActionResponseCode | None
+
+
+class BadgeActionChoiceIn(RequestModel):
+    evaluation_revision: int = Field(ge=0, description="From the seller's listing detail")
+    choice: BadgeActionChoiceCode
+    confirmed: bool = Field(
+        default=False,
+        description="Required true for `missed_service` and `acknowledge_conflict`",
+    )
+
+
+class BadgeActionsOut(BaseModel):
+    evaluation_revision: int
+    badge_actions: list[BadgeActionOut]
+
+
 class SellerListingDetailOut(SellerListingOut):
     """One listing as its seller sees it (V-2): nudges, every document, unverified facts."""
 
@@ -838,6 +907,12 @@ class SellerListingDetailOut(SellerListingOut):
     mileage_nudges: list[DocumentTypeCode] = Field(
         description="Spec 019 ME-6: documents that would confirm a seller-reported mileage"
     )
+    evaluation_revision: int = Field(
+        description="Spec 051c: send it back with a badge action choice"
+    )
+    badge_actions: list[BadgeActionOut] = Field(
+        description="Spec 051c: the seller's private actions, one per gap or contradiction"
+    )
 
 
 class LicenceMismatchOut(BaseModel):
@@ -849,7 +924,7 @@ class LicenceMismatchOut(BaseModel):
 class BlockedOut(BaseModel):
     """Why evaluate stopped a `checking` listing (C-2, spec 019 ME-1)."""
 
-    code: Literal[LicenceBlockCode, "mileage_evidence_missing"]
+    code: Literal[LicenceBlockCode, "mileage_evidence_missing", "seller_review_required"]
     fields: list[LicenceMismatchOut] = Field(
         description="The differing licence fields; empty for other codes. "
         "Always present: a worker released before spec 019 reads it (ME-8.a)"
@@ -880,6 +955,9 @@ class InternalListingOut(BaseModel):
     vin: str | None = Field(
         default=None,
         description="The registry VIN, for agent-service's guard to mask (spec 043 GD-2.5)",
+    )
+    evaluation_revision: int = Field(
+        default=0, description="Spec 051c: a re-evaluation bound to an older one is skipped"
     )
 
 

@@ -20,8 +20,9 @@ from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
-from listing import badge_rules
+from listing import badge_actions, badge_rules
 from listing.auth import DB
+from listing.badge_action_store import seller_answers, sync_actions
 from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
 from listing.colour_checks import (
@@ -31,6 +32,7 @@ from listing.colour_checks import (
     photo_disagrees,
     refresh_review,
 )
+from listing.disclosure import evaluation_date
 from listing.events import announce_listing_change
 from listing.facts import submission_licence_block
 from listing.listing_card import CardInputs, render_card
@@ -50,12 +52,15 @@ from listing.models import (
     ListingStatus,
 )
 from listing.registry import car_seat_count
-from listing.schemas import EvaluateOut
+from listing.schemas import BlockedOut, EvaluateOut
 from listing.trust_rank import rank_key
 
 internal_router = APIRouter(tags=["internal"])
 
 NOT_EVALUABLE = {ListingStatus.draft.value, ListingStatus.closed.value}
+# Spec 051c: the seller resolves a contradiction before publication; the actions it
+# produced are kept although the listing does not go live.
+SELLER_REVIEW = "seller_review_required"
 
 
 def store_badges(
@@ -155,8 +160,9 @@ def evaluate_listing(
     if review_colour:
         # Autoflush is off. Make a newly created review visible to the following lookup.
         db.flush()
-    result = evaluate_in_transaction(db, listing, now)
-    if result.blocked is not None:
+    review = request.app.state.settings.seller_review_before_publish
+    result = evaluate_in_transaction(db, listing, now, review_before_publish=review)
+    if result.blocked is not None and result.blocked.code != SELLER_REVIEW:
         db.rollback()
     else:
         db.commit()
@@ -181,8 +187,11 @@ def evaluate_in_transaction(
     *,
     document_before: str | None = None,
     document_after: str | None = None,
+    review_before_publish: bool = False,
 ) -> EvaluateOut:
-    """Evaluate the current evidence while the caller holds the listing lock."""
+    """Evaluate the current evidence while the caller holds the listing lock. With
+    `review_before_publish`, a checking listing with an unacknowledged contradiction stops
+    for the seller's review (051c)."""
     if listing.status == ListingStatus.checking.value:
         blocked = submission_licence_block(db, listing.id)
         if blocked is not None:
@@ -191,12 +200,22 @@ def evaluate_in_transaction(
     documents = read_documents(db, listing.id)
     evidence, inputs = load_colour_evidence(db, listing.id, now.date(), documents=documents)
     check = current_check(evidence, db.get(ListingColourReview, listing.id))
-    result = badge_rules.evaluate(
-        replace(
-            with_registry_history(db, listing.plate, inputs),
-            photo_colour_mismatch=photo_disagrees(check),
-        )
+    inputs = replace(
+        with_registry_history(db, listing.plate, inputs),
+        photo_colour_mismatch=photo_disagrees(check),
     )
+    result = badge_rules.evaluate(inputs)
+    answers = seller_answers(db, listing.id)
+    actions = badge_actions.actions_for(
+        replace(inputs, facts=inputs.facts + answers.facts, today=evaluation_date(now))
+    )
+    sync_actions(db, listing, actions, now)
+    if (
+        review_before_publish
+        and listing.status == ListingStatus.checking.value
+        and badge_actions.unacknowledged_conflicts(actions, answers.acknowledged)
+    ):
+        return EvaluateOut(blocked=BlockedOut(code=SELLER_REVIEW, fields=[]))
     if listing.status == ListingStatus.live:
         announce_listing_change(
             db,

@@ -14,8 +14,10 @@ from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Literal
 
+from listing.badge_rules import RuleInputs, as_int
 from listing.disclosure import ActionCandidate as EvaluatedCandidate
-from listing.disclosure import DisclosureEvaluation, PublicCoverage
+from listing.disclosure import DisclosureEvaluation, PublicCoverage, evaluate_disclosure
+from listing.disclosure_evidence import gather
 
 ActionKind = Literal["missing_evidence", "service_gap", "seller_conflict"]
 Choice = Literal[
@@ -185,6 +187,20 @@ def ownership_episode(coverage: PublicCoverage) -> str:
 # ---------- from 051a's evaluation ----------
 
 
+def actions_for(inputs: RuleInputs) -> list[Action]:
+    """The seller's actions for one evidence snapshot, with no model call (051c NFR)."""
+    evaluation = evaluate_disclosure(inputs)
+    checked = gather(inputs)
+    seller = checked.evidence.seller.get("mileage")
+    odometer = checked.basics.odometer
+    mileage = mileage_contradiction(
+        as_int(seller.value) if seller else None,
+        odometer.km if odometer else None,
+        ownership_episode(evaluation.seller.coverage),
+    )
+    return merge_candidates(candidates_from(evaluation, mileage))
+
+
 def candidates_from(
     evaluation: DisclosureEvaluation, mileage: ActionCandidate | None = None
 ) -> list[ActionCandidate]:
@@ -339,14 +355,14 @@ def merge_candidates(candidates: list[ActionCandidate]) -> list[Action]:
             blocking=existing.blocking or candidate.blocking,
             prompt=existing.prompt or candidate.prompt,
         )
-    return sorted(merged.values(), key=_display_order)
+    return sorted(merged.values(), key=display_order)
 
 
 def _union(first: tuple[str, ...], second: tuple[str, ...]) -> tuple[str, ...]:
     return first + tuple(item for item in second if item not in first)
 
 
-def _display_order(action: Action) -> tuple[int, str, str]:
+def display_order(action: Action) -> tuple[int, str, str]:
     rank = {"seller_conflict": 0, "service_gap": 1, "missing_evidence": 2}[action.kind]
     return rank, action.item, action.gap_key
 

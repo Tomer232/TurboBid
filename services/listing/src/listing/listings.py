@@ -27,6 +27,7 @@ from listing.auction_rules import (
     starting_price_problem,
 )
 from listing.auth import DB, CurrentUser, OptionalUser
+from listing.badge_action_store import owner_actions
 from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
 from listing.colour_checks import current_check, listing_photos, load_colour_evidence
@@ -230,6 +231,8 @@ def detail_view(
             facts=public_facts(db, listing.id, for_seller=True),
             model_stats=model_stats,
             mileage_nudges=mileage_nudges(listing.mileage_label),
+            evaluation_revision=listing.evaluation_revision,
+            badge_actions=owner_actions(db, listing.id),
         )
     summary = public_view(listing, seller, now, winner, photos=photos, badges=[])
     badges = public_badges(db, listing.id)
@@ -1019,4 +1022,5 @@ def internal_listing(listing_id: uuid.UUID, db: DB) -> InternalListingOut:
         model_key=model_ref(listing.car),
         check_attempt=listing.check_attempt,
         vin=(listing.car or {}).get("vin"),
+        evaluation_revision=listing.evaluation_revision,
     )

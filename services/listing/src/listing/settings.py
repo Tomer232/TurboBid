@@ -52,6 +52,9 @@ class Settings:
     # Spec 008 QA-2: questions per user per rolling hour, on one listing and across all.
     questions_per_listing_per_hour: int = 30
     questions_per_user_per_hour: int = 100
+    # Spec 051c: a checking listing with an unacknowledged contradiction stops for the
+    # seller's review. Off until the 051 flow passes end to end (051 §1).
+    seller_review_before_publish: bool = False
 
     def __post_init__(self) -> None:
         if not self.session_secret or len(self.session_secret) < MIN_SECRET_LENGTH:
@@ -88,6 +91,7 @@ class Settings:
             sell_rate_limit_per_hour=env_int("SELL_RATE_LIMIT_PER_HOUR", 30),
             questions_per_listing_per_hour=env_int("QUESTIONS_PER_LISTING_PER_HOUR", 30),
             questions_per_user_per_hour=env_int("QUESTIONS_PER_USER_PER_HOUR", 100),
+            seller_review_before_publish=env_bool("SELLER_REVIEW_BEFORE_PUBLISH", False),
         )
 
 
