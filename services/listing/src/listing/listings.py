@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query, Request
-from sqlalchemy import Select, func, or_, select, update
+from sqlalchemy import Select, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from tb_common.colour_review import ColourCheckOut
@@ -93,6 +93,7 @@ from listing.seller_rules import (
     require_below_listing_limit,
     require_car_not_already_yours,
 )
+from listing.vehicle_history import check_history
 
 router = APIRouter(tags=["listings"])
 internal_router = APIRouter(tags=["internal"])
@@ -570,6 +571,12 @@ def create_listing(
         updated_at=now,
     )
     db.add(listing)
+    if settings.history_origin is not None:
+        db.flush()
+        db.execute(
+            text("INSERT INTO listing.history_listings (listing_id, origin) VALUES (:id, :origin)"),
+            {"id": listing.id, "origin": settings.history_origin},
+        )
     record_status(db, listing, None, ListingStatus.draft.value, {"code": "created"})
     db.commit()
     return seller_view(listing, user, clock(), photos=[], badges=[])
@@ -936,6 +943,8 @@ def transition(
     # Another delivery can finish storing a licence after this worker evaluated the listing.
     if body.to == ListingStatus.live and submission_licence_block(db, listing.id):
         raise ProblemError(409, "invalid_transition", "The vehicle licence blocks this listing.")
+    if body.to == ListingStatus.live:
+        check_history(db, listing, now, first_publication=True)
     old = listing.status
     reason = body.reason.model_dump()
     listing.status = body.to

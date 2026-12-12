@@ -32,6 +32,7 @@ from listing import (
     disclosure,
     disclosure_evidence,
     disclosure_rules,
+    history_events,
 )
 from listing.date_intervals import DateRange
 from listing.disclosure import evaluate_disclosure, evaluation_date
@@ -734,7 +735,15 @@ def test_the_same_snapshot_gives_the_same_evaluation() -> None:
 
 
 @pytest.mark.parametrize(
-    "module", [date_intervals, disclosure_rules, disclosure_evidence, car_findings, disclosure]
+    "module",
+    [
+        date_intervals,
+        disclosure_rules,
+        disclosure_evidence,
+        car_findings,
+        disclosure,
+        history_events,
+    ],
 )
 def test_nf17_the_evaluator_imports_no_io_or_model(module: Any) -> None:
     """C-10 and NF-17: no database, network, cloud or model client in the evaluator."""
@@ -750,6 +759,7 @@ def test_nf17_the_evaluator_imports_no_io_or_model(module: Any) -> None:
         "listing.disclosure_rules",
         "listing.disclosure_evidence",
         "listing.car_findings",
+        "listing.history_events",
     }
     forbidden = ("boto3", "botocore", "httpx", "sqlalchemy", "fastapi")
     assert not [name for name in imported if name.startswith(forbidden)]

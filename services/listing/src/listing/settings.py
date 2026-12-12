@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from tb_common.session import MIN_SECRET_LENGTH
@@ -55,8 +55,14 @@ class Settings:
     # Spec 051c: a checking listing with an unacknowledged contradiction stops for the
     # seller's review. Off until the 051 flow passes end to end (051 §1).
     seller_review_before_publish: bool = False
+    history_origin: str | None = None
+    history_key_v1: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
+        if self.history_origin not in (None, "genuine", "presentation"):
+            raise SettingsError("HISTORY_ORIGIN must be genuine or presentation")
+        if self.history_origin == "genuine" and len(self.history_key_v1 or "") < 32:
+            raise SettingsError("Genuine history needs HISTORY_KEY_V1 of at least 32 characters")
         if not self.session_secret or len(self.session_secret) < MIN_SECRET_LENGTH:
             raise SettingsError(
                 f"SESSION_SECRET is required and must be at least {MIN_SECRET_LENGTH} characters"
@@ -65,6 +71,8 @@ class Settings:
     @classmethod
     def from_env(cls) -> Settings:
         return cls(
+            history_origin=env_str("HISTORY_ORIGIN"),
+            history_key_v1=env_str("HISTORY_KEY_V1"),
             database_url=env_str(
                 "DATABASE_URL",
                 "postgresql+psycopg://turbobid:turbobid@localhost:5432/turbobid",

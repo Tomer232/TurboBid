@@ -28,6 +28,7 @@ from listing.disclosure_rules import (
     finding,
     strongest_first,
 )
+from listing.history_events import Event
 
 ISRAEL_TIME = get_timezone("Asia/Jerusalem")
 Group = Literal["basics", "service", "claims"]
@@ -190,10 +191,12 @@ def _coverage_finding(checked: DisclosureEvidence) -> Finding:
     return finding("car.registry_only", (), **params)
 
 
-def car_verdict(checked: DisclosureEvidence, coverage: PublicCoverage) -> CarVerdict:
+def car_verdict(
+    checked: DisclosureEvidence, coverage: PublicCoverage, history: tuple[Event, ...] = ()
+) -> CarVerdict:
     """Any red finding outranks yellow, any yellow outranks incomplete evidence. Notices
     never set the colour."""
-    findings = car_findings(checked)
+    findings = car_findings(checked, history)
     graded = [item for item in findings if item.severity != NOTICE]
     severities = {item.severity for item in graded}
     reasons = strongest_first([*graded, _coverage_finding(checked)])
@@ -248,11 +251,13 @@ def action_candidates(
     return tuple(actions)
 
 
-def evaluate_disclosure(inputs: RuleInputs) -> DisclosureEvaluation:
+def evaluate_disclosure(
+    inputs: RuleInputs, *, history: tuple[Event, ...] = ()
+) -> DisclosureEvaluation:
     checked = gather(inputs)
     coverage = public_coverage(checked)
     conflicts = seller_conflicts(checked)
-    car = car_verdict(checked, coverage)
+    car = car_verdict(checked, coverage, history)
     return DisclosureEvaluation(
         evaluated_on=inputs.today,
         seller=seller_verdict(checked, conflicts, coverage),

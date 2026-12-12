@@ -54,6 +54,7 @@ from listing.models import (
 from listing.registry import car_seat_count
 from listing.schemas import BlockedOut, EvaluateOut
 from listing.trust_rank import rank_key
+from listing.vehicle_history import check_history
 
 internal_router = APIRouter(tags=["internal"])
 
@@ -188,6 +189,7 @@ def evaluate_in_transaction(
     document_before: str | None = None,
     document_after: str | None = None,
     review_before_publish: bool = False,
+    accepted_document: uuid.UUID | None = None,
 ) -> EvaluateOut:
     """Evaluate the current evidence while the caller holds the listing lock. With
     `review_before_publish`, a checking listing with an unacknowledged contradiction stops
@@ -197,6 +199,7 @@ def evaluate_in_transaction(
         if blocked is not None:
             return EvaluateOut(blocked=blocked)
 
+    check_history(db, listing, now, accepted_document=accepted_document)
     documents = read_documents(db, listing.id)
     evidence, inputs = load_colour_evidence(db, listing.id, now.date(), documents=documents)
     check = current_check(evidence, db.get(ListingColourReview, listing.id))

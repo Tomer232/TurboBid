@@ -645,6 +645,18 @@ def test_051c_an_event_without_a_revision_is_invalid(services, check_deps):
         run("listing.badge_actions_changed", check_deps, listing_id=LISTING_ID)
 
 
+@pytest.mark.parametrize("status", ["live", "closed"])
+def test_051b_b3_refresh_without_model_calls(
+    services: CheckServices, check_deps: Deps, status: str
+) -> None:
+    services.status = status
+    run("listing.history_changed", check_deps, listing_id=LISTING_ID, history_revision=2)
+    expected = [f"get_listing {LISTING_ID}"]
+    if status == "live":
+        expected.append(f"evaluate {LISTING_ID}")
+    assert services.calls == expected
+
+
 # ---------- badges.reevaluate ----------
 
 
