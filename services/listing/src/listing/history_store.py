@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 import re
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
@@ -13,18 +13,9 @@ from sqlalchemy.orm import Session
 from tb_common.request_id import get_request_id
 
 from listing.events import add_event
+from listing.history_events import Event
 from listing.registry_sources import normalize_vin
 from listing.withdrawal import withdraw_citations
-
-
-@dataclass(frozen=True, order=True)
-class Event:
-    """The only values that can leave the ledger for Car evaluation."""
-
-    on: date
-    kind: str
-    value: str | int
-    precision: str = "day"
 
 
 @dataclass(frozen=True)
@@ -75,17 +66,17 @@ def snapshot(db: Session, vehicle: UUID) -> Snapshot:
     ).scalar_one()
     rows = db.execute(
         text("""
-        SELECT occurred_on, kind, value, precision FROM listing.history_events
+        SELECT occurred_on, kind, value, precision, incident_on FROM listing.history_events
         WHERE vehicle_id = :vehicle AND state = 'active'
-        ORDER BY occurred_on, kind, value, precision
+        ORDER BY occurred_on, kind, value, precision, incident_on
     """),
         {"vehicle": vehicle},
     )
     return Snapshot(
         revision,
         tuple(
-            Event(on, kind, int(value) if kind == "mileage" else value, precision)
-            for on, kind, value, precision in rows
+            Event(on, kind, int(value) if kind == "mileage" else value, precision, incident)
+            for on, kind, value, precision, incident in rows
         ),
     )
 
@@ -108,12 +99,14 @@ def retain(db: Session, vehicle: UUID, listing: UUID, fact: Evidence, now: datet
         "value": str(event.value),
         "on": event.on,
         "precision": event.precision,
+        "incident": event.incident,
     }
     event_id = db.scalar(
         text("""
         SELECT id FROM listing.history_events WHERE vehicle_id = :vehicle
         AND kind = :kind AND value = :value AND occurred_on = :on
         AND precision = :precision AND state = 'active'
+        AND incident_on IS NOT DISTINCT FROM :incident
     """),
         params,
     )
@@ -123,9 +116,10 @@ def retain(db: Session, vehicle: UUID, listing: UUID, fact: Evidence, now: datet
         db.execute(
             text("""
             INSERT INTO listing.history_events
-                (id, vehicle_id, kind, value, occurred_on, precision, category,
+                (id, vehicle_id, kind, value, occurred_on, precision, incident_on, category,
                  rule_version, state, revision)
-            VALUES (:id, :vehicle, :kind, :value, :on, :precision, :category, 1, 'active', 1)
+            VALUES (:id, :vehicle, :kind, :value, :on, :precision, :incident, :category,
+                    1, 'active', 1)
         """),
             {**params, "id": event_id, "category": fact.category},
         )
