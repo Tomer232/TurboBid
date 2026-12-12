@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
-import { BUYER_ACCOUNT, openSignedIn, resetApi, SELLER_ACCOUNT } from "./helpers";
+import { BUYER_ACCOUNT, evaluateAgain, openSignedIn, resetApi, SELLER_ACCOUNT } from "./helpers";
 
 // Spec 020a: the theme, the header, the chat bar and home in its browsing and closed views.
 // Home after a search is in find.spec.ts.
@@ -37,6 +37,26 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
   };
 
   for (const [locale, text] of Object.entries(copy)) {
+    test(`RV-3, W-9: ${locale} shows the published status colours and level at the far end`, async ({ page, request }) => {
+      await resetApi(request, { disclosure: "audi" });
+      await evaluateAgain(request, LISTING_IDS.live, "claims_covered");
+      await page.setViewportSize({ width: 1900, height: 900 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(`/${locale}`);
+      const masthead = page.getByRole("region", { name: text.region });
+      const shield = masthead.locator("[data-shield-level]");
+      const car = masthead.locator("[data-car-colour]");
+      await expect(shield).toHaveAttribute("data-shield-level", "3");
+      await expect(shield.locator("[data-earned]")).toHaveCount(0);
+      await expect(shield.locator("[data-segment]").first()).toHaveCSS("stroke", "rgb(24, 125, 62)");
+      await expect(car).toHaveCSS("stroke", "rgb(24, 125, 62)");
+      await expect(shield).toHaveCSS("fill", "rgb(203, 229, 205)");
+      await expect(car).toHaveCSS("fill", "rgb(203, 229, 205)");
+      const pair = masthead.locator("[data-badge-mark]").first().locator("..");
+      await expect(pair).toHaveCSS("border-inline-start-width", "1px");
+      expect(await pair.evaluate((group) => parseFloat(getComputedStyle(group).paddingInlineStart))).toBeGreaterThanOrEqual(16);
+    });
+
     test(`RV-3, 051e: ${locale} keeps both marks beside long figures on phone, desktop and beside chat`, async ({ page, request }) => {
       await resetApi(request, { disclosure: "audi", longAuctionFigures: true });
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -46,9 +66,10 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
       const marks = masthead.locator("[data-badge-mark]");
       await expect(marks.first().locator("svg")).toHaveAttribute("data-shield-level", "2");
       await expect(marks.last().locator("svg")).toHaveAttribute("data-car-colour", "grey");
+      await expect(marks.last().locator("svg")).toHaveCSS("stroke", "rgb(84, 86, 80)");
       await expect(masthead).toContainText("123,456,789");
 
-      for (const width of [360, 1900, 1200]) {
+      for (const width of [320, 360, 1280, 1900, 1200]) {
         await page.setViewportSize({ width, height: 900 });
         if (width === 1200) {
           const input = page.locator("#chat-bar-input");
@@ -67,8 +88,17 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
           }),
         );
         expect(boxes).toHaveLength(4);
+        const column = await masthead.locator("dl").locator("..").boundingBox();
+        const inset = locale === "he" ? boxes[3].left - column!.x : column!.x + column!.width - boxes[3].right;
+        expect(Math.abs(inset)).toBeLessThan(1);
+        const gap = locale === "he" ? boxes[2].left - boxes[3].right : boxes[3].left - boxes[2].right;
+        expect(gap).toBeGreaterThanOrEqual(width === 1900 ? 15 : 8);
+        if (width === 1900) {
+          expect(boxes[2].height).toBeGreaterThanOrEqual(43);
+          expect(boxes[3].height).toBeGreaterThanOrEqual(47);
+        }
         for (const [index, box] of boxes.entries()) {
-          expect(box.height).toBeLessThanOrEqual(40);
+          expect(box.height).toBeLessThanOrEqual(index < 2 ? 40 : 48);
           expect(Math.abs(box.center - boxes[0].center)).toBeLessThan(2);
           if (index > 0) {
             const previous = boxes[index - 1];
@@ -79,6 +109,7 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
       await masthead.getByRole("button", { name: locale === "he" ? "הרכב הבא" : "Next car" }).click();
       await expect(marks.first().locator("svg")).toHaveAttribute("data-shield-level", "unknown");
       await expect(marks.last().locator("svg")).toHaveAttribute("data-car-colour", "green");
+      await expect(marks.last().locator("svg")).toHaveCSS("stroke", "rgb(24, 125, 62)");
     });
 
     test(`${locale}: its real cover, linking to the car, without two green badges and without the artwork`, async ({ page }) => {

@@ -75,12 +75,15 @@
   --color-brand: var(--brand);
   --color-on-brand: var(--on-brand);
   --color-verified: var(--verified);
+  --color-verified-mark: var(--verified-mark);
   --color-verified-tint: var(--verified-tint);
   --color-model: var(--model);
   --color-model-tint: var(--model-tint);
   --color-seller: var(--seller);
+  --color-seller-mark: var(--seller-mark);
   --color-seller-tint: var(--seller-tint);
   --color-flag: var(--flag);
+  --color-flag-mark: var(--flag-mark);
   --color-flag-tint: var(--flag-tint);
   --color-surface-3: var(--surface-3);
   --color-ink-soft: var(--ink-soft);

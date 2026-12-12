@@ -69,12 +69,19 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+const MARK_TONES = {
+  green: "[&_svg]:fill-verified-tint [&_svg]:text-verified-mark",
+  yellow: "[&_svg]:fill-seller-tint [&_svg]:text-seller-mark",
+  red: "[&_svg]:fill-flag-tint [&_svg]:text-flag-mark",
+  grey: "[&_svg]:fill-surface-2",
+};
+
 /** RV-3, 051e: a missing check has no level or finding, even on a partially evaluated car. */
 function MastheadBadges({ badges }: Pick<ListingOut, "badges">) {
   const t = useTranslations();
   const spoken = useSpokenBadge();
   return (
-    <div className="flex h-10 shrink-0 items-center gap-2 @max-[340px]:gap-1 @max-[340px]:[&_svg]:h-7 @max-[340px]:[&_svg]:w-auto">
+    <div className="ms-auto flex h-10 shrink-0 items-center gap-[min(3.2cqi,16px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]">
       {BADGE_ORDER.map((name) => {
         const badge = badges.find((item) => item.badge === name);
         const colour = badge?.colour ?? "grey";
@@ -83,11 +90,22 @@ function MastheadBadges({ badges }: Pick<ListingOut, "badges">) {
         });
         const label = badge?.has_notice ? `${status}. ${t("badges.notice_heading")}` : status;
         return (
-          <span key={name} role="img" aria-label={label} title={label} data-badge-mark={name} data-colour={colour}>
+          <span
+            key={name}
+            role="img"
+            aria-label={label}
+            title={label}
+            data-badge-mark={name}
+            data-colour={colour}
+            className={cn(
+              MARK_TONES[colour],
+              name === "seller" ? "[&_svg]:h-[min(8.8cqi,44px)] [&_svg]:w-auto" : "[&_svg]:size-[min(9.6cqi,48px)]",
+            )}
+          >
             {name === "seller" ? (
               <ShieldMark level={badge?.seller_level} groups={undefined} colour={colour} size="masthead" />
             ) : (
-              <CarMark colour={colour} size={32} />
+              <CarMark colour={colour} size={48} />
             )}
           </span>
         );
@@ -101,21 +119,26 @@ function AuctionFigures({ listing }: { listing: ListingOut }) {
   const t = useTranslations("auction");
   const formats = useFormats();
   const price = listing.current_price ?? listing.starting_price;
+  const longPrice = price >= 1_000_000;
   return (
     <div className="@container">
-      <div className="flex items-end gap-[clamp(6px,9cqi_-_21px,32px)]">
-        <dl className="flex min-w-0 items-end gap-[inherit]">
+      <div className="flex items-end gap-1.5">
+        <dl className="flex min-w-0 items-end gap-[clamp(6px,6cqi_-_11px,28px)]">
           <Figure label={listing.current_price === null ? t("starting_price") : t("high_bid")}>
             <span className={cn(
               "font-mono leading-10 font-semibold tracking-[-0.03em]",
-              price >= 1_000_000 ? "text-[clamp(14px,5cqi,32px)]" : "text-[clamp(18px,6.8cqi,32px)]",
+              longPrice ? "text-[clamp(14px,4.6cqi,32px)]" : "text-[clamp(18px,6.8cqi,32px)]",
             )}>
               <Ltr>{formats.price(price)}</Ltr>
             </span>
           </Figure>
           {listing.ends_at && (
             <Figure label={t("time_left")}>
-              <span className="type-data text-[clamp(14px,4.6cqi,22px)] leading-10 rtl:font-sans">
+              <span className={cn(
+                "type-data rtl:font-sans",
+                longPrice ? "text-[clamp(14px,4cqi,22px)]" : "text-[clamp(14px,4.4cqi,22px)]",
+                "leading-10",
+              )}>
                 <TimeLeftText left={timeLeft(listing.ends_at, Date.parse(listing.server_time))} />
               </span>
             </Figure>
