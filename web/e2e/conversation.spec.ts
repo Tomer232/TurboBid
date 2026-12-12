@@ -175,6 +175,17 @@ for (const locale of LOCALES) {
       }
     });
 
+    test("049 §2: a long transcript scrolls inside the chat column at 125% zoom", async ({ page }) => {
+      await page.setViewportSize({ width: 1520, height: 720 });
+      await openHome(page, locale);
+      for (let turn = 0; turn < 6; turn++) await send(page, SEARCHES[locale][0]);
+
+      const transcript = conversation(page).getByRole("list", { name: words(locale).heading });
+      await expect(transcript.locator("[data-turn]")).toHaveCount(6);
+      expect(await transcript.evaluate((list) => list.scrollHeight > list.parentElement!.clientHeight)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
+    });
+
     test("§1, §2, §7: refinements keep the search, the second turn opens the chat column, and a search comes back", async ({ page }) => {
       const finds = recordPosts(page, (path) => path === "/api/listing/listings/find");
       const [sports, under80, automatic, manualToo] = SEARCHES[locale];

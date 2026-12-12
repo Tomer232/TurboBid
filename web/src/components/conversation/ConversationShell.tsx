@@ -13,7 +13,7 @@ const SPLIT =
   "flex flex-col xl:grid xl:h-[calc(100dvh-77px)] xl:grid-cols-[minmax(340px,30%)_minmax(0,1fr)]";
 // On a phone the pane fills the window under the header and the switch, so the bar sits at its foot.
 const CHAT_COLUMN =
-  "flex min-w-0 flex-col bg-surface-0 max-xl:min-h-[calc(100dvh-125px)] md:max-xl:min-h-[calc(100dvh-139px)] xl:overflow-hidden xl:border-e xl:border-ink";
+  "flex min-w-0 flex-col bg-surface-0 max-xl:min-h-[calc(100dvh-125px)] md:max-xl:min-h-[calc(100dvh-139px)] xl:relative xl:overflow-hidden xl:border-e xl:border-ink";
 // Keep absolutely positioned content (including offscreen labels) inside its scrollport.
 const PAGE_COLUMN = "min-w-0 xl:relative xl:overflow-y-auto";
 
