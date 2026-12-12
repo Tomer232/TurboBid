@@ -59,18 +59,67 @@
     "mark_all_read": "סימון הכול כנקרא",
     "loading": "ההתראות נטענות",
     "view_all": "לכל ההתראות",
-    "open_page": "מעבר לעמוד",
     "kinds": {
-      "listing_live": { "title": "המכירה שלך נפתחה", "description": "עבור <foreign>{car}</foreign>" },
-      "check_failed": { "title": "הבדיקות נכשלו", "description": "עבור <foreign>{car}</foreign>" },
-      "outbid": { "title": "התקבלה הצעה גבוהה משלך", "description": "על <foreign>{car}</foreign>" },
-      "question_for_seller": { "title": "שאלה חדשה", "description": "על <foreign>{car}</foreign>" },
-      "question_answered": { "title": "השאלה שלך נענתה", "description": "בנוגע ל־<foreign>{car}</foreign>" },
-      "auction_won": { "title": "זכית במכירה", "description": "של <foreign>{car}</foreign>" },
-      "auction_sold": { "title": "המכירה הושלמה", "description": "עבור <foreign>{car}</foreign>" },
-      "auction_unsold": { "title": "המכירה הסתיימה ללא עסקה", "description": "עבור <foreign>{car}</foreign>" },
-      "bid_received": { "title": "הצעה חדשה", "description": "על <foreign>{car}</foreign>" },
-      "listing_changed": { "title": "המודעה עודכנה", "description": "עבור <foreign>{car}</foreign>" }
+      "listing_live": {
+        "title": "המכירה שלך נפתחה",
+        "description": "עבור <foreign>{car}</foreign>",
+        "details": "ההצעות פתוחות. במודעה אפשר לעקוב אחרי הצעות חדשות ולענות לשאלות של קונים.",
+        "action": "למודעה שלך"
+      },
+      "check_failed": {
+        "title": "הבדיקות נכשלו",
+        "description": "עבור <foreign>{car}</foreign>",
+        "details": "המודעה לא עברה את הבדיקות ולכן עדיין לא פורסמה. בעמוד המודעה אפשר לראות מה צריך לתקן.",
+        "action": "לתיקון המודעה"
+      },
+      "outbid": {
+        "title": "התקבלה הצעה גבוהה משלך",
+        "description": "על <foreign>{car}</foreign>",
+        "details": "קונה אחר הציע יותר ממך. כדי להוביל שוב, אפשר להציע מחדש לפני שהמכירה מסתיימת.",
+        "action": "להצעה חדשה"
+      },
+      "question_for_seller": {
+        "title": "שאלה חדשה",
+        "description": "על <foreign>{car}</foreign>",
+        "details": "קונה שאל על הרכב שלך. התשובה שלך תופיע במודעה לכל הקונים.",
+        "action": "למענה במודעה"
+      },
+      "question_answered": {
+        "title": "השאלה שלך נענתה",
+        "description": "בנוגע ל־<foreign>{car}</foreign>",
+        "details": "המוכר ענה על השאלה שלך. התשובה מופיעה במודעה.",
+        "action": "לקריאת התשובה"
+      },
+      "auction_won": {
+        "title": "זכית במכירה",
+        "description": "של <foreign>{car}</foreign>",
+        "details": "ההצעה שלך זכתה. המחיר הסופי מופיע במודעה, ובדוא״ל ששלחנו לך יש את פרטי הקשר של המוכר לתיאום העסקה.",
+        "action": "למודעה"
+      },
+      "auction_sold": {
+        "title": "המכירה הושלמה",
+        "description": "עבור <foreign>{car}</foreign>",
+        "details": "הרכב שלך נמכר. המחיר הסופי מופיע במודעה, ובדוא״ל ששלחנו לך יש את פרטי הקשר של הקונה לתיאום העסקה.",
+        "action": "למודעה"
+      },
+      "auction_unsold": {
+        "title": "המכירה הסתיימה ללא עסקה",
+        "description": "עבור <foreign>{car}</foreign>",
+        "details": "המכירה הסתיימה בלי עסקה. במודעה אפשר לראות איך היא הסתיימה.",
+        "action": "למודעה"
+      },
+      "bid_received": {
+        "title": "הצעה חדשה",
+        "description": "על <foreign>{car}</foreign>",
+        "details": "קונה הציע מחיר על הרכב שלך. במודעה מופיעים ההצעה הגבוהה ביותר והזמן שנותר.",
+        "action": "למודעה שלך"
+      },
+      "listing_changed": {
+        "title": "המודעה עודכנה",
+        "description": "עבור <foreign>{car}</foreign>",
+        "details": "נוסף מידע חדש, כמו מסמכים או בדיקות, על רכב שהצעת עליו. כדאי לעבור עליו לפני הצעה נוספת.",
+        "action": "למודעה"
+      }
     }
   },
   "language": {

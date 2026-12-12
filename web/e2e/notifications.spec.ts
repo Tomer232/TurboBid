@@ -8,8 +8,8 @@ const item: MyNotificationOut = {
   kind: "question_for_seller",
   listing_id: LISTING_IDS.live,
   listing_title: { en: `Family car ${"A".repeat(100)}`, he: `רכב משפחתי ${"A".repeat(100)}` },
-  subject: "שאלה על הרכב שלך",
-  body: "Private email text",
+  subject: "Write to buyer@example.test",
+  body: "Private email text: buyer@example.test",
   read: false,
   created_at: "2026-12-05T15:09:00Z",
   path: `listings/${LISTING_IDS.live}#questions-heading`,
@@ -17,9 +17,15 @@ const item: MyNotificationOut = {
 
 test.use({ viewport: { width: 360, height: 740 } });
 
-for (const { locale, title, unreadLabel, itemTitle, markAll, openPage } of [
-  { locale: "en", title: "Notifications", unreadLabel: "unread notifications", itemTitle: "New question", markAll: "Mark all as read", openPage: "Go to the page" },
-  { locale: "he", title: "התראות", unreadLabel: "התראות שלא נקראו", itemTitle: "שאלה חדשה", markAll: "סימון הכול כנקרא", openPage: "מעבר לעמוד" },
+for (const { locale, title, unreadLabel, itemTitle, details, markAll, openPage } of [
+  {
+    locale: "en", title: "Notifications", unreadLabel: "unread notifications", itemTitle: "New question",
+    details: "A buyer asked about your car.", markAll: "Mark all as read", openPage: "Reply on your listing",
+  },
+  {
+    locale: "he", title: "התראות", unreadLabel: "התראות שלא נקראו", itemTitle: "שאלה חדשה",
+    details: "קונה שאל על הרכב שלך.", markAll: "סימון הכול כנקרא", openPage: "למענה במודעה",
+  },
 ] as const) {
   test(`NL-3, NL-7, NL-10: /${locale} bell popup fits at 360px and opens an item expanded on the page`, async ({ page, request }) => {
     await resetApi(request);
@@ -72,10 +78,22 @@ for (const { locale, title, unreadLabel, itemTitle, markAll, openPage } of [
     await expect(popup).toBeHidden();
     const row = page.locator("main li").filter({ hasText: item.listing_title[locale] });
     await expect(row.getByRole("button")).toHaveAttribute("aria-expanded", "true");
-    await expect(row.getByText(item.body)).toBeVisible();
+    await expect(row.getByText(details)).toBeVisible();
+    // Spec 040 security, NL-6.a: the stored email text is not in the page, even hidden.
+    expect(await page.content()).not.toContain("buyer@example.test");
     await expect(header.getByRole("button", { name: `119 ${unreadLabel}`, exact: true })).toHaveText("99+");
     expect(markedPaths).toEqual([`/api/listing/users/me/notifications/${item.id}/read`]);
     expect(await overflow()).toBe(0);
+
+    // On the same `?open=` URL, choosing the item again reopens the collapsed row.
+    await row.getByRole("button").click();
+    await expect(row.getByRole("button")).toHaveAttribute("aria-expanded", "false");
+    await header.getByRole("button", { name: `119 ${unreadLabel}`, exact: true }).click();
+    await popup.getByRole("link", { name: new RegExp(itemTitle) }).click();
+    await expect(popup).toBeHidden();
+    await expect(row.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    await expect(row.getByText(details)).toBeVisible();
+    expect(markedPaths).toHaveLength(1);
 
     await header.getByRole("button", { name: `119 ${unreadLabel}`, exact: true }).click();
     await popup.getByRole("button", { name: markAll }).click();

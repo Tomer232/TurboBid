@@ -10,6 +10,7 @@ import { Link } from "@/i18n/navigation";
 import { problemOf } from "@/lib/api/request";
 import type { MyNotificationPage, Problem } from "@/lib/api/types";
 import { NOTIFICATIONS_PAGE, notificationPageHref } from "./notification-page";
+import { NotificationOpenEvent } from "./NotificationOpenEvent";
 import { NotificationSummary } from "./NotificationSummary";
 
 type Loaded = { attempt: number; result: MyNotificationPage | { problem: Problem } };
@@ -97,7 +98,10 @@ export function RecentNotifications({ unreadCount, loadRecent, markAllRead, onSe
             <li key={item.id} className="border-t border-ink">
               <Link
                 href={notificationPageHref(item.id)}
-                onClick={onSelect}
+                onClick={() => {
+                  onSelect();
+                  window.dispatchEvent(new NotificationOpenEvent(item.id));
+                }}
                 className="flex flex-col gap-1 py-3 text-ink no-underline hover:text-ink hover:underline"
               >
                 <NotificationSummary item={item} read={allRead || item.read} />

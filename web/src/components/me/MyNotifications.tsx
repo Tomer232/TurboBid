@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { OPEN_NOTIFICATION_PARAM } from "@/components/notifications/notification-page";
+import { NotificationOpenEvent } from "@/components/notifications/NotificationOpenEvent";
 import { NotificationsReadEvent } from "@/components/notifications/NotificationsReadEvent";
 import { NotificationSummary } from "@/components/notifications/NotificationSummary";
 import { useSession } from "@/components/session/SessionProvider";
@@ -23,8 +24,10 @@ interface NotificationRowProps {
   opened: boolean;
 }
 
-/** NL-7: a row expands to the notification's details and a link to its page. Expanding an
- * unread row marks that one row read; a failed read leaves it unread. */
+/** NL-7: a row expands to what the notification means and a link to its page. The details
+ * are the kind's template, never the stored email, which can hold the other party's email
+ * address (spec 040 security, NL-6.a). Expanding an unread row marks that one row read; a
+ * failed read leaves it unread. */
 function NotificationRow({ item, userId, opened }: NotificationRowProps) {
   const t = useTranslations("notifications");
   const detailsId = useId();
@@ -64,6 +67,17 @@ function NotificationRow({ item, userId, opened }: NotificationRowProps) {
   }, [opened]);
 
   useEffect(() => {
+    function onOpen(event: Event): void {
+      if (event instanceof NotificationOpenEvent && event.notificationId === item.id) {
+        setExpanded(true);
+        onOpened();
+      }
+    }
+    window.addEventListener(NotificationOpenEvent.type, onOpen);
+    return () => window.removeEventListener(NotificationOpenEvent.type, onOpen);
+  }, [item.id]);
+
+  useEffect(() => {
     function onRead(event: Event): void {
       // Marking all read from the header popup leaves nothing unread.
       if (event instanceof NotificationsReadEvent && event.userId === userId && event.unreadCount === 0) {
@@ -97,9 +111,9 @@ function NotificationRow({ item, userId, opened }: NotificationRowProps) {
         />
       </button>
       <div id={detailsId} hidden={!expanded} className="flex flex-col gap-3 pb-4">
-        <p dir="auto" className="type-body-sm wrap-anywhere whitespace-pre-line">{item.body}</p>
+        <p className="type-body-sm">{t(`kinds.${item.kind}.details`)}</p>
         <Link href={`/${item.path}`} className="type-body-sm self-start font-semibold">
-          {t("open_page")}
+          {t(`kinds.${item.kind}.action`)}
         </Link>
       </div>
     </li>
