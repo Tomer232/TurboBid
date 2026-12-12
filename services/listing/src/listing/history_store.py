@@ -10,8 +10,11 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from tb_common.request_id import get_request_id
 
+from listing.events import add_event
 from listing.registry_sources import normalize_vin
+from listing.withdrawal import withdraw_citations
 
 
 @dataclass(frozen=True, order=True)
@@ -137,11 +140,47 @@ def retain(db: Session, vehicle: UUID, listing: UUID, fact: Evidence, now: datet
     return created
 
 
-def advance(db: Session, vehicle: UUID) -> int:
-    return db.execute(
+def advance(db: Session, vehicle: UUID, now: datetime, *, publisher: UUID | None = None) -> int:
+    """Advance once per batch. A correction also refreshes the originating listing."""
+    revision = db.execute(
         text("""
         UPDATE listing.history_vehicles SET revision = revision + 1
         WHERE id = :vehicle RETURNING revision
     """),
         {"vehicle": vehicle},
     ).scalar_one()
+    subscribers = db.execute(
+        text("""
+            SELECT h.listing_id, l.status FROM listing.history_listings h
+            JOIN listing.listings l ON l.id = h.listing_id
+            WHERE h.vehicle_id = :vehicle ORDER BY h.listing_id
+        """),
+        {"vehicle": vehicle},
+    )
+    for listing_id, status in subscribers:
+        if publisher == listing_id:
+            continue
+        if publisher is None:
+            withdraw_citations(db, listing_id)
+            db.execute(
+                text("""
+                    UPDATE listing.badges SET colour = 'grey',
+                        reasons = '[{"rule_id":"car.not_enough_shown","level":"colour",
+                                     "params":{},"fact_ids":[]}]'
+                    WHERE listing_id = :listing AND badge = 'car'
+                    AND reasons @> '[{"params":{"source":"vehicle_history"}}]'
+                """),
+                {"listing": listing_id},
+            )
+        if status == "live":
+            add_event(
+                db,
+                "listing.history_changed",
+                {
+                    "listing_id": str(listing_id),
+                    "history_revision": revision,
+                    "request_id": get_request_id(),
+                },
+                now,
+            )
+    return revision

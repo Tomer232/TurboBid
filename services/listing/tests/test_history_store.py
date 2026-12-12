@@ -50,7 +50,7 @@ def test_b3_race_duplicate_source_and_independent_support(engine: Engine) -> Non
             vehicle = lock_vehicle(db, digest)
             created = retain(db, vehicle, listing, fact, NOW)
             if created:
-                advance(db, vehicle)
+                advance(db, vehicle, NOW, publisher=listing)
             return created
 
     with ThreadPoolExecutor(2) as executor:
@@ -68,7 +68,7 @@ def test_b4_rollback_and_d13_restricted_payload(db: Session) -> None:
     fact = Evidence(uuid4(), uuid4(), "visit.1.kind", VISIT)
     with pytest.raises(IntegrityError), db.begin_nested():
         assert retain(db, vehicle, uuid4(), fact, NOW)
-        advance(db, vehicle)
+        advance(db, vehicle, NOW)
         invalid = replace(fact, revision=uuid4(), event=replace(VISIT, value="private text"))
         retain(db, vehicle, uuid4(), invalid, NOW)
     assert snapshot(db, vehicle) == Snapshot(0, ())
