@@ -32,7 +32,7 @@ The Architect updates `docs/design/README.md` in the PR that adds this spec. The
 - **DR-2 `brand` is the primary action.** It was "the bid only". It now colours the current price and the one primary button of a surface: Find, Ask, Place bid.
 - **DR-3 One shadow, one haze.** "No shadows, no gradients" still holds everywhere except the floating chat bar and the answer card above it (CB-2, CB-3).
 - **DR-4 Badges are shields** on the car page (CP-4). On cards they stay small pills.
-- **DR-5 Card.** The price and the time left sit on the photo, not in a row under it (CD-1).
+- **DR-5 Card.** The price and time left sit below the unobstructed photo (CD-1).
 
 ## 4. Functional requirements
 
