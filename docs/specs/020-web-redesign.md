@@ -50,16 +50,15 @@ One component, used by every row and list on both pages.
 ┌──────────────────────────┐
 │                          │  photo, 4:3, radius-md, object-fit cover
 │                          │  surface-2 with "No photo" when there is none
-│ ┌──────────────────┐     │
-│ │ 2d 4h   ₪84,500 │     │  pill at the inline start, bottom: surface-0,
-│ └──────────────────┘     │  1px line, radius-sm, `data` type; the price in brand
+│                          │
 └──────────────────────────┘
+2d 4h             ₪84,500
 Toyota Corolla Hybrid 2021     15px, weight 600
 61,200 km · automatic          12px mono, ink-muted
 [✓ Identity] [✓ History] [– Condition]
 ```
 
-- **CD-1** The pill shows the time left (`TimeLeftText`) and the current bid, or the starting price when there are no bids. A closed listing shows its outcome in the pill instead.
+- **CD-1** Keep the photo unobstructed. Directly below it, show the time left (`TimeLeftText`) and the current bid or starting price. Allow the details to wrap within narrow cards. A closed listing shows its outcome here.
 - **CD-2** Name: make, commercial model, trim and year per [spec 026](026-buyer-listing-titles.md). Facts line: mileage and gearbox, each left out when missing.
 - **CD-3** Three badge pills in the fixed order identity, history, condition. Each is an icon and the badge name on the colour's tint (W-9): green `verified` tick, yellow `seller` dash, red `flag` X, grey `ink-muted` on `surface-2` with an empty circle. No badges yet: the existing "Checks not ready" line.
 - **CD-4** The whole card is one link to the car page. No border or background in rows and lists.
@@ -136,7 +135,7 @@ WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auc
 - **HM-13** Find calls `POST /listings/find` with the text. On an answer, Featured, the two rows and All auctions are replaced by the results; nothing else on the page moves. The text stays in the bar, so it can be changed and sent again.
 - **HM-14** First line: the label "What we searched for", one chip per filter the API applied (the `FilterChips` rules of 015c), and "Back to all auctions", which restores the browsing view and empties the bar.
 - **HM-15** Each chip has a remove control with its own accessible name. Removing one shows the live cars for the remaining filters from `GET /listings` (`sort=rank`), as plain cards with no "why" line and the heading "N live cars". Removing the last chip is "Back to all auctions".
-- **HM-16** Heading in `h1`: "N live cars match, best first". Under it the result cards (CD-5), 5 across from 1,000px, in the API's order. The "why" line is in the request's language (015c FC-4).
+- **HM-16** Heading in `h1`: "N live cars match, best first". Keep the result cards (CD-5) in API order. Size columns to the available page pane and number of matches, up to five across. Three matches on a wide pane should share the row without reserving two empty slots. Reflow when chat opens or the pane narrows. The "why" line is in the request's language (015c FC-4).
 - **HM-17** No match: the chips and one sentence saying nothing live matches, so the visitor sees what to remove.
 - **HM-18** The search state lives in the page only. A reload returns to the browsing view.
 
