@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { listingGrid } from "@/components/card/listing-grid";
 import { ListingCard } from "@/components/card/ListingCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import type { ListingOut, Problem } from "@/lib/api/types";
@@ -30,7 +31,7 @@ export function ListingRow({ title, sort, listings, listQuery }: ListingRowProps
       {"code" in listings ? (
         <ProblemMessage problem={listings} />
       ) : (
-        <ul className="grid grid-cols-3 gap-4 max-xs:grid-cols-2">
+        <ul className={listingGrid("row", listings.length)}>
           {listings.slice(0, ROW_LENGTH).map((listing) => (
             <li key={listing.id}>
               <ListingCard listing={listing} />

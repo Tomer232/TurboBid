@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
+import { listingGrid } from "@/components/card/listing-grid";
 import { ListingCard } from "@/components/card/ListingCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { SearchGuidance } from "@/components/find/SearchGuidance";
@@ -15,9 +16,6 @@ import { findFiltersQuery, pageQuery } from "@/lib/browse-query";
 import { AuctionList } from "./AuctionList";
 import { EmptyNotice } from "./EmptyNotice";
 
-// HM-16: the results, 1 across on a small phone, then 2, 3 and 5.
-const RESULT_GRID = "grid grid-cols-1 gap-x-4 gap-y-6 xs:grid-cols-2 md:grid-cols-3 lg:grid-cols-5";
-
 /** HM-16, HM-17: the matches in the API's order, each with its "why" line, or one sentence
  * when nothing live matches. */
 function FoundCars({ answer }: { answer: FindOut }) {
@@ -30,7 +28,7 @@ function FoundCars({ answer }: { answer: FindOut }) {
       <h1 id={headingId} className="type-h1">
         {t("results_heading", { count: answer.results.length })}
       </h1>
-      <ul className={RESULT_GRID} aria-labelledby={headingId}>
+      <ul className={listingGrid("search", answer.results.length)} aria-labelledby={headingId}>
         {answer.results.map(({ listing, why }) => (
           <li key={listing.id} className="flex *:flex-1">
             <ListingCard listing={listing} why={{ text: why, language: answer.language }} />
