@@ -83,10 +83,10 @@ SUFFIX = re.compile(
 )
 # Registry and seller fact templates often imply the unit in the field name alone.
 PREFIX = re.compile(
-    r"(?:(?P<km>\b(?:mileage|odometer|mileage_km|odometer_km)|מונה|מד המרחק)"
+    r"(?:(?P<km>\b(?:mileage|odometer|mileage_km|odometer_km)|מונה|מד המרחק|קילומטראז['׳]?)"
     r"|(?P<seat>\b(?:seats?|seat_count)|מושבים)"
     r"|(?P<owner>\b(?:owners?|owner_count)|בעלים|יד)"
-    r"|(?P<hp>\bhorsepower)|(?P<nis>₪|\b(?:price|nis|ils)))\s*[:=]?\s*$",
+    r"|(?P<hp>\bhorsepower)|(?P<nis>₪|\b(?:list_price_nis|price|nis|ils)))\s*[:=–-]?\s*$",
     re.IGNORECASE,
 )
 
