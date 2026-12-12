@@ -143,10 +143,10 @@ for (const locale of ["he", "en"] as const) {
 
 test.describe("AC-18 (SW-1, SW-2): the bar's icons", () => {
   for (const locale of ["he", "en"] as const) {
-    test(`home has the attach button and, with a fine pointer, no camera, on /${locale}`, async ({ page }) => {
+    test(`home has both controls with a fine pointer on /${locale}`, async ({ page }) => {
       await openHome(page, locale);
       await expect(bar(page).getByRole("button", { name: ATTACH[locale] })).toBeVisible();
-      await expect(bar(page).getByRole("button", { name: CAMERA[locale] })).toHaveCount(0);
+      await expect(bar(page).getByRole("button", { name: CAMERA[locale] })).toBeVisible();
     });
   }
 
@@ -154,21 +154,105 @@ test.describe("AC-18 (SW-1, SW-2): the bar's icons", () => {
     await signIn(page, BUYER_ACCOUNT, "en", `/listings/${LISTING_IDS.live}`);
     await expect(bar(page)).toBeVisible();
     await expect(bar(page).getByRole("button", { name: ATTACH.en })).toHaveCount(0);
+    await expect(bar(page).getByRole("button", { name: CAMERA.en })).toHaveCount(0);
     await expect(bar(page).locator('input[type="file"]')).toHaveCount(0);
   });
 });
 
-test.describe("AC-18 (SW-2): with a coarse pointer", () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+async function mockCamera(page: Page) {
+  await page.addInitScript(() => {
+    const tracks: MediaStreamTrack[] = [];
+    const requests: MediaStreamConstraints[] = [];
+    Object.assign(window, { tracks, requests });
+    navigator.mediaDevices.getUserMedia = async (constraints = {}) => {
+      requests.push(constraints);
+      const canvas = document.createElement("canvas");
+      const stream = canvas.captureStream();
+      tracks.push(...stream.getTracks());
+      const context = canvas.getContext("2d")!;
+      context.fillText(String(requests.length), 10, 20);
+      return stream;
+    };
+  });
+}
 
-  for (const locale of ["he", "en"] as const) {
-    test(`the camera button opens the back camera, on /${locale}`, async ({ page }) => {
-      await openHome(page, locale);
-      await expect(bar(page).getByRole("button", { name: CAMERA[locale] })).toBeVisible();
-      await expect(bar(page).getByRole("button", { name: ATTACH[locale] })).toBeVisible();
-      await expect(bar(page).locator('input[capture="environment"]')).toHaveCount(1);
-    });
-  }
+function cameraState(page: Page) {
+  return page.evaluate(() => {
+    const { tracks, requests } = window as unknown as { tracks: MediaStreamTrack[]; requests: MediaStreamConstraints[] };
+    return { requests, states: tracks.map((track) => track.readyState) };
+  });
+}
+
+for (const mobile of [false, true]) {
+  test.describe(`AC-18 (SW-2) on ${mobile ? "phone" : "desktop"}`, () => {
+    test.use({ hasTouch: mobile, isMobile: mobile, viewport: mobile ? { width: 360, height: 740 } : { width: 1280, height: 800 } });
+
+    for (const locale of ["he", "en"] as const) {
+      test(`review before uploading once on /${locale}`, async ({ page }) => {
+        await mockCamera(page);
+        await signIn(page, BUYER_ACCOUNT, locale);
+        await openHome(page, locale);
+        const calls = recordSellCalls(page);
+        const input = bar(page).getByRole("textbox");
+        await input.fill("123");
+        await expect(bar(page).getByRole("button", { name: ATTACH[locale] })).toBeInViewport();
+        expect((await cameraState(page)).requests).toEqual([]);
+        const camera = bar(page).getByRole("button", { name: CAMERA[locale] });
+        await expect(camera).toBeInViewport();
+        await camera.click();
+        const dialog = page.getByRole("dialog");
+        const take = dialog.getByRole("button", { name: locale === "en" ? "Take photo" : "צילום", exact: true });
+        await take.click();
+        await expect(dialog.getByRole("img")).toBeVisible();
+        expect(await cameraState(page)).toEqual({
+          requests: [{ audio: false, video: { facingMode: { ideal: "environment" } } }],
+          states: ["ended"],
+        });
+        await dialog.getByRole("button", { name: locale === "en" ? "Retake" : "צילום מחדש" }).click();
+        await take.click();
+        await dialog.getByRole("button", { name: locale === "en" ? "Cancel" : "ביטול" }).click();
+        await expect(input).toHaveValue("123");
+        await camera.click();
+        await take.click();
+        const use = dialog.getByRole("button", { name: locale === "en" ? "Use photo" : "שימוש בתמונה" });
+        await expect(use).toBeVisible();
+        expect((await cameraState(page)).states).toEqual(["ended", "ended", "ended"]);
+        expect(calls).toEqual([]);
+        const turn = nextRequest(page, "/sell/turns");
+        await use.click();
+        expect((await turn).postDataJSON()).toMatchObject({ text: "123", draft: { plate: PLATES.ok } });
+        expect(calls.filter((url) => url.endsWith("/plate-photos"))).toHaveLength(1);
+        await expect(camera).toBeInViewport();
+        await expect(bar(page).getByRole("button", { name: ATTACH[locale] })).toBeInViewport();
+      });
+    }
+  });
+}
+
+test("AC-18 (SW-2, SW-14): a native capture is reviewed before it becomes a draft document", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "mediaDevices", { value: undefined }));
+  await signIn(page, BUYER_ACCOUNT, "en");
+  await openHome(page);
+  const draftId = await createDraft(page, PLATES.ok);
+  await say(page, PLATES.ok);
+  await expect(page.getByRole("region", { name: "Documents" })).toBeVisible();
+  const calls = recordSellCalls(page);
+  const path = `/listings/${draftId}/documents`;
+  const documents: Request[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith(path)) documents.push(request);
+  });
+  const chooser = page.waitForEvent("filechooser");
+  await bar(page).getByRole("button", { name: CAMERA.en }).click();
+  const picker = await chooser;
+  expect(await picker.element().getAttribute("capture")).toBe("environment");
+  await picker.setFiles(JPEG);
+  await expect(page.getByRole("img", { name: "Photo preview" })).toBeVisible();
+  expect(documents).toHaveLength(0);
+  await page.getByRole("button", { name: "Use photo" }).click();
+  await expect(page.getByRole("status", { name: JPEG.name })).toContainText("File saved");
+  expect(documents).toHaveLength(1);
+  expect(calls).toEqual([]);
 });
 
 test.describe("AC-19 (SW-3, SW-4): a photo from the bar", () => {

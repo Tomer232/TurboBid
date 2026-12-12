@@ -7,7 +7,7 @@ import { BUYER_ACCOUNT, LOCALES, resetApi, signIn } from "./helpers";
 
 const PHONE_WIDTHS = [360, 390];
 
-const SELL_PLACEHOLDER = { en: "Type your answer here", he: "התשובה שלכם" };
+const SELL_PLACEHOLDER = { en: "Your answer", he: "התשובה שלכם" };
 
 test.beforeEach(async ({ request }) => {
   await resetApi(request);
@@ -64,6 +64,22 @@ for (const width of PHONE_WIDTHS) {
         await chatInput(page).press("Enter");
         await expect(chatInput(page)).toHaveAttribute("placeholder", SELL_PLACEHOLDER[locale]);
         await chatInput(page).fill("");
+        await expectPlaceholderFits(page, locale);
+      });
+
+      test("the find placeholder fits with history open and closed", async ({ page }) => {
+        await page.goto(`/${locale}`);
+        await page.waitForLoadState("networkidle");
+        const input = chatInput(page);
+        await input.fill(locale === "he" ? "מכונית ספורט" : "sports car");
+        await input.press("Enter");
+        const history = page.locator("#chat-bar button[title]");
+        await history.click();
+        await expect(page.getByTestId("conversation")).toBeVisible();
+        await input.fill("");
+        await expectPlaceholderFits(page, locale);
+        await page.getByRole("button", { name: locale === "he" ? "הסתרת השיחה" : "Hide conversation" }).click();
+        await expect(history).toBeVisible();
         await expectPlaceholderFits(page, locale);
       });
     });
