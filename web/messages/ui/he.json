@@ -1,4 +1,11 @@
 {
+  "colour_check": {
+    "sources": {
+      "photos": "תמונות חיצוניות",
+      "licence": "רישיון הרכב",
+      "registry": "מרשם משרד התחבורה"
+    }
+  },
   "app": {
     "name": "TurboBid",
     "title_template": "%s · TurboBid",

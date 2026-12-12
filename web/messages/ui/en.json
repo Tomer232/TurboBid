@@ -1,4 +1,11 @@
 {
+  "colour_check": {
+    "sources": {
+      "photos": "Exterior photos",
+      "licence": "Vehicle licence",
+      "registry": "Transport registry"
+    }
+  },
   "app": {
     "name": "TurboBid",
     "title_template": "%s · TurboBid",
