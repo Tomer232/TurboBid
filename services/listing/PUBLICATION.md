@@ -27,7 +27,8 @@ upgrade does not assign one or retrospectively retain their events.
    listing processes. Restart the listing service, then resume consumers, relay and writes.
    A checking listing with a conflict always requires review in live mode.
 5. Leave pending `listing.badge_actions_changed` events in place. The new worker compares
-   their integer revision with the current listing. The rebuild already incorporates
+   their integer revision with the last publication and the current form revision.
+   An intervening dismissal does not invalidate pending work. The rebuild already incorporates
    confirmed answers, so an older delivery is harmless. The same handler refreshes cards
    on `listing.evaluation_changed`. The agent rejects late card writes. Until the existing
    indexing pipeline catches up, find uses current trust order for a stale candidate set.
@@ -41,6 +42,12 @@ the compatible listing code. Keep the migrated database, audit records and retai
 Do not downgrade Alembic. The legacy reader uses the legacy badge rows and rank maintained
 by the same evaluation transaction. Versioned search cards are excluded from legacy
 similarity by the compatible agent.
+
+Drain in-flight Q&A requests before switching readers. Keep the compatible listing
+reader on rollback too. It filters stored badge sentences against the active answer
+context, leaving unrelated sentences intact. Untagged historical badge sentences
+are legacy-only. Older binaries cannot apply this filter. Keep Q&A traffic paused
+if automatic code rollback restores such a binary.
 
 Code-only rollback cannot restore settings, reverse published events or make an older
 worker understand new event types. If reverting binaries, keep consumers and relay paused

@@ -339,3 +339,77 @@ def test_dismiss_after_confirm_and_after_publication(
     assert (
         make_client().get(f"{API}/{key}").json()["badges"][1]["headline_code"] == "missed_service"
     )
+
+
+def test_badge_answers_follow_shadow_cutover_and_rollback(
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    make_client: Callable,
+    db: Session,
+    app: FastAPI,
+) -> None:
+    from listing.models import Question
+    from listing.publication_upgrade import rebuild
+    from test_badge_action_flow import evaluate, live
+    from test_questions import ANSWERED
+
+    live_settings = app.state.settings
+    shadow = replace(live_settings, disclosure_publication="shadow")
+    app.state.settings = replace(live_settings, disclosure_publication="legacy")
+    key = live(client, add_vehicle, db.bind)
+    buyer = make_client()
+    sign_up(buyer)
+    fake = FakeAgent()
+    app.state.agent_client = AgentClient(
+        "http://agent.test", 5, transport=httpx.MockTransport(fake)
+    )
+    fact = ANSWERED["sentences"][0]
+
+    def mixed(text: str) -> dict:
+        citation = dict(fact["citations"][0], source_id="badge:car", kind="badge", quote=text)
+        return {**ANSWERED, "sentences": [fact, {"text": text, "citations": [citation]}]}
+
+    fake.body = mixed("Car is green.")
+    old = ask(buyer, key).json()
+    assert len(old["sentences"]) == 2
+    # Simulate an existing answer produced before sentence versioning.
+    saved = db.get(Question, UUID(old["id"]))
+    saved.sentences = [
+        {k: v for k, v in s.items() if k != "badge_version"} for s in saved.sentences
+    ]
+    db.commit()
+    db.info["settings"] = shadow
+    before = db.scalar(select(func.count()).select_from(Outbox))
+    for _ in range(2):
+        assert rebuild(db, NOW)["evaluated"] == 1
+        db.commit()
+    assert db.scalar(select(func.count()).select_from(Outbox)) == before
+    assert len(fake.requests) == 1
+    app.state.settings = live_settings
+    assert evaluate(client, key)["badges"][1]["colour"] == "grey"
+    url = f"{API}/{key}/questions"
+
+    def answers():
+        return {q["id"]: q["sentences"] for q in buyer.get(url).json()["items"]}
+
+    assert answers()[old["id"]] == old["sentences"][:1]
+    fake.body = mixed("Car is grey.")
+    new = ask(buyer, key).json()
+    assert len(new["sentences"]) == 2
+    assert "badge_version" not in str(new)
+    app.state.settings = shadow
+    assert answers()[old["id"]] == old["sentences"]
+    assert answers()[new["id"]] == new["sentences"][:1]
+    # A legacy answer finishing after activation retains only its unrelated fact.
+    fake.body = mixed("Car is green.")
+
+    def activate():
+        app.state.settings = live_settings
+
+    fake.during_call = activate
+    late = ask(buyer, key).json()
+    assert late["sentences"] == old["sentences"][:1]
+    assert answers()[late["id"]] == old["sentences"][:1]
+    assert answers()[new["id"]] == new["sentences"]
+    assert len(fake.requests) == 3
