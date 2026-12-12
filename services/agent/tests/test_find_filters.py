@@ -78,11 +78,17 @@ def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
     (call,) = bedrock.message_calls
     (schema,) = bedrock.reply_schemas()
     assert set(schema["properties"]) == (F1_FIELDS - F1_NUMBERS) | SPEC_050_FIELDS | {
+        "min_seller_level",
         "query",
         "language",
         "intent",
     }
     assert schema["required"] == ["query", "language", "intent"]
+    assert schema["properties"]["min_seller_level"] == {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3,
+    }
     assert schema["properties"]["intent"]["enum"] == ["find", "sell"]
     bound = schema["properties"]["bounds"]["items"]["properties"]
     assert "owners" in bound["field"]["enum"] and bound["value"] == {"type": "number"}

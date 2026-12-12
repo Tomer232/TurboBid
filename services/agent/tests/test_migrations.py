@@ -73,7 +73,6 @@ def test_ac9_migration_deletes_document_chunks_only(
 ) -> None:
     """037a CK-4: upgrading a populated 027 corpus removes page-derived evidence."""
     cfg = alembic_config(database_url)
-    command.downgrade(cfg, "0002")
     listing_id = uuid.uuid4()
     seed_document_chunks(client, uuid.uuid4(), listing_id, ["Legacy page text"])
     put_card(client, listing_id, "Toyota Corolla")
@@ -86,11 +85,19 @@ def test_ac9_migration_deletes_document_chunks_only(
             for chunk in db.scalars(select(Chunk).where(Chunk.kind != ChunkKind.document))
         }
 
-    command.upgrade(cfg, "head")
+    # Build the fixture with the current ORM before dropping the 051d card column.
+    # Downgrading 0003 leaves the legacy document rows intact for the upgrade.
+    command.downgrade(cfg, "0002")
+    try:
+        with engine.connect() as conn:
+            assert conn.scalar(text("SELECT count(*) FROM agent.chunks WHERE kind = 'document'"))
+    finally:
+        command.upgrade(cfg, "head")
 
     assert len(preserved) == 2
     with Session(engine) as db:
         remaining = db.scalars(select(Chunk)).all()
+        assert all(chunk.card_revision is None for chunk in remaining)
         assert {chunk.kind for chunk in remaining} == {
             ChunkKind.listing_card,
             ChunkKind.model_stats,
