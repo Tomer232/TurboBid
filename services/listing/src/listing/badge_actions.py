@@ -79,7 +79,7 @@ class ActionCandidate:
     missing: tuple[Period, ...] = ()
     source_values: tuple[SourceValue, ...] = ()
     blocking: bool = False
-    prompt: bool = False  # False: show the gap quietly, never ask or notify
+    prompt: bool = True  # False: show the gap quietly, never ask, warn or notify
 
     @property
     def gap_key(self) -> str:
