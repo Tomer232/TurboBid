@@ -19,6 +19,7 @@ import { problemOf } from "@/lib/api/request";
 import type { BidOut, ListingDetailOut, ListingOut, Problem, QuestionOut } from "@/lib/api/types";
 import { buyerListingTitle } from "@/lib/buyer-listing";
 import { isPersonalImport } from "@/lib/car";
+import { comparedCarOf } from "@/lib/conversation";
 import { inLocale } from "@/lib/localized-text";
 import { cn } from "@/lib/utils";
 
@@ -94,11 +95,19 @@ export default async function ListingPage({ params }: ListingPageProps) {
   const { listing, bids, questions } = result;
   const live = listing.status === "live";
   const sellerTitle = isPersonalImport(listing.car) ? "" : inLocale(listing.title, locale);
+  const car = comparedCarOf(listing, buyerListingTitle(listing, locale) ?? t("car_heading"));
 
   return (
     // SH-3: on a live car, room for the last content to scroll clear of the chat bar.
     <div className={cn(PAGE, live && "pb-40")}>
-      <CarQuestions listingId={listing.id} sellerId={listing.seller.id} live={live} initialQuestions={questions}>
+      <CarQuestions
+        key={listing.id}
+        listingId={listing.id}
+        sellerId={listing.seller.id}
+        live={live}
+        initialQuestions={questions}
+        car={car}
+      >
         <div className="flex flex-col gap-3">
           <p className="type-label flex items-center gap-2.5 uppercase">
             <span className="rule-dash" aria-hidden="true" />

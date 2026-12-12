@@ -25,6 +25,8 @@
   --breakpoint-sm: 600px;
   --breakpoint-md: 700px;
   --breakpoint-lg: 1000px;
+  /* Spec 049: the chat column beside the page. */
+  --breakpoint-xl: 1200px;
 
   /* SH-1: the header wheel. A turn takes 1.4s; settling eases two spokes on, starting at the
      turning speed so the stop has no jolt; the smoke puffs once as the page opens. */
