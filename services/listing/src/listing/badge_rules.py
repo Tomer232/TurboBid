@@ -506,7 +506,7 @@ def compare_paint_colours(
     return "conflict"
 
 
-def _same(name: str, licence_value: Any, registry_value: Any) -> bool:
+def same_value(name: str, licence_value: Any, registry_value: Any) -> bool:
     if name == "plate":
         return normalize_plate(licence_value) == normalize_plate(registry_value)
     if name == "vin":
@@ -554,7 +554,7 @@ class LicenceCheck:
         }
 
 
-def _check_licence(evidence: Evidence, licence: DocumentEvidence) -> LicenceCheck:
+def check_licence(evidence: Evidence, licence: DocumentEvidence) -> LicenceCheck:
     matched: list[Fact] = []
     unconfirmed: list[str] = []
     different: list[tuple[Fact, Fact]] = []
@@ -564,7 +564,7 @@ def _check_licence(evidence: Evidence, licence: DocumentEvidence) -> LicenceChec
         if field is None or not registry:
             unconfirmed.append(name)
             continue
-        match = next((fact for fact in registry if _same(name, field.value, fact.value)), None)
+        match = next((fact for fact in registry if same_value(name, field.value, fact.value)), None)
         if match is None:
             different.append((field, registry[0]))
         else:
@@ -573,7 +573,7 @@ def _check_licence(evidence: Evidence, licence: DocumentEvidence) -> LicenceChec
     if (
         year is not None
         and registry_year is not None
-        and not _same("year", year.value, registry_year.value)
+        and not same_value("year", year.value, registry_year.value)
     ):
         different.append((year, registry_year))
     return LicenceCheck(matched, unconfirmed, different)
@@ -593,7 +593,7 @@ def _licence_findings(evidence: Evidence, licence: DocumentEvidence) -> list[Rea
             field is None
             or registry is None
             or flag is None
-            or _same(name, field.value, registry.value)
+            or same_value(name, field.value, registry.value)
         ):
             continue
         values = {"field": name, "licence": field.value, "registry": registry.value}
@@ -936,7 +936,7 @@ def _badge_evidence(evidence: Evidence) -> BadgeEvidence:
         service_window=service_window,
         ownership=ownership,
         licence=licence,
-        licence_check=_check_licence(evidence, licence) if licence else None,
+        licence_check=check_licence(evidence, licence) if licence else None,
         claims=claims,
         claims_gap=gap,
         visits=visits,
