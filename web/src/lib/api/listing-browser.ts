@@ -1,6 +1,8 @@
 import { apiRequest, jsonBody } from "./request";
 import type {
   AwaitingReplyList,
+  BadgeActionChoiceIn,
+  BadgeActionsOut,
   BidPage,
   BidPlacedOut,
   DocumentOut,
@@ -130,6 +132,14 @@ export function deleteDocument(listingId: string, documentId: string): Promise<v
 export function recheckDocument(listingId: string, documentId: string): Promise<DocumentOut> {
   return apiRequest(`${listingPath(listingId)}/documents/${encodeURIComponent(documentId)}/recheck`, {
     method: "POST",
+  });
+}
+
+/** 051c: the seller's answer to one private action, bound to the evaluation they saw. */
+export function chooseBadgeAction(listingId: string, actionId: string, choice: BadgeActionChoiceIn): Promise<BadgeActionsOut> {
+  return apiRequest(`${listingPath(listingId)}/badge-actions/${encodeURIComponent(actionId)}`, {
+    method: "PUT",
+    ...jsonBody(choice),
   });
 }
 

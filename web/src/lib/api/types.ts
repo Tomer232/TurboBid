@@ -59,7 +59,19 @@ export interface PlateLookupOut {
   car: CarCard | PersonalImportCard | null;
 }
 
-export interface BadgeColourOut {
+/** 051 A5: the three groups of the Seller shield, each drawn as one stroke. */
+export type DisclosureGroup = "basics" | "service" | "claims";
+export type SellerLevel = 1 | 2 | 3;
+export type DatePrecision = "day" | "month";
+
+/** 051d: optional until every summary is recomputed. A missing level is null on Seller and
+ * always null on Car; an absent field means an older listing-service, never a level. */
+interface DisclosureSummary {
+  seller_level?: SellerLevel | null;
+  headline_code?: string | null;
+}
+
+export interface BadgeColourOut extends DisclosureSummary {
   badge: BadgeName;
   colour: BadgeColour;
   has_notice: boolean;
@@ -70,6 +82,9 @@ export interface ReasonOut {
   level: "colour" | "notice";
   params: Record<string, unknown>;
   fact_ids: string[];
+  /** 051d: public source categories; `vehicle_history` marks a finding retained from an
+   * earlier ownership, which never carries the old listing's sources. */
+  source_categories?: string[];
 }
 
 export interface CoverageOut {
@@ -78,9 +93,29 @@ export interface CoverageOut {
   missing: string[];
 }
 
-export interface BadgeOut extends Pick<BadgeColourOut, "badge" | "colour"> {
+/** Inclusive ISO dates. */
+export interface DateInterval {
+  from: string;
+  to: string;
+}
+
+/** 051d: the claims period requested for this ownership and what the evidence actually
+ * covers. `requested` is null when the ownership start is unknown or the window is empty. */
+export interface HistoryCoverageOut {
+  requested: DateInterval | null;
+  covered: DateInterval[];
+  uncovered: DateInterval[];
+  covered_days: number;
+  requested_days: number;
+  precision: DatePrecision;
+}
+
+export interface BadgeOut extends Pick<BadgeColourOut, "badge" | "colour">, DisclosureSummary {
   reasons: ReasonOut[];
   coverage: CoverageOut;
+  /** Seller only: the groups earned during this seller's ownership. */
+  completed_groups?: DisclosureGroup[];
+  history_coverage?: HistoryCoverageOut | null;
 }
 
 export interface PhotoRef {
@@ -285,6 +320,63 @@ export interface SellerListingDetailOut extends Omit<SellerListingOut, "badges">
   model_stats?: ModelStatsOut | null;
   /** ME-6 (spec 019): documents that would confirm a mileage the seller reported. */
   mileage_nudges: DocumentType[];
+  /** 051c: one private list for both badges and the mileage; replaces the nudges when sent. */
+  badge_actions?: BadgeActionOut[];
+  evaluation_revision?: string;
+}
+
+export type BadgeActionKind = "missing_evidence" | "service_gap" | "seller_conflict";
+
+export type BadgeActionChoice =
+  | "dismiss"
+  | "reopen"
+  | "serviced_without_records"
+  | "stored_unused"
+  | "missed_service"
+  | "acknowledge_conflict";
+
+/** 051c: one value of a conflicting field and where it came from. */
+export interface ActionSourceValue {
+  field: string;
+  source: "seller" | "registry" | DocumentType;
+  value: string | number;
+}
+
+export interface MissingPeriod extends DateInterval {
+  precision: DatePrecision;
+}
+
+/** 051c: what resolving the action would change, before any recheck. */
+export interface ActionConsequence {
+  seller_level?: SellerLevel | null;
+  seller_colour?: BadgeColour;
+  car_colour?: BadgeColour;
+}
+
+/** 051c: a private next step for the seller. Never in a buyer payload. */
+export interface BadgeActionOut {
+  id: string;
+  kind: BadgeActionKind;
+  reason_code: string;
+  source_values: ActionSourceValue[];
+  missing_periods: MissingPeriod[];
+  document_types: DocumentType[];
+  affected_groups: DisclosureGroup[];
+  consequence: ActionConsequence | null;
+  choices: BadgeActionChoice[];
+  dismissed: boolean;
+  /** Wrong identity, an unconfirmed licence or mileage below the floor: no choice lifts it. */
+  blocking: boolean;
+}
+
+export interface BadgeActionChoiceIn {
+  evaluation_revision: string;
+  choice: BadgeActionChoice;
+}
+
+export interface BadgeActionsOut {
+  evaluation_revision: string;
+  badge_actions: BadgeActionOut[];
 }
 
 export interface PhotoOut extends PhotoRef {
