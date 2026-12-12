@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import (
     AwareDatetime,
@@ -20,6 +20,7 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
+from pydantic.experimental.missing_sentinel import MISSING
 from pydantic.json_schema import SkipJsonSchema
 from tb_common.colour_review import ColourCheckOut
 
@@ -327,10 +328,67 @@ ReasonLevelCode = Literal["colour", "notice"]
 MileageLabelCode = Literal["registry", "confirmed_by_document", "seller_reported"]
 
 
+class PublicReading(TypedDict):
+    date: str
+    km: int
+
+
+class PublicInterval(TypedDict):
+    start: Annotated[str, Field(alias="from")]
+    to: str
+
+
+class PublicReasonParams(TypedDict, total=False):
+    """051d. A closed set of parameters, including only dated values from check-only facts."""
+
+    date: str
+    precision: Literal["day", "month"]
+    source: Literal["vehicle_history"]
+    repair_date: str
+    incident_date: str
+    inspection_date: str
+    claim_date: str
+    since: str
+    latest_visit: str
+    distinct_visits: int
+    damage: Literal["theft", "total_loss"]
+    sections: list[str]
+    flag: Literal[
+        "flag.colour_changed", "flag.tyre_changed", "flag.lpg_added", "flag.structural_change"
+    ]
+    claims_count: int
+    higher: PublicReading
+    lower: PublicReading
+    requested: PublicInterval
+    covered: list[PublicInterval]
+    uncovered: list[PublicInterval]
+    covered_days: int
+    requested_days: int
+
+
 class ReasonOut(BaseModel):
+    severity: Literal["red", "yellow", "green", "grey", "notice", "disclosure"] | MISSING = MISSING
+    source_categories: (
+        list[
+            Literal[
+                "registry",
+                "seller",
+                "vehicle_licence",
+                "garage_invoice",
+                "odometer_photo",
+                "inspection_report",
+                "vehicle_history",
+                "verified_evidence",
+            ]
+        ]
+        | MISSING
+    ) = MISSING
     rule_id: str = Field(description="Labelled by `badge_rules.<rule_id>` in web/messages")
     level: ReasonLevelCode
-    params: dict[str, Any]
+    params: dict[str, Any] | PublicReasonParams = Field(
+        union_mode="left_to_right",
+        description="PublicReasonParams when severity is set. Legacy badges use an open object.",
+    )
     fact_ids: list[uuid.UUID]
 
 
@@ -340,13 +398,35 @@ class CoverageOut(BaseModel):
     missing: list[str] = Field(description="Codes for the missing sources of this badge")
 
 
-class BadgeColourOut(BaseModel):
+class DateInterval(BaseModel):
+    start: date = Field(alias="from")
+    to: date
+
+
+class HistoryCoverageOut(BaseModel):
+    requested: DateInterval | None
+    covered: list[DateInterval]
+    uncovered: list[DateInterval]
+    covered_days: int = Field(ge=0)
+    requested_days: int = Field(ge=0)
+    precision: Literal["day", "month"] | None
+
+
+class DisclosureSummary(BaseModel):
+    snapshot_revision: int | None = Field(default=None, exclude=True)
+    seller_level: Literal[1, 2, 3] | MISSING | None = MISSING
+    headline_code: str | MISSING = MISSING
+
+
+class BadgeColourOut(DisclosureSummary):
     badge: BadgeNameCode
     colour: BadgeColourCode
     has_notice: bool
 
 
-class BadgeOut(BaseModel):
+class BadgeOut(DisclosureSummary):
+    completed_groups: list[Literal["basics", "service", "claims"]] | MISSING = MISSING
+    history_coverage: HistoryCoverageOut | MISSING = MISSING
     badge: BadgeNameCode
     colour: BadgeColourCode
     reasons: list[ReasonOut] = Field(min_length=1)
@@ -460,6 +540,7 @@ class ListingOut(BaseModel):
     """
 
     id: uuid.UUID
+    evaluation_revision: int | None = Field(default=None, exclude_if=lambda v: v is None)
     seller: SellerRef
     plate: str
     car: CarCard | PersonalImportCard
@@ -943,6 +1024,7 @@ class EvaluateOut(BaseModel):
     blocked: BlockedOut | None
     badges: list[SellerBadgeOut] = Field(default_factory=list)
     card_text: str | None = None
+    evaluation_revision: int | None = Field(default=None, exclude_if=lambda v: v is None)
     model: ModelRef | None = Field(default=None, description="Null for a personal import")
 
 
@@ -1105,6 +1187,7 @@ class ContextFact(BaseModel):
 
 
 class ContextReason(BaseModel):
+    text: str | None = Field(default=None, exclude_if=lambda v: v is None)
     rule_id: str
     level: ReasonLevelCode
     params: dict[str, Any]
@@ -1190,6 +1273,7 @@ class BadgeChange(RequestModel):
 
 
 class ListingChangedParams(RequestModel):
+    evidence_changed: bool = Field(default=False, exclude_if=lambda value: not value)
     documents_added: list[DocumentTypeCode]
     documents_removed: list[DocumentTypeCode]
     badge_changes: list[BadgeChange]
@@ -1298,6 +1382,10 @@ class UnreadCountOut(BaseModel):
 class FindFilters(RequestModel):
     """F-1: the typed filter set, shared by find and the public list route. Every field is
     optional; a list means "any of". Unset fields are left out of the JSON."""
+
+    min_seller_level: StrictInt | None = Field(
+        default=None, ge=1, le=3, exclude_if=lambda v: v is None
+    )
 
     max_price: Annotated[StrictInt, Field(ge=1, description="NIS")] | None = None
     min_year: Annotated[StrictInt, Field(ge=1900, le=2100)] | None = None
@@ -1513,6 +1601,7 @@ class FindFiltersResult(BaseModel):
 
 
 class CardRankRequest(BaseModel):
+    revisions: dict[uuid.UUID, int] | None = Field(default=None, exclude_if=lambda v: v is None)
     query: str
     listing_ids: list[uuid.UUID]
     top_k: int

@@ -17,11 +17,12 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Request
-from sqlalchemy import or_, select
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
+from listing import publication
 from listing.agent_client import AgentClient, AgentUnavailable
 from listing.auth import DB, OptionalUser
 from listing.clock import Clock
@@ -35,9 +36,22 @@ from listing.find_guidance import (
 )
 from listing.find_why import ListingFacts, why_line
 from listing.listing_evidence import badges_of
-from listing.listing_filters import constraint_conditions, preference_score, seat_count
-from listing.listings import RANK_ORDER, listings_with_sellers, public_cards
-from listing.models import FindRanking, FindRequest, FindStatus, Listing, ListingStatus, User
+from listing.listing_filters import (
+    badge_matches,
+    constraint_conditions,
+    preference_score,
+    seat_count,
+)
+from listing.listings import listings_with_sellers, public_cards, rank_order
+from listing.models import (
+    FindRanking,
+    FindRequest,
+    FindStatus,
+    Listing,
+    ListingStatus,
+    Publication,
+    User,
+)
 from listing.rate_limit import check_hourly_limit, lock_requester
 from listing.schemas import (
     FindChoice,
@@ -122,13 +136,18 @@ def candidates_in_trust_order(db: Session, search: Search, now: datetime) -> lis
     so with a sports condition every eligible row is read and checked before the cap, which
     never pads the candidates with other cars. The read transaction ends here, so none is
     open during the card call."""
-    preference = preference_score(search.preferences).label("preference")
+    published = publication.mode(db) == "live"
+    preference = preference_score(search.preferences, published).label("preference")
+    extra = []
+    if published:
+        red = or_(badge_matches("seller", "red", True), badge_matches("car", "red", True))
+        extra = [red.label("red"), Publication.revision]
     query = (
-        listings_with_sellers(ListingStatus.live.value, search.filters)
-        .with_only_columns(Listing.id, Listing.ends_at, Listing.car, preference)
+        listings_with_sellers(ListingStatus.live.value, search.filters, published)
+        .with_only_columns(Listing.id, Listing.ends_at, Listing.car, preference, *extra)
         .where(*constraint_conditions(search.constraints))
         .where(or_(Listing.ends_at.is_(None), Listing.ends_at > now))
-        .order_by(preference.desc(), *RANK_ORDER)
+        .order_by(preference.desc(), *rank_order(published))
     )
     if not has_sports_condition(search):
         rows = db.execute(query.limit(MAX_CANDIDATES)).all()
@@ -179,7 +198,13 @@ def rank_candidates(
     if not candidates or not query.strip():
         return trust_order, FindRanking.trust_only
     try:
-        card_order = agent.rank_listing_cards(query, trust_order)
+        revisions = {row.id: row.revision for row in candidates if getattr(row, "revision", None)}
+        if revisions:
+            card_order = agent.rank_listing_cards(query, trust_order, revisions=revisions)
+            if not card_order:
+                return trust_order, FindRanking.trust_only
+        else:
+            card_order = agent.rank_listing_cards(query, trust_order)
     except AgentUnavailable:
         log.warning("card ranking failed, trust rank only")
         return trust_order, FindRanking.trust_only
@@ -187,8 +212,8 @@ def rank_candidates(
 
 
 def by_preference(ordered_ids: list[uuid.UUID], candidates: list[Any]) -> list[uuid.UUID]:
-    preference = {row.id: row.preference for row in candidates}
-    return sorted(ordered_ids, key=lambda listing_id: -preference[listing_id])
+    priority = {row.id: (-row.preference, getattr(row, "red", False)) for row in candidates}
+    return sorted(ordered_ids, key=priority.__getitem__)
 
 
 # ---------- the results (FB-6, FB-7) ----------
@@ -198,12 +223,21 @@ def results(
     db: Session, listing_ids: list[uuid.UUID], search: Search, language: str, now: datetime
 ) -> list[FindResultOut]:
     """The browse card of each listing, in the given order, with its "why" line."""
-    rows = db.execute(
-        select(Listing, User, seat_count())
-        .join(User, User.id == Listing.seller_id)
-        .where(Listing.id.in_(listing_ids))
-    ).all()
-    by_id = {listing.id: (listing, seller, seats) for listing, seller, seats in rows}
+    query = (
+        listings_with_sellers(
+            ListingStatus.live.value, search.filters, publication.mode(db) == "live"
+        )
+        .add_columns(seat_count())
+        .where(Listing.id.in_(listing_ids), *constraint_conditions(search.constraints))
+        .where(or_(Listing.ends_at.is_(None), Listing.ends_at > now))
+        .with_for_update(read=True, of=Listing)
+    )
+    rows = db.execute(query).all()
+    by_id = {
+        listing.id: (listing, seller, seats)
+        for listing, seller, seats in rows
+        if not has_sports_condition(search) or meets_sports_condition(listing.car, search)
+    }
     ordered = [by_id[listing_id] for listing_id in listing_ids if listing_id in by_id]
     cards = public_cards(db, [(listing, seller) for listing, seller, _seats in ordered], now)
     badges = badges_of(db, listing_ids)
@@ -342,6 +376,10 @@ def find_cars(
     searched = not selling and question is None
     candidates = candidates_in_trust_order(db, search, clock()) if searched else []
     ordered_ids, ranking = rank_candidates(agent, wanted.query, candidates)
+    if candidates and publication.mode(db) == "live":
+        fresh = candidates_in_trust_order(db, search, clock())
+        if fresh != candidates:
+            ordered_ids, ranking = [row.id for row in fresh], FindRanking.trust_only
     found = results(db, ordered_ids[:MAX_RESULTS], search, wanted.language, clock())
     offered = alternatives(db, search, wanted, clock()) if searched and not found else []
     store_results(db, find_request, wanted, found, ranking)

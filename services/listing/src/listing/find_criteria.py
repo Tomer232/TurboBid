@@ -33,6 +33,7 @@ WORDS: dict[str, dict[str, str]] = {
         "first_hand": "first hand",
         "max_owners": "up to {count} owners",
         "min_owners": "at least {count} owners",
+        "min_seller_level": "Seller level {level} or higher",
         "no_red": "no red checks",
         "green": "green {badges}",
         "min_mileage_km": "at least {km} km on the odometer",
@@ -59,6 +60,7 @@ WORDS: dict[str, dict[str, str]] = {
         "first_hand": "יד ראשונה",
         "max_owners": "עד יד {count}",
         "min_owners": "לפחות יד {count}",
+        "min_seller_level": "רמת גילוי {level} ומעלה",
         "no_red": "בלי בדיקה אדומה",
         "green": "ירוק: {badges}",
         "min_mileage_km": "לפחות {km} ק״מ במד המרחק",
@@ -184,6 +186,7 @@ def value_label(language: str, name: str, value: Any) -> str:
         "min_owners": lambda: _words(language, "min_owners", count=value),
         "make": lambda: value,
         "makes": lambda: _any_of(language, value),
+        "min_seller_level": lambda: _words(language, "min_seller_level", level=value),
         "no_red": lambda: _words(language, "no_red"),
         "green": lambda: _words(
             language,

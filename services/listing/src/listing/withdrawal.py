@@ -8,8 +8,12 @@ from sqlalchemy.orm import Session
 from listing.models import Document, Fact, Question, QuestionStatus
 
 
-def withdraw_citations(db: Session, listing_id: UUID, document: Document | None = None) -> None:
+def withdraw_citations(
+    db: Session, listing_id: UUID, document: Document | None = None, *, both_badges: bool = False
+) -> None:
     sources = {"badge:car"}
+    if both_badges:
+        sources.add("badge:seller")
     documents = set()
     if document is not None:
         documents.add(str(document.id))

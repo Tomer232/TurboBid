@@ -105,6 +105,7 @@ async def test_ac1_tool_allow_list_and_input_schemas(mcp_app: FastAPI) -> None:
             "min_seats",
             "max_owners",
             "make",
+            "min_seller_level",
             "no_red",
             "green",
             "limit",

@@ -24,7 +24,15 @@ from sqlalchemy import (
 )
 
 from listing.badge_rules import GREEN, RED
-from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge, BodyType, Fuel, Listing, ModelSpec
+from listing.models import (
+    HYBRID_DRIVE_TECHNOLOGIES,
+    Badge,
+    BodyType,
+    Fuel,
+    Listing,
+    ModelSpec,
+    Publication,
+)
 from listing.registry_body_types import BODY_TYPE_FROM_HE, merkav_values
 from listing.registry_sources import DRIVE_TECHNOLOGY_FROM_HE
 from listing.schemas import FindConstraints, FindFilters, FindPreferences
@@ -76,7 +84,9 @@ def _fuel_not_in(fuels: list[Fuel]) -> ColumnElement[bool]:
     must be known."""
     excluded = set(fuels) | {HYBRID_FUEL_BY_BASE[f] for f in fuels if f in HYBRID_FUEL_BY_BASE}
     named = [_fuel.in_([fuel.value for fuel in excluded])]
-    hybrid_bases = [base.value for base, hybrid in HYBRID_FUEL_BY_BASE.items() if hybrid in excluded]
+    hybrid_bases = [
+        base.value for base, hybrid in HYBRID_FUEL_BY_BASE.items() if hybrid in excluded
+    ]
     if hybrid_bases:
         named.append(and_(_fuel.in_(hybrid_bases), _is_hybrid_drive()))
     return and_(_fuel.is_not(None), ~func.coalesce(or_(*named), False))
@@ -157,7 +167,18 @@ def _has_badge(*conditions: ColumnElement[bool]) -> ColumnElement[bool]:
     return exists().where(Badge.listing_id == Listing.id, *conditions)
 
 
-def filter_conditions(filters: FindFilters) -> list[ColumnElement[bool]]:
+def badge_matches(name: str, colour: str, published: bool) -> ColumnElement[bool]:
+    legacy = _has_badge(Badge.badge == name, Badge.colour == colour)
+    if not published:
+        return legacy
+    index = 0 if name == "seller" else 1
+    return case(
+        (Publication.listing_id.is_(None), legacy),
+        else_=Publication.badges[index]["colour"].astext == colour,
+    )
+
+
+def filter_conditions(filters: FindFilters, published: bool = False) -> list[ColumnElement[bool]]:
     """F-1: one condition per filter that is set; a list means "any of"."""
     conditions: list[ColumnElement[bool]] = []
     if filters.max_price is not None:
@@ -178,10 +199,16 @@ def filter_conditions(filters: FindFilters) -> list[ColumnElement[bool]]:
         conditions.append(Listing.car["owner_count"].as_integer().between(1, filters.max_owners))
     if filters.make:
         conditions.append(make_matches(filters.make))
+    if filters.min_seller_level:
+        conditions.append(
+            Publication.badges[0]["seller_level"].as_integer() >= filters.min_seller_level
+            if published
+            else literal(False)
+        )
     if filters.no_red:
-        conditions.append(~_has_badge(Badge.colour == RED))
+        conditions.extend(~badge_matches(name, RED, published) for name in ("car", "seller"))
     for badge in filters.green or []:
-        conditions.append(_has_badge(Badge.badge == badge, Badge.colour == GREEN))
+        conditions.append(badge_matches(badge, GREEN, published))
     return conditions
 
 
@@ -243,7 +270,9 @@ def constraint_conditions(constraints: FindConstraints) -> list[ColumnElement[bo
     return conditions
 
 
-def preference_conditions(preferences: FindPreferences) -> list[ColumnElement[bool]]:
+def preference_conditions(
+    preferences: FindPreferences, published: bool = False
+) -> list[ColumnElement[bool]]:
     """Spec 050.2, 048 S4: each preference as the condition it would be if required. A car
     gains a point for each one its record proves; an unknown value earns nothing."""
     as_filters = FindFilters(
@@ -262,14 +291,12 @@ def preference_conditions(preferences: FindPreferences) -> list[ColumnElement[bo
     )
     conditions = filter_conditions(as_filters) + constraint_conditions(as_constraints)
     if preferences.green:
-        conditions.append(
-            and_(*(_has_badge(Badge.badge == b, Badge.colour == GREEN) for b in preferences.green))
-        )
+        conditions.append(and_(*(badge_matches(b, GREEN, published) for b in preferences.green)))
     return conditions
 
 
-def preference_score(preferences: FindPreferences) -> ColumnElement[int]:
-    conditions = preference_conditions(preferences)
+def preference_score(preferences: FindPreferences, published: bool = False) -> ColumnElement[int]:
+    conditions = preference_conditions(preferences, published)
     if not conditions:
         return literal(0)
     return sum((case((condition, 1), else_=0) for condition in conditions), literal(0))

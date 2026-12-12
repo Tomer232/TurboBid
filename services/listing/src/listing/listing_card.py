@@ -13,8 +13,10 @@ from pathlib import Path
 from typing import Any
 
 from listing.badge_rules import BadgeResult
+from listing.disclosure_text import description, heading
 from listing.models import HYBRID_DRIVE_TECHNOLOGIES
 from listing.registry_sources import drive_technology_of
+from listing.schemas import BadgeOut
 
 MESSAGES_DIR = Path(__file__).resolve().parents[4] / "web" / "messages"
 LOCALES = ("he", "en")
@@ -62,7 +64,7 @@ class CardInputs:
     mileage: int
     mileage_label: str
     price: int
-    badges: tuple[BadgeResult, ...]
+    badges: tuple[BadgeResult | BadgeOut, ...]
 
 
 def _sentence(parts: list[tuple[str, Any]]) -> str | None:
@@ -162,7 +164,13 @@ def reason_text(
     return label(locale, f"badge_rules.{rule_id}").format_map(params)
 
 
-def _badge_line(badge: BadgeResult) -> str:
+def _badge_line(badge: BadgeResult | BadgeOut) -> str:
+    if isinstance(badge, BadgeOut):
+        return " / ".join(
+            f"{heading(locale, badge)} ({label(locale, f'badge_colours.{badge.colour}')}). "
+            + ". ".join(description(locale, reason) for reason in badge.reasons[:4])
+            for locale in LOCALES
+        )
     names = " / ".join(badge_name(locale, badge.badge) for locale in LOCALES)
     reasons = "; ".join(
         " / ".join(reason_text(locale, reason.rule_id, reason.params) for locale in LOCALES)

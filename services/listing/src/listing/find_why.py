@@ -14,13 +14,14 @@ from typing import Any
 from babel.numbers import format_decimal
 
 from listing.badge_rules import GREEN
+from listing.disclosure_text import description
 from listing.email_text import BABEL_LOCALES, format_price
 from listing.listing_card import badge_name, reason_text, ui_label
 from listing.listing_filters import HYBRID_FUEL_BY_BASE
 from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge
 from listing.registry_body_types import body_type_of
 from listing.registry_sources import drive_technology_of
-from listing.schemas import FindConstraints, FindFilters
+from listing.schemas import FindConstraints, FindFilters, ReasonOut
 from listing.sports_cars import SportsRequest, sporty_model
 
 # The sporty model fact; the web UI catalogue has no entry for it.
@@ -108,6 +109,9 @@ def filter_facts(language: str, filters: FindFilters, facts: ListingFacts) -> li
         parts.append(words(f"find.why.{key}").format(count=count))
     if filters.make:
         parts.append(_make_name(language, facts.car))
+    if filters.min_seller_level:
+        level = filters.min_seller_level
+        parts.append(f"רמת גילוי {level} ומעלה" if language == "he" else f"Seller level ≥ {level}")
     if filters.no_red:
         parts.append(words("find.why.no_red"))
     for badge in filters.green or []:
@@ -176,5 +180,7 @@ def best_badge_reason(language: str, badges: list[Badge]) -> str | None:
         if badge.colour == GREEN:
             for reason in badge.reasons:
                 if reason["level"] == "colour":
+                    if "severity" in reason:
+                        return description(language, ReasonOut(**reason))
                     return reason_text(language, reason["rule_id"], reason["params"])
     return None

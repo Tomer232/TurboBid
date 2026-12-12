@@ -88,7 +88,9 @@ def seller_answers(db: Session, listing_id: uuid.UUID) -> SellerAnswers:
     return SellerAnswers(facts, acknowledged)
 
 
-def sync_actions(db: Session, listing: Listing, actions: list[Action], now: datetime) -> None:
+def sync_actions(
+    db: Session, listing: Listing, actions: list[Action], now: datetime, *, advance: bool = True
+) -> None:
     """Make the stored actions match the current evaluation and advance the revision. A
     gap that returns keeps its earlier dismissal or answer; one that left is inactive."""
     existing = {
@@ -118,7 +120,8 @@ def sync_actions(db: Session, listing: Listing, actions: list[Action], now: date
         if gap_key not in current and row.active:
             row.active = False
             row.updated_at = now
-    advance_revision(db, listing.id)
+    if advance:
+        advance_revision(db, listing.id)
 
 
 def _detail(action: Action) -> dict[str, Any]:

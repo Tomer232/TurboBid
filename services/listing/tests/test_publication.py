@@ -1,0 +1,305 @@
+"""051d through HTTP, real Postgres and a mocked search agent."""
+
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import timedelta
+from threading import Barrier
+from time import monotonic
+from typing import Any
+from uuid import UUID
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from find_testkit import FakeFindAgent
+from listing.agent_client import AgentClient
+from listing.disclosure_rules import RULES
+from listing.disclosure_text import LABELS
+from listing.models import Listing, Outbox
+from listing_testkit import FakeClock, add_document, pdf_bytes, sign_up, transition
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
+from test_mcp_endpoint import connect, result_data
+from test_questions import DECLINED, FakeAgent, ask
+from test_vehicle_history import NOW, VIN, recheck, submit
+
+API = "/api/v1/listings"
+
+
+def upload(client: TestClient, key: str, seed: int, kind: str, **fields: Any) -> None:
+    doc = add_document(client, key, pdf_bytes(seed=seed)).json()["id"]
+    recheck(client, key, doc, fields, kind)
+
+
+def basics(client: TestClient, plate: str) -> str:
+    key, _ = submit(client, plate)
+    assert transition(client, key, "live").is_success
+    upload(
+        client,
+        key,
+        2,
+        "vehicle_licence",
+        vin=VIN,
+        plate=plate,
+        model="ZRE211L",
+        ownership_date="2024-07-15",
+        validity_date="2026-05-09",
+    )
+    upload(client, key, 3, "odometer_photo", odometer=85000)
+    return key
+
+
+def service(client: TestClient, key: str, count: int, seed: int = 4) -> None:
+    fields = {}
+    for i in range(1, count + 1):
+        fields[f"service_visit.{i}.kind"] = "routine"
+        fields[f"service_visit.{i}.date"] = f"2026-0{i}-01"
+    upload(client, key, seed, "garage_invoice", **fields)
+
+
+def claims(client: TestClient, key: str, start: str, seed: int = 5) -> None:
+    upload(
+        client,
+        key,
+        seed,
+        "claims_report",
+        **{
+            "claims_period.1.from": start,
+            "claims_period.1.to": "2026-12-01",
+            "claims_period.1.claims_count": 0,
+            "claims_period.1.basis": "official_report",
+        },
+    )
+
+
+@pytest.fixture
+def published(app: FastAPI, monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> FakeFindAgent:
+    clock.set(NOW)
+    settings = replace(
+        app.state.settings, history_origin="presentation", disclosure_publication="live"
+    )
+    monkeypatch.setitem(app.state._state, "settings", settings)
+    fake = FakeFindAgent()
+    monkeypatch.setitem(
+        app.state._state,
+        "agent_client",
+        AgentClient("http://agent.test", 5, transport=httpx.MockTransport(fake)),
+    )
+    return fake
+
+
+def changes(db: Session) -> int:
+    return db.scalar(
+        select(func.count()).select_from(Outbox).where(Outbox.event_type == "listing.changed")
+    )
+
+
+def test_ac2_ac3_level_only_replay_and_daily_roll(
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    db: Session,
+    make_client: Callable,
+    clock: FakeClock,
+) -> None:
+    assert set(LABELS) == set(RULES)
+    add_vehicle("3333333", vin=VIN)
+    key = basics(client, "3333333")
+    buyer = make_client()
+    path = f"{API}/{key}"
+    one = buyer.get(path).json()
+    assert one["badges"][0]["seller_level"] == 1
+    before = changes(db)
+    service(client, key, 2)
+    two = buyer.get(path).json()
+    assert changes(db) == before + 1
+    assert two["badges"][0]["seller_level"] == 2
+    assert two["evaluation_revision"] > one["evaluation_revision"]
+    claims(client, key, "2026-08-01")
+    partial = buyer.get(path).json()
+    seller, car = partial["badges"]
+    assert seller["completed_groups"] == ["basics", "service"]
+    assert car["colour"] == "grey"
+    assert car["history_coverage"] == seller["history_coverage"]
+    assert car["history_coverage"]["uncovered"] == [{"from": "2024-07-15", "to": "2026-07-31"}]
+    assert "claims_report" not in str(partial) and "badge_actions" not in partial
+    assert client.get(path).json()["badge_actions"]
+    claims(client, key, "2024-07-15", 6)
+    full = buyer.get(path).json()
+    assert full["badges"][0]["seller_level"] == 3 and full["badges"][1]["colour"] == "green"
+    assert (
+        buyer.get(API, params={"green": "car"}).json()["items"][0]["evaluation_revision"]
+        == full["evaluation_revision"]
+    )
+    assert not db.scalar(text("SELECT count(*) FROM listing.history_events"))
+    count = changes(db)
+    evaluate = f"/internal/v1/listings/{key}/evaluate"
+    assert client.post(evaluate).json()["evaluation_revision"] == full["evaluation_revision"]
+    assert client.post(evaluate, params={"check_attempt": 1}).status_code == 409
+    clock.advance(timedelta(days=1))
+    assert client.post(evaluate).json()["evaluation_revision"] > full["evaluation_revision"]
+    assert changes(db) == count
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_ac15_browse_find_and_rollback(
+    anyio_backend: str,
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    db: Session,
+    make_client: Callable,
+    app: FastAPI,
+) -> None:
+    keys = []
+    for plate, visits, start in [
+        ("1111111", 2, "2024-10-10"),
+        ("2222222", 3, "2025-12-01"),
+        ("3333333", 3, "2024-10-10"),
+    ]:
+        owner = make_client()
+        add_vehicle(plate, vin=VIN)
+        key = basics(owner, plate)
+        service(owner, key, visits)
+        claims(owner, key, start)
+        keys.append(key)
+    service(owner, key, 3, 6)
+    expected = keys[::-1]
+    filters = {"green": ["seller"], "min_seller_level": 2, "no_red": True}
+    page = client.get(API, params=filters).json()
+    assert [item["id"] for item in page["items"]] == expected
+    assert client.get(API, params={"green": "car"}).json()["total"] == 0
+    assert "rank_key" not in str(page)
+    async with connect(app) as session:
+        items = result_data(await session.call_tool("search_listings", filters))["items"]
+        assert [item["id"] for item in items] == expected
+        assert all(item["badges"][0]["seller_level"] == 2 for item in items)
+    published.filters = filters
+    published.query = "routine"
+    published.cards_status = 503
+    result = client.post(API + "/find", json={"text": "documented service"}).json()
+    assert [item["listing"]["id"] for item in result["results"]] == expected
+    assert set(published.card_requests[0]["revisions"]) == set(keys)
+    for i, key in enumerate(keys):
+        db.get(Listing, UUID(key)).rank_key = 10 - i
+    db.commit()
+    app.state.settings = replace(app.state.settings, disclosure_publication="legacy")
+    old = client.get(API).json()["items"]
+    assert [item["id"] for item in old] == keys
+    assert all("seller_level" not in item["badges"][0] for item in old)
+
+
+def test_nf13_mock_answers_at_demo_scale(
+    published: FakeFindAgent,
+    app: FastAPI,
+    client: TestClient,
+    add_vehicle: Callable,
+    make_client: Callable,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """NF-13, Q-2. Twenty different logged-in buyers, mocked HTTP inference."""
+    add_vehicle("3333333", vin=VIN)
+    key = basics(client, "3333333")
+    db.execute(
+        text("""
+        INSERT INTO listing.listings
+          (id, seller_id, plate, car, mileage, title_he, title_en, starting_price, duration,
+           status, ends_at)
+        SELECT gen_random_uuid(), seller_id, (5000000+n)::text, car, mileage, title_he,
+               title_en, starting_price, duration, status, ends_at
+        FROM listing.listings CROSS JOIN generate_series(1,199) n WHERE id=:key
+    """),
+        {"key": key},
+    )
+    db.commit()
+    assert client.get(API).json()["total"] == 200
+    fake = FakeAgent()
+    fake.body = DECLINED
+    monkeypatch.setitem(
+        app.state._state,
+        "agent_client",
+        AgentClient("http://agent.test", 5, transport=httpx.MockTransport(fake)),
+    )
+    buyers = [make_client() for _ in range(20)]
+    for buyer in buyers:
+        sign_up(buyer)
+    ready = Barrier(20, timeout=30)
+
+    def timed(buyer: TestClient) -> float:
+        ready.wait()
+        start = monotonic()
+        response = ask(buyer, key, "What was checked?")
+        assert response.status_code == 201, response.text
+        return monotonic() - start
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        p95 = sorted(pool.map(timed, buyers))[18]
+    print(f"mock answer p95 {p95:.3f}s")
+    assert p95 <= 8
+    assert len(fake.requests) == 20
+    assert all(
+        "Seller disclosure" in item["badges"][0]["reasons"][0]["text"] for item in fake.requests
+    )
+
+
+def test_ac8_reversal_red_partition_and_current_search(
+    published: FakeFindAgent,
+    add_vehicle: Callable,
+    client: TestClient,
+    make_client: Callable,
+    db: Session,
+    app: FastAPI,
+) -> None:
+    """C-16, Q-11, Q-12. Even a perfect card cannot reverse red. Recheck after ranking."""
+    add_vehicle("1111111", vin=VIN)
+    red = basics(make_client(), "1111111")
+    seller = make_client()
+    add_vehicle("2222222", vin=VIN)
+    grey, _ = submit(seller, "2222222")
+    assert transition(seller, grey, "live").is_success
+    owner = make_client()
+    add_vehicle("3333333", vin=VIN)
+    other = basics(owner, "3333333")
+    # Red Seller with earned basics still has a level, but cannot pass green Seller.
+    listing = db.get(Listing, UUID(red))
+    from listing.models import Fact
+
+    entry = db.scalar(
+        select(Fact).where(
+            Fact.listing_id == listing.id, Fact.source == "seller", Fact.name == "mileage"
+        )
+    )
+    entry.value = 60000
+    listing.mileage = 60000
+    db.commit()
+    path = f"/internal/v1/listings/{red}/evaluate"
+    assert client.post(path).json()["badges"][0]["colour"] == "red"
+    assert [item["id"] for item in client.get(API, params={"green": "seller"}).json()["items"]] == [
+        other
+    ]
+    published.query = "routine"
+    published.card_order = [red]
+    result = client.post(API + "/find", json={"text": "routine service"}).json()
+    assert [item["listing"]["id"] for item in result["results"]] == [other, grey, red]
+    entry.value = 85000
+    listing.mileage = 85000
+    db.commit()
+    corrected = client.post(path).json()
+    assert corrected["badges"][0]["colour"] == "green"
+    assert "mileage_contradicts_odometer" not in str(corrected)
+
+    def expire_during_call(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("listing-cards"):
+            listing.ends_at = NOW - timedelta(seconds=1)
+            db.commit()
+        return published(request)
+
+    app.state.agent_client = AgentClient(
+        "http://agent.test", 5, transport=httpx.MockTransport(expire_during_call)
+    )
+    fresh = client.post(API + "/find", json={"text": "routine service"}).json()
+    assert [item["listing"]["id"] for item in fresh["results"]] == [other, grey]
