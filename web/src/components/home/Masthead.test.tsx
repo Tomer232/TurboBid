@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListingOut } from "@/lib/api/types";
-import { asCard, endingSoonListing, liveListing } from "../../../test/fixtures.mjs";
+import { asCard, audiDisclosureBadges, endingSoonListing, liveListing } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
 import { Masthead } from "./Masthead";
 
@@ -58,6 +58,29 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     expect(screen.getByRole("link", { name: "Mazda 3 Sport 2019" })).toHaveAttribute("href", `/en/listings/${MAZDA.id}`);
     expect(screen.getByRole("link", { name: "Ask the agent" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Browse auctions" })).toHaveAttribute("href", "#all-auctions");
+  });
+
+  it.each([
+    ["en", "Seller disclosure 2 of 3", "Car: Partial vehicle history", "Car: Yellow. Notices"],
+    ["he", "גילוי המוכר 2 מתוך 3", "הרכב: היסטוריית רכב חלקית", "הרכב: צהוב. הערות"],
+  ] as const)("RV-3, 051e: %s rotates the two named marks with the car, including notices", (locale, seller, car, notice) => {
+    const first = asCard({ ...endingSoonListing(NOW), badges: audiDisclosureBadges() });
+    renderInApp(<Masthead listings={[first, MAZDA]} />, { locale });
+    const marks = () => [...document.querySelectorAll("[data-badge-mark]")];
+    expect(marks().map((mark) => mark.getAttribute("aria-label"))).toEqual([seller, car]);
+    expect(marks()[0].querySelector("svg")).toHaveAttribute("data-shield-level", "2");
+    expect(marks()[1].querySelector("svg")).toHaveAttribute("data-car-colour", "grey");
+    act(() => vi.advanceTimersByTime(5000));
+    expect(marks()[0].querySelector("svg")).toHaveAttribute("data-shield-level", "unknown");
+    expect(marks()[1]).toHaveAccessibleName(notice);
+    expect(marks()[1].querySelector("svg")).toHaveAttribute("data-car-colour", "yellow");
+  });
+
+  it("RV-3: missing checks stay neutral and never imply a disclosure level", () => {
+    renderInApp(<Masthead listings={[{ ...MAZDA, badges: [] }]} />);
+    const marks = within(carousel()).getAllByRole("img", { name: /Checks not ready/ });
+    expect(marks.map((mark) => mark.dataset.colour)).toEqual(["grey", "grey"]);
+    expect(marks[0].querySelector("svg")).toHaveAttribute("data-shield-level", "unknown");
   });
 
   it("AC-2: a car with no bid shows its starting price, and a car with no photo says so", () => {

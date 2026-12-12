@@ -3,12 +3,18 @@
 | | |
 |---|---|
 | Last session | 2026-12-12 |
-| TurboBid `main` synced to | `3f28321` (PR #272, spec 047 review). Listing migration 0027 and agent migration 0004. Last tag `v0.7.0` on `1642188`. |
+| TurboBid `main` synced to | `406d0d6` (PR #279). Listing migration 0032 and agent migration 0005. Last tag `v0.7.0` on `1642188`. |
 | Course repo synced to | `9c2c6ec`, unchanged on 12 Dec. |
 
-## Release candidate, 12 Dec 2026
+## Live release, 12 Dec 2026
 
-[PR #273](https://github.com/Tomer232/TurboBid/pull/273) combines the bilingual conversation, search and evidence changes with seller actions, vehicle history, notifications and gallery controls. Production verification is pending.
+[Deploy 49026249620](https://github.com/Tomer232/TurboBid/actions/runs/49026249620) served `406d0d65231d` with all six services active. Both locales and both health endpoints returned 200. The internal due route returned 404. Filtering sports cars under ₪80,000 by German brand returned only the Volkswagen Polo GTI at ₪42,000. Auction replies were tested locally and the camera used simulated devices.
+
+The next homepage check covers both badge icons beside the featured car’s price and countdown as the carousel changes.
+
+## Earlier release candidate, 12 Dec 2026
+
+[PR #273](https://github.com/Tomer232/TurboBid/pull/273) combines the bilingual conversation, search and evidence changes with seller actions, vehicle history, notifications and gallery controls. PRs #274 through #279 followed it into production.
 
 - The combined agent suite passed 848 tests with 97% coverage. The local listing, worker and agent smoke test used PostgreSQL and mocked external services. It checked public badge updates and private seller action isolation.
 - All 100 scripted English and Hebrew scenario pairs agreed on candidates and displayed order. Of 76 ordinary searches per language, 63 returned ordinary results, four required clarification and nine offered alternatives on empty fixture results. These figures measure scripted behavior. Live model accuracy and latency still need separate evaluation.

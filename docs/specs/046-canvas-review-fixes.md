@@ -20,7 +20,7 @@ flowchart LR
 
 - **RV-1** The masthead becomes a carousel of real live listings. The concept artwork (`model-study-q3.webp`, the "סקיצת דגם / אאודי Q3" label and the "איור להמחשה" tag) no longer appears on the home page.
 - **RV-2** The carousel shows the first 5 listings of the rank list (`status=live`, `sort=rank`), whatever their badge colours. This replaces TB-6's "both badges green" rule for the home page. With no live listing, the masthead shows no car and keeps its headline and two actions.
-- **RV-3** The photo side shows the current car's cover photo, cropped with `object-fit: cover`, and links to its car page. The text side shows, in order: the overline with the orange dash and the text "במכירה עכשיו" / "On sale now" (replaces "הדגם הנבחר"); the buyer-facing name (spec 026) and the year on a second line in the display type; the facts line (mileage · gearbox); the highest bid (or the starting price when there is no bid, as the price pill already decides) and the time left, each under a small label; then the existing two actions ("שאלו את הסוכן" and "לכל המכירות"). The lead paragraph goes.
+- **RV-3** The photo side shows the current car's cover photo, cropped with `object-fit: cover`, and links to its car page. The text side shows, in order: the overline with the orange dash and the text "במכירה עכשיו" / "On sale now" (replaces "הדגם הנבחר"); the buyer-facing name (spec 026) and the year on a second line in the display type; the facts line (mileage · gearbox); the highest bid (or the starting price when there is no bid, as the price pill already decides) and the time left, each under a small label. The Seller shield and Car icon follow the time on that same row, with accessible names and no visible captions. Below them are the existing two actions ("שאלו את הסוכן" and "לכל המכירות"). The lead paragraph goes.
 - **RV-4** At the bottom of the photo: one indicator bar per car (the current one in the brand orange) and previous/next buttons, at least 44px. It advances every 5 seconds, pauses on hover, on focus inside it and while the tab is hidden, never advances under `prefers-reduced-motion`, and mirrors the arrows in Hebrew. The cross-fade is off under reduced motion. Reuse the logic already in `Featured.tsx`.
 - **RV-5** The separate `Featured` block under the masthead is removed, since the masthead now does its job. The page keeps exactly one `h1`: the current car's name in the masthead, or the hidden page title when there is no car.
 
@@ -58,7 +58,7 @@ Web only. Strings in `web/messages/ui/he.json` and `en.json`. No endpoint, contr
 ## 4. Acceptance criteria
 
 1. **AC-1 (RV-1, RV-2)** Home with live listings shows the first ranked car's real cover in the masthead, never the concept artwork, including when no car has two green badges.
-2. **AC-2 (RV-3)** The masthead shows "במכירה עכשיו", the name, year, facts, highest bid and time left of the current car, and its photo links to that car.
+2. **AC-2 (RV-3)** The masthead shows "במכירה עכשיו", the name, year, facts, highest bid and time left of the current car, and its photo links to that car. On each slide, the two marks match the current listing. Check the price, countdown and both icons fit on one line in English and Hebrew at phone and desktop widths.
 3. **AC-3 (RV-4)** Next and previous change the car; it advances after 5 seconds; not while hovered; never under reduced motion.
 4. **AC-4 (RV-5)** Home has exactly one `h1`, and no separate Featured block.
 5. **AC-5 (RV-6)** The car page has no colour check box.

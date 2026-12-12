@@ -61,3 +61,16 @@ export function useBadgeHeadlines() {
 
   return { seller, sellerSpoken, car, groups };
 }
+
+/** What a screen reader hears for one card badge, never by colour alone (W-9). */
+export function useSpokenBadge(): (badge: BadgeColourOut) => string {
+  const t = useTranslations();
+  const headlines = useBadgeHeadlines();
+  return (badge) => {
+    if (!hasDisclosureLevel(badge)) {
+      return t("card.badge_colour", { badge: t(`badges.${badge.badge}`), colour: t(`badge_colours.${badge.colour}`) });
+    }
+    if (badge.badge === "seller") return headlines.sellerSpoken(badge);
+    return `${t("badges.car")}: ${headlines.car(badge, [], "full")}`;
+  };
+}

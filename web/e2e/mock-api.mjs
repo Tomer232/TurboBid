@@ -91,10 +91,14 @@ function reset({
   extraLive = 0, featuredPhotos = 5, featuredMazda = false, endingSoonHasUncoveredClaims = false,
   sellerComplete = false, endingSoonHasEmptyOwnershipWindow = false,
   audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
-  disclosure = null,
+  disclosure = null, longAuctionFigures = false,
 } = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, featuredPhotos) };
+  if (longAuctionFigures) {
+    live.current_price = 123456789;
+    live.ends_at = new Date(now + 30 * DAY_MS).toISOString();
+  }
   if (featuredMazda) live.badges = greenBadges().map((badge) => ({ ...badge, nudges: [] }));
   else if (sellerComplete) live.badges = live.badges.map((badge) => badge.badge === "seller" ? { ...greenBadges()[0], nudges: [] } : badge);
   if (audiListing) {
