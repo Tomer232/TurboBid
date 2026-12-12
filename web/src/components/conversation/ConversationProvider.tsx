@@ -36,9 +36,8 @@ const WIDE_SCREEN = "(min-width: 1200px)";
 export interface Conversation {
   searchState?: [Search | null, (search: Search | null) => void];
   turns: Turn[];
-  /** §1: from the second buyer turn, on a page with a chat bar, until the buyer collapses it. */
+  /** Opens automatically on the second buyer turn, or sooner from the history button. */
   open: boolean;
-  collapsed: boolean;
   setCollapsed: (collapsed: boolean) => void;
   subject: Subject | null;
   /** True on a screen wide enough for the chat column beside the page. */
@@ -74,7 +73,6 @@ function doNothing(): void {}
 const NO_CONVERSATION: Conversation = {
   turns: [],
   open: false,
-  collapsed: false,
   setCollapsed: doNothing,
   subject: null,
   wide: false,
@@ -126,10 +124,11 @@ export function newTurnId(): string {
 interface History {
   turns: Turn[];
   viewedCars: ComparedCar[];
-  collapsed: boolean;
+  /** Undefined until the buyer explicitly opens or collapses the history. */
+  collapsed?: boolean;
 }
 
-const EMPTY_HISTORY: History = { turns: [], viewedCars: [], collapsed: false };
+const EMPTY_HISTORY: History = { turns: [], viewedCars: [] };
 
 /** The account the history belongs to: undefined while unknown, null when signed out. */
 function useAccountId(): string | null | undefined {
@@ -164,7 +163,8 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
 
   // §3: a newly visited page opens on its own pane.
   const pane = paneOfRoute.route === pathname ? paneOfRoute.pane : "page";
-  const open = history.turns.length >= TURNS_BEFORE_CONVERSATION && !history.collapsed && subject !== null;
+  const collapsed = history.collapsed ?? history.turns.length < TURNS_BEFORE_CONVERSATION;
+  const open = history.turns.length > 0 && !collapsed && subject !== null;
   const setPane = useCallback((next: Pane) => setPaneOfRoute({ route: pathname, pane: next }), [pathname]);
 
   const addTurn = useCallback((turn: Turn) => {
@@ -204,7 +204,6 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
       searchState: [search, setSearch],
       turns: history.turns,
       open,
-      collapsed: history.collapsed,
       setCollapsed,
       subject,
       wide,

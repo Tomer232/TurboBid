@@ -8,6 +8,7 @@ Bedrock and Langfuse are fakes (NF-34).
 
 from __future__ import annotations
 
+import json
 import threading
 import uuid
 from collections.abc import Iterator
@@ -53,7 +54,7 @@ def clock(app) -> Iterator[FakeClock]:
 
 
 def model_reply(query: str = "", intent: str = "find", **filters: Any) -> dict[str, Any]:
-    return {**filters, "query": query, "language": "en", "intent": intent}
+    return {"conditions": json.dumps(filters), "query": query, "language": "en", "intent": intent}
 
 
 def find(client, text: str) -> dict[str, Any]:

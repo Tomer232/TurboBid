@@ -58,7 +58,12 @@ def model(app: FastAPI) -> Iterator[Mock]:
 def search_pair(client: TestClient, model: Mock, turn: Any, fields: dict[str, Any]) -> list[str]:
     responses = []
     for language in ("en", "he"):
-        reply = dict(fields, language=language, intent="find", query="")
+        reply = {
+            "conditions": json.dumps(fields),
+            "language": language,
+            "intent": "find",
+            "query": "",
+        }
         model.return_value = ModelReply(reply, "end_turn", 0, 0)
         response = client.post("/api/v1/listings/find", json={"text": getattr(turn, language)})
         assert response.status_code == 200, (turn.key, response.text)

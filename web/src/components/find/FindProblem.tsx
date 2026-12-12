@@ -1,6 +1,5 @@
 import { useTranslations } from "next-intl";
-import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import { Alert } from "@/components/ui/alert";
+import { ProblemText } from "@/components/errors/ProblemMessage";
 import type { Problem } from "@/lib/api/types";
 import { minutesToWait } from "@/lib/time-left";
 
@@ -14,11 +13,7 @@ interface FindProblemProps {
 export function FindProblem({ problem, namespace = "find" }: FindProblemProps) {
   const t = useTranslations(namespace);
   if (problem.code === "rate_limited" && problem.retry_after !== undefined) {
-    return (
-      <Alert variant="destructive" className="type-body-sm block">
-        {t("rate_limited_wait", { minutes: minutesToWait(problem.retry_after) })}
-      </Alert>
-    );
+    return t("rate_limited_wait", { minutes: minutesToWait(problem.retry_after) });
   }
-  return <ProblemMessage problem={problem} />;
+  return <ProblemText problem={problem} />;
 }
