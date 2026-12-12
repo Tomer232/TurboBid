@@ -12,9 +12,9 @@ import {
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { BadgeActions } from "./BadgeActions";
 
-const REVISION = "rev-1";
+const REVISION = 1;
 
-let showEvaluation: (revision: string, actions: BadgeActionOut[]) => void = () => undefined;
+let showEvaluation: (revision: number, actions: BadgeActionOut[]) => void = () => undefined;
 
 /** The list as the seller page holds it: a later evaluation replaces the revision and actions. */
 function SellerPageActions({ initial, reload, onFiles }: { initial: BadgeActionOut[]; reload: () => Promise<void>; onFiles: (files: File[]) => void }) {
@@ -53,8 +53,8 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("051c private actions on the seller page", () => {
   it.each([
-    ["en", "Missing period: 07/2024 – 07/2026.", "Accepted evidence: Insurance claims report.", "If a recheck confirms it: Seller disclosure 3 of 3. It would complete: Claims history."],
-    ["he", "תקופה חסרה: מ־7.2024 עד 7.2026.", "מסמכים מתאימים: דוח תביעות ביטוח.", "אם בדיקה חוזרת תאשר: גילוי המוכר 3 מתוך 3. זה ישלים: היסטוריית תביעות."],
+    ["en", "Missing period: 07/2024 – 07/2026.", "Accepted evidence: Insurance claims report.", "It would complete: Claims history."],
+    ["he", "תקופה חסרה: מ־7.2024 עד 7.2026.", "מסמכים מתאימים: דוח תביעות ביטוח.", "זה ישלים: היסטוריית תביעות."],
   ] as const)("AC-2: in %s, the Audi's one request names the missing months, the evidence and the exact gain", (locale, period, accepted, benefit) => {
     renderActions([claimsPeriodAction()], { locale });
     const item = action(claimsPeriodAction().id);
@@ -67,7 +67,7 @@ describe("051c private actions on the seller page", () => {
   });
 
   it("dismiss then reopen: each choice is bound to the evaluation shown, refreshes, and grants nothing", async () => {
-    const fetchMock = answerChoices(jsonResponse(200, { evaluation_revision: "rev-2", badge_actions: [] }));
+    const fetchMock = answerChoices(jsonResponse(200, { evaluation_revision: 2, badge_actions: [] }));
     const { reload } = renderActions([claimsPeriodAction()]);
     await userEvent.click(screen.getByRole("button", { name: "I don’t have it" }));
     expect(sentChoice(fetchMock)).toEqual({
@@ -77,8 +77,8 @@ describe("051c private actions on the seller page", () => {
     });
     expect(reload).toHaveBeenCalledOnce();
 
-    const dismissed = { ...claimsPeriodAction(), dismissed: true, choices: ["reopen" as const] };
-    act(() => showEvaluation("rev-2", [dismissed]));
+    const dismissed = { ...claimsPeriodAction(), dismissed: true, allowed_choices: ["reopen" as const] };
+    act(() => showEvaluation(2, [dismissed]));
     const set = screen.getByRole("region", { name: "Set aside" });
     expect(set).toHaveTextContent("No credit is given while an item is set aside.");
     expect(within(set).queryByRole("button", { name: "Upload a document" })).not.toBeInTheDocument();
@@ -103,7 +103,7 @@ describe("051c private actions on the seller page", () => {
   });
 
   it("AC-4, AC-12: a service gap asks for an explicit account and warns before a missed service is confirmed", async () => {
-    const fetchMock = answerChoices(jsonResponse(200, { evaluation_revision: "rev-2", badge_actions: [] }));
+    const fetchMock = answerChoices(jsonResponse(200, { evaluation_revision: 2, badge_actions: [] }));
     renderActions([serviceGapAction()]);
     const confirm = screen.getByRole("button", { name: "Confirm" });
     expect(confirm).toBeDisabled();
@@ -115,7 +115,7 @@ describe("051c private actions on the seller page", () => {
     await userEvent.click(screen.getByRole("radio", { name: "No service was done" }));
     expect(screen.getByRole("status")).toHaveTextContent("Buyers will see a yellow Car finding from your statement");
     await userEvent.click(confirm);
-    expect(sentChoice(fetchMock).body).toEqual({ evaluation_revision: REVISION, choice: "missed_service" });
+    expect(sentChoice(fetchMock).body).toEqual({ evaluation_revision: REVISION, choice: "missed_service", confirmed: true });
   });
 
   it("AC-8: a conflict shows both values, previews red, and needs a fresh acknowledgement on every evaluation", async () => {
@@ -132,16 +132,26 @@ describe("051c private actions on the seller page", () => {
     expect(proceed).toBeEnabled();
 
     // A replacement upload produced a new evaluation: the old tick does not carry over.
-    act(() => showEvaluation("rev-2", [mileageConflictAction()]));
+    act(() => showEvaluation(2, [mileageConflictAction()]));
     expect(screen.getByRole("checkbox", { name: "I understand buyers will see this conflict." })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Proceed with this conflict" })).toBeDisabled();
   });
 
   it("a hard block offers correction or replacement, never acknowledgement", () => {
-    renderActions([{ ...mileageConflictAction(), blocking: true, choices: [] }]);
+    renderActions([{ ...mileageConflictAction(), blocking: true, allowed_choices: [] }]);
     expect(screen.getByText(/This blocks publication/)).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Upload a document" })).toBeInTheDocument();
+  });
+
+  it("051c: quiet evidence and recorded answers do not prompt for another decision", () => {
+    renderActions([
+      { ...serviceGapAction(), kind: "missing_evidence", prompt: false },
+      { ...mileageConflictAction(), response: "acknowledge_conflict", allowed_choices: [] },
+    ]);
+    expect(screen.getByText("You acknowledged this conflict.")).toBeVisible();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("an empty list shows nothing", () => {

@@ -322,7 +322,7 @@ export interface SellerListingDetailOut extends Omit<SellerListingOut, "badges">
   mileage_nudges: DocumentType[];
   /** 051c: one private list for both badges and the mileage; replaces the nudges when sent. */
   badge_actions?: BadgeActionOut[];
-  evaluation_revision?: string;
+  evaluation_revision?: number;
 }
 
 export type BadgeActionKind = "missing_evidence" | "service_gap" | "seller_conflict";
@@ -338,19 +338,14 @@ export type BadgeActionChoice =
 /** 051c: one value of a conflicting field and where it came from. */
 export interface ActionSourceValue {
   field: string;
-  source: "seller" | "registry" | DocumentType;
+  source: "seller" | "registry" | "document";
+  document_type: DocumentType | null;
   value: string | number;
 }
 
-export interface MissingPeriod extends DateInterval {
+interface ActionDate {
+  date: string;
   precision: DatePrecision;
-}
-
-/** 051c: what resolving the action would change, before any recheck. */
-export interface ActionConsequence {
-  seller_level?: SellerLevel | null;
-  seller_colour?: BadgeColour;
-  car_colour?: BadgeColour;
 }
 
 /** 051c: a private next step for the seller. Never in a buyer payload. */
@@ -359,23 +354,27 @@ export interface BadgeActionOut {
   kind: BadgeActionKind;
   reason_code: string;
   source_values: ActionSourceValue[];
-  missing_periods: MissingPeriod[];
+  item: string;
+  missing: { start: ActionDate; end: ActionDate }[];
   document_types: DocumentType[];
-  affected_groups: DisclosureGroup[];
-  consequence: ActionConsequence | null;
-  choices: BadgeActionChoice[];
+  affected_groups: (`seller.${DisclosureGroup}` | "car")[];
+  prompt: boolean;
+  response: Exclude<BadgeActionChoice, "dismiss" | "reopen"> | null;
+  consequence: "disclosure_gain" | "car_history" | "seller_red" | "service_question";
+  allowed_choices: BadgeActionChoice[];
   dismissed: boolean;
   /** Wrong identity, an unconfirmed licence or mileage below the floor: no choice lifts it. */
   blocking: boolean;
 }
 
 export interface BadgeActionChoiceIn {
-  evaluation_revision: string;
+  evaluation_revision: number;
   choice: BadgeActionChoice;
+  confirmed?: boolean;
 }
 
 export interface BadgeActionsOut {
-  evaluation_revision: string;
+  evaluation_revision: number;
   badge_actions: BadgeActionOut[];
 }
 

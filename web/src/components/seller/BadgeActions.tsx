@@ -26,20 +26,27 @@ interface ActionProps {
   onFiles: (files: File[]) => void;
 }
 
+function useGroupNames(action: BadgeActionOut): string {
+  const t = useTranslations("badges.groups");
+  const formats = useFormats();
+  return formats.list(action.affected_groups.filter((group) => group !== "car").map((group) => t(group.split(".")[1])));
+}
+
 /** What the action is about: its reason, the conflicting values, the missing dates and the
  * documents that would answer it. */
 function ActionFacts({ action }: { action: BadgeActionOut }) {
   const t = useTranslations();
   const formats = useFormats();
   const preciseDate = usePreciseDate();
-  const groups = formats.list(action.affected_groups.map((group) => t(`badges.groups.${group}`)));
+  const groups = useGroupNames(action);
   const reasonKey = `seller.actions.reasons.${action.reason_code}`;
 
-  function sourceName(source: ActionSourceValue["source"]): string {
-    const own = `seller.actions.sources.${source}`;
-    return t.has(own) ? t(own) : t(`document_types.${source}`);
+  function sourceName({ source, document_type }: ActionSourceValue): string {
+    return document_type ? t(`document_types.${document_type}`) : t(`seller.actions.sources.${source}`);
   }
   function fieldName(field: string): string {
+    if (field === "seller.licence_colour_mismatch") return t("fact_names.colour");
+    if (field === "seller.licence_ownership_date_mismatch") return t("fact_names.ownership_date");
     return t.has(`fact_names.${field}`) ? t(`fact_names.${field}`) : field;
   }
   // The field's name carries any unit, as "Mileage (km)" does.
@@ -56,19 +63,19 @@ function ActionFacts({ action }: { action: BadgeActionOut }) {
             <li key={index}>
               {t.rich("seller.actions.source_value", {
                 field: fieldName(entry.field),
-                source: sourceName(entry.source),
+                source: sourceName(entry),
                 value: () => fieldValue(entry),
               })}
             </li>
           ))}
         </ul>
       )}
-      {action.missing_periods.length > 0 && (
+      {action.missing.length > 0 && (
         <p className="type-body-sm">
           {t("seller.actions.missing_periods", {
             ranges: formats.list(
-              action.missing_periods.map(({ from, to, precision }) =>
-                t("badges.date_range", { from: preciseDate(from, precision), to: preciseDate(to, precision) }),
+              action.missing.map(({ start, end }) =>
+                t("badges.date_range", { from: preciseDate(start.date, start.precision), to: preciseDate(end.date, end.precision) }),
               ),
             ),
           })}
@@ -88,16 +95,12 @@ function ActionFacts({ action }: { action: BadgeActionOut }) {
 /** The exact gain a successful recheck would bring; nothing is credited before it. */
 function ActionBenefit({ action }: { action: BadgeActionOut }) {
   const t = useTranslations();
-  const formats = useFormats();
-  const { consequence } = action;
-  if (!consequence || action.kind === "seller_conflict") return null;
-  const groups = formats.list(action.affected_groups.map((group) => t(`badges.groups.${group}`)));
+  const groups = useGroupNames(action);
+  if (action.consequence === "seller_red") return null;
   return (
     <p className="type-body-sm font-semibold" data-benefit>
-      {consequence.seller_level ? t("seller.actions.benefit_level", { level: consequence.seller_level }) : null}
-      {consequence.seller_level && action.affected_groups.length > 0 ? " " : null}
-      {action.affected_groups.length > 0 ? t("seller.actions.benefit_groups", { groups }) : null}
-      {consequence.car_colour ? ` ${t("seller.actions.benefit_car")}` : null}
+      {groups ? t("seller.actions.benefit_groups", { groups }) : null}
+      {action.affected_groups.includes("car") ? ` ${t("seller.actions.benefit_car")}` : null}
     </p>
   );
 }
@@ -108,7 +111,7 @@ function ServiceGapChoices({ action, busy, choose }: Omit<ActionProps, "onFiles"
   const t = useTranslations("seller.actions");
   const name = useId();
   const [picked, setPicked] = useState<BadgeActionChoice | null>(null);
-  const offered = SERVICE_CHOICES.filter((choice) => action.choices.includes(choice));
+  const offered = SERVICE_CHOICES.filter((choice) => action.allowed_choices.includes(choice));
   if (offered.length === 0) return null;
   return (
     <fieldset className="flex flex-col gap-2" data-service-choices>
@@ -142,7 +145,7 @@ function ServiceGapChoices({ action, busy, choose }: Omit<ActionProps, "onFiles"
 function ConflictAcknowledgement({ action, busy, choose }: Omit<ActionProps, "onFiles">) {
   const t = useTranslations("seller.actions");
   const [understood, setUnderstood] = useState(false);
-  if (action.blocking || !action.choices.includes("acknowledge_conflict")) return null;
+  if (action.blocking || !action.allowed_choices.includes("acknowledge_conflict")) return null;
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-2" data-acknowledge>
       <p className="type-body-sm text-flag">{t("conflict_preview")}</p>
@@ -182,7 +185,7 @@ function OpenAction({ action, busy, choose, onFiles }: ActionProps) {
           {action.document_types.length > 0 && (
             <FileButton label={t("upload")} rules={DOCUMENT_RULES} onFiles={onFiles} disabled={busy} />
           )}
-          {action.choices.includes("dismiss") && (
+          {action.allowed_choices.includes("dismiss") && (
             <Button type="button" variant="outline" disabled={busy} onClick={() => choose(action, "dismiss")}>
               {t("dont_have")}
             </Button>
@@ -195,15 +198,16 @@ function OpenAction({ action, busy, choose, onFiles }: ActionProps) {
   );
 }
 
-function DismissedAction({ action, busy, choose }: Omit<ActionProps, "onFiles">) {
+function RecordedAction({ action, busy, choose }: Omit<ActionProps, "onFiles">) {
   const t = useTranslations("seller.actions");
   return (
-    <li data-action={action.id} data-dismissed>
+    <li data-action={action.id} data-dismissed={action.dismissed || undefined}>
       <Card className="flex-row flex-wrap items-center justify-between gap-2 border-line px-4 py-2.5 text-ink-muted">
         <div className="flex min-w-0 flex-col gap-1">
           <ActionFacts action={action} />
+          {action.response && <p>{t(`choices.${action.response}`)}</p>}
         </div>
-        {action.choices.includes("reopen") && (
+        {action.allowed_choices.includes("reopen") && (
           <Button type="button" variant="outline" disabled={busy} onClick={() => choose(action, "reopen")}>
             {t("reopen")}
           </Button>
@@ -215,7 +219,7 @@ function DismissedAction({ action, busy, choose }: Omit<ActionProps, "onFiles">)
 
 interface BadgeActionsProps {
   listingId: string;
-  revision: string;
+  revision: number;
   actions: BadgeActionOut[];
   onFiles: (files: File[]) => void;
   reload: () => Promise<void>;
@@ -229,14 +233,17 @@ export function BadgeActions({ listingId, revision, actions, onFiles, reload }: 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<"stale" | "failed" | null>(null);
   if (actions.length === 0) return null;
-  const open = actions.filter((action) => !action.dismissed);
+  const open = actions.filter((action) => action.prompt && !action.dismissed && !action.response);
   const dismissed = actions.filter((action) => action.dismissed);
+  const answered = actions.filter((action) => action.response);
+  const quiet = actions.filter((action) => !action.prompt && !action.dismissed && !action.response);
 
   async function choose(action: BadgeActionOut, choice: BadgeActionChoice): Promise<void> {
     setBusy(true);
     setNotice(null);
     try {
-      await chooseBadgeAction(listingId, action.id, { evaluation_revision: revision, choice });
+      const confirm = choice === "missed_service" || choice === "acknowledge_conflict";
+      await chooseBadgeAction(listingId, action.id, { evaluation_revision: revision, choice, ...(confirm && { confirmed: true }) });
       await reload();
     } catch (error) {
       const stale = problemOf(error).code === "stale_badge_action";
@@ -255,11 +262,23 @@ export function BadgeActions({ listingId, revision, actions, onFiles, reload }: 
           {t(notice)}
         </p>
       )}
+      {quiet.map((action) => (
+        <div key={action.id} className="type-body-sm text-ink-muted">
+          <ActionFacts action={action} />
+        </div>
+      ))}
       {open.length > 0 && (
         <ul className="flex flex-col gap-2">
           {open.map((action) => (
             // A new evaluation starts every choice afresh: nothing ticked carries over.
             <OpenAction key={`${action.id}:${revision}`} action={action} busy={busy} choose={choose} onFiles={onFiles} />
+          ))}
+        </ul>
+      )}
+      {answered.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {answered.map((action) => (
+            <RecordedAction key={action.id} action={action} busy={busy} choose={choose} />
           ))}
         </ul>
       )}
@@ -269,7 +288,7 @@ export function BadgeActions({ listingId, revision, actions, onFiles, reload }: 
           <p className="type-body-sm text-ink-muted">{t("dismissed_note")}</p>
           <ul className="flex flex-col gap-2">
             {dismissed.map((action) => (
-              <DismissedAction key={`${action.id}:${revision}`} action={action} busy={busy} choose={choose} />
+              <RecordedAction key={`${action.id}:${revision}`} action={action} busy={busy} choose={choose} />
             ))}
           </ul>
         </section>

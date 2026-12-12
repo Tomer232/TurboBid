@@ -162,13 +162,13 @@ function disclosureState(name) {
   return {
     badges: badges.map((badge) => ({ ...badge, nudges: [] })),
     badge_actions: actions,
-    evaluation_revision: "rev-1",
+    evaluation_revision: 1,
   };
 }
 
 function nextRevision(listing) {
   state.revisions += 1;
-  listing.evaluation_revision = `rev-${state.revisions}`;
+  listing.evaluation_revision = state.revisions;
 }
 
 function replaceBadge(listing, badge) {
@@ -179,15 +179,20 @@ function replaceBadge(listing, badge) {
  * changes no badge; only a confirmed missed service or an acknowledged conflict is public. */
 function applyChoice(listing, action, choice) {
   const original = [claimsPeriodAction(), serviceGapAction(), mileageConflictAction()].find(({ id }) => id === action.id);
-  if (choice === "dismiss") Object.assign(action, { dismissed: true, choices: ["reopen"] });
-  else if (choice === "reopen") Object.assign(action, { dismissed: false, choices: original.choices });
-  else listing.badge_actions = listing.badge_actions.filter(({ id }) => id !== action.id);
+  if (choice === "dismiss") Object.assign(action, { dismissed: true, allowed_choices: ["reopen"] });
+  else if (choice === "reopen") Object.assign(action, { dismissed: false, allowed_choices: original.allowed_choices, response: null });
+  else {
+    action.response = choice;
+    action.allowed_choices = ["missed_service", "acknowledge_conflict"].includes(choice)
+      ? []
+      : [...original.allowed_choices.filter((value) => value !== "dismiss"), "reopen"];
+  }
   const seller = listing.badges.find(({ badge }) => badge === "seller");
   if (choice === "missed_service") {
     replaceBadge(listing, carFinding({
       colour: "yellow",
       headline: "missed_service",
-      reasons: [{ rule_id: "car.service_overdue", level: "colour", params: action.missing_periods[0], fact_ids: [], source_categories: ["seller_statement"] }],
+      reasons: [{ rule_id: "car.service_overdue", level: "colour", params: { from: action.missing[0].start.date, to: action.missing[0].end.date }, fact_ids: [], source_categories: ["seller_statement"] }],
     }));
   }
   if (choice === "acknowledge_conflict") {
@@ -199,7 +204,8 @@ function applyChoice(listing, action, choice) {
  * An identical replay of an accepted choice returns the current state; any other stale choice
  * answers 409. */
 async function chooseBadgeAction(request, response, listing, actionId) {
-  const { evaluation_revision: revision, choice } = await readJson(request);
+  const { evaluation_revision: revision, choice, confirmed } = await readJson(request);
+  if (!Number.isInteger(revision) || revision < 0) return problem(response, 422, "validation_error");
   const current = () => send(response, 200, { evaluation_revision: listing.evaluation_revision, badge_actions: listing.badge_actions });
   const replay = state.acceptedChoices.some((accepted) =>
     accepted.listingId === listing.id && accepted.actionId === actionId && accepted.choice === choice && accepted.revision === revision);
@@ -207,7 +213,10 @@ async function chooseBadgeAction(request, response, listing, actionId) {
   const action = listing.badge_actions?.find(({ id }) => id === actionId);
   if (!action) return problem(response, 404, "badge_action_not_found");
   if (revision !== listing.evaluation_revision) return problem(response, 409, "stale_badge_action");
-  if (!action.choices.includes(choice)) return problem(response, 422, "unsupported_choice");
+  if (!action.allowed_choices.includes(choice)) return problem(response, 422, "unsupported_choice");
+  if (["missed_service", "acknowledge_conflict"].includes(choice) && confirmed !== true) {
+    return problem(response, 422, "confirmation_required");
+  }
   applyChoice(listing, action, choice);
   state.acceptedChoices.push({ listingId: listing.id, actionId, choice, revision });
   nextRevision(listing);

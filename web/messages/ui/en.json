@@ -984,6 +984,7 @@
       "ai_unavailable": "The document reader is not available right now. Your listing is fine; submit again in a few minutes.",
       "internal_error": "Something went wrong on our side during the check. Submit again.",
       "check_timeout": "The check took too long. Your listing is fine; submit again.",
+      "seller_review_required": "Review the conflicting information on your listing before submitting again.",
       "mileage_evidence_missing": "The registry has no mileage for this car, and no document of the listing showed an odometer reading. Upload a photo of the dashboard showing the odometer, then submit again.",
       "unknown": "The check did not finish. Submit again."
     },
@@ -1024,6 +1025,7 @@
       "reopen": "Reopen",
       "service_legend": "What happened since then?",
       "choices": {
+        "acknowledge_conflict": "You acknowledged this conflict.",
         "serviced_without_records": "Serviced, but I have no records",
         "stored_unused": "The car was stored or unused",
         "missed_service": "No service was done"
@@ -1033,6 +1035,7 @@
       "confirm": "Confirm",
       "source_value": "{field} — {source}: <value></value>",
       "sources": {
+        "document": "Document",
         "seller": "Your entry",
         "registry": "Ministry of Transport registry"
       },

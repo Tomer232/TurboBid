@@ -256,7 +256,7 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
       ...sellerLiveListing(NOW),
       badges: audiDisclosureBadges().map((badge) => ({ ...badge, nudges: [] })),
       badge_actions: [claimsPeriodAction()],
-      evaluation_revision: "rev-1",
+      evaluation_revision: 1,
     };
     stubApi({ listing });
     renderSellerPage(listing);
