@@ -21,11 +21,18 @@ PRICE = re.compile(
     r"(?:(?:what(?:'s| is)|tell me|show me|can you tell me) )?(?:the )?"
     r"(?:(?:current|live|opening|starting|start|auction|asking|car) )?price"
     r"(?: (?:of|for) (?:this |the )?(?:car|vehicle|auction|listing|it))?"
-    r"|how much(?: (?:now|right now|is (?:it|this|the car|this car)|does (?:it|this car) cost"
-    r"|for (?:it|this car)))?(?: (?:right )?now)?"
+    r"(?: (?:right )?now)?"
+    r"|how much(?: (?:is (?:it|this|(?:the|this) (?:car|vehicle))"
+    r"|does (?:it|this car|this vehicle) cost|for (?:it|this car|this vehicle)))?"
+    r"(?: (?:right )?now)?"
     r"|(?:מהו? |מה הוא |אפשר לדעת (?:מה )?)?ה?מחיר"
-    r"(?: (?:ה?נוכחי|ה?התחלתי|ה?פתיחה|ה?מכרז|במכרז|של הרכב|הרכב|כרגע|עכשיו))?"
+    r"(?: (?:ה?נוכחי|ה?התחלתי|ה?פתיחה|ה?מכרז|במכרז|של הרכב|הרכב))?(?: (?:כרגע|עכשיו))?"
     r"|כמה(?: (?:זה עולה|עולה (?:הרכב|האוטו)|עולה|זה|ה?מחיר))?(?: (?:עכשיו|כרגע))?"
+)
+TIME_LEFT = re.compile(
+    r"how (?:long|much time) (?:is )?(?:left|remaining)"
+    r"(?: (?:to bid|(?:in|on|for) (?:this |the )?auction))?"
+    r"|כמה זמן (?:נשאר|נותר)(?: (?:למכרז|במכרז|להציע|עד סיום המכרז))?"
 )
 ENGLISH_AUCTION = re.compile(
     r"\b(?:(?:last|latest|highest|top|leading|current|minimum|min|next|opening|starting) bid"
@@ -42,8 +49,7 @@ ENGLISH_AUCTION = re.compile(
     r"|(?:auction|bidding|listing) (?:start\w*|open\w*|end\w*|clos\w*|deadline|date\w*|time\w*)"
     r"|(?:start|end|close|opening|closing|beginning) (?:of )?(?:the |this )?auction"
     r"|when (?:does|did|will) (?:it|bidding|this auction|the auction) "
-    r"(?:begin|finish|go live|end|start|close)"
-    r"|how (?:long|much time) (?:is )?(?:left|remaining|until))\b"
+    r"(?:begin|finish|go live|end|start|close))\b"
 )
 HEBREW_AUCTION = re.compile(
     r"\b(?:ה?הצע(?:ה|ת) (?:ה?אחרונה|ה?גבוהה|ה?מובילה|ה?נוכחית|ה?באה|ה?מינימלית|מחיר|מינימום)"
@@ -54,7 +60,7 @@ HEBREW_AUCTION = re.compile(
     r"|ה?מחיר (?:ה?נוכחי|עכשיו|כרגע|ה?התחלתי|ה?פתיחה)|כמה (?:אפשר|צריך|מותר) להציע"
     r"|(?:תחילת|סיום|סוף|פתיחת|סגירת|מועד|תאריכי) ה?מכרז"
     r"|(?:ה?מכרז|הוא) (?:נפתח|נסגר|מתחיל|מסתיים|נגמר|התחיל|יסתיים|ייסגר|יפתח|ייגמר)"
-    r"|כמה זמן (?:נשאר|נותר)|תציע(?: לי)? \d+)\b"
+    r"|תציע(?: לי)? \d+)\b"
 )
 OTHER = re.compile(
     r"\b(?:registry|list price|msrp|when new|importer|repair\w*|invoice\w*|insurance|service"
@@ -72,7 +78,11 @@ def auction_intent(text: str) -> Literal["auction", "mixed"] | None:
         if not words:
             continue
         auction_terms = ENGLISH_AUCTION.search(words) or HEBREW_AUCTION.search(words)
-        if PRICE.fullmatch(words) or (auction_terms and not OTHER.search(words)):
+        if (
+            PRICE.fullmatch(words)
+            or TIME_LEFT.fullmatch(words)
+            or (auction_terms and not OTHER.search(words))
+        ):
             auction = True
         else:
             other = True

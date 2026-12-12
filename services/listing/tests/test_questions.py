@@ -1580,6 +1580,12 @@ def test_043_answers_keep_the_plate_and_the_price_and_mask_the_listings_vin(
         "How much?",
         "How much now?",
         "How much is it right now?",
+        "What’s the current price of this car right now?",
+        "How much is this vehicle?",
+        "מה המחיר של הרכב כרגע?",
+        "How long left?",
+        "How much time is left to bid?",
+        "כמה זמן נשאר במכרז?",
         "כמה זה עולה עכשיו?",
         "When does bidding close?",
         "What is the minimum I need to bid?",
@@ -1618,6 +1624,11 @@ def test_054_auction_phrases(words: str) -> None:
         "What is the reserve price?",
         "How much mileage?",
         "How much time is left on the warranty?",
+        "How long left on the lease?",
+        "How long until the next inspection?",
+        "כמה זמן נשאר עד הטסט?",
+        "What’s the registry list price of this car right now?",
+        "What’s the current price of repairs right now?",
         "כמה זמן נשאר לאחריות?",
         "Should I bid 50,000?",
         "What is the current price of a gearbox?",
@@ -1626,6 +1637,26 @@ def test_054_auction_phrases(words: str) -> None:
 )
 def test_054_other_phrases(words: str) -> None:
     assert auction_intent(words) is None
+
+
+def test_054_q1_expired_before_close_job(
+    client, buyer, agent, add_vehicle, clock, db: Session
+) -> None:
+    listing_id = live_listing(client, add_vehicle)["id"]
+    listing = db.get(Listing, uuid.UUID(listing_id))
+    assert listing.status == "live"
+    url = f"/api/v1/listings/{listing_id}/questions"
+    for seconds in (0, 1):
+        clock.set(listing.ends_at + timedelta(seconds=seconds))
+        for words in ("minimum next bid?", "מתי הוגשה ההצעה האחרונה?"):
+            response = buyer.post(url, json={"text": words, "accept_auction": True})
+            assert response.status_code == 409
+            assert response.json()["code"] == "listing_not_live"
+            assert "minimum_bid" not in response.json()
+    assert not agent.requests
+    assert not db.scalars(select(AuctionRequest)).all()
+    assert not db.scalars(select(Question)).all()
+    assert not outbox_rows(db, "question.forwarded")
 
 
 def test_054_q1_q2_q7_fresh_private_snapshot(

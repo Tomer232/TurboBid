@@ -20,6 +20,7 @@ from tb_common.request_id import get_request_id
 from listing.agent_client import AgentClient, AgentUnavailable
 from listing.answer_context import answer_request, badge_reasons
 from listing.auction_answers import auction_intent, snapshot
+from listing.auction_rules import accepts_bids
 from listing.auth import DB, CurrentUser
 from listing.buyer_guard import BuyerGuard
 from listing.clock import Clock
@@ -240,12 +241,12 @@ def open_question(
         raise ProblemError(404, "listing_not_found", "No such listing.")
     if is_seller:
         raise ProblemError(403, "own_listing", "The seller cannot ask on their own listing.")
-    if listing.status != ListingStatus.live.value:
-        raise ProblemError(409, "listing_not_live", "Questions are taken on live listings only.")
     now = clock()
-    check_rate_limits(db, listing.id, asker.id, now, settings)
     text = body.text
     intent = auction_intent(text)
+    if listing.status != ListingStatus.live.value or (intent and not accepts_bids(listing, now)):
+        raise ProblemError(409, "listing_not_live", "Questions are taken on live listings only.")
+    check_rate_limits(db, listing.id, asker.id, now, settings)
     if intent:
         if not body.accept_auction:
             raise ProblemError(409, "refresh_required", "Refresh to see private auction answers.")
