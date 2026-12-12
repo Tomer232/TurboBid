@@ -81,7 +81,7 @@ function MastheadBadges({ badges }: Pick<ListingOut, "badges">) {
   const t = useTranslations();
   const spoken = useSpokenBadge();
   return (
-    <div className="ms-auto flex h-10 shrink-0 items-center gap-[min(3.2cqi,16px)] @[400px]:border-s @[400px]:border-line @[400px]:ps-[4cqi]">
+    <div className="ms-auto flex h-10 shrink-0 items-center gap-[min(3.2cqi,16px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]">
       {BADGE_ORDER.map((name) => {
         const badge = badges.find((item) => item.badge === name);
         const colour = badge?.colour ?? "grey";
@@ -119,6 +119,7 @@ function AuctionFigures({ listing }: { listing: ListingOut }) {
   const t = useTranslations("auction");
   const formats = useFormats();
   const price = listing.current_price ?? listing.starting_price;
+  const longPrice = price >= 1_000_000;
   return (
     <div className="@container">
       <div className="flex items-end gap-1.5">
@@ -126,14 +127,18 @@ function AuctionFigures({ listing }: { listing: ListingOut }) {
           <Figure label={listing.current_price === null ? t("starting_price") : t("high_bid")}>
             <span className={cn(
               "font-mono leading-10 font-semibold tracking-[-0.03em]",
-              price >= 1_000_000 ? "text-[clamp(14px,4.6cqi,32px)]" : "text-[clamp(18px,6.8cqi,32px)]",
+              longPrice ? "text-[clamp(14px,4.6cqi,32px)]" : "text-[clamp(18px,6.8cqi,32px)]",
             )}>
               <Ltr>{formats.price(price)}</Ltr>
             </span>
           </Figure>
           {listing.ends_at && (
             <Figure label={t("time_left")}>
-              <span className="type-data text-[clamp(14px,4.4cqi,22px)] leading-10 rtl:font-sans">
+              <span className={cn(
+                "type-data rtl:font-sans",
+                longPrice ? "text-[clamp(14px,4cqi,22px)]" : "text-[clamp(14px,4.4cqi,22px)]",
+                "leading-10",
+              )}>
                 <TimeLeftText left={timeLeft(listing.ends_at, Date.parse(listing.server_time))} />
               </span>
             </Figure>
