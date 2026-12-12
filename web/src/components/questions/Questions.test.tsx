@@ -11,6 +11,7 @@ import {
   QUESTION_IDS,
   SELLER,
 } from "../../../test/fixtures.mjs";
+import { comparedCarOf } from "@/lib/conversation";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { AwaitingReplies } from "./AwaitingReplies";
 import { CarQuestions } from "./CarQuestions";
@@ -34,7 +35,7 @@ function renderSection({
   questions = liveListingQuestions(NOW), user = null, locale = "en", status = "live", documents = LISTING.documents,
 }: SectionOptions = {}) {
   return renderInApp(
-    <CarQuestions listingId={LISTING.id} sellerId={SELLER.id} live={status === "live"} initialQuestions={questions}>
+    <CarQuestions listingId={LISTING.id} sellerId={SELLER.id} live={status === "live"} initialQuestions={questions} car={comparedCarOf(LISTING, "Mazda 3")}>
       <QuestionsSection sellerId={SELLER.id} documents={documents} facts={LISTING.facts} />
     </CarQuestions>,
     { user, locale },
