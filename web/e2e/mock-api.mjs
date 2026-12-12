@@ -776,6 +776,25 @@ function awaitingReply(response, user) {
 
 // ---------- find me a car ----------
 
+// Spec 049 §7: the conversation's refinements, one line per message, a later line winning.
+const REFINEMENTS = [
+  [/sports|ספורט/i, (filters) => ({ ...filters, body_type: ["coupe", "convertible"] })],
+  [/80/, (filters) => ({ ...filters, max_price: 80000 })],
+  [/automatic only|רק אוטומט/i, (filters) => ({ ...filters, gearbox: "automatic" })],
+  [/manual too|גם ידנית/i, (filters) => ({ ...filters, gearbox: undefined })],
+];
+
+/** The filters of a refined search, or null when its words hold no refinement. */
+function refinedFilters(text) {
+  const lines = text.split("\n").filter((line) => REFINEMENTS.some(([words]) => words.test(line)));
+  if (lines.length === 0) return null;
+  let filters = {};
+  for (const line of lines) {
+    for (const [words, apply] of REFINEMENTS) if (words.test(line)) filters = apply(filters);
+  }
+  return filters;
+}
+
 const HEBREW_LETTER = /[֐-׿]/;
 
 // The filters of "two filters": two chips to take off one at a time (spec 020 AC-15).
@@ -787,6 +806,7 @@ const PLATE_ALONE = /^\s*\d[\d\s-]{5,9}\d\s*$/;
 
 /** `POST /listings/find`, faked from the words: "nothing" finds no live car, "limit" is over
  * the rate limit, "down" is agent-service failing, "two filters" applies two filters only;
+ * the refinements of spec 049 apply theirs, a later line winning;
  * selling words or a plate alone are the `sell` intent, with no filters and no cars (SL-3);
  * anything else finds the two live cars. */
 async function find(request, response) {
@@ -799,6 +819,11 @@ async function find(request, response) {
     return send(response, 200, { ...answer, intent: "sell", filters: {}, results: [] });
   }
   if (text.includes("nothing")) return send(response, 200, { ...answer, results: [] });
+  const refined = refinedFilters(text);
+  if (refined) {
+    const results = answer.results.filter(({ listing }) => !refined.max_price || (listing.current_price ?? listing.starting_price) <= refined.max_price);
+    return send(response, 200, { ...answer, filters: refined, results });
+  }
   if (text.includes("two filters")) return send(response, 200, { ...answer, filters: TWO_FILTERS });
   if (text.includes("green badges") || text.includes("תגים ירוקים")) {
     return send(response, 200, { ...answer, filters: { green: ["seller", "car"], no_red: true } });
