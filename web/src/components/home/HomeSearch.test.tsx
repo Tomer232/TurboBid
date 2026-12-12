@@ -131,9 +131,11 @@ describe("the chat bar on home (CB-2, CB-4 to CB-8)", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent("Looking for cars that match");
     expect(screen.getByRole("button", { name: "Find" })).toBeDisabled();
-    expect(bar()).toHaveValue("family car");
+    expect(bar()).toHaveValue("");
+    await userEvent.type(bar(), "new draft");
     await act(async () => answer(jsonResponse(200, findAnswer(NOW, "en"))));
     expect(screen.getByRole("status")).toHaveTextContent("");
+    expect(bar()).toHaveValue("new draft");
   });
 
   it("AC-7 (CB-7): a 429 shows the minutes to wait and keeps the text; the card closes", async () => {
@@ -168,7 +170,7 @@ describe("the chat bar on home (CB-2, CB-4 to CB-8)", () => {
 });
 
 describe("home after a search (HM-13 to HM-18)", () => {
-  it("AC-14 (HM-13): Find sends the text; the results replace the browsing view; the text stays", async () => {
+  it("AC-14 (HM-13): Find sends the text; the results replace the browsing view; the composer clears", async () => {
     const fetch = stubFetch(jsonResponse(200, findAnswer(NOW, "en")));
     renderHome();
     await find("family car, automatic");
@@ -178,7 +180,7 @@ describe("home after a search (HM-13 to HM-18)", () => {
     expect(init?.method).toBe("POST");
     expect(JSON.parse(String(init?.body))).toEqual({ text: "family car, automatic" });
     expect(screen.queryByText(BROWSING)).toBeNull();
-    expect(bar()).toHaveValue("family car, automatic");
+    expect(bar()).toHaveValue("");
   });
 
   it("AC-14 (HM-14, HM-16): the chips, the heading with the count and each result's why line", async () => {
@@ -363,5 +365,81 @@ describe("Q-11, I-11, 049 §7 and 050.2: additional criteria", () => {
     await userEvent.click(screen.getByRole("button", { name: "Budget" }));
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("alert")).toHaveTextContent("This is too long.");
+  });
+});
+
+describe("053 CB-7, Q-11: buyer drafts and matching requests", () => {
+  it("clears on Find and leaves a newer draft alone when the request fails", async () => {
+    let answer!: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderHome();
+    await userEvent.type(bar(), "sports car");
+    await userEvent.click(screen.getByRole("button", { name: "Find" }));
+    expect(bar()).toHaveValue("");
+    await userEvent.type(bar(), "new draft");
+    await act(async () => answer(jsonResponse(503, { status: 503, code: "find_unavailable", request_id: "offline" })));
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(bar()).toHaveValue("new draft");
+  });
+
+  it("keeps a late answer out of a reset search", async () => {
+    const fetch = stubFetch(jsonResponse(200, findAnswer(NOW, "en")));
+    renderHome();
+    await find("sports car");
+    let answer!: (response: Response) => void;
+    fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await find("under 80k");
+    await userEvent.click(screen.getByRole("button", { name: "Back to all auctions" }));
+    await act(async () => answer(jsonResponse(200, findAnswer(NOW, "en"))));
+    expect(screen.getByText(BROWSING)).toBeVisible();
+    fetch.mockResolvedValueOnce(jsonResponse(200, findAnswer(NOW, "en")));
+    await find("German");
+    expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({ text: "German" });
+  });
+
+  it("preserves an invalid combined refinement without sending it", async () => {
+    const fetch = stubFetch(jsonResponse(200, findAnswer(NOW, "en")));
+    renderHome();
+    fireEvent.change(bar(), { target: { value: "x".repeat(499) } });
+    await act(async () => fireEvent.submit(bar().closest("form")!));
+    await find("German");
+    expect(bar()).toHaveValue("German");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("This is too long.");
+  });
+
+  it("skips unsupported refinements and starts fresh after a separate empty search", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse(200, findAnswer(NOW, "en")));
+    renderHome();
+    await find("sports car");
+    fetch.mockResolvedValueOnce(jsonResponse(200, answerWith({
+      clarification: { question: "Which colour?", choices: [] }, results: [],
+    })));
+    await find("unavailable paint");
+    await find("German");
+    expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({ text: "sports car\nGerman" });
+    fetch.mockResolvedValueOnce(jsonResponse(200, answerWith({ results: [] })));
+    fireEvent.change(bar(), { target: { value: "I need a different car with seven seats" } });
+    await act(async () => fireEvent.submit(bar().closest("form")!));
+    await find("automatic");
+    expect(JSON.parse(String(fetch.mock.calls[4][1]?.body))).toEqual({ text: "automatic" });
+  });
+
+  it.each([
+    ["en", "German brand", "red exterior", "No red checks"],
+    ["he", "מותג גרמני", "צבע אדום", "בלי בדיקה אדומה"],
+  ] as const)("keeps the %s brand and warning exclusion when removing paint", async (locale, brand, paint, checks) => {
+    const origin = { key: "brand_origin", label: brand };
+    const filters = { no_red: true };
+    const fetch = stubFetch(jsonResponse(200, answerWith({
+      filters, criteria: [origin, { key: "exterior_color", label: paint }],
+    }, locale)));
+    renderHome(locale);
+    await find(`${brand} ${paint}`);
+    expect(chipTexts()).toEqual([checks, brand, paint]);
+    fetch.mockResolvedValueOnce(jsonResponse(200, answerWith({ filters, criteria: [origin] }, locale)));
+    await userEvent.click(document.querySelector('[data-filter="exterior_color"] button')!);
+    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toEqual({ text: `${brand}, ${checks}` });
+    expect(chipTexts()).toEqual([checks, brand]);
   });
 });

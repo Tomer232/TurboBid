@@ -21,7 +21,10 @@ function SearchReply({ turn, onRestore }: { turn: SearchTurn; onRestore: (turn: 
   return (
     <div className="flex flex-col gap-1">
       {turn.criteria?.map(({ key, label }) => <p key={key} dir="auto" className="foreign wrap-anywhere">{label}</p>)}
-      <SearchGuidance answer={turn} onChoose={onRestore} />
+      <SearchGuidance
+        answer={turn}
+        onChoose={(choice) => onRestore({ ...choice, previousMatch: turn.count && !turn.clarification ? turn.searchText : turn.previousMatch })}
+      />
       {!turn.clarification && <p>{turn.count === null ? t("conversation.updated") : t("conversation.found", { count: turn.count })}</p>}
       <p className={REPLY_ACTIONS}>
         <Button type="button" variant="quiet" size="inline" className="min-h-11" onClick={() => onRestore(turn)}>

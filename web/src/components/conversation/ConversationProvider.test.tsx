@@ -11,7 +11,7 @@ import { ConversationProvider, newTurnId, useConversation } from "./Conversation
 function TurnCounter() {
   const { turns, addTurn } = useConversation();
   function add() {
-    addTurn({ kind: "search", id: newTurnId(), text: "sports car", status: "found", searchText: "sports car", filters: {}, count: 1 });
+    addTurn({ kind: "search", id: newTurnId(), text: "sports car", status: "found", searchText: "sports car", previousMatch: null, filters: {}, count: 1 });
   }
   return (
     <button type="button" onClick={add}>

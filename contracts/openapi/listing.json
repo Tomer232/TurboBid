@@ -2496,7 +2496,7 @@
       "FindCriterion": {
         "properties": {
           "key": {
-            "description": "Stable name of the condition, such as `max_mileage_km`",
+            "description": "Condition key, e.g. brand_origin, exterior_color or their exclude_ forms",
             "title": "Key",
             "type": "string"
           },

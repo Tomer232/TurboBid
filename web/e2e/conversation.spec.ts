@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { readCatalogue } from "../scripts/check-catalogues.mjs";
-import { LISTING_IDS } from "../test/fixtures.mjs";
+import { findAnswer, LISTING_IDS } from "../test/fixtures.mjs";
 import { BUYER_ACCOUNT, expectOnlyItsOwnLanguage, LOCALES, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
 
 // Spec 049: the buyer's conversation across searches and cars, on a desktop and a 360px phone,
@@ -141,6 +141,82 @@ for (const locale of LOCALES) {
       await expectNoSidewaysScroll(page);
     });
 
+    test(`053 Q-11, CB-7, HM-15: ${locale} at ${width}px refines the last match and replays an empty turn`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const he = locale === "he";
+      const [sports, budget] = SEARCHES[locale];
+      const red = he ? "צבע אדום" : "red color";
+      const german = he ? "גרמני" : "German";
+      const origin = he ? "מותג גרמני" : "German brand";
+      const paint = he ? "צבע אדום" : "red exterior";
+      const draft = he ? "טיוטה" : "draft";
+      const answer = findAnswer(Date.now(), locale);
+      const listing = answer.results[0].listing;
+      const cars = [
+        ["Volkswagen", "פולקסווגן", "Polo GTI"],
+        ["Mazda", "מאזדה", "MX-5"],
+        ["Hyundai", "יונדאי", "i20 N"],
+      ].map(([make_en, make_he, commercial_name], index) => ({
+        listing: {
+          ...listing, id: `sport-${index}`,
+          car: { ...listing.car, make_en, make_he, commercial_name, colour_he: "כסוף" },
+        },
+        why: sports,
+      }));
+      const finds = recordPosts(page, (path) => path.endsWith("/listings/find"));
+      await page.route("**/api/listing/listings/find", (route) => {
+        const { text } = route.request().postDataJSON();
+        const criteria = [{ key: "category", label: sports }];
+        let results = cars;
+        if (text.includes(german)) {
+          criteria.push({ key: "brand_origin", label: origin });
+          results = [{ ...cars[0], why: origin }];
+        }
+        if (text.includes(red)) {
+          criteria.push({ key: "exterior_color", label: paint });
+          results = [];
+        }
+        const filters = text.includes("80") ? { max_price: 80000 } : {};
+        return route.fulfill({ json: { ...answer, filters, criteria, results } });
+      });
+      await openHome(page, locale);
+      const cards = page.locator("main article");
+      await chatInput(page).fill(sports);
+      await page.locator('#chat-bar button[type="submit"]').click();
+      await expect(cards).toHaveCount(3);
+      await expect(chatInput(page)).toHaveValue("");
+      await send(page, budget);
+      await expect(cards).toHaveCount(3);
+      await expect(chatInput(page)).toHaveValue("");
+      await send(page, red);
+      await expect(cards).toHaveCount(0);
+      await expect(page.locator('main [data-filter="exterior_color"]')).toHaveText(paint);
+      await send(page, german);
+      await expect(cards).toHaveCount(1);
+      await expect(cards).toContainText("Polo GTI");
+      await expect(cards).toContainText(origin);
+      await expect(chatInput(page)).toHaveValue("");
+      const base = `${sports}\n${budget}`;
+      expect(finds.map(({ body }) => body)).toEqual([
+        { text: sports }, { text: base }, { text: `${base}\n${red}` }, { text: `${base}\n${german}` },
+      ]);
+      await chatInput(page).fill(draft);
+      await page.locator('main [data-filter="brand_origin"] button').click();
+      await expect(cards).toHaveCount(3);
+      await expect(chatInput(page)).toHaveValue(draft);
+      await expect(page.locator('main [data-filter="max_price"]')).toBeVisible();
+      if (width === 360) await page.getByRole("button", { name: words(locale).pane_chat, exact: true }).click();
+      const turns = conversation(page).locator('[data-turn="search"]');
+      await expect(turns).toHaveCount(4);
+      await turns.nth(2).getByRole("button", { name: words(locale).show_results }).click();
+      await expect(page.locator('main [data-filter="exterior_color"]')).toBeVisible();
+      expect(finds[5].body).toEqual({ text: `${base}\n${red}` });
+      await expect(chatInput(page)).toHaveValue(draft);
+      await send(page, german);
+      expect(finds[6].body).toEqual({ text: `${base}\n${german}` });
+      await expectNoSidewaysScroll(page);
+    });
+
     test(`049 §4, §7, I-11, 050.2: ${locale} at ${width}px keeps guidance and results across language switches`, async ({ page }) => {
       await page.setViewportSize({ width, height: 740 });
       const other = locale === "en" ? "he" : "en";
@@ -152,6 +228,7 @@ for (const locale of LOCALES) {
       const main = page.locator("main");
       await expect(main).toContainText(he ? "מה הכוונה ב־80?" : "What does 80 mean?");
       await main.getByRole("button", { name: he ? "תקציב" : "Budget" }).click();
+      await expect(chatInput(page)).toHaveValue("");
       await expect(main).toContainText(he ? "אין מידע על הטווח" : "Range is unknown");
       expect(finds[1].body).toEqual({ text: he ? "רכב ספורט עד 80 אלף" : "sports car up to 80k" });
       await page.locator(`header a[hreflang="${other}"]`).click();

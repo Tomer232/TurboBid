@@ -15,6 +15,7 @@ from typing import Any
 
 from babel.numbers import format_decimal
 
+from listing import find_registry
 from listing.email_text import BABEL_LOCALES, format_price
 from listing.listing_card import badge_name, ui_label
 from listing.schemas import FindConstraints, FindCriterion, FindFilters, FindPreferences
@@ -172,6 +173,12 @@ def _owners(language: str, count: int) -> str:
 
 def value_label(language: str, name: str, value: Any) -> str:
     """One condition's label, the same for a requirement and for a preference."""
+    dimension = name.removeprefix("exclude_")
+    if dimension in {"brand_origin", "exterior_color"}:
+        items = [find_registry.label(language, dimension, item) for item in value]
+        if name.startswith("exclude_"):
+            return _all_of(language, [_words(language, "excluding", items=item) for item in items])
+        return _any_of(language, items)
     labels: dict[str, Callable[[], str]] = {
         "max_price": lambda: _words(language, "max_price", price=format_price(language, value)),
         "min_price": lambda: _words(language, "min_price", price=format_price(language, value)),
