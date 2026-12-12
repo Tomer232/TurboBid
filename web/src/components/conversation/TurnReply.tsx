@@ -38,7 +38,7 @@ function QuestionReply({ turn }: { turn: QuestionTurn }) {
   const carPath = `/listings/${turn.listingId}`;
   if (turn.status === "pending") return <p className="text-ink-muted">{t("questions.asking")}</p>;
   if (turn.status === "refused" && turn.problem) return <QuestionProblem problem={turn.problem} />;
-  if (turn.auction) return <AuctionReply answer={turn.auction} />;
+  if (turn.auction) return <AuctionReply answer={turn.auction} text={turn.text} />;
   if (turn.status === "private" && turn.privateOutcome) return <p>{t(`questions.${turn.privateOutcome}`)}</p>;
   const question = turn.question;
   if (!question) return null;

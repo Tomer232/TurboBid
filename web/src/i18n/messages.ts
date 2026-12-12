@@ -24,8 +24,8 @@ export const MESSAGES: Record<Locale, AbstractIntlMessages> = {
 };
 
 /** Q-4.a: the few texts a question shows in its own language, whatever the page's, from
- * both catalogues: what "not provided" means and the names of document types. */
+ * both catalogues: auction snapshots, seller notices and document types. */
 export const QUESTION_LANGUAGE_MESSAGES: Record<Locale, AbstractIntlMessages> = {
-  he: { question_language: uiHebrew.question_language, document_types: uiHebrew.document_types },
-  en: { question_language: uiEnglish.question_language, document_types: uiEnglish.document_types },
+  he: { question_language: uiHebrew.question_language, document_types: uiHebrew.document_types, auctionAnswer: uiHebrew.auctionAnswer },
+  en: { question_language: uiEnglish.question_language, document_types: uiEnglish.document_types, auctionAnswer: uiEnglish.auctionAnswer },
 };

@@ -27,7 +27,7 @@ type Notice =
   | { kind: "sign_in" }
   | { kind: "refused"; problem: Problem }
   | { kind: "private"; outcome: PrivateOutcome }
-  | { kind: "auction"; answer: AuctionAnswer }
+  | { kind: "auction"; answer: AuctionAnswer; text: string }
   | { kind: "answer"; question: QuestionOut }
   | { kind: "comparison"; turn: ComparisonTurn };
 
@@ -64,7 +64,7 @@ function NoticeContent({ notice, listingId }: { notice: Notice; listingId: strin
         </p>
       );
     case "auction":
-      return <AuctionReply answer={notice.answer} />;
+      return <AuctionReply answer={notice.answer} text={notice.text} />;
     case "answer":
       return <AnswerCard question={notice.question} />;
     case "comparison":
@@ -166,7 +166,7 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
       if (asked.listing_id !== listingId) throw new Error("Unexpected listing");
       if (status === "auction") {
         conversation.updateTurn(turn.id, () => ({ ...turn, status: "private", auction: asked }));
-        showReply({ kind: "auction", answer: asked });
+        showReply({ kind: "auction", answer: asked, text: turn.text });
       } else if (isPrivateOutcome(status)) {
         conversation.updateTurn(turn.id, () => ({ ...turn, status: "private", privateOutcome: status }));
         showReply({ kind: "private", outcome: status });

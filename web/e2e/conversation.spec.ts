@@ -107,7 +107,9 @@ for (const locale of LOCALES) {
         const amount = calls === 1 ? null : 71234;
         await route.fulfill({ status: 201, json: auctionSnapshot(amount) });
       });
-      const he = locale === "he";
+      const language = locale === "he" ? "en" : "he";
+      const he = language === "he";
+      const direction = he ? "rtl" : "ltr";
       const published = page.locator("li[data-question-status]");
       const before = await published.count();
       await send(page, he ? "מה המחיר עכשיו?" : "current price ?");
@@ -115,17 +117,27 @@ for (const locale of LOCALES) {
       await expect(card).toContainText(he ? "עדיין אין הצעות" : "No bids yet");
       await expect(card).toContainText("12:20:30");
       await expect(card).toContainText(he ? "לא זמין" : "Unavailable");
-      await expect(card).toContainText("₪50,000");
+      await expect(card).toHaveCSS("direction", direction);
+      await expect(card).toContainText(he ? "12.12.2026" : "12/12/2026");
+      await expect(card).toContainText(he ? /50,000\D*₪/ : "₪50,000");
       await expectNoSidewaysScroll(page);
       await send(page, he ? "מתי הוגשה ההצעה האחרונה והאם היו תאונות?" : "Last bid and any accidents?");
       const answers = conversation(page).getByTestId("auction-answer");
       await expect(answers).toHaveCount(2);
       await expect(answers.first()).not.toContainText("71,234");
-      await expect(answers.last()).toContainText("₪71,234");
-      await expect(answers.last()).toContainText("₪71,734");
+      await expect(answers.last()).toContainText(he ? /71,234\D*₪/ : "₪71,234");
+      await expect(answers.last()).toContainText(he ? /71,734\D*₪/ : "₪71,734");
       await expect(answers.last()).toContainText("12:19:15");
       await expect(answers.last()).toContainText(he ? "בנפרד" : "separately");
       await expect(published).toHaveCount(before);
+      const original = await answers.allTextContents();
+      for (const next of [language, locale]) {
+        await page.locator('header a[hreflang="' + next + '"]').click();
+        await expect(page.locator("html")).toHaveAttribute("lang", next);
+        await expect(answers).toHaveText(original);
+        await expect(answers.last()).toHaveCSS("direction", direction);
+      }
+      expect(calls).toBe(2);
       await expectNoSidewaysScroll(page);
     });
 
@@ -387,7 +399,7 @@ for (const locale of LOCALES) {
         const turnA = conversation(page).locator('[data-turn="question"]').first();
         await expect(turnA).toContainText(words);
         if (kind === "auction") {
-          await expect(turnA.getByTestId("auction-answer")).toContainText("₪71,234");
+          await expect(turnA.getByTestId("auction-answer")).toContainText("71,234");
           await expect(turnA.getByRole("link")).toHaveCount(0);
           return;
         }
