@@ -70,9 +70,9 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const MARK_TONES = {
-  green: "[&_svg]:fill-verified-tint [&_svg]:[color:var(--verified-mark)]",
-  yellow: "[&_svg]:fill-seller-tint [&_svg]:[color:var(--seller-mark)]",
-  red: "[&_svg]:fill-flag-tint [&_svg]:[color:var(--flag-mark)]",
+  green: "[&_svg]:fill-verified-tint [&_svg]:text-verified-mark",
+  yellow: "[&_svg]:fill-seller-tint [&_svg]:text-seller-mark",
+  red: "[&_svg]:fill-flag-tint [&_svg]:text-flag-mark",
   grey: "[&_svg]:fill-surface-2",
 };
 
