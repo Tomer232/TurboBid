@@ -540,6 +540,21 @@ export interface SentenceOut {
   citations: CitationOut[];
 }
 
+export interface AuctionAnswer {
+  status: "auction";
+  listing_id: string;
+  as_of: string;
+  starting_price: number;
+  current_price: number | null;
+  bid_count: number;
+  last_bid_amount: number | null;
+  last_bid_at: string | null;
+  minimum_bid: number;
+  started_at: string | null;
+  ends_at: string | null;
+  mixed: boolean;
+}
+
 export interface QuestionOut {
   id: string;
   listing_id: string;

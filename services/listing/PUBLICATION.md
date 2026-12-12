@@ -13,7 +13,7 @@ upgrade does not assign one or retrospectively retain their events.
    and queue. Keep the last compatible code and its settings available together.
 2. With the release environment loaded, run `uv run alembic -c services/agent/alembic.ini upgrade head`
    (agent 0005) and `uv run alembic -c services/listing/alembic.ini upgrade head`
-   (listing 0031). The shadow rebuild reads the new odometer columns. The migration
+   (listing 0032). The shadow rebuild reads the new odometer columns. The migration
    preserves existing files and leaves their capture times unknown.
 3. With the same listing database, session secret and history configuration, set
    `DISCLOSURE_PUBLICATION=shadow` and run `uv run python -m listing.publication_upgrade`.

@@ -184,7 +184,7 @@ cut_over() {
   local service version
   for service in agent listing; do
     step="migrate $service"
-    if [[ "$service" == agent ]]; then version=0005; else version=0031; fi
+    if [[ "$service" == agent ]]; then version=0005; else version=0032; fi
     release_command "$service" .venv/bin/alembic -c "services/$service/alembic.ini" upgrade "$version" \
       >> "$attempt/private.log" 2>&1
   done

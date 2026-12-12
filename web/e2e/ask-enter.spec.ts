@@ -54,7 +54,7 @@ for (const locale of LOCALES) {
 
     const sent = page.waitForRequest(isQuestionPost);
     await input.press("Enter");
-    expect((await sent).postDataJSON()).toEqual({ text: question });
+    expect((await sent).postDataJSON()).toEqual({ accept_auction: true, text: question });
     await expect(questionItem(page, question)).toHaveAttribute("data-question-status", "answered");
     await expect(input).toHaveValue("");
   });
@@ -114,7 +114,7 @@ test("CB-6: before the page hydrates, Enter in the bar neither navigates nor rel
   await expect(input).toHaveValue(question);
   const sent = page.waitForRequest(isQuestionPost);
   await input.press("Enter");
-  expect((await sent).postDataJSON()).toEqual({ text: question });
+  expect((await sent).postDataJSON()).toEqual({ accept_auction: true, text: question });
   expect(pageLoads).toEqual([]);
   expect(new URL(page.url()).search).toBe("");
 });
@@ -140,6 +140,6 @@ test("CB-6: an Enter that confirms an IME composition does not send", async ({ p
 
   const sent = page.waitForRequest(isQuestionPost);
   await input.press("Enter");
-  expect((await sent).postDataJSON()).toEqual({ text: `${question} かな` });
+  expect((await sent).postDataJSON()).toEqual({ accept_auction: true, text: `${question} かな` });
   expect(sentTexts).toEqual([`${question} かな`]);
 });

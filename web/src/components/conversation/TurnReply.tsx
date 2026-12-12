@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { SearchGuidance } from "@/components/find/SearchGuidance";
+import { AuctionReply } from "@/components/questions/AuctionReply";
 import { NotProvided } from "@/components/questions/NotProvided";
 import { QuestionProblem } from "@/components/questions/QuestionProblem";
 import { questionAnchor } from "@/components/questions/QuestionItem";
@@ -40,6 +41,7 @@ function QuestionReply({ turn }: { turn: QuestionTurn }) {
   const carPath = `/listings/${turn.listingId}`;
   if (turn.status === "pending") return <p className="text-ink-muted">{t("questions.asking")}</p>;
   if (turn.status === "refused" && turn.problem) return <QuestionProblem problem={turn.problem} />;
+  if (turn.auction) return <AuctionReply answer={turn.auction} text={turn.text} />;
   if (turn.status === "private" && turn.privateOutcome) return <p>{t(`questions.${turn.privateOutcome}`)}</p>;
   const question = turn.question;
   if (!question) return null;

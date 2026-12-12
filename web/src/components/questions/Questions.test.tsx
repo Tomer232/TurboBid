@@ -317,7 +317,7 @@ describe("Q-7, 049 §7: references to other cars stay private", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`/api/listing/listings/${LISTING.id}/questions`);
-    expect(JSON.parse(String(init?.body))).toEqual({ text });
+    expect(JSON.parse(String(init?.body))).toEqual({ text, accept_auction: true });
   });
 });
 
@@ -384,7 +384,7 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
     const text = "Is the mileage accurate vs the odometer?";
     typeQuestion(text);
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ text });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ text, accept_auction: true });
   });
 
   it("AC-26: client checks mirror 3 to 500 characters, before any request", () => {
@@ -410,7 +410,7 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Looking for the answer in this listing's sources");
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe(`/api/listing/listings/${LISTING_IDS.live}/questions`);
-    expect(JSON.parse(String(init?.body))).toEqual({ text: "Were there claims?" });
+    expect(JSON.parse(String(init?.body))).toEqual({ text: "Were there claims?", accept_auction: true });
 
     await act(async () => answer.resolve(jsonResponse(201, askedQuestion("answered"))));
     // RV-9: the 3 newest show, the new one first.

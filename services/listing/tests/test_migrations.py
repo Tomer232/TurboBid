@@ -234,6 +234,13 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "load_runs",
         "model_stats",
     }  # spec 014 G-1.a; no staging tables (NF-32)
+    # 054 QA-2: the private rate ledger stores no message or answer.
+    assert {c["name"] for c in insp.get_columns("auction_requests", schema="listing")} == {
+        "id",
+        "listing_id",
+        "user_id",
+        "created_at",
+    }
     vehicle_columns = {c["name"] for c in insp.get_columns("vehicles", schema="registry")}
     assert {"make_en", "vin_raw", "tyre_front", "tyre_rear", "engine_model"} <= vehicle_columns
     index_names = {i["name"] for i in insp.get_indexes("listings", schema="listing")}

@@ -1,6 +1,115 @@
 {
   "components": {
     "schemas": {
+      "AuctionAnswer": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "bid_count": {
+            "title": "Bid Count",
+            "type": "integer"
+          },
+          "current_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Price"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "last_bid_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bid Amount"
+          },
+          "last_bid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bid At"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "minimum_bid": {
+            "title": "Minimum Bid",
+            "type": "integer"
+          },
+          "mixed": {
+            "title": "Mixed",
+            "type": "boolean"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "starting_price": {
+            "title": "Starting Price",
+            "type": "integer"
+          },
+          "status": {
+            "const": "auction",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "listing_id",
+          "as_of",
+          "starting_price",
+          "current_price",
+          "bid_count",
+          "last_bid_amount",
+          "last_bid_at",
+          "minimum_bid",
+          "started_at",
+          "ends_at",
+          "mixed"
+        ],
+        "title": "AuctionAnswer",
+        "type": "object"
+      },
       "AwaitingReplyList": {
         "properties": {
           "items": {
@@ -5225,6 +5334,11 @@
       "QuestionIn": {
         "additionalProperties": false,
         "properties": {
+          "accept_auction": {
+            "default": false,
+            "title": "Accept Auction",
+            "type": "boolean"
+          },
           "text": {
             "description": "3 to 500 characters after trimming",
             "title": "Text",
@@ -9112,7 +9226,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuestionOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/QuestionOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuctionAnswer"
+                    }
+                  ],
+                  "title": "Response Ask Question Api V1 Listings  Listing Id  Questions Post"
                 }
               }
             },
@@ -9156,7 +9278,7 @@
                 }
               }
             },
-            "description": "listing_not_live"
+            "description": "listing_not_live, refresh_required"
           },
           "422": {
             "content": {

@@ -18,8 +18,21 @@ from typing import Any
 import httpx
 import pytest
 from listing.agent_client import AgentClient
+from listing.auction_answers import auction_intent
 from listing.documents import MAX_DOCUMENTS
-from listing.models import Badge, Fact, ModelSpec, Outbox, Question, Recall
+from listing.models import (
+    AuctionRequest,
+    Badge,
+    Bid,
+    Fact,
+    Listing,
+    ListingStatusEvent,
+    ListPrice,
+    ModelSpec,
+    Outbox,
+    Question,
+    Recall,
+)
 from listing.questions import NEXT_STATUSES, can_move, store_answer
 from listing.schemas import MAX_CATALOGUE_FIELDS, AnswerResult
 from listing_testkit import (
@@ -1548,7 +1561,7 @@ def test_043_answers_keep_the_plate_and_the_price_and_mask_the_listings_vin(
         ],
         "suggested_document_type": None,
     }
-    ask(buyer, listing["id"], "What are the plate, the price and the VIN?")
+    ask(buyer, listing["id"], "What are the plate and the VIN?")
 
     [item] = public_list(buyer, listing["id"])["items"]
     assert [sentence["text"] for sentence in item["sentences"]] == [
@@ -1556,3 +1569,182 @@ def test_043_answers_keep_the_plate_and_the_price_and_mask_the_listings_vin(
         "Bidding starts at 50,000 ₪.",
         "The VIN is [removed].",
     ]
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(
+    "words",
+    [
+        "current price ?",
+        "price",
+        "How much?",
+        "How much now?",
+        "How much is it right now?",
+        "What’s the current price of this car right now?",
+        "How much is this vehicle?",
+        "מה המחיר של הרכב כרגע?",
+        "How long left?",
+        "How much time is left to bid?",
+        "כמה זמן נשאר במכרז?",
+        "כמה זה עולה עכשיו?",
+        "When does bidding close?",
+        "What is the minimum I need to bid?",
+        "מתי מסתיים המכרז?",
+        "יש הצעות?",
+        "when was the last bid set?",
+        "What is the highest bid?",
+        "How many bids?",
+        "minimum next bid?",
+        "What was the opening price?",
+        "When does the auction end?",
+        "When did the auction start and when does it close?",
+        "מה המחיר עכשיו?",
+        "מתי הוגשה ההצעה האחרונה?",
+        "מה מחיר הפתיחה?",
+        "כמה הצעות יש?",
+        "מתי המכרז מתחיל ומתי הוא מסתיים?",
+        "מה ההצעה המינימלית?",
+    ],
+)
+def test_054_auction_phrases(words: str) -> None:
+    assert auction_intent(words)
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(
+    "words",
+    [
+        "What was its list price when new?",
+        "What is the current price of repairs?",
+        "How much did the last service cost?",
+        "When was the invoice issued?",
+        "מה מחיר המחירון?",
+        "כמה עלה התיקון?",
+        "מתי התחיל הביטוח?",
+        "What is the reserve price?",
+        "How much mileage?",
+        "How much time is left on the warranty?",
+        "How long left on the lease?",
+        "How long until the next inspection?",
+        "כמה זמן נשאר עד הטסט?",
+        "What’s the registry list price of this car right now?",
+        "What’s the current price of repairs right now?",
+        "כמה זמן נשאר לאחריות?",
+        "Should I bid 50,000?",
+        "What is the current price of a gearbox?",
+        "How much is a battery?",
+    ],
+)
+def test_054_other_phrases(words: str) -> None:
+    assert auction_intent(words) is None
+
+
+def test_054_q1_expired_before_close_job(
+    client, buyer, agent, add_vehicle, clock, db: Session
+) -> None:
+    listing_id = live_listing(client, add_vehicle)["id"]
+    listing = db.get(Listing, uuid.UUID(listing_id))
+    assert listing.status == "live"
+    url = f"/api/v1/listings/{listing_id}/questions"
+    for seconds in (0, 1):
+        clock.set(listing.ends_at + timedelta(seconds=seconds))
+        for words in ("minimum next bid?", "מתי הוגשה ההצעה האחרונה?"):
+            response = buyer.post(url, json={"text": words, "accept_auction": True})
+            assert response.status_code == 409
+            assert response.json()["code"] == "listing_not_live"
+            assert "minimum_bid" not in response.json()
+    assert not agent.requests
+    assert not db.scalars(select(AuctionRequest)).all()
+    assert not db.scalars(select(Question)).all()
+    assert not outbox_rows(db, "question.forwarded")
+
+
+def test_054_q1_q2_q7_fresh_private_snapshot(
+    client, buyer, make_client, agent, add_vehicle, clock, db: Session
+) -> None:
+    start = datetime(2026, 12, 4, 10, tzinfo=UTC)
+    clock.set(start)
+    listing_id = live_listing(client, add_vehicle)["id"]
+    db.add(
+        ListPrice(make_code="413", model_code="1092", year=2019, model_type="P", price_nis=149900)
+    )
+    db.commit()
+    url = f"/api/v1/listings/{listing_id}"
+    body = {"text": "current price ?", "accept_auction": True}
+
+    def snapshot(words: str) -> dict:
+        response = buyer.post(url + "/questions", json=body | {"text": words})
+        assert response.status_code == 201, response.text
+        assert "no-store" in response.headers["cache-control"]
+        assert "149900" not in response.text
+        return response.json()
+
+    assert client.post(url + "/questions", json=body).status_code == 403
+    other = make_client()
+    assert other.post(url + "/questions", json=body).status_code == 401
+    assert ask(buyer, listing_id, "price").json()["code"] == "refresh_required"
+    opening = snapshot("how much?")
+    assert opening == dict(
+        status="auction",
+        listing_id=listing_id,
+        as_of="2026-12-04T10:00:00Z",
+        starting_price=50000,
+        current_price=None,
+        bid_count=0,
+        last_bid_at=None,
+        last_bid_amount=None,
+        minimum_bid=50000,
+        started_at="2026-12-04T10:00:00Z",
+        ends_at="2026-12-05T10:00:00Z",
+        mixed=False,
+    )
+    sign_up(other, email="other@example.com", display_name="Other")
+    for i, bidder in enumerate([other, buyer], start=1):
+        clock.set(start + timedelta(minutes=i))
+        amount = 51000 + 500 * i
+        placed = bidder.post(url + "/bids", json={"amount": amount})
+        assert placed.status_code == 201, placed.text
+        if i == 2:
+            listing = db.get(Listing, uuid.UUID(listing_id))
+            listing.ends_at += timedelta(minutes=5)
+            db.commit()
+        answer = snapshot("current price ?" if i == 1 else "מה המחיר עכשיו ומתי המכרז מסתיים?")
+        assert answer["current_price"] == answer["last_bid_amount"] == amount
+        assert answer["minimum_bid"] == amount + 500
+        assert answer["last_bid_at"] == answer["as_of"] == placed.json()["created_at"]
+        assert answer["bid_count"] == i
+        assert answer["starting_price"] == 50000
+    assert answer["ends_at"] == "2026-12-05T10:05:00Z"
+    db.query(ListingStatusEvent).filter_by(to_status="live").delete()
+    db.commit()
+    assert snapshot("When did the auction start?")["started_at"] is None
+    assert snapshot("price and what were the repairs?")["mixed"]
+    assert snapshot("מה המחיר והאם היו תאונות?")["mixed"]
+    snapshot("place a bid of 90000")
+    assert not agent.requests
+    assert not db.scalars(select(Question)).all()
+    assert not outbox_rows(db, "question.forwarded")
+    assert len(db.scalars(select(Bid)).all()) == 2
+    for words in ("מה מחיר המחירון?", "When was the invoice issued?"):
+        assert (
+            buyer.post(url + "/questions", json=body | {"text": words}).json()["status"]
+            == "answered"
+        )
+    assert len(agent.requests) == 2
+
+
+def test_054_qa2_shared_limits(
+    client, buyer, agent, add_vehicle, question_limits, clock, db: Session
+) -> None:
+    question_limits(2, 2)
+    listing_id = live_listing(client, add_vehicle)["id"]
+    other = live_listing(client, add_vehicle, OTHER_PLATE)["id"]
+    url = f"/api/v1/listings/{listing_id}/questions"
+    body = {"text": "price", "accept_auction": True}
+    assert buyer.post(url, json=body).status_code == 201
+    assert ask(buyer, listing_id).status_code == 201
+    assert buyer.post(url, json=body).status_code == 429
+    assert ask(buyer, other).status_code == 429
+    clock.set(clock() + timedelta(hours=1))
+    assert ask(buyer, listing_id).status_code == 201
+    assert not db.scalars(select(AuctionRequest)).all()

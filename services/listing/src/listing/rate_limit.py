@@ -24,7 +24,7 @@ def lock_requester(db: Session, requester_key: str) -> None:
 
 def hourly_limit_wait(
     db: Session,
-    created_at: InstrumentedAttribute[Any],
+    created_at: InstrumentedAttribute[Any] | ColumnElement[datetime],
     counted_by: ColumnElement[bool],
     now: datetime,
     limit: int,
@@ -53,7 +53,7 @@ def rate_limited(wait: timedelta, refusal: str) -> ProblemError:
 
 def check_hourly_limit(
     db: Session,
-    created_at: InstrumentedAttribute[Any],
+    created_at: InstrumentedAttribute[Any] | ColumnElement[datetime],
     counted_by: ColumnElement[bool],
     now: datetime,
     limit: int,

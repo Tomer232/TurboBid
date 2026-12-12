@@ -126,9 +126,9 @@ case "$4" in
     if grep -q '^0004' "$TURBOBID_ROOT/versions"; then
       echo '0005|0027|0' > "$TURBOBID_ROOT/versions"
     fi ;;
-  0031)
+  0032)
     if [[ "$FAIL" == migration ]]; then echo listing-password >&2; exit 1; fi
-    echo '0005|0031|0' > "$TURBOBID_ROOT/versions" ;;
+    echo '0005|0032|0' > "$TURBOBID_ROOT/versions" ;;
   *) exit 1 ;;
 esac
 """,
@@ -160,15 +160,15 @@ fi
     return machine
 
 
-@pytest.mark.parametrize("revision", ["0030", "0031"])
-def test_052_retry_requires_odometer_columns_before_shadow(host: Machine, revision: str) -> None:
+@pytest.mark.parametrize("revision", ["0030", "0031", "0032"])
+def test_054_retry_requires_auction_ledger_before_shadow(host: Machine, revision: str) -> None:
     versions = host.root / "versions"
     versions.write_text(f"0005|{revision}|0")
     result = host.deploy(host.commit())
     assert result.returncode == 0, result.stderr
-    assert versions.read_text().strip() == "0005|0031|0"
+    assert versions.read_text().strip() == "0005|0032|0"
     calls = host.stub_calls()
-    assert calls.index("upgrade 0031") < calls.index("shadow -m listing.publication_upgrade")
+    assert calls.index("upgrade 0032") < calls.index("shadow -m listing.publication_upgrade")
 
 
 def test_cutover_then_normal_deploy(host: Machine) -> None:

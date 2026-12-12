@@ -27,6 +27,7 @@ export function createFormats(locale: Locale) {
     /** A date known only to its month, such as an ownership month (051 C-3). */
     month: (iso: string) => format.dateTime(new Date(iso), NUMERIC_MONTH),
     dateTime: (iso: string) => format.dateTime(new Date(iso), NUMERIC_DATE_TIME),
+    timestamp: (iso: string) => format.dateTime(new Date(iso), { ...NUMERIC_DATE_TIME, second: "2-digit" }),
     list: (items: string[]) => format.list(items, { type: "conjunction" }),
     /** "petrol or diesel": a list of which any one will do. */
     alternatives: (items: string[]) => format.list(items, { type: "disjunction" }),

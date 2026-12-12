@@ -35,7 +35,7 @@ Keep CI and Deploy enabled. This procedure does not change AWS settings or sched
    APIs. Systemd conditions under each unit's `051.conf` block restarts while its
    `/etc/turbobid/hold-<unit>` exists. A full dump is restored into a new restricted
    scratch database. Only a verified scratch database is dropped.
-   The staged migration must reach agent 0005 and listing 0031 before rebuilding
+   The staged migration must reach agent 0005 and listing 0032 before rebuilding
    shadow publications. The listing models read the odometer columns added in 0031.
 5. Confirm the logged live and evaluated counts match and review the moved count.
    Verify all five services, Caddy, public and owner views and queue processing
@@ -65,7 +65,7 @@ Verify its exact name against the attempt log and ownership before manual cleanu
 
 Correct the failure and rerun the compatible Deploy without changing markers.
 The live marker with `presentation.activating` or any remaining unit hold resumes
-the gated procedure. A retry accepts agent 0005 with listing 0027 through 0031. Each attempt
+the gated procedure. A retry accepts agent 0005 with listing 0027 through 0032. Each attempt
 takes a fresh backup. A pending count mismatch requires
 investigating the database changes before retrying. Never clear it just to pass.
 Once listing startup begins, normal processing may have changed counts and queued

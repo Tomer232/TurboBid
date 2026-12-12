@@ -1,5 +1,6 @@
 import { apiRequest, jsonBody } from "./request";
 import type {
+  AuctionAnswer,
   AwaitingReplyList,
   BadgeActionChoiceIn,
   MileageCorrection,
@@ -178,8 +179,8 @@ export function markAllMyNotificationsRead(): Promise<UnreadCountOut> {
 
 // ---------- questions (Q-1, Q-4) ----------
 
-export function askQuestion(listingId: string, text: string): Promise<QuestionOut> {
-  return apiRequest(`${listingPath(listingId)}/questions`, { method: "POST", ...jsonBody({ text }) });
+export function askQuestion(listingId: string, text: string): Promise<QuestionOut | AuctionAnswer> {
+  return apiRequest(`${listingPath(listingId)}/questions`, { method: "POST", ...jsonBody({ text, accept_auction: true }) });
 }
 
 export function replyToQuestion(questionId: string, text: string): Promise<QuestionOut> {
