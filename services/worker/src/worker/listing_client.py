@@ -118,6 +118,7 @@ class ListingRef:
     vin: str | None = None
     # Spec 051c: None only from a listing-service released before it.
     evaluation_revision: int | None = None
+    publication_revision: int | None = None
 
 
 @dataclass(frozen=True)
@@ -269,6 +270,7 @@ class ListingClient:
             check_attempt=check_attempt,
             vin=body.get("vin") if isinstance(body.get("vin"), str) else None,
             evaluation_revision=_optional_int(body.get("evaluation_revision")),
+            publication_revision=_optional_int(body.get("publication_revision")),
         )
 
     def list_documents(self, listing_id: str) -> list[DocumentRef]:

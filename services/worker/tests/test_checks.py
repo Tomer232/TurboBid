@@ -1179,3 +1179,42 @@ def test_051d_versioned_card_and_stale_delivery(
     for revision in (7, 8):
         run(event_type, check_deps, listing_id=LISTING_ID, evaluation_revision=revision)
     assert cards == [{"text": "current card", "evaluation_revision": 8}]
+
+
+@pytest.mark.parametrize(
+    "event_type", ["listing.badge_actions_changed", "listing.evaluation_changed"]
+)
+def test_051d_dismiss_does_not_cancel_pending_public_work(
+    services: CheckServices,
+    check_deps: Deps,
+    event_type: str,
+) -> None:
+    """C-13, R-5. Answer/card at 8, dismiss at 9, then delivery, duplicate and late replay."""
+    services.status, services.evaluation_revision = "live", 9
+    answer = event_type == "listing.badge_actions_changed"
+    services.publication_revision = 7 if answer else 8
+    cards = []
+
+    def evaluate(_: httpx.Request) -> httpx.Response:
+        if answer:
+            services.publication_revision = services.evaluation_revision = 10
+        return httpx.Response(
+            200,
+            json={
+                "blocked": None,
+                "card_text": "current",
+                "evaluation_revision": services.publication_revision,
+            },
+        )
+
+    def store(request: httpx.Request) -> httpx.Response:
+        cards.append(json.loads(request.content)["evaluation_revision"])
+        return httpx.Response(200, json={"embedded": True})
+
+    services.overrides.update(evaluate=evaluate, store_card=store)
+    for revision in (8, 8, 6, 12):
+        run(event_type, check_deps, listing_id=LISTING_ID, evaluation_revision=revision)
+    assert cards == ([10] if answer else [8, 8])
+    services.evaluation_revision = services.publication_revision = 11
+    run(event_type, check_deps, listing_id=LISTING_ID, evaluation_revision=8)
+    assert cards == ([10] if answer else [8, 8])

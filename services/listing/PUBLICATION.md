@@ -47,4 +47,3 @@ worker understand new event types. If reverting binaries, keep consumers and rel
 until a compatible worker is available for pending action, history and evaluation events.
 Do not purge the queue. Before enabling live again, repeat the shadow rebuild while
 writers are paused so any evidence changed under the old reader is included.
-

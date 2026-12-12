@@ -1061,6 +1061,11 @@ def internal_listing(listing_id: uuid.UUID, db: DB) -> InternalListingOut:
     if listing is None:
         raise ProblemError(404, "listing_not_found", "No such listing.")
     return InternalListingOut(
+        publication_revision=(
+            db.scalar(select(Publication.revision).where(Publication.listing_id == listing.id)) or 0
+            if publication.mode(db) == "live"
+            else None
+        ),
         id=listing.id,
         status=listing.status,
         plate=listing.plate,

@@ -1029,6 +1029,11 @@ class EvaluateOut(BaseModel):
 
 
 class InternalListingOut(BaseModel):
+    publication_revision: int | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Latest published evidence. Dismissing a private prompt does not advance it.",
+    )
     id: uuid.UUID
     status: StatusCode
     plate: str

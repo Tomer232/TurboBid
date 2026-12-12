@@ -153,6 +153,7 @@ class CheckServices:
     ) -> None:
         self.status = status
         self.check_attempt = check_attempt  # None: a listing-service from before spec 017
+        self.publication_revision: int | None = None
         self.evaluation_revision: int | None = None  # None: from before spec 051c
         self.documents = dict(documents or {})  # document id -> status, oldest first
         self.document_attempts: dict[str, int] = {}
@@ -213,6 +214,8 @@ class CheckServices:
         }
         if self.check_attempt is not None:
             body["check_attempt"] = self.check_attempt
+        if self.publication_revision is not None:
+            body["publication_revision"] = self.publication_revision
         if self.evaluation_revision is not None:
             body["evaluation_revision"] = self.evaluation_revision
         return httpx.Response(200, json=body)
