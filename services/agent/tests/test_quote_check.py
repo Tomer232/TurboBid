@@ -61,6 +61,8 @@ def test_050_q3_fragments_and_incompatible_units_are_not_evidence(
         ("5 מושבים", "5 seats"),
         ("5 owners", "owner_count: 5"),
         ("85,000 ש״ח", "₪85000"),
+        ("189,900 ₪", "list_price_nis: 189900"),
+        ("19,980 ק״מ", "קילומטראז - 19980"),
         ("01/03/2027", "2027-03-01"),
         ("1 במרץ 2027", "March 1, 2027"),
         ("March 2027", "01.03.2027"),
