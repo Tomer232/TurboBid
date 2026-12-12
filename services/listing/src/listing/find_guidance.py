@@ -50,7 +50,6 @@ CHOICES = {
         "remove": "Without: {condition}",
         "automatic": "automatic",
         "manual": "manual",
-        "seats": "at least {count} seats",
         "hatchback": "hatchback",
     },
     "he": {
@@ -63,7 +62,6 @@ CHOICES = {
         "remove": "בלי: {condition}",
         "automatic": "אוטומטית",
         "manual": "ידנית",
-        "seats": "לפחות {count} מושבים",
         "hatchback": "האצ׳בק",
     },
 }
@@ -200,14 +198,8 @@ def _distance(language: str, amount: int, unit: str) -> str:
 
 
 def _unsupported_suggestions(language: str, topics: set[str]) -> list[str]:
-    """Measurable replacements the visitor may choose (048 B072, B073); never applied."""
-    words = CHOICES[language]
-    labels = []
-    if "family" in topics:
-        labels += [words["seats"].format(count=5), words["seats"].format(count=7)]
-    if "city" in topics:
-        labels.append(words["hatchback"])
-    return labels
+    """Measurable replacements the visitor may choose (048 B073); never applied."""
+    return [CHOICES[language]["hatchback"]] if "city" in topics else []
 
 
 def clarification(search: Search, wanted: FindFiltersResult) -> FindClarification | None:
