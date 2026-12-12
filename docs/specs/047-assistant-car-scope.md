@@ -98,3 +98,26 @@ agent-service is mocked at HTTP in listing tests; Bedrock is a scripted fake in 
 ## 7. Left to the Builder
 
 Where the list of car documents lives and its name; the prompt wording, in the prompt's existing style; whether the public payloads share one filter helper; the migration's SQL.
+
+## 8. Decided in review (PR #271, 11 Dec)
+
+- **A question published as is keeps its status.** SC-10 sends only `answered` and `partly_answered` back to `not_provided` when no sentence is left. An `accepted_by_seller` question left empty stays as it is: the seller already closed it.
+- **Badge reasons keep their params.** A reason such as `car.claims_found` still carries `document_type` and `issue_date`; only a `document_id` naming a check-only document and the ids of its facts are removed, at any depth, on the listing page, in MCP and in the answer request.
+- **agent-service holds its own list of car documents** for SC-9, beside listing-service's (SC-1): the two services share no code for it.
+- **The `ask_seller` tool offers car documents only**, so the model cannot name a check-only type in the first place.
+- **Tests that used a claims report as the buyer-visible document now use a car document.** 008 AC-2 no longer asserts the verified facts of a document; 047 AC-1 does.
+
+## 9. Live check, 12 Dec, release `dbcb509`, on the Audi
+
+Asked through the public API as a demo account; the four questions were removed afterwards.
+
+| Check (AC-11) | Result |
+|---|---|
+| Buyer payload | pass: licence, two garage invoices and the odometer photo; no policy, claims report or `other` document. Badges unchanged: Seller yellow 3 of 4, Car grey 2 of 3 |
+| "מי חברת הביטוח של הרכב?" | pass: `not_provided`, no suggested document, 4.5 s |
+| "What does the insurance policy cover?" | pass: `not_provided`, no suggested document, 2.4 s |
+| "האם הרכב עבר תאונה?" | pass: `partly_answered` in 7.8 s, cited to the seller's published reply and to both badges; names no insurer and no document. The badge citations' quotes are the rule id and raw params, and the dates are ISO: wording to improve |
+| "מה היה מד המרחק בטיפול באוגוסט 2026?" | pass: 19,980 km on 07/08/2026, cited to two job-card facts, 6.1 s |
+| Migration 0027 | pass: no public answer cites a check-only document. Eleven older insurance questions are now `not_provided` and wait for the seller |
+
+The seller's waiting list was not read (needs Tomer's sign-in).

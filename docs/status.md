@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Last session | 2026-12-11 |
-| TurboBid `main` synced to | `d359e08` (PR #268, the 013b runner after spec 043). Listing migration 0026 and agent migration 0004. Last tag `v0.7.0` on `1642188`. |
+| Last session | 2026-12-12 |
+| TurboBid `main` synced to | `dbcb509` (PR #271, spec 047). Listing migration 0027 and agent migration 0004. Last tag `v0.7.0` on `1642188`. |
 | Course repo synced to | `9c2c6ec`, unchanged on 11 Dec. |
 
 ## Where things stand, 11 Dec 2026, evening
@@ -30,6 +30,8 @@ Tomer, 11 Dec: the live QA asked the assistant about insurance details, and that
 - Specified on 11 Dec as ADR 010 and spec 047 after Tomer's three answers: accident questions are answered from the data (the badge reasons), policies and claims reports leave the buyer's evidence section, and it is built before 13 Dec. It changes spec 008 (what the assistant may read and cite), the public evidence section of the listing page, and the 013b sets, which hold insurance questions.
 - Until it is built, no demo question touches insurance, policies or claims reports.
 - It removes the one clear answer bug of the 013b run (the claims-report period, a02 to a04) from the buyer's view.
+
+- **Built and live on 12 Dec** (PR #271, release `dbcb509`, listing migration `0027`). The live check on the Audi passed; see spec 047 section 9. Open: eleven older insurance questions on the Audi are now `not_provided` and public, waiting for Tomer to remove or answer them; the accident answer cites badge reasons as rule ids, raw params and ISO dates.
 
 ### 013b evaluation run, 11 Dec, release `d359e08`
 
@@ -102,7 +104,7 @@ Listing migration head `0026`, agent `0004`. Last tag is still `v0.7.0`; `change
 
 **Architect**
 
-- [ ] Spec the assistant's scope change (above), after a short Q&A with Tomer
+- [x] The assistant's scope change: ADR 010, spec 047, built and live (12 Dec)
 - [ ] The demo script with fixed questions, a pre-flight checklist, and a dry run on the live site
 - [ ] The deck: architecture from high level to deep, the LangGraph assistant, request and response between the services, cost, the evaluation numbers
 - [ ] Brief for the flaky `test_ac19` (`services/listing/tests/test_browse.py:141`), which failed once in CI on an unrelated PR
