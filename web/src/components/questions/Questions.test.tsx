@@ -296,6 +296,31 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["en", "Which of the two cars is cheaper?", false],
+    ["he", "מה ההבדל בין שתי המכוניות?", false],
+    ["en", "Which one is better?", true],
+    ["he", "איזה מהם עדיף?", true],
+  ] as const)("Q-7, 049 §7: never posts a private or ambiguous comparison in %s: %s", (locale, text, ambiguous) => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    renderSection({ user: BUYER, locale });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.submit(input.closest("form")!);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(input).toHaveValue(ambiguous ? text : "");
+    if (ambiguous) expect(screen.getByRole("alert")).toBeVisible();
+  });
+
+  it("Q-7: comparing mileage to the odometer is a question about this listing", () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockReturnValue(deferred<Response>().promise);
+    renderSection({ user: BUYER });
+    const text = "Is the mileage accurate vs the odometer?";
+    typeQuestion(text);
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ text });
+  });
+
   it("AC-26: client checks mirror 3 to 500 characters, before any request", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
     renderSection({ user: BUYER });

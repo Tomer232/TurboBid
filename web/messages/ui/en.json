@@ -189,6 +189,8 @@
     "show_results": "Show these results",
     "search_failed": "This search didn't go through.",
     "price": "Current price",
+    "compare_privately": "Compare last two cars privately",
+    "comparison_unclear": "Nothing was posted. Compare the last two cars privately or ask about this car alone.",
     "comparison_heading": "From each car's public listing",
     "comparison_private": "Only you can see this comparison.",
     "comparison_needs_two": "Open two cars first, then ask to compare them.",

@@ -10,7 +10,7 @@ import { Link } from "@/i18n/navigation";
 import { askQuestion } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { Problem, QuestionOut } from "@/lib/api/types";
-import { asksForComparison, type ComparisonTurn, type QuestionTurn } from "@/lib/conversation";
+import { asksForComparison, mayReferToOtherCar, type ComparisonTurn, type QuestionTurn } from "@/lib/conversation";
 import { QUESTION_LIMITS, textProblem } from "@/lib/question-text";
 import { AnswerCard } from "./AnswerCard";
 import { QuestionProblem } from "./QuestionProblem";
@@ -21,6 +21,7 @@ type PrivateOutcome = "declined" | "failed";
 /** What the thin card above the bar holds (CB-7, CP-13, CP-14). */
 type Notice =
   | { kind: "text"; problemKey: string }
+  | { kind: "unclear" }
   | { kind: "sign_in" }
   | { kind: "refused"; problem: Problem }
   | { kind: "private"; outcome: PrivateOutcome }
@@ -38,10 +39,13 @@ function textErrorOf(problem: Problem): string | undefined {
 
 function NoticeContent({ notice, listingId }: { notice: Notice; listingId: string }) {
   const t = useTranslations("questions");
+  const conversation = useTranslations("conversation");
   const fieldErrors = useTranslations("field_errors");
   switch (notice.kind) {
     case "text":
       return <p role="alert">{fieldErrors(fieldErrors.has(notice.problemKey) ? notice.problemKey : "invalid")}</p>;
+    case "unclear":
+      return <p role="alert">{conversation("comparison_unclear")}</p>;
     case "sign_in":
       return (
         <p role="alert">
@@ -113,13 +117,17 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
   function compare(words: string) {
     const { turn, inChat } = conversation.compare(words);
     setText("");
-    if (!inChat) setNotice({ kind: "comparison", turn });
+    setNotice(inChat ? null : { kind: "comparison", turn });
   }
 
   async function ask() {
     setNotice(null);
     if (asksForComparison(text)) {
       compare(text.trim());
+      return;
+    }
+    if (mayReferToOtherCar(text)) {
+      setNotice({ kind: "unclear" });
       return;
     }
     if (user === null) {
@@ -178,6 +186,7 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
       text={text}
       onTextChange={setText}
       onSubmit={ask}
+      onCompare={compare}
       pending={pending}
       pendingMessage={t("asking")}
       notice={notice && <NoticeContent notice={notice} listingId={listingId} />}

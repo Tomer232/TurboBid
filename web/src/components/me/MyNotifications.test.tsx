@@ -447,6 +447,30 @@ describe("my notifications", () => {
     expect(screen.getByText("Unread")).toBeVisible();
   });
 
+  it("W-8, NL-7: a delayed single read cannot undo mark all on the bell", async () => {
+    const single = Promise.withResolvers<Response>();
+    const items = [FIRST, { ...SECOND, read: false }];
+    let unread = 2;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (url === READ_URL) return single.promise;
+      if (url === READ_ALL_URL) unread = 0;
+      return jsonResponse(200, page(items, { unread_count: unread }));
+    });
+    renderInApp(<><SiteHeader /><MyNotifications /></>, { user: USER });
+    const user = userEvent.setup();
+    const rows = await screen.findAllByRole("listitem");
+    await user.click(within(rows[0]).getByRole("button"));
+    expect(urlsOf(fetchMock)).toContain(READ_URL);
+    await user.click(await screen.findByRole("button", { name: "2 unread notifications" }));
+    const popup = await screen.findByRole("dialog");
+    await user.click(await within(popup).findByRole("button", { name: "Mark all as read" }));
+    await screen.findByRole("button", { name: "Notifications" });
+    await act(async () => single.resolve(jsonResponse(200, { unread_count: 1 })));
+    await waitFor(() => expect(urlsOf(fetchMock).filter((url) => url === COUNT_URL)).toHaveLength(2));
+    expect(screen.getByRole("button", { name: "Notifications" })).toHaveTextContent(/^$/);
+    for (const row of rows) expect(within(row).queryByText("Unread")).toBeNull();
+  });
+
   it("marking all read in the popup clears the page's markers", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
       if (url === COUNT_URL) return jsonResponse(200, { unread_count: 1 });

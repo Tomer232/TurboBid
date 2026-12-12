@@ -57,6 +57,7 @@ function BellWithPopup({ userId }: { userId: string }) {
   const pathname = usePathname();
   const query = useSearchParams().toString();
   const [count, setCount] = useState(0);
+  const [refresh, setRefresh] = useState(0);
   const [open, setOpen] = useState(false);
   // Bumped on every read, so a count request started before it cannot overwrite it.
   const readVersion = useRef(0);
@@ -66,7 +67,8 @@ function BellWithPopup({ userId }: { userId: string }) {
     function onRead(event: Event): void {
       if (!(event instanceof NotificationsReadEvent) || event.userId !== userId) return;
       readVersion.current += 1;
-      setCount(event.unreadCount);
+      if (event.unreadCount === null) setRefresh((value) => value + 1);
+      else setCount(event.unreadCount);
     }
     window.addEventListener(NotificationsReadEvent.type, onRead);
     return () => window.removeEventListener(NotificationsReadEvent.type, onRead);
@@ -83,7 +85,7 @@ function BellWithPopup({ userId }: { userId: string }) {
     return () => {
       current = false;
     };
-  }, [pathname, query, userId]);
+  }, [pathname, query, userId, refresh]);
 
   const loadRecent = useCallback(async (): Promise<MyNotificationPage> => {
     const version = readVersion.current;
