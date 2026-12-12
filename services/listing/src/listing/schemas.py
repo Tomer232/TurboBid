@@ -5,9 +5,10 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import (
+    MISSING,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -327,10 +328,67 @@ ReasonLevelCode = Literal["colour", "notice"]
 MileageLabelCode = Literal["registry", "confirmed_by_document", "seller_reported"]
 
 
+class PublicReading(TypedDict):
+    date: str
+    km: int
+
+
+class PublicInterval(TypedDict):
+    start: Annotated[str, Field(alias="from")]
+    to: str
+
+
+class PublicReasonParams(TypedDict, total=False):
+    """051d. A closed set of parameters, including only dated values from check-only facts."""
+
+    date: str
+    precision: Literal["day", "month"]
+    source: Literal["vehicle_history"]
+    repair_date: str
+    incident_date: str
+    inspection_date: str
+    claim_date: str
+    since: str
+    latest_visit: str
+    distinct_visits: int
+    damage: Literal["theft", "total_loss"]
+    sections: list[str]
+    flag: Literal[
+        "flag.colour_changed", "flag.tyre_changed", "flag.lpg_added", "flag.structural_change"
+    ]
+    claims_count: int
+    higher: PublicReading
+    lower: PublicReading
+    requested: PublicInterval
+    covered: list[PublicInterval]
+    uncovered: list[PublicInterval]
+    covered_days: int
+    requested_days: int
+
+
 class ReasonOut(BaseModel):
+    severity: Literal["red", "yellow", "green", "grey", "notice", "disclosure"] | MISSING = MISSING
+    source_categories: (
+        list[
+            Literal[
+                "registry",
+                "seller",
+                "vehicle_licence",
+                "garage_invoice",
+                "odometer_photo",
+                "inspection_report",
+                "vehicle_history",
+                "verified_evidence",
+            ]
+        ]
+        | MISSING
+    ) = MISSING
     rule_id: str = Field(description="Labelled by `badge_rules.<rule_id>` in web/messages")
     level: ReasonLevelCode
-    params: dict[str, Any]
+    params: dict[str, Any] | PublicReasonParams = Field(
+        union_mode="left_to_right",
+        description="PublicReasonParams when severity is set. Legacy badges use an open object.",
+    )
     fact_ids: list[uuid.UUID]
 
 
@@ -340,13 +398,35 @@ class CoverageOut(BaseModel):
     missing: list[str] = Field(description="Codes for the missing sources of this badge")
 
 
-class BadgeColourOut(BaseModel):
+class DateInterval(BaseModel):
+    start: date = Field(alias="from")
+    to: date
+
+
+class HistoryCoverageOut(BaseModel):
+    requested: DateInterval | None
+    covered: list[DateInterval]
+    uncovered: list[DateInterval]
+    covered_days: int = Field(ge=0)
+    requested_days: int = Field(ge=0)
+    precision: Literal["day", "month"] | None
+
+
+class DisclosureSummary(BaseModel):
+    snapshot_revision: int | None = Field(default=None, exclude=True)
+    seller_level: Literal[1, 2, 3] | MISSING | None = MISSING
+    headline_code: str | MISSING = MISSING
+
+
+class BadgeColourOut(DisclosureSummary):
     badge: BadgeNameCode
     colour: BadgeColourCode
     has_notice: bool
 
 
-class BadgeOut(BaseModel):
+class BadgeOut(DisclosureSummary):
+    completed_groups: list[Literal["basics", "service", "claims"]] | MISSING = MISSING
+    history_coverage: HistoryCoverageOut | MISSING = MISSING
     badge: BadgeNameCode
     colour: BadgeColourCode
     reasons: list[ReasonOut] = Field(min_length=1)
@@ -460,6 +540,7 @@ class ListingOut(BaseModel):
     """
 
     id: uuid.UUID
+    evaluation_revision: int | None = Field(default=None, exclude_if=lambda v: v is None)
     seller: SellerRef
     plate: str
     car: CarCard | PersonalImportCard
@@ -646,9 +727,9 @@ class DueListingsOut(BaseModel):
 
 # ---------- facts and badges (spec 006a) ----------
 
-# 037 catalogue: identity, claims periods, claims, use, mileage, visits, inspection,
-# equipment and notes at their per-document limits.
-MAX_CATALOGUE_FIELDS = 11 + 50 + 60 + 1 + 1 + 120 + 10 + 20 + 10
+# 037 catalogue: identity, policy period, claims periods, claims, use, mileage, visits,
+# inspection, licence safety repair (051a), equipment and notes at their per-document limits.
+MAX_CATALOGUE_FIELDS = 11 + 2 + 50 + 60 + 1 + 1 + 160 + 10 + 2 + 20 + 10
 
 
 class ReadingFieldIn(RequestModel):
@@ -823,6 +904,75 @@ class ListingDetailOut(ListingOut):
     )
 
 
+# ---------- private seller actions (spec 051c) ----------
+
+BadgeActionKindCode = Literal["missing_evidence", "service_gap", "seller_conflict"]
+BadgeActionChoiceCode = Literal[
+    "dismiss",
+    "reopen",
+    "serviced_without_records",
+    "stored_unused",
+    "missed_service",
+    "acknowledge_conflict",
+]
+BadgeActionResponseCode = Literal[
+    "serviced_without_records", "stored_unused", "missed_service", "acknowledge_conflict"
+]
+
+
+class BadgeActionDateOut(BaseModel):
+    date: date
+    precision: Literal["day", "month"]
+
+
+class BadgeActionPeriodOut(BaseModel):
+    start: BadgeActionDateOut
+    end: BadgeActionDateOut
+
+
+class BadgeActionSourceOut(BaseModel):
+    """One side of a contradiction. Values are the seller's entry, a field read from the
+    seller's own document or the registry's value, never a file reference."""
+
+    source: Literal["seller", "document", "registry"]
+    field: str
+    value: str | int
+    document_type: DocumentTypeCode | None
+
+
+class BadgeActionOut(BaseModel):
+    id: uuid.UUID = Field(description="Opaque; private to the seller")
+    kind: BadgeActionKindCode
+    reason_code: str = Field(description="Labelled by `badge_actions.<reason_code>` in web")
+    item: str = Field(description="The missing evidence or the contradicted field")
+    affected_groups: list[str] = Field(
+        description="`seller.basics`, `seller.service`, `seller.claims` or `car`"
+    )
+    document_types: list[DocumentTypeCode] = Field(description="Uploads that would answer it")
+    missing: list[BadgeActionPeriodOut] = Field(description="Missing dates, with precision")
+    source_values: list[BadgeActionSourceOut] = Field(description="Both sides of a conflict")
+    blocking: bool = Field(description="A hard block: correction or replacement only")
+    prompt: bool = Field(description="False: show quietly, without a request or notification")
+    consequence: Literal["disclosure_gain", "car_history", "seller_red", "service_question"]
+    allowed_choices: list[BadgeActionChoiceCode]
+    dismissed: bool
+    response: BadgeActionResponseCode | None
+
+
+class BadgeActionChoiceIn(RequestModel):
+    evaluation_revision: int = Field(ge=0, description="From the seller's listing detail")
+    choice: BadgeActionChoiceCode
+    confirmed: bool = Field(
+        default=False,
+        description="Required true for `missed_service` and `acknowledge_conflict`",
+    )
+
+
+class BadgeActionsOut(BaseModel):
+    evaluation_revision: int
+    badge_actions: list[BadgeActionOut]
+
+
 class SellerListingDetailOut(SellerListingOut):
     """One listing as its seller sees it (V-2): nudges, every document, unverified facts."""
 
@@ -838,6 +988,12 @@ class SellerListingDetailOut(SellerListingOut):
     mileage_nudges: list[DocumentTypeCode] = Field(
         description="Spec 019 ME-6: documents that would confirm a seller-reported mileage"
     )
+    evaluation_revision: int = Field(
+        description="Spec 051c: send it back with a badge action choice"
+    )
+    badge_actions: list[BadgeActionOut] = Field(
+        description="Spec 051c: the seller's private actions, one per gap or contradiction"
+    )
 
 
 class LicenceMismatchOut(BaseModel):
@@ -849,7 +1005,7 @@ class LicenceMismatchOut(BaseModel):
 class BlockedOut(BaseModel):
     """Why evaluate stopped a `checking` listing (C-2, spec 019 ME-1)."""
 
-    code: Literal[LicenceBlockCode, "mileage_evidence_missing"]
+    code: Literal[LicenceBlockCode, "mileage_evidence_missing", "seller_review_required"]
     fields: list[LicenceMismatchOut] = Field(
         description="The differing licence fields; empty for other codes. "
         "Always present: a worker released before spec 019 reads it (ME-8.a)"
@@ -868,10 +1024,16 @@ class EvaluateOut(BaseModel):
     blocked: BlockedOut | None
     badges: list[SellerBadgeOut] = Field(default_factory=list)
     card_text: str | None = None
+    evaluation_revision: int | None = Field(default=None, exclude_if=lambda v: v is None)
     model: ModelRef | None = Field(default=None, description="Null for a personal import")
 
 
 class InternalListingOut(BaseModel):
+    publication_revision: int | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Latest published evidence. Dismissing a private prompt does not advance it.",
+    )
     id: uuid.UUID
     status: StatusCode
     plate: str
@@ -880,6 +1042,9 @@ class InternalListingOut(BaseModel):
     vin: str | None = Field(
         default=None,
         description="The registry VIN, for agent-service's guard to mask (spec 043 GD-2.5)",
+    )
+    evaluation_revision: int = Field(
+        default=0, description="Spec 051c: a re-evaluation bound to an older one is skipped"
     )
 
 
@@ -1027,6 +1192,7 @@ class ContextFact(BaseModel):
 
 
 class ContextReason(BaseModel):
+    text: str | None = Field(default=None, exclude_if=lambda v: v is None)
     rule_id: str
     level: ReasonLevelCode
     params: dict[str, Any]
@@ -1112,6 +1278,7 @@ class BadgeChange(RequestModel):
 
 
 class ListingChangedParams(RequestModel):
+    evidence_changed: bool = Field(default=False, exclude_if=lambda value: not value)
     documents_added: list[DocumentTypeCode]
     documents_removed: list[DocumentTypeCode]
     badge_changes: list[BadgeChange]
@@ -1221,6 +1388,10 @@ class FindFilters(RequestModel):
     """F-1: the typed filter set, shared by find and the public list route. Every field is
     optional; a list means "any of". Unset fields are left out of the JSON."""
 
+    min_seller_level: StrictInt | None = Field(
+        default=None, ge=1, le=3, exclude_if=lambda v: v is None
+    )
+
     max_price: Annotated[StrictInt, Field(ge=1, description="NIS")] | None = None
     min_year: Annotated[StrictInt, Field(ge=1900, le=2100)] | None = None
     body_type: Annotated[list[BodyType], Field(min_length=1)] | None = None
@@ -1240,6 +1411,115 @@ class FindFilters(RequestModel):
         return {name: value for name, value in handler(self).items() if value is not None}
 
 
+Powertrain = Literal["battery_electric", "hybrid", "plug_in_hybrid"]
+CarCategory = Literal["sports", "hot_hatch"]
+ShortName = Annotated[StrictStr, Field(min_length=1, max_length=40)]
+NameList = Annotated[list[ShortName], Field(min_length=1, max_length=5)]
+# A registry model or trim name has Latin letters or digits ("COROLLA", "MX5", "S LINE").
+RegistryName = Annotated[StrictStr, Field(min_length=1, max_length=40, pattern="[0-9A-Za-z]")]
+RegistryNameList = Annotated[list[RegistryName], Field(min_length=1, max_length=5)]
+
+
+class _OmitUnset(BaseModel):
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler):
+        return {name: value for name, value in handler(self).items() if value is not None}
+
+
+class FindConstraints(_OmitUnset):
+    """Spec 050.2: hard conditions F-1 has no field for, as agent-service sends them. Bounds
+    are inclusive whole units; a list means "any of", an `exclude_` list "none of". A car
+    with an unknown value never matches (048 S3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    min_price: Annotated[StrictInt, Field(ge=1)] | None = None
+    min_mileage_km: Annotated[StrictInt, Field(ge=0, le=999_999)] | None = None
+    max_mileage_km: Annotated[StrictInt, Field(ge=0, le=999_999)] | None = None
+    max_year: Annotated[StrictInt, Field(ge=1900, le=2100)] | None = None
+    max_seats: Annotated[StrictInt, Field(ge=2, le=9)] | None = None
+    min_owners: Annotated[StrictInt, Field(ge=1, le=9)] | None = None
+    min_horsepower: Annotated[StrictInt, Field(ge=1, le=2000)] | None = None
+    max_horsepower: Annotated[StrictInt, Field(ge=1, le=2000)] | None = None
+    makes: NameList | None = None
+    exclude_makes: NameList | None = None
+    models: RegistryNameList | None = None
+    exclude_models: RegistryNameList | None = None
+    trims: RegistryNameList | None = None
+    exclude_fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
+    exclude_body_type: Annotated[list[BodyType], Field(min_length=1)] | None = None
+    powertrain: Annotated[list[Powertrain], Field(min_length=1)] | None = None
+    category: CarCategory | None = None
+    exclude_category: Literal["sports"] | None = None
+
+
+class FindPreferences(_OmitUnset):
+    """Spec 050.2, 048 S4: conditions that only move a car up the order."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_price: Annotated[StrictInt, Field(ge=1)] | None = None
+    max_owners: Annotated[StrictInt, Field(ge=1, le=9)] | None = None
+    min_year: Annotated[StrictInt, Field(ge=1900, le=2100)] | None = None
+    max_mileage_km: Annotated[StrictInt, Field(ge=0, le=999_999)] | None = None
+    fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
+    exclude_fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
+    powertrain: Annotated[list[Powertrain], Field(min_length=1)] | None = None
+    body_type: Annotated[list[BodyType], Field(min_length=1)] | None = None
+    gearbox: Gearbox | None = None
+    make: ShortName | None = None
+    green: Annotated[list[BadgeNameCode], Field(min_length=1)] | None = None
+
+
+UnsupportedTopic = Literal[
+    "reliability",
+    "safety",
+    "family",
+    "city",
+    "luxury",
+    "economy",
+    "driving_enjoyment",
+    "accident_free",
+    "future_repairs",
+    "insurance_cost",
+    "winning_price",
+    "driving_range",
+    "foreign_currency",
+    "combined_alternatives",
+    "engine_size",
+    "opening_price",
+    "styling",
+    "other",
+]
+
+
+class UnsupportedRequest(BaseModel):
+    topic: UnsupportedTopic
+    required: bool
+
+
+class Ambiguity(BaseModel):
+    kind: Literal["bare_number", "distance_kind", "price_tolerance", "gearbox_conflict"]
+    amount: Annotated[int, Field(ge=0, le=99_999_999)] | None = None
+    unit: Literal["km", "mi"] | None = None
+    thousands: bool = False
+
+
+class FindCriterion(BaseModel):
+    key: str = Field(description="Stable name of the condition, such as `max_mileage_km`")
+    label: str = Field(description="The condition in the request's language")
+
+
+class FindChoice(BaseModel):
+    label: str = Field(description="What choosing it means, in the request's language")
+    text: str = Field(description="The full revised request to search with, prior conditions kept")
+
+
+class FindClarification(BaseModel):
+    question: str = Field(description="One question in the request's language")
+    choices: list[FindChoice] = Field(description="Explicit answers; may be empty")
+
+
 class FindIn(RequestModel):
     text: Annotated[StrictStr, Field(description="1 to 500 characters after trimming")]
 
@@ -1257,6 +1537,9 @@ class FindResultOut(BaseModel):
 FindIntent = Literal["find", "sell"]
 
 
+FIND_GUIDANCE_FIELDS = {"criteria", "clarification", "alternatives", "notices"}
+
+
 class FindOut(BaseModel):
     intent: FindIntent = Field(
         description="`sell`: the visitor wants to sell a car of their own, so nothing was searched"
@@ -1264,7 +1547,33 @@ class FindOut(BaseModel):
     filters: FindFilters = Field(description="The filters that were applied")
     language: Locale = Field(description="The language the request is written in")
     ranking: Literal["blended", "trust_only"]
-    results: list[FindResultOut] = Field(description="At most 5, best first")
+    results: list[FindResultOut] = Field(description="At most 5, best first, exact matches only")
+    criteria: list[FindCriterion] = Field(
+        default_factory=list,
+        description="Spec 050.2: conditions beyond `filters` that were applied, preferences "
+        "included",
+    )
+    clarification: FindClarification | None = Field(
+        default=None,
+        description="Spec 050.2: when set, nothing was searched and `results` is empty",
+    )
+    alternatives: list[FindChoice] = Field(
+        default_factory=list,
+        description="Spec 050.2: with no exact match, searches that relax one named condition",
+    )
+    notices: list[str] = Field(
+        default_factory=list, description="Spec 050.2: plain text caveats and ignored wishes"
+    )
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_guidance(self, handler: SerializerFunctionWrapHandler):
+        """Spec 050.2's fields are left out when they say nothing, so a plain search reads
+        exactly as it did before them."""
+        return {
+            name: value
+            for name, value in handler(self).items()
+            if name not in FIND_GUIDANCE_FIELDS or value
+        }
 
 
 # ---------- the calls to agent-service for find (spec 015, section 4) ----------
@@ -1289,9 +1598,15 @@ class FindFiltersResult(BaseModel):
     language: Locale
     # Spec 024 SA-1: an agent-service without the field is still a find.
     intent: FindIntent = "find"
+    # Spec 050.2: absent from an agent-service that predates it.
+    constraints: FindConstraints = Field(default_factory=FindConstraints)
+    preferences: FindPreferences = Field(default_factory=FindPreferences)
+    unsupported: list[UnsupportedRequest] = Field(default_factory=list)
+    ambiguity: Ambiguity | None = None
 
 
 class CardRankRequest(BaseModel):
+    revisions: dict[uuid.UUID, int] | None = Field(default=None, exclude_if=lambda v: v is None)
     query: str
     listing_ids: list[uuid.UUID]
     top_k: int

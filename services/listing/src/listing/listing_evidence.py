@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from listing import badge_rules
+from listing import badge_rules, publication
 from listing.badge_rules import BADGES
 from listing.buyer_guard import VIN_FACT_NAMES, BuyerGuard
 from listing.models import (
@@ -34,6 +34,7 @@ from listing.models import (
     History,
     LicensedGarage,
     Listing,
+    Publication,
 )
 from listing.schemas import (
     BadgeColourOut,
@@ -83,18 +84,60 @@ def read_documents(db: Session, listing_id: uuid.UUID) -> list[Document]:
 
 
 def badges_of(db: Session, listing_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[Badge]]:
-    rows = db.scalars(select(Badge).where(Badge.listing_id.in_(list(listing_ids))))
+    ids = list(listing_ids)
+    pairs = published_pairs(db, ids)
+    rows = db.scalars(select(Badge).where(Badge.listing_id.in_(set(ids).difference(pairs))))
     by_listing: dict[uuid.UUID, list[Badge]] = defaultdict(list)
+    # Find explanations and email consume the same safe reasons as detail.
+    for key, pair in pairs.items():
+        by_listing[key] = [
+            Badge(
+                listing_id=key,
+                **b.model_dump(
+                    mode="json", by_alias=True, include={"badge", "colour", "coverage", "reasons"}
+                ),
+                nudges=[],
+            )
+            for b in pair
+        ]
     for badge in sorted(rows, key=lambda b: BADGES.index(b.badge)):
         by_listing[badge.listing_id].append(badge)
     return by_listing
+
+
+def published_pairs(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, list[BadgeOut]]:
+    if publication.mode(db) != "live":
+        return {}
+    rows = db.scalars(select(Publication).where(Publication.listing_id.in_(ids)))
+    return {
+        row.listing_id: [BadgeOut(**data, snapshot_revision=row.revision) for data in row.badges]
+        for row in rows
+    }
 
 
 def badge_colours(
     db: Session, listing_ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, list[BadgeColourOut]]:
     """For lists: each listing's badge colours, in one query."""
-    return {
+    ids = list(listing_ids)
+    pairs = published_pairs(db, ids)
+    summaries = {
+        key: [
+            BadgeColourOut(
+                badge=b.badge,
+                colour=b.colour,
+                seller_level=b.seller_level,
+                headline_code=b.headline_code,
+                snapshot_revision=b.snapshot_revision,
+                has_notice=any(r.level == "notice" for r in b.reasons),
+            )
+            for b in badges
+        ]
+        for key, badges in pairs.items()
+    }
+    if len(pairs) == len(ids):
+        return summaries
+    return summaries | {
         listing_id: [
             BadgeColourOut(
                 badge=b.badge,
@@ -103,11 +146,13 @@ def badge_colours(
             )
             for b in badges
         ]
-        for listing_id, badges in badges_of(db, listing_ids).items()
+        for listing_id, badges in badges_of(db, set(ids).difference(pairs)).items()
     }
 
 
 def public_badges(db: Session, listing_id: uuid.UUID) -> list[BadgeOut]:
+    if pair := published_pairs(db, [listing_id]).get(listing_id):
+        return pair
     badges = [
         BadgeOut(badge=b.badge, colour=b.colour, reasons=b.reasons, coverage=b.coverage)
         for b in badges_of(db, [listing_id])[listing_id]
@@ -161,6 +206,13 @@ def _without_documents(params: Any, hidden_ids: set[str]) -> Any:
 
 
 def seller_badges(db: Session, listing_id: uuid.UUID) -> list[SellerBadgeOut]:
+    if pair := published_pairs(db, [listing_id]).get(listing_id):
+        return [
+            SellerBadgeOut(
+                **b.model_dump(by_alias=True), nudges=[], snapshot_revision=b.snapshot_revision
+            )
+            for b in pair
+        ]
     return [
         SellerBadgeOut(
             badge=b.badge, colour=b.colour, reasons=b.reasons, coverage=b.coverage, nudges=b.nudges

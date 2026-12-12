@@ -209,21 +209,27 @@ def test_nf12_at_most_five_reads_at_once(services, check_deps):
     """NF-12: seven documents are read with at most five in flight."""
     services.documents = {f"d0000000-0000-4000-8000-00000000000{i}": "uploaded" for i in range(7)}
     lock = threading.Lock()
-    in_flight, peak = [0], [0]
+    first_batch = threading.Barrier(5, timeout=10)
+    started = in_flight = peak = 0
 
     def slow_read(request: httpx.Request) -> httpx.Response:
+        nonlocal started, in_flight, peak
         with lock:
-            in_flight[0] += 1
-            peak[0] = max(peak[0], in_flight[0])
-        time.sleep(0.1)
+            started += 1
+            in_flight += 1
+            peak = max(peak, in_flight)
+            wait_for_peers = started <= 5
+        # Wait for all five readers even on a loaded runner. The final pair must not wait.
+        if wait_for_peers:
+            first_batch.wait()
         with lock:
-            in_flight[0] -= 1
+            in_flight -= 1
         return services.read_document(request, "")
 
     services.overrides["read_document"] = slow_read
     created(check_deps)
 
-    assert peak[0] == 5
+    assert peak == 5
     assert len(services.calls_to("store_reading")) == 7
 
 
@@ -589,6 +595,17 @@ def test_027_removal_still_drops_chunks_if_listing_closed_after_removal(
     assert services.calls == [f"get_listing {LISTING_ID}", f"delete_chunks {DOC_A}"]
 
 
+@pytest.mark.parametrize("status", ["check_failed", "checking"])
+def test_050_removal_off_live_drops_chunks_without_evaluating(
+    services: CheckServices, check_deps: Deps, status: str
+) -> None:
+    """043 RT-1: a document deleted after a failed check loses its chunks and text; a listing
+    that is not live has no badges to refresh, even if it was resubmitted meanwhile."""
+    services.status = status
+    run("document.removed", check_deps, listing_id=LISTING_ID, document_id=DOC_A)
+    assert services.calls == [f"get_listing {LISTING_ID}", f"delete_chunks {DOC_A}"]
+
+
 def test_o13_failure_on_a_live_listing_raises_and_keeps_it_live(services, check_deps):
     """O-12, O-13: a rejected reading on a live listing is logged and raised; no transition."""
     services.status = "live"
@@ -607,6 +624,43 @@ def test_o12_blocked_on_a_live_listing_is_raised_without_transition(services, ch
         run("document.removed", check_deps, listing_id=LISTING_ID, document_id=DOC_A)
     assert services.calls_to("store_card") == []
     assert services.calls_to("transition") == []
+
+
+# ---------- listing.badge_actions_changed (spec 051c) ----------
+
+
+def test_051c_a_seller_answer_re_evaluates_a_live_listing_once(services, check_deps):
+    """A live listing still at the event's revision is evaluated and its card stored."""
+    services.status, services.evaluation_revision = "live", 7
+    run("listing.badge_actions_changed", check_deps, listing_id=LISTING_ID, evaluation_revision=7)
+    assert services.writes() == [f"evaluate {LISTING_ID}", f"store_card {LISTING_ID}"]
+
+
+@pytest.mark.parametrize(("status", "revision"), [("live", 8), ("checking", 7), ("closed", 7)])
+def test_051c_a_later_revision_or_a_listing_not_live_is_skipped(
+    services, check_deps, status, revision
+):
+    """A replay finds a later revision; a check or a close needs no answer refresh."""
+    services.status, services.evaluation_revision = status, revision
+    run("listing.badge_actions_changed", check_deps, listing_id=LISTING_ID, evaluation_revision=7)
+    assert services.writes() == []
+
+
+def test_051c_an_event_without_a_revision_is_invalid(services, check_deps):
+    with pytest.raises(InvalidPayload):
+        run("listing.badge_actions_changed", check_deps, listing_id=LISTING_ID)
+
+
+@pytest.mark.parametrize("status", ["live", "closed"])
+def test_051b_b3_refresh_without_model_calls(
+    services: CheckServices, check_deps: Deps, status: str
+) -> None:
+    services.status = status
+    run("listing.history_changed", check_deps, listing_id=LISTING_ID, history_revision=2)
+    expected = [f"get_listing {LISTING_ID}"]
+    if status == "live":
+        expected.append(f"evaluate {LISTING_ID}")
+    assert services.calls == expected
 
 
 # ---------- badges.reevaluate ----------
@@ -1108,3 +1162,65 @@ def test_019_ac22_mileage_block_is_readable_by_the_previous_worker():
     blocked_schema = contract["components"]["schemas"]["BlockedOut"]
     assert "fields" in blocked_schema["required"]
     assert blocked_schema["properties"]["fields"]["type"] == "array"
+
+
+@pytest.mark.parametrize(
+    "event_type", ["listing.badge_actions_changed", "listing.evaluation_changed"]
+)
+def test_051d_versioned_card_and_stale_delivery(
+    services: CheckServices, check_deps: Deps, event_type: str
+) -> None:
+    """R-5. A pre-cutover seller action and a publication use the same revision fence."""
+    services.status, services.evaluation_revision = "live", 8
+    cards = []
+
+    def store(request: httpx.Request) -> httpx.Response:
+        cards.append(json.loads(request.content))
+        return httpx.Response(200, json={"embedded": True})
+
+    services.overrides["store_card"] = store
+    services.overrides["evaluate"] = lambda _: httpx.Response(
+        200, json={"blocked": None, "card_text": "current card", "evaluation_revision": 8}
+    )
+    for revision in (7, 8):
+        run(event_type, check_deps, listing_id=LISTING_ID, evaluation_revision=revision)
+    assert cards == [{"text": "current card", "evaluation_revision": 8}]
+
+
+@pytest.mark.parametrize(
+    "event_type", ["listing.badge_actions_changed", "listing.evaluation_changed"]
+)
+def test_051d_dismiss_does_not_cancel_pending_public_work(
+    services: CheckServices,
+    check_deps: Deps,
+    event_type: str,
+) -> None:
+    """C-13, R-5. Answer/card at 8, dismiss at 9, then delivery, duplicate and late replay."""
+    services.status, services.evaluation_revision = "live", 9
+    answer = event_type == "listing.badge_actions_changed"
+    services.publication_revision = 7 if answer else 8
+    cards = []
+
+    def evaluate(_: httpx.Request) -> httpx.Response:
+        if answer:
+            services.publication_revision = services.evaluation_revision = 10
+        return httpx.Response(
+            200,
+            json={
+                "blocked": None,
+                "card_text": "current",
+                "evaluation_revision": services.publication_revision,
+            },
+        )
+
+    def store(request: httpx.Request) -> httpx.Response:
+        cards.append(json.loads(request.content)["evaluation_revision"])
+        return httpx.Response(200, json={"embedded": True})
+
+    services.overrides.update(evaluate=evaluate, store_card=store)
+    for revision in (8, 8, 6, 12):
+        run(event_type, check_deps, listing_id=LISTING_ID, evaluation_revision=revision)
+    assert cards == ([10] if answer else [8, 8])
+    services.evaluation_revision = services.publication_revision = 11
+    run(event_type, check_deps, listing_id=LISTING_ID, evaluation_revision=8)
+    assert cards == ([10] if answer else [8, 8])

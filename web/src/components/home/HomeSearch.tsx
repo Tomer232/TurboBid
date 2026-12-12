@@ -4,6 +4,14 @@ import { useTranslations } from "next-intl";
 import { useRef, useState, type ReactNode } from "react";
 import { AttachButtons } from "@/components/chat/AttachButtons";
 import { ChatBar, SkipToChatBar } from "@/components/chat/ChatBar";
+import {
+  newTurnId,
+  useConversation,
+  useConversationSubject,
+  useSearchRestorer,
+} from "@/components/conversation/ConversationProvider";
+import { ComparisonReply } from "@/components/conversation/TurnReply";
+import { useFilterText } from "@/components/find/useFilterText";
 import { FindProblem } from "@/components/find/FindProblem";
 import { SellChat } from "@/components/sell-chat/SellChat";
 import { DocumentConsent } from "@/components/seller/DocumentConsent";
@@ -13,22 +21,34 @@ import { Link } from "@/i18n/navigation";
 import { findCars } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { FindFilters, FindOut, Problem } from "@/lib/api/types";
+import {
+  comparisonIntent,
+  isRefinement,
+  refinedSearchText,
+  type ComparisonTurn,
+  type Search,
+  type SearchAction,
+  type SearchTurn,
+} from "@/lib/conversation";
 import { DOCUMENT_RULES, fileProblem, PLATE_PHOTO_RULES } from "@/lib/file-rules";
 import { FIND_LIMITS, textProblem } from "@/lib/question-text";
-import { SearchResults, type Search } from "./SearchResults";
+import { SearchResults } from "./SearchResults";
 
 /** What the thin card above the bar says: the text's problem, a refusal from finding or from
  * the sell chat, or that selling needs a session. */
 type Notice =
   | { kind: "text"; key: string }
   | { kind: "problem"; problem: Problem; namespace: "find" | "sell_chat" }
-  | { kind: "sign_in" };
+  | { kind: "unclear" }
+  | { kind: "sign_in" }
+  | { kind: "comparison"; turn: ComparisonTurn };
 
 /** HM-13 to HM-18: the home page's chat bar. Find sends the text to "find me a car"; the answer
  * replaces the browsing view (`children`), and the text stays in the bar. Spec 024: words about
  * selling one's own car, or a photo from the bar's icons, open the sell chat in its place, and
  * the bar then talks to it. Both live in the page only, so a reload brings the browsing view
- * back. */
+ * back. Spec 049: each search is a turn of the buyer's conversation; a short message refines
+ * the search on screen, and a search brought back from the history shows against today's cars. */
 export function HomeSearch({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const { user } = useSession();
@@ -37,9 +57,14 @@ export function HomeSearch({ children }: { children: ReactNode }) {
   const [text, setText] = useState("");
   const [finding, setFinding] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [search, setSearch] = useState<Search | null>(null);
+  const conversation = useConversation();
+  const localSearch = useState<Search | null>(null);
+  const [search, setSearch] = conversation.searchState ?? localSearch;
+  const filterText = useFilterText();
   const [selling, setSelling] = useState(false);
   const sell = useSellChat();
+  useConversationSubject(selling ? null : { kind: "search", refining: search !== null });
+  useSearchRestorer(restore);
   // Wait for the owner view before sending a file to its document uploader.
   const addsDocuments = selling && canAttachDocuments(sell.listing);
   const documentsLoading = addsDocuments && sell.documentTarget !== sell.listing?.id;
@@ -66,21 +91,52 @@ export function HomeSearch({ children }: { children: ReactNode }) {
     else setText("");
   }
 
-  async function find(words: string) {
+  function restore(action: SearchAction) {
+    if (finding) return;
+    setNotice(null);
+    if ("kind" in action) {
+      void find(action.searchText, "restore");
+    } else {
+      void find(action.text, "choice");
+    }
+  }
+
+  async function find(words: string, mode: "typed" | "choice" | "restore" | "remove" = "typed") {
+    const searchText = mode === "typed" && search && isRefinement(words) ? refinedSearchText(search.words, words) : words;
+    const errorKey = textProblem(searchText, FIND_LIMITS);
+    if (errorKey) {
+      setNotice({ kind: "text", key: errorKey });
+      return;
+    }
+    const turn: SearchTurn = { kind: "search", id: newTurnId(), text: words, status: "pending", searchText, filters: null, count: null };
+    const submitted = mode === "typed" || mode === "choice";
+    if (submitted) conversation.addTurn(turn);
     setFinding(true);
     let answer: FindOut;
     try {
-      answer = await findCars(words);
+      answer = await findCars(searchText);
     } catch (error) {
+      if (submitted) conversation.updateTurn(turn.id, () => ({ ...turn, status: "failed" }));
       setNotice({ kind: "problem", problem: problemOf(error), namespace: "find" });
       return;
     } finally {
       setFinding(false);
     }
     if (answer.intent !== "sell") {
-      setSearch({ kind: "found", answer });
+      const { filters, criteria, clarification, notices, alternatives } = answer;
+      if (submitted) {
+        conversation.updateTurn(turn.id, () => ({
+          ...turn, status: "found", filters, criteria, clarification, notices, alternatives, count: answer.results.length,
+        }));
+      }
+      setSearch({ kind: "found", answer, words: searchText });
+      if (mode !== "typed") setText(mode === "remove" ? "" : words);
+      conversation.setPane("page");
       return;
     }
+    // Spec 049 §7: the sell chat keeps its own messages, apart from the buyer's.
+    conversation.removeTurn(turn.id);
+    if (mode !== "typed") return;
     // SW-4: the same words are the sell chat's first message.
     if (!canSell()) return;
     openSellView();
@@ -95,7 +151,23 @@ export function HomeSearch({ children }: { children: ReactNode }) {
       return;
     }
     const words = text.trim();
+    const intent = selling ? "ordinary" : comparisonIntent(words, conversation.viewedCars);
+    if (intent === "clarify") {
+      setNotice({ kind: "unclear" });
+      return;
+    }
+    if (intent === "compare") {
+      compare(words);
+      return;
+    }
     void (selling ? afterSellStep(sell.sendMessage(words)) : find(words));
+  }
+
+  /** §7: an explicit comparison, from the public facts of the last two cars opened, private. */
+  function compare(words: string) {
+    const { turn, inChat } = conversation.compare(words);
+    setText("");
+    setNotice(inChat ? null : { kind: "comparison", turn });
   }
 
   /** SW-3, SW-14: a file from the attach or camera icon. */
@@ -124,12 +196,20 @@ export function HomeSearch({ children }: { children: ReactNode }) {
     inputRef.current?.focus();
   }
 
-  function removeFilter(filter: keyof FindFilters) {
-    if (!search) return;
-    const left = { ...(search.kind === "found" ? search.answer.filters : search.filters) };
-    delete left[filter];
-    if (Object.keys(left).length === 0) backToAllAuctions();
-    else setSearch({ kind: "narrowed", filters: left });
+  function removeFilter(filter: string) {
+    if (!search || finding) return;
+    const current = search.kind === "found" ? search.answer : search;
+    const filters = { ...current.filters };
+    delete filters[filter as keyof FindFilters];
+    const criteria = search.kind === "found" ? search.answer.criteria ?? [] : [];
+    const remaining = criteria.filter(({ key }) => key !== filter);
+    const words = filterText(filters, remaining.map(({ label }) => label));
+    if (!words) backToAllAuctions();
+    else if (remaining.length) void find(words, "remove");
+    else {
+      setText("");
+      setSearch({ kind: "narrowed", filters, words });
+    }
   }
 
   const pendingMessage = finding
@@ -145,7 +225,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
       {selling ? (
         <SellChat chat={sell} onBack={backToAllAuctions} onProblem={showSellProblem} />
       ) : search ? (
-        <SearchResults search={search} onRemoveFilter={removeFilter} onBack={backToAllAuctions} />
+        <SearchResults search={search} onChoose={restore} onRemoveFilter={removeFilter} onBack={backToAllAuctions} />
       ) : (
         children
       )}
@@ -157,6 +237,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
         text={text}
         onTextChange={setText}
         onSubmit={submit}
+        onCompare={selling ? undefined : compare}
         pending={finding || sell.pending !== null}
         disabled={sessionLoading}
         pendingMessage={pendingMessage}
@@ -193,5 +274,9 @@ function NoticeText({ notice }: { notice: Notice }) {
           })}
         </p>
       );
+    case "unclear":
+      return <p role="alert">{t("conversation.comparison_unclear")}</p>;
+    case "comparison":
+      return <ComparisonReply turn={notice.turn} />;
   }
 }

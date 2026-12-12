@@ -116,6 +116,9 @@ class ListingRef:
     check_attempt: int | None = None
     # Spec 043: the registry VIN, which agent-service masks like a private term.
     vin: str | None = None
+    # Spec 051c: None only from a listing-service released before it.
+    evaluation_revision: int | None = None
+    publication_revision: int | None = None
 
 
 @dataclass(frozen=True)
@@ -165,6 +168,7 @@ class Evaluation:
 
     blocked: Block | None
     card_text: str
+    evaluation_revision: int | None = None
 
 
 @dataclass(frozen=True)
@@ -265,6 +269,8 @@ class ListingClient:
             model_key=_model_key(body.get("model_key")),
             check_attempt=check_attempt,
             vin=body.get("vin") if isinstance(body.get("vin"), str) else None,
+            evaluation_revision=_optional_int(body.get("evaluation_revision")),
+            publication_revision=_optional_int(body.get("publication_revision")),
         )
 
     def list_documents(self, listing_id: str) -> list[DocumentRef]:
@@ -356,7 +362,11 @@ class ListingClient:
         card_text = body.get("card_text")
         if not isinstance(card_text, str):
             raise UnexpectedResponse("evaluate response is neither blocked nor a card text")
-        return Evaluation(blocked=None, card_text=card_text)
+        return Evaluation(
+            blocked=None,
+            card_text=card_text,
+            evaluation_revision=_optional_int(body.get("evaluation_revision")),
+        )
 
     def transition(
         self, listing_id: str, to: str, reason: dict[str, Any], check_attempt: int | None = None
@@ -510,3 +520,7 @@ def _document(item: Any) -> DocumentRef:
         )
     except (KeyError, TypeError) as exc:
         raise UnexpectedResponse("a document in the list lacks a required field") from exc
+
+
+def _optional_int(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None

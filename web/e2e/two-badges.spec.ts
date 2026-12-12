@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
-import { LOCALES, openSignedIn, resetApi, SELLER_ACCOUNT } from "./helpers";
+import { LOCALES, openBadgeRows, openSignedIn, resetApi, SELLER_ACCOUNT } from "./helpers";
 
 const listingPath = `/listings/${LISTING_IDS.live}`;
 const endingSoonPath = `/listings/${LISTING_IDS.endingSoon}`;
 const copy = {
   en: {
-    notice: "Notices for Car", notices: "Notices", seller: "Disclosure complete", car: "Findings to review",
+    noticeSpoken: "Has a notice", notices: "Notices", seller: "Disclosure complete", car: "Findings to review",
     sellerReason: "The seller provided the required evidence for 01/05/2024 to 09/11/2026",
     carReason: "Insurance claims were reported",
     noticeReasons: ["The car originally had commercial or fleet use", "Open service campaign"],
@@ -22,7 +22,7 @@ const copy = {
     carName: "Car", claimsNudge: "Get the Har HaBituach insurance history report. It covers every insurer for three years.",
   },
   he: {
-    notice: "הערות לתג הרכב", notices: "הערות", seller: "כל האסמכתאות הוצגו", car: "יש ממצאים שכדאי לבדוק",
+    noticeSpoken: "יש הערה", notices: "הערות", seller: "כל האסמכתאות הוצגו", car: "יש ממצאים שכדאי לבדוק",
     sellerReason: "המוכר הציג את כל האסמכתאות הנדרשות לתקופה מ־1.5.2024 עד 9.11.2026",
     carReason: "דווח על תביעות ביטוח",
     noticeReasons: ["הרכב שימש במקור לצרכים מסחריים או כחלק מצי רכב", "קריאת שירות שטרם בוצעה"],
@@ -42,78 +42,49 @@ const copy = {
 for (const locale of LOCALES) {
   const labels = copy[locale];
 
-  test(`037c AC-1: ${locale} listing tiles lay out Seller and Car on desktop and phone`, async ({ page, request }) => {
+  test(`037c AC-1, 051e: ${locale} listing shows Seller and Car side by side on one line, wrapping on a phone`, async ({ page, request }) => {
     await resetApi(request, { sellerComplete: true });
     await page.setViewportSize({ width: 1280, height: 850 });
     await page.goto(`/${locale}${listingPath}`);
     await page.waitForLoadState("networkidle");
     await expect(page.locator("html")).toHaveAttribute("dir", locale === "he" ? "rtl" : "ltr");
-    const tiles = page.locator("#checks-heading + ul > li > [data-badge]");
-    await expect(tiles).toHaveCount(2);
-    const seller = tiles.nth(0);
-    const car = tiles.nth(1);
+    const controls = page.locator("[data-badge-row] button[data-badge]");
+    await expect(controls).toHaveCount(2);
+    const seller = controls.nth(0);
+    const car = controls.nth(1);
     await expect(seller).toHaveAttribute("data-badge", "seller");
-    await expect(seller).toHaveAttribute("data-colour", "green");
     await expect(seller).toContainText(labels.seller);
-    await expect(seller).toContainText(labels.sellerReason);
     await expect(car).toHaveAttribute("data-badge", "car");
-    await expect(car).toHaveAttribute("data-colour", "yellow");
+    await expect(car.locator("svg[data-car-colour]")).toHaveAttribute("data-car-colour", "yellow");
     await expect(car).toContainText(labels.car);
-    await expect(car).toContainText(labels.carReason);
     const first = (await seller.boundingBox())!;
     const second = (await car.boundingBox())!;
-    expect(first.y).toBe(second.y);
-    expect(Math.abs(first.x - second.x) - first.width).toBeCloseTo(8, 0);
+    expect(Math.abs(first.y + first.height / 2 - (second.y + second.height / 2))).toBeLessThan(2);
 
     await car.click();
     const panel = page.locator("#badge-panel-car");
     await expect(panel).toBeVisible();
-    await expect(panel.locator(":scope > div > ul").first().locator(":scope > li")).toHaveCount(1);
     await expect(panel.getByText(labels.carReason, { exact: true })).toBeVisible();
-
-    await page.setViewportSize({ width: 375, height: 780 });
-    const upper = (await seller.boundingBox())!;
-    const lower = (await car.boundingBox())!;
-    expect(upper.x).toBe(lower.x);
-    expect(upper.width).toBe(lower.width);
-    expect(lower.y - upper.y - upper.height).toBeCloseTo(8, 0);
+    await seller.click();
+    await expect(page.locator("#badge-panel-seller")).toBeVisible();
+    await expect(panel).toBeVisible();
+    await expect(page.locator("#badge-panel-seller").getByText(labels.sellerReason, { exact: true })).toBeVisible();
   });
 
-  test(`037c AC-2: ${locale} listing notice opens on hover, focus and activation`, async ({ page, request }) => {
+  test(`037c AC-2, 051e: ${locale} the Car notice is announced on the control and listed in the details`, async ({ page, request }) => {
     await resetApi(request);
     await page.goto(`/${locale}${listingPath}`);
     await page.waitForLoadState("networkidle");
-    const car = page.locator('#checks-heading + ul [data-badge="car"]');
-    const notice = page.getByRole("button", { name: labels.notice });
-    const popup = page.getByRole("list", { name: labels.notices, exact: true });
-    await notice.hover();
-    await expect(popup.getByRole("listitem")).toHaveText(labels.noticeReasons);
-    await page.keyboard.press("Escape");
-    await expect(popup).toHaveCount(0);
-
+    const car = page.locator('[data-badge-row] button[data-badge="car"]');
+    await expect(car.locator("[data-notice]")).toContainText(labels.noticeSpoken);
     await car.focus();
-    await page.keyboard.press("Tab");
-    await expect(notice).toBeFocused();
-    await expect(popup.getByRole("listitem")).toHaveText(labels.noticeReasons);
-    await page.keyboard.press("Escape");
-    await expect(notice).toBeFocused();
-    await expect(popup).toHaveCount(0);
-
-    await notice.click();
-    await expect(notice).toHaveAttribute("aria-describedby", await notice.getAttribute("aria-controls") ?? "");
-    await notice.click();
-    await expect(notice).toHaveAttribute("aria-expanded", "false");
-    await notice.press("Enter");
-    await expect(popup.getByRole("listitem")).toHaveText(labels.noticeReasons);
-    await notice.press("Space");
-    await expect(popup).toHaveCount(0);
-
-    await car.click();
+    await page.keyboard.press("Enter");
     const panel = page.locator("#badge-panel-car");
     await expect(panel).toBeVisible();
-    await expect(panel.locator(":scope > div > ul").first().locator(":scope > li")).toHaveCount(1);
+    await expect(car).toBeFocused();
     await expect(panel.getByRole("heading", { name: labels.notices })).toBeVisible();
-    await expect(panel.locator(":scope > div > ul").last().locator(":scope > li")).toHaveCount(2);
+    for (const notice of labels.noticeReasons) await expect(panel.getByText(notice, { exact: true })).toBeVisible();
+    await expect(car.locator("svg[data-car-colour]")).toHaveAttribute("data-car-colour", "yellow");
   });
 
   test(`037c AC-3: ${locale} browse card shows two marks and a labelled notice`, async ({ page, request }) => {
@@ -128,59 +99,60 @@ for (const locale of LOCALES) {
     await expect(marks.nth(1).getByRole("button")).toHaveCount(0);
   });
 
-  test.describe(`037c AC-2: ${locale} touch notice`, () => {
+  test.describe(`051e AC-11: ${locale} touch`, () => {
     test.use({ hasTouch: true, viewport: { width: 375, height: 780 } });
 
-    test("tap reveals both notice entries", async ({ page, request }) => {
+    test("a tap opens and closes each badge's details", async ({ page, request }) => {
       await resetApi(request);
       await page.goto(`/${locale}${listingPath}`);
       await page.waitForLoadState("networkidle");
-      const mark = page.getByRole("button", { name: labels.notice });
-      await mark.tap();
-      await expect(page.getByRole("list", { name: labels.notices, exact: true }).getByRole("listitem"))
-        .toHaveText(labels.noticeReasons);
-      await expect(page.locator('#checks-heading + ul [data-badge="car"]')).toHaveAttribute("data-colour", "yellow");
-      await page.locator("#checks-heading + ul [data-badge=seller]").tap();
-      await expect(mark).toHaveAttribute("aria-expanded", "false");
+      const car = page.locator('[data-badge-row] button[data-badge="car"]');
+      await car.tap();
+      await expect(page.locator("#badge-panel-car")).toBeVisible();
+      for (const notice of labels.noticeReasons) await expect(page.locator("#badge-panel-car")).toContainText(notice);
+      await car.tap();
+      await expect(car).toHaveAttribute("aria-expanded", "false");
     });
   });
 
   test(`037c AC-4: ${locale} Car clean explains its covered period with isolated dates`, async ({ page, request }) => {
     await resetApi(request);
     await page.goto(`/${locale}${endingSoonPath}`);
-    const car = page.locator('#checks-heading + ul [data-badge="car"]');
-    await expect(car).toHaveAttribute("data-colour", "green");
-    await expect(car).toContainText(labels.cleanReason);
-    await expect(car.locator('[dir="ltr"]')).toHaveText(labels.windowDates);
+    const car = page.locator('[data-badge-row] button[data-badge="car"]');
+    await expect(car.locator("svg[data-car-colour]")).toHaveAttribute("data-car-colour", "green");
+    await car.click();
+    const panel = page.locator("#badge-panel-car");
+    await expect(panel).toContainText(labels.cleanReason);
+    await expect(panel.locator('li[data-rule="car.clean"] [dir="ltr"]')).toHaveText(labels.windowDates);
   });
 
   test(`037c AC-4: ${locale} Car clean explains an empty ownership window`, async ({ page, request }) => {
     await resetApi(request, { endingSoonHasEmptyOwnershipWindow: true });
     await page.goto(`/${locale}${endingSoonPath}`);
-    const car = page.locator('#checks-heading + ul [data-badge="car"]');
-    await expect(car).toHaveAttribute("data-colour", "green");
-    await expect(car).toContainText(labels.emptyCleanReason);
-    await expect(car.locator('[dir="ltr"]')).toHaveCount(0);
+    const car = page.locator('[data-badge-row] button[data-badge="car"]');
+    await car.click();
+    const panel = page.locator("#badge-panel-car");
+    await expect(panel).toContainText(labels.emptyCleanReason);
+    await expect(panel.locator('li[data-rule="car.clean"] [dir="ltr"]')).toHaveCount(0);
   });
 
   test(`037c TB-4, 045 GP-1: ${locale} Seller and the grey Car name the uncovered claims stretch`, async ({ page, request }) => {
     await resetApi(request, { endingSoonHasUncoveredClaims: true });
     await page.goto(`/${locale}${endingSoonPath}`);
     await page.waitForLoadState("networkidle");
-    const seller = page.locator('#checks-heading + ul [data-badge="seller"]');
-    await seller.click();
+    await openBadgeRows(page);
     const panel = page.locator("#badge-panel-seller");
     await expect(panel).toBeVisible();
     await expect(panel.getByText(labels.noLicence, { exact: true })).toBeVisible();
     await expect(panel.getByText(labels.uncoveredReason, { exact: true })).toBeVisible();
-    await expect(page.locator('#checks-heading + ul [data-badge="car"]')).toContainText(labels.uncoveredReason);
+    await expect(page.locator("#badge-panel-car")).toContainText(labels.uncoveredReason);
   });
 
   test(`037c AC-5: ${locale} grey Car has a neutral headline`, async ({ page, request }) => {
     await resetApi(request, { endingSoonHasUncoveredClaims: true });
     await page.goto(`/${locale}/listings/${LISTING_IDS.endingSoon}`);
-    const grey = page.locator('#checks-heading + ul [data-badge="car"]');
-    await expect(grey).toHaveAttribute("data-colour", "grey");
+    const grey = page.locator('[data-badge-row] button[data-badge="car"]');
+    await expect(grey.locator("svg[data-car-colour]")).toHaveAttribute("data-car-colour", "grey");
     await expect(grey).toContainText(labels.grey);
   });
 

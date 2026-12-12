@@ -818,7 +818,7 @@ def test_nf18_chunk_text_is_cut_and_quotes_are_checked_against_the_cut():
         ProposedSentence("Beyond.", [ProposedCitation(source.id, "tail words beyond")]),
     ]
 
-    kept = checked_sentences(proposed, {source.id: source})
+    kept = checked_sentences(proposed, {source.id: source}).sentences
 
     assert len(source.text) == 1200 and "tail" not in source.text
     assert [s.text for s in kept] == ["Before."]

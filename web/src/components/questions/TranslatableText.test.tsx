@@ -2,6 +2,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { QuestionOut, UserOut } from "@/lib/api/types";
 import { liveListing, question, SELLER } from "../../../test/fixtures.mjs";
+import { comparedCarOf } from "@/lib/conversation";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { AwaitingReplies } from "./AwaitingReplies";
 import { CarQuestions } from "./CarQuestions";
@@ -31,7 +32,7 @@ const TRANSLATED = "How many owners has the car had?";
 
 function renderSection(user: UserOut | null, questions: QuestionOut[] = [HEBREW_QUESTION, ENGLISH_QUESTION]) {
   return renderInApp(
-    <CarQuestions listingId={LISTING.id} sellerId={SELLER.id} live initialQuestions={questions}>
+    <CarQuestions listingId={LISTING.id} sellerId={SELLER.id} live initialQuestions={questions} car={comparedCarOf(LISTING, "Mazda 3")}>
       <QuestionsSection sellerId={SELLER.id} documents={LISTING.documents} facts={LISTING.facts} />
     </CarQuestions>,
     { user, locale: "en" },

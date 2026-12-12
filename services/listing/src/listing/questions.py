@@ -18,12 +18,13 @@ from tb_common.openapi import errors
 from tb_common.request_id import get_request_id
 
 from listing.agent_client import AgentClient, AgentUnavailable
-from listing.answer_context import answer_request
+from listing.answer_context import answer_request, badge_reasons
 from listing.auth import DB, CurrentUser
 from listing.buyer_guard import BuyerGuard
 from listing.clock import Clock
 from listing.listings import PUBLIC_STATUSES, PageNo, PageSize, add_event, load_for_update
 from listing.models import Document, Listing, ListingStatus, Question, QuestionStatus, User
+from listing.publication import digest, mode
 from listing.rate_limit import hourly_limit_wait, lock_requester, rate_limited
 from listing.schemas import (
     AnswerRequest,
@@ -31,6 +32,7 @@ from listing.schemas import (
     AwaitingReplyList,
     AwaitingReplyOut,
     CitationOut,
+    ContextBadge,
     LocalizedText,
     QuestionIn,
     QuestionOut,
@@ -100,7 +102,40 @@ def question_language(text: str) -> str:
     return "he" if HEBREW_LETTER.search(text) else "en"
 
 
-def question_view(question: Question, asker_display_name: str, listing: Listing) -> QuestionOut:
+def badge_version(badges: list[ContextBadge]) -> str:
+    return digest([badge.model_dump(mode="json") for badge in badges])
+
+
+def cites_badge(sentence: dict[str, Any]) -> bool:
+    return any(c["source_id"].startswith("badge:") for c in sentence["citations"])
+
+
+def visible_sentences(db: Session, question: Question) -> list[dict[str, Any]]:
+    """Compare against the active reader, including after shadow cutover or rollback.
+    Untagged historical answers were produced by the legacy reader only.
+    """
+    current = None
+    visible = []
+    for sentence in question.sentences:
+        if cites_badge(sentence):
+            version = sentence.get("badge_version")
+            if version is None:
+                if mode(db) == "live":
+                    continue
+            else:
+                if current is None:
+                    current = badge_version(
+                        badge_reasons(db, question.listing_id, question.language)
+                    )
+                if version != current:
+                    continue
+        visible.append({"text": sentence["text"], "citations": sentence["citations"]})
+    return visible
+
+
+def question_view(
+    db: Session, question: Question, asker_display_name: str, listing: Listing
+) -> QuestionOut:
     """The AI's sentences, quotes and note pass the listing's buyer guard; the seller's reply
     is shown as the seller wrote it (043 GD-4d)."""
     guard = BuyerGuard(listing)
@@ -113,7 +148,7 @@ def question_view(question: Question, asker_display_name: str, listing: Listing)
         language=question.language,
         created_at=question.created_at,
         status=question.status,
-        sentences=guard.sentences(question.sentences),
+        sentences=guard.sentences(visible_sentences(db, question)),
         suggested_document_type=question.suggested_document_type,
         unanswered_note=guard.text(question.unanswered_note) if question.unanswered_note else None,
         seller_reply=question.seller_reply,
@@ -201,6 +236,7 @@ def locked_question(db: Session, question_id: uuid.UUID) -> Question:
     question = db.scalar(
         select(Question)
         .where(Question.id == question_id, Question.removed_at.is_(None))
+        .execution_options(populate_existing=True)
         .with_for_update()
     )
     if question is None:
@@ -231,7 +267,12 @@ def sentences_with_document_types(
 
 
 def store_answer(
-    db: Session, question_id: uuid.UUID, result: AnswerResult, now: datetime
+    db: Session,
+    question_id: uuid.UUID,
+    result: AnswerResult,
+    now: datetime,
+    *,
+    version: str | None = None,
 ) -> Question:
     """QA-4, QA-7, spec 031 PA-3: in a new transaction. A question no longer pending is left
     as it is. A partly answered question keeps its cited sentences and is forwarded to the
@@ -244,7 +285,11 @@ def store_answer(
     question.status = status
     question.answered_at = now
     if status in CITED_STATUSES:
-        question.sentences = sentences_with_document_types(db, question.listing_id, result)
+        sentences = sentences_with_document_types(db, question.listing_id, result)
+        for sentence in sentences:
+            if cites_badge(sentence):
+                sentence["badge_version"] = version
+        question.sentences = sentences
     if status == QuestionStatus.partly_answered.value:
         question.unanswered_note = result.unanswered_note
     if status in AWAITING_REPLY_STATUSES:
@@ -302,8 +347,10 @@ def ask_question(
             "The assistant is unavailable. Send the question again later.",
             headers={"Retry-After": str(AI_RETRY_AFTER_SECONDS)},
         ) from exc
-    answered = store_answer(db, question.id, result, clock())
-    return question_view(answered, user.display_name, db.get(Listing, listing_id))
+    answered = store_answer(db, question.id, result, clock(), version=badge_version(context.badges))
+    # Activation may have changed readers while the model call was in flight.
+    db.info["settings"] = request.app.state.settings
+    return question_view(db, answered, user.display_name, db.get(Listing, listing_id))
 
 
 @router.get(
@@ -334,7 +381,7 @@ def list_questions(
         .limit(page_size)
     ).all()
     return QuestionPage(
-        items=[question_view(question, name, listing) for question, name in rows],
+        items=[question_view(db, question, name, listing) for question, name in rows],
         page=page,
         page_size=page_size,
         total=total,
@@ -372,7 +419,7 @@ def reply_to_question(
     add_event(db, QUESTION_ANSWERED, question_event(question, seller_id), now)
     db.commit()
     asker = db.get(User, question.asker_id)
-    return question_view(question, asker.display_name, db.get(Listing, question.listing_id))
+    return question_view(db, question, asker.display_name, db.get(Listing, question.listing_id))
 
 
 @router.post(
@@ -402,7 +449,7 @@ def publish_as_is(question_id: uuid.UUID, user: CurrentUser, db: DB) -> Question
     question.status = QuestionStatus.accepted_by_seller.value
     db.commit()
     asker = db.get(User, question.asker_id)
-    return question_view(question, asker.display_name, db.get(Listing, question.listing_id))
+    return question_view(db, question, asker.display_name, db.get(Listing, question.listing_id))
 
 
 def check_listing_live(db: Session, listing_id: uuid.UUID) -> None:
@@ -471,7 +518,7 @@ def edit_reply(
     question.seller_reply_edited_at = clock()
     db.commit()
     asker = db.get(User, question.asker_id)
-    return question_view(question, asker.display_name, db.get(Listing, question.listing_id))
+    return question_view(db, question, asker.display_name, db.get(Listing, question.listing_id))
 
 
 @router.get(
@@ -497,7 +544,7 @@ def awaiting_reply(user: CurrentUser, db: DB) -> AwaitingReplyList:
     return AwaitingReplyList(
         items=[
             AwaitingReplyOut(
-                **question_view(question, name, listing).model_dump(),
+                **question_view(db, question, name, listing).model_dump(),
                 listing_title=LocalizedText(he=listing.title_he, en=listing.title_en),
             )
             for question, name, listing in rows

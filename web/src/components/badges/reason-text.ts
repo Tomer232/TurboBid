@@ -84,7 +84,9 @@ export function useReasonText(view: BadgeView): (reason: ReasonOut) => ReactNode
     return andList(ranges);
   }
 
-  return ({ rule_id, params }) => {
+  return ({ rule_id, params, severity }) => {
+    const finding = `badges.findings.${rule_id}`;
+    if (severity && t.has(finding)) return t(finding);
     const licence = rule_id === "seller.licence_incomplete" ? licenceFields(params) : null;
     if (licence) return licenceText(licence);
 

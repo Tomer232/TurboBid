@@ -18,6 +18,7 @@ from sqlalchemy import (
     Integer,
     Row,
     and_,
+    case,
     cast,
     exists,
     false,
@@ -36,6 +37,7 @@ from agent.db import DB
 from agent.document_text import ListingGuard, listing_private_terms
 from agent.models import Chunk, ChunkKind
 from agent.problems import EMBEDDING_ERROR_CODES
+from agent.query_cache import ExpiringCache, query_key
 from agent.schemas import (
     CardSearchHit,
     CardSearchIn,
@@ -100,14 +102,36 @@ def search_listing(body: ListingSearchIn, request: Request, db: DB) -> ListingSe
 )
 def search_listing_cards(body: CardSearchIn, request: Request, db: DB) -> CardSearchResults:
     """R-4.b: rank the cards of exactly these listings."""
+    candidates = card_candidates(body.listing_ids)
+    if body.revisions is None:
+        candidates = and_(candidates, Chunk.card_revision.is_(None))
+    else:
+        # Missing or stale vectors must not demote a listing. Fall back to trust for the set.
+        candidates = and_(
+            candidates,
+            or_(
+                false(),
+                *(
+                    and_(Chunk.listing_id == key, Chunk.card_revision == revision)
+                    for key, revision in body.revisions.items()
+                    if key in body.listing_ids
+                ),
+            ),
+        )
+        current = db.scalars(select(Chunk.listing_id).where(candidates)).all()
+        db.commit()
+        if set(current) != set(body.listing_ids):
+            return CardSearchResults(results=[])
+    # 015 FB-4: a repeat query reuses its vector; candidates and rankings are read fresh.
     rows = rank_chunks(
         db,
         request.app.state.bedrock,
-        card_candidates(body.listing_ids),
+        candidates,
         body.query,
         body.top_k,
         body.mode,
         {},
+        query_vectors=request.app.state.card_query_vectors,
     )
     return CardSearchResults(
         results=[
@@ -175,20 +199,42 @@ def rank_chunks(
     mode: SearchMode,
     trace_metadata: Mapping[str, Any],
     trace_parent: Any | None = None,
+    query_vectors: ExpiringCache[tuple[float, ...]] | None = None,
 ) -> list[Row[Any]]:
     """The top `top_k` candidates for `query`. No candidates: no embedding call (R-4.e).
-    With a `trace_parent` the query's embedding is traced inside it."""
+    With a `trace_parent` the query's embedding is traced inside it; with `query_vectors`
+    a query embedded recently is not embedded again."""
     with db.begin():
         check_corpus_model(db, bedrock.model)
         if not db.scalar(select(exists().where(candidates))):
             return []
         vector_ranking = text_ranking = None
         if mode != SearchMode.fulltext:
-            query_vector = bedrock.embed(query, trace_metadata, trace_parent).vector
+            query_vector = _query_vector(
+                bedrock, query, trace_metadata, trace_parent, query_vectors
+            )
             vector_ranking = _vector_ranking(candidates, query_vector)
         if mode != SearchMode.vector:
             text_ranking = _text_ranking(candidates, query)
         return list(db.execute(_fused(vector_ranking, text_ranking, top_k)).all())
+
+
+def _query_vector(
+    bedrock: BedrockClient,
+    query: str,
+    trace_metadata: Mapping[str, Any],
+    trace_parent: Any | None,
+    query_vectors: ExpiringCache[tuple[float, ...]] | None,
+) -> list[float]:
+    if query_vectors is None:
+        return bedrock.embed(query, trace_metadata, trace_parent).vector
+    # The model is part of the key, so a vector from another model is never reused.
+    key = (bedrock.model.model_id, bedrock.model.dimension, query_key(query))
+    vector = query_vectors.get(key)
+    if vector is None:
+        vector = tuple(bedrock.embed(query, trace_metadata, trace_parent).vector)
+        query_vectors.put(key, vector)
+    return list(vector)
 
 
 def _vector_ranking(candidates: ColumnElement[bool], query_vector: list[float]) -> Any:
@@ -211,13 +257,24 @@ def _text_ranking(candidates: ColumnElement[bool], query: str) -> Any:
     words = list(dict.fromkeys(re.findall(r"\w+", query.lower())))[:MAX_QUERY_WORDS]
     tsquery = func.to_tsquery("simple", " | ".join(words))
     relevance = func.ts_rank(Chunk.search_vector, tsquery)
+    # Repeated terms on a form can outscore a repair line matching more of the query.
+    # With positions stripped each matching lexeme contributes once. Keep the original
+    # frequency score for ties and the original ranking for card searches.
+    coverage = case(
+        (
+            Chunk.kind != ChunkKind.listing_card,
+            func.ts_rank(func.strip(Chunk.search_vector), tsquery),
+        ),
+        else_=0,
+    )
+    order = [coverage.desc(), relevance.desc(), Chunk.id]
     return (
         select(
             Chunk.id.label("chunk_id"),
-            func.row_number().over(order_by=[relevance.desc(), Chunk.id]).label("rank"),
+            func.row_number().over(order_by=order).label("rank"),
         )
         .where(candidates, Chunk.search_vector.bool_op("@@")(tsquery))
-        .order_by(relevance.desc(), Chunk.id)
+        .order_by(*order)
         .limit(RANKING_DEPTH)
         .cte("text_ranking")
     )

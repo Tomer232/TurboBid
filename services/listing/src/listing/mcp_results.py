@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
+from listing.disclosure_text import description
 from listing.listing_card import badge_name, label, reason_text, ui_catalogue
 from listing.registry_body_types import body_type_of
 from listing.schemas import (
@@ -27,8 +28,9 @@ class Source:
     ) = None
 
 
-def badge_labels(badge: BadgeColourOut | BadgeOut, lang: Locale) -> dict[str, str]:
+def badge_labels(badge: BadgeColourOut | BadgeOut, lang: Locale) -> dict[str, Any]:
     return {
+        **badge.model_dump(include={"seller_level", "headline_code"}),
         "badge": badge.badge,
         "label": badge_name(lang, badge.badge),
         "colour": badge.colour,
@@ -44,6 +46,7 @@ def listing_summary(listing: ListingOut, lang: Locale, site_url: str) -> dict[st
         model = car.model_he if lang == "he" else car.commercial_name
         make, model, year = make or car.make_he, model or car.model_he, car.year
     return {
+        **listing.model_dump(include={"evaluation_revision"}),
         "id": str(listing.id),
         "title": getattr(listing.title, lang),
         "year": year,
@@ -167,18 +170,34 @@ def badge_detail(
         if document:
             sources.append(document)
         sources.extend(by_rule.get(reason.rule_id, ()))
+        if reason.params.get("source") == "vehicle_history":
+            sources.append(
+                Source(
+                    "Vehicle history" if lang == "en" else "היסטוריית הרכב",
+                    reason.params.get("date"),
+                )
+            )
         if not sources:
             sources.append(Source(messages["badges"]["source_coverage"]))
         reasons.append(
             {
                 "level": reason.level,
-                "text": reason_text(lang, reason.rule_id, reason.params).rstrip(".") + ".",
+                **reason.model_dump(include={"severity", "source_categories"}),
+                "text": (
+                    description(lang, reason)
+                    if badge.snapshot_revision or "severity" in reason.model_fields_set
+                    else reason_text(lang, reason.rule_id, reason.params)
+                ).rstrip(".")
+                + ".",
                 "sources": [asdict(source) for source in dict.fromkeys(sources)],
             }
         )
     coverage_names = messages["document_types"] | messages["badges"]["coverage_sources"]
     return {
         **badge_labels(badge, lang),
+        **badge.model_dump(
+            mode="json", by_alias=True, include={"history_coverage", "completed_groups"}
+        ),
         "reasons": reasons,
         "coverage": {
             "present": badge.coverage.present,

@@ -1,0 +1,370 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page, type Request } from "@playwright/test";
+import { readCatalogue } from "../scripts/check-catalogues.mjs";
+import { LISTING_IDS } from "../test/fixtures.mjs";
+import { BUYER_ACCOUNT, expectOnlyItsOwnLanguage, LOCALES, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
+
+// Spec 049: the buyer's conversation across searches and cars, on a desktop and a 360px phone,
+// in both languages, against the mock API. The mock's "find me a car" reads the refinements one
+// line at a time, a later line winning, as the model is asked to.
+
+type Locale = (typeof LOCALES)[number];
+
+const CATALOGUE = { en: readCatalogue("en"), he: readCatalogue("he") };
+
+const SEARCHES = {
+  en: ["sports car", "under 80k", "automatic only", "include manual too"],
+  he: ["מכונית ספורט", "עד 80 אלף", "רק אוטומטית", "גם ידנית"],
+};
+
+const PLUGIN_QUESTION = { en: "is this plugin?", he: "האם זה פלאג-אין?" };
+const COMPARE = { en: "compare these two", he: "השוואה בין שני הרכבים" };
+const CLAIMS_QUESTION = { en: "Were there any claims on this car?", he: "היו תביעות על הרכב?" };
+
+const CAR_A = `/listings/${LISTING_IDS.live}`;
+const CAR_B = `/listings/${LISTING_IDS.endingSoon}`;
+const PHONE = { width: 360, height: 740 };
+
+function words(locale: Locale) {
+  return CATALOGUE[locale].conversation as Record<string, string>;
+}
+
+function chatInput(page: Page) {
+  return page.locator("#chat-bar-input");
+}
+
+function conversation(page: Page) {
+  return page.getByTestId("conversation");
+}
+
+function contextLine(page: Page) {
+  return page.getByTestId("chat-context");
+}
+
+/** Sends the words from the chat bar and waits for the reply. */
+async function send(page: Page, text: string) {
+  await chatInput(page).fill(text);
+  await chatInput(page).press("Enter");
+  await expect(page.locator("#chat-bar")).toHaveAttribute("aria-busy", "false");
+}
+
+/** The path and body of every matching POST from now on, in order. */
+function recordPosts(page: Page, matches: (path: string) => boolean): { path: string; body: unknown }[] {
+  const posts: { path: string; body: unknown }[] = [];
+  page.on("request", (request: Request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "POST" && matches(path)) posts.push({ path, body: request.postDataJSON() });
+  });
+  return posts;
+}
+
+async function openHome(page: Page, locale: Locale) {
+  await page.goto(`/${locale}`);
+  await page.waitForLoadState("networkidle");
+}
+
+async function expectNothingSerious(page: Page) {
+  const scan = await new AxeBuilder({ page }).analyze();
+  const serious = scan.violations.filter((violation) => ["serious", "critical"].includes(violation.impact ?? ""));
+  expect(serious.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target).join(", ")}`)).toEqual([]);
+}
+
+async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+test.beforeEach(async ({ request }) => {
+  await resetApi(request);
+});
+
+for (const locale of LOCALES) {
+  for (const width of [360, 1280]) {
+    test(`049 §4, §7, I-11, 050.2: ${locale} at ${width}px keeps guidance and results across language switches`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const other = locale === "en" ? "he" : "en";
+      const he = locale === "he";
+      const sports = he ? "רכב ספורט" : "sports car";
+      const finds = recordPosts(page, (path) => path.endsWith("/listings/find"));
+      await openHome(page, locale);
+      await send(page, sports + " 80?");
+      const main = page.locator("main");
+      await expect(main).toContainText(he ? "מה הכוונה ב־80?" : "What does 80 mean?");
+      await main.getByRole("button", { name: he ? "תקציב" : "Budget" }).click();
+      await expect(main).toContainText(he ? "אין מידע על הטווח" : "Range is unknown");
+      expect(finds[1].body).toEqual({ text: he ? "רכב ספורט עד 80 אלף" : "sports car up to 80k" });
+      await page.locator(`header a[hreflang="${other}"]`).click();
+      await expect(page.locator("html")).toHaveAttribute("lang", other);
+      await expect(page.locator("html")).toHaveAttribute("dir", he ? "ltr" : "rtl");
+      await expect(main.locator('[data-filter="category"]')).toHaveText(sports);
+      await expectNoSidewaysScroll(page);
+      expect(finds).toHaveLength(2);
+      if (width === 360) await page.getByRole("button", { name: words(other).pane_chat, exact: true }).click();
+      await expect(conversation(page).locator("[data-turn]")).toHaveCount(2);
+      await conversation(page).getByRole("button", { name: he ? "ללא הגבלת מחיר" : "Remove price cap" }).click();
+      await expect(main.locator("article").first()).toBeVisible();
+      expect(finds[2].body).toEqual({ text: sports });
+      await page.locator(`header a[hreflang="${locale}"]`).click();
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await expect(main.locator("article").first()).toBeVisible();
+      await send(page, SEARCHES[locale][1]);
+      await main.locator('[data-filter="max_price"] button').click();
+      await expect(main.locator("[data-filter]")).toHaveCount(1);
+      expect(finds[4].body).toEqual({ text: sports });
+      await expectNoSidewaysScroll(page);
+      await page.reload();
+      await expect(main.locator("#all-auctions")).toBeVisible();
+      await expect(conversation(page)).toHaveCount(0);
+    });
+  }
+
+  test.describe(`${locale}, desktop`, () => {
+    test("§1, §2, §7: refinements keep the search, the second turn opens the chat column, and a search comes back", async ({ page }) => {
+      const finds = recordPosts(page, (path) => path === "/api/listing/listings/find");
+      const [sports, under80, automatic, manualToo] = SEARCHES[locale];
+      await openHome(page, locale);
+
+      await send(page, sports);
+      await expect(conversation(page)).toHaveCount(0);
+      await expect(page.locator("#chat-bar")).toHaveCount(1);
+
+      await send(page, under80);
+      await expect(conversation(page)).toBeVisible();
+      await expect(conversation(page).locator("#chat-bar")).toBeVisible();
+      await expect(chatInput(page)).toHaveCount(1);
+      await expect(contextLine(page)).toHaveText(words(locale).refining);
+      await expect(page.locator("main [data-filter]")).toHaveCount(2);
+      await expectNothingSerious(page);
+      await expectOnlyItsOwnLanguage(page, locale);
+
+      await send(page, automatic);
+      await expect(page.locator('main [data-filter="gearbox"]')).toHaveCount(1);
+      await send(page, manualToo);
+      await expect(page.locator('main [data-filter="gearbox"]')).toHaveCount(0);
+      await expect(page.locator('main [data-filter="max_price"]')).toHaveCount(1);
+      expect(finds.map((post) => post.body)).toEqual([
+        { text: sports },
+        { text: `${sports}\n${under80}` },
+        { text: `${sports}\n${under80}\n${automatic}` },
+        { text: `${sports}\n${under80}\n${automatic}\n${manualToo}` },
+      ]);
+
+      // Both columns scroll on their own, under one header.
+      const overflows = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-conversation="open"] > *')]
+          .filter((element) => getComputedStyle(element).display !== "none")
+          .map((element) => getComputedStyle(element).overflowY),
+      );
+      expect(overflows).toEqual(["hidden", "auto"]);
+
+      const restored = page.waitForRequest((sent) => sent.url().endsWith("/api/listing/listings/find"));
+      await conversation(page).locator('[data-turn="search"]').first().getByRole("button", { name: words(locale).show_results }).click();
+      expect((await restored).postDataJSON()).toEqual({ text: sports });
+      await expect(page.locator("main [data-filter]")).toHaveCount(1);
+      expect(finds).toHaveLength(5);
+
+      await conversation(page).getByRole("button", { name: words(locale).collapse }).click();
+      await expect(conversation(page)).toHaveCount(0);
+      await contextLine(page).getByRole("button").click();
+      await expect(conversation(page).locator("li[data-turn]")).toHaveCount(4);
+
+      await conversation(page).getByRole("button", { name: words(locale).new }).click();
+      await expect(conversation(page)).toHaveCount(0);
+      await expect(contextLine(page)).toHaveCount(0);
+      await expect(page.locator("main [data-filter]")).toHaveCount(0);
+      await expect(chatInput(page)).toHaveValue("");
+      await send(page, automatic);
+      expect(finds.at(-1)?.body).toEqual({ text: automatic });
+    });
+
+    test("§5, §6: A, the logo, then B: only B gets the new question, word for word, and the line names B", async ({ page }) => {
+      await signIn(page, BUYER_ACCOUNT, locale);
+      const questions = recordPosts(page, (path) => path.endsWith("/questions"));
+      await page.goto(`/${locale}${CAR_A}`);
+      await page.waitForLoadState("networkidle");
+      await send(page, CLAIMS_QUESTION[locale]);
+      const titleA = (await page.locator("main h1").textContent()) ?? "";
+      await expect(contextLine(page)).toContainText(titleA);
+
+      await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
+      await expect(page).toHaveURL(new RegExp(`/${locale}$`));
+      await expect(contextLine(page)).toHaveText(words(locale).searching);
+      await page.locator(`main a[href$="${CAR_B}"]`).first().click();
+      await expect(page).toHaveURL(new RegExp(`${CAR_B}$`));
+      const titleB = (await page.locator("main h1").textContent()) ?? "";
+      expect(titleB).not.toBe(titleA);
+      await expect(contextLine(page)).toContainText(titleB);
+      await expect(chatInput(page)).toHaveValue("");
+
+      await send(page, PLUGIN_QUESTION[locale]);
+      expect(questions).toEqual([
+        { path: `/api/listing${CAR_A}/questions`, body: { text: CLAIMS_QUESTION[locale] } },
+        { path: `/api/listing${CAR_B}/questions`, body: { text: PLUGIN_QUESTION[locale] } },
+      ]);
+
+      // The history shows both cars, with a divider where the subject changed.
+      await expect(conversation(page)).toBeVisible();
+      await expect(conversation(page).locator("li[data-turn]")).toHaveCount(2);
+      await expect(conversation(page).locator("ol").getByText(titleB, { exact: true })).toBeVisible();
+      await expect(contextLine(page)).toContainText(titleB);
+
+      const other = locale === "en" ? "he" : "en";
+      await page.locator(`header a[hreflang="${other}"]`).click();
+      await expect(page.locator("html")).toHaveAttribute("lang", other);
+      await expect(contextLine(page)).toContainText((await page.locator("main h1").textContent()) ?? "");
+      await expect(conversation(page).locator("li[data-turn]")).toHaveCount(2);
+      expect(questions).toHaveLength(2);
+      await page.goBack();
+      await expect(page).toHaveURL(`/${locale}${CAR_B}`);
+
+      // Back returns to the home page and keeps the history.
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`/${locale}$`));
+      await expect(conversation(page).locator("li[data-turn]")).toHaveCount(2);
+    });
+
+    test("§6: a late answer about A stays with A after the buyer moved to B", async ({ page }) => {
+      await signIn(page, BUYER_ACCOUNT, locale);
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(`**/api/listing${CAR_A}/questions`, async (route) => {
+        if (route.request().method() === "POST") await released;
+        await route.continue();
+      });
+      await page.goto(`/${locale}${CAR_A}`);
+      await page.waitForLoadState("networkidle");
+      await chatInput(page).fill(CLAIMS_QUESTION[locale]);
+      await chatInput(page).press("Enter");
+      await expect(page.locator("#chat-bar")).toHaveAttribute("aria-busy", "true");
+
+      await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
+      await page.locator(`main a[href$="${CAR_B}"]`).first().click();
+      await expect(page).toHaveURL(new RegExp(`${CAR_B}$`));
+      const answered = page.waitForResponse((response) => response.url().endsWith(`${CAR_A}/questions`) && response.request().method() === "POST");
+      release();
+      await answered;
+
+      await expect(page.getByTestId("answer-card")).toHaveCount(0);
+      await expect(page.locator("#chat-bar")).toHaveAttribute("aria-busy", "false");
+      await expect(page.locator("li[data-question-status]").filter({ hasText: CLAIMS_QUESTION[locale] })).toHaveCount(0);
+
+      await send(page, PLUGIN_QUESTION[locale]);
+      const turnA = conversation(page).locator('[data-turn="question"]').first();
+      await expect(turnA).toContainText(CLAIMS_QUESTION[locale]);
+      await expect(turnA.getByRole("link")).toHaveAttribute("href", new RegExp(`${CAR_A}#question-`));
+    });
+
+    test("§4, §6: the owner's own car takes no question; signing out clears the history", async ({ page }) => {
+      await signIn(page, SELLER_ACCOUNT, locale);
+      await openHome(page, locale);
+      await send(page, SEARCHES[locale][0]);
+      await send(page, SEARCHES[locale][1]);
+      await expect(conversation(page)).toBeVisible();
+
+      await page.goto(`/${locale}${CAR_A}`);
+      // A full load starts a new tab history: no conversation and no bar on the seller's own car.
+      await expect(conversation(page)).toHaveCount(0);
+      await expect(page.locator("#chat-bar")).toHaveCount(0);
+
+      await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
+      await send(page, SEARCHES[locale][0]);
+      await send(page, SEARCHES[locale][1]);
+      await page.locator(`main a[href$="${CAR_A}"]`).first().click();
+      await expect(page).toHaveURL(new RegExp(`${CAR_A}$`));
+      await expect(conversation(page)).toContainText(words(locale).cannot_ask);
+      await expect(page.locator("#chat-bar")).toHaveCount(0);
+
+      await page.locator("header").getByRole("button", { name: SELLER_ACCOUNT.display_name }).click();
+      await page.getByRole("menuitem", { name: CATALOGUE[locale].header.sign_out }).click();
+      await expect(page.locator("header").getByRole("link", { name: CATALOGUE[locale].header.sign_in })).toBeVisible();
+      await expect(conversation(page)).toHaveCount(0);
+      await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
+      await expect(contextLine(page)).toHaveCount(0);
+    });
+  });
+
+  test.describe(`${locale}, desktop, more`, () => {
+    test("§7: comparing the last two cars opened stays private, from their public facts", async ({ page }) => {
+      const posts = recordPosts(page, (path) => path.startsWith("/api/listing/"));
+      await openHome(page, locale);
+      await page.locator(`main a[href$="${CAR_A}"]`).first().click();
+      await expect(page).toHaveURL(`/${locale}${CAR_A}`);
+      const titleA = (await page.locator("main h1").textContent()) ?? "";
+      await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
+      await page.locator(`main a[href$="${CAR_B}"]`).first().click();
+      await expect(page).toHaveURL(new RegExp(`${CAR_B}$`));
+      const titleB = (await page.locator("main h1").textContent()) ?? "";
+
+      await chatInput(page).fill(COMPARE[locale]);
+      await chatInput(page).press("Enter");
+      const table = page.getByRole("table", { name: words(locale).comparison_heading });
+      await expect(table.getByRole("columnheader")).toHaveText([titleA, titleB]);
+      await expect(page.getByText(words(locale).comparison_private)).toBeVisible();
+      await expect(chatInput(page)).toHaveValue("");
+      await contextLine(page).getByRole("button", { name: words(locale).compare_privately }).click();
+      await expect(conversation(page).locator('[data-turn="comparison"]')).toHaveCount(2);
+      expect(posts).toEqual([]);
+    });
+
+    test("§6: a closed car takes no question, and the conversation says so", async ({ page }) => {
+      await signIn(page, BUYER_ACCOUNT, locale);
+      await openHome(page, locale);
+      await send(page, SEARCHES[locale][0]);
+      await send(page, SEARCHES[locale][1]);
+      await page.locator("header").getByRole("link", { name: CATALOGUE[locale].header.closed }).click();
+      await expect(conversation(page)).toHaveCount(0);
+      await page.locator(`main a[href$="/listings/${LISTING_IDS.sold}"]`).first().click();
+      await expect(conversation(page)).toContainText(words(locale).cannot_ask);
+      await expect(page.locator("#chat-bar")).toHaveCount(0);
+    });
+  });
+
+  test.describe(`${locale}, 360px phone`, () => {
+    test.use({ viewport: PHONE, isMobile: true, hasTouch: true });
+
+    test("§3: one pane at a time, results after a search, the chat with its draft, no sideways scroll", async ({ page }) => {
+      const [sports, under80] = SEARCHES[locale];
+      await openHome(page, locale);
+      await send(page, sports);
+      await send(page, under80);
+
+      const switcher = page.getByRole("group", { name: words(locale).pane_label });
+      const chatTab = switcher.getByRole("button", { name: words(locale).pane_chat });
+      const resultsTab = switcher.getByRole("button", { name: words(locale).pane_results });
+      await expect(resultsTab).toHaveAttribute("aria-pressed", "true");
+      await expect(conversation(page)).toBeHidden();
+      await expect(page.locator("main [data-filter]")).toHaveCount(2);
+      await expect(chatInput(page)).toHaveCount(1);
+      await expectNoSidewaysScroll(page);
+
+      await chatTab.click();
+      await expect(conversation(page)).toBeVisible();
+      await expect(page.locator("main")).toBeHidden();
+      await expect(conversation(page).locator("#chat-bar")).toBeVisible();
+      await expect(chatInput(page)).toHaveCount(1);
+      await chatInput(page).fill("draft");
+      await expectNoSidewaysScroll(page);
+      await expectNothingSerious(page);
+
+      await resultsTab.click();
+      await expect(page.locator("main")).toBeVisible();
+      await expect(chatInput(page)).toHaveValue("draft");
+      await chatTab.click();
+      await expect(chatInput(page)).toHaveValue("draft");
+      await expect(chatInput(page)).toBeInViewport();
+
+      // A car from the results opens on its Car view; its bar names it.
+      await resultsTab.click();
+      await page.locator(`main a[href$="${CAR_A}"]`).first().click();
+      await expect(page).toHaveURL(new RegExp(`${CAR_A}$`));
+      await expect(switcher.getByRole("button", { name: words(locale).pane_car })).toHaveAttribute("aria-pressed", "true");
+      const titleA = (await page.locator("main h1").textContent()) ?? "";
+      await expect(contextLine(page)).toContainText(titleA);
+      // The bid control stays reachable: nothing of the conversation covers it.
+      await page.locator("main").getByRole("link", { name: CATALOGUE[locale].auction.sign_in_to_bid }).click({ trial: true });
+      await expectNoSidewaysScroll(page);
+    });
+  });
+}

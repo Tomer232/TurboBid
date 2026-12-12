@@ -4,10 +4,11 @@
         | python3 write_environment.py --settings deploy/settings.env --output-dir /etc/turbobid
 
 Combines the non-secret settings committed in `deploy/settings.env` with the SSM parameters
-under `/turbobid/` and writes two files:
+under `/turbobid/` and writes three files:
 
 - `turbobid.env`, mode 0600: every setting, read by `with_environment.sh` as the service user;
 - `proxy.env`, mode 0644: only the site address, read by the reverse proxy.
+- `backup.env`, mode 0600: only bucket and region, read by the root backup unit.
 
 Standard library only: it runs with the instance's system Python, before the release's own
 environment exists. No value is ever printed.
@@ -141,6 +142,8 @@ def main(argv: list[str]) -> int:
         proxy_settings = {name: settings[name] for name in PROXY_SETTINGS if settings.get(name)}
         write_file(arguments.output_dir / "turbobid.env", render(settings), 0o600)
         write_file(arguments.output_dir / "proxy.env", render(proxy_settings), 0o644)
+        backup = {key: settings[key] for key in ("FILES_BUCKET", "AWS_REGION") if key in settings}
+        write_file(arguments.output_dir / "backup.env", render(backup), 0o600)
     except DeployEnvironmentError as error:
         print(f"write_environment: {error}", file=sys.stderr)
         return 1

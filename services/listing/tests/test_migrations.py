@@ -22,7 +22,7 @@ from listing_testkit import (
     transition,
     vehicle_row,
 )
-from sqlalchemy import Connection, Engine, create_engine, inspect, text
+from sqlalchemy import Connection, Engine, create_engine, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -1145,6 +1145,19 @@ def _seed_listing_0024(engine: Engine, plate: str) -> tuple[uuid.UUID, uuid.UUID
     return listing_id, document_id
 
 
+def test_051b_b4_no_history_backfill(database_url: str) -> None:
+    url, engine = _scratch_database(database_url, "_history")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0027")
+    listing_id, _ = _seed_listing_0024(engine, "1000028")
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT id FROM listing.listings")) == listing_id
+        assert not conn.scalar(text("SELECT count(*) FROM listing.history_vehicles"))
+        assert not conn.scalar(text("SELECT count(*) FROM listing.history_listings"))
+    engine.dispose()
+
+
 def test_0025_041_wc2_ac2_quarantines_legacy_failed_licences(database_url: str) -> None:
     url, engine = _scratch_database(database_url, "_mig0025")
     cfg = alembic_config(url)
@@ -1595,4 +1608,50 @@ def test_0027_047_ac9_removes_sentences_citing_check_only_documents(database_url
     assert _counts_0024(engine) == counts
     command.downgrade(cfg, "0026")
     command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def test_051d_populated_0027_shadow_replay_and_rollback(
+    database_url: str, settings: Settings
+) -> None:
+    """C-16, C-21, AC-10. No past import, email, queue drain or indexing on upgrade."""
+    from listing.models import Publication
+    from listing.publication_upgrade import rebuild
+
+    url, engine = _scratch_database(database_url, "_mig051d")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0027")
+    keys = [_seed_listing_0024(engine, plate)[0] for plate in ("1000051", "1000052")]
+    now = datetime(2026, 12, 12, tzinfo=UTC)
+    with engine.begin() as connection:
+        for key in keys:
+            _registry_fact_030(connection, key)
+        connection.execute(
+            text("UPDATE listing.listings SET rank_key=99 WHERE id=:id"), {"id": max(keys)}
+        )
+    command.upgrade(cfg, "0029")
+    with Session(engine) as db:
+        pending = Outbox(
+            id=uuid.uuid4(),
+            event_type="listing.badge_actions_changed",
+            payload={"listing_id": str(keys[0]), "evaluation_revision": 1},
+            created_at=now,
+        )
+        db.add(pending)
+        db.commit()
+    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "head")
+    shadow = replace(
+        settings, database_url=url, history_origin="presentation", disclosure_publication="shadow"
+    )
+    with Session(engine, info={"settings": shadow}, autoflush=False) as db:
+        for _ in range(2):
+            assert rebuild(db, now) == {"live": 2, "evaluated": 2, "moved": 2}
+            db.commit()
+        assert sorted(db.scalars(select(Publication.revision))) == [1, 1]
+        assert list(db.scalars(select(Outbox.event_type))) == ["listing.badge_actions_changed"]
+        assert db.scalar(text("SELECT count(*) FROM listing.history_events")) == 0
+        assert db.scalar(text("SELECT count(*) FROM listing.history_vehicles")) == 0
+        assert db.scalar(text("SELECT count(*) FROM listing.documents")) == 2
+        assert max(db.scalars(select(Listing.rank_key))) == 99
     engine.dispose()

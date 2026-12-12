@@ -14,7 +14,7 @@ import type {
 import { isSellerView } from "./seller-owner";
 
 export const CHECKING_POLL_INTERVAL_MS = 3_000;
-const COLOUR_REVIEW_POLLS = 12;
+const BACKGROUND_REVIEW_POLLS = 12;
 
 export type DocumentChange =
   | { kind: "added" | "rechecked"; document: SellerListingDocumentOut }
@@ -89,15 +89,20 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
   const checking = listing?.status === "checking" ||
     (live && isSellerView(listing) && listing.documents.some(documentCheckActive));
   const pendingColour = live && isSellerView(listing) && listing.colour_check?.photo_outcome === "pending";
+  // A live seller choice is saved before the worker publishes the new Car finding.
+  const pendingService = live && isSellerView(listing) &&
+    listing.badge_actions?.some((action) => action.response === "missed_service") &&
+    listing.badges.some((badge) => badge.badge === "car" && badge.seller_level !== undefined &&
+      !badge.reasons.some((reason) => reason.rule_id === "car.missed_service_confirmed"));
   useEffect(() => {
-    if (!checking && !pendingColour) return;
+    if (!checking && !pendingColour && !pendingService) return;
     let stopped = false;
-    let remainingColourPolls = COLOUR_REVIEW_POLLS;
+    let remainingPolls = BACKGROUND_REVIEW_POLLS;
     let timer: ReturnType<typeof setTimeout>;
     function schedule() {
       timer = setTimeout(async () => {
         await reload();
-        if (!stopped && (checking || --remainingColourPolls > 0)) schedule();
+        if (!stopped && (checking || --remainingPolls > 0)) schedule();
       }, CHECKING_POLL_INTERVAL_MS);
     }
     schedule();
@@ -105,7 +110,7 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [checking, pendingColour, reload]);
+  }, [checking, pendingColour, pendingService, reload]);
 
   function recordDocument(change: DocumentChange) {
     const owner = reads.current;

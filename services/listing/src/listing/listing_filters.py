@@ -1,7 +1,10 @@
-"""The F-1 filters as SQL conditions on listings (spec 015 F-1, F-3).
+"""The F-1 filters as SQL conditions on listings (spec 015 F-1, F-3), and find's further
+hard conditions and preferences (spec 050.2, 048 S3, S4).
 
 One set of conditions for the public list route and for find, so `search_listings` (spec
-012) and "find me a car" can never disagree about what a filter means.
+012) and "find me a car" can never disagree about what a filter means. A preference is the
+same condition, counted instead of required. SQL's unknown (null) never passes a `WHERE`, so
+a car whose record lacks the value fails both a requirement and an exclusion.
 """
 
 from __future__ import annotations
@@ -15,18 +18,34 @@ from sqlalchemy import (
     cast,
     exists,
     func,
+    literal,
     or_,
     select,
 )
 
 from listing.badge_rules import GREEN, RED
-from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge, BodyType, Fuel, Listing, ModelSpec
+from listing.models import (
+    HYBRID_DRIVE_TECHNOLOGIES,
+    Badge,
+    BodyType,
+    Fuel,
+    Listing,
+    ModelSpec,
+    Publication,
+)
 from listing.registry_body_types import BODY_TYPE_FROM_HE, merkav_values
 from listing.registry_sources import DRIVE_TECHNOLOGY_FROM_HE
-from listing.schemas import FindFilters
+from listing.schemas import FindConstraints, FindFilters, FindPreferences
+from listing.sports_cars import compact
 
 _MERKAV = Listing.car[("specs", "body_type_he")].astext
 _SEATS = ModelSpec.extra["mispar_moshavim"].astext
+_fuel = Listing.car["fuel"].astext
+_COMMERCIAL_NAME = Listing.car["commercial_name"].astext
+_TRIM = Listing.car["trim"].astext
+_HORSEPOWER = Listing.car[("specs", "horsepower")].astext
+# L-10.b: the current price, or the starting price while there are no bids.
+_price = func.coalesce(Listing.current_price, Listing.starting_price)
 HYBRID_FUEL_BY_BASE = {Fuel.petrol: Fuel.hybrid_petrol, Fuel.diesel: Fuel.hybrid_diesel}
 
 
@@ -39,16 +58,38 @@ def drive_technology_code() -> ColumnElement[str]:
     return func.coalesce(Listing.car[("specs", "drive_technology")].astext, from_registry)
 
 
+def _is_hybrid_drive() -> ColumnElement[bool]:
+    return func.coalesce(drive_technology_code().in_(HYBRID_DRIVE_TECHNOLOGIES), False)
+
+
 def _fuel_in(fuels: list[Fuel]) -> ColumnElement[bool]:
-    fuel = Listing.car["fuel"].astext
-    exact = fuel.in_([value.value for value in fuels])
+    """Spec 050.2 (048 decision table): electric is battery electric only, so a record that
+    also names a hybrid or plug-in drive is left out even if its fuel says electric."""
+    others = [value.value for value in fuels if value is not Fuel.electric]
+    matches = [_fuel.in_(others)] if others else []
+    if Fuel.electric in fuels:
+        matches.append(and_(_fuel == Fuel.electric.value, ~_is_hybrid_drive()))
     hybrid_bases = [base.value for base, hybrid in HYBRID_FUEL_BY_BASE.items() if hybrid in fuels]
-    if not hybrid_bases:
-        return exact
-    return or_(
-        exact,
-        and_(fuel.in_(hybrid_bases), drive_technology_code().in_(HYBRID_DRIVE_TECHNOLOGIES)),
-    )
+    if hybrid_bases:
+        matches.append(
+            and_(_fuel.in_(hybrid_bases), drive_technology_code().in_(HYBRID_DRIVE_TECHNOLOGIES))
+        )
+    return or_(*matches)
+
+
+def _fuel_not_in(fuels: list[Fuel]) -> ColumnElement[bool]:
+    """No engine of an excluded fuel: excluding diesel excludes diesel hybrids too (048
+    B042), excluding hybrids excludes a petrol car with a hybrid drive, and excluding
+    electric excludes every electric record, a conflicting plug-in one included. The fuel
+    must be known."""
+    excluded = set(fuels) | {HYBRID_FUEL_BY_BASE[f] for f in fuels if f in HYBRID_FUEL_BY_BASE}
+    named = [_fuel.in_([fuel.value for fuel in excluded])]
+    hybrid_bases = [
+        base.value for base, hybrid in HYBRID_FUEL_BY_BASE.items() if hybrid in excluded
+    ]
+    if hybrid_bases:
+        named.append(and_(_fuel.in_(hybrid_bases), _is_hybrid_drive()))
+    return and_(_fuel.is_not(None), ~func.coalesce(or_(*named), False))
 
 
 def _escape_like(value: str) -> str:
@@ -65,10 +106,43 @@ def make_matches(make: str) -> ColumnElement[bool]:
     return or_(contains(Listing.car_make, make), contains(Listing.car["make_en"].astext, make))
 
 
+def _make_not_in(makes: list[str]) -> ColumnElement[bool]:
+    """A known make that is none of these; a missing English name does not make it unknown."""
+    hebrew = func.coalesce(Listing.car_make, "")
+    english = func.coalesce(Listing.car["make_en"].astext, "")
+    named = or_(*(or_(contains(hebrew, m), contains(english, m)) for m in makes))
+    return and_(Listing.car_make.is_not(None), ~named)
+
+
+def _compacted(column: ColumnElement[str]) -> ColumnElement[str]:
+    """As `sports_cars.compact`: upper case, letters and digits only."""
+    return func.upper(func.regexp_replace(column, "[^0-9A-Za-z]", "", "g"))
+
+
+def _model_is(name: str) -> ColumnElement[bool]:
+    """The commercial name starts with the model and no digit follows, as the sports rules
+    read it: "3" takes "MAZDA 3"'s "3" and not "30", "208" does not take "2008"."""
+    return _compacted(_COMMERCIAL_NAME).regexp_match(f"^{compact(name)}([^0-9]|$)")
+
+
+def _names_version(name: str) -> ColumnElement[bool]:
+    """A trim or version name in the trim or after the model: "GTI", "N LINE", "S LINE"."""
+    words = compact(name)
+    return or_(
+        _compacted(func.coalesce(_TRIM, "")).contains(words),
+        _compacted(_COMMERCIAL_NAME).regexp_match(f".{words}"),
+    )
+
+
+def _whole_number(column: ColumnElement[str]) -> ColumnElement[int]:
+    return case((column.regexp_match("^[0-9]+$"), cast(column, Integer)))
+
+
 def seat_count() -> ScalarSelect[int]:
     """The listing's seat count from the model spec sheet, which keeps it among its other
-    columns; null when the car has no spec row or the value is not a whole number."""
-    seats = case((_SEATS.regexp_match("^[0-9]+$"), cast(_SEATS, Integer)))
+    columns; null when the car has no spec row or the value is not a whole number. Zero is
+    unknown too (docs/data notes)."""
+    seats = case((_SEATS.regexp_match("^[1-9][0-9]*$"), cast(_SEATS, Integer)))
     return (
         select(seats)
         .where(
@@ -93,13 +167,22 @@ def _has_badge(*conditions: ColumnElement[bool]) -> ColumnElement[bool]:
     return exists().where(Badge.listing_id == Listing.id, *conditions)
 
 
-def filter_conditions(filters: FindFilters) -> list[ColumnElement[bool]]:
+def badge_matches(name: str, colour: str, published: bool) -> ColumnElement[bool]:
+    legacy = _has_badge(Badge.badge == name, Badge.colour == colour)
+    if not published:
+        return legacy
+    index = 0 if name == "seller" else 1
+    return case(
+        (Publication.listing_id.is_(None), legacy),
+        else_=Publication.badges[index]["colour"].astext == colour,
+    )
+
+
+def filter_conditions(filters: FindFilters, published: bool = False) -> list[ColumnElement[bool]]:
     """F-1: one condition per filter that is set; a list means "any of"."""
     conditions: list[ColumnElement[bool]] = []
     if filters.max_price is not None:
-        # L-10.b: the current price, or the starting price while there are no bids.
-        price = func.coalesce(Listing.current_price, Listing.starting_price)
-        conditions.append(price <= filters.max_price)
+        conditions.append(_price <= filters.max_price)
     if filters.min_year is not None:
         conditions.append(Listing.car_year >= filters.min_year)
     if filters.body_type:
@@ -116,8 +199,104 @@ def filter_conditions(filters: FindFilters) -> list[ColumnElement[bool]]:
         conditions.append(Listing.car["owner_count"].as_integer().between(1, filters.max_owners))
     if filters.make:
         conditions.append(make_matches(filters.make))
+    if filters.min_seller_level:
+        conditions.append(
+            Publication.badges[0]["seller_level"].as_integer() >= filters.min_seller_level
+            if published
+            else literal(False)
+        )
     if filters.no_red:
-        conditions.append(~_has_badge(Badge.colour == RED))
+        conditions.extend(~badge_matches(name, RED, published) for name in ("car", "seller"))
     for badge in filters.green or []:
-        conditions.append(_has_badge(Badge.badge == badge, Badge.colour == GREEN))
+        conditions.append(badge_matches(badge, GREEN, published))
     return conditions
+
+
+def _owner_count() -> ColumnElement[int]:
+    """Zero means the registry had no ownership rows: unknown, never a match."""
+    count = Listing.car["owner_count"].as_integer()
+    return case((count >= 1, count))
+
+
+def _powertrain_in(powertrains: list[str]) -> ColumnElement[bool]:
+    """A hybrid subtype needs the registry's drive technology; fuel alone leaves it unknown."""
+    matches = []
+    if "battery_electric" in powertrains:
+        matches.append(and_(_fuel == Fuel.electric.value, ~_is_hybrid_drive()))
+    drives = [p for p in powertrains if p in ("hybrid", "plug_in_hybrid")]
+    if drives:
+        matches.append(drive_technology_code().in_(drives))
+    return or_(*matches)
+
+
+def constraint_conditions(constraints: FindConstraints) -> list[ColumnElement[bool]]:
+    """Spec 050.2: one condition per hard constraint that is set, before any limit. The
+    sports categories are checked in Python by `sports_cars`, the one rule definition."""
+    conditions: list[ColumnElement[bool]] = []
+    if constraints.min_price is not None:
+        conditions.append(_price >= constraints.min_price)
+    if constraints.min_mileage_km is not None:
+        conditions.append(Listing.mileage >= constraints.min_mileage_km)
+    if constraints.max_mileage_km is not None:
+        conditions.append(Listing.mileage <= constraints.max_mileage_km)
+    if constraints.max_year is not None:
+        conditions.append(Listing.car_year <= constraints.max_year)
+    if constraints.max_seats is not None:
+        conditions.append(seat_count() <= constraints.max_seats)
+    if constraints.min_owners is not None:
+        conditions.append(_owner_count() >= constraints.min_owners)
+    if constraints.min_horsepower is not None:
+        conditions.append(_whole_number(_HORSEPOWER) >= constraints.min_horsepower)
+    if constraints.max_horsepower is not None:
+        conditions.append(_whole_number(_HORSEPOWER) <= constraints.max_horsepower)
+    if constraints.makes:
+        conditions.append(or_(*(make_matches(make) for make in constraints.makes)))
+    if constraints.exclude_makes:
+        conditions.append(_make_not_in(constraints.exclude_makes))
+    if constraints.models:
+        conditions.append(or_(*(_model_is(model) for model in constraints.models)))
+    if constraints.exclude_models:
+        named = or_(*(or_(_model_is(n), _names_version(n)) for n in constraints.exclude_models))
+        conditions.append(and_(_COMMERCIAL_NAME.is_not(None), _TRIM.is_not(None), ~named))
+    if constraints.trims:
+        conditions.append(or_(*(_names_version(trim) for trim in constraints.trims)))
+    if constraints.exclude_fuel:
+        conditions.append(_fuel_not_in(constraints.exclude_fuel))
+    if constraints.exclude_body_type:
+        body_type = _body_type_in(constraints.exclude_body_type)
+        conditions.append(and_(_MERKAV.is_not(None), _MERKAV != "", ~body_type))
+    if constraints.powertrain:
+        conditions.append(_powertrain_in(constraints.powertrain))
+    return conditions
+
+
+def preference_conditions(
+    preferences: FindPreferences, published: bool = False
+) -> list[ColumnElement[bool]]:
+    """Spec 050.2, 048 S4: each preference as the condition it would be if required. A car
+    gains a point for each one its record proves; an unknown value earns nothing."""
+    as_filters = FindFilters(
+        max_price=preferences.max_price,
+        max_owners=preferences.max_owners,
+        min_year=preferences.min_year,
+        fuel=preferences.fuel,
+        body_type=preferences.body_type,
+        gearbox=preferences.gearbox,
+        make=preferences.make,
+    )
+    as_constraints = FindConstraints(
+        max_mileage_km=preferences.max_mileage_km,
+        exclude_fuel=preferences.exclude_fuel,
+        powertrain=preferences.powertrain,
+    )
+    conditions = filter_conditions(as_filters) + constraint_conditions(as_constraints)
+    if preferences.green:
+        conditions.append(and_(*(badge_matches(b, GREEN, published) for b in preferences.green)))
+    return conditions
+
+
+def preference_score(preferences: FindPreferences, published: bool = False) -> ColumnElement[int]:
+    conditions = preference_conditions(preferences, published)
+    if not conditions:
+        return literal(0)
+    return sum((case((condition, 1), else_=0) for condition in conditions), literal(0))

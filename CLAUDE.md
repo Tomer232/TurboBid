@@ -10,6 +10,10 @@ Solo project by Tomer, built with two Claude models in fixed roles. Read this fi
 
 ## Current priority: prove the flows work
 
+**Local verification first (Tomer, 12 Dec 2026).** For development and regression checks use local Postgres with pgvector, mocked external services and the web mock API. Keep the same production models, evidence checks and test coverage. Reuse sanitized evaluation outputs for scoring changes. Check the affected cases first and run the combined offline suite before live verification. Keep mock results separate from measured model quality and latency.
+
+For now, Tomer has requested local and mocked tests only. Leave AWS resources untouched and defer deployed checks until he resumes live testing. When live work resumes, group checks into one session, reuse an existing deployment where appropriate and estimate calls before any paid evaluation. Recheck changed cases first, then run the full evaluation when needed for release confidence. The AWS approval rules below still apply.
+
 Tomer, 8 Dec 2026: finish and verify the core user journeys on the deployed site before spending a sprint on styling, spacing or other visual polish. Start with listing Q&A, seller follow-up and document upload through retrieval. A UI defect that prevents someone from completing a flow is a functional bug and takes priority. Keep the next live check and its actual result in [project status](docs/status.md). Use real listing evidence to judge answer quality in Hebrew and English.
 
 ## Roles

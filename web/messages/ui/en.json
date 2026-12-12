@@ -55,17 +55,71 @@
     "show_more": "Show more",
     "retry": "Retry",
     "empty": "No notifications yet. Emails about your listings, bids and questions will also appear here.",
+    "close": "Close notifications",
+    "mark_all_read": "Mark all as read",
+    "loading": "Loading notifications",
+    "view_all": "View all notifications",
     "kinds": {
-      "listing_live": { "title": "Your auction is live", "description": "for <foreign>{car}</foreign>" },
-      "check_failed": { "title": "Checks failed", "description": "for <foreign>{car}</foreign>" },
-      "outbid": { "title": "You were outbid", "description": "on <foreign>{car}</foreign>" },
-      "question_for_seller": { "title": "New question", "description": "about <foreign>{car}</foreign>" },
-      "question_answered": { "title": "Your question was answered", "description": "about <foreign>{car}</foreign>" },
-      "auction_won": { "title": "You won the auction", "description": "for <foreign>{car}</foreign>" },
-      "auction_sold": { "title": "Sale complete", "description": "for <foreign>{car}</foreign>" },
-      "auction_unsold": { "title": "Auction ended without a sale", "description": "for <foreign>{car}</foreign>" },
-      "bid_received": { "title": "New bid", "description": "on <foreign>{car}</foreign>" },
-      "listing_changed": { "title": "Listing updated", "description": "for <foreign>{car}</foreign>" }
+      "listing_live": {
+        "title": "Your auction is live",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "Bidding is open. Follow new bids and answer buyers' questions on your listing.",
+        "action": "See your listing"
+      },
+      "check_failed": {
+        "title": "Checks failed",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "Your listing did not pass its checks, so it is not live yet. Open it to see what to fix.",
+        "action": "Fix your listing"
+      },
+      "outbid": {
+        "title": "You were outbid",
+        "description": "on <foreign>{car}</foreign>",
+        "details": "Another buyer bid more than you. Bid again before the auction ends to lead again.",
+        "action": "Bid again"
+      },
+      "question_for_seller": {
+        "title": "New question",
+        "description": "about <foreign>{car}</foreign>",
+        "details": "A buyer asked about your car. Your reply appears on the listing for every buyer.",
+        "action": "Reply on your listing"
+      },
+      "question_answered": {
+        "title": "Your question was answered",
+        "description": "about <foreign>{car}</foreign>",
+        "details": "The seller replied to your question. The reply is on the listing.",
+        "action": "Read the reply"
+      },
+      "auction_won": {
+        "title": "You won the auction",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "Your bid won. The final price is on the listing, and the email we sent you has the seller's contact details for arranging the sale.",
+        "action": "See the listing"
+      },
+      "auction_sold": {
+        "title": "Sale complete",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "Your car sold. The final price is on the listing, and the email we sent you has the buyer's contact details for arranging the sale.",
+        "action": "See the listing"
+      },
+      "auction_unsold": {
+        "title": "Auction ended without a sale",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "The auction closed without a sale. The listing shows how it ended.",
+        "action": "See the listing"
+      },
+      "bid_received": {
+        "title": "New bid",
+        "description": "on <foreign>{car}</foreign>",
+        "details": "A buyer bid on your car. The listing shows the highest bid and the time left.",
+        "action": "See your listing"
+      },
+      "listing_changed": {
+        "title": "Listing updated",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "There is new information, such as documents or checks, on a car you bid on. Review it before you bid again.",
+        "action": "See the listing"
+      }
     }
   },
   "language": {
@@ -114,6 +168,34 @@
     "skip_to_bar": "Skip to the search bar",
     "skip_to_question_bar": "Skip to the question bar"
   },
+  "conversation": {
+    "heading": "Conversation",
+    "collapse": "Hide conversation",
+    "reopen": "{count, plural, one {Show conversation (# message)} other {Show conversation (# messages)}}",
+    "new": "New conversation",
+    "pane_label": "Show",
+    "pane_chat": "Chat",
+    "pane_results": "Results",
+    "pane_car": "Car",
+    "buyer_message": "You wrote:",
+    "reply": "Reply:",
+    "asking_about": "Asking about <foreign>{title}</foreign>",
+    "searching": "Searching all live cars",
+    "refining": "Refining the results on screen",
+    "cannot_ask": "Questions can't be asked about this car here.",
+    "divider_search": "Search",
+    "updated": "Results updated",
+    "found": "{count, plural, =0 {No live car matches} one {Found # live car} other {Found # live cars}}",
+    "show_results": "Show these results",
+    "search_failed": "This search didn't go through.",
+    "price": "Current price",
+    "compare_privately": "Compare last two cars privately",
+    "comparison_unclear": "Nothing was posted. Compare the last two cars privately or ask about this car alone.",
+    "comparison_heading": "From each car's public listing",
+    "comparison_private": "Only you can see this comparison.",
+    "comparison_needs_two": "Open two cars first, then ask to compare them.",
+    "not_stated": "Not stated"
+  },
   "find": {
     "label": "Describe the car you need",
     "placeholder": "Type your search here",
@@ -133,7 +215,8 @@
       "max_owners": "{count, plural, =1 {First hand} other {Up to # owners}}",
       "make": "Make: <foreign>{make}</foreign>",
       "no_red": "No red checks",
-      "green": "Green: {badges}"
+      "green": "Green: {badges}",
+      "min_seller_level": "Seller disclosure {level} or higher"
     },
     "why": {
       "separator": " · ",
@@ -240,7 +323,109 @@
         "clean": "No adverse findings in the evidence provided.",
         "not_enough_shown": "Too little evidence to judge the car."
       }
-    }
+    },
+    "disclosure": {
+      "label": "Seller disclosure",
+      "level": "Seller disclosure {level} of 3",
+      "no_basics": "Seller disclosure —",
+      "no_basics_spoken": "Seller disclosure: no level, the licence and odometer photo are not both confirmed",
+      "conflict": "Seller disclosure: unresolved conflict",
+      "pending": "Seller disclosure not checked yet",
+      "short_level": "Seller {level}",
+      "short_no_basics": "Seller —",
+      "short_conflict": "Seller: conflict",
+      "groups_done": "Completed: {groups}.",
+      "groups_none": "No group completed yet."
+    },
+    "groups": {
+      "basics": "Licence and odometer photo",
+      "service": "Routine service",
+      "claims": "Claims history"
+    },
+    "group_state": {
+      "earned": "Done",
+      "missing": "Not yet"
+    },
+    "car_headlines": {
+      "no_history": "Too little evidence to judge",
+      "partial_history": "Partial vehicle history",
+      "clear_period": "No adverse findings in the period checked",
+      "collision_documented": "Collision documented in {year}",
+      "claim_extent_unknown": "Claim recorded · extent unknown",
+      "service_gap": "No recent service record",
+      "missed_service": "Seller confirmed a missed service",
+      "safety_repair": "Safety damage repaired in {year}",
+      "mileage_reversal": "Mileage went down between readings",
+      "serious_damage": "Serious damage documented"
+    },
+    "car_short": {
+      "no_history": "Too little evidence",
+      "partial_history": "Partial history",
+      "clear_period": "Clear in period checked",
+      "collision_documented": "Collision documented",
+      "claim_extent_unknown": "Claim recorded",
+      "service_gap": "No recent service",
+      "missed_service": "Missed service",
+      "safety_repair": "Safety damage repaired",
+      "mileage_reversal": "Mileage reversal",
+      "serious_damage": "Serious damage"
+    },
+    "car_pending": "Vehicle history not checked yet",
+    "notice_spoken": "Has a notice",
+    "detail": {
+      "seller_heading": "Seller disclosure",
+      "car_heading": "Vehicle history",
+      "conflict": "Two sources disagree and the seller has not resolved it. The groups below stay earned.",
+      "requested": "Period checked for this ownership: {range}.",
+      "no_requested": "The start of this ownership is not established, so no claims period could be checked.",
+      "covered": "Covered by evidence: {ranges}.",
+      "uncovered": "No evidence for: {ranges}.",
+      "nothing_covered": "No evidence covers any part of this period.",
+      "covered_share": "{covered} of {requested} days covered.",
+      "current_heading": "This ownership",
+      "earlier_heading": "Earlier ownership",
+      "earlier_note": "Verified before the current seller owned the car.",
+      "earlier_event": "{date}: <event></event>",
+      "inspection": "These checks do not replace an independent inspection before you buy.",
+      "not_checked": "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim."
+    },
+    "findings": {
+      "seller": {
+        "mileage_contradicts_odometer": "Seller mileage conflicts with odometer photo",
+        "licence_colour_mismatch": "Licence colour differs from registry",
+        "licence_ownership_date_mismatch": "Ownership dates disagree",
+        "basics_earned": "Licence and odometer photo accepted",
+        "basics_missing": "Licence or odometer evidence incomplete",
+        "service_earned": "Routine service documented in this ownership within 24 months",
+        "service_not_earned": "Recent routine service in this ownership is unverified",
+        "claims_earned": "Claims evidence meets the coverage threshold",
+        "claims_not_earned": "Claims coverage is insufficient"
+      },
+      "car": {
+        "mileage_rollback": "Later mileage reading is lower",
+        "total_loss_or_theft": "Total loss or theft claim recorded",
+        "serious_structural_damage": "Serious structural damage documented",
+        "safety_fault": "Serious safety fault documented",
+        "safety_recall_open": "Open safety recall",
+        "significant_damage": "Significant damage repair documented",
+        "safety_damage_repaired": "Safety damage repaired and inspected",
+        "claim_unresolved": "Claim recorded · extent unknown",
+        "body_repair_unresolved": "Body repair recorded, extent unknown",
+        "minor_findings": "Inspection recorded minor findings",
+        "missed_service_confirmed": "The seller confirmed a missed service",
+        "history_covered": "No adverse finding in the checked intervals only",
+        "partial_history": "Partial vehicle history",
+        "registry_only": "Registry alone cannot establish history",
+        "cosmetic_repair": "Cosmetic repair documented",
+        "registry_modification": "Registry modification",
+        "personal_import": "Personal import",
+        "commercial_origin": "Originally commercial",
+        "service_recall_open": "Open service campaign",
+        "inspection_expired": "No current inspection date",
+        "station_not_licensed": "Inspection station licence unverified"
+      }
+    },
+    "source_verified": "Verified evidence"
   },
   "document_types": {
     "registry": "Ministry of Transport registry",
@@ -839,6 +1024,7 @@
       "ai_unavailable": "The document reader is not available right now. Your listing is fine; submit again in a few minutes.",
       "internal_error": "Something went wrong on our side during the check. Submit again.",
       "check_timeout": "The check took too long. Your listing is fine; submit again.",
+      "seller_review_required": "Review the conflicting information on your listing before submitting again.",
       "mileage_evidence_missing": "The registry has no mileage for this car, and no document of the listing showed an odometer reading. Upload a photo of the dashboard showing the odometer, then submit again.",
       "unknown": "The check did not finish. Submit again."
     },
@@ -858,7 +1044,49 @@
       "done": "Read",
       "failed": "Could not be read"
     },
-    "claims_report_nudge": "Get the Har HaBituach insurance history report. It covers every insurer for three years."
+    "claims_report_nudge": "Get the Har HaBituach insurance history report. It covers every insurer for three years.",
+    "actions": {
+      "heading": "What you can still add",
+      "intro": "Only you see this list. Nothing changes on the listing until a recheck confirms it.",
+      "kinds": {
+        "missing_evidence": "Evidence is missing for: {groups}.",
+        "service_gap": "No routine service is documented in the last 24 months. Do you have later records?",
+        "seller_conflict": "Your entry and the evidence disagree."
+      },
+      "missing_periods": "Missing period: {ranges}.",
+      "accepted": "Accepted evidence: {types}.",
+      "benefit_level": "If a recheck confirms it: Seller disclosure {level} of 3.",
+      "benefit_groups": "It would complete: {groups}.",
+      "benefit_car": "The Car finding may change once the recheck finishes.",
+      "upload": "Upload a document",
+      "dont_have": "I don’t have it",
+      "dismissed_heading": "Set aside",
+      "dismissed_note": "No credit is given while an item is set aside.",
+      "reopen": "Reopen",
+      "service_legend": "What happened since then?",
+      "choices": {
+        "acknowledge_conflict": "You acknowledged this conflict.",
+        "serviced_without_records": "Serviced, but I have no records",
+        "stored_unused": "The car was stored or unused",
+        "missed_service": "No service was done"
+      },
+      "choice_note": "Missing records or storage leave the gap open. Your answer is shown to buyers as your statement.",
+      "missed_service_warning": "Buyers will see a yellow Car finding from your statement: “Seller confirmed a missed service”.",
+      "confirm": "Confirm",
+      "source_value": "{field} — {source}: <value></value>",
+      "sources": {
+        "document": "Document",
+        "seller": "Your entry",
+        "registry": "Ministry of Transport registry"
+      },
+      "correct": "Correct your entry or upload a replacement, then check again. A corrected typo leaves no warning.",
+      "conflict_preview": "If you proceed without correcting it, buyers see a red Seller shield with this conflict. Your earned groups stay listed in the details.",
+      "acknowledge_check": "I understand buyers will see this conflict.",
+      "acknowledge": "Proceed with this conflict",
+      "blocking": "This blocks publication. Correct it or upload a replacement; no choice here can lift it.",
+      "stale": "This item changed after a newer check. Review the updated preview and choose again.",
+      "failed": "Your choice was not saved. Try again."
+    }
   },
   "my_listings": {
     "title": "My listings",

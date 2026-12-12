@@ -1,6 +1,6 @@
 """The model calls a run will make and what they cost, printed before any call (EV-7).
 
-A large batch of Bedrock calls needs Tomer's yes (CLAUDE.md), so this is an upper estimate
+A large batch of Bedrock calls needs Tomer's yes (CLAUDE.md), so this is an estimate
 from typical token counts, not a bill. Langfuse holds the real cost after the run (EV-12).
 """
 
@@ -43,7 +43,7 @@ DOCUMENT_READ_CALLS = 2
 # One embedding per vector and fused search; a full-text search makes no model call.
 EMBEDDING_CALL = CallProfile(50, 0, TITAN_EMBED_V2_INPUT_PER_MILLION)
 EMBEDDED_MODES_PER_QUESTION = 2
-# The assistant takes at most three model steps per question (008b) and embeds the question.
+# Budget three typical assistant steps. The current loop allows five tool turns and a final turn.
 ANSWER_STEP_CALL = CallProfile(
     6_000, 800, CLAUDE_SONNET_INPUT_PER_MILLION, CLAUDE_SONNET_OUTPUT_PER_MILLION
 )

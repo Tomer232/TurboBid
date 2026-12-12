@@ -127,9 +127,14 @@ class AgentClient:
         response = self._request("DELETE", LISTING_TEXT_PATH.format(listing_id=listing_id))
         require_status(response, 204, f"DELETE {LISTING_TEXT_PATH}")
 
-    def store_listing_card(self, listing_id: str, text: str) -> None:
+    def store_listing_card(
+        self, listing_id: str, text: str, *, evaluation_revision: int | None = None
+    ) -> None:
+        payload = {"text": text}
+        if evaluation_revision is not None:
+            payload["evaluation_revision"] = evaluation_revision
         response = self._request(
-            "PUT", LISTING_CARD_PATH.format(listing_id=listing_id), json={"text": text}
+            "PUT", LISTING_CARD_PATH.format(listing_id=listing_id), json=payload
         )
         require_status(response, 200, f"PUT {LISTING_CARD_PATH}")
 

@@ -6,13 +6,15 @@
 # The deploy workflow pipes this file over SSH, so the script that runs is always the one in
 # the commit being deployed. Each deploy builds a new release directory, switches the
 # `current` link to it and restarts the units. When a step fails, or a service is not healthy
-# in time, `current` goes back to the previous release and its units restart (D-4).
+# in time, normal deploys restore the previous release (D-4). The first 051d cutover
+# instead holds traffic and consumers for a compatible retry (see PRESENTATION.md).
 #
 # The paths, the service user and the health timeout can be overridden, so the tests run this
 # script in a temporary directory with stub commands.
 set -Eeuo pipefail
 
 commit=${1:?usage: deploy.sh <commit>}
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "expected a full commit SHA" >&2; exit 1; }
 repo_url=${TURBOBID_REPO_URL:?TURBOBID_REPO_URL is required}
 root=${TURBOBID_ROOT:-/opt/turbobid}
 config_dir=${TURBOBID_CONFIG_DIR:-/etc/turbobid}
@@ -23,7 +25,15 @@ releases_to_keep=3
 
 # Nanoseconds keep releases in deploy order when sorted by name.
 release="$root/releases/$(date -u +%Y%m%d%H%M%S%N)-${commit:0:12}"
+trusted="$config_dir/deployments/${release##*/}"
+install -d -m 0755 "$config_dir"
+exec 9>"$config_dir/deploy.lock"
+flock -n 9 || { echo "another deployment is running" >&2; exit 1; }
 previous_release=$(readlink "$root/current" || true)
+candidate=$(mktemp -d "$config_dir/.candidate.XXXXXXXX")
+trap 'rm -rf "$candidate"' EXIT
+cutover_started=false
+restore_settings=false
 step="start"
 switched=false
 
@@ -34,6 +44,8 @@ as_service_user() { sudo --user="$service_user" --set-home -- "$@"; }
 # The lines of deploy/services whose directory exists in the release (D-6).
 services_in() {
   local release_dir=$1 unit directory health migrations
+  local files="$config_dir/deployments/${1##*/}"
+  [[ -d "$files" ]] || files=$trusted
   while read -r unit directory health migrations; do
     [[ -z "$unit" || "$unit" == \#* ]] && continue
     if [[ -d "$release_dir/$directory" ]]; then
@@ -41,7 +53,7 @@ services_in() {
     else
       log "skipping $unit: $directory is not in this release"
     fi
-  done < "$release_dir/deploy/services"
+  done < "$files/deploy/services"
 }
 
 units_in() {
@@ -50,13 +62,15 @@ units_in() {
 }
 
 fetch_release() {
-  if [[ -d "$root/repo.git" ]]; then
-    as_service_user git -C "$root/repo.git" fetch --quiet --prune
-  else
-    as_service_user git clone --quiet --mirror "$repo_url" "$root/repo.git"
-  fi
+  local repo="$config_dir/source.git"
+  install -d -m 0700 "$repo" "$config_dir/deployments" "$trusted"
+  git init --quiet --bare "$repo"
+  git -C "$repo" fetch --quiet --depth=1 "$repo_url" "$commit"
+  [[ $(git -C "$repo" rev-parse FETCH_HEAD) == "$commit" ]]
+  # Extract independently before running any build as the service account.
+  git -C "$repo" archive "$commit" deploy | tar -x -C "$trusted"
   as_service_user mkdir -p "$release"
-  as_service_user git -C "$root/repo.git" archive "$commit" | as_service_user tar -x -C "$release"
+  git -C "$repo" archive "$commit" | as_service_user tar -x -C "$release"
 }
 
 install_dependencies() {
@@ -68,13 +82,39 @@ build_web() {
   (cd "$release/web" && as_service_user npm ci --no-audit --no-fund && as_service_user npm run build)
 }
 
-write_environment() {
-  install -d -m 0755 "$config_dir"
+prepare_environment() {
   aws ssm get-parameters-by-path --region "$aws_region" --path /turbobid/ --recursive \
     --with-decryption --output json \
-    | python3 "$release/deploy/write_environment.py" \
-      --settings "$release/deploy/settings.env" --output-dir "$config_dir"
-  chown "$service_user:" "$config_dir/turbobid.env"
+    | python3 "$trusted/deploy/write_environment.py" \
+      --settings "$trusted/deploy/settings.env" --output-dir "$candidate"
+}
+
+publish_environment() {
+  chown "$service_user:" "$candidate/turbobid.env"
+  mv -f "$candidate/proxy.env" "$config_dir/proxy.env"
+  mv -f "$candidate/backup.env" "$config_dir/backup.env"
+  mv -f "$candidate/turbobid.env" "$config_dir/turbobid.env"
+}
+
+snapshot_environment() {
+  local file
+  for file in turbobid.env proxy.env backup.env; do
+    if [[ -f "$config_dir/$file" ]]; then
+      cp -p "$config_dir/$file" "$candidate/$file.previous"
+    fi
+  done
+  restore_settings=true
+}
+
+restore_environment() {
+  local file
+  for file in turbobid.env proxy.env backup.env; do
+    if [[ -f "$candidate/$file.previous" ]]; then
+      mv -f "$candidate/$file.previous" "$config_dir/$file" || return 1
+    else
+      rm -f "$config_dir/$file" || return 1
+    fi
+  done
 }
 
 run_migrations() {
@@ -94,9 +134,11 @@ switch_current() {
 }
 
 restart_units() {
-  local units
+  local units files="$config_dir/deployments/${1##*/}"
+  # The first rollback after adopting the trusted checkout has no earlier copy.
+  [[ -d "$files" ]] || files=$trusted
   mapfile -t units < <(units_in "$1")
-  "$1/deploy/install_configuration.sh" "$1"
+  "$files/deploy/install_configuration.sh" "$files"
   systemctl enable --quiet "${units[@]}" turbobid-backup.timer
   systemctl restart "${units[@]}"
   systemctl reload caddy
@@ -132,15 +174,24 @@ check_health() {
 }
 
 remove_old_releases() {
-  local current_target old
+  local current_target old pinned="" pin="$config_dir/presentation-backups/pinned"
+  if [[ -f "$pin" ]]; then
+    read -r pinned < "$pin" || return 1
+  fi
   current_target=$(readlink "$root/current")
-  find "$root/releases" -mindepth 1 -maxdepth 1 -type d | sort | head -n -"$releases_to_keep" \
-    | while read -r old; do
-      [[ "$old" == "$current_target" ]] || rm -rf "$old"
+  find "$root/releases" -mindepth 1 -maxdepth 1 -type d -print0 | sort -z \
+    | head -z -n -"$releases_to_keep" | while IFS= read -r -d '' old; do
+      [[ "$old" == "$current_target" || "$old" == "$pinned" ]] ||
+        rm -rf "$old" "$config_dir/deployments/${old##*/}"
     done
 }
 
 roll_back() {
+  if [[ "$restore_settings" == true ]] && ! restore_environment; then
+    trap - EXIT
+    log "Environment restore failed. Recover settings from $candidate before restarting."
+    return 1
+  fi
   if [[ "$switched" != true ]]; then
     log "the previous release kept serving; nothing was switched"
   elif [[ -z "$previous_release" ]]; then
@@ -155,7 +206,7 @@ roll_back() {
       log "the previous release is not healthy either"
     fi
   fi
-  rm -rf "$release"
+  rm -rf "$release" "$trusted"
 }
 
 on_failure() {
@@ -166,7 +217,9 @@ on_failure() {
   trap - ERR
   set +e
   log "FAILED at step: $step"
-  roll_back
+  if [[ "$cutover_started" != true ]]; then
+    roll_back
+  fi
   exit 1
 }
 trap on_failure ERR
@@ -177,17 +230,27 @@ step="install dependencies"
 install_dependencies
 step="build the web app"
 build_web
-step="write the environment file"
-write_environment
-step="run the migrations"
-run_migrations
-step="switch current"
-switch_current "$release"
-switched=true
-step="restart the units"
-restart_units "$release"
-step="check health"
-check_health "$release"
+step="validate publication settings and host marker"
+prepare_environment
+mode=$(python3 "$trusted/deploy/publication_mode.py" "$config_dir" "$candidate")
+if [[ "$mode" == cutover ]]; then
+  source "$trusted/deploy/presentation.sh"
+  cut_over </dev/null
+else
+  [[ "$mode" == normal ]]
+  step="write the environment file"
+  snapshot_environment
+  publish_environment
+  step="run the migrations"
+  run_migrations
+  step="switch current"
+  switch_current "$release"
+  switched=true
+  step="restart the units"
+  restart_units "$release"
+  step="check health"
+  check_health "$release"
+fi
 
 trap - ERR
 remove_old_releases || log "could not remove old releases"

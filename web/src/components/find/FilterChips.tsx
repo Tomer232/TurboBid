@@ -4,20 +4,20 @@ import { useId, type ReactNode } from "react";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { useFormats, type Formats } from "@/i18n/format";
 import { Button } from "@/components/ui/button";
-import { BADGE_ORDER, type FindFilters } from "@/lib/api/types";
+import { BADGE_ORDER, type FindFilters, type FindGuidance } from "@/lib/api/types";
 
 // A filter chip with its remove control: a rounded outline, not a status pill.
 // What the agent understood, in its lilac.
-const CHIP = "type-body-sm inline-flex items-center gap-1 rounded-[2px] border border-agent-ink/40 bg-agent-tint ps-2.5 pe-1";
+const CHIP = "type-body-sm inline-flex max-w-full items-center gap-1 rounded-[2px] border border-agent-ink/40 bg-agent-tint ps-2.5 pe-1";
 
 interface Chip {
-  filter: keyof FindFilters;
+  filter: string;
   label: ReactNode;
 }
 
 /** One chip per filter that was set, in F-1's order. A list of values reads as "any of". */
 function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, formats: Formats): Chip[] {
-  const { max_price, min_year, body_type, fuel, gearbox, min_seats, max_owners, make, no_red, green } = filters;
+  const { max_price, min_year, body_type, fuel, gearbox, min_seats, max_owners, make, min_seller_level, no_red, green } = filters;
   const chips: Chip[] = [];
   if (max_price != null) {
     chips.push({ filter: "max_price", label: t.rich("find.chips.max_price", { price: formats.price(max_price), ...BIDI_TAGS }) });
@@ -31,6 +31,7 @@ function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, fo
   if (min_seats != null) chips.push({ filter: "min_seats", label: t("find.chips.min_seats", { count: min_seats }) });
   if (max_owners != null) chips.push({ filter: "max_owners", label: t("find.chips.max_owners", { count: max_owners }) });
   if (make) chips.push({ filter: "make", label: t.rich("find.chips.make", { make, ...BIDI_TAGS }) });
+  if (min_seller_level != null) chips.push({ filter: "min_seller_level", label: t("find.chips.min_seller_level", { level: min_seller_level }) });
   if (no_red) chips.push({ filter: "no_red", label: t("find.chips.no_red") });
   const greenBadges = BADGE_ORDER.filter((badge) => green?.includes(badge));
   if (greenBadges.length > 0) {
@@ -40,17 +41,21 @@ function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, fo
 }
 
 interface FilterChipsProps {
+  criteria?: FindGuidance["criteria"];
   filters: FindFilters;
-  onRemove: (filter: keyof FindFilters) => void;
+  onRemove: (filter: string) => void;
 }
 
 /** FC-2, HM-14, HM-15, OC-6: the filters the API applied, as chips in the page's language, each
  * with a remove control named after its chip. Nothing when no filter was set. */
-export function FilterChips({ filters, onRemove }: FilterChipsProps) {
+export function FilterChips({ filters, criteria, onRemove }: FilterChipsProps) {
   const t = useTranslations();
   const formats = useFormats();
   const id = useId();
   const chips = chipsOf(filters, t, formats);
+  for (const { key, label } of criteria ?? []) {
+    chips.push({ filter: key, label: <bdi dir="auto" className="foreign wrap-anywhere">{label}</bdi> });
+  }
   if (chips.length === 0) return null;
 
   return (

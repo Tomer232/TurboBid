@@ -25,6 +25,43 @@
   --breakpoint-sm: 600px;
   --breakpoint-md: 700px;
   --breakpoint-lg: 1000px;
+  /* Spec 049: the chat column beside the page. */
+  --breakpoint-xl: 1200px;
+
+  /* SH-1: the header wheel. A turn takes 1.4s; settling eases two spokes on, starting at the
+     turning speed so the stop has no jolt; the smoke puffs once as the page opens. */
+  --animate-wheel-spin: wheel-spin 1.4s linear infinite;
+  --animate-wheel-settle: wheel-settle 1.12s cubic-bezier(0.33, 0.66, 0.66, 1);
+  --animate-wheel-puff: wheel-puff 1.1s ease-out both;
+
+  @keyframes wheel-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes wheel-settle {
+    to {
+      transform: rotate(144deg);
+    }
+  }
+
+  @keyframes wheel-puff {
+    0% {
+      transform: scale(0.25);
+      opacity: 0;
+    }
+    35% {
+      transform: scale(1.04);
+      opacity: 1;
+    }
+    65% {
+      transform: scale(0.92);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
 }
 
 @theme inline {

@@ -1,0 +1,33 @@
+{
+  "source": "mock",
+  "snapshots": {
+    "B001.1": {
+      "version": "boundary-unit-test",
+      "inventory": {
+        "cap": {"live": "yes", "body": "suv", "price": 80000},
+        "over": {"live": "yes", "body": "suv", "price": 80001},
+        "wrong-body": {"live": "yes", "body": "sedan", "price": 80000}
+      }
+    }
+  },
+  "observations": {
+    "B001.1.en": {
+      "text": "SUV up to 80K",
+      "response": {
+        "intent": "find", "language": "en", "ranking": "blended",
+        "filters": {"body_type": ["suv"], "max_price": 80000},
+        "results": [{"listing": {"id": "cap"}, "why": "SUV at the budget limit"}]
+      },
+      "eligible_ids": ["cap"], "factual_ids": ["cap"]
+    },
+    "B001.1.he": {
+      "text": "ג׳יפון עד 80 אלף",
+      "response": {
+        "intent": "find", "language": "he", "ranking": "trust_only",
+        "filters": {"body_type": ["suv"], "max_price": 80001},
+        "results": [{"listing": {"id": "over"}, "why": "ג׳יפון"}]
+      },
+      "eligible_ids": ["over"], "factual_ids": ["over"]
+    }
+  }
+}

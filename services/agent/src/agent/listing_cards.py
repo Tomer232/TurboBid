@@ -35,12 +35,20 @@ def put_listing_card(
                 Chunk.kind == ChunkKind.listing_card, Chunk.listing_id == listing_id
             )
         )
+        if (
+            card is not None
+            and card.card_revision is not None
+            and (body.evaluation_revision is None or body.evaluation_revision <= card.card_revision)
+        ):
+            return ListingCardStored(embedded=False)
         if card is not None and card.embedded_text == body.text:
+            card.card_revision = body.evaluation_revision
             return ListingCardStored(embedded=False)
         vector = bedrock.embed(body.text, {"listing_id": str(listing_id)}).vector
         if card is None:
             card = Chunk(kind=ChunkKind.listing_card, listing_id=listing_id)
             db.add(card)
+        card.card_revision = body.evaluation_revision
         card.text = card.embedded_text = body.text
         card.embedding = vector
         card.embedding_model_id = bedrock.model.model_id

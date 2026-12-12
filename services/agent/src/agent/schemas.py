@@ -5,7 +5,7 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -66,6 +66,7 @@ DocumentCheckAttempt = Annotated[StrictInt, Field(ge=1, le=2_147_483_647)]
 
 
 class ListingCardIn(RequestModel):
+    evaluation_revision: StrictInt | None = Field(default=None, ge=1)
     text: Annotated[StrictStr, Field(min_length=1, max_length=20_000)]
 
 
@@ -124,6 +125,7 @@ class ListingSearchResults(BaseModel):
 
 
 class CardSearchIn(RequestModel):
+    revisions: dict[uuid.UUID, StrictInt] | None = None
     query: QueryText
     listing_ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=200)]
     top_k: Annotated[StrictInt, Field(ge=1, le=TOP_K_MAX)] = 5
@@ -300,6 +302,7 @@ class FactIn(RequestModel):
 
 
 class BadgeReasonIn(RequestModel):
+    text: str | None = None
     rule_id: ShortText
     level: BadgeReasonLevel
     params: dict[str, Any]
@@ -320,9 +323,9 @@ class SellerStatementIn(RequestModel):
     replied_at: datetime
 
 
-# Every verified fact of a listing: up to 10 read documents of at most 283 catalogue fields
-# each (spec 037), plus its registry and seller facts with room for open recalls.
-MAX_LISTING_FACTS = 3000
+# Every verified fact of a listing: up to 10 read documents of at most 327 catalogue fields
+# each (spec 037, 051a), plus its registry and seller facts with room for open recalls.
+MAX_LISTING_FACTS = 3400
 
 
 class AnswerIn(RequestModel):
@@ -429,6 +432,10 @@ class FindFilters(RequestModel):
     """F-1: the filter set of `search_listings`. Every field is optional; a list means
     "any of". Absent fields are left out of the response."""
 
+    min_seller_level: StrictInt | None = Field(
+        default=None, ge=1, le=3, exclude_if=lambda v: v is None
+    )
+
     max_price: Annotated[StrictInt, Field(ge=1, description="NIS")] | None = None
     min_year: StrictInt | None = None
     body_type: Annotated[list[BodyType], Field(min_length=1)] | None = None
@@ -439,6 +446,122 @@ class FindFilters(RequestModel):
     make: Annotated[StrictStr, Field(min_length=1, max_length=100)] | None = None
     no_red: StrictBool | None = None
     green: Annotated[list[BadgeName], Field(min_length=1)] | None = None
+
+
+class Powertrain(enum.StrEnum):
+    """Spec 050.2: a drive subtype the registry can prove. `hybrid` is a hybrid that does
+    not plug in."""
+
+    battery_electric = "battery_electric"
+    hybrid = "hybrid"
+    plug_in_hybrid = "plug_in_hybrid"
+
+
+class CarCategory(enum.StrEnum):
+    """Spec 050.2, 048 S2: a category backed by the reviewed sports model rules."""
+
+    sports = "sports"
+    hot_hatch = "hot_hatch"
+
+
+ShortName = Annotated[StrictStr, Field(min_length=1, max_length=40)]
+NameList = Annotated[list[ShortName], Field(min_length=1, max_length=5)]
+# A registry model or trim name has Latin letters or digits ("COROLLA", "MX5", "S LINE").
+RegistryName = Annotated[StrictStr, Field(min_length=1, max_length=40, pattern="[0-9A-Za-z]")]
+RegistryNameList = Annotated[list[RegistryName], Field(min_length=1, max_length=5)]
+
+
+class FindConstraints(RequestModel):
+    """Spec 050.2: the hard conditions F-1 has no field for. Every bound is inclusive and
+    in whole units (NIS, km, model year, seats, owners, horsepower); a list means "any of"
+    and an `exclude_` list means "none of". A car with an unknown value never matches."""
+
+    min_price: Annotated[StrictInt, Field(ge=1)] | None = None
+    min_mileage_km: Annotated[StrictInt, Field(ge=0, le=999_999)] | None = None
+    max_mileage_km: Annotated[StrictInt, Field(ge=0, le=999_999)] | None = None
+    max_year: Annotated[StrictInt, Field(ge=1900, le=2100)] | None = None
+    max_seats: Annotated[StrictInt, Field(ge=2, le=9)] | None = None
+    min_owners: Annotated[StrictInt, Field(ge=1, le=9)] | None = None
+    min_horsepower: Annotated[StrictInt, Field(ge=1, le=2000)] | None = None
+    max_horsepower: Annotated[StrictInt, Field(ge=1, le=2000)] | None = None
+    makes: NameList | None = None
+    exclude_makes: NameList | None = None
+    models: RegistryNameList | None = None
+    exclude_models: RegistryNameList | None = None
+    trims: RegistryNameList | None = None
+    exclude_fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
+    exclude_body_type: Annotated[list[BodyType], Field(min_length=1)] | None = None
+    powertrain: Annotated[list[Powertrain], Field(min_length=1)] | None = None
+    category: CarCategory | None = None
+    exclude_category: Literal["sports"] | None = None
+
+
+class FindPreferences(RequestModel):
+    """Spec 050.2, 048 S4: conditions that only move a car up the order."""
+
+    max_price: Annotated[StrictInt, Field(ge=1)] | None = None
+    max_owners: Annotated[StrictInt, Field(ge=1, le=9)] | None = None
+    min_year: Annotated[StrictInt, Field(ge=1900, le=2100)] | None = None
+    max_mileage_km: Annotated[StrictInt, Field(ge=0, le=999_999)] | None = None
+    fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
+    exclude_fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
+    powertrain: Annotated[list[Powertrain], Field(min_length=1)] | None = None
+    body_type: Annotated[list[BodyType], Field(min_length=1)] | None = None
+    gearbox: Gearbox | None = None
+    make: ShortName | None = None
+    green: Annotated[list[BadgeName], Field(min_length=1)] | None = None
+
+
+class UnsupportedTopic(enum.StrEnum):
+    """Spec 050.2, 048 §08: a request no listing evidence can settle."""
+
+    reliability = "reliability"
+    safety = "safety"
+    family = "family"
+    city = "city"
+    luxury = "luxury"
+    economy = "economy"
+    driving_enjoyment = "driving_enjoyment"
+    accident_free = "accident_free"
+    future_repairs = "future_repairs"
+    insurance_cost = "insurance_cost"
+    winning_price = "winning_price"
+    driving_range = "driving_range"
+    foreign_currency = "foreign_currency"
+    combined_alternatives = "combined_alternatives"
+    engine_size = "engine_size"
+    opening_price = "opening_price"
+    styling = "styling"
+    other = "other"
+
+
+class UnsupportedRequest(BaseModel):
+    topic: UnsupportedTopic
+    required: bool = Field(description="True for a requirement, false for a preference")
+
+
+class AmbiguityKind(enum.StrEnum):
+    """Spec 050.2, 048 S5: two readings that would find different cars."""
+
+    bare_number = "bare_number"  # "SUV 100": a price, or something else?
+    distance_kind = "distance_kind"  # "up to 300 miles": odometer or driving range?
+    price_tolerance = "price_tolerance"  # "around ₪75,000": a cap or a target?
+    gearbox_conflict = "gearbox_conflict"  # "manual only, automatic only"
+
+
+class DistanceUnit(enum.StrEnum):
+    km = "km"
+    mi = "mi"
+
+
+class Ambiguity(BaseModel):
+    """The one question to ask. `amount` is the number as the visitor gave it, already
+    multiplied out when they wrote thousands ("80k" is 80000)."""
+
+    kind: AmbiguityKind
+    amount: int | None = Field(default=None, ge=0, le=99_999_999)
+    unit: DistanceUnit | None = Field(default=None, description="Only for distance_kind")
+    thousands: bool = Field(default=False, description="The visitor wrote k, K or אלף")
 
 
 class DroppedFilter(BaseModel):
@@ -461,6 +584,18 @@ class FindFiltersOut(BaseModel):
         description="`sell` when the visitor talks about a car of their own; else `find`"
     )
     dropped: list[DroppedFilter] = Field(description="Fields the model filled with a bad value")
+    constraints: FindConstraints = Field(
+        default_factory=FindConstraints, description="Spec 050.2: hard conditions beyond F-1"
+    )
+    preferences: FindPreferences = Field(
+        default_factory=FindPreferences, description="Spec 050.2: conditions that only rank"
+    )
+    unsupported: list[UnsupportedRequest] = Field(
+        default_factory=list, description="Spec 050.2: requests no listing evidence settles"
+    )
+    ambiguity: Ambiguity | None = Field(
+        default=None, description="Spec 050.2: set when one question must come first"
+    )
 
 
 # ---------- sell in chat (spec 024a) ----------

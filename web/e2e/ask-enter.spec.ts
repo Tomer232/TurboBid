@@ -111,8 +111,8 @@ test("CB-6: before the page hydrates, Enter in the bar neither navigates nor rel
   }
 
   await expect(page.getByRole("button", { name: button, exact: true })).toBeEnabled();
+  await expect(input).toHaveValue(question);
   const sent = page.waitForRequest(isQuestionPost);
-  await input.fill(question);
   await input.press("Enter");
   expect((await sent).postDataJSON()).toEqual({ text: question });
   expect(pageLoads).toEqual([]);

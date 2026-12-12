@@ -1,6 +1,8 @@
 import { apiRequest, jsonBody } from "./request";
 import type {
   AwaitingReplyList,
+  BadgeActionChoiceIn,
+  BadgeActionsOut,
   BidPage,
   BidPlacedOut,
   DocumentOut,
@@ -133,6 +135,14 @@ export function recheckDocument(listingId: string, documentId: string): Promise<
   });
 }
 
+/** 051c: the seller's answer to one private action, bound to the evaluation they saw. */
+export function chooseBadgeAction(listingId: string, actionId: string, choice: BadgeActionChoiceIn): Promise<BadgeActionsOut> {
+  return apiRequest(`${listingPath(listingId)}/badge-actions/${encodeURIComponent(actionId)}`, {
+    method: "PUT",
+    ...jsonBody(choice),
+  });
+}
+
 /** One page is enough for a person's own listings and bids: the API's largest. */
 const LARGEST_PAGE = "page_size=100";
 
@@ -150,8 +160,12 @@ export function getMyNotifications(page = 1, pageSize = 20): Promise<MyNotificat
   return apiRequest(`${MY_NOTIFICATIONS}?page=${page}&page_size=${pageSize}`, { cache: "no-store" });
 }
 
-export function markMyNotificationRead(id: string, signal: AbortSignal): Promise<UnreadCountOut> {
-  return apiRequest(`${MY_NOTIFICATIONS}/${encodeURIComponent(id)}/read`, { method: "POST", signal });
+export function markMyNotificationRead(id: string): Promise<UnreadCountOut> {
+  return apiRequest(`${MY_NOTIFICATIONS}/${encodeURIComponent(id)}/read`, { method: "POST" });
+}
+
+export function markAllMyNotificationsRead(): Promise<UnreadCountOut> {
+  return apiRequest(`${MY_NOTIFICATIONS}/read`, { method: "POST" });
 }
 
 // ---------- questions (Q-1, Q-4) ----------

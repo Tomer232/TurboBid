@@ -85,7 +85,9 @@ def engine(app: FastAPI) -> Engine:
 
 @pytest.fixture
 def install_bedrock(app: FastAPI) -> Callable[..., BedrockClient]:
-    """Point the app at a Bedrock client over a fake runtime; no retry waits."""
+    """Point the app at a Bedrock client over a fake runtime; no retry waits. The app lives
+    for the whole session, so its find caches start empty with each new client: a result
+    remembered from an earlier test's fake would otherwise answer this one."""
 
     def _install(
         runtime: FakeBedrockRuntime, tracer: Tracer | None = None, model_id: str = MODEL_ID
@@ -97,6 +99,8 @@ def install_bedrock(app: FastAPI) -> Callable[..., BedrockClient]:
             sleep=lambda _seconds: None,
         )
         app.state.bedrock = client
+        app.state.find_filters_cache.clear()
+        app.state.card_query_vectors.clear()
         return client
 
     return _install

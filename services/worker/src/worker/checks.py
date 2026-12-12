@@ -205,9 +205,14 @@ def _evaluate(
         return listings.evaluate(listing_id, check_attempt, review_colour=review_colour)
 
 
-def _store_card(listing_id: str, card_text: str, agent: AgentClient) -> None:
+def _store_card(listing_id: str, evaluation: Evaluation, agent: AgentClient) -> None:
     with logged_step("store_listing_card", listing_id):
-        agent.store_listing_card(listing_id, card_text)
+        if evaluation.evaluation_revision is None:
+            agent.store_listing_card(listing_id, evaluation.card_text)
+        else:
+            agent.store_listing_card(
+                listing_id, evaluation.card_text, evaluation_revision=evaluation.evaluation_revision
+            )
 
 
 def _transition(
@@ -234,7 +239,7 @@ def _refresh_badges(
             extra={"listing_id": listing_id, "route": f"POST {EVALUATE_PATH}"},
         )
         raise UnexpectedResponse("evaluate returned blocked for a live listing")
-    _store_card(listing_id, evaluation.card_text, agent)
+    _store_card(listing_id, evaluation, agent)
 
 
 # ---------- flows ----------
@@ -318,7 +323,7 @@ def _failure_of_checks(
         if evaluation.blocked is not None:
             _log_block(evaluation.blocked, listing.id)
             return _reason(evaluation.blocked.code, evaluation.blocked.details)
-        _store_card(listing.id, evaluation.card_text, agent)
+        _store_card(listing.id, evaluation, agent)
     except AiUnavailable:
         return _reason("ai_unavailable")
     except RejectedRequest as exc:
@@ -433,19 +438,36 @@ def recheck_removed_document(
     listing_id: str, document_id: str, listings: ListingClient, agent: AgentClient
 ) -> None:
     """`document.removed`, O-10 to O-13 (D-15): listing-service already deleted the facts
-    with the document; drop its chunks, then refresh the badges."""
+    with the document. Its chunks and text go whatever the listing's status, since a failed
+    or earlier check may have stored them (043 RT-1); only a live listing has badges to
+    refresh."""
     listing = listings.get_listing(listing_id)
-    if listing is None:
+    with _rejections_logged(listing_id):
+        with logged_step("delete_document_chunks", listing_id, document_id=document_id):
+            agent.delete_document_chunks(document_id)
+        if listing is not None and listing.status == LIVE:
+            _refresh_badges(listing.id, listings, agent, review_colour=True)
+
+
+def refresh_after_seller_answer(
+    listing_id: str, evaluation_revision: int, listings: ListingClient, agent: AgentClient
+) -> None:
+    """Reconcile a queued answer or card against current evidence, never event contents.
+
+    The seller form also advances on private dismissals. Only a newer publication
+    supersedes this work. Equal card deliveries are idempotent at the agent.
+    """
+    listing = _live_listing(listing_id, listings)
+    if listing is None or listing.evaluation_revision is None:
         return
-    if listing.status == "closed":
-        agent.delete_document_chunks(document_id)
-        return
-    if listing.status != LIVE:
+    published = listing.publication_revision
+    if published is None:
+        # Before 051d the worker only knew the seller form revision.
+        published = listing.evaluation_revision
+    if not published <= evaluation_revision <= listing.evaluation_revision:
         return
     with _rejections_logged(listing.id):
-        with logged_step("delete_document_chunks", listing.id, document_id=document_id):
-            agent.delete_document_chunks(document_id)
-        _refresh_badges(listing.id, listings, agent, review_colour=True)
+        _refresh_badges(listing.id, listings, agent)
 
 
 def recheck_photos(listing_id: str, listings: ListingClient, agent: AgentClient) -> None:

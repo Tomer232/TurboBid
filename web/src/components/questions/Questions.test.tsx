@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ListingDocumentOut, ListingStatus, QuestionOut, UserOut } from "@/lib/api/types";
 import {
   CLAIMS_ANSWER,
@@ -11,6 +11,8 @@ import {
   QUESTION_IDS,
   SELLER,
 } from "../../../test/fixtures.mjs";
+import { ConversationProvider, useConversation } from "@/components/conversation/ConversationProvider";
+import { comparedCarOf } from "@/lib/conversation";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { AwaitingReplies } from "./AwaitingReplies";
 import { CarQuestions } from "./CarQuestions";
@@ -34,7 +36,7 @@ function renderSection({
   questions = liveListingQuestions(NOW), user = null, locale = "en", status = "live", documents = LISTING.documents,
 }: SectionOptions = {}) {
   return renderInApp(
-    <CarQuestions listingId={LISTING.id} sellerId={SELLER.id} live={status === "live"} initialQuestions={questions}>
+    <CarQuestions listingId={LISTING.id} sellerId={SELLER.id} live={status === "live"} initialQuestions={questions} car={comparedCarOf(LISTING, "Mazda 3")}>
       <QuestionsSection sellerId={SELLER.id} documents={documents} facts={LISTING.facts} />
     </CarQuestions>,
     { user, locale },
@@ -254,6 +256,71 @@ describe("a long Q&A list and its sources (spec 046 RV-9)", () => {
   });
 });
 
+/** Use the real conversation state for a buyer who inspected Toyota before opening Mazda. */
+function ViewedListings() {
+  const { viewCar } = useConversation();
+  const current = comparedCarOf(LISTING, "Mazda 3");
+  function visit() {
+    viewCar({ ...current, listingId: "earlier", title: "Toyota Corolla", names: ["Toyota", "Corolla", "טויוטה", "קורולה"] });
+    viewCar(current);
+  }
+  return (
+    <>
+      <button onClick={visit}>Visit both</button>
+      <CarQuestions listingId={LISTING.id} sellerId={SELLER.id} live initialQuestions={[]} car={current}>
+        <div />
+      </CarQuestions>
+    </>
+  );
+}
+
+function afterTwoVisits(locale: "he" | "en") {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  renderInApp(<ConversationProvider><ViewedListings /></ConversationProvider>, { user: BUYER, locale });
+  fireEvent.click(screen.getByRole("button", { name: "Visit both" }));
+  const input = screen.getByRole("textbox");
+  return (text: string) => {
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.submit(input.closest("form")!);
+    return input;
+  };
+}
+
+describe("Q-7, 049 §7: references to other cars stay private", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it.each([
+    ["en", "Does this cost more than the Toyota I just viewed?"],
+    ["he", "האם זה יותר יקר מהקודם?"],
+    ["en", "Would I pay less for the Corolla?"],
+    ["he", "ומה לגבי הטויוטה?"],
+    ["en", "Is it faster than that Honda?"],
+    ["en", "Honda vs Ford?"],
+    ["he", "האם הוא חסכוני יותר מהמיצובישי?"],
+  ] as const)("holds the draft without posting or guessing the pair in %s: %s", (locale, text) => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    const submit = afterTwoVisits(locale);
+    expect(submit(text)).toHaveValue(text);
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["en", "Is the mileage accurate vs the odometer?"],
+    ["he", "האם יש לרכב הזה היסטוריית טיפולים?"],
+    ["he", "האם הקילומטראז׳ נכון לעומת מד המרחק?"],
+    ["en", "Does this Mazda have more than 100,000 km?"],
+    ["en", "How many previous owners did this car have?"],
+  ] as const)("posts only the current-car question in %s: %s", (locale, text) => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockReturnValue(deferred<Response>().promise);
+    afterTwoVisits(locale)(text);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`/api/listing/listings/${LISTING.id}/questions`);
+    expect(JSON.parse(String(init?.body))).toEqual({ text });
+  });
+});
+
 describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
   it("AC-5: one input with the car's placeholder and one Ask button, after the list", () => {
     renderSection({ user: BUYER });
@@ -293,6 +360,31 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
     );
     expect(screen.getByLabelText("Ask about this car")).toHaveValue("Were there claims?");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["en", "Which of the two cars is cheaper?", false],
+    ["he", "מה ההבדל בין שתי המכוניות?", false],
+    ["en", "Which one is better?", true],
+    ["he", "איזה מהם עדיף?", true],
+  ] as const)("Q-7, 049 §7: never posts a private or ambiguous comparison in %s: %s", (locale, text, ambiguous) => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    renderSection({ user: BUYER, locale });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.submit(input.closest("form")!);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(input).toHaveValue(ambiguous ? text : "");
+    if (ambiguous) expect(screen.getByRole("alert")).toBeVisible();
+  });
+
+  it("Q-7: comparing mileage to the odometer is a question about this listing", () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockReturnValue(deferred<Response>().promise);
+    renderSection({ user: BUYER });
+    const text = "Is the mileage accurate vs the odometer?";
+    typeQuestion(text);
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ text });
   });
 
   it("AC-26: client checks mirror 3 to 500 characters, before any request", () => {

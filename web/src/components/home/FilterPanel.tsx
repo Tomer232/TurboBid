@@ -20,7 +20,7 @@ export function FilterPanel({ query: queryString }: { query: string }) {
   const query = new URLSearchParams(queryString);
   const value = (name: string) => query.get(name) ?? "";
   const count = countPanelFilters(query);
-  const kept = ["status", "sort", "no_red"].filter((name) => query.has(name));
+  const kept = ["status", "sort", "no_red", "min_seller_level"].filter((name) => query.has(name));
   const green = query.getAll("green");
 
   return (

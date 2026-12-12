@@ -55,17 +55,71 @@
     "show_more": "הצגת עוד התראות",
     "retry": "ניסיון חוזר",
     "empty": "אין עדיין התראות. גם הודעות דוא״ל על המודעות, ההצעות והשאלות שלך יופיעו כאן.",
+    "close": "סגירת ההתראות",
+    "mark_all_read": "סימון הכול כנקרא",
+    "loading": "ההתראות נטענות",
+    "view_all": "לכל ההתראות",
     "kinds": {
-      "listing_live": { "title": "המכירה שלך נפתחה", "description": "עבור <foreign>{car}</foreign>" },
-      "check_failed": { "title": "הבדיקות נכשלו", "description": "עבור <foreign>{car}</foreign>" },
-      "outbid": { "title": "התקבלה הצעה גבוהה משלך", "description": "על <foreign>{car}</foreign>" },
-      "question_for_seller": { "title": "שאלה חדשה", "description": "על <foreign>{car}</foreign>" },
-      "question_answered": { "title": "השאלה שלך נענתה", "description": "בנוגע ל־<foreign>{car}</foreign>" },
-      "auction_won": { "title": "זכית במכירה", "description": "של <foreign>{car}</foreign>" },
-      "auction_sold": { "title": "המכירה הושלמה", "description": "עבור <foreign>{car}</foreign>" },
-      "auction_unsold": { "title": "המכירה הסתיימה ללא עסקה", "description": "עבור <foreign>{car}</foreign>" },
-      "bid_received": { "title": "הצעה חדשה", "description": "על <foreign>{car}</foreign>" },
-      "listing_changed": { "title": "המודעה עודכנה", "description": "עבור <foreign>{car}</foreign>" }
+      "listing_live": {
+        "title": "המכירה שלך נפתחה",
+        "description": "עבור <foreign>{car}</foreign>",
+        "details": "ההצעות פתוחות. במודעה אפשר לעקוב אחרי הצעות חדשות ולענות לשאלות של קונים.",
+        "action": "למודעה שלך"
+      },
+      "check_failed": {
+        "title": "הבדיקות נכשלו",
+        "description": "עבור <foreign>{car}</foreign>",
+        "details": "המודעה לא עברה את הבדיקות ולכן עדיין לא פורסמה. בעמוד המודעה אפשר לראות מה צריך לתקן.",
+        "action": "לתיקון המודעה"
+      },
+      "outbid": {
+        "title": "התקבלה הצעה גבוהה משלך",
+        "description": "על <foreign>{car}</foreign>",
+        "details": "קונה אחר הציע יותר ממך. כדי להוביל שוב, אפשר להציע מחדש לפני שהמכירה מסתיימת.",
+        "action": "להצעה חדשה"
+      },
+      "question_for_seller": {
+        "title": "שאלה חדשה",
+        "description": "על <foreign>{car}</foreign>",
+        "details": "קונה שאל על הרכב שלך. התשובה שלך תופיע במודעה לכל הקונים.",
+        "action": "למענה במודעה"
+      },
+      "question_answered": {
+        "title": "השאלה שלך נענתה",
+        "description": "בנוגע ל־<foreign>{car}</foreign>",
+        "details": "המוכר ענה על השאלה שלך. התשובה מופיעה במודעה.",
+        "action": "לקריאת התשובה"
+      },
+      "auction_won": {
+        "title": "זכית במכירה",
+        "description": "של <foreign>{car}</foreign>",
+        "details": "ההצעה שלך זכתה. המחיר הסופי מופיע במודעה, ובדוא״ל ששלחנו לך יש את פרטי הקשר של המוכר לתיאום העסקה.",
+        "action": "למודעה"
+      },
+      "auction_sold": {
+        "title": "המכירה הושלמה",
+        "description": "עבור <foreign>{car}</foreign>",
+        "details": "הרכב שלך נמכר. המחיר הסופי מופיע במודעה, ובדוא״ל ששלחנו לך יש את פרטי הקשר של הקונה לתיאום העסקה.",
+        "action": "למודעה"
+      },
+      "auction_unsold": {
+        "title": "המכירה הסתיימה ללא עסקה",
+        "description": "עבור <foreign>{car}</foreign>",
+        "details": "המכירה הסתיימה בלי עסקה. במודעה אפשר לראות איך היא הסתיימה.",
+        "action": "למודעה"
+      },
+      "bid_received": {
+        "title": "הצעה חדשה",
+        "description": "על <foreign>{car}</foreign>",
+        "details": "קונה הציע מחיר על הרכב שלך. במודעה מופיעים ההצעה הגבוהה ביותר והזמן שנותר.",
+        "action": "למודעה שלך"
+      },
+      "listing_changed": {
+        "title": "המודעה עודכנה",
+        "description": "עבור <foreign>{car}</foreign>",
+        "details": "נוסף מידע חדש, כמו מסמכים או בדיקות, על רכב שהצעת עליו. כדאי לעבור עליו לפני הצעה נוספת.",
+        "action": "למודעה"
+      }
     }
   },
   "language": {
@@ -114,6 +168,34 @@
     "skip_to_bar": "דילוג לשורת החיפוש",
     "skip_to_question_bar": "דילוג לשורת השאלות"
   },
+  "conversation": {
+    "heading": "שיחה",
+    "collapse": "הסתרת השיחה",
+    "reopen": "{count, plural, one {הצגת השיחה (הודעה אחת)} other {הצגת השיחה (# הודעות)}}",
+    "new": "שיחה חדשה",
+    "pane_label": "תצוגה",
+    "pane_chat": "צ׳אט",
+    "pane_results": "תוצאות",
+    "pane_car": "רכב",
+    "buyer_message": "כתבת:",
+    "reply": "תשובה:",
+    "asking_about": "שואלים על <foreign>{title}</foreign>",
+    "searching": "חיפוש בכל הרכבים הפעילים",
+    "refining": "מצמצמים את התוצאות שעל המסך",
+    "cannot_ask": "אי אפשר לשאול כאן על הרכב הזה.",
+    "divider_search": "חיפוש",
+    "updated": "התוצאות עודכנו",
+    "found": "{count, plural, =0 {אין רכב פעיל שמתאים} one {נמצא רכב פעיל אחד} other {נמצאו # רכבים פעילים}}",
+    "show_results": "הצגת התוצאות האלה",
+    "search_failed": "החיפוש הזה לא הצליח.",
+    "price": "מחיר נוכחי",
+    "compare_privately": "השוואה פרטית של שני הרכבים האחרונים",
+    "comparison_unclear": "השאלה לא פורסמה. אפשר להשוות בין שני הרכבים האחרונים באופן פרטי או לשאול על הרכב הזה בלבד.",
+    "comparison_heading": "לפי המודעה הפומבית של כל רכב",
+    "comparison_private": "ההשוואה הזו גלויה רק לך.",
+    "comparison_needs_two": "פתחו קודם שני רכבים, ואז בקשו להשוות ביניהם.",
+    "not_stated": "לא צוין"
+  },
   "find": {
     "label": "תיאור הרכב שמחפשים",
     "placeholder": "איזה רכב מחפשים?",
@@ -133,7 +215,8 @@
       "max_owners": "{count, plural, =1 {יד ראשונה} other {עד יד #}}",
       "make": "יצרן: <foreign>{make}</foreign>",
       "no_red": "בלי בדיקה אדומה",
-      "green": "ירוק: {badges}"
+      "green": "ירוק: {badges}",
+      "min_seller_level": "גילוי המוכר ברמה {level} ומעלה"
     },
     "why": {
       "separator": " · ",
@@ -240,7 +323,109 @@
         "clean": "לא נמצאו ממצאים חריגים במידע שהוצג.",
         "not_enough_shown": "אין מספיק מידע להערכת הרכב."
       }
-    }
+    },
+    "disclosure": {
+      "label": "גילוי המוכר",
+      "level": "גילוי המוכר {level} מתוך 3",
+      "no_basics": "גילוי המוכר —",
+      "no_basics_spoken": "גילוי המוכר: אין דרגה, רישיון הרכב ותמונת מד המרחק לא אומתו שניהם",
+      "conflict": "גילוי המוכר: סתירה שלא נפתרה",
+      "pending": "גילוי המוכר עוד לא נבדק",
+      "short_level": "מוכר {level}",
+      "short_no_basics": "מוכר —",
+      "short_conflict": "מוכר: סתירה",
+      "groups_done": "הושלמו: {groups}.",
+      "groups_none": "עוד לא הושלם אף רכיב."
+    },
+    "groups": {
+      "basics": "רישיון רכב ותמונת מד מרחק",
+      "service": "טיפול תקופתי",
+      "claims": "היסטוריית תביעות"
+    },
+    "group_state": {
+      "earned": "הושלם",
+      "missing": "עוד לא"
+    },
+    "car_headlines": {
+      "no_history": "אין מספיק מידע להערכה",
+      "partial_history": "היסטוריית רכב חלקית",
+      "clear_period": "לא נמצאו ממצאים חריגים בתקופה שנבדקה",
+      "collision_documented": "תאונה מתועדת משנת {year}",
+      "claim_extent_unknown": "נרשמה תביעה · היקף הנזק לא ידוע",
+      "service_gap": "אין תיעוד טיפול עדכני",
+      "missed_service": "המוכר אישר שטיפול לא בוצע",
+      "safety_repair": "נזק בטיחותי תוקן בשנת {year}",
+      "mileage_reversal": "הקילומטראז׳ ירד בין קריאות",
+      "serious_damage": "תועד נזק חמור"
+    },
+    "car_short": {
+      "no_history": "אין מספיק מידע",
+      "partial_history": "היסטוריה חלקית",
+      "clear_period": "תקין בתקופה שנבדקה",
+      "collision_documented": "תאונה מתועדת",
+      "claim_extent_unknown": "נרשמה תביעה",
+      "service_gap": "אין טיפול עדכני",
+      "missed_service": "טיפול לא בוצע",
+      "safety_repair": "נזק בטיחותי תוקן",
+      "mileage_reversal": "ירידה בקילומטראז׳",
+      "serious_damage": "נזק חמור"
+    },
+    "car_pending": "היסטוריית הרכב עוד לא נבדקה",
+    "notice_spoken": "יש הערה",
+    "detail": {
+      "seller_heading": "גילוי המוכר",
+      "car_heading": "היסטוריית הרכב",
+      "conflict": "שני מקורות סותרים זה את זה והמוכר לא יישב את הסתירה. הרכיבים שלמטה נשארים מושלמים.",
+      "requested": "התקופה שנבדקה לבעלות הנוכחית: {range}.",
+      "no_requested": "תחילת הבעלות הנוכחית לא ידועה, ולכן לא נבדקה תקופת תביעות.",
+      "covered": "מכוסה במסמכים: {ranges}.",
+      "uncovered": "אין מסמכים עבור: {ranges}.",
+      "nothing_covered": "אף מסמך לא מכסה חלק מהתקופה הזו.",
+      "covered_share": "{covered} מתוך {requested} ימים מכוסים.",
+      "current_heading": "הבעלות הנוכחית",
+      "earlier_heading": "בעלויות קודמות",
+      "earlier_note": "אומת לפני שהמוכר הנוכחי היה בעל הרכב.",
+      "earlier_event": "{date}: <event></event>",
+      "inspection": "הבדיקות האלה אינן מחליפות בדיקה עצמאית של הרכב לפני הקנייה.",
+      "not_checked": "לא נבדקו: אותנטיות המסמכים, ליקויים בטסט השנתי ותאונות שתוקנו ללא תביעת ביטוח."
+    },
+    "findings": {
+      "seller": {
+        "mileage_contradicts_odometer": "הקילומטראז׳ שהמוכר דיווח שונה מתמונת מד המרחק",
+        "licence_colour_mismatch": "צבע הרכב ברישיון שונה מהמרשם",
+        "licence_ownership_date_mismatch": "תאריכי הבעלות אינם תואמים",
+        "basics_earned": "הרישיון ותמונת מד המרחק התקבלו",
+        "basics_missing": "חסרה ראיה לרישיון או למד המרחק",
+        "service_earned": "תועד טיפול בבעלות הנוכחית ב־24 החודשים האחרונים",
+        "service_not_earned": "לא אומת טיפול אחרון בבעלות הנוכחית",
+        "claims_earned": "תיעוד התביעות עומד בסף הכיסוי",
+        "claims_not_earned": "כיסוי התביעות אינו מספיק"
+      },
+      "car": {
+        "mileage_rollback": "קריאת מד המרחק המאוחרת נמוכה יותר",
+        "total_loss_or_theft": "תועדה תביעת אובדן מוחלט או גניבה",
+        "serious_structural_damage": "תועד נזק מבני חמור",
+        "safety_fault": "תועד ליקוי בטיחותי חמור",
+        "safety_recall_open": "קריאת בטיחות פתוחה",
+        "significant_damage": "תועד תיקון נזק משמעותי",
+        "safety_damage_repaired": "נזק בטיחותי תוקן ונבדק",
+        "claim_unresolved": "נרשמה תביעה · היקף הנזק לא ידוע",
+        "body_repair_unresolved": "תועד תיקון מרכב בהיקף לא ידוע",
+        "minor_findings": "בבדיקה נרשמו ממצאים קלים",
+        "missed_service_confirmed": "המוכר אישר שלא בוצע טיפול",
+        "history_covered": "לא נמצאו ממצאים חריגים בתקופות שנבדקו בלבד",
+        "partial_history": "היסטוריית רכב חלקית",
+        "registry_only": "המרשם לבדו אינו מספיק לבדיקת ההיסטוריה",
+        "cosmetic_repair": "תועד תיקון קוסמטי",
+        "registry_modification": "שינוי במרשם",
+        "personal_import": "יבוא אישי",
+        "commercial_origin": "מקור מסחרי",
+        "service_recall_open": "קריאת שירות פתוחה",
+        "inspection_expired": "אין תאריך בדיקה עדכני",
+        "station_not_licensed": "רישיון מכון הבדיקה לא אומת"
+      }
+    },
+    "source_verified": "ראיה מאומתת"
   },
   "document_types": {
     "registry": "מאגר משרד התחבורה",
@@ -839,6 +1024,7 @@
       "ai_unavailable": "קורא המסמכים לא זמין כרגע. אין בעיה במודעה שלך; אפשר לשלוח שוב בעוד כמה דקות.",
       "internal_error": "משהו השתבש אצלנו בזמן הבדיקה. אפשר לשלוח שוב.",
       "check_timeout": "הבדיקה נמשכה יותר מדי זמן. אין בעיה במודעה שלך; אפשר לשלוח שוב.",
+      "seller_review_required": "לפני שליחה חוזרת יש לבדוק את הפרטים הסותרים במודעה.",
       "mileage_evidence_missing": "במאגר משרד התחבורה אין קילומטראז׳ לרכב הזה, ובאף מסמך של המודעה לא נמצאה קריאה של מד הקילומטרים. צריך להעלות צילום של לוח המחוונים שרואים בו את מד הקילומטרים, ולשלוח שוב.",
       "unknown": "הבדיקה לא הסתיימה. אפשר לשלוח שוב."
     },
@@ -858,7 +1044,49 @@
       "done": "נקרא",
       "failed": "לא ניתן היה לקרוא"
     },
-    "claims_report_nudge": "יש להפיק את דוח העבר הביטוחי מאתר הר הביטוח. הדוח מכסה את כל חברות הביטוח בשלוש השנים האחרונות."
+    "claims_report_nudge": "יש להפיק את דוח העבר הביטוחי מאתר הר הביטוח. הדוח מכסה את כל חברות הביטוח בשלוש השנים האחרונות.",
+    "actions": {
+      "heading": "מה עוד אפשר להוסיף",
+      "intro": "הרשימה הזו מוצגת רק לך. שום דבר לא משתנה במודעה עד שבדיקה חוזרת מאשרת אותו.",
+      "kinds": {
+        "missing_evidence": "חסרים מסמכים עבור: {groups}.",
+        "service_gap": "אין תיעוד של טיפול תקופתי ב־24 החודשים האחרונים. יש לך מסמכים מאוחרים יותר?",
+        "seller_conflict": "מה שהזנת לא תואם את המסמכים."
+      },
+      "missing_periods": "תקופה חסרה: {ranges}.",
+      "accepted": "מסמכים מתאימים: {types}.",
+      "benefit_level": "אם בדיקה חוזרת תאשר: גילוי המוכר {level} מתוך 3.",
+      "benefit_groups": "זה ישלים: {groups}.",
+      "benefit_car": "ממצא הרכב עשוי להשתנות אחרי הבדיקה החוזרת.",
+      "upload": "העלאת מסמך",
+      "dont_have": "אין לי את המסמך",
+      "dismissed_heading": "הונח בצד",
+      "dismissed_note": "פריט שהונח בצד לא מזכה בנקודות.",
+      "reopen": "פתיחה מחדש",
+      "service_legend": "מה קרה מאז?",
+      "choices": {
+        "acknowledge_conflict": "אישרת את הסתירה הזו.",
+        "serviced_without_records": "הרכב טופל, אבל אין לי מסמכים",
+        "stored_unused": "הרכב עמד ולא היה בשימוש",
+        "missed_service": "לא בוצע טיפול"
+      },
+      "choice_note": "מסמכים חסרים או רכב שעמד משאירים את הפער פתוח. התשובה שלך תוצג לקונים כהצהרה שלך.",
+      "missed_service_warning": "הקונים יראו ממצא רכב צהוב לפי ההצהרה שלך: „המוכר אישר שטיפול לא בוצע”.",
+      "confirm": "אישור",
+      "source_value": "{field} — {source}: <value></value>",
+      "sources": {
+        "document": "מסמך",
+        "seller": "מה שהזנת",
+        "registry": "מאגר משרד התחבורה"
+      },
+      "correct": "אפשר לתקן את מה שהזנת או להעלות מסמך חלופי, ואז לבדוק שוב. טעות הקלדה שתוקנה לא משאירה אזהרה.",
+      "conflict_preview": "אם ממשיכים בלי לתקן, הקונים יראו מגן מוכר אדום עם הסתירה הזו. הרכיבים שהושלמו יישארו מפורטים.",
+      "acknowledge_check": "ברור לי שהקונים יראו את הסתירה הזו.",
+      "acknowledge": "להמשיך עם הסתירה",
+      "blocking": "זה חוסם את הפרסום. יש לתקן או להעלות מסמך חלופי; אף בחירה כאן לא תסיר את החסימה.",
+      "stale": "הפריט השתנה אחרי בדיקה חדשה יותר. כדאי לעיין בתצוגה המעודכנת ולבחור שוב.",
+      "failed": "הבחירה לא נשמרה. אפשר לנסות שוב."
+    }
   },
   "my_listings": {
     "title": "המודעות שלי",

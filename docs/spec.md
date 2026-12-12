@@ -5,13 +5,13 @@
 - **Product:** an online used-car auction for Israel: a narrow slice of Yad2, the main used-car board, run as an auction.
 - **Users:** private buyers with little car knowledge; private sellers. **Revenue:** commission on the closing price.
 - **Problem:** on a listing board, owner count, mileage and history are whatever the seller types. Nobody checks them against the public state registry, so an honest seller gains nothing.
-- **Edge:** the registry and the seller's documents are cross-checked into two colour badges, one for the seller's disclosure and one for the car, which decide the ranking.
+- **Edge:** A disclosure shield rewards sellers for sharing records. A separate badge shows what verified evidence establishes about the car. Both affect ranking.
 
 ## 2. Solution
 
 **Does:** the seller types a plate; the system pulls the car from Ministry of Transport open data, reads the documents, cross-checks both and publishes the Seller and Car badges with their reasons and sources, which sort the listings. A chat answers buyer questions with quotes or forwards them to the seller, finds cars from a description, and takes a seller from a plate, typed or photographed, to a draft. A timed auction with an optional hidden reserve.
 
-**Does not:** detect forged documents, show annual-test defects (not published), give history for cars registered before 2017 (the registry has none), list motorcycles, trucks, taxis or buses, take payments, or verify people's identity.
+**Does not:** detect forged documents, show annual-test defects (not published), give registry ownership history for cars registered before 2017 (the registry has none), list motorcycles, trucks, taxis or buses, take payments, or verify people's identity.
 
 ## 3. User flow
 
@@ -19,23 +19,23 @@
 |---|---|---|
 | 1 | Seller signs up (email, display name, password) and types the plate, or photographs the plate or licence in the chat | Shows the car from its copy of the registry (model, year, owners, last test mileage). Off the road, scrapped, out-of-scope class or unknown: rejected with the reason |
 | 2 | Seller adds photos (required), mileage (prefilled from the registry), prices, optional reserve, duration and documents; edits the title and description the model wrote in Hebrew and English | Saves the listing, stores files in S3, emits `listing.created` |
-| 3 | | Status `checking`. The worker reads each document, cross-checks it with the registry and sets the badges, then `live`, or `check_failed` with a reason (a licence VIN that differs from the registry blocks). The seller sees which document would turn which badge green |
+| 3 | | Status `checking`. The worker reads each document, cross-checks it with the registry and sets the badges, then `live`, or `check_failed` with a reason (a licence VIN that differs from the registry blocks). The seller sees missing dates and can correct conflicting uploads |
 | 4 | Buyer browses, or describes the car they need | Lists cars by trust rank; the assistant turns the description into filters |
 | 5 | Buyer opens a listing and asks a question | Shows the auction panel, badges with reasons and chat. Answers with quotes, or says "not provided" and forwards the question; the seller's reply is published as their statement |
 | 6 | Buyer bids | Saves the bid, emits `bid.placed`, emails the outbid bidder and the seller |
 | 7 | | At the end time, closes the auction: sold if the highest bid meets the reserve; emails the winner and the seller |
 
-**The two badges** (ADR 008). Evidence is asked for the seller's own ownership period only, at most three years.
+**The two badges** (ADR 011, planned). Ask for claims history during current ownership, capped at three years. Verified vehicle events survive resale.
 
-| Badge | Evidence | Red, only from a fact | Green |
+| Badge | Evidence | Red | Green |
 |---|---|---|---|
-| Seller: did the seller show everything for their period? | Vehicle licence; insurance history (Har HaBituach); mileage evidence; service records | The licence contradicts the registry | Every required item is present |
-| Car: what does the evidence show? | Registry mileage, recalls and flags; claims; service visits; pre-purchase inspection | Mileage lower than an earlier reading; total loss or theft claim; open safety recall; safety fault in an inspection | The period's claims are covered and show none, and nothing else was found |
+| Seller disclosure | Licence and dashboard photo, routine service, claims history | Unresolved verified seller conflict | Level 1 for matched basics, 2 with either additional group, 3 with both |
+| Car findings | Registry, claims, repairs, inspections and earlier verified events | Serious damage or fault, mileage reversal, total loss, theft claim or open safety recall | Basics and independent history cover the period with no adverse findings beyond notices |
 
-- **Yellow:** Seller, a required item is missing; Car, something was found (a claim, a body repair, a long service gap). **Grey**, Car only: not enough shown. Missing evidence is never red.
-- **Notice:** a yellow "!" beside a badge that changes no colour (ex-leasing or rental car, personal import, service recall).
-- **Trust rank:** no red badge first, then green badges, then sources checked, then the newest document.
-- **No mileage in the registry** (never-tested and pre-2017 cars): the listing still goes live, Seller yellow at best; an odometer photo makes the mileage "seller-reported" and a dated document confirms it.
+- **Grey** means insufficient evidence. **Yellow** flags a finding to review. Earlier owners’ gaps never penalise the seller.
+- **Service** prompts after 24 months without a record. Keep older evidence. A photo alone leaves mileage seller-reported.
+- **Rank** puts red last, then compares disclosure level, distinct service visits and actual claims coverage in that order.
+- **Presentation** isolates labelled simulated documents from real vehicle history and evaluation.
 
 ## 4. Service architecture
 
@@ -99,7 +99,7 @@ The web UI uses the Photo Finish design in Hebrew and English: cream paper, ink 
 | `registry_*` | Nightly copy of the vehicle, mileage, ownership, recall, model-spec and list-price datasets; changed rows are appended as history |
 | `documents` | id, listing_id, type, s3_key, issued_at |
 | `facts` | listing_id, source (registry, document or seller), field, value, source text, status. Registry facts copied at submission include owners, test mileage, fuel, drive technology, gearbox, engine, seats, airbags, safety systems and list price |
-| `badges`, `badge_reasons` | colour per badge; each reason: rule, fact, source |
+| `badges`, `badge_reasons`, vehicle history | Level, colour, rule, source and date. Only validated vehicle events carry forward |
 | `chunks`, `document_text` | id, text, embedding, tsvector, kind (document, transcript, listing card, model statistics), listing_id; raw page text, never served |
 | `questions`, `bids` | question, answer, answered_by (assistant or seller); bidder, amount, time |
 
@@ -134,9 +134,9 @@ flowchart TB
 
 | # | Job | Model | In → out | Guard |
 |---|---|---|---|---|
-| 1 | Document reader | Sonnet (vision) | file → catalogue facts with quotes, then a transcript | Structured output validated in code; no private data or money in facts. Odometer photo read twice, kept only if both agree. Photo paint vs licence and registry colour can only add a yellow Seller reason |
+| 1 | Document reader | Sonnet (vision) | file → catalogue facts with quotes, then a transcript | Structured output validated in code; no private data or money in facts. Odometer photo read twice, kept only if both agree. Photo colour discrepancies prompt private review |
 | 2 | Ask about this car (LangGraph) | Sonnet, embeddings | question → quoted answer or "not provided" | Tools: `get_facts`, `search_chunks`, `ask_seller`. Quote check and private-data guard in code |
-| 3 | Find me a car | Sonnet, embeddings | description → ranked listings | One structured call fills typed filters (price, year, body, fuel and hybrid drive, gearbox, seats, make, badges, owner count), no SQL; card similarity blended with trust rank |
+| 3 | Find me a car | Sonnet, embeddings | description → ranked listings | Cache parsed filters and query vectors. Check sports models and trims against registry data before ranking live matches by relevance and trust |
 | 4 | Sell in chat | Sonnet (vision) | words or plate photo → draft fields | Typed values only, each validated in code; the form's own route creates the draft on the seller's click |
 | 5 | Evaluation judge | Sonnet, Nova backup | answer, sources → faithful? | 20 verdicts checked by hand; each records its model |
 

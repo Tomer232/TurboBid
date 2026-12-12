@@ -1,8 +1,10 @@
 """Find me a car (spec 015b): `POST /api/v1/listings/find` (FB-1 to FB-8).
 
-agent-service turns the visitor's words into the F-1 filters; this service runs them,
-ranks what is left by card similarity blended with the trust rank, and explains each
-result from the listing's own facts. The model never sees a listing and never writes SQL.
+agent-service turns the visitor's words into the F-1 filters and, since spec 050.2, the
+further constraints, preferences, unsupported wishes and ambiguity; this service applies
+every hard condition before the 200 cap, ranks what is left (preferences first, then card
+similarity blended with the trust rank), and explains each result from the listing's own
+facts. The model never sees a listing, never writes SQL and writes no word the visitor reads.
 """
 
 from __future__ import annotations
@@ -15,21 +17,59 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Request
-from sqlalchemy import select
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
+from listing import publication
 from listing.agent_client import AgentClient, AgentUnavailable
 from listing.auth import DB, OptionalUser
 from listing.clock import Clock
+from listing.find_criteria import Search, additional_criteria
+from listing.find_guidance import (
+    MAX_ALTERNATIVES,
+    alternative,
+    clarification,
+    notices,
+    relaxable_keys,
+)
 from listing.find_why import ListingFacts, why_line
 from listing.listing_evidence import badges_of
-from listing.listing_filters import seat_count
-from listing.listings import RANK_ORDER, listings_with_sellers, public_cards
-from listing.models import FindRanking, FindRequest, FindStatus, Listing, ListingStatus, User
+from listing.listing_filters import (
+    badge_matches,
+    constraint_conditions,
+    preference_score,
+    seat_count,
+)
+from listing.listings import listings_with_sellers, public_cards, rank_order
+from listing.models import (
+    FindRanking,
+    FindRequest,
+    FindStatus,
+    Listing,
+    ListingStatus,
+    Publication,
+    User,
+)
 from listing.rate_limit import check_hourly_limit, lock_requester
-from listing.schemas import FindFilters, FindFiltersResult, FindIn, FindOut, FindResultOut
+from listing.schemas import (
+    FindChoice,
+    FindFilters,
+    FindFiltersResult,
+    FindIn,
+    FindOut,
+    FindResultOut,
+)
+from listing.sports_cars import (
+    RULES_VERSION,
+    SportsRequest,
+    is_standalone_sports_request,
+    names_body_type,
+    request_language,
+    sports_request_of,
+    sporty_model,
+)
 
 router = APIRouter(tags=["find"])
 
@@ -89,15 +129,47 @@ def open_find_request(
 # ---------- candidates and the blend (FB-3 to FB-5) ----------
 
 
-def candidates_in_trust_order(db: Session, filters: FindFilters) -> list[Any]:
-    """Live listings matching the filters, best trust rank first, as (id, ends_at) rows.
-    The read transaction ends here, so none is open during the card call."""
-    query = listings_with_sellers(ListingStatus.live.value, filters).with_only_columns(
-        Listing.id, Listing.ends_at
+def candidates_in_trust_order(db: Session, search: Search, now: datetime) -> list[Any]:
+    """Live listings meeting every hard condition, as (id, ends_at, car, preference) rows:
+    the most preferences met first, then best trust rank. An auction whose time has run out
+    is left out even before the close job marks it closed. The sports rules run in Python,
+    so with a sports condition every eligible row is read and checked before the cap, which
+    never pads the candidates with other cars. The read transaction ends here, so none is
+    open during the card call."""
+    published = publication.mode(db) == "live"
+    preference = preference_score(search.preferences, published).label("preference")
+    extra = []
+    if published:
+        red = or_(badge_matches("seller", "red", True), badge_matches("car", "red", True))
+        extra = [red.label("red"), Publication.revision]
+    query = (
+        listings_with_sellers(ListingStatus.live.value, search.filters, published)
+        .with_only_columns(Listing.id, Listing.ends_at, Listing.car, preference, *extra)
+        .where(*constraint_conditions(search.constraints))
+        .where(or_(Listing.ends_at.is_(None), Listing.ends_at > now))
+        .order_by(preference.desc(), *rank_order(published))
     )
-    rows = db.execute(query.order_by(*RANK_ORDER).limit(MAX_CANDIDATES)).all()
+    if not has_sports_condition(search):
+        rows = db.execute(query.limit(MAX_CANDIDATES)).all()
+    else:
+        rows = [row for row in db.execute(query).all() if meets_sports_condition(row.car, search)]
     db.commit()
-    return list(rows)
+    return list(rows[:MAX_CANDIDATES])
+
+
+def has_sports_condition(search: Search) -> bool:
+    return search.sports is not None or search.constraints.exclude_category is not None
+
+
+def meets_sports_condition(car: dict[str, Any], search: Search) -> bool:
+    """048 S2, B038: "no sports cars" needs a known model that no sports rule names."""
+    if search.sports is not None and sporty_model(car, search.sports) is None:
+        return False
+    if search.constraints.exclude_category is not None:
+        if not car.get("make_en") or not car.get("commercial_name"):
+            return False
+        return sporty_model(car, SportsRequest.sports) is None
+    return True
 
 
 def blend(candidates: list[Any], card_order: list[uuid.UUID]) -> list[uuid.UUID]:
@@ -120,31 +192,52 @@ def blend(candidates: list[Any], card_order: list[uuid.UUID]) -> list[uuid.UUID]
 def rank_candidates(
     agent: AgentClient, query: str, candidates: list[Any]
 ) -> tuple[list[uuid.UUID], FindRanking]:
-    """FB-4, FB-8: the trust-rank order alone when there is no query or card ranking fails."""
+    """FB-4, FB-8: the trust-rank order alone when there is no query or card ranking fails.
+    Either way a car meeting more preferences stays ahead (048 S4)."""
     trust_order = [row.id for row in candidates]
     if not candidates or not query.strip():
         return trust_order, FindRanking.trust_only
     try:
-        card_order = agent.rank_listing_cards(query, trust_order)
+        revisions = {row.id: row.revision for row in candidates if getattr(row, "revision", None)}
+        if revisions:
+            card_order = agent.rank_listing_cards(query, trust_order, revisions=revisions)
+            if not card_order:
+                return trust_order, FindRanking.trust_only
+        else:
+            card_order = agent.rank_listing_cards(query, trust_order)
     except AgentUnavailable:
         log.warning("card ranking failed, trust rank only")
         return trust_order, FindRanking.trust_only
-    return blend(candidates, card_order), FindRanking.blended
+    return by_preference(blend(candidates, card_order), candidates), FindRanking.blended
+
+
+def by_preference(ordered_ids: list[uuid.UUID], candidates: list[Any]) -> list[uuid.UUID]:
+    priority = {row.id: (-row.preference, getattr(row, "red", False)) for row in candidates}
+    return sorted(ordered_ids, key=priority.__getitem__)
 
 
 # ---------- the results (FB-6, FB-7) ----------
 
 
 def results(
-    db: Session, listing_ids: list[uuid.UUID], wanted: FindFiltersResult, now: datetime
+    db: Session, listing_ids: list[uuid.UUID], search: Search, language: str, now: datetime
 ) -> list[FindResultOut]:
     """The browse card of each listing, in the given order, with its "why" line."""
-    rows = db.execute(
-        select(Listing, User, seat_count())
-        .join(User, User.id == Listing.seller_id)
-        .where(Listing.id.in_(listing_ids))
-    ).all()
-    by_id = {listing.id: (listing, seller, seats) for listing, seller, seats in rows}
+    query = (
+        listings_with_sellers(
+            ListingStatus.live.value, search.filters, publication.mode(db) == "live"
+        )
+        .add_columns(seat_count())
+        .where(Listing.id.in_(listing_ids), *constraint_conditions(search.constraints))
+        .where(or_(Listing.ends_at.is_(None), Listing.ends_at > now))
+        .with_for_update(read=True, of=Listing)
+    )
+    rows = db.execute(query).all()
+    by_id = {
+        listing.id: (listing, seller, seats)
+        for listing, seller, seats in rows
+        if not has_sports_condition(search) or meets_sports_condition(listing.car, search)
+    }
     ordered = [by_id[listing_id] for listing_id in listing_ids if listing_id in by_id]
     cards = public_cards(db, [(listing, seller) for listing, seller, _seats in ordered], now)
     badges = badges_of(db, listing_ids)
@@ -152,14 +245,17 @@ def results(
         FindResultOut(
             listing=card,
             why=why_line(
-                wanted.language,
-                wanted.filters,
+                language,
+                search.filters,
                 ListingFacts(
                     car=listing.car,
                     price=listing.current_price or listing.starting_price,
                     seats=seats,
                     badges=badges[listing.id],
+                    mileage=listing.mileage,
                 ),
+                search.sports,
+                search.constraints,
             ),
         )
         for card, (listing, _seller, seats) in zip(cards, ordered, strict=True)
@@ -179,6 +275,58 @@ def store_results(
     find_request.ranking = ranking.value
     find_request.status = FindStatus.ok.value
     db.commit()
+
+
+# ---------- the filters ----------
+
+
+def filters_from_agent(agent: AgentClient, text: str) -> FindFiltersResult:
+    """FB-8: agent-service's 503 and 502 both reach the visitor as 503 find_unavailable."""
+    try:
+        return agent.find_filters(text)
+    except AgentUnavailable as exc:
+        raise ProblemError(
+            503,
+            "find_unavailable",
+            "Finding cars is unavailable. Try again later.",
+            headers={"Retry-After": str(FIND_RETRY_AFTER_SECONDS)},
+        ) from exc
+
+
+def without_guessed_body_type(wanted: FindFiltersResult) -> FindFiltersResult:
+    """A sports car request that names no body type: the filter model's body type is its
+    guess (a sports car is a coupe), and it would drop hot hatches and roadsters."""
+    filters = wanted.filters.model_copy(update={"body_type": None})
+    return wanted.model_copy(update={"filters": filters})
+
+
+def search_of(wanted: FindFiltersResult, sports_in_words: SportsRequest | None) -> Search:
+    """The visitor's own sports words win; otherwise the filter model's category, which
+    names the same reviewed rules."""
+    category = wanted.constraints.category
+    sports = sports_in_words or (SportsRequest(category) if category else None)
+    return Search(
+        filters=wanted.filters,
+        constraints=wanted.constraints,
+        preferences=wanted.preferences,
+        sports=sports,
+    )
+
+
+def alternatives(
+    db: Session, search: Search, wanted: FindFiltersResult, now: datetime
+) -> list[FindChoice]:
+    """048 S6: with no exact match, up to three searches that each drop one named condition
+    and still find a car. Offered only; never run for the visitor."""
+    found: list[FindChoice] = []
+    for key in relaxable_keys(search, wanted.language):
+        if len(found) == MAX_ALTERNATIVES:
+            break
+        if candidates_in_trust_order(db, search.without(key), now):
+            choice = alternative(search, key, wanted.language, wanted.query)
+            if choice is not None:
+                found.append(choice)
+    return found
 
 
 # ---------- route ----------
@@ -202,25 +350,38 @@ def find_cars(
         db, visitor, hashed, body.text, clock(), settings.find_rate_limit_per_hour
     )
     agent: AgentClient = request.app.state.agent_client
-    try:
-        wanted = agent.find_filters(body.text)
-    except AgentUnavailable as exc:
-        raise ProblemError(
-            503,
-            "find_unavailable",
-            "Finding cars is unavailable. Try again later.",
-            headers={"Retry-After": str(FIND_RETRY_AFTER_SECONDS)},
-        ) from exc
-
-    if wanted.intent == SELL_INTENT:
-        # Spec 024 SL-3: the visitor is selling, so nothing is searched and the web opens
-        # the sell chat; the request is still stored and counted.
-        wanted = wanted.model_copy(update={"filters": FindFilters(), "query": ""})
-        candidates = []
+    sports = sports_request_of(body.text)
+    if sports is not None and is_standalone_sports_request(body.text):
+        # Nothing but "sports car" in the words: no filter to fill and nothing for card
+        # similarity to add among sporty models, so neither model call is made.
+        wanted = FindFiltersResult(
+            filters=FindFilters(), query="", language=request_language(body.text)
+        )
     else:
-        candidates = candidates_in_trust_order(db, wanted.filters)
+        wanted = filters_from_agent(agent, body.text)
+
+    selling = wanted.intent == SELL_INTENT
+    if selling:
+        # Spec 024 SL-3: the visitor is selling, so nothing is searched and the web opens
+        # the sell chat; the request is still stored and counted. No question, alternative
+        # or notice goes with it (spec 050.2).
+        wanted = FindFiltersResult(
+            filters=FindFilters(), query="", language=wanted.language, intent=SELL_INTENT
+        )
+        sports = None
+    elif sports is not None and not names_body_type(body.text):
+        wanted = without_guessed_body_type(wanted)
+    search = search_of(wanted, sports)
+    question = None if selling else clarification(search, wanted)
+    searched = not selling and question is None
+    candidates = candidates_in_trust_order(db, search, clock()) if searched else []
     ordered_ids, ranking = rank_candidates(agent, wanted.query, candidates)
-    found = results(db, ordered_ids[:MAX_RESULTS], wanted, clock())
+    if candidates and publication.mode(db) == "live":
+        fresh = candidates_in_trust_order(db, search, clock())
+        if fresh != candidates:
+            ordered_ids, ranking = [row.id for row in fresh], FindRanking.trust_only
+    found = results(db, ordered_ids[:MAX_RESULTS], search, wanted.language, clock())
+    offered = alternatives(db, search, wanted, clock()) if searched and not found else []
     store_results(db, find_request, wanted, found, ranking)
     log.info(
         "find request",
@@ -229,6 +390,9 @@ def find_cars(
             "candidates": len(candidates),
             "results": len(found),
             "ranking": ranking.value,
+            "clarification": question is not None,
+            "alternatives": len(offered),
+            "sports_rules": RULES_VERSION,
         },
     )
     return FindOut(
@@ -237,4 +401,10 @@ def find_cars(
         language=wanted.language,
         ranking=ranking.value,
         results=found,
+        criteria=[] if selling else additional_criteria(search, wanted.language),
+        clarification=question,
+        alternatives=offered,
+        notices=notices(search, wanted.language, wanted.unsupported, bool(found))
+        if searched
+        else [],
     )

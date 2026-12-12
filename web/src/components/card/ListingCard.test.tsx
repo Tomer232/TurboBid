@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { asCard, endingSoonListing, liveListing, soldListing } from "../../../test/fixtures.mjs";
+import { asCard, audiDisclosureBadges, endingSoonListing, liveListing, retainedCollisionBadges, sellerDisclosure, soldListing } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
 import { ListingCard } from "./ListingCard";
 
@@ -40,14 +40,40 @@ describe("the listing card (CD-1 to CD-5)", () => {
     const pills = [...document.querySelectorAll("[data-colour]")];
     expect(pills.map((badge) => badge.getAttribute("data-badge-mark"))).toEqual(["seller", "car"]);
     expect(pills.map((badge) => badge.getAttribute("data-colour"))).toEqual(["green", "yellow"]);
-    for (const badge of pills) {
-      expect(badge.querySelector(`svg[data-icon="${badge.getAttribute("data-colour")}"]`)).not.toBeNull();
-    }
+    expect(pills[0].querySelector('svg[data-shield-level="unknown"]')).not.toBeNull();
+    expect(pills[1].querySelector('svg[data-car-colour="yellow"]')).not.toBeNull();
     expect(pills.map((badge) => badge.textContent)).toEqual([
       "SellerSeller: Green",
       "CarCar: Yellow!Notices",
     ]);
     expect(within(pills[1] as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["en", ["Seller 2", "Seller disclosure 2 of 3"], ["Partial history", "Car: Partial vehicle history"]],
+    ["he", ["מוכר 2", "גילוי המוכר 2 מתוך 3"], ["היסטוריה חלקית", "הרכב: היסטוריית רכב חלקית"]],
+  ] as const)("051e AC-11: in %s, the small shield with the level and the short Car finding, never a link inside the card", (locale, seller, car) => {
+    renderInApp(<ListingCard listing={asCard({ ...liveListing(NOW), badges: audiDisclosureBadges() })} />, { locale });
+    const [sellerMark, carMark] = [...document.querySelectorAll<HTMLElement>("[data-badge-mark]")];
+    expect(sellerMark.querySelector("svg")).toHaveAttribute("data-shield-level", "2");
+    expect(sellerMark.querySelector('[aria-hidden="true"]:not(svg)')).toHaveTextContent(seller[0]);
+    expect(sellerMark.querySelector(".sr-only")).toHaveTextContent(seller[1]);
+    expect(carMark.querySelector("svg")).toHaveAttribute("data-car-colour", "grey");
+    expect(carMark.querySelector('[aria-hidden="true"]:not(svg)')).toHaveTextContent(car[0]);
+    expect(carMark.querySelector(".sr-only")).toHaveTextContent(car[1]);
+    expect(screen.getByRole("article").querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("051e: a card says the dash and a conflict in words; a summary keeps the finding without inventing a year", () => {
+    const badges = [sellerDisclosure({ groups: ["service"] }), retainedCollisionBadges()[1]];
+    const { unmount } = renderInApp(<ListingCard listing={asCard({ ...liveListing(NOW), badges })} />);
+    const [sellerMark, carMark] = [...document.querySelectorAll<HTMLElement>("[data-badge-mark]")];
+    expect(sellerMark).toHaveTextContent("Seller —");
+    expect(sellerMark.querySelector(".sr-only")).toHaveTextContent("no level");
+    expect(carMark.querySelector('[aria-hidden="true"]:not(svg)')).toHaveTextContent(/^Collision documented$/);
+    unmount();
+    renderInApp(<ListingCard listing={asCard({ ...liveListing(NOW), badges: [sellerDisclosure({ groups: ["basics"], conflict: true })] })} />);
+    expect(document.querySelector("[data-badge-mark='seller']")).toHaveTextContent("Seller: conflict");
   });
 
   it("AC-3 (CD-3): with no badges yet, the checks-not-ready line", () => {
