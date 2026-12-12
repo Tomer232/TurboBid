@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 NOW = datetime(2026, 12, 3, 9, 0, tzinfo=UTC)
 PLATE = "1234567"
 VIN = "TESTVIN0000000001"
-MILEAGE_NUDGES = ["garage_invoice", "inspection_report"]
+MILEAGE_NUDGES = ["odometer_photo"]
 UNVERIFIED = "seller.mileage_unverified"
 
 
@@ -69,7 +69,7 @@ def field(name: str, value, status: str = "verified") -> dict:
 
 
 def put_reading(client, document_id: str, document_type: str, fields: list[dict]) -> dict:
-    """A read document. A dashboard photo carries no date, so it is dated by its upload."""
+    """A read document. No camera date in this fixture."""
     photo = document_type == "odometer_photo"
     body = {
         "document_id": document_id,
@@ -119,24 +119,22 @@ def test_022_ac1_never_tested_without_documents_is_not_blocked(client, add_vehic
     assert mileage_label(engine, listing_id) == "seller_reported"
 
 
-def test_022_ac2_odometer_photo_stops_the_rule(client, add_vehicle, engine):
+def test_052_undated_photo_cannot_verify(client, add_vehicle, engine):
     """AC-2 / MU-5: a verified photo reading; the mileage is still the seller's own."""
     listing_id, [photo] = submitted(client, add_vehicle, engine, documents=1)
     put_reading(client, photo, "odometer_photo", [field("odometer", 31200)])
     result = evaluate(client, listing_id)
     assert result["blocked"] is None
-    assert UNVERIFIED not in seller_rule_ids(result)
+    assert UNVERIFIED in seller_rule_ids(result)
     assert mileage_label(engine, listing_id) == "seller_reported"
 
 
-def test_022_mu2_dated_garage_invoice_stops_the_rule_and_confirms_the_mileage(
-    client, add_vehicle, engine
-):
-    """MU-2 / MU-5: any document type with a verified reading counts."""
+def test_052_invoice_does_not_verify_current_mileage(client, add_vehicle, engine):
+    """052: the invoice supports only a historical reading."""
     listing_id, [invoice] = submitted(client, add_vehicle, engine, documents=1)
     put_reading(client, invoice, "garage_invoice", [field("odometer", 29000)])
-    assert UNVERIFIED not in seller_rule_ids(evaluate(client, listing_id))
-    assert mileage_label(engine, listing_id) == "confirmed_by_document"
+    assert UNVERIFIED in seller_rule_ids(evaluate(client, listing_id))
+    assert mileage_label(engine, listing_id) == "seller_reported"
 
 
 @pytest.mark.parametrize("outcome", ["unreadable", "unverified", "other_car"])
@@ -160,11 +158,11 @@ def test_022_ac3_a_reading_that_does_not_count_leaves_the_rule_firing(
     assert UNVERIFIED in seller_rule_ids(result)
 
 
-def test_022_ac4_tested_car_without_documents_has_no_such_reason(client, add_vehicle, engine):
+def test_052_registry_does_not_verify_current_mileage(client, add_vehicle, engine):
     """AC-4 / MU-2: a car with a registry reading."""
     listing_id, _ = submitted(client, add_vehicle, engine, never_tested=False)
-    assert UNVERIFIED not in seller_rule_ids(evaluate(client, listing_id))
-    assert mileage_label(engine, listing_id) == "registry"
+    assert UNVERIFIED in seller_rule_ids(evaluate(client, listing_id))
+    assert mileage_label(engine, listing_id) == "seller_reported"
 
 
 def test_022_ac5_car_without_a_mileage_row_gets_the_reason(client, add_vehicle, engine):
@@ -196,7 +194,7 @@ def test_022_ac11_live_listing_whose_photo_is_removed_stays_live_with_the_reason
     """AC-11 / MU-6."""
     listing_id, [photo] = submitted(client, add_vehicle, engine, documents=1)
     put_reading(client, photo, "odometer_photo", [field("odometer", 31200)])
-    assert UNVERIFIED not in seller_rule_ids(evaluate(client, listing_id))
+    assert UNVERIFIED in seller_rule_ids(evaluate(client, listing_id))
     assert transition(client, listing_id, "live").status_code == 200
     resp = client.delete(f"/api/v1/listings/{listing_id}/documents/{photo}")
     assert resp.status_code == 204, resp.text
@@ -245,8 +243,8 @@ def live_listing(client, add_vehicle, engine, never_tested: bool, document_type:
     ("never_tested", "document_type", "label", "nudges"),
     [
         (True, "odometer_photo", "seller_reported", MILEAGE_NUDGES),
-        (True, "garage_invoice", "confirmed_by_document", []),
-        (False, None, "registry", []),
+        (True, "garage_invoice", "seller_reported", MILEAGE_NUDGES),
+        (False, None, "seller_reported", MILEAGE_NUDGES),
     ],
 )
 def test_ac8_seller_sees_mileage_nudges_for_a_seller_reported_mileage(
@@ -261,12 +259,12 @@ def test_ac8_seller_sees_mileage_nudges_for_a_seller_reported_mileage(
     assert "mileage_nudges" not in public_view
 
 
-def test_037b_cv1_verified_photo_counts_as_mileage_evidence(client, add_vehicle, engine) -> None:
-    """The verified photo supplies evidence even though the mileage label stays seller-reported."""
+def test_052_no_basics_for_undated_photo(client, add_vehicle, engine) -> None:
+    """052: a legible number cannot establish the date."""
     listing_id, [photo] = submitted(client, add_vehicle, engine, documents=1)
     put_reading(client, photo, "odometer_photo", [field("odometer", 80000)])
     result = evaluate(client, listing_id)
     assert result["blocked"] is None
-    assert "mileage" not in seller_badge(result)["coverage"]["missing"]
-    assert UNVERIFIED not in seller_rule_ids(result)
+    assert "mileage" in seller_badge(result)["coverage"]["missing"]
+    assert UNVERIFIED in seller_rule_ids(result)
     assert mileage_label(engine, listing_id) == "seller_reported"

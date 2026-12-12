@@ -640,9 +640,13 @@ def test_037b_ac18_legacy_badge_events_and_saved_email_drop_the_old_line(client,
         (
             "en",
             "Documents that could improve your listing",
-            ["Garage invoice", "Inspection report", "Insurance claims report"],
+            ["Garage invoice", "Odometer photo", "Insurance claims report"],
         ),
-        ("he", "מסמכים שכדאי להוסיף למודעה", ["חשבונית מוסך", "דוח בדיקת רכב", "דוח תביעות ביטוח"]),
+        (
+            "he",
+            "מסמכים שכדאי להוסיף למודעה",
+            ["חשבונית מוסך", "צילום מד הקילומטראז׳", "דוח תביעות ביטוח"],
+        ),
     ],
 )
 def test_035_ac14_listing_live_combines_nudges_without_repeating_documents(

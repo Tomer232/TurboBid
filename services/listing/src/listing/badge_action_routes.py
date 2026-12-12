@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
-from listing import badge_actions
+from listing import badge_actions, publication
 from listing.auth import DB, CurrentUser
 from listing.badge_action_store import (
     action_of,
@@ -21,10 +22,13 @@ from listing.badge_action_store import (
     state_of,
 )
 from listing.clock import Clock
+from listing.evaluation import evaluate_in_transaction
 from listing.events import add_event
-from listing.listings import load_for_update
-from listing.models import BadgeAction, Listing, ListingStatus
-from listing.schemas import BadgeActionChoiceIn, BadgeActionsOut
+from listing.listings import check_mileage_against_registry, load_for_update, owned_for_update
+from listing.mileage_review import check_originals, review_for
+from listing.models import BadgeAction, Fact, Listing, ListingStatus
+from listing.schemas import BadgeActionChoiceIn, BadgeActionsOut, MileageCorrection
+from listing.withdrawal import withdraw_citations
 
 router = APIRouter(tags=["listings"])
 
@@ -120,3 +124,111 @@ def _current(db: Session, listing: Listing) -> BadgeActionsOut:
         evaluation_revision=evaluation_revision(db, listing.id),
         badge_actions=owner_actions(db, listing.id),
     )
+
+
+@router.put(
+    "/listings/{listing_id}/mileage-review",
+    status_code=204,
+    responses=errors(
+        (401, "not_authenticated"),
+        (403, "not_owner"),
+        (404, "listing_not_found"),
+        (409, "listing_not_editable"),
+        (409, "stale_badge_action"),
+        (422, "mileage_below_registry"),
+        (422, "invalid_mileage_source"),
+        (422, "validation_error"),
+    ),
+)
+def correct_mileage(
+    listing_id: uuid.UUID,
+    body: MileageCorrection,
+    user: CurrentUser,
+    db: DB,
+    clock: Clock,
+    request: Request,
+) -> Response:
+    """052: resolve the chosen reading on the locked listing, never trust client photo km."""
+    listing = owned_for_update(db, listing_id, user)
+    now = clock()
+    if listing.status not in (ListingStatus.check_failed, ListingStatus.live) or (
+        listing.ends_at and listing.ends_at <= now
+    ):
+        raise ProblemError(409, "listing_not_editable", "Mileage review is closed.")
+    receipt = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
+    if listing.mileage_receipt == receipt:
+        return Response(status_code=204)
+    review = review_for(db, listing, now)
+    if not review or review.token != body.token:
+        raise ProblemError(409, "stale_badge_action", "Refresh the mileage review.")
+    if body.source == "check_original" and review.can_check_original:
+        check_originals(db, listing, request.app.state.file_store)
+        db.flush()
+        if listing.status == ListingStatus.live:
+            # Checking metadata never changes the number. Refresh provenance, including
+            # a matching legacy photo that needs no numerical correction.
+            updated = review_for(db, listing, now)
+            if updated and updated.status == "current" and updated.photo_km == listing.mileage:
+                save_mileage(db, listing, listing.mileage, now)
+            else:
+                listing.mileage_review_open = True
+                advance_revision(db, listing.id)
+        else:
+            advance_revision(db, listing.id)
+    else:
+        km = review.photo_km if body.source == "photo" else body.mileage
+        if (
+            km is None
+            or review.status == "ambiguous"
+            or (body.source == "manual" and review.status == "current")
+        ):
+            raise ProblemError(
+                422,
+                "invalid_mileage_source",
+                "Remove the current photo before entering another value.",
+            )
+        check_mileage_against_registry(listing.car, km)
+        save_mileage(db, listing, km, now)
+    listing.mileage_receipt = receipt
+    db.commit()
+    return Response(status_code=204)
+
+
+def save_mileage(db: Session, listing: Listing, km: int, now: datetime) -> None:
+    changed = listing.mileage != km
+    listing.mileage_review_open = False
+    listing.mileage = km
+    listing.updated_at = now
+    fact = db.scalar(
+        select(Fact).where(
+            Fact.listing_id == listing.id, Fact.source == "seller", Fact.name == "mileage"
+        )
+    )
+    if fact:
+        fact.value = km
+        fact.as_of = now.date()
+    db.flush()
+    if listing.status == ListingStatus.live:
+        withdraw_citations(db, listing.id, mileage=True, both_badges=True)
+        evaluate_in_transaction(db, listing, now, mileage_changed=changed)
+        if publication.mode(db) != "live":
+            add_event(
+                db,
+                BADGE_ACTIONS_CHANGED,
+                {
+                    "listing_id": str(listing.id),
+                    "evaluation_revision": evaluation_revision(db, listing.id),
+                },
+                now,
+            )
+    else:
+        # Resubmission still runs the full document and identity checks.
+        for action in db.scalars(
+            select(BadgeAction).where(
+                BadgeAction.listing_id == listing.id,
+                BadgeAction.item == "mileage",
+                BadgeAction.active,
+            )
+        ):
+            action.active = False
+        advance_revision(db, listing.id)

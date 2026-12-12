@@ -771,6 +771,9 @@
               {
                 "format": "date",
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "As Of"
@@ -801,6 +804,22 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "mileage_label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "registry",
+                  "seller_reported",
+                  "confirmed_by_document"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mileage Label"
           },
           "name": {
             "maxLength": 200,

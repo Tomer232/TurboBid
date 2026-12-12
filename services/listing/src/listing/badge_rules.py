@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from itertools import groupby, pairwise
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
+
+ISRAEL = ZoneInfo("Asia/Jerusalem")
 
 RED = "red"
 YELLOW = "yellow"
@@ -69,7 +72,7 @@ NUDGES = {
     "seller.photo_colour_mismatch": ("vehicle_licence",),
     "seller.claims_not_covered": ("claims_report",),
     "seller.claims_report_not_original": ("claims_report",),
-    "seller.mileage_unverified": ("odometer_photo", "garage_invoice"),
+    "seller.mileage_unverified": ("odometer_photo",),
     "seller.no_service_records": ("garage_invoice",),
     "car.not_enough_shown": ("claims_report",),
 }
@@ -99,6 +102,26 @@ class Document:
     issue_date_found: bool
     uploaded_at: datetime
     read_method: str | None  # text | image (a scan or photo)
+    captured_at: datetime | None = None
+    submitted_at: datetime | None = None
+
+    @property
+    def capture_day(self) -> date | None:
+        if not self.captured_at or self.captured_at > self.uploaded_at:
+            return None
+        if self.submitted_at and self.captured_at > self.submitted_at:
+            return None
+        return self.captured_at.astimezone(ISRAEL).date()
+
+    @property
+    def fresh(self) -> bool:
+        return bool(
+            self.capture_day
+            and self.submitted_at
+            and self.captured_at
+            and self.submitted_at.astimezone(UTC) - self.captured_at.astimezone(UTC)
+            <= timedelta(days=7)
+        )
 
 
 @dataclass(frozen=True)
@@ -278,6 +301,20 @@ class Evidence:
                 fields[fact.document_id][fact.name] = fact
         newest_first = sorted(inputs.documents, key=lambda d: (d.issue_date, d.id), reverse=True)
         self.documents = [DocumentEvidence(d, fields[d.id]) for d in newest_first]
+        counts = Counter(f.document_id for f in verified if f.name == "odometer")
+        self.photos = [
+            doc
+            for doc in self.documents
+            if doc.document.document_type == "odometer_photo"
+            and counts[doc.document.id] == 1
+            and type(doc.value("odometer")) is int
+            and 0 < doc.value("odometer") <= 999999
+            and not licence_mismatches(
+                {name: doc.value(name) for name in ("plate", "vin")},
+                self.value("plate"),
+                self.value("vin"),
+            )
+        ]
         self.licensed_stations = inputs.licensed_stations
         self.today = inputs.today
         self.photo_colour_mismatch = inputs.photo_colour_mismatch
@@ -290,27 +327,41 @@ class Evidence:
         fact = self.registry.get(name)
         return fact.value if fact is not None else None
 
-    def has_registry_reading(self) -> bool:
-        return any(reading.source == "registry" for reading in self.readings)
+    def latest_photos(self) -> list[Reading]:
+        photos = [
+            r for r in self.readings if r.document and r.document.document_type == "odometer_photo"
+        ]
+        latest = max((r.document.captured_at for r in photos), default=None)
+        return [r for r in photos if r.document.captured_at == latest]
+
+    def conflicting_photos(self) -> bool:
+        return len({r.km for r in self.latest_photos()}) > 1
+
+    def current_photo(self) -> Reading | None:
+        latest = self.latest_photos()
+        if len({r.km for r in latest}) != 1:
+            return None
+        return next((r for r in latest if r.document.fresh), None)
 
     def mileage_evidence(self) -> Reading | None:
-        registry = next(
-            (reading for reading in self.readings if reading.source == "registry"), None
-        )
-        if registry is not None:
-            return registry
-        return next(
-            (
-                reading
-                for reading in self.readings
-                if reading.document is not None
-                and (
-                    reading.document.document_type == "odometer_photo"
-                    or fits_timeline(reading, self.readings)
-                )
-            ),
-            None,
-        )
+        photo = self.current_photo()
+        seller = self.seller.get("mileage")
+        if not photo or (seller and photo.km != seller.value):
+            return None
+        return photo if consistent_with_timeline(photo, self.readings) else None
+
+
+def consistent_with_timeline(reading: Reading, readings: list[Reading]) -> bool:
+    """Not below the latest earlier reading and not above any later one. An older reversal
+    elsewhere on the line stays a Car finding and does not void this reading."""
+    if any(earlier_capture(other, reading) and other.km > reading.km for other in readings):
+        return False
+    earlier = [other for other in readings if other.on < reading.on]
+    if earlier:
+        latest_day = max(other.on for other in earlier)
+        if reading.km < max(other.km for other in earlier if other.on == latest_day):
+            return False
+    return all(other.km >= reading.km for other in readings if other.on > reading.on)
 
 
 def _reason(rule_id: str, facts: list[Fact | None], **params: Any) -> Reason:
@@ -338,11 +389,8 @@ def _history_readings(history: tuple[HistoryRow, ...]) -> list[Reading]:
 def _document_readings(document: DocumentEvidence) -> list[Reading]:
     metadata = document.document
     issue_date = metadata.issue_date if metadata.issue_date_found else None
-    odometer_date = (
-        metadata.uploaded_at.date() if metadata.document_type == "odometer_photo" else issue_date
-    )
     dates = {
-        "odometer": odometer_date,
+        "odometer": issue_date,
         "inspection.odometer": document.dated("inspection.date") or issue_date,
     }
     dates.update(
@@ -372,17 +420,46 @@ def mileage_readings(evidence: Evidence, history: tuple[HistoryRow, ...]) -> lis
     if km_fact is not None and date_fact is not None and km is not None and km > 0 and test_date:
         readings.append(Reading(km, test_date, "registry", (km_fact.id, date_fact.id)))
     for document in evidence.documents:
-        readings.extend(_document_readings(document))
+        if document.document.document_type != "odometer_photo":
+            readings.extend(_document_readings(document))
+    for photo in evidence.photos:
+        if photo.document.capture_day:
+            readings.append(
+                Reading(
+                    photo.value("odometer"),
+                    photo.document.capture_day,
+                    "document",
+                    (photo.field("odometer").id,),
+                    photo.document,
+                )
+            )
     seller = evidence.seller.get("mileage")
     seller_km = as_int(seller.value) if seller else None
-    if seller is not None and seller_km is not None:
+    if (
+        seller is not None
+        and seller_km is not None
+        and not any(photo.document.fresh for photo in evidence.photos)
+    ):
         readings.append(Reading(seller_km, seller.as_of, "seller", (seller.id,)))
     return readings
 
 
+def earlier_capture(first: Reading, second: Reading) -> bool:
+    """Only two actual camera instants establish order within a day."""
+    return bool(
+        first.on == second.on
+        and first.document
+        and second.document
+        and first.document.document_type == second.document.document_type == "odometer_photo"
+        and first.document.captured_at
+        and second.document.captured_at
+        and first.document.captured_at < second.document.captured_at
+    )
+
+
 def find_rollback(readings: list[Reading]) -> tuple[Reading, Reading] | None:
     """The first reading lower than an earlier-dated one, with the highest earlier reading.
-    Readings on the same date are never compared with each other."""
+    Same-day observations need known capture times."""
     highest_before: Reading | None = None
     for _day, same_day in groupby(sorted(readings, key=lambda r: r.on), key=lambda r: r.on):
         same_day_readings = list(same_day)
@@ -390,32 +467,20 @@ def find_rollback(readings: list[Reading]) -> tuple[Reading, Reading] | None:
             lower = next((r for r in same_day_readings if r.km < highest_before.km), None)
             if lower is not None:
                 return highest_before, lower
+        for first in same_day_readings:
+            for second in same_day_readings:
+                if earlier_capture(first, second) and first.km > second.km:
+                    return first, second
         best = max(same_day_readings, key=lambda r: r.km)
         if highest_before is None or best.km > highest_before.km:
             highest_before = best
     return None
 
 
-def fits_timeline(reading: Reading, readings: list[Reading]) -> bool:
-    return not any(
-        (other.on < reading.on and other.km > reading.km)
-        or (other.on > reading.on and other.km < reading.km)
-        for other in readings
-    )
-
-
 def mileage_label(evidence: Evidence) -> str:
     """C-8 / B-4."""
-    if evidence.has_registry_reading():
-        return "registry"
-    for reading in evidence.readings:
-        document = reading.document
-        if (
-            document is not None
-            and document.document_type in ("inspection_report", "garage_invoice")
-            and fits_timeline(reading, evidence.readings)
-        ):
-            return "confirmed_by_document"
+    if evidence.mileage_evidence():
+        return "confirmed_by_document"
     return "seller_reported"
 
 

@@ -12,14 +12,13 @@ import pytest
 from alembic import command
 from fastapi.testclient import TestClient
 from listing.app import create_app
-from listing.models import Badge, Document, Fact, Listing, Outbox, Vehicle
+from listing.models import Badge, Document, Fact, Listing, Outbox, Photo, Vehicle
+from listing.registry import car_card
 from listing.settings import Settings
 from listing_testkit import (
     alembic_config,
-    create_listing,
     recreate_database,
     sign_up,
-    transition,
     vehicle_row,
 )
 from sqlalchemy import Connection, Engine, create_engine, inspect, select, text
@@ -48,25 +47,45 @@ def test_037b_ac20_migration_and_first_service_start(
             db.commit()
         # Set up the old database before starting the new app's lifespan.
         client = TestClient(app)
-        sign_up(client)
-        live_id = uuid.UUID(create_listing(client, "1234567")["id"])
-        closed_id = uuid.UUID(create_listing(client, "7654321")["id"])
-        for listing_id in (live_id, closed_id):
-            assert client.post(f"/api/v1/listings/{listing_id}/submit").status_code == 202
+        seller_id = uuid.UUID(sign_up(client)["id"])
         document_id = uuid.uuid4()
-        failed_id = create_listing(client, "1111111")["id"]
         failed_document_id = str(uuid.uuid4())
-        assert client.post(f"/api/v1/listings/{failed_id}/submit").status_code == 202
-        assert transition(client, failed_id, "check_failed", "licence_mismatch").status_code == 200
         with Session(engine) as db:
-            # Seed the pre-upgrade auction state without running the current live gate.
-            live = db.get(Listing, live_id)
-            live.status = "live"
-            live.ends_at = now + timedelta(days=1)
-            closed = db.get(Listing, closed_id)
-            closed.status = "closed"
-            closed.ends_at = now
-            closed.rank_key = 17
+            # Use 0022 columns only. The current listing API reads fields added in 0031.
+            def seed(plate: str, status: str, end: datetime | None, rank: int = 0) -> uuid.UUID:
+                car = car_card(db, db.get(Vehicle, plate))
+                key = _listing_030(db.connection(), seller_id, plate, status, car)
+                db.execute(
+                    text(
+                        "UPDATE listing.listings SET mileage=85000, ends_at=:end, "
+                        "rank_key=:rank, check_attempt=1 WHERE id=:id"
+                    ),
+                    {"end": end, "rank": rank, "id": key},
+                )
+                db.add(
+                    Photo(
+                        id=uuid.uuid4(),
+                        listing_id=key,
+                        s3_key=str(key),
+                        content_type="image/jpeg",
+                        size_bytes=1,
+                        position=0,
+                    )
+                )
+                return key
+
+            live_id = seed("1234567", "live", now + timedelta(days=1))
+            closed_id = seed("7654321", "closed", now, 17)
+            failed_id = str(seed("1111111", "check_failed", None))
+            db.execute(
+                text("UPDATE listing.listings SET status_reason=:reason WHERE id=:id"),
+                {
+                    "reason": json.dumps(
+                        {"code": "licence_mismatch", "message": "", "details": {}}
+                    ),
+                    "id": failed_id,
+                },
+            )
             db.execute(
                 text(
                     "INSERT INTO listing.documents (id, listing_id, s3_key, original_filename, "
@@ -265,9 +284,17 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "reading_revision",
         # Spec 041 WC-2: the stored licence rejection survives resubmission.
         "licence_block",
+        "captured_at",
+        "submitted_at",
     }
     assert {"facts", "badges"} <= set(insp.get_table_names(schema="listing"))
-    assert {"mileage_label", "registry_data_date"} <= listing_columns
+    assert {
+        "mileage_label",
+        "registry_data_date",
+        "mileage_review_open",
+        "mileage_receipt",
+        "mileage_photo_verified",
+    } <= listing_columns
     photo_columns = {c["name"] for c in insp.get_columns("photos", schema="listing")}
     assert photo_columns == {
         "id",
@@ -1201,7 +1228,10 @@ def test_0025_041_wc2_ac2_quarantines_legacy_failed_licences(database_url: str) 
     command.upgrade(cfg, "0025")
     with Session(engine) as db:
         for document_id, (status, code, plate, read_plate) in expected.items():
-            document = db.get(Document, document_id)
+            document = db.execute(
+                text("SELECT status, licence_block FROM listing.documents WHERE id=:id"),
+                {"id": document_id},
+            ).one()
             assert document.status == status
             if code == "licence_mismatch":
                 assert document.licence_block == {

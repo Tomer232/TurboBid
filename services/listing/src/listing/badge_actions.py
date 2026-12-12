@@ -47,9 +47,6 @@ CONSEQUENTIAL: frozenset[Choice] = frozenset({"missed_service", "acknowledge_con
 FINAL: frozenset[Choice] = frozenset({"missed_service", "acknowledge_conflict"})
 # The seller's answer 051a reads as an explicit confirmation of missed care.
 MISSED_SERVICE_ANSWER = "no_service_performed"
-# A seller's mileage further than this from the newest accepted odometer photo is a
-# contradiction rather than a reading taken on another day.
-MILEAGE_CONTRADICTION_KM = 1_000
 DOCUMENTS_FOR_ITEM: dict[str, tuple[str, ...]] = {
     "vehicle_licence": ("vehicle_licence",),
     "odometer_photo": ("odometer_photo",),
@@ -198,6 +195,21 @@ def actions_for(inputs: RuleInputs) -> list[Action]:
         odometer.km if odometer else None,
         ownership_episode(evaluation.seller.coverage),
     )
+    if checked.evidence.conflicting_photos():
+        mileage = ActionCandidate(
+            kind="seller_conflict",
+            item="mileage",
+            reason_code="ambiguous_odometer",
+            episode=ownership_episode(evaluation.seller.coverage),
+            last_evidence=None,
+            blocking=True,
+            affected_groups=frozenset({"seller.basics"}),
+            document_types=("odometer_photo",),
+            source_values=tuple(
+                SourceValue("document", "mileage", r.km, "odometer_photo")
+                for r in checked.evidence.latest_photos()
+            ),
+        )
     return merge_candidates(candidates_from(evaluation, mileage))
 
 
@@ -302,15 +314,15 @@ def _last_claims_evidence(coverage: PublicCoverage) -> str | None:
 def mileage_contradiction(
     seller_km: int | None, odometer_km: int | None, episode: str
 ) -> ActionCandidate | None:
-    """The seller's mileage against the newest accepted odometer photo. Within the
-    tolerance the two are the same reading; beyond it the seller sees both sources."""
+    """052: even one kilometre changes the advertised reading."""
     if seller_km is None or odometer_km is None:
         return None
-    if abs(seller_km - odometer_km) <= MILEAGE_CONTRADICTION_KM:
+    if seller_km == odometer_km:
         return None
     return ActionCandidate(
         kind="seller_conflict",
         reason_code="mileage_contradicts_odometer",
+        blocking=True,
         item="mileage",
         episode=episode,
         last_evidence=None,
@@ -387,7 +399,7 @@ def allowed_choices(action: Action, state: ActionState) -> frozenset[Choice]:
     if state.response in FINAL:
         return frozenset()
     choices = set(action.allowed_choices)
-    if action.blocking:
+    if action.blocking or action.item == "mileage":
         choices.discard("acknowledge_conflict")
     if state.dismissed or state.response is not None:
         choices.discard("dismiss")

@@ -153,10 +153,7 @@ describe("a car with no registry mileage (spec 022 MU-10, L-14)", () => {
     expect(card.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(warning).toHaveTextContent("The registry has no mileage for this car");
     expect(warning).toHaveTextContent("The listing can go live without proof");
-    expect(warning).toHaveTextContent(
-      "without a photo of the dashboard showing the odometer its Seller badge is yellow at best",
-    );
-    expect(warning).toHaveTextContent("A garage invoice or an inspection report confirms the mileage.");
+    expect(warning).toHaveTextContent("within seven days of submission");
     expect(warning).not.toHaveTextContent("To publish");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(listingFormShown()).toBe(true);
@@ -171,8 +168,7 @@ describe("a car with no registry mileage (spec 022 MU-10, L-14)", () => {
     const warning = screen.getByRole("note");
     expect(warning).toHaveTextContent("אין במאגר משרד התחבורה קילומטראז׳ לרכב הזה");
     expect(warning).toHaveTextContent("אפשר לפרסם את המודעה גם בלי הוכחה");
-    expect(warning).toHaveTextContent("תג השקיפות יהיה צהוב לכל היותר");
-    expect(warning).toHaveTextContent("חשבונית מוסך או דוח בדיקת רכב מאשרים את הקילומטראז׳.");
+    expect(warning).toHaveTextContent("בשבעת הימים שלפני ההגשה");
     expect(warning).not.toHaveTextContent("כדי לפרסם");
     expect(listingFormShown()).toBe(true);
   });

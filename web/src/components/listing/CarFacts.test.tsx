@@ -23,7 +23,7 @@ describe("the specs table (CP-9, spec 026)", () => {
       "Model: Mazda 3",
       "Trim: Sport",
       "Year: 2019",
-      "Mileage: 86,400 km (confirmed by a document)",
+      "Mileage: 86,400 km (confirmed by odometer photo)",
       "Fuel: Petrol",
       "Gearbox: Automatic",
       "Colour: Silver",
@@ -33,6 +33,14 @@ describe("the specs table (CP-9, spec 026)", () => {
       "Seller: דנה לוי",
     ]);
     expect(screen.getByText(/^Source: Ministry of Transport registry, data of/)).toHaveTextContent("01/12/2026");
+  });
+
+  it.each([
+    ["en", "stated by the seller"],
+    ["he", "לפי המוכר"],
+  ] as const)("052 C-8: manual mileage stays seller-reported in %s", (locale, label) => {
+    renderInApp(<CarFacts listing={{ ...listing, mileage_label: "seller_reported" }} />, { locale });
+    expect(screen.getByText(`(${label})`, { exact: false })).toBeInTheDocument();
   });
 
   it("keeps raw registry values in a closed verification disclosure", () => {
@@ -83,7 +91,7 @@ describe("the specs table (CP-9, spec 026)", () => {
       expect(value).toHaveAttribute("dir", "ltr");
       expect(value).toHaveClass("number");
     }
-    expect(screen.getByText("(אומת במסמך)", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("(אומת בתמונת מד הקילומטרים)", { exact: false })).toBeInTheDocument();
   });
 
   it("I-7.a, spec 026: closed value sets are localized and commercial names keep their direction", () => {

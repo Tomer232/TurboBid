@@ -157,11 +157,20 @@ function disclosureState(name) {
   const actions = {
     audi: [claimsPeriodAction()],
     actions: [claimsPeriodAction(), serviceGapAction(), mileageConflictAction()],
+    current: [mileageConflictAction()],
+    undated: [mileageConflictAction()],
     retained: [],
   }[name];
   return {
     badges: badges.map((badge) => ({ ...badge, nudges: [] })),
     badge_actions: actions,
+    ...(["current", "undated"].includes(name) && {
+      mileage: 23000,
+      mileage_review: {
+        token: "a".repeat(64), photo_km: 24250, status: name,
+        capture_date: name === "current" ? "2026-12-11" : null, can_check_original: false,
+      },
+    }),
     evaluation_revision: 1,
   };
 }
@@ -964,7 +973,7 @@ async function find(request, response) {
 }
 
 async function listingRoute(request, response, apiPath) {
-  const match = /^\/listings\/([^/]+)(?:\/(bids|questions|submit|photos|documents|badge-actions)(?:\/([^/]+)(\/recheck)?)?)?$/.exec(apiPath);
+  const match = /^\/listings\/([^/]+)(?:\/(bids|questions|submit|photos|documents|mileage-review|badge-actions)(?:\/([^/]+)(\/recheck)?)?)?$/.exec(apiPath);
   const listing = match && state.listings.find((candidate) => candidate.id === match[1]);
   const user = sessionUser(request);
   const isSeller = Boolean(listing && user?.id === listing.seller.id);
@@ -987,6 +996,16 @@ async function listingRoute(request, response, apiPath) {
     if (!user) return problem(response, 401, "not_authenticated");
     if (part === "badge-actions" && !isSeller) return problem(response, 404, "listing_not_found");
     if (!isSeller) return problem(response, 403, "not_owner");
+    if (part === "mileage-review" && method === "PUT") {
+      const { token, source, mileage } = await readJson(request);
+      if (listing.mileage_review?.token !== token) return problem(response, 409, "stale_badge_action");
+      listing.mileage = source === "photo" ? listing.mileage_review.photo_km : mileage;
+      listing.mileage_label = listing.mileage_review.status === "current" ? "confirmed_by_document" : "seller_reported";
+      listing.mileage_review = null;
+      listing.badge_actions = [];
+      nextRevision(listing);
+      return send(response, 204);
+    }
     if (part === "submit") return submit(response, listing, user);
     if (part === "badge-actions" && method === "PUT") return chooseBadgeAction(request, response, listing, fileId);
     if (part === "documents" && recheck && method === "POST") return recheckDocument(response, listing, fileId);

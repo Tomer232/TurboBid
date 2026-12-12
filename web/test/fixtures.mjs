@@ -392,7 +392,7 @@ const UNREADABLE_DOCUMENT = {
  * @param {SellerListingDetailOut["mileage_label"]} mileageLabel
  * @returns {SellerListingDetailOut["mileage_nudges"]} */
 export function mileageNudges(mileageLabel) {
-  return mileageLabel === "seller_reported" ? ["garage_invoice", "inspection_report"] : [];
+  return mileageLabel === "seller_reported" ? ["odometer_photo"] : [];
 }
 
 /** A listing as its seller sees it: the reserve, the status reason, a nudge for each

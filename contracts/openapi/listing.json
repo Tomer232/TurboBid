@@ -4290,6 +4290,99 @@
         "title": "LookupOutcome",
         "type": "string"
       },
+      "MileageCorrection": {
+        "additionalProperties": false,
+        "properties": {
+          "mileage": {
+            "anyOf": [
+              {
+                "maximum": 999999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mileage"
+          },
+          "source": {
+            "enum": [
+              "photo",
+              "manual",
+              "check_original"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "token": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "source"
+        ],
+        "title": "MileageCorrection",
+        "type": "object"
+      },
+      "MileageReview": {
+        "properties": {
+          "can_check_original": {
+            "title": "Can Check Original",
+            "type": "boolean"
+          },
+          "capture_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capture Date"
+          },
+          "photo_km": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Km"
+          },
+          "status": {
+            "enum": [
+              "current",
+              "undated",
+              "old",
+              "ambiguous",
+              "missing"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "photo_km",
+          "capture_date",
+          "status",
+          "can_check_original"
+        ],
+        "title": "MileageReview",
+        "type": "object"
+      },
       "ModelRef": {
         "properties": {
           "make_code": {
@@ -6071,7 +6164,7 @@
             "title": "Mileage Label"
           },
           "mileage_nudges": {
-            "description": "Spec 019 ME-6: documents that would confirm a seller-reported mileage",
+            "description": "052: a current odometer photo verifies mileage",
             "items": {
               "enum": [
                 "vehicle_licence",
@@ -6086,6 +6179,16 @@
             },
             "title": "Mileage Nudges",
             "type": "array"
+          },
+          "mileage_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MileageReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "minimum_bid": {
             "description": "starting_price with no bids, otherwise current_price + 500 (B-2)",
@@ -8549,6 +8652,93 @@
         "summary": "Recheck Document",
         "tags": [
           "documents"
+        ]
+      }
+    },
+    "/api/v1/listings/{listing_id}/mileage-review": {
+      "put": {
+        "description": "052: resolve the chosen reading on the locked listing, never trust client photo km.",
+        "operationId": "correct_mileage_api_v1_listings__listing_id__mileage_review_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MileageCorrection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_owner"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_editable, stale_badge_action"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "mileage_below_registry, invalid_mileage_source, validation_error"
+          }
+        },
+        "summary": "Correct Mileage",
+        "tags": [
+          "listings"
         ]
       }
     },

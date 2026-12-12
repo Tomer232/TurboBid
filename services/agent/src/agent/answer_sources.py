@@ -74,7 +74,11 @@ def fact_source(fact: FactIn) -> Source:
         meaning = DRIVE_TECHNOLOGY_MEANINGS.get(fact.value)
         if meaning:
             value_text = f"{value_text} ({meaning})"
-    lines = [f"{fact.name}: {value_text}", f"as of {as_date(fact.as_of)}"]
+    lines = [f"{fact.name}: {value_text}"]
+    if fact.as_of is not None:
+        lines.append(f"as of {as_date(fact.as_of)}")
+    else:
+        lines.append("Capture date unknown. This does not verify current mileage.")
     if fact.quote:
         lines.append(f"document text: {fact.quote}")
     if fact.source == FactSource.document:
@@ -82,6 +86,12 @@ def fact_source(fact: FactIn) -> Source:
         note = f"Read from the seller's document ({document_type}), page {fact.page}."
     else:
         note = FACT_ORIGINS[fact.source]
+        if fact.name == "mileage" and fact.mileage_label:
+            note = (
+                "Current listing mileage, confirmed by a dated odometer photo."
+                if fact.mileage_label == "confirmed_by_document"
+                else "Current listing mileage, reported by the seller."
+            )
     return Source(
         id=f"fact:{fact.id}",
         kind=CitationKind.fact,

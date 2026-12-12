@@ -240,6 +240,8 @@ class Listing(Base):
     car_make: Mapped[str | None] = mapped_column(Text)
     car_model: Mapped[str | None] = mapped_column(Text)
     car_year: Mapped[int | None] = mapped_column(Integer)
+    mileage_review_open: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    mileage_receipt: Mapped[str | None] = mapped_column(String(64))
     mileage: Mapped[int] = mapped_column(Integer)
     rank_key: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     # Spec 021 LS-5: the title and description in both languages (L-17).
@@ -270,6 +272,20 @@ class Listing(Base):
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Spec 006a: set by submit (registry_data_date) and by evaluate (mileage_label).
     mileage_label: Mapped[str | None] = mapped_column(String(24))
+    mileage_photo_verified: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+
+    @property
+    def advertised_mileage_label(self) -> str | None:
+        # Before 052, an invoice or undated photo could earn the same stored label.
+        if self.mileage_label == MileageLabel.registry:
+            return MileageLabel.seller_reported.value
+        if (
+            self.mileage_label == MileageLabel.confirmed_by_document
+            and not self.mileage_photo_verified
+        ):
+            return MileageLabel.seller_reported.value
+        return self.mileage_label
+
     registry_data_date: Mapped[date | None] = mapped_column(Date)
     # Spec 017 CA-1: which submission the running check belongs to; submit adds one.
     check_attempt: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
@@ -457,6 +473,8 @@ class Document(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Spec 006a: the stored reading.
     document_type: Mapped[str | None] = mapped_column(String(24))
     read_method: Mapped[str | None] = mapped_column(String(8))

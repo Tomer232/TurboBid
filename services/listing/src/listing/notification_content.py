@@ -84,7 +84,7 @@ def _listing_live_values(db: Session, locale: str, listing: Listing) -> dict[str
     badges = badges_of(db, [listing.id]).get(listing.id, [])
     nudges = dict.fromkeys(
         [document_type for badge in badges for document_type in badge.nudges]
-        + mileage_nudges(listing.mileage_label)
+        + mileage_nudges(listing.advertised_mileage_label)
     )
     return {
         "ends_at": format_date_time(locale, listing.ends_at),

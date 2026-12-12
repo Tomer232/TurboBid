@@ -9,9 +9,24 @@ from listing.models import Document, Fact, Question, QuestionStatus
 
 
 def withdraw_citations(
-    db: Session, listing_id: UUID, document: Document | None = None, *, both_badges: bool = False
+    db: Session,
+    listing_id: UUID,
+    document: Document | None = None,
+    *,
+    both_badges: bool = False,
+    mileage: bool = False,
 ) -> None:
     sources = {"badge:car"}
+    if mileage:
+        sources.update(
+            f"fact:{fact_id}"
+            for fact_id in db.scalars(
+                select(Fact.id).where(
+                    Fact.listing_id == listing_id,
+                    Fact.name.in_(("mileage", "odometer", "last_test_km")),
+                )
+            )
+        )
     if both_badges:
         sources.add("badge:seller")
     documents = set()

@@ -194,6 +194,7 @@ def evaluate_in_transaction(
     accepted_document: uuid.UUID | None = None,
     first_publication: bool = False,
     migration: bool = False,
+    mileage_changed: bool = False,
 ) -> EvaluateOut:
     """Evaluate the current evidence while the caller holds the listing lock. With
     `review_before_publish`, a checking listing with an unacknowledged contradiction stops
@@ -223,7 +224,7 @@ def evaluate_in_transaction(
     )
     current = replace(current, facts=current.facts + answers.facts)
     if (
-        (review_before_publish or mode == "live")
+        (review_before_publish or mode == "live" or any(a.item == "mileage" for a in actions))
         and listing.status == ListingStatus.checking.value
         and badge_actions.unacknowledged_conflicts(actions, answers.acknowledged)
     ):
@@ -277,12 +278,13 @@ def evaluate_in_transaction(
             document_before=document_before,
             document_after=document_after,
             badge_changes=changes,
-            evidence_changed=mode == "live" and notify,
+            evidence_changed=mileage_changed or (mode == "live" and notify),
         )
     if not migration and changed:
         store_badges(db, listing.id, result.badges, now)
         listing.rank_key = rank_key(result.badges, _newest_document_date(documents))
         listing.mileage_label = result.mileage_label
+        listing.mileage_photo_verified = result.mileage_label == "confirmed_by_document"
     card_text = render_card(
         CardInputs(
             car=listing.car,

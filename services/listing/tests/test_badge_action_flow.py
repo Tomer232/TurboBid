@@ -9,11 +9,12 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from listing.badge_action_store import seller_answers
-from listing.models import Badge, BadgeAction, Listing, Mileage, Outbox, Ownership
+from listing.models import Badge, BadgeAction, Document, Listing, Mileage, Outbox, Ownership
 from listing_testkit import (
     add_document,
     bid,
     create_listing,
+    dashboard_photo,
     pdf_bytes,
     sign_up,
     transition,
@@ -62,7 +63,9 @@ def registry_rows(engine, owner_since: str = "2024-03", last_test_km: int = 3000
         session.commit()
 
 
-def submitted(client, add_vehicle, engine, *, documents: int = 0, mileage: int = 31000):
+def submitted(
+    client, add_vehicle, engine, *, documents: int = 0, mileage: int = 31000, dated: bool = False
+):
     """A `checking` listing and the ids of its uploaded documents."""
     sign_up(client)
     add_vehicle(PLATE)
@@ -70,7 +73,9 @@ def submitted(client, add_vehicle, engine, *, documents: int = 0, mileage: int =
     listing_id = create_listing(client, PLATE, mileage=mileage)["id"]
     document_ids = []
     for seed in range(documents):
-        resp = add_document(client, listing_id, pdf_bytes(seed=seed + 1))
+        resp = add_document(
+            client, listing_id, dashboard_photo(NOW) if dated else pdf_bytes(seed=seed + 1)
+        )
         assert resp.status_code == 201, resp.text
         document_ids.append(resp.json()["id"])
     submit(client, listing_id)
@@ -288,14 +293,16 @@ def test_a_closed_listings_actions_cannot_change(client, add_vehicle, engine):
 
 def conflicted(client, add_vehicle, engine) -> tuple[str, str]:
     """60,000 km entered, a dashboard reading 85,000, a registry floor of 30,000."""
-    listing_id, [photo] = submitted(client, add_vehicle, engine, documents=1, mileage=60000)
+    listing_id, [photo] = submitted(
+        client, add_vehicle, engine, documents=1, mileage=60000, dated=True
+    )
     put_reading(client, photo, "odometer_photo", [field("odometer", 85000)])
     return listing_id, photo
 
 
-def test_without_the_setting_a_contradiction_keeps_todays_behaviour(client, add_vehicle, engine):
+def test_current_photo_requires_review_even_without_the_setting(client, add_vehicle, engine):
     listing_id, _ = conflicted(client, add_vehicle, engine)
-    assert evaluate(client, listing_id)["blocked"] is None
+    assert evaluate(client, listing_id)["blocked"]["code"] == "seller_review_required"
     conflict = action(owner_view(client, listing_id), "mileage")
     assert conflict["kind"] == "seller_conflict"
 
@@ -319,7 +326,7 @@ def test_a_contradiction_stops_for_review_with_both_sources(
         },
     ]
     assert conflict["consequence"] == "seller_red"
-    assert conflict["allowed_choices"] == ["acknowledge_conflict"]
+    assert conflict["allowed_choices"] == []
 
 
 def test_a_corrected_typo_retries_cleanly(client, add_vehicle, engine, review_before_publish):
@@ -335,34 +342,35 @@ def test_a_corrected_typo_retries_cleanly(client, add_vehicle, engine, review_be
     assert "mileage" not in [a["item"] for a in owner_view(client, listing_id)["badge_actions"]]
 
 
-def test_an_acknowledged_conflict_retries_but_a_replaced_value_needs_a_new_one(
-    client, add_vehicle, engine, review_before_publish
+def test_052_owner_corrects_without_upload_and_replays_once(
+    client, add_vehicle, engine, make_client
 ):
     listing_id, photo = conflicted(client, add_vehicle, engine)
     evaluate(client, listing_id)
-    assert (
-        transition(client, listing_id, "check_failed", "seller_review_required").status_code == 200
-    )
+    assert transition(client, listing_id, "check_failed", "seller_review_required").is_success
     view = owner_view(client, listing_id)
-    conflict = action(view, "mileage")
-    resp = choose(
-        client,
-        listing_id,
-        conflict["id"],
-        view["evaluation_revision"],
-        "acknowledge_conflict",
-        confirmed=True,
-    )
-    assert resp.status_code == 200, resp.text
+    review = view["mileage_review"]
+    assert review["status"] == "current" and review["photo_km"] == 85000
+    path = f"/api/v1/listings/{listing_id}/mileage-review"
+    body = {"token": review["token"], "source": "photo"}
+    foreign = make_client()
+    sign_up(foreign, email="other@example.com")
+    assert foreign.put(path, json=body).status_code == 403
+    assert client.put(path, json=body | {"source": "manual", "mileage": 70000}).status_code == 422
+    assert client.put(path, json=body).status_code == 204
+    saved = owner_view(client, listing_id)
+    assert saved["mileage"] == 85000
+    assert client.put(path, json=body).status_code == 204
+    assert owner_view(client, listing_id)["evaluation_revision"] == saved["evaluation_revision"]
     submit(client, listing_id)
     put_reading(client, photo, "odometer_photo", [field("odometer", 85000)])
-    assert evaluate(client, listing_id)["blocked"] is None
-
-    # A different dashboard reading is a different conflict: the old acknowledgement is void.
-    assert transition(client, listing_id, "check_failed", "test").status_code == 200
-    submit(client, listing_id)
-    put_reading(client, photo, "odometer_photo", [field("odometer", 90000)])
-    assert evaluate(client, listing_id)["blocked"]["code"] == "seller_review_required"
+    result = evaluate(client, listing_id)
+    assert result["blocked"] is None
+    assert "85000 km (confirmed_by_document)" in result["card_text"]
+    assert transition(client, listing_id, "live").is_success
+    buyer = foreign.get(f"/api/v1/listings/{listing_id}").json()
+    assert buyer["mileage"] == 85000 and "mileage_review" not in buyer
+    assert "private device" not in str(buyer) and "captured_at" not in str(buyer)
 
 
 def test_a_wrong_vin_keeps_its_block_and_offers_no_acknowledgement(
@@ -446,3 +454,40 @@ def test_confirmed_missed_service_reaches_the_evaluator_as_the_sellers_statement
         "no_service_performed",
     )
     assert answer.id != gap["id"]  # the public source never reveals the private action
+
+
+def test_052_manual_floor_stale_delete_and_old_original(client, add_vehicle, engine):
+    """L-16, D-7: a legacy file can be dated in place. Deletion invalidates the choice."""
+    listing_id, photo = conflicted(client, add_vehicle, engine)
+    evaluate(client, listing_id)
+    assert transition(client, listing_id, "check_failed", "seller_review_required").is_success
+    with Session(engine) as db:
+        doc = db.get(Document, uuid.UUID(photo))
+        doc.captured_at = doc.submitted_at = None
+        db.commit()
+    path = f"/api/v1/listings/{listing_id}/mileage-review"
+    review = owner_view(client, listing_id)["mileage_review"]
+    assert review["status"] == "undated" and review["can_check_original"]
+    manual = {"token": review["token"], "source": "manual", "mileage": 29999}
+    assert client.put(path, json=manual).json()["code"] == "mileage_below_registry"
+    assert client.put(path, json=manual | {"mileage": 1000000}).status_code == 422
+    assert client.put(path, json={"token": review["token"], "source": "check_original"}).is_success
+    dated = owner_view(client, listing_id)["mileage_review"]
+    assert dated["status"] == "current" and dated["capture_date"] == NOW.date().isoformat()
+    assert client.delete(f"/api/v1/listings/{listing_id}/documents/{photo}").is_success
+    assert client.put(path, json={"token": dated["token"], "source": "photo"}).status_code == 409
+    fresh = owner_view(client, listing_id)["mileage_review"]
+    assert client.put(path, json=manual | {"token": fresh["token"], "mileage": 70000}).is_success
+    assert owner_view(client, listing_id)["mileage"] == 70000
+    submit(client, listing_id)
+    assert "70000 km (seller_reported)" in evaluate(client, listing_id)["card_text"]
+
+
+def test_052_wrong_plate_photo_is_excluded(client, add_vehicle, engine):
+    listing_id, [photo] = submitted(client, add_vehicle, engine, documents=1, dated=True)
+    put_reading(
+        client, photo, "odometer_photo", [field("plate", "9999999"), field("odometer", 85000)]
+    )
+    result = evaluate(client, listing_id)
+    assert result["blocked"] is None
+    assert "31000 km (seller_reported)" in result["card_text"]

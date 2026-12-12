@@ -6,6 +6,7 @@ import { deleteDocument, deletePhoto, recheckDocument, uploadDocument, uploadPho
 import type { PhotoRef, SellerListingDetailOut } from "@/lib/api/types";
 import { registryHasNoMileage } from "@/lib/car";
 import { DOCUMENT_RULES, PHOTO_RULES } from "@/lib/file-rules";
+import { MileageEditor } from "./MileageEditor";
 import { BadgeActions } from "./BadgeActions";
 import { DocumentUploads } from "./DocumentUploads";
 import { DraftStrip } from "./DraftStrip";
@@ -80,11 +81,17 @@ export function ListingFiles({ listing, onSubmitted, reload, recordDocument, ref
           hasOdometerPhoto={listing.documents.some((document) => document.document_type === "odometer_photo")}
         />
       )}
+      {listing.mileage_review && (
+        <MileageEditor key={listing.mileage_review.token} listingId={listingId} mileage={listing.mileage}
+          review={listing.mileage_review} reload={reload} onFiles={documents.add} uploading={uploading} />
+      )}
       {listing.badge_actions !== undefined && listing.evaluation_revision !== undefined ? (
         <BadgeActions
           listingId={listingId}
           revision={listing.evaluation_revision}
-          actions={listing.badge_actions}
+          actions={listing.mileage_review
+            ? listing.badge_actions.filter(({ item }) => item !== "mileage" && item !== "odometer_photo")
+            : listing.badge_actions}
           onFiles={documents.add}
           reload={reload}
         />

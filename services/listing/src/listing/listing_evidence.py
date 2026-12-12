@@ -69,6 +69,8 @@ def rule_document(document: Document) -> badge_rules.Document:
         issue_date=document.issue_date,
         issue_date_found=bool(document.issue_date_found),
         uploaded_at=document.created_at,
+        captured_at=document.captured_at,
+        submitted_at=document.submitted_at,
         read_method=document.read_method,
     )
 

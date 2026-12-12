@@ -452,7 +452,7 @@
     "uploaded_on": "Uploaded <ltr>{date}</ltr>, issue date not found",
     "mileage_label": {
       "registry": "from the registry",
-      "confirmed_by_document": "confirmed by a document",
+      "confirmed_by_document": "confirmed by odometer photo",
       "seller_reported": "stated by the seller"
     },
     "car_file_label": "Car file",
@@ -865,7 +865,7 @@
     "creating": "Creating draft",
     "odometer_warning": {
       "title": "The registry has no mileage for this car",
-      "body": "The Ministry of Transport has no odometer reading for it, so the mileage in the listing rests on your word alone. The listing can go live without proof, but without a photo of the dashboard showing the odometer its Seller badge is yellow at best. A garage invoice or an inspection report confirms the mileage."
+      "body": "The listing can go live without proof. Verification requires an original odometer photo taken within seven days of submission. The browser camera saves a JPEG without the capture date (EXIF). For verification, use “Attach a document” to select the original file from your camera."
     }
   },
   "sell_chat": {
@@ -1011,6 +1011,28 @@
     "nudges_heading": "Improve your checks",
     "nudge": "Add a document of type {type}.",
     "upload_nudge": "Upload: {type}",
+    "mileage_review": {
+      "original_hint": "The browser camera saves a JPEG without the capture date (EXIF). For verification, use “Attach a document” to select the original file from your camera.",
+      "heading": "Review mileage",
+      "entered": "You entered {km} km",
+      "reading": "Odometer photo shows {km} km",
+      "taken": "Captured on",
+      "current": "Use the current photo reading. If it is wrong, remove the photo under Documents before entering another number.",
+      "old": "The photo was more than seven days old at submission.",
+      "undated": "The photo has no usable capture date.",
+      "missing": "There is no readable odometer photo.",
+      "ambiguous": "Photos taken at the same time disagree. Remove the incorrect photo to verify mileage.",
+      "check": "Check original photo date",
+      "use": "Use {km} km",
+      "manual": "You can save without uploading. Buyers will see seller-reported mileage. Verification requires an original photo taken within seven days of submission.",
+      "edit": "Corrected mileage (km)",
+      "save": "Save mileage",
+      "saving": "Saving…",
+      "replace": "Upload another photo",
+      "floor": "Mileage cannot be below the last registry reading. Remove an incorrect photo before editing.",
+      "failed": "Could not save. Try again.",
+      "stale": "The evidence changed. Review the latest reading."
+    },
     "mileage_nudges_heading": "Mileage",
     "mileage_nudge": "Your mileage is shown as reported by you. A document of type {type} would confirm it.",
     "check_progress": {

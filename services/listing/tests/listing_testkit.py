@@ -209,6 +209,17 @@ def png_bytes(seed: int = 0) -> bytes:
     )
 
 
+def dashboard_photo(when: datetime) -> bytes:
+    from PIL import Image
+
+    tags = Image.Exif()
+    tags[34665] = {36867: when.strftime("%Y:%m:%d %H:%M:%S"), 36881: "+00:00"}
+    tags[272] = "private device"
+    buffer = io.BytesIO()
+    Image.new("RGB", (30, 30)).save(buffer, format="JPEG", exif=tags)
+    return buffer.getvalue()
+
+
 def jpeg_bytes(seed: int = 0) -> bytes:
     """JPEG framing (SOI, a JFIF APP0 segment, EOI) around seed bytes. The service only
     sniffs the first bytes, so this is enough to be stored as a JPEG."""

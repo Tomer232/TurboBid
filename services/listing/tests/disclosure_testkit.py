@@ -47,6 +47,10 @@ def document(
         issued is not None,
         datetime(uploaded.year, uploaded.month, uploaded.day, 9, tzinfo=UTC),
         method,
+        datetime(uploaded.year, uploaded.month, uploaded.day, 9, tzinfo=UTC)
+        if kind == "odometer_photo"
+        else None,
+        datetime(uploaded.year, uploaded.month, uploaded.day, 9, tzinfo=UTC),
     )
     facts = [
         rules.Fact(f"{doc.id}:{name}", "document", name, value, "verified", doc.issue_date, doc.id)
