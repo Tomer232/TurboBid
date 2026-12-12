@@ -14,6 +14,7 @@ from agent.quote_check import (
     ProposedSentence,
     checked_sentences,
     normalise,
+    numbers_backed,
     quote_found,
 )
 from agent.schemas import DocumentType, FactIn, FactSource, SellerStatementIn
@@ -21,6 +22,54 @@ from agent.schemas import DocumentType, FactIn, FactSource, SellerStatementIn
 pytestmark = pytest.mark.nodb
 
 SOURCE = "בדיקת רכב: בלמים תקינים.\nמונה: 123456 ק״מ"
+
+
+@pytest.mark.parametrize(
+    ("claim", "sources"),
+    [
+        ("85 km", ["85,000 km"]),
+        ("85 ק״מ", ["85,000 ק״מ"]),
+        ("456 km", ["123,456 km"]),
+        ("5 litres", ["1.5 litres"]),
+        ("5 owners", ["5 seats"]),
+        ("5 מושבים", ["5 בעלים"]),
+        ("85 miles", ["85 km"]),
+        ("85 ק״מ", ["85 מייל"]),
+        ("85 km", ["85", "km"]),
+        ("₪85,000", ["85,000 km"]),
+        ("03/01/2027", ["2027-03-01"]),
+        ("3 בינואר 2027", ["2027-03-01"]),
+        ("May", ["5 seats"]),
+        ("במאי", ["5 מושבים"]),
+        ("1 March 2027", ["2027-01-01", "2026-03-01"]),
+        ("במרץ 2027", ["במרץ 2026", "2027-01-01"]),
+        ("1 March 2027", ["1", "March", "2027"]),
+        ("1 owner", ["2027-03-01"]),
+    ],
+)
+def test_050_q3_fragments_and_incompatible_units_are_not_evidence(
+    claim: str, sources: list[str]
+) -> None:
+    assert not numbers_backed(claim, sources)
+
+
+@pytest.mark.parametrize(
+    ("claim", "source"),
+    [
+        ("85,000 km", "85000 ק״מ"),
+        ('85,000 ק"מ', "mileage: 85000"),
+        ("5 מושבים", "5 seats"),
+        ("5 owners", "owner_count: 5"),
+        ("85,000 ש״ח", "₪85000"),
+        ("01/03/2027", "2027-03-01"),
+        ("1 במרץ 2027", "March 1, 2027"),
+        ("March 2027", "01.03.2027"),
+        ("מאי", "2027-05-01"),
+        ("May", "במאי 2027"),
+    ],
+)
+def test_050_q3_equivalent_dates_and_quantities_stand(claim: str, source: str) -> None:
+    assert numbers_backed(claim, [source])
 
 
 @pytest.mark.parametrize(
