@@ -3,7 +3,8 @@
 One model call turns a visitor's words into the F-1 filter set, a free-text `query`, the
 request's `language` and its `intent` (spec 024 SA-1). The model sees only the visitor's
 text (NF-24), and its reply can only ever become F-1 values, each validated here (NF-25).
-Nothing is stored.
+Nothing is stored in the database; a validated parse is remembered in memory for ten
+minutes, so the same words again make no model call (`query_cache`).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from tb_common.openapi import errors
 from agent.bedrock import BedrockClient, ModelCall, ModelUnavailable
 from agent.document_model import load_prompt
 from agent.problems import RETRY_AFTER_SECONDS
+from agent.query_cache import ExpiringCache, query_key
 from agent.schemas import (
     BadgeName,
     BodyType,
@@ -85,8 +87,14 @@ def fill_find_filters(body: FindFiltersIn, request: Request) -> FindFiltersOut:
     """Fill the F-1 filters from the visitor's words with one model call (FA-1 to FA-5)."""
     state = request.app.state
     bedrock: BedrockClient = state.bedrock
-    # FA-4: one trace per request; no user id reaches Langfuse.
+    # FA-4: one trace per request, a remembered parse included; no user id reaches Langfuse.
     trace = bedrock.tracer.start_trace("find_filters", input_data=body.text)
+    cache: ExpiringCache[FindFiltersOut] = state.find_filters_cache
+    cache_key = (state.find_model_id, query_key(body.text))
+    remembered = cache.get(cache_key)
+    if remembered is not None:
+        _end_trace(bedrock, trace, remembered, cache="hit")
+        return remembered
     call = ModelCall(
         model_id=state.find_model_id,
         system=SYSTEM_PROMPT,
@@ -113,8 +121,20 @@ def fill_find_filters(body: FindFiltersIn, request: Request) -> FindFiltersOut:
         raise ProblemError(
             502, "find_model_invalid", "The model's reply did not follow the filter schema."
         )
-    bedrock.tracer.end(trace, output=result.model_dump(mode="json", exclude_unset=True))
+    # A `sell` request talks about the visitor's own car: it is no search to repeat.
+    if result.intent == Intent.find:
+        cache.put(cache_key, result)
+    _end_trace(bedrock, trace, result, cache="miss")
     return result
+
+
+def _end_trace(bedrock: BedrockClient, trace: Any, result: FindFiltersOut, cache: str) -> None:
+    """A hit has no generation inside the trace, so it carries no tokens of its own."""
+    bedrock.tracer.end(
+        trace,
+        output=result.model_dump(mode="json", exclude_unset=True),
+        metadata={"cache": cache},
+    )
 
 
 def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | None:
