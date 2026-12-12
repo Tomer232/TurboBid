@@ -469,6 +469,28 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
     expect(screen.getByLabelText("Ask about this car")).toHaveValue("Were there claims?");
   });
 
+  it.each(["en", "he"] as const)("CB-7: a listing error cannot dismiss a later answer in %s", async (locale) => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(jsonResponse(503, { status: 503, code: "ai_unavailable", request_id: "r-2" }))
+        .mockResolvedValueOnce(jsonResponse(201, askedQuestion("answered")));
+      renderSection({ user: BUYER, locale });
+      const input = screen.getByRole("textbox");
+      fireEvent.change(input, { target: { value: "Were there claims?" } });
+      await act(async () => fireEvent.submit(input.closest("form")!));
+      const card = screen.getByRole("alert").closest('[data-slot="card"]')!;
+      expect(card.querySelector('[data-slot="alert"]')).toBeNull();
+      expect(card.querySelector("svg.lucide-circle-alert")).toBeVisible();
+      act(() => vi.advanceTimersByTime(4000));
+      await act(async () => fireEvent.submit(input.closest("form")!));
+      act(() => vi.advanceTimersByTime(6000));
+      expect(screen.getByTestId("answer-card")).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("AC-26: a 503 shows its sentence and keeps the text", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       jsonResponse(503, { status: 503, code: "ai_unavailable", request_id: "r-2" }),
