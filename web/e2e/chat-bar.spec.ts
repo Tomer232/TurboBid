@@ -7,7 +7,7 @@ import { BUYER_ACCOUNT, LOCALES, resetApi, signIn } from "./helpers";
 
 const PHONE_WIDTHS = [360, 390];
 
-const SELL_PLACEHOLDER = { en: "Type your answer here", he: "התשובה שלכם" };
+const SELL_PLACEHOLDER = { en: "Your answer", he: "התשובה שלכם" };
 
 test.beforeEach(async ({ request }) => {
   await resetApi(request);
