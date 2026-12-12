@@ -3,7 +3,7 @@ import { useFormats } from "@/i18n/format";
 import type { DateInterval, DatePrecision, HistoryCoverageOut } from "@/lib/api/types";
 
 /** A date at the precision the evidence supports: a month-only ownership shows its month. */
-export function usePreciseDate(): (iso: string, precision: DatePrecision) => string {
+export function usePreciseDate(): (iso: string, precision: DatePrecision | null) => string {
   const formats = useFormats();
   return (iso, precision) => (precision === "month" ? formats.month(iso) : formats.date(iso));
 }

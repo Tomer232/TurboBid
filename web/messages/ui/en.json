@@ -213,7 +213,8 @@
       "max_owners": "{count, plural, =1 {First hand} other {Up to # owners}}",
       "make": "Make: <foreign>{make}</foreign>",
       "no_red": "No red checks",
-      "green": "Green: {badges}"
+      "green": "Green: {badges}",
+      "min_seller_level": "Seller disclosure {level} or higher"
     },
     "why": {
       "separator": " · ",
@@ -359,11 +360,11 @@
       "no_history": "Too little evidence",
       "partial_history": "Partial history",
       "clear_period": "Clear in period checked",
-      "collision_documented": "Collision {year}",
+      "collision_documented": "Collision documented",
       "claim_extent_unknown": "Claim recorded",
       "service_gap": "No recent service",
       "missed_service": "Missed service",
-      "safety_repair": "Safety repair {year}",
+      "safety_repair": "Safety damage repaired",
       "mileage_reversal": "Mileage reversal",
       "serious_damage": "Serious damage"
     },
@@ -385,7 +386,44 @@
       "earlier_event": "{date}: <event></event>",
       "inspection": "These checks do not replace an independent inspection before you buy.",
       "not_checked": "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim."
-    }
+    },
+    "findings": {
+      "seller": {
+        "mileage_contradicts_odometer": "Seller mileage conflicts with odometer photo",
+        "licence_colour_mismatch": "Licence colour differs from registry",
+        "licence_ownership_date_mismatch": "Ownership dates disagree",
+        "basics_earned": "Licence and odometer photo accepted",
+        "basics_missing": "Licence or odometer evidence incomplete",
+        "service_earned": "Routine service documented in this ownership within 24 months",
+        "service_not_earned": "Recent routine service in this ownership is unverified",
+        "claims_earned": "Claims evidence meets the coverage threshold",
+        "claims_not_earned": "Claims coverage is insufficient"
+      },
+      "car": {
+        "mileage_rollback": "Later mileage reading is lower",
+        "total_loss_or_theft": "Total loss or theft claim recorded",
+        "serious_structural_damage": "Serious structural damage documented",
+        "safety_fault": "Serious safety fault documented",
+        "safety_recall_open": "Open safety recall",
+        "significant_damage": "Significant damage repair documented",
+        "safety_damage_repaired": "Safety damage repaired and inspected",
+        "claim_unresolved": "Claim recorded · extent unknown",
+        "body_repair_unresolved": "Body repair recorded, extent unknown",
+        "minor_findings": "Inspection recorded minor findings",
+        "missed_service_confirmed": "The seller confirmed a missed service",
+        "history_covered": "No adverse finding in the checked intervals only",
+        "partial_history": "Partial vehicle history",
+        "registry_only": "Registry alone cannot establish history",
+        "cosmetic_repair": "Cosmetic repair documented",
+        "registry_modification": "Registry modification",
+        "personal_import": "Personal import",
+        "commercial_origin": "Originally commercial",
+        "service_recall_open": "Open service campaign",
+        "inspection_expired": "No current inspection date",
+        "station_not_licensed": "Inspection station licence unverified"
+      }
+    },
+    "source_verified": "Verified evidence"
   },
   "document_types": {
     "registry": "Ministry of Transport registry",

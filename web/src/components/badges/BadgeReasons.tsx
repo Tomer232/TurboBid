@@ -24,11 +24,21 @@ interface ReasonsProps {
 
 function Reasons({ reasons, factSources, view }: ReasonsProps) {
   const reasonText = useReasonText(view);
+  const preciseDate = usePreciseDate();
+  const t = useTranslations("badges");
   return (
     <ul className="flex flex-col gap-4">
       {reasons.map((reason, index) => (
         <li key={`${reason.rule_id}-${index}`} data-rule={reason.rule_id}>
-          <p>{reasonText(reason)}</p>
+          <p>
+            {reasonText(reason)}
+            {reason.severity && typeof reason.params.date === "string" && (
+              <> · {preciseDate(reason.params.date, precisionOf(reason))}</>
+            )}
+          </p>
+          {reason.source_categories?.includes("verified_evidence") && (
+            <p className="type-body-sm text-ink-muted">{t("source_verified")}</p>
+          )}
           <ReasonSources factIds={reason.fact_ids} factSources={factSources} />
         </li>
       ))}

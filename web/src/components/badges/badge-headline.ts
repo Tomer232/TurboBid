@@ -46,7 +46,11 @@ export function useBadgeHeadlines() {
     const code = badge.headline_code;
     const key = `${form === "short" ? "car_short" : "car_headlines"}.${code}`;
     const year = findingYear(reasons);
-    if (code && t.has(key) && (!YEAR_CODES.has(code) || year)) return t(key, { year: year ?? "" });
+    if (code && t.has(key)) {
+      if (form === "full" && YEAR_CODES.has(code) && !year) return t(`car_short.${code}`);
+      return t(key, { year: year ?? "" });
+    }
+    if (code && t.has(`findings.${code}`)) return t(`findings.${code}`);
     if (form === "short") return t("car");
     return t(`headlines.car.${badge.colour}`);
   }

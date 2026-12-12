@@ -17,7 +17,7 @@ interface Chip {
 
 /** One chip per filter that was set, in F-1's order. A list of values reads as "any of". */
 function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, formats: Formats): Chip[] {
-  const { max_price, min_year, body_type, fuel, gearbox, min_seats, max_owners, make, no_red, green } = filters;
+  const { max_price, min_year, body_type, fuel, gearbox, min_seats, max_owners, make, min_seller_level, no_red, green } = filters;
   const chips: Chip[] = [];
   if (max_price != null) {
     chips.push({ filter: "max_price", label: t.rich("find.chips.max_price", { price: formats.price(max_price), ...BIDI_TAGS }) });
@@ -31,6 +31,7 @@ function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, fo
   if (min_seats != null) chips.push({ filter: "min_seats", label: t("find.chips.min_seats", { count: min_seats }) });
   if (max_owners != null) chips.push({ filter: "max_owners", label: t("find.chips.max_owners", { count: max_owners }) });
   if (make) chips.push({ filter: "make", label: t.rich("find.chips.make", { make, ...BIDI_TAGS }) });
+  if (min_seller_level != null) chips.push({ filter: "min_seller_level", label: t("find.chips.min_seller_level", { level: min_seller_level }) });
   if (no_red) chips.push({ filter: "no_red", label: t("find.chips.no_red") });
   const greenBadges = BADGE_ORDER.filter((badge) => green?.includes(badge));
   if (greenBadges.length > 0) {

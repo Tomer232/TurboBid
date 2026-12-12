@@ -16,6 +16,7 @@ import {
   mileageNudges,
   SELLER,
   sellerLiveListing,
+  serviceGapAction,
 } from "../../../test/fixtures.mjs";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { SellerListingView } from "./SellerListingView";
@@ -249,6 +250,32 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
     expect(car).toBeVisible();
     expect(car).toHaveTextContent("Ministry of Transport registry, data as of 01/12/2026");
     expect(car).toHaveTextContent("Insurance claims report, page 2");
+  });
+
+  it("051c C-13: refreshes until the worker publishes a confirmed missed service", async () => {
+    const state: ApiState = { listing: {
+      ...sellerLiveListing(NOW),
+      badges: audiDisclosureBadges().map((badge) => ({ ...badge, nudges: [] })),
+      badge_actions: [{ ...serviceGapAction(), response: "missed_service", allowed_choices: [] }],
+      evaluation_revision: 2,
+    } };
+    const fetchMock = stubApi(state);
+    renderSellerPage(state.listing);
+    await settle();
+    expect(document.getElementById("badge-control-car")).toHaveTextContent("Partial vehicle history");
+    const car = state.listing.badges.find((badge) => badge.badge === "car")!;
+    car.headline_code = "missed_service";
+    car.colour = "yellow";
+    car.reasons = [{
+      rule_id: "car.missed_service_confirmed", severity: "yellow", level: "colour",
+      source_categories: ["seller"], fact_ids: [], params: {},
+    }];
+    state.listing.evaluation_revision = 3;
+    await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS));
+    expect(document.getElementById("badge-control-car")).toHaveTextContent("Seller confirmed a missed service");
+    const reads = listingReads(fetchMock, state.listing.id);
+    await act(() => vi.advanceTimersByTimeAsync(3 * CHECKING_POLL_INTERVAL_MS));
+    expect(listingReads(fetchMock, state.listing.id)).toBe(reads);
   });
 
   it("051c, 051e: a listing-service with private actions shows the buyer preview and one list in place of the nudges", async () => {

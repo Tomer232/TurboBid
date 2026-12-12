@@ -64,14 +64,13 @@ describe("the listing card (CD-1 to CD-5)", () => {
     expect(screen.getByRole("article").querySelectorAll("button")).toHaveLength(0);
   });
 
-  it("051e: a card says the dash and a conflict in words; a dated finding without its year falls back to the badge name", () => {
+  it("051e: a card says the dash and a conflict in words; a summary keeps the finding without inventing a year", () => {
     const badges = [sellerDisclosure({ groups: ["service"] }), retainedCollisionBadges()[1]];
     const { unmount } = renderInApp(<ListingCard listing={asCard({ ...liveListing(NOW), badges })} />);
     const [sellerMark, carMark] = [...document.querySelectorAll<HTMLElement>("[data-badge-mark]")];
     expect(sellerMark).toHaveTextContent("Seller —");
     expect(sellerMark.querySelector(".sr-only")).toHaveTextContent("no level");
-    // The summary carries no reasons, so it has no year to name: the card says "Car".
-    expect(carMark.querySelector('[aria-hidden="true"]:not(svg)')).toHaveTextContent(/^Car$/);
+    expect(carMark.querySelector('[aria-hidden="true"]:not(svg)')).toHaveTextContent(/^Collision documented$/);
     unmount();
     renderInApp(<ListingCard listing={asCard({ ...liveListing(NOW), badges: [sellerDisclosure({ groups: ["basics"], conflict: true })] })} />);
     expect(document.querySelector("[data-badge-mark='seller']")).toHaveTextContent("Seller: conflict");

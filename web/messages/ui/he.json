@@ -213,7 +213,8 @@
       "max_owners": "{count, plural, =1 {יד ראשונה} other {עד יד #}}",
       "make": "יצרן: <foreign>{make}</foreign>",
       "no_red": "בלי בדיקה אדומה",
-      "green": "ירוק: {badges}"
+      "green": "ירוק: {badges}",
+      "min_seller_level": "גילוי המוכר ברמה {level} ומעלה"
     },
     "why": {
       "separator": " · ",
@@ -359,11 +360,11 @@
       "no_history": "אין מספיק מידע",
       "partial_history": "היסטוריה חלקית",
       "clear_period": "תקין בתקופה שנבדקה",
-      "collision_documented": "תאונה {year}",
+      "collision_documented": "תאונה מתועדת",
       "claim_extent_unknown": "נרשמה תביעה",
       "service_gap": "אין טיפול עדכני",
       "missed_service": "טיפול לא בוצע",
-      "safety_repair": "תיקון בטיחותי {year}",
+      "safety_repair": "נזק בטיחותי תוקן",
       "mileage_reversal": "ירידה בקילומטראז׳",
       "serious_damage": "נזק חמור"
     },
@@ -385,7 +386,44 @@
       "earlier_event": "{date}: <event></event>",
       "inspection": "הבדיקות האלה אינן מחליפות בדיקה עצמאית של הרכב לפני הקנייה.",
       "not_checked": "לא נבדקו: אותנטיות המסמכים, ליקויים בטסט השנתי ותאונות שתוקנו ללא תביעת ביטוח."
-    }
+    },
+    "findings": {
+      "seller": {
+        "mileage_contradicts_odometer": "הקילומטראז׳ שהמוכר דיווח שונה מתמונת מד המרחק",
+        "licence_colour_mismatch": "צבע הרכב ברישיון שונה מהמרשם",
+        "licence_ownership_date_mismatch": "תאריכי הבעלות אינם תואמים",
+        "basics_earned": "הרישיון ותמונת מד המרחק התקבלו",
+        "basics_missing": "חסרה ראיה לרישיון או למד המרחק",
+        "service_earned": "תועד טיפול בבעלות הנוכחית ב־24 החודשים האחרונים",
+        "service_not_earned": "לא אומת טיפול אחרון בבעלות הנוכחית",
+        "claims_earned": "תיעוד התביעות עומד בסף הכיסוי",
+        "claims_not_earned": "כיסוי התביעות אינו מספיק"
+      },
+      "car": {
+        "mileage_rollback": "קריאת מד המרחק המאוחרת נמוכה יותר",
+        "total_loss_or_theft": "תועדה תביעת אובדן מוחלט או גניבה",
+        "serious_structural_damage": "תועד נזק מבני חמור",
+        "safety_fault": "תועד ליקוי בטיחותי חמור",
+        "safety_recall_open": "קריאת בטיחות פתוחה",
+        "significant_damage": "תועד תיקון נזק משמעותי",
+        "safety_damage_repaired": "נזק בטיחותי תוקן ונבדק",
+        "claim_unresolved": "נרשמה תביעה · היקף הנזק לא ידוע",
+        "body_repair_unresolved": "תועד תיקון מרכב בהיקף לא ידוע",
+        "minor_findings": "בבדיקה נרשמו ממצאים קלים",
+        "missed_service_confirmed": "המוכר אישר שלא בוצע טיפול",
+        "history_covered": "לא נמצאו ממצאים חריגים בתקופות שנבדקו בלבד",
+        "partial_history": "היסטוריית רכב חלקית",
+        "registry_only": "המרשם לבדו אינו מספיק לבדיקת ההיסטוריה",
+        "cosmetic_repair": "תועד תיקון קוסמטי",
+        "registry_modification": "שינוי במרשם",
+        "personal_import": "יבוא אישי",
+        "commercial_origin": "מקור מסחרי",
+        "service_recall_open": "קריאת שירות פתוחה",
+        "inspection_expired": "אין תאריך בדיקה עדכני",
+        "station_not_licensed": "רישיון מכון הבדיקה לא אומת"
+      }
+    },
+    "source_verified": "ראיה מאומתת"
   },
   "document_types": {
     "registry": "מאגר משרד התחבורה",

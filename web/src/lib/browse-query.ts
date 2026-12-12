@@ -4,7 +4,7 @@ import { BADGE_ORDER, type FindFilters } from "./api/types";
 export const PANEL_FILTERS = ["make", "model", "year_min", "year_max", "max_price"] as const;
 
 /** What the home page's query string may hold for `GET /listings` (W-1, HM-8). */
-const BROWSE_FILTERS = ["status", "sort", "no_red", ...PANEL_FILTERS] as const;
+const BROWSE_FILTERS = ["status", "sort", "no_red", "min_seller_level", ...PANEL_FILTERS] as const;
 
 /** HM-7: cards per page of the list. */
 export const LIST_PAGE_SIZE = 12;

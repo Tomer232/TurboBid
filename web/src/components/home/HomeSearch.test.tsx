@@ -280,12 +280,12 @@ describe("home after a search (HM-13 to HM-18)", () => {
   });
 
   it("F-1: every filter has its chip; unset ones have none", async () => {
-    const filters: FindFilters = { min_year: 2018, fuel: ["hybrid_petrol", "electric"], min_seats: 7, make: "טויוטה", green: ["seller", "car"] };
+    const filters: FindFilters = { min_seller_level: 2, min_year: 2018, fuel: ["hybrid_petrol", "electric"], min_seats: 7, make: "טויוטה", green: ["seller", "car"] };
     stubFetch(jsonResponse(200, answerWith({ filters })));
     renderHome();
     await find("seven seats, hybrid or electric, from 2018");
 
-    expect(chipTexts()).toEqual(["2018 or newer", "Hybrid, petrol or Electric", "At least 7 seats", "Make: טויוטה", "Green: Seller and Car"]);
+    expect(chipTexts()).toEqual(["2018 or newer", "Hybrid, petrol or Electric", "At least 7 seats", "Make: טויוטה", "Seller disclosure 2 or higher", "Green: Seller and Car"]);
     expect(screen.getByText("טויוטה")).toHaveAttribute("dir", "auto");
   });
 });

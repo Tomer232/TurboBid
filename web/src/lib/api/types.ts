@@ -85,6 +85,7 @@ export interface ReasonOut {
   /** 051d: public source categories; `vehicle_history` marks a finding retained from an
    * earlier ownership, which never carries the old listing's sources. */
   source_categories?: string[];
+  severity?: BadgeColour | "notice" | "disclosure";
 }
 
 export interface CoverageOut {
@@ -107,7 +108,7 @@ export interface HistoryCoverageOut {
   uncovered: DateInterval[];
   covered_days: number;
   requested_days: number;
-  precision: DatePrecision;
+  precision: DatePrecision | null;
 }
 
 export interface BadgeOut extends Pick<BadgeColourOut, "badge" | "colour">, DisclosureSummary {
@@ -158,6 +159,7 @@ export interface LocalizedText {
 }
 
 interface ListingFields {
+  evaluation_revision?: number;
   id: string;
   status: ListingStatus;
   title: LocalizedText;
@@ -588,6 +590,7 @@ export type BodyType =
 /** F-1: the filters the visitor's words were turned into. Every field is optional; a list
  * means "any of". */
 export interface FindFilters {
+  min_seller_level?: SellerLevel;
   max_price?: number;
   min_year?: number;
   body_type?: BodyType[];

@@ -68,6 +68,24 @@ describe.each(["en", "he"] as const)("051e evidence row in %s", (locale) => {
     expect(panel("car")).toHaveTextContent(labels.uncovered);
   });
 
+  it("C-12, I-6: renders published rule codes, safe categories and date precision", async () => {
+    const badges = audiDisclosureBadges();
+    const car = badges.find((badge) => badge.badge === "car")!;
+    car.colour = "yellow";
+    car.headline_code = "car.significant_damage";
+    car.reasons = [{
+      rule_id: "car.significant_damage", level: "colour", severity: "yellow",
+      params: { date: "2025-04-01", precision: "month" },
+      fact_ids: [], source_categories: ["verified_evidence"],
+    }];
+    renderRow(badges, locale);
+    expect(control("car")).toHaveTextContent(locale === "en" ? "Significant damage repair" : "תועד תיקון נזק משמעותי");
+    await userEvent.click(control("car"));
+    expect(panel("car")).toHaveTextContent(locale === "en" ? "04/2025" : "4.2025");
+    expect(panel("car")).toHaveTextContent(locale === "en" ? "Verified evidence" : "ראיה מאומתת");
+    expect(panel("car")).not.toHaveTextContent("significant_damage");
+  });
+
   it("AC-11, W-9: the three strokes keep their physical sides in both directions", () => {
     renderRow(audiDisclosureBadges(), locale);
     // Right edge (x = 40) is basics, left edge (x = 4) is routine service, the peak is claims.
