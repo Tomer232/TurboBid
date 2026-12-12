@@ -9,6 +9,7 @@ import { useConversation } from "@/components/conversation/ConversationProvider"
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 import { CHAT_BAR_ID, CHAT_INPUT_ID } from "./chat-ids";
 
@@ -163,7 +164,15 @@ export function ChatBar({
         </Card>
       )}
       <ContextLine onCompare={pending ? undefined : onCompare} />
-      <form ref={form} id={CHAT_BAR_ID} tabIndex={-1} className={BAR} onSubmit={submit} noValidate aria-busy={pending}>
+      <form
+        ref={form}
+        id={CHAT_BAR_ID}
+        tabIndex={-1}
+        className={cn(BAR, tools && "max-xs:gap-0.5")}
+        onSubmit={submit}
+        noValidate
+        aria-busy={pending}
+      >
         <AgentMark />
         <label htmlFor={CHAT_INPUT_ID} className="sr-only">
           {label}
@@ -191,7 +200,7 @@ export function ChatBar({
             text in its URL. */}
         <Button
           type="submit"
-          className="h-11 flex-none px-6 max-md:h-10.5 max-md:px-3"
+          className={cn("h-11 flex-none px-6 max-md:h-10.5 max-md:px-3", tools && "max-xs:min-w-11 max-xs:px-1.5")}
           disabled={disabled || pending || !hydrated}
         >
           {submitLabel}
@@ -200,10 +209,11 @@ export function ChatBar({
     </>
   );
 
+  // CB-4.a: reclaim space from both docks on small phones so the two tools leave room for the full prompt.
   // Spec 049 §1: one bar only; while the conversation shows it, it moves into the chat column.
   if (composerSlot) {
     return createPortal(
-      <div className={COLUMN_DOCK}>
+      <div className={cn(COLUMN_DOCK, tools && "max-xs:px-2")}>
         <div className={COLUMN_HAZE} aria-hidden="true" />
         {dock}
       </div>,
@@ -214,7 +224,7 @@ export function ChatBar({
   return (
     <>
       <div className={HAZE} aria-hidden="true" />
-      <div className={DOCK}>{dock}</div>
+      <div className={cn(DOCK, tools && "max-xs:w-[calc(100%-2*var(--space-2))]")}>{dock}</div>
     </>
   );
 }
