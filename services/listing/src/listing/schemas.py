@@ -8,6 +8,7 @@ from datetime import date, datetime
 from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import (
+    MISSING,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -20,7 +21,6 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
-from pydantic.experimental.missing_sentinel import MISSING
 from pydantic.json_schema import SkipJsonSchema
 from tb_common.colour_review import ColourCheckOut
 
