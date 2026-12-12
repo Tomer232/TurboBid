@@ -24,6 +24,14 @@ function priceLimitOf(problem: Problem): number | undefined {
 /** UI-5: an API error as the catalogue's sentence for its code. A code the catalogue does
  * not know shows the generic sentence and the request id, so support can find it. */
 export function ProblemMessage({ problem }: { problem: Problem }) {
+  return (
+    <Alert variant="destructive" className="type-body-sm block">
+      <ProblemText problem={problem} />
+    </Alert>
+  );
+}
+
+export function ProblemText({ problem }: { problem: Problem }) {
   const t = useTranslations("errors");
   const formats = useFormats();
   const known = t.has(problem.code);
@@ -37,7 +45,7 @@ export function ProblemMessage({ problem }: { problem: Problem }) {
     message = t(problem.code);
   }
   return (
-    <Alert variant="destructive" className="type-body-sm block">
+    <>
       {message}
       {!known && problem.request_id && (
         <> {t.rich("reference", { id: problem.request_id, ...BIDI_TAGS })}</>
@@ -48,6 +56,6 @@ export function ProblemMessage({ problem }: { problem: Problem }) {
           <Link href="/me/listings">{t("my_listings_link")}</Link>
         </>
       )}
-    </Alert>
+    </>
   );
 }

@@ -8,9 +8,6 @@ import { CardBadges } from "./CardBadges";
 import { CardName, FactsLine } from "./CarSummary";
 import { PricePill } from "./PricePill";
 
-// Cards run 4 across at most on a 1,200px page; 2 across on a tablet, 1 on a small phone.
-const PHOTO_SIZES = "(max-width: 480px) 100vw, (max-width: 1000px) 50vw, 300px";
-
 /** HM-16: why a search result matches, in the request's language. */
 export interface MatchReason {
   text: string;
@@ -37,15 +34,15 @@ export function ListingCard({ listing, why }: ListingCardProps) {
             src={photoSource(cover.url)}
             alt=""
             fill
-            sizes={PHOTO_SIZES}
+            sizes="(max-width: 480px) 100vw, 480px"
             unoptimized
             className="object-cover transition-transform duration-500 group-hover:scale-[1.035] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
           />
         ) : (
           <span className="type-body-sm">{t("no_photo")}</span>
         )}
-        <PricePill listing={listing} />
       </div>
+      <PricePill listing={listing} />
       <CardName listing={listing} />
       <FactsLine listing={listing} className="font-mono text-[12px] leading-4 text-ink-muted" />
       <CardBadges badges={listing.badges} />
@@ -63,7 +60,7 @@ export function ListingCard({ listing, why }: ListingCardProps) {
         <p
           lang={why.language}
           dir={DIRECTIONS[why.language]}
-          className="type-body-sm mt-auto border-t border-line pt-2 text-ink-muted"
+          className="type-body-sm mt-auto wrap-anywhere border-t border-line pt-2 text-ink-muted"
         >
           {why.text}
         </p>

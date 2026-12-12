@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useRef, useState, type ReactNode } from "react";
 import { AttachButtons } from "@/components/chat/AttachButtons";
 import { ChatBar, SkipToChatBar } from "@/components/chat/ChatBar";
+import { useComposerNotice } from "@/components/chat/useComposerNotice";
 import {
   newTurnId,
   useConversation,
@@ -56,7 +57,9 @@ export function HomeSearch({ children }: { children: ReactNode }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [finding, setFinding] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const { notice, setNotice, error } = useComposerNotice<Notice>(
+    (item) => item.kind === "text" || item.kind === "problem",
+  );
   const conversation = useConversation();
   const localSearch = useState<Search | null>(null);
   const [search, setSearch] = conversation.searchState ?? localSearch;
@@ -242,6 +245,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
         disabled={sessionLoading}
         pendingMessage={pendingMessage}
         notice={notice && <NoticeText notice={notice} />}
+        error={error}
         onCloseNotice={() => setNotice(null)}
         inputRef={inputRef}
         tools={
@@ -263,7 +267,7 @@ function NoticeText({ notice }: { notice: Notice }) {
   const t = useTranslations();
   switch (notice.kind) {
     case "text":
-      return <p role="alert">{t(`field_errors.${notice.key}`)}</p>;
+      return t(`field_errors.${notice.key}`);
     case "problem":
       return <FindProblem problem={notice.problem} namespace={notice.namespace} />;
     case "sign_in":

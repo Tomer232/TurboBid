@@ -2,7 +2,7 @@
 
 ## Goal
 
-Cross-check exterior body paint in the seller's gallery, the accepted vehicle licence and the transport registry. Show the result and original labels in Hebrew and English on the buyer and seller listing views. This resumes the colour slice of 024d and implements C-20 in the course spec's evidence and AI sections.
+Cross-check exterior body paint in the seller's gallery, the accepted vehicle licence and the transport registry. Run the comparison internally. Keep actionable discrepancies in the existing review flow. Omit the standalone comparison, photo references and processing status from the seller page. This resumes the colour slice of 024d and implements C-20 in the course spec's evidence and AI sections.
 
 ## Requirements
 
@@ -24,12 +24,12 @@ Cross-check exterior body paint in the seller's gallery, the accepted vehicle li
 1. Three compatible sources show a clear colour result. Explicit dissent by each source shows the raw labels and names the conflicting pairs. The light/generic/dark triangle remains a discrepancy.
 2. Missing licence, poor lighting, interiors, ambiguous subject, mixed paint or failed vision leaves the colour check incomplete when no concrete pair conflicts. A confirmed licence/registry conflict remains visible if vision is unavailable. Photos alone cannot make Identity green or red.
 3. Initial submission uses the final extracted or missing licence. The worker refreshes after an accepted live add, removal or recheck and after committed photo changes. Duplicate delivery reuses the matching result. A replaced input cannot display an old photo label or reference. Read and nightly paths issue zero vision requests.
-4. The result appears in both locales on buyer and seller views. Automated tests use only synthetic fixtures and mocked services.
+4. In both locales, the seller sees no standalone colour check panel. Existing buyer findings and seller actions still work. Automated tests use only synthetic fixtures and mocked services.
 
 ## Targeted Audi smoke after deployment
 
 1. As the listing owner, open the existing Audi and note the current licence check status and gallery in My listings. Open the same detail page as a buyer in Hebrew and English. Record only the displayed colour labels and outcomes.
-2. From the instance, request one evaluation through the loopback listing service. Enter the listing UUID from the owner view. If the current evidence has yet to be reviewed, expect one exterior vision generation. Check the `exterior_colour_review` trace and inspect the current labels, supporting photos and flagged pairs in the UI. The targeted endpoint updates badges. The normal worker flow also refreshes the search card.
+2. From the instance, request one evaluation through the loopback listing service. Enter the listing UUID from the owner view. If the current evidence has yet to be reviewed, expect one exterior vision generation. Check the `exterior_colour_review` trace and inspect the current labels, supporting photos and flagged pairs in the internal result. The targeted endpoint updates badges. The normal worker flow also refreshes the search card.
 
    ```bash
    read -r -p 'Audi listing UUID: ' listing_id

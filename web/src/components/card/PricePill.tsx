@@ -5,12 +5,10 @@ import { useFormats } from "@/i18n/format";
 import type { ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 
-// CD-1: on the photo at the inline start, on its own solid background so it reads over any
-// photo.
 const PILL =
-  "type-data absolute bottom-2 start-2 flex max-w-[calc(100%-2*var(--space-2))] flex-wrap gap-x-2 gap-y-1 rounded-[2px] bg-ink/90 px-2 py-0.5 text-surface-0";
+  "type-data flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-[2px] bg-ink px-2 py-1 text-surface-0";
 
-/** CD-1: on the photo, the time left as of the server's answer and the current bid, or the
+/** CD-1: below the photo, the time left as of the server's answer and the current bid, or the
  * starting price when there are no bids; a closed listing's outcome instead. */
 export function PricePill({ listing }: { listing: ListingOut }) {
   const t = useTranslations("card");

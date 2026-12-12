@@ -341,7 +341,7 @@ describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () =>
   });
 });
 
-it("C-20: follows pending colour evidence after document checks have finished", async () => {
+describe("C-20: internal colour review", () => {
   const pending: ColourCheck = {
     status: "incomplete",
     photo_outcome: "pending",
@@ -351,23 +351,43 @@ it("C-20: follows pending colour evidence after document checks have finished", 
     pairs: [],
     official_colour_change: false,
   };
-  const state: ApiState = {
-    listing: { ...sellerLiveListing(NOW), documents: [], colour_check: pending },
+  const clear: ColourCheck = {
+    ...pending, status: "clear", photo_outcome: "usable", photos: { label: "white", photo_ids: [] },
   };
-  const fetchMock = stubApi(state);
-  renderSellerPage(state.listing);
-  await settle();
-  expect(screen.getByText("The current photos and colour labels have yet to be reviewed.")).toBeVisible();
+  const conflict: ColourCheck = {
+    ...clear, status: "discrepancy", photos: { label: "dark blue", photo_ids: [] },
+    pairs: [{ sources: ["photos", "registry"], result: "conflict" }],
+  };
 
-  state.listing = {
-    ...state.listing,
-    colour_check: { ...pending, status: "clear", photo_outcome: "usable", photos: { label: "white", photo_ids: [] } },
-  };
-  await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS));
-  expect(screen.getByText("Colour evidence agrees")).toBeVisible();
-  const reads = listingReads(fetchMock, state.listing.id);
-  await act(() => vi.advanceTimersByTimeAsync(4 * CHECKING_POLL_INTERVAL_MS));
-  expect(listingReads(fetchMock, state.listing.id)).toBe(reads);
+  for (const locale of ["en", "he"] as const) {
+    for (const status of ["live", "closed"] as const) {
+      it.each([pending, clear, conflict])(`029 AC-4: ${locale} ${status} shows badges without a $status colour panel`, async (check) => {
+        const listing = { ...sellerLiveListing(NOW), status, colour_check: check };
+        stubApi({ listing });
+        renderInApp(<SellerListingView listingId={listing.id} />, { user: SELLER_USER, locale });
+        await settle();
+
+        expect(document.querySelectorAll("[data-badge]")).toHaveLength(2);
+        expect(screen.queryByText(/Exterior colour check|בדיקת צבע חיצוני/)).not.toBeInTheDocument();
+      });
+    }
+  }
+
+  it("refreshes the live preview while colour evidence is pending and stops once clear", async () => {
+    const state: ApiState = {
+      listing: { ...sellerLiveListing(NOW), documents: [], colour_check: pending },
+    };
+    const fetchMock = stubApi(state);
+    renderSellerPage(state.listing);
+    await settle();
+    const initialReads = listingReads(fetchMock, state.listing.id);
+
+    state.listing = { ...state.listing, colour_check: clear };
+    await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS));
+    expect(listingReads(fetchMock, state.listing.id)).toBe(initialReads + 1);
+    await act(() => vi.advanceTimersByTimeAsync(4 * CHECKING_POLL_INTERVAL_MS));
+    expect(listingReads(fetchMock, state.listing.id)).toBe(initialReads + 1);
+  });
 });
 
 describe("live document checks (D-1, D-4, D-15, NF-24.a)", () => {

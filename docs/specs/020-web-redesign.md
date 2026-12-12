@@ -32,7 +32,7 @@ The Architect updates `docs/design/README.md` in the PR that adds this spec. The
 - **DR-2 `brand` is the primary action.** It was "the bid only". It now colours the current price and the one primary button of a surface: Find, Ask, Place bid.
 - **DR-3 One shadow, one haze.** "No shadows, no gradients" still holds everywhere except the floating chat bar and the answer card above it (CB-2, CB-3).
 - **DR-4 Badges are shields** on the car page (CP-4). On cards they stay small pills.
-- **DR-5 Card.** The price and the time left sit on the photo, not in a row under it (CD-1).
+- **DR-5 Card.** The price and time left sit below the unobstructed photo (CD-1).
 
 ## 4. Functional requirements
 
@@ -50,16 +50,15 @@ One component, used by every row and list on both pages.
 ┌──────────────────────────┐
 │                          │  photo, 4:3, radius-md, object-fit cover
 │                          │  surface-2 with "No photo" when there is none
-│ ┌──────────────────┐     │
-│ │ 2d 4h   ₪84,500 │     │  pill at the inline start, bottom: surface-0,
-│ └──────────────────┘     │  1px line, radius-sm, `data` type; the price in brand
+│                          │
 └──────────────────────────┘
+2d 4h             ₪84,500
 Toyota Corolla Hybrid 2021     15px, weight 600
 61,200 km · automatic          12px mono, ink-muted
 [✓ Identity] [✓ History] [– Condition]
 ```
 
-- **CD-1** The pill shows the time left (`TimeLeftText`) and the current bid, or the starting price when there are no bids. A closed listing shows its outcome in the pill instead.
+- **CD-1** Keep the photo unobstructed. Directly below it, show the time left (`TimeLeftText`) and the current bid or starting price. Allow the details to wrap within narrow cards. A closed listing shows its outcome here.
 - **CD-2** Name: make, commercial model, trim and year per [spec 026](026-buyer-listing-titles.md). Facts line: mileage and gearbox, each left out when missing.
 - **CD-3** Three badge pills in the fixed order identity, history, condition. Each is an icon and the badge name on the colour's tint (W-9): green `verified` tick, yellow `seller` dash, red `flag` X, grey `ink-muted` on `surface-2` with an empty circle. No badges yet: the existing "Checks not ready" line.
 - **CD-4** The whole card is one link to the car page. No border or background in rows and lists.
@@ -85,7 +84,7 @@ Toyota Corolla Hybrid 2021     15px, weight 600
   - **CB-4.a (amended 10 Dec 2026)** The whole placeholder is visible at 360 px and 390 px wide in both locales, and an empty input follows the page's direction, so a Hebrew placeholder is aligned right and never cut at its start. Copy changed for it: car page "Ask about this car" / "שאלה על הרכב", car-page button in Hebrew "שליחה"; home find in Hebrew "איזה רכב מחפשים?"; sell answer in Hebrew "התשובה שלכם". The English home and sell placeholders and every other label are unchanged.
 - **CB-5** The text rules are the ones in `lib/question-text.ts` today (`FIND_LIMITS`, `QUESTION_LIMITS`). A text that breaks them is not sent; the reason shows in the thin card.
 - **CB-6** While a request is pending the button is disabled and the thin card shows the existing loading sentence, announced through `role="status"`.
-- **CB-7** The thin card sits 10px above the bar: `surface-1`, 1px `line`, radius-lg, the same shadow, 14px text, a close button. It holds one thing at a time: a loading line, a refusal (`429` with the minutes to wait, `503`, a text problem), or on a car page the answer (CP-14).
+- **CB-7** The thin card sits 10px above the bar: `surface-1`, 1px `line`, radius-lg, the same shadow, 14px text, a close button. It holds one thing at a time: a loading line, a refusal (`429` with the minutes to wait, `503`, a text problem), or on a car page the answer (CP-14). A transient error uses the card itself with an icon and accessible text. Keep the close button and dismiss the error after five seconds. Each new error starts a fresh timer. Dismissal preserves the draft and history. Never let an old timer dismiss a newer message.
 - **CB-8** The bar is part of the page's tab order after the main content and has a skip link target. It never takes focus on load.
 
 ### 4.4 Home, browsing (020a)
@@ -136,7 +135,7 @@ WHAT WE SEARCHED FOR  (Make: Toyota ✕) (Up to ₪80,000 ✕)   Back to all auc
 - **HM-13** Find calls `POST /listings/find` with the text. On an answer, Featured, the two rows and All auctions are replaced by the results; nothing else on the page moves. The text stays in the bar, so it can be changed and sent again.
 - **HM-14** First line: the label "What we searched for", one chip per filter the API applied (the `FilterChips` rules of 015c), and "Back to all auctions", which restores the browsing view and empties the bar.
 - **HM-15** Each chip has a remove control with its own accessible name. Removing one shows the live cars for the remaining filters from `GET /listings` (`sort=rank`), as plain cards with no "why" line and the heading "N live cars". Removing the last chip is "Back to all auctions".
-- **HM-16** Heading in `h1`: "N live cars match, best first". Under it the result cards (CD-5), 5 across from 1,000px, in the API's order. The "why" line is in the request's language (015c FC-4).
+- **HM-16** Heading in `h1`: "N live cars match, best first". Keep the result cards (CD-5) in API order. Size columns to the available page pane and number of matches, up to five across. Three matches on a wide pane should share the row without reserving two empty slots. Reflow when chat opens or the pane narrows. The "why" line is in the request's language (015c FC-4).
 - **HM-17** No match: the chips and one sentence saying nothing live matches, so the visitor sees what to remove.
 - **HM-18** The search state lives in the page only. A reload returns to the browsing view.
 

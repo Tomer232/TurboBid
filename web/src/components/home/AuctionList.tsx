@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { listingGrid } from "@/components/card/listing-grid";
 import { ListingCard } from "@/components/card/ListingCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { getListings } from "@/lib/api/listing-browser";
@@ -12,9 +13,6 @@ import { EmptyNotice } from "./EmptyNotice";
 
 // HM-7: the next page loads when the end of the list is this close to the window.
 const LOAD_AHEAD = "0px 0px 400px 0px";
-
-// HM-7: 1 card across on a small phone, then 2, 3 and 4.
-const LIST_GRID = "grid grid-cols-1 gap-x-4 gap-y-6 xs:grid-cols-2 md:grid-cols-3 lg:grid-cols-4";
 
 interface AuctionListProps {
   firstPage: ListingPage;
@@ -64,7 +62,7 @@ export function AuctionList({ firstPage, query, emptyMessage }: AuctionListProps
 
   return (
     <>
-      <ul className={LIST_GRID}>
+      <ul className={listingGrid("browse", listings.length)}>
         {listings.map((listing) => (
           <li key={listing.id} className="flex *:flex-1">
             <ListingCard listing={listing} />
