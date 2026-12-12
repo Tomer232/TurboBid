@@ -34,7 +34,7 @@ function question(id: string, listingId: string): Turn {
 }
 
 function search(id: string): Turn {
-  return { kind: "search", id, text: "sports car", status: "found", searchText: "sports car", filters: {}, count: 1 };
+  return { kind: "search", id, text: "sports car", status: "found", searchText: "sports car", previousMatch: null, filters: {}, count: 1 };
 }
 
 describe("spec 049 §7: refining a search", () => {
