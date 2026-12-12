@@ -214,7 +214,8 @@ def handle_photos_changed(message: Message, deps: Deps) -> None:
 
 
 def handle_history_changed(message: Message, deps: Deps) -> None:
-    """051b: always read the latest revision. Replays neither extract nor embed evidence."""
+    """051b: twice is harmless because both deliveries evaluate the current revision
+    without importing events, extracting documents or embedding a card."""
     listing_id = _listing_id(message)
     listing = deps.listing.get_listing(listing_id)
     if listing is not None and listing.status == "live":

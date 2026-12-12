@@ -26,6 +26,7 @@ from listing.badge_rules import (
 )
 from listing.disclosure_evidence import DisclosureEvidence
 from listing.disclosure_rules import Finding, finding
+from listing.history_events import Event
 
 REPAIR_SCOPES = ("cosmetic_only", "significant", "serious_structural", "unspecified")
 SEVERE_LOSSES = ("total_loss", "theft")
@@ -66,15 +67,18 @@ class RepairRecord:
     scope: str | None  # None: a body repair whose record states no extent
     incident: date | None  # only as printed on the record
     repaired_on: date | None
-    document_type: str
+    document_type: str | None
     fact_ids: tuple[str, ...]
+    precision: str = "day"
 
     def params(self) -> dict[str, str | None]:
-        return {
+        dates = {
             "repair_date": _iso(self.repaired_on),
             "incident_date": _iso(self.incident),
-            "document_type": self.document_type,
         }
+        if self.document_type is None:
+            return dates | {"source": "vehicle_history", "precision": self.precision}
+        return dates | {"document_type": self.document_type}
 
 
 def repair_records(evidence: Evidence) -> list[RepairRecord]:
@@ -283,18 +287,27 @@ def _reading_params(reading: Reading) -> dict[str, object]:
     }
 
 
-def rollback_findings(evidence: Evidence) -> list[Finding]:
+def rollback_findings(evidence: Evidence, history: tuple[Event, ...] = ()) -> list[Finding]:
     """Two dated readings are needed: one reading never establishes a reversal."""
-    rollback = find_rollback(evidence.readings)
+    retained = [
+        Reading(int(event.value), event.on, "vehicle_history", ())
+        for event in history
+        if event.kind == "mileage" and event.precision == "day"
+    ]
+    rollback = find_rollback(evidence.readings + retained)
     if rollback is None:
         return []
     higher, lower = rollback
+    source = {}
+    if "vehicle_history" in (higher.source, lower.source):
+        source = {"source": "vehicle_history", "precision": "day"}
     return [
         finding(
             "car.mileage_rollback",
             higher.fact_ids + lower.fact_ids,
             higher=_reading_params(higher),
             lower=_reading_params(lower),
+            **source,
         )
     ]
 
@@ -309,12 +322,38 @@ def missed_service_findings(checked: DisclosureEvidence) -> list[Finding]:
     return [finding("car.missed_service_confirmed", _ids(response), since=_iso(service.gap_from))]
 
 
-def car_findings(checked: DisclosureEvidence) -> list[Finding]:
+def retained_findings(history: tuple[Event, ...], cosmetic: set[date]) -> list[Finding]:
+    findings = []
+    for event in history:
+        source = {"source": "vehicle_history", "precision": event.precision}
+        day = event.on.isoformat()
+        if event.kind == "claim":
+            if event.value in SEVERE_LOSSES:
+                findings.append(
+                    finding("car.total_loss_or_theft", damage=event.value, claim_date=day, **source)
+                )
+            elif event.on not in cosmetic or event.precision != "day":
+                findings.append(finding("car.claim_unresolved", claim_date=day, **source))
+        elif event.kind == "safety":
+            if event.value == "repaired_inspected":
+                findings.append(finding("car.safety_damage_repaired", repair_date=day, **source))
+            else:
+                findings.append(finding("car.safety_fault", inspection_date=day, **source))
+    return findings
+
+
+def car_findings(checked: DisclosureEvidence, history: tuple[Event, ...] = ()) -> list[Finding]:
     evidence = checked.evidence
     records = repair_records(evidence)
+    records.extend(
+        RepairRecord(str(event.value), event.incident, event.on, None, (), event.precision)
+        for event in history
+        if event.kind == "repair"
+    )
     cosmetic = cosmetic_incidents(records)
     return [
-        *rollback_findings(evidence),
+        *rollback_findings(evidence, history),
+        *retained_findings(history, cosmetic),
         *claim_findings(evidence, cosmetic),
         *repair_findings(records, cosmetic),
         *licence_safety_repair(evidence),
