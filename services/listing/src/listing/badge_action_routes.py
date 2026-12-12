@@ -13,7 +13,13 @@ from tb_common.openapi import errors
 
 from listing import badge_actions
 from listing.auth import DB, CurrentUser
-from listing.badge_action_store import action_of, owner_actions, state_of
+from listing.badge_action_store import (
+    action_of,
+    advance_revision,
+    evaluation_revision,
+    owner_actions,
+    state_of,
+)
 from listing.clock import Clock
 from listing.events import add_event
 from listing.listings import load_for_update
@@ -72,7 +78,7 @@ def choose_badge_action(
     if row.last_choice == body.choice and row.last_choice_revision == body.evaluation_revision:
         db.rollback()
         return _current(db, listing)
-    if body.evaluation_revision != listing.evaluation_revision:
+    if body.evaluation_revision != evaluation_revision(db, listing.id):
         raise ProblemError(
             409, "stale_badge_action", "The evidence changed. Refresh and choose again."
         )
@@ -99,18 +105,18 @@ def _apply(
     row.last_choice = body.choice
     row.last_choice_revision = body.evaluation_revision
     row.updated_at = now
-    listing.evaluation_revision += 1
+    revision = advance_revision(db, listing.id)
     if body.choice in REEVALUATING_CHOICES and listing.status == ListingStatus.live.value:
         add_event(
             db,
             BADGE_ACTIONS_CHANGED,
-            {"listing_id": str(listing.id), "evaluation_revision": listing.evaluation_revision},
+            {"listing_id": str(listing.id), "evaluation_revision": revision},
             now,
         )
 
 
 def _current(db: Session, listing: Listing) -> BadgeActionsOut:
     return BadgeActionsOut(
-        evaluation_revision=listing.evaluation_revision,
+        evaluation_revision=evaluation_revision(db, listing.id),
         badge_actions=owner_actions(db, listing.id),
     )

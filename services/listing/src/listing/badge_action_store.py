@@ -13,13 +13,14 @@ from datetime import date, datetime
 from typing import Any, cast
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from listing import badge_actions
 from listing.badge_actions import Action, ActionState, DatePoint, Period, SourceValue
 from listing.badge_rules import Fact
 from listing.car_findings import SERVICE_GAP_RESPONSE
-from listing.models import BadgeAction, Listing
+from listing.models import BadgeAction, EvaluationRevision, Listing
 from listing.schemas import (
     BadgeActionDateOut,
     BadgeActionOut,
@@ -34,6 +35,30 @@ class SellerAnswers:
 
     facts: tuple[Fact, ...]
     acknowledged: frozenset[str]
+
+
+# ---------- the evaluation revision ----------
+
+
+def evaluation_revision(db: Session, listing_id: uuid.UUID) -> int:
+    revision = db.scalar(
+        select(EvaluationRevision.revision).where(EvaluationRevision.listing_id == listing_id)
+    )
+    return revision or 0
+
+
+def advance_revision(db: Session, listing_id: uuid.UUID) -> int:
+    """The next revision. The caller holds the listing lock."""
+    statement = (
+        insert(EvaluationRevision)
+        .values(listing_id=listing_id, revision=1)
+        .on_conflict_do_update(
+            index_elements=[EvaluationRevision.listing_id],
+            set_={"revision": EvaluationRevision.revision + 1},
+        )
+        .returning(EvaluationRevision.revision)
+    )
+    return db.execute(statement).scalar_one()
 
 
 # ---------- evaluation side ----------
@@ -93,7 +118,7 @@ def sync_actions(db: Session, listing: Listing, actions: list[Action], now: date
         if gap_key not in current and row.active:
             row.active = False
             row.updated_at = now
-    listing.evaluation_revision += 1
+    advance_revision(db, listing.id)
 
 
 def _detail(action: Action) -> dict[str, Any]:

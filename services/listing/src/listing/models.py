@@ -273,9 +273,6 @@ class Listing(Base):
     registry_data_date: Mapped[date | None] = mapped_column(Date)
     # Spec 017 CA-1: which submission the running check belongs to; submit adds one.
     check_attempt: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
-    # Spec 051c: advances with every evaluation and every accepted seller action choice, so
-    # a choice made on an older view of the evidence is refused.
-    evaluation_revision: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
 
     def title_in(self, locale: str) -> str:
         return self.title_he if locale == "he" else self.title_en
@@ -556,6 +553,20 @@ class BadgeActionResponse(enum.StrEnum):
     stored_unused = "stored_unused"
     missed_service = "missed_service"
     acknowledge_conflict = "acknowledge_conflict"
+
+
+class EvaluationRevision(Base):
+    """Spec 051c: advances with every evaluation and every accepted seller action choice, so
+    a choice made on an older view of the evidence is refused. A listing without a row is
+    at revision 0."""
+
+    __tablename__ = "evaluation_revisions"
+    __table_args__ = (CheckConstraint("revision > 0", name="revision"), {"schema": LISTING_SCHEMA})
+
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id"), primary_key=True
+    )
+    revision: Mapped[int] = mapped_column(Integer)
 
 
 class BadgeAction(Base):

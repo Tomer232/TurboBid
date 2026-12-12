@@ -1,6 +1,7 @@
 """Private seller actions on badge evidence and the listing's evaluation revision (051c).
 
-Existing listings start at revision 0 with no actions; their next evaluation creates them.
+A listing without a revision row is at revision 0 with no actions; its next evaluation
+creates both. The revision has its own table so the listings table is unchanged.
 """
 
 from collections.abc import Sequence
@@ -19,9 +20,17 @@ RESPONSES = "'serviced_without_records', 'stored_unused', 'missed_service', 'ack
 
 
 def upgrade() -> None:
-    op.add_column(
-        "listings",
-        sa.Column("evaluation_revision", sa.Integer(), server_default="0", nullable=False),
+    op.create_table(
+        "evaluation_revisions",
+        sa.Column("listing_id", sa.UUID(), nullable=False),
+        sa.Column("revision", sa.Integer(), nullable=False),
+        sa.CheckConstraint("revision > 0", name=op.f("ck_evaluation_revisions_revision")),
+        sa.ForeignKeyConstraint(
+            ["listing_id"],
+            ["listing.listings.id"],
+            name=op.f("fk_evaluation_revisions_listing_id_listings"),
+        ),
+        sa.PrimaryKeyConstraint("listing_id", name=op.f("pk_evaluation_revisions")),
         schema="listing",
     )
     op.create_table(
@@ -70,4 +79,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("badge_actions", schema="listing")
-    op.drop_column("listings", "evaluation_revision", schema="listing")
+    op.drop_table("evaluation_revisions", schema="listing")
