@@ -308,6 +308,8 @@ for (const locale of LOCALES) {
       await resetApi(request, { disclosure });
       await openSignedIn(page, SELLER_ACCOUNT, locale, SELL);
       const review = page.locator('section[aria-labelledby="mileage-review"]');
+      await expect(review).toContainText(locale === "en" ? "Attach a document" : "צירוף מסמך");
+      await expect(review).toContainText("EXIF");
       await expect(review).toContainText("23,000");
       await expect(review).toContainText("24,250");
       expect(await review.evaluate((panel) => {

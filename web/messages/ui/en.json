@@ -865,7 +865,7 @@
     "creating": "Creating draft",
     "odometer_warning": {
       "title": "The registry has no mileage for this car",
-      "body": "The listing can go live without proof. Verification requires an original odometer photo taken within seven days of submission."
+      "body": "The listing can go live without proof. Verification requires an original odometer photo taken within seven days of submission. The browser camera saves a JPEG without the capture date (EXIF). For verification, use “Attach a document” to select the original file from your camera."
     }
   },
   "sell_chat": {
@@ -1012,6 +1012,7 @@
     "nudge": "Add a document of type {type}.",
     "upload_nudge": "Upload: {type}",
     "mileage_review": {
+      "original_hint": "The browser camera saves a JPEG without the capture date (EXIF). For verification, use “Attach a document” to select the original file from your camera.",
       "heading": "Review mileage",
       "entered": "You entered {km} km",
       "reading": "Odometer photo shows {km} km",

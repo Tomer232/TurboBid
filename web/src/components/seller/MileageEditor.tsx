@@ -82,6 +82,7 @@ export function MileageEditor({ listingId, mileage, review, reload, onFiles, upl
       )}
       {busy && <p role="status">{t("saving")}</p>}
       {error && <p role="alert" className="text-flag">{t(error)}</p>}
+      <p className="type-body-sm text-ink-muted">{t("original_hint")}</p>
       <FileButton rules={DOCUMENT_RULES} onFiles={onFiles} label={t("replace")} disabled={disabled} />
       <DocumentConsent />
     </SellerSection>
