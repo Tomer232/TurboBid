@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useConversation, type Pane } from "./ConversationProvider";
@@ -13,7 +14,8 @@ const SPLIT =
 // On a phone the pane fills the window under the header and the switch, so the bar sits at its foot.
 const CHAT_COLUMN =
   "flex min-w-0 flex-col bg-surface-0 max-xl:min-h-[calc(100dvh-125px)] md:max-xl:min-h-[calc(100dvh-139px)] xl:overflow-hidden xl:border-e xl:border-ink";
-const PAGE_COLUMN = "min-w-0 xl:overflow-y-auto";
+// Keep absolutely positioned content (including offscreen labels) inside its scrollport.
+const PAGE_COLUMN = "min-w-0 xl:relative xl:overflow-y-auto";
 
 // §3: the compact switch under the header on phones and narrow windows; the header itself is
 // sticky from 700px only.
@@ -65,8 +67,15 @@ function usePaneScroll(active: boolean, pane: Pane): void {
 export function ConversationShell({ children }: { children: ReactNode }) {
   const t = useTranslations("conversation");
   const { open, wide, pane } = useConversation();
+  const pathname = usePathname();
+  const pageColumn = useRef<HTMLDivElement>(null);
   const singlePane = open && !wide;
   usePaneScroll(singlePane, pane);
+
+  // Next manages the window, but this layout's page scroller survives route changes.
+  useLayoutEffect(() => {
+    if (open && wide && !window.location.hash && pageColumn.current) pageColumn.current.scrollTop = 0;
+  }, [open, wide, pathname]);
 
   return (
     <div className={open ? SPLIT : "contents"} data-conversation={open ? "open" : undefined}>
@@ -76,7 +85,7 @@ export function ConversationShell({ children }: { children: ReactNode }) {
           <Transcript />
         </aside>
       )}
-      <div className={open ? PAGE_COLUMN : "contents"} hidden={singlePane && pane !== "page"}>
+      <div ref={pageColumn} className={open ? PAGE_COLUMN : "contents"} hidden={singlePane && pane !== "page"}>
         {children}
       </div>
     </div>
