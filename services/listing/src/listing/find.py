@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Request
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
@@ -30,6 +30,14 @@ from listing.listings import RANK_ORDER, listings_with_sellers, public_cards
 from listing.models import FindRanking, FindRequest, FindStatus, Listing, ListingStatus, User
 from listing.rate_limit import check_hourly_limit, lock_requester
 from listing.schemas import FindFilters, FindFiltersResult, FindIn, FindOut, FindResultOut
+from listing.sports_cars import (
+    SportsRequest,
+    is_standalone_sports_request,
+    names_body_type,
+    request_language,
+    sports_request_of,
+    sporty_model,
+)
 
 router = APIRouter(tags=["find"])
 
@@ -89,15 +97,27 @@ def open_find_request(
 # ---------- candidates and the blend (FB-3 to FB-5) ----------
 
 
-def candidates_in_trust_order(db: Session, filters: FindFilters) -> list[Any]:
-    """Live listings matching the filters, best trust rank first, as (id, ends_at) rows.
-    The read transaction ends here, so none is open during the card call."""
-    query = listings_with_sellers(ListingStatus.live.value, filters).with_only_columns(
-        Listing.id, Listing.ends_at
+def candidates_in_trust_order(
+    db: Session, filters: FindFilters, now: datetime, sports: SportsRequest | None
+) -> list[Any]:
+    """Live listings matching the filters, best trust rank first, as (id, ends_at, car)
+    rows. An auction whose time has run out is left out even before the close job marks it
+    closed. For a sports car or hot hatch request only registry-backed sporty models stay,
+    and they are picked before the cap, so the cap never pads them with other cars. The
+    read transaction ends here, so none is open during the card call."""
+    query = (
+        listings_with_sellers(ListingStatus.live.value, filters)
+        .with_only_columns(Listing.id, Listing.ends_at, Listing.car)
+        .where(or_(Listing.ends_at.is_(None), Listing.ends_at > now))
+        .order_by(*RANK_ORDER)
     )
-    rows = db.execute(query.order_by(*RANK_ORDER).limit(MAX_CANDIDATES)).all()
+    if sports is None:
+        rows = db.execute(query.limit(MAX_CANDIDATES)).all()
+    else:
+        all_rows = db.execute(query).all()
+        rows = [row for row in all_rows if sporty_model(row.car, sports) is not None]
     db.commit()
-    return list(rows)
+    return list(rows[:MAX_CANDIDATES])
 
 
 def blend(candidates: list[Any], card_order: list[uuid.UUID]) -> list[uuid.UUID]:
@@ -136,7 +156,11 @@ def rank_candidates(
 
 
 def results(
-    db: Session, listing_ids: list[uuid.UUID], wanted: FindFiltersResult, now: datetime
+    db: Session,
+    listing_ids: list[uuid.UUID],
+    wanted: FindFiltersResult,
+    now: datetime,
+    sports: SportsRequest | None,
 ) -> list[FindResultOut]:
     """The browse card of each listing, in the given order, with its "why" line."""
     rows = db.execute(
@@ -160,6 +184,7 @@ def results(
                     seats=seats,
                     badges=badges[listing.id],
                 ),
+                sports,
             ),
         )
         for card, (listing, _seller, seats) in zip(cards, ordered, strict=True)
@@ -179,6 +204,29 @@ def store_results(
     find_request.ranking = ranking.value
     find_request.status = FindStatus.ok.value
     db.commit()
+
+
+# ---------- the filters ----------
+
+
+def filters_from_agent(agent: AgentClient, text: str) -> FindFiltersResult:
+    """FB-8: agent-service's 503 and 502 both reach the visitor as 503 find_unavailable."""
+    try:
+        return agent.find_filters(text)
+    except AgentUnavailable as exc:
+        raise ProblemError(
+            503,
+            "find_unavailable",
+            "Finding cars is unavailable. Try again later.",
+            headers={"Retry-After": str(FIND_RETRY_AFTER_SECONDS)},
+        ) from exc
+
+
+def without_guessed_body_type(wanted: FindFiltersResult) -> FindFiltersResult:
+    """A sports car request that names no body type: the filter model's body type is its
+    guess (a sports car is a coupe), and it would drop hot hatches and roadsters."""
+    filters = wanted.filters.model_copy(update={"body_type": None})
+    return wanted.model_copy(update={"filters": filters})
 
 
 # ---------- route ----------
@@ -202,25 +250,28 @@ def find_cars(
         db, visitor, hashed, body.text, clock(), settings.find_rate_limit_per_hour
     )
     agent: AgentClient = request.app.state.agent_client
-    try:
-        wanted = agent.find_filters(body.text)
-    except AgentUnavailable as exc:
-        raise ProblemError(
-            503,
-            "find_unavailable",
-            "Finding cars is unavailable. Try again later.",
-            headers={"Retry-After": str(FIND_RETRY_AFTER_SECONDS)},
-        ) from exc
+    sports = sports_request_of(body.text)
+    if sports is not None and is_standalone_sports_request(body.text):
+        # Nothing but "sports car" in the words: no filter to fill and nothing for card
+        # similarity to add among sporty models, so neither model call is made.
+        wanted = FindFiltersResult(
+            filters=FindFilters(), query="", language=request_language(body.text)
+        )
+    else:
+        wanted = filters_from_agent(agent, body.text)
 
     if wanted.intent == SELL_INTENT:
         # Spec 024 SL-3: the visitor is selling, so nothing is searched and the web opens
         # the sell chat; the request is still stored and counted.
         wanted = wanted.model_copy(update={"filters": FindFilters(), "query": ""})
+        sports = None
         candidates = []
     else:
-        candidates = candidates_in_trust_order(db, wanted.filters)
+        if sports is not None and not names_body_type(body.text):
+            wanted = without_guessed_body_type(wanted)
+        candidates = candidates_in_trust_order(db, wanted.filters, clock(), sports)
     ordered_ids, ranking = rank_candidates(agent, wanted.query, candidates)
-    found = results(db, ordered_ids[:MAX_RESULTS], wanted, clock())
+    found = results(db, ordered_ids[:MAX_RESULTS], wanted, clock(), sports)
     store_results(db, find_request, wanted, found, ranking)
     log.info(
         "find request",
