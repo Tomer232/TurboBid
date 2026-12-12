@@ -288,6 +288,25 @@ def store_live_reading(client, listing_id: str, reading: dict) -> None:
     assert stored.status_code == 200, stored.text
 
 
+def test_051b_b3_d15_withdrawal_retires_cached_and_inflight_citations(
+    client: httpx.Client, add_vehicle: Callable, buyer: httpx.Client, agent: FakeAgent
+) -> None:
+    listing_id = live_listing(client, add_vehicle)["id"]
+    document_id = add_document(client, listing_id, pdf_bytes(seed=77)).json()["id"]
+    store_live_reading(client, listing_id, service_visits_reading(document_id, 1))
+    agent.body = json.loads(json.dumps(ANSWERED))
+    agent.body["sentences"][0]["citations"][0]["document_id"] = document_id
+    assert ask(buyer, listing_id).json()["sentences"]
+
+    def withdraw() -> None:
+        url = f"/api/v1/listings/{listing_id}/documents/{document_id}"
+        assert client.delete(url).status_code == 204
+
+    agent.during_call = withdraw
+    assert not ask(buyer, listing_id).json()["sentences"]
+    assert document_id not in json.dumps(public_list(buyer, listing_id))
+
+
 def test_037_every_verified_fact_of_five_invoices_reaches_the_agent(
     client, add_vehicle, buyer, agent: FakeAgent
 ) -> None:
