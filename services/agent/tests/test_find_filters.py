@@ -84,11 +84,7 @@ def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
         "intent",
     }
     assert schema["required"] == ["query", "language", "intent"]
-    assert schema["properties"]["min_seller_level"] == {
-        "type": "integer",
-        "minimum": 1,
-        "maximum": 3,
-    }
+    assert schema["properties"]["min_seller_level"] == {"type": "integer"}
     assert schema["properties"]["intent"]["enum"] == ["find", "sell"]
     bound = schema["properties"]["bounds"]["items"]["properties"]
     assert "owners" in bound["field"]["enum"] and bound["value"] == {"type": "number"}
@@ -173,6 +169,7 @@ def test_fa3_valid_filters_are_returned_as_given(client, bedrock):
         "gearbox": "automatic",
         "min_seats": 7,
         "max_owners": 2,
+        "min_seller_level": 2,
         "make": "טויוטה",
         "no_red": True,
         "green": ["car", "seller"],
@@ -238,6 +235,9 @@ def test_spec038_ac3_invalid_owner_limits_are_dropped(client, bedrock, value: An
         ("min_year", 2018.5),
         ("min_seats", 1),
         ("min_seats", 10),
+        ("min_seller_level", 0),
+        ("min_seller_level", 4),
+        ("min_seller_level", True),
         ("body_type", ["limousine"]),
         ("body_type", "suv"),
         ("body_type", []),

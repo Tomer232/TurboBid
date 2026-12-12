@@ -65,7 +65,7 @@ REPLY_SCHEMA: dict[str, Any] = {
         "fuel": _any_of(Fuel),
         "gearbox": {"type": "string", "enum": [g.value for g in Gearbox]},
         "make": {"type": "string"},
-        "min_seller_level": {"type": "integer", "minimum": 1, "maximum": 3},
+        "min_seller_level": {"type": "integer"},
         "no_red": {"type": "boolean"},
         "green": _any_of(BadgeName),
         **EXTRA_REPLY_PROPERTIES,
