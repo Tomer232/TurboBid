@@ -213,6 +213,14 @@ def handle_photos_changed(message: Message, deps: Deps) -> None:
         recheck_photos(_listing_id(message), deps.listing, deps.agent)
 
 
+def handle_history_changed(message: Message, deps: Deps) -> None:
+    """051b: always read the latest revision. Replays neither extract nor embed evidence."""
+    listing_id = _listing_id(message)
+    listing = deps.listing.get_listing(listing_id)
+    if listing is not None and listing.status == "live":
+        deps.listing.evaluate(listing_id)
+
+
 def handle_badges_reevaluate(message: Message, deps: Deps) -> None:
     """Spec 006c O-14 (C-17): re-evaluate every live listing once a night, so documents past
     their expiry lose their green.
@@ -288,6 +296,7 @@ def in_order(handlers: Sequence[Handler]) -> Handler:
 HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
     "listing.live": (handle_listing_live, notify_listing_live, store_model_stats_chunk),
     "listing.changed": (notify_listing_changed,),
+    "listing.history_changed": (handle_history_changed,),
     "auction.close": (handle_auction_close,),
     "listing.created": (handle_listing_created,),
     "document.added": (handle_document_added,),

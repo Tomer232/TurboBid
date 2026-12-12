@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query, Request
-from sqlalchemy import Select, func, or_, select, update
+from sqlalchemy import Select, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from tb_common.colour_review import ColourCheckOut
@@ -567,6 +567,12 @@ def create_listing(
         updated_at=now,
     )
     db.add(listing)
+    if settings.history_origin is not None:
+        db.flush()
+        db.execute(
+            text("INSERT INTO listing.history_listings (listing_id, origin) VALUES (:id, :origin)"),
+            {"id": listing.id, "origin": settings.history_origin},
+        )
     record_status(db, listing, None, ListingStatus.draft.value, {"code": "created"})
     db.commit()
     return seller_view(listing, user, clock(), photos=[], badges=[])
