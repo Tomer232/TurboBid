@@ -42,7 +42,9 @@ Keep CI and Deploy enabled. This procedure does not change AWS settings or sched
    health routes and the Hebrew and English home pages, with a valid certificate for the configured
    domain. Keep the overrides and `presentation.live`, which replaces the request
    before the Caddy gate opens. While activation is pending, Caddy also requires
-   a temporary probe file in `/run` that disappears on reboot.
+   a temporary probe file in `/run` that disappears on reboot. Caddy binds only
+   to loopback during checks, even if the deploy shell dies. Public listeners
+   start only after all four routes pass and inventory is rechecked.
    Subsequent deploys use normal D-4 rollback
    between compatible releases. Retain the private backups through acceptance and
    handle them as secrets. They are local and outside nightly backup rotation.
