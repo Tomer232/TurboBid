@@ -216,9 +216,12 @@ def evaluate_in_transaction(
         photo_colour_mismatch=photo_disagrees(check),
     )
     result = badge_rules.evaluate(inputs)
-    answers = seller_answers(db, listing.id)
-    current = replace(inputs, facts=inputs.facts + answers.facts, today=evaluation_date(now))
+    current = replace(inputs, today=evaluation_date(now))
     actions = badge_actions.actions_for(current)
+    answers = seller_answers(
+        db, listing.id, current_gaps={a.gap_key for a in actions if a.kind == "service_gap"}
+    )
+    current = replace(current, facts=current.facts + answers.facts)
     if (
         (review_before_publish or mode == "live")
         and listing.status == ListingStatus.checking.value

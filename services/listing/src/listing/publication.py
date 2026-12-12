@@ -222,8 +222,8 @@ def publish(
         withdraw_citations(db, listing.id, both_badges=True)
     if not row:
         row = Publication(listing_id=listing.id)
-        db.add(row)
     row.revision = advance_revision(db, listing.id)
+    db.add(row)
     row.badges, row.rank_key = data, key
     row.fingerprint, row.semantic_key = fingerprint, semantic
     if mode(db) == "live" and not migration:

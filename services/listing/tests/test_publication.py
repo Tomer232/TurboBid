@@ -339,3 +339,128 @@ def test_dismiss_after_confirm_and_after_publication(
     assert (
         make_client().get(f"{API}/{key}").json()["badges"][1]["headline_code"] == "missed_service"
     )
+
+
+def test_badge_answers_follow_shadow_cutover_and_rollback(
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    make_client: Callable,
+    db: Session,
+    app: FastAPI,
+) -> None:
+    from listing.models import Question
+    from listing.publication_upgrade import rebuild
+    from test_badge_action_flow import evaluate, live
+    from test_questions import ANSWERED
+
+    live_settings = app.state.settings
+    shadow = replace(live_settings, disclosure_publication="shadow")
+    app.state.settings = replace(live_settings, disclosure_publication="legacy")
+    key = live(client, add_vehicle, db.bind)
+    buyer = make_client()
+    sign_up(buyer)
+    fake = FakeAgent()
+    app.state.agent_client = AgentClient(
+        "http://agent.test", 5, transport=httpx.MockTransport(fake)
+    )
+    fact = ANSWERED["sentences"][0]
+
+    def mixed(text: str) -> dict:
+        citation = dict(fact["citations"][0], source_id="badge:car", kind="badge", quote=text)
+        return {**ANSWERED, "sentences": [fact, {"text": text, "citations": [citation]}]}
+
+    fake.body = mixed("Car is green.")
+    old = ask(buyer, key).json()
+    assert len(old["sentences"]) == 2
+    # Simulate an existing answer produced before sentence versioning.
+    saved = db.get(Question, UUID(old["id"]))
+    saved.sentences = [
+        {k: v for k, v in s.items() if k != "badge_version"} for s in saved.sentences
+    ]
+    db.commit()
+    db.info["settings"] = shadow
+    before = db.scalar(select(func.count()).select_from(Outbox))
+    for _ in range(2):
+        assert rebuild(db, NOW)["evaluated"] == 1
+        db.commit()
+    assert db.scalar(select(func.count()).select_from(Outbox)) == before
+    assert len(fake.requests) == 1
+    app.state.settings = live_settings
+    assert evaluate(client, key)["badges"][1]["colour"] == "grey"
+    url = f"{API}/{key}/questions"
+
+    def answers():
+        return {q["id"]: q["sentences"] for q in buyer.get(url).json()["items"]}
+
+    assert answers()[old["id"]] == old["sentences"][:1]
+    fake.body = mixed("Car is grey.")
+    new = ask(buyer, key).json()
+    assert len(new["sentences"]) == 2
+    assert "badge_version" not in str(new)
+    app.state.settings = shadow
+    assert answers()[old["id"]] == old["sentences"]
+    assert answers()[new["id"]] == new["sentences"][:1]
+    # A legacy answer finishing after activation retains only its unrelated fact.
+    fake.body = mixed("Car is green.")
+
+    def activate():
+        app.state.settings = live_settings
+
+    fake.during_call = activate
+    late = ask(buyer, key).json()
+    assert late["sentences"] == old["sentences"][:1]
+    assert answers()[late["id"]] == old["sentences"][:1]
+    assert answers()[new["id"]] == new["sentences"]
+    assert len(fake.requests) == 3
+
+
+def test_confirmation_follows_only_its_original_service_gap(
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    db: Session,
+    make_client: Callable,
+) -> None:
+    from test_badge_action_flow import action, choose, evaluate, live, owner_view
+
+    key = live(client, add_vehicle, db.bind)
+    path = f"{API}/{key}"
+    buyer = make_client()
+    owner = owner_view(client, key)
+    original = action(owner, "routine_service")["id"]
+    assert choose(
+        client, key, original, owner["evaluation_revision"], "missed_service", confirmed=True
+    ).is_success
+    confirmed = evaluate(client, key)
+    assert confirmed["badges"][1]["colour"] == "yellow"
+    before = changes(db)
+    doc = add_document(client, key, pdf_bytes(seed=12)).json()["id"]
+    recheck(
+        client, key, doc, {"service_visit.1.kind": "routine", "service_visit.1.date": "2024-06-01"}
+    )
+    # Inspect the very first publication, before any replay can correct a stale answer.
+    first = buyer.get(path).json()
+    assert first["badges"][1]["colour"] == "grey"
+    assert "missed_service" not in str(first)
+    new = action(owner_view(client, key), "routine_service")
+    assert new["id"] != original and new["response"] is None and new["kind"] == "service_gap"
+    assert changes(db) == before + 1
+    events = db.scalars(select(Outbox).where(Outbox.event_type == "listing.changed")).all()
+    added = [
+        event.payload for event in events if "garage_invoice" in event.payload["documents_added"]
+    ]
+    assert len(added) == 1
+    assert {"badge": "car", "from": "yellow", "to": "grey"} in added[0]["badge_changes"]
+    replay = evaluate(client, key)
+    assert replay["evaluation_revision"] == first["evaluation_revision"]
+    assert "missed_service" not in str(replay)
+    assert changes(db) == before + 1
+
+    assert client.delete(f"{path}/documents/{doc}").is_success
+    restored = buyer.get(path).json()
+    assert restored["badges"][1]["headline_code"] == "missed_service"
+    previous = action(owner_view(client, key), "routine_service")
+    assert previous["id"] == original and previous["response"] == "missed_service"
+    assert evaluate(client, key)["evaluation_revision"] == restored["evaluation_revision"]
+    assert changes(db) == before + 2

@@ -64,9 +64,13 @@ def advance_revision(db: Session, listing_id: uuid.UUID) -> int:
 # ---------- evaluation side ----------
 
 
-def seller_answers(db: Session, listing_id: uuid.UUID) -> SellerAnswers:
+def seller_answers(
+    db: Session, listing_id: uuid.UUID, *, current_gaps: set[str] | None = None
+) -> SellerAnswers:
     """Confirmed missed service becomes a seller fact 051a reads; acknowledgements are kept
-    by conflict key, so a corrected or replaced value is not covered."""
+    by conflict key, so a corrected or replaced value is not covered. During evaluation,
+    match against the incoming snapshot, including a previously inactive gap that returned.
+    """
     rows = db.scalars(
         select(BadgeAction).where(
             BadgeAction.listing_id == listing_id, BadgeAction.response.is_not(None)
@@ -82,7 +86,9 @@ def seller_answers(db: Session, listing_id: uuid.UUID) -> SellerAnswers:
             as_of=row.responded_at.date() if row.responded_at else date.min,
         )
         for row in rows
-        if row.active and row.response == "missed_service" and row.answer_fact_id is not None
+        if (row.active if current_gaps is None else row.gap_key in current_gaps)
+        and row.response == "missed_service"
+        and row.answer_fact_id is not None
     )
     acknowledged = frozenset(row.gap_key for row in rows if row.response == "acknowledge_conflict")
     return SellerAnswers(facts, acknowledged)
