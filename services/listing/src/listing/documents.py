@@ -274,8 +274,10 @@ def delete_document(
     _check_changeable(listing)
     document = find_document(db, listing, document_id)
     db.delete(document)
-    if listing.status == ListingStatus.live:
-        now = clock()
+    now = clock()
+    # A draft was never checked. After any check, even a failed one, agent-service may hold
+    # the document's chunks and text, which the event removes (043 RT-1).
+    if listing.status != ListingStatus.draft:
         add_event(
             db,
             DOCUMENT_REMOVED,
@@ -286,6 +288,7 @@ def delete_document(
             },
             now,
         )
+    if listing.status == ListingStatus.live:
         db.flush()
         evaluate_in_transaction(db, listing, now, document_before=read_document_type(document))
     db.commit()
