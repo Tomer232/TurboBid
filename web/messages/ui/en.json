@@ -180,7 +180,6 @@
     "buyer_message": "You wrote:",
     "reply": "Reply:",
     "asking_about": "Asking about <foreign>{title}</foreign>",
-    "searching": "Searching all live cars",
     "refining": "Refining the results on screen",
     "cannot_ask": "Questions can't be asked about this car here.",
     "divider_search": "Search",

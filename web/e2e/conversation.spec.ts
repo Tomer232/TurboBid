@@ -41,6 +41,10 @@ function contextLine(page: Page) {
   return page.getByTestId("chat-context");
 }
 
+function historyButton(page: Page) {
+  return page.locator('#chat-bar button[title]');
+}
+
 /** Sends the words from the chat bar and waits for the reply. */
 async function send(page: Page, text: string) {
   await chatInput(page).fill(text);
@@ -221,8 +225,18 @@ for (const locale of LOCALES) {
 
       await conversation(page).getByRole("button", { name: words(locale).collapse }).click();
       await expect(conversation(page)).toHaveCount(0);
-      await contextLine(page).getByRole("button").click();
+      const label = locale === "he" ? "הצגת השיחה (4 הודעות)" : "Show conversation (4 messages)";
+      await expect(historyButton(page)).toHaveAccessibleName(label);
+      await expect(historyButton(page)).toHaveAttribute("title", label);
+      await expect(contextLine(page).getByRole("button")).toHaveCount(0);
+      await chatInput(page).fill("draft");
+      await chatInput(page).press("Shift+Tab");
+      await expect(historyButton(page)).toBeFocused();
+      await page.keyboard.press("Enter");
       await expect(conversation(page).locator("li[data-turn]")).toHaveCount(4);
+      await expect(historyButton(page)).toHaveCount(0);
+      await expect(chatInput(page)).toHaveValue("draft");
+      expect(finds).toHaveLength(5);
 
       await conversation(page).getByRole("button", { name: words(locale).new }).click();
       await expect(conversation(page)).toHaveCount(0);
@@ -244,7 +258,8 @@ for (const locale of LOCALES) {
 
       await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
       await expect(page).toHaveURL(new RegExp(`/${locale}$`));
-      await expect(contextLine(page)).toHaveText(words(locale).searching);
+      await expect(contextLine(page)).toHaveCount(0);
+      await expect(historyButton(page)).toBeVisible();
       await page.locator(`main a[href$="${CAR_B}"]`).first().click();
       await expect(page).toHaveURL(new RegExp(`${CAR_B}$`));
       const titleB = (await page.locator("main h1").textContent()) ?? "";
@@ -379,6 +394,28 @@ for (const locale of LOCALES) {
 
   test.describe(`${locale}, 360px phone`, () => {
     test.use({ viewport: PHONE, isMobile: true, hasTouch: true });
+
+    test("049 §1, §3: tap the lilac mark to show one turn or reopen without submitting", async ({ page }) => {
+      await openHome(page, locale);
+      await expect(historyButton(page)).toHaveCount(0);
+      const finds = recordPosts(page, (path) => path.endsWith("/listings/find"));
+      await send(page, SEARCHES[locale][0]);
+      await chatInput(page).fill("draft");
+      const label = locale === "he" ? "הצגת השיחה (הודעה אחת)" : "Show conversation (1 message)";
+      for (const action of ["open", "reopen"]) {
+        if (action === "reopen") await conversation(page).getByRole("button", { name: words(locale).collapse }).tap();
+        await expect(historyButton(page)).toHaveAccessibleName(label);
+        await expect(historyButton(page)).toHaveAttribute("type", "button");
+        await expect(historyButton(page)).toHaveCSS("width", "44px");
+        await historyButton(page).tap();
+        await expect(conversation(page).locator("li[data-turn]")).toHaveCount(1);
+        await expect(conversation(page)).toBeVisible();
+        await expect(historyButton(page)).toHaveCount(0);
+        await expect(chatInput(page)).toHaveValue("draft");
+        await expectNoSidewaysScroll(page);
+      }
+      expect(finds).toHaveLength(1);
+    });
 
     test("§3: one pane at a time, results after a search, the chat with its draft, no sideways scroll", async ({ page }) => {
       const [sports, under80] = SEARCHES[locale];
