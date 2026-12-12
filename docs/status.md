@@ -112,6 +112,10 @@ Listing migration head `0026`, agent `0004`. Last tag is still `v0.7.0`; `change
 - [ ] Release `v0.8.0` from the fragments
 - [ ] Before 16 Dec: the Kia Niro's auction ends 13 Dec 13:00 Israel time, the Audi's 15 Dec 13:24, the Niro PHEV's and MX-5's on 15 Dec. The demo car needs a live auction on the 16th
 
+**Builder**
+
+- [ ] **049 follow-up · Keep the conversation and results when switching languages** (about 1 hour on `feat/049-conversation` or a `fix/` branch after merge). The production build against the mock API confirmed that switching languages keeps the browser page alive but remounts `app/[locale]/layout.tsx`, losing React state. Under [spec 049 §4](specs/049-conversation.md), keep history in a module-level memory store scoped to one tab and account. Clear it on sign-out, account change or New conversation. Restore the last search against fresh inventory as “Show these results” does. Add desktop and phone end-to-end tests for Hebrew → English and English → Hebrew.
+
 ## Sprint to 13 Dec: ADR 008, spec 037 (9 Dec, evening)
 
 Tomer supplied fifteen real documents for two cars on 9 Dec and decided the rework: any document is read as a whole file into a fixed fact catalogue, nothing private is stored, and the three badges become two, Seller and Car, judged over the seller's own ownership period (ADR 008, PR #181 merged). 13 Dec is a feedback run with the instructors; the real presentation is 16 Dec.
