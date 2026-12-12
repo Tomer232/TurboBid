@@ -52,6 +52,23 @@ SPEC_050_FIELDS = {
     "unsupported",
     "ambiguity",
 }
+ARRAY_FIELDS = (SPEC_050_FIELDS - {"category", "exclude_category", "prefer", "ambiguity"}) | {
+    "body_type",
+    "fuel",
+    "green",
+}
+
+
+def optional_count(node: Any) -> int:
+    """Bedrock counts optional properties in nested objects and array items too."""
+    if isinstance(node, list):
+        return sum(optional_count(item) for item in node)
+    if not isinstance(node, dict):
+        return 0
+    count = 0
+    if "properties" in node:
+        count = len(set(node["properties"]) - set(node.get("required", [])))
+    return count + sum(optional_count(value) for value in node.values())
 
 
 def model_reply(
@@ -83,7 +100,8 @@ def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
         "language",
         "intent",
     }
-    assert schema["required"] == ["query", "language", "intent"]
+    assert set(schema["required"]) == {"query", "language", "intent", *ARRAY_FIELDS}
+    assert optional_count(schema) == 19  # 8 top-level, 8 in prefer, 3 in ambiguity. Limit 24.
     assert schema["properties"]["min_seller_level"] == {"type": "integer"}
     assert schema["properties"]["intent"]["enum"] == ["find", "sell"]
     bound = schema["properties"]["bounds"]["items"]["properties"]
@@ -92,6 +110,31 @@ def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
     assert "tool_choice" not in call and "tools" not in call
     assert "temperature" not in call and "top_p" not in call and "thinking" not in call
     assert call["max_tokens"] == 1000
+
+
+@pytest.mark.parametrize(
+    ("text", "language"), [("sports car\nunder 80k", "en"), ("רכב ספורט בפחות מ־80 אלף", "he")]
+)
+def test_fa3_empty_arrays_preserve_strict_bounds_and_cache(client, bedrock, text, language):
+    reply = model_reply(language=language, **{name: [] for name in ARRAY_FIELDS})
+    reply["category"] = "sports"
+    reply["bounds"] = [{"field": "price", "op": "lt", "value": 80000, "unit": "nis"}]
+    bedrock.replies = [reply]
+
+    expected = model_reply(
+        language=language,
+        filters={"max_price": 79999},
+        constraints={"category": "sports"},
+        dropped=[],
+    )
+    assert find(client, text) == expected
+    assert find(client, text) == expected
+    assert len(bedrock.message_calls) == 1
+
+
+def test_fa3_empty_arrays_add_no_conditions(client, bedrock):
+    bedrock.replies = [model_reply(**{name: [] for name in ARRAY_FIELDS})]
+    assert find(client, "anything") == model_reply(filters={}, dropped=[])
 
 
 def test_ac3_enums_in_the_schema_are_f1s_value_sets(client, bedrock):
@@ -240,7 +283,8 @@ def test_spec038_ac3_invalid_owner_limits_are_dropped(client, bedrock, value: An
         ("min_seller_level", True),
         ("body_type", ["limousine"]),
         ("body_type", "suv"),
-        ("body_type", []),
+        ("body_type", ["suv", "limousine"]),
+        ("gearbox", []),
         ("fuel", ["hydrogen"]),
         ("make", ""),
         ("no_red", "yes"),
@@ -337,7 +381,7 @@ def test_fa5_bedrock_down_gives_find_unavailable(client, bedrock):
     assert len(bedrock.message_calls) == 4
 
 
-def test_fa5_a_refused_bedrock_request_gives_find_unavailable(client, bedrock):
+def test_fa5_a_refused_bedrock_request_gives_find_unavailable(client, bedrock, caplog):
     """FA-5: a Bedrock error that is not retried is also 503 find_unavailable."""
     bedrock.replies = [
         ClientError(
@@ -354,6 +398,10 @@ def test_fa5_a_refused_bedrock_request_gives_find_unavailable(client, bedrock):
     assert resp.status_code == 503
     assert resp.json()["code"] == "find_unavailable"
     assert len(bedrock.message_calls) == 1
+    (record,) = [r for r in caplog.records if r.name == "agent.find_filters"]
+    assert record.provider_code == "ValidationException"
+    assert "bad request" not in str(vars(record))
+    assert "family car" not in str(vars(record))
 
 
 @pytest.mark.parametrize(

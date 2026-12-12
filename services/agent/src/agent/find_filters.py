@@ -56,8 +56,14 @@ def _any_of(values: type[StrEnum]) -> dict[str, Any]:
 
 # FA-1: F-1 plus `query`, `language` and `intent` (spec 024 SA-1). Spec 050.2 moves F-1's
 # numbers into `bounds`, worded as the visitor worded them, and adds the conditions F-1 has
-# no field for. Structured outputs take no numeric bounds, so the schemas check them; the
-# filters are optional, the rest not.
+# no field for. Bedrock allows 24 optional properties across the whole schema, including
+# prefer and ambiguity. Required top-level arrays use [] for absence, leaving 19 optional.
+ARRAY_FIELDS = (
+    "body_type",
+    "fuel",
+    "green",
+    *(name for name, field in EXTRA_REPLY_PROPERTIES.items() if field["type"] == "array"),
+)
 REPLY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -73,7 +79,7 @@ REPLY_SCHEMA: dict[str, Any] = {
         "language": {"type": "string", "enum": sorted(LANGUAGES)},
         "intent": {"type": "string", "enum": [i.value for i in Intent]},
     },
-    "required": ["query", "language", "intent"],
+    "required": ["query", "language", "intent", *ARRAY_FIELDS],
     "additionalProperties": False,
 }
 
@@ -110,6 +116,9 @@ def fill_find_filters(body: FindFiltersIn, request: Request) -> FindFiltersOut:
         reply = bedrock.ask_json(call, trace, "fill filters")
     except (ModelUnavailable, ClientError, BotoCoreError) as exc:
         # FA-5: a Bedrock error that is not retried (a refused request) is unavailable too.
+        if isinstance(exc, ClientError):
+            code = exc.response.get("Error", {}).get("Code")
+            log.warning("Bedrock refused find filters", extra={"provider_code": code})
         bedrock.tracer.end(trace, error=type(exc).__name__)
         raise ProblemError(
             503,
@@ -149,6 +158,8 @@ def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | Non
     language = output.get("language")
     if not isinstance(query, str) or language not in LANGUAGES:
         return None
+    # Remove only empty placeholders. Invalid values still go through FA-3 validation.
+    output = {k: v for k, v in output.items() if k not in ARRAY_FIELDS or v != []}
     interpretation = interpretation_of_reply(output)
     # A null filter is the same as an absent one. A number from `bounds` wins over the same
     # F-1 field given directly, as a reply from before spec 050.2 would give it.
