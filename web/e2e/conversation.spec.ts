@@ -290,6 +290,7 @@ for (const locale of LOCALES) {
       const posts = recordPosts(page, (path) => path.startsWith("/api/listing/"));
       await openHome(page, locale);
       await page.locator(`main a[href$="${CAR_A}"]`).first().click();
+      await expect(page).toHaveURL(`/${locale}${CAR_A}`);
       const titleA = (await page.locator("main h1").textContent()) ?? "";
       await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
       await page.locator(`main a[href$="${CAR_B}"]`).first().click();
