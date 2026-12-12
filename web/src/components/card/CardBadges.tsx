@@ -1,24 +1,11 @@
 import { useTranslations } from "next-intl";
-import { hasDisclosureLevel, useBadgeHeadlines } from "@/components/badges/badge-headline";
+import { useBadgeHeadlines, useSpokenBadge } from "@/components/badges/badge-headline";
 import { inBadgeOrder } from "@/components/badges/badge-order";
 import { CarMark } from "@/components/badges/CarMark";
 import { NoticeMark } from "@/components/badges/NoticeMark";
 import { ShieldMark } from "@/components/badges/ShieldMark";
 import type { BadgeColourOut } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
-
-/** What a screen reader hears for one card badge, never by colour alone (W-9). */
-function useSpokenBadge(): (badge: BadgeColourOut) => string {
-  const t = useTranslations();
-  const headlines = useBadgeHeadlines();
-  return (badge) => {
-    if (!hasDisclosureLevel(badge)) {
-      return t("card.badge_colour", { badge: t(`badges.${badge.badge}`), colour: t(`badge_colours.${badge.colour}`) });
-    }
-    if (badge.badge === "seller") return headlines.sellerSpoken(badge);
-    return `${t("badges.car")}: ${headlines.car(badge, [], "full")}`;
-  };
-}
 
 /** CD-3, 051e: the small shield with the level and the Car symbol with its short finding,
  * beside the car's facts. Not interactive: the whole card stays one link to the car page. */

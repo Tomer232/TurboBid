@@ -39,6 +39,7 @@ interface ApiSetup {
   /** Photo count for the first ranked listing. */
   featuredPhotos?: number;
   featuredMazda?: boolean;
+  longAuctionFigures?: boolean;
   endingSoonHasUncoveredClaims?: boolean;
   endingSoonHasEmptyOwnershipWindow?: boolean;
   sellerComplete?: boolean;

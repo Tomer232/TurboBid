@@ -37,6 +37,50 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
   };
 
   for (const [locale, text] of Object.entries(copy)) {
+    test(`RV-3, 051e: ${locale} keeps both marks beside long figures on phone, desktop and beside chat`, async ({ page, request }) => {
+      await resetApi(request, { disclosure: "audi", longAuctionFigures: true });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(`/${locale}`);
+      await page.waitForLoadState("networkidle");
+      const masthead = page.getByRole("region", { name: text.region });
+      const marks = masthead.locator("[data-badge-mark]");
+      await expect(marks.first().locator("svg")).toHaveAttribute("data-shield-level", "2");
+      await expect(marks.last().locator("svg")).toHaveAttribute("data-car-colour", "grey");
+      await expect(masthead).toContainText("123,456,789");
+
+      for (const width of [360, 1900, 1200]) {
+        await page.setViewportSize({ width, height: 900 });
+        if (width === 1200) {
+          const input = page.locator("#chat-bar-input");
+          for (const words of ["sports car", "under 80k"]) {
+            await input.fill(words);
+            await input.press("Enter");
+            await expect(chatBar(page)).toHaveAttribute("aria-busy", "false");
+          }
+          await page.getByRole("button", { name: locale === "he" ? "חזרה לכל המכירות" : "Back to all auctions" }).click();
+          await expect(page.getByTestId("conversation")).toBeVisible();
+        }
+        const boxes = await masthead.locator("dd > span, [data-badge-mark] svg").evaluateAll((elements) =>
+          elements.map((element) => {
+            const { left, right, top, height } = element.getBoundingClientRect();
+            return { left, right, center: top + height / 2, height };
+          }),
+        );
+        expect(boxes).toHaveLength(4);
+        for (const [index, box] of boxes.entries()) {
+          expect(box.height).toBeLessThanOrEqual(40);
+          expect(Math.abs(box.center - boxes[0].center)).toBeLessThan(2);
+          if (index > 0) {
+            const previous = boxes[index - 1];
+            expect(locale === "he" ? previous.left - box.right : box.left - previous.right).toBeGreaterThan(0);
+          }
+        }
+      }
+      await masthead.getByRole("button", { name: locale === "he" ? "הרכב הבא" : "Next car" }).click();
+      await expect(marks.first().locator("svg")).toHaveAttribute("data-shield-level", "unknown");
+      await expect(marks.last().locator("svg")).toHaveAttribute("data-car-colour", "green");
+    });
+
     test(`${locale}: its real cover, linking to the car, without two green badges and without the artwork`, async ({ page }) => {
       await page.goto(`/${locale}`);
       const masthead = page.getByRole("region", { name: text.region });

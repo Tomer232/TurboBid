@@ -15,6 +15,7 @@ const STROKES: Record<DisclosureGroup, string> = {
 
 const SIZES = {
   row: { width: 40, height: 45, numeral: 17 },
+  masthead: { width: 28, height: 32, numeral: 19 },
   card: { width: 20, height: 23, numeral: 19 },
 };
 

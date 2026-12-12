@@ -4,6 +4,9 @@ import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, type LucideIco
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 import type { ReactNode } from "react";
+import { useSpokenBadge } from "@/components/badges/badge-headline";
+import { CarMark } from "@/components/badges/CarMark";
+import { ShieldMark } from "@/components/badges/ShieldMark";
 import { FactsLine } from "@/components/card/CarSummary";
 import { CHAT_INPUT_ID } from "@/components/chat/chat-ids";
 import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
@@ -13,7 +16,7 @@ import { useFormats } from "@/i18n/format";
 import { Link } from "@/i18n/navigation";
 import { isPersonalImport } from "@/lib/car";
 import { photoSource } from "@/lib/api/listing-browser";
-import type { ListingOut } from "@/lib/api/types";
+import { BADGE_ORDER, type ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 import { cn } from "@/lib/utils";
 import { LIST_ID } from "./list-id";
@@ -61,7 +64,65 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="type-label text-ink-muted">{label}</dt>
-      <dd>{children}</dd>
+      <dd className="flex h-10 items-center">{children}</dd>
+    </div>
+  );
+}
+
+/** RV-3, 051e: a missing check has no level or finding, even on a partially evaluated car. */
+function MastheadBadges({ badges }: Pick<ListingOut, "badges">) {
+  const t = useTranslations();
+  const spoken = useSpokenBadge();
+  return (
+    <div className="flex h-10 shrink-0 items-center gap-2 @max-[340px]:gap-1 @max-[340px]:[&_svg]:h-7 @max-[340px]:[&_svg]:w-auto">
+      {BADGE_ORDER.map((name) => {
+        const badge = badges.find((item) => item.badge === name);
+        const colour = badge?.colour ?? "grey";
+        const status = badge ? spoken(badge) : t("card.badge_colour", {
+          badge: t(`badges.${name}`), colour: t("card.not_checked"),
+        });
+        const label = badge?.has_notice ? `${status}. ${t("badges.notice_heading")}` : status;
+        return (
+          <span key={name} role="img" aria-label={label} title={label} data-badge-mark={name} data-colour={colour}>
+            {name === "seller" ? (
+              <ShieldMark level={badge?.seller_level} groups={undefined} colour={colour} size="masthead" />
+            ) : (
+              <CarMark colour={colour} size={32} />
+            )}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Size the figures against the text column, which can be narrower beside chat than on a phone. */
+function AuctionFigures({ listing }: { listing: ListingOut }) {
+  const t = useTranslations("auction");
+  const formats = useFormats();
+  const price = listing.current_price ?? listing.starting_price;
+  return (
+    <div className="@container">
+      <div className="flex items-end gap-[clamp(6px,9cqi_-_21px,32px)]">
+        <dl className="flex min-w-0 items-end gap-[inherit]">
+          <Figure label={listing.current_price === null ? t("starting_price") : t("high_bid")}>
+            <span className={cn(
+              "font-mono leading-10 font-semibold tracking-[-0.03em]",
+              price >= 1_000_000 ? "text-[clamp(14px,5cqi,32px)]" : "text-[clamp(18px,6.8cqi,32px)]",
+            )}>
+              <Ltr>{formats.price(price)}</Ltr>
+            </span>
+          </Figure>
+          {listing.ends_at && (
+            <Figure label={t("time_left")}>
+              <span className="type-data text-[clamp(14px,4.6cqi,22px)] leading-10 rtl:font-sans">
+                <TimeLeftText left={timeLeft(listing.ends_at, Date.parse(listing.server_time))} />
+              </span>
+            </Figure>
+          )}
+        </dl>
+        <MastheadBadges badges={listing.badges} />
+      </div>
     </div>
   );
 }
@@ -69,7 +130,6 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
 /** RV-3: the current car's name and year (the page's h1), its facts, its price and time left. */
 function CarOnSale({ listing }: { listing: ListingOut }) {
   const t = useTranslations();
-  const formats = useFormats();
   const [name, year] = splitYear(useBuyerListingTitle(listing), listing);
 
   return (
@@ -84,20 +144,7 @@ function CarOnSale({ listing }: { listing: ListingOut }) {
         {year && <> <span className="year block text-[0.82em]">{year}</span></>}
       </h1>
       <FactsLine listing={listing} className="text-[18px] text-ink-soft" />
-      <dl className="flex flex-wrap gap-x-10 gap-y-3">
-        <Figure label={listing.current_price === null ? t("auction.starting_price") : t("auction.high_bid")}>
-          <span className="font-mono text-[32px] leading-10 font-semibold tracking-[-0.03em]">
-            <Ltr>{formats.price(listing.current_price ?? listing.starting_price)}</Ltr>
-          </span>
-        </Figure>
-        {listing.ends_at && (
-          <Figure label={t("auction.time_left")}>
-            <span className="type-data text-[22px] leading-10">
-              <TimeLeftText left={timeLeft(listing.ends_at, Date.parse(listing.server_time))} />
-            </span>
-          </Figure>
-        )}
-      </dl>
+      <AuctionFigures listing={listing} />
     </div>
   );
 }
