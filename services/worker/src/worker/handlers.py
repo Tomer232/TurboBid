@@ -20,6 +20,7 @@ from worker.checks import (
     recheck_photos,
     recheck_removed_document,
     reevaluate_live_listings,
+    refresh_after_seller_answer,
     run_checks,
     run_live_document_check,
 )
@@ -213,6 +214,16 @@ def handle_photos_changed(message: Message, deps: Deps) -> None:
         recheck_photos(_listing_id(message), deps.listing, deps.agent)
 
 
+def handle_badge_actions_changed(message: Message, deps: Deps) -> None:
+    """Spec 051c: a seller's answer on a live listing is evaluated once. Twice is harmless:
+    the second delivery finds a later revision and does nothing."""
+    revision = message.payload.get("evaluation_revision")
+    if not isinstance(revision, int) or isinstance(revision, bool):
+        raise InvalidPayload("evaluation_revision is missing or not a number")
+    with keep_visible(message, deps.visibility_every_seconds):
+        refresh_after_seller_answer(_listing_id(message), revision, deps.listing, deps.agent)
+
+
 def handle_badges_reevaluate(message: Message, deps: Deps) -> None:
     """Spec 006c O-14 (C-17): re-evaluate every live listing once a night, so documents past
     their expiry lose their green.
@@ -288,6 +299,7 @@ def in_order(handlers: Sequence[Handler]) -> Handler:
 HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
     "listing.live": (handle_listing_live, notify_listing_live, store_model_stats_chunk),
     "listing.changed": (notify_listing_changed,),
+    "listing.badge_actions_changed": (handle_badge_actions_changed,),
     "auction.close": (handle_auction_close,),
     "listing.created": (handle_listing_created,),
     "document.added": (handle_document_added,),

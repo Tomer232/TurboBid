@@ -620,6 +620,31 @@ def test_o12_blocked_on_a_live_listing_is_raised_without_transition(services, ch
     assert services.calls_to("transition") == []
 
 
+# ---------- listing.badge_actions_changed (spec 051c) ----------
+
+
+def test_051c_a_seller_answer_re_evaluates_a_live_listing_once(services, check_deps):
+    """A live listing still at the event's revision is evaluated and its card stored."""
+    services.status, services.evaluation_revision = "live", 7
+    run("listing.badge_actions_changed", check_deps, listing_id=LISTING_ID, evaluation_revision=7)
+    assert services.writes() == [f"evaluate {LISTING_ID}", f"store_card {LISTING_ID}"]
+
+
+@pytest.mark.parametrize(("status", "revision"), [("live", 8), ("checking", 7), ("closed", 7)])
+def test_051c_a_later_revision_or_a_listing_not_live_is_skipped(
+    services, check_deps, status, revision
+):
+    """A replay finds a later revision; a check or a close needs no answer refresh."""
+    services.status, services.evaluation_revision = status, revision
+    run("listing.badge_actions_changed", check_deps, listing_id=LISTING_ID, evaluation_revision=7)
+    assert services.writes() == []
+
+
+def test_051c_an_event_without_a_revision_is_invalid(services, check_deps):
+    with pytest.raises(InvalidPayload):
+        run("listing.badge_actions_changed", check_deps, listing_id=LISTING_ID)
+
+
 # ---------- badges.reevaluate ----------
 
 
