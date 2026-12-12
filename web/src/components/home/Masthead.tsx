@@ -119,7 +119,8 @@ function CarIndicator({ listing, current, onShow }: CarIndicatorProps) {
       aria-current={current ? "true" : undefined}
       onClick={onShow}
     >
-      <span className={cn("block h-0.5 w-6 rounded-full", current ? "bg-signal" : "bg-surface-3/80")} />
+      {/* The faint ink edge keeps a pale dash visible on a pale photo. */}
+      <span className={cn("block h-0.5 w-6 rounded-full ring-1 ring-ink/20", current ? "bg-signal" : "bg-surface-3")} />
     </button>
   );
 }
@@ -175,7 +176,7 @@ function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: C
       </Link>
       {listings.length > 1 && (
         <div className="pointer-events-none absolute inset-x-2 bottom-1 flex items-center justify-between gap-2">
-          <div className="pointer-events-auto flex drop-shadow-sm">
+          <div className="pointer-events-auto flex">
             {listings.map((car, index) => (
               <CarIndicator key={car.id} listing={car} current={index === carousel.index} onShow={() => carousel.show(index)} />
             ))}

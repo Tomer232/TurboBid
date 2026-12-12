@@ -145,7 +145,7 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     const otherDash = screen.getByRole("button", { name: other });
     expect(currentDash).toHaveClass("size-11");
     expect(currentDash.firstElementChild).toHaveClass("h-0.5", "bg-signal");
-    expect(otherDash.firstElementChild).toHaveClass("h-0.5", "bg-surface-3/80");
+    expect(otherDash.firstElementChild).toHaveClass("h-0.5", "bg-surface-3");
     expect(currentDash.parentElement).not.toHaveClass("bg-ink");
   });
 
