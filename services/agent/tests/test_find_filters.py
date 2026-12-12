@@ -6,6 +6,7 @@ Bedrock and Langfuse are fakes (NF-34); nothing is stored, so no table is read.
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from typing import Any
 
@@ -54,10 +55,27 @@ SPEC_050_FIELDS = {
 }
 
 
+def optional_count(node: Any) -> int:
+    """Bedrock counts optional properties in nested objects and array items too."""
+    if isinstance(node, list):
+        return sum(optional_count(item) for item in node)
+    if not isinstance(node, dict):
+        return 0
+    count = 0
+    if "properties" in node:
+        count = len(set(node["properties"]) - set(node.get("required", [])))
+    return count + sum(optional_count(value) for value in node.values())
+
+
 def model_reply(
     query: str = "", language: str = "en", intent: str = "find", **filters: Any
 ) -> dict[str, Any]:
-    return {**filters, "query": query, "language": language, "intent": intent}
+    return {
+        "conditions": json.dumps(filters),
+        "query": query,
+        "language": language,
+        "intent": intent,
+    }
 
 
 def find(client, text: str = "family car, automatic, up to 80 thousand") -> dict[str, Any]:
@@ -77,21 +95,63 @@ def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
 
     (call,) = bedrock.message_calls
     (schema,) = bedrock.reply_schemas()
-    assert set(schema["properties"]) == (F1_FIELDS - F1_NUMBERS) | SPEC_050_FIELDS | {
-        "min_seller_level",
-        "query",
-        "language",
-        "intent",
-    }
-    assert schema["required"] == ["query", "language", "intent"]
-    assert schema["properties"]["min_seller_level"] == {"type": "integer"}
+    assert set(schema["properties"]) == {"query", "language", "intent", "conditions"}
+    assert schema["properties"]["conditions"] == {"type": "string"}
+    assert set(schema["required"]) == set(schema["properties"])
+    assert optional_count(schema) == 0
     assert schema["properties"]["intent"]["enum"] == ["find", "sell"]
-    bound = schema["properties"]["bounds"]["items"]["properties"]
+    conditions = json.loads(call["system"].splitlines()[-1])
+    assert set(conditions["properties"]) == (F1_FIELDS - F1_NUMBERS) | SPEC_050_FIELDS | {
+        "min_seller_level"
+    }
+    bound = conditions["properties"]["bounds"]["items"]["properties"]
     assert "owners" in bound["field"]["enum"] and bound["value"] == {"type": "number"}
     assert schema["additionalProperties"] is False
     assert "tool_choice" not in call and "tools" not in call
     assert "temperature" not in call and "top_p" not in call and "thinking" not in call
     assert call["max_tokens"] == 1000
+
+
+@pytest.mark.parametrize(
+    ("text", "language"), [("sports car\nunder 80k", "en"), ("רכב ספורט בפחות מ־80 אלף", "he")]
+)
+def test_fa3_encoded_conditions_preserve_strict_bounds_and_cache(client, bedrock, text, language):
+    bedrock.replies = [
+        model_reply(
+            language=language,
+            category="sports",
+            bounds=[{"field": "price", "op": "lt", "value": 80000, "unit": "nis"}],
+        )
+    ]
+    result = find(client, text)
+    assert result["filters"] == {"max_price": 79999}
+    assert result["constraints"] == {"category": "sports"}
+    assert result["dropped"] == []
+    assert find(client, text) == result
+    assert len(bedrock.message_calls) == 1
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        None,
+        {},
+        "[]",
+        "{",
+        '{"bounds":{}}',
+        '{"bounds":[],"bounds":[]}',
+        '{"ambiguity":{"kind":"bare_number","value":"Infinity"}}',
+        '{"ambiguity":{"kind":"bare_number","value":80,"thousands":"true"}}',
+        '{"ambiguity":{"kind":"gearbox_conflict","max_price":50000}}',
+        '{"intent":"sell"}',
+        '{"unsupported":[{"topic":"family","required":"false"}]}',
+        '{"make":NaN}',
+    ],
+)
+def test_fa3_invalid_conditions_never_widen_or_cache(client, bedrock, raw):
+    bedrock.replies = [dict(model_reply(), conditions=raw), model_reply(make="Kia")]
+    assert client.post(URL, json={"text": "Kia"}).status_code == 502
+    assert find(client, "Kia")["filters"] == {"make": "Kia"}
 
 
 def test_ac3_enums_in_the_schema_are_f1s_value_sets(client, bedrock):
@@ -100,7 +160,7 @@ def test_ac3_enums_in_the_schema_are_f1s_value_sets(client, bedrock):
 
     find(client)
 
-    properties = bedrock.reply_schemas()[0]["properties"]
+    properties = json.loads(bedrock.message_calls[0]["system"].splitlines()[-1])["properties"]
     assert properties["body_type"]["items"]["enum"] == [
         "sedan", "hatchback", "station", "suv", "mpv",
         "coupe", "convertible", "pickup", "van", "other",
@@ -110,7 +170,7 @@ def test_ac3_enums_in_the_schema_are_f1s_value_sets(client, bedrock):
     ]  # fmt: skip
     assert properties["gearbox"]["enum"] == ["automatic", "manual"]
     assert properties["green"]["items"]["enum"] == ["seller", "car"]
-    assert sorted(properties["language"]["enum"]) == ["en", "he"]
+    assert bedrock.reply_schemas()[0]["properties"]["language"]["enum"] == ["en", "he"]
 
 
 def test_fa2_model_sees_only_the_visitors_text(client, bedrock):
@@ -257,6 +317,7 @@ def test_ac4_each_f1_bound_is_checked(client, bedrock, field, value):
     expected_filters = {} if field == "min_year" else {"min_year": 2015}
     assert result["filters"] == expected_filters
     assert result["dropped"] == [{"field": field, "value": value}]
+    assert result["unsupported"] == [{"topic": "other", "required": True}]
 
 
 @pytest.mark.parametrize(
@@ -337,7 +398,7 @@ def test_fa5_bedrock_down_gives_find_unavailable(client, bedrock):
     assert len(bedrock.message_calls) == 4
 
 
-def test_fa5_a_refused_bedrock_request_gives_find_unavailable(client, bedrock):
+def test_fa5_a_refused_bedrock_request_gives_find_unavailable(client, bedrock, caplog):
     """FA-5: a Bedrock error that is not retried is also 503 find_unavailable."""
     bedrock.replies = [
         ClientError(
@@ -354,6 +415,10 @@ def test_fa5_a_refused_bedrock_request_gives_find_unavailable(client, bedrock):
     assert resp.status_code == 503
     assert resp.json()["code"] == "find_unavailable"
     assert len(bedrock.message_calls) == 1
+    (record,) = [r for r in caplog.records if r.name == "agent.find_filters"]
+    assert record.provider_code == "ValidationException"
+    assert "bad request" not in str(vars(record))
+    assert "family car" not in str(vars(record))
 
 
 @pytest.mark.parametrize(
@@ -397,6 +462,7 @@ def test_ac5_one_find_filters_trace(client, bedrock, install_bedrock):
         "language": "en",
         "intent": "find",
         "dropped": [{"field": "gearbox", "value": "cvt"}],
+        "unsupported": [{"topic": "other", "required": True}],
     }
     (generation,) = trace.children
     assert generation.started["as_type"] == "generation"
