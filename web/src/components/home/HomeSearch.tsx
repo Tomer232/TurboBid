@@ -22,7 +22,7 @@ import { findCars } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { FindFilters, FindOut, Problem } from "@/lib/api/types";
 import {
-  asksForComparison,
+  comparisonIntent,
   isRefinement,
   refinedSearchText,
   type ComparisonTurn,
@@ -39,6 +39,7 @@ import { SearchResults } from "./SearchResults";
 type Notice =
   | { kind: "text"; key: string }
   | { kind: "problem"; problem: Problem; namespace: "find" | "sell_chat" }
+  | { kind: "unclear" }
   | { kind: "sign_in" }
   | { kind: "comparison"; turn: ComparisonTurn };
 
@@ -150,7 +151,12 @@ export function HomeSearch({ children }: { children: ReactNode }) {
       return;
     }
     const words = text.trim();
-    if (!selling && asksForComparison(words)) {
+    const intent = selling ? "ordinary" : comparisonIntent(words, conversation.viewedCars);
+    if (intent === "clarify") {
+      setNotice({ kind: "unclear" });
+      return;
+    }
+    if (intent === "compare") {
       compare(words);
       return;
     }
@@ -268,6 +274,8 @@ function NoticeText({ notice }: { notice: Notice }) {
           })}
         </p>
       );
+    case "unclear":
+      return <p role="alert">{t("conversation.comparison_unclear")}</p>;
     case "comparison":
       return <ComparisonReply turn={notice.turn} />;
   }

@@ -3,6 +3,7 @@ import { liveListing } from "../../test/fixtures.mjs";
 import {
   asksForComparison,
   comparedCarOf,
+  comparisonIntent,
   isRefinement,
   lastTwoCars,
   refinedSearchText,
@@ -15,7 +16,7 @@ import {
 const NOW = Date.parse("2026-12-12T10:00:00Z");
 
 function car(listingId: string): ComparedCar {
-  return { listingId, title: listingId, year: null, mileage: null, price: null, ownerCount: null, gearbox: null, fuel: null };
+  return { listingId, title: listingId, names: [], year: null, mileage: null, price: null, ownerCount: null, gearbox: null, fuel: null };
 }
 
 function question(id: string, listingId: string): Turn {
@@ -67,6 +68,14 @@ describe("spec 049 §7: comparing cars", () => {
     expect(asksForComparison("כמה שווה הרכב?")).toBe(false);
   });
 
+  it("049 §7: never assumes a named pair or an ambiguous pair after three visits", () => {
+    const cars = [{ ...car("a"), names: ["Toyota", "טויוטה"] }, car("b"), car("c")];
+    expect(comparisonIntent("Compare this with Toyota", cars, "c")).toBe("clarify");
+    expect(comparisonIntent("תשווה לטויוטה", cars, "c")).toBe("clarify");
+    expect(comparisonIntent("compare them", cars)).toBe("clarify");
+    expect(comparisonIntent("Which of the two cars is cheaper?", cars.slice(0, 2), "b")).toBe("compare");
+  });
+
   it("compares the last two distinct cars opened", () => {
     const viewed = withViewedCar(withViewedCar(withViewedCar([], car("a")), car("b")), car("a"));
     expect(lastTwoCars(viewed)?.map((one) => one.listingId)).toEqual(["b", "a"]);
@@ -76,7 +85,7 @@ describe("spec 049 §7: comparing cars", () => {
   it("keeps only the public listing facts, and none it does not state", () => {
     const compared = comparedCarOf(liveListing(NOW), "Mazda 3 Sport 2021");
     expect(compared).toMatchObject({ title: "Mazda 3 Sport 2021", price: 72500, gearbox: "automatic", fuel: "petrol" });
-    expect(Object.keys(compared).sort()).toEqual(["fuel", "gearbox", "listingId", "mileage", "ownerCount", "price", "title", "year"]);
+    expect(Object.keys(compared).sort()).toEqual(["fuel", "gearbox", "listingId", "mileage", "names", "ownerCount", "price", "title", "year"]);
   });
 });
 
