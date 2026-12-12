@@ -36,6 +36,7 @@ Write every numeric condition as one item of `bounds`, exactly as worded. Do no 
 - `trims`: a required trim or package name in registry letters ("S LINE" for "with the S line package").
 - `category`: `sports` for a sports car, sporty car or performance car ("מכונית ספורט", "רכב ספורט"); `hot_hatch` for a hot hatch or sporty hatchback ("הוט האץ׳"). A sports car is not a body type: do not add `coupe`.
 - `exclude_category`: `sports` for "no sports cars", "בלי רכבי ספורט".
+- `min_seller_level`: 1, 2 or 3 for an explicit minimum Seller disclosure level.
 - `no_red`: true when the visitor asks for no red badge, nothing red, no warnings or no problems flagged.
 - `green`: the badges the visitor wants green: `seller` (disclosure for the seller's own ownership period) and `car` (what the evidence shows about the car). "Both badges green" is both. A green Car badge covers the current owner's period, at most three years. It says nothing about earlier owners.
 

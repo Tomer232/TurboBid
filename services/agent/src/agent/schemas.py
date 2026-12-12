@@ -66,6 +66,7 @@ DocumentCheckAttempt = Annotated[StrictInt, Field(ge=1, le=2_147_483_647)]
 
 
 class ListingCardIn(RequestModel):
+    evaluation_revision: StrictInt | None = Field(default=None, ge=1)
     text: Annotated[StrictStr, Field(min_length=1, max_length=20_000)]
 
 
@@ -124,6 +125,7 @@ class ListingSearchResults(BaseModel):
 
 
 class CardSearchIn(RequestModel):
+    revisions: dict[uuid.UUID, StrictInt] | None = None
     query: QueryText
     listing_ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=200)]
     top_k: Annotated[StrictInt, Field(ge=1, le=TOP_K_MAX)] = 5
@@ -300,6 +302,7 @@ class FactIn(RequestModel):
 
 
 class BadgeReasonIn(RequestModel):
+    text: str | None = None
     rule_id: ShortText
     level: BadgeReasonLevel
     params: dict[str, Any]
@@ -428,6 +431,10 @@ class FindFiltersIn(RequestModel):
 class FindFilters(RequestModel):
     """F-1: the filter set of `search_listings`. Every field is optional; a list means
     "any of". Absent fields are left out of the response."""
+
+    min_seller_level: StrictInt | None = Field(
+        default=None, ge=1, le=3, exclude_if=lambda v: v is None
+    )
 
     max_price: Annotated[StrictInt, Field(ge=1, description="NIS")] | None = None
     min_year: StrictInt | None = None

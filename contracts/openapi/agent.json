@@ -261,6 +261,17 @@
             "minLength": 1,
             "title": "Rule Id",
             "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
           }
         },
         "required": [
@@ -369,6 +380,23 @@
             "minLength": 1,
             "title": "Query",
             "type": "string"
+          },
+          "revisions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "propertyNames": {
+                  "format": "uuid"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revisions"
           },
           "top_k": {
             "default": 5,
@@ -1249,6 +1277,19 @@
             ],
             "title": "Min Seats"
           },
+          "min_seller_level": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Seller Level"
+          },
           "min_year": {
             "anyOf": [
               {
@@ -1566,6 +1607,18 @@
       "ListingCardIn": {
         "additionalProperties": false,
         "properties": {
+          "evaluation_revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Revision"
+          },
           "text": {
             "maxLength": 20000,
             "minLength": 1,

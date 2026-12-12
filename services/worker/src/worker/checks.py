@@ -205,9 +205,14 @@ def _evaluate(
         return listings.evaluate(listing_id, check_attempt, review_colour=review_colour)
 
 
-def _store_card(listing_id: str, card_text: str, agent: AgentClient) -> None:
+def _store_card(listing_id: str, evaluation: Evaluation, agent: AgentClient) -> None:
     with logged_step("store_listing_card", listing_id):
-        agent.store_listing_card(listing_id, card_text)
+        if evaluation.evaluation_revision is None:
+            agent.store_listing_card(listing_id, evaluation.card_text)
+        else:
+            agent.store_listing_card(
+                listing_id, evaluation.card_text, evaluation_revision=evaluation.evaluation_revision
+            )
 
 
 def _transition(
@@ -234,7 +239,7 @@ def _refresh_badges(
             extra={"listing_id": listing_id, "route": f"POST {EVALUATE_PATH}"},
         )
         raise UnexpectedResponse("evaluate returned blocked for a live listing")
-    _store_card(listing_id, evaluation.card_text, agent)
+    _store_card(listing_id, evaluation, agent)
 
 
 # ---------- flows ----------
@@ -318,7 +323,7 @@ def _failure_of_checks(
         if evaluation.blocked is not None:
             _log_block(evaluation.blocked, listing.id)
             return _reason(evaluation.blocked.code, evaluation.blocked.details)
-        _store_card(listing.id, evaluation.card_text, agent)
+        _store_card(listing.id, evaluation, agent)
     except AiUnavailable:
         return _reason("ai_unavailable")
     except RejectedRequest as exc:

@@ -61,6 +61,7 @@ class Chunk(Base):
     listing_id: Mapped[uuid.UUID | None] = mapped_column(UUID)
     document_id: Mapped[uuid.UUID | None] = mapped_column(UUID)
     document_check_attempt: Mapped[int | None] = mapped_column(Integer)
+    card_revision: Mapped[int | None] = mapped_column(Integer)
     document_revision: Mapped[uuid.UUID | None] = mapped_column(UUID)
     page: Mapped[int | None] = mapped_column(Integer)
     position: Mapped[int | None] = mapped_column(Integer)

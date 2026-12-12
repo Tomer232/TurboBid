@@ -1156,3 +1156,26 @@ def test_019_ac22_mileage_block_is_readable_by_the_previous_worker():
     blocked_schema = contract["components"]["schemas"]["BlockedOut"]
     assert "fields" in blocked_schema["required"]
     assert blocked_schema["properties"]["fields"]["type"] == "array"
+
+
+@pytest.mark.parametrize(
+    "event_type", ["listing.badge_actions_changed", "listing.evaluation_changed"]
+)
+def test_051d_versioned_card_and_stale_delivery(
+    services: CheckServices, check_deps: Deps, event_type: str
+) -> None:
+    """R-5. A pre-cutover seller action and a publication use the same revision fence."""
+    services.status, services.evaluation_revision = "live", 8
+    cards = []
+
+    def store(request: httpx.Request) -> httpx.Response:
+        cards.append(json.loads(request.content))
+        return httpx.Response(200, json={"embedded": True})
+
+    services.overrides["store_card"] = store
+    services.overrides["evaluate"] = lambda _: httpx.Response(
+        200, json={"blocked": None, "card_text": "current card", "evaluation_revision": 8}
+    )
+    for revision in (7, 8):
+        run(event_type, check_deps, listing_id=LISTING_ID, evaluation_revision=revision)
+    assert cards == [{"text": "current card", "evaluation_revision": 8}]

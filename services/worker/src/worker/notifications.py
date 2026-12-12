@@ -129,7 +129,7 @@ def notify_listing_changed(message: Message, deps: Deps) -> None:
     """ME-9: notify all bidders. Twice is harmless: sent records are skipped per bidder."""
     listing_id = payload_id(message, "listing_id")
     event_id = payload_id(message, "event_id")
-    params = {}
+    params = {"evidence_changed": True} if message.payload.get("evidence_changed") else {}
     for key in ("documents_added", "documents_removed", "badge_changes"):
         changes = message.payload.get(key)
         if not isinstance(changes, list):
