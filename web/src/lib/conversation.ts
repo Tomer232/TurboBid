@@ -1,6 +1,5 @@
-import type { FindFilters, ListingDetailOut, Problem, QuestionOut } from "./api/types";
+import type { FindChoice, FindFilters, FindGuidance, FindOut, ListingDetailOut, Problem, QuestionOut } from "./api/types";
 import { isPersonalImport } from "./car";
-import { FIND_LIMITS } from "./question-text";
 
 /** Spec 049 §1: the conversation replaces the single-turn layout from the second buyer turn. */
 export const TURNS_BEFORE_CONVERSATION = 2;
@@ -24,7 +23,13 @@ export interface ComparedCar {
   fuel: string | null;
 }
 
-export interface SearchTurn {
+export type SearchAction = SearchTurn | FindChoice;
+
+export type Search =
+  | { kind: "found"; answer: FindOut; words: string }
+  | { kind: "narrowed"; filters: FindFilters; words: string };
+
+export interface SearchTurn extends FindGuidance {
   kind: "search";
   id: string;
   text: string;
@@ -72,17 +77,10 @@ export function isRefinement(words: string): boolean {
   return trimmed.split(/\s+/).length <= MOST_REFINEMENT_WORDS;
 }
 
-function codePoints(text: string): number {
-  return [...text].length;
-}
-
-/** §7: the words for "find me a car" when refining: the search so far, one line per message,
- * then the new one, so a later line can replace or remove an earlier requirement. The oldest
- * lines go first when the whole is over the route's limit. */
+/** §7: let the server interpret later requirements in context. Validate the combined
+ * length before submission instead of silently discarding earlier requirements. */
 export function refinedSearchText(searchSoFar: string, words: string): string {
-  const lines = [...searchSoFar.split("\n").filter(Boolean), words.trim()];
-  while (lines.length > 1 && codePoints(lines.join("\n")) > FIND_LIMITS.max) lines.shift();
-  return lines.join("\n");
+  return [searchSoFar, words.trim()].join("\n");
 }
 
 // Hebrew "compare" starts השוו, להשוו or תשוו; שווה alone means "worth", not "compare".

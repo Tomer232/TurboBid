@@ -4,14 +4,14 @@ import { useId, type ReactNode } from "react";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { useFormats, type Formats } from "@/i18n/format";
 import { Button } from "@/components/ui/button";
-import { BADGE_ORDER, type FindFilters } from "@/lib/api/types";
+import { BADGE_ORDER, type FindFilters, type FindGuidance } from "@/lib/api/types";
 
 // A filter chip with its remove control: a rounded outline, not a status pill.
 // What the agent understood, in its lilac.
-const CHIP = "type-body-sm inline-flex items-center gap-1 rounded-[2px] border border-agent-ink/40 bg-agent-tint ps-2.5 pe-1";
+const CHIP = "type-body-sm inline-flex max-w-full items-center gap-1 rounded-[2px] border border-agent-ink/40 bg-agent-tint ps-2.5 pe-1";
 
 interface Chip {
-  filter: keyof FindFilters;
+  filter: string;
   label: ReactNode;
 }
 
@@ -40,17 +40,21 @@ function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, fo
 }
 
 interface FilterChipsProps {
+  criteria?: FindGuidance["criteria"];
   filters: FindFilters;
-  onRemove: (filter: keyof FindFilters) => void;
+  onRemove: (filter: string) => void;
 }
 
 /** FC-2, HM-14, HM-15, OC-6: the filters the API applied, as chips in the page's language, each
  * with a remove control named after its chip. Nothing when no filter was set. */
-export function FilterChips({ filters, onRemove }: FilterChipsProps) {
+export function FilterChips({ filters, criteria, onRemove }: FilterChipsProps) {
   const t = useTranslations();
   const formats = useFormats();
   const id = useId();
   const chips = chipsOf(filters, t, formats);
+  for (const { key, label } of criteria ?? []) {
+    chips.push({ filter: key, label: <bdi dir="auto" className="foreign wrap-anywhere">{label}</bdi> });
+  }
   if (chips.length === 0) return null;
 
   return (

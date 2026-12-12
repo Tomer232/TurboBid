@@ -1,24 +1,27 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { SearchGuidance } from "@/components/find/SearchGuidance";
 import { NotProvided } from "@/components/questions/NotProvided";
 import { QuestionProblem } from "@/components/questions/QuestionProblem";
 import { questionAnchor } from "@/components/questions/QuestionItem";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
-import type { ComparisonTurn, QuestionTurn, SearchTurn, Turn } from "@/lib/conversation";
+import type { ComparisonTurn, QuestionTurn, SearchAction, SearchTurn, Turn } from "@/lib/conversation";
 import { ComparisonTable } from "./ComparisonTable";
 
 // The quiet inline links under a reply.
 const REPLY_ACTIONS = "type-body-sm flex flex-wrap gap-x-4 gap-y-1";
 
-function SearchReply({ turn, onRestore }: { turn: SearchTurn; onRestore: (turn: SearchTurn) => void }) {
+function SearchReply({ turn, onRestore }: { turn: SearchTurn; onRestore: (turn: SearchAction) => void }) {
   const t = useTranslations();
   if (turn.status === "pending") return <p className="text-ink-muted">{t("find.finding")}</p>;
   if (turn.status === "failed") return <p>{t("conversation.search_failed")}</p>;
   return (
     <div className="flex flex-col gap-1">
-      <p>{turn.count === null ? t("conversation.updated") : t("conversation.found", { count: turn.count })}</p>
+      {turn.criteria?.map(({ key, label }) => <p key={key} dir="auto" className="foreign wrap-anywhere">{label}</p>)}
+      <SearchGuidance answer={turn} onChoose={onRestore} />
+      {!turn.clarification && <p>{turn.count === null ? t("conversation.updated") : t("conversation.found", { count: turn.count })}</p>}
       <p className={REPLY_ACTIONS}>
         <Button type="button" variant="quiet" size="inline" className="min-h-11" onClick={() => onRestore(turn)}>
           {t("conversation.show_results")}
@@ -68,7 +71,7 @@ export function ComparisonReply({ turn }: { turn: ComparisonTurn }) {
 
 interface TurnReplyProps {
   turn: Turn;
-  onRestore: (turn: SearchTurn) => void;
+  onRestore: (turn: SearchAction) => void;
 }
 
 /** The concise reply under one buyer message. */

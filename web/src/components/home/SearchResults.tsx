@@ -4,11 +4,13 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 import { ListingCard } from "@/components/card/ListingCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
+import { SearchGuidance } from "@/components/find/SearchGuidance";
+import type { Search } from "@/lib/conversation";
 import { FilterChips } from "@/components/find/FilterChips";
 import { Button } from "@/components/ui/button";
 import { getListings } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
-import type { FindFilters, FindOut, ListingPage, Problem } from "@/lib/api/types";
+import type { FindChoice, FindFilters, FindOut, ListingPage, Problem } from "@/lib/api/types";
 import { findFiltersQuery, pageQuery } from "@/lib/browse-query";
 import { AuctionList } from "./AuctionList";
 import { EmptyNotice } from "./EmptyNotice";
@@ -16,15 +18,12 @@ import { EmptyNotice } from "./EmptyNotice";
 // HM-16: the results, 1 across on a small phone, then 2, 3 and 5.
 const RESULT_GRID = "grid grid-cols-1 gap-x-4 gap-y-6 xs:grid-cols-2 md:grid-cols-3 lg:grid-cols-5";
 
-/** What the page shows after a search: the answer of "find me a car", or, once the visitor
- * removed a chip, the live cars for the filters that are left. */
-export type Search = { kind: "found"; answer: FindOut } | { kind: "narrowed"; filters: FindFilters };
-
 /** HM-16, HM-17: the matches in the API's order, each with its "why" line, or one sentence
  * when nothing live matches. */
 function FoundCars({ answer }: { answer: FindOut }) {
   const t = useTranslations("find");
   const headingId = useId();
+  if (answer.clarification) return null;
   if (answer.results.length === 0) return <EmptyNotice>{t("no_results")}</EmptyNotice>;
   return (
     <>
@@ -71,25 +70,29 @@ function NarrowedCars({ filters }: { filters: FindFilters }) {
 
 interface SearchResultsProps {
   search: Search;
-  onRemoveFilter: (filter: keyof FindFilters) => void;
+  onChoose: (choice: FindChoice) => void;
+  onRemoveFilter: (filter: string) => void;
   onBack: () => void;
 }
 
 /** HM-14 to HM-17: what was searched for, with a way back, then the cars. */
-export function SearchResults({ search, onRemoveFilter, onBack }: SearchResultsProps) {
+export function SearchResults({ search, onChoose, onRemoveFilter, onBack }: SearchResultsProps) {
   const t = useTranslations("find");
   const filters = search.kind === "found" ? search.answer.filters : search.filters;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <FilterChips filters={filters} onRemove={onRemoveFilter} />
+        <FilterChips filters={filters} criteria={search.kind === "found" ? search.answer.criteria : undefined} onRemove={onRemoveFilter} />
         <Button type="button" variant="quiet" size="inline" className="ms-auto min-h-11" onClick={onBack}>
           {t("back")}
         </Button>
       </div>
       {search.kind === "found" ? (
-        <FoundCars answer={search.answer} />
+        <>
+          <SearchGuidance answer={search.answer} onChoose={onChoose} />
+          <FoundCars answer={search.answer} />
+        </>
       ) : (
         <NarrowedCars key={JSON.stringify(filters)} filters={filters} />
       )}

@@ -2,8 +2,8 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { flatten, readCatalogue } from "../scripts/check-catalogues.mjs";
 import { LISTING_IDS, USERS } from "../test/fixtures.mjs";
 
-export const MOCK_API_PORT = 4010;
-export const APP_PORT = 3100;
+export const MOCK_API_PORT = Number(process.env.MOCK_API_PORT ?? 4010);
+export const APP_PORT = Number(process.env.APP_PORT ?? 3100);
 const MOCK_API_URL = `http://127.0.0.1:${MOCK_API_PORT}`;
 
 export const LOCALES = ["he", "en"] as const;

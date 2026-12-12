@@ -11,6 +11,7 @@ import {
   useSearchRestorer,
 } from "@/components/conversation/ConversationProvider";
 import { ComparisonReply } from "@/components/conversation/TurnReply";
+import { useFilterText } from "@/components/find/useFilterText";
 import { FindProblem } from "@/components/find/FindProblem";
 import { SellChat } from "@/components/sell-chat/SellChat";
 import { DocumentConsent } from "@/components/seller/DocumentConsent";
@@ -25,11 +26,13 @@ import {
   isRefinement,
   refinedSearchText,
   type ComparisonTurn,
+  type Search,
+  type SearchAction,
   type SearchTurn,
 } from "@/lib/conversation";
 import { DOCUMENT_RULES, fileProblem, PLATE_PHOTO_RULES } from "@/lib/file-rules";
 import { FIND_LIMITS, textProblem } from "@/lib/question-text";
-import { SearchResults, type Search } from "./SearchResults";
+import { SearchResults } from "./SearchResults";
 
 /** What the thin card above the bar says: the text's problem, a refusal from finding or from
  * the sell chat, or that selling needs a session. */
@@ -38,27 +41,6 @@ type Notice =
   | { kind: "problem"; problem: Problem; namespace: "find" | "sell_chat" }
   | { kind: "sign_in" }
   | { kind: "comparison"; turn: ComparisonTurn };
-
-/** The search on screen and the words that found it, which a short message refines (spec 049
- * §7); null words after a chip was removed, since they no longer match the filters. */
-interface ShownSearch {
-  search: Search;
-  words: string | null;
-}
-
-/** §7: a search from the history, with today's live cars for its filters. */
-function restoredSearch(turn: SearchTurn | null): ShownSearch | null {
-  if (!turn?.filters) return null;
-  return { search: { kind: "narrowed", filters: turn.filters }, words: turn.searchText };
-}
-
-/** The filters a refinement found, on top of the ones on screen when no words found those. */
-function refinedSearch(shown: ShownSearch | null, refining: boolean, answer: FindOut): Search {
-  if (refining && shown && shown.words === null && shown.search.kind === "narrowed") {
-    return { kind: "narrowed", filters: { ...shown.search.filters, ...answer.filters } };
-  }
-  return { kind: "found", answer };
-}
 
 /** HM-13 to HM-18: the home page's chat bar. Find sends the text to "find me a car"; the answer
  * replaces the browsing view (`children`), and the text stays in the bar. Spec 024: words about
@@ -75,12 +57,13 @@ export function HomeSearch({ children }: { children: ReactNode }) {
   const [finding, setFinding] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const conversation = useConversation();
-  const [shown, setShown] = useState<ShownSearch | null>(() => restoredSearch(conversation.pendingRestoreRef.current));
-  const search = shown?.search ?? null;
+  const localSearch = useState<Search | null>(null);
+  const [search, setSearch] = conversation.searchState ?? localSearch;
+  const filterText = useFilterText();
   const [selling, setSelling] = useState(false);
   const sell = useSellChat();
-  useConversationSubject(selling ? null : { kind: "search", refining: shown !== null });
-  useSearchRestorer((turn) => setShown(restoredSearch(turn)));
+  useConversationSubject(selling ? null : { kind: "search", refining: search !== null });
+  useSearchRestorer(restore);
   // Wait for the owner view before sending a file to its document uploader.
   const addsDocuments = selling && canAttachDocuments(sell.listing);
   const documentsLoading = addsDocuments && sell.documentTarget !== sell.listing?.id;
@@ -96,7 +79,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
   }
 
   function openSellView() {
-    setShown(null);
+    setSearch(null);
     setSelling(true);
   }
 
@@ -107,33 +90,52 @@ export function HomeSearch({ children }: { children: ReactNode }) {
     else setText("");
   }
 
-  async function find(words: string) {
-    const refining = shown !== null && isRefinement(words);
-    const searchText = refining && shown.words ? refinedSearchText(shown.words, words) : words;
+  function restore(action: SearchAction) {
+    if (finding) return;
+    setNotice(null);
+    if ("kind" in action) {
+      void find(action.searchText, "restore");
+    } else {
+      void find(action.text, "choice");
+    }
+  }
+
+  async function find(words: string, mode: "typed" | "choice" | "restore" | "remove" = "typed") {
+    const searchText = mode === "typed" && search && isRefinement(words) ? refinedSearchText(search.words, words) : words;
+    const errorKey = textProblem(searchText, FIND_LIMITS);
+    if (errorKey) {
+      setNotice({ kind: "text", key: errorKey });
+      return;
+    }
     const turn: SearchTurn = { kind: "search", id: newTurnId(), text: words, status: "pending", searchText, filters: null, count: null };
-    conversation.addTurn(turn);
+    const submitted = mode === "typed" || mode === "choice";
+    if (submitted) conversation.addTurn(turn);
     setFinding(true);
     let answer: FindOut;
     try {
       answer = await findCars(searchText);
     } catch (error) {
-      conversation.updateTurn(turn.id, () => ({ ...turn, status: "failed" }));
+      if (submitted) conversation.updateTurn(turn.id, () => ({ ...turn, status: "failed" }));
       setNotice({ kind: "problem", problem: problemOf(error), namespace: "find" });
       return;
     } finally {
       setFinding(false);
     }
     if (answer.intent !== "sell") {
-      const found = refinedSearch(shown, refining, answer);
-      const filters = found.kind === "found" ? found.answer.filters : found.filters;
-      const count = found.kind === "found" ? answer.results.length : null;
-      conversation.updateTurn(turn.id, () => ({ ...turn, status: "found", filters, count }));
-      setShown({ search: found, words: found.kind === "found" ? searchText : null });
+      const { filters, criteria, clarification, notices, alternatives } = answer;
+      if (submitted) {
+        conversation.updateTurn(turn.id, () => ({
+          ...turn, status: "found", filters, criteria, clarification, notices, alternatives, count: answer.results.length,
+        }));
+      }
+      setSearch({ kind: "found", answer, words: searchText });
+      if (mode !== "typed") setText(mode === "remove" ? "" : words);
       conversation.setPane("page");
       return;
     }
     // Spec 049 §7: the sell chat keeps its own messages, apart from the buyer's.
     conversation.removeTurn(turn.id);
+    if (mode !== "typed") return;
     // SW-4: the same words are the sell chat's first message.
     if (!canSell()) return;
     openSellView();
@@ -180,7 +182,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
   }
 
   function backToAllAuctions() {
-    setShown(null);
+    setSearch(null);
     setSelling(false);
     sell.reset();
     setText("");
@@ -188,12 +190,20 @@ export function HomeSearch({ children }: { children: ReactNode }) {
     inputRef.current?.focus();
   }
 
-  function removeFilter(filter: keyof FindFilters) {
-    if (!search) return;
-    const left = { ...(search.kind === "found" ? search.answer.filters : search.filters) };
-    delete left[filter];
-    if (Object.keys(left).length === 0) backToAllAuctions();
-    else setShown({ search: { kind: "narrowed", filters: left }, words: null });
+  function removeFilter(filter: string) {
+    if (!search || finding) return;
+    const current = search.kind === "found" ? search.answer : search;
+    const filters = { ...current.filters };
+    delete filters[filter as keyof FindFilters];
+    const criteria = search.kind === "found" ? search.answer.criteria ?? [] : [];
+    const remaining = criteria.filter(({ key }) => key !== filter);
+    const words = filterText(filters, remaining.map(({ label }) => label));
+    if (!words) backToAllAuctions();
+    else if (remaining.length) void find(words, "remove");
+    else {
+      setText("");
+      setSearch({ kind: "narrowed", filters, words });
+    }
   }
 
   const pendingMessage = finding
@@ -209,7 +219,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
       {selling ? (
         <SellChat chat={sell} onBack={backToAllAuctions} onProblem={showSellProblem} />
       ) : search ? (
-        <SearchResults search={search} onRemoveFilter={removeFilter} onBack={backToAllAuctions} />
+        <SearchResults search={search} onChoose={restore} onRemoveFilter={removeFilter} onBack={backToAllAuctions} />
       ) : (
         children
       )}

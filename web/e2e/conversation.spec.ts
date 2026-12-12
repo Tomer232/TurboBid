@@ -79,6 +79,45 @@ test.beforeEach(async ({ request }) => {
 });
 
 for (const locale of LOCALES) {
+  for (const width of [360, 1280]) {
+    test(`049 §4, §7, I-11, 050.2: ${locale} at ${width}px keeps guidance and results across language switches`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const other = locale === "en" ? "he" : "en";
+      const he = locale === "he";
+      const sports = he ? "רכב ספורט" : "sports car";
+      const finds = recordPosts(page, (path) => path.endsWith("/listings/find"));
+      await openHome(page, locale);
+      await send(page, sports + " 80?");
+      const main = page.locator("main");
+      await expect(main).toContainText(he ? "מה הכוונה ב־80?" : "What does 80 mean?");
+      await main.getByRole("button", { name: he ? "תקציב" : "Budget" }).click();
+      await expect(main).toContainText(he ? "אין מידע על הטווח" : "Range is unknown");
+      expect(finds[1].body).toEqual({ text: he ? "רכב ספורט עד 80 אלף" : "sports car up to 80k" });
+      await page.locator(`header a[hreflang="${other}"]`).click();
+      await expect(page.locator("html")).toHaveAttribute("lang", other);
+      await expect(page.locator("html")).toHaveAttribute("dir", he ? "ltr" : "rtl");
+      await expect(main.locator('[data-filter="category"]')).toHaveText(sports);
+      await expectNoSidewaysScroll(page);
+      expect(finds).toHaveLength(2);
+      if (width === 360) await page.getByRole("button", { name: words(other).pane_chat, exact: true }).click();
+      await expect(conversation(page).locator("[data-turn]")).toHaveCount(2);
+      await conversation(page).getByRole("button", { name: he ? "ללא הגבלת מחיר" : "Remove price cap" }).click();
+      await expect(main.locator("article").first()).toBeVisible();
+      expect(finds[2].body).toEqual({ text: sports });
+      await page.locator(`header a[hreflang="${locale}"]`).click();
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await expect(main.locator("article").first()).toBeVisible();
+      await send(page, SEARCHES[locale][1]);
+      await main.locator('[data-filter="max_price"] button').click();
+      await expect(main.locator("[data-filter]")).toHaveCount(1);
+      expect(finds[4].body).toEqual({ text: sports });
+      await expectNoSidewaysScroll(page);
+      await page.reload();
+      await expect(main.locator("#all-auctions")).toBeVisible();
+      await expect(conversation(page)).toHaveCount(0);
+    });
+  }
+
   test.describe(`${locale}, desktop`, () => {
     test("§1, §2, §7: refinements keep the search, the second turn opens the chat column, and a search comes back", async ({ page }) => {
       const finds = recordPosts(page, (path) => path === "/api/listing/listings/find");
@@ -118,11 +157,11 @@ for (const locale of LOCALES) {
       );
       expect(overflows).toEqual(["hidden", "auto"]);
 
-      const listings = page.waitForRequest((sent) => sent.url().includes("/api/listing/listings?"));
+      const restored = page.waitForRequest((sent) => sent.url().endsWith("/api/listing/listings/find"));
       await conversation(page).locator('[data-turn="search"]').first().getByRole("button", { name: words(locale).show_results }).click();
-      expect(new URL((await listings).url()).searchParams.getAll("body_type")).toEqual(["coupe", "convertible"]);
+      expect((await restored).postDataJSON()).toEqual({ text: sports });
       await expect(page.locator("main [data-filter]")).toHaveCount(1);
-      expect(finds).toHaveLength(4);
+      expect(finds).toHaveLength(5);
 
       await conversation(page).getByRole("button", { name: words(locale).collapse }).click();
       await expect(conversation(page)).toHaveCount(0);
@@ -132,6 +171,10 @@ for (const locale of LOCALES) {
       await conversation(page).getByRole("button", { name: words(locale).new }).click();
       await expect(conversation(page)).toHaveCount(0);
       await expect(contextLine(page)).toHaveCount(0);
+      await expect(page.locator("main [data-filter]")).toHaveCount(0);
+      await expect(chatInput(page)).toHaveValue("");
+      await send(page, automatic);
+      expect(finds.at(-1)?.body).toEqual({ text: automatic });
     });
 
     test("§5, §6: A, the logo, then B: only B gets the new question, word for word, and the line names B", async ({ page }) => {
@@ -164,6 +207,15 @@ for (const locale of LOCALES) {
       await expect(conversation(page).locator("li[data-turn]")).toHaveCount(2);
       await expect(conversation(page).locator("ol").getByText(titleB, { exact: true })).toBeVisible();
       await expect(contextLine(page)).toContainText(titleB);
+
+      const other = locale === "en" ? "he" : "en";
+      await page.locator(`header a[hreflang="${other}"]`).click();
+      await expect(page.locator("html")).toHaveAttribute("lang", other);
+      await expect(contextLine(page)).toContainText((await page.locator("main h1").textContent()) ?? "");
+      await expect(conversation(page).locator("li[data-turn]")).toHaveCount(2);
+      expect(questions).toHaveLength(2);
+      await page.goBack();
+      await expect(page).toHaveURL(`/${locale}${CAR_B}`);
 
       // Back returns to the home page and keeps the history.
       await page.goBack();

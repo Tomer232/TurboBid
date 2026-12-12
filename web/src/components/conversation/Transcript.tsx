@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "@/i18n/navigation";
-import { subjectChangesAt, type SearchTurn, type Turn } from "@/lib/conversation";
+import { subjectChangesAt, type SearchAction, type Turn } from "@/lib/conversation";
 import { useConversation } from "./ConversationProvider";
 import { TurnReply } from "./TurnReply";
 
@@ -31,7 +31,7 @@ function SubjectDivider({ turn }: { turn: Turn }) {
 
 /** §1, §5: the buyer's messages and their concise replies, oldest first, with a divider where
  * the subject changes. The newest comes into view when it is added. */
-function TurnList({ onRestore }: { onRestore: (turn: SearchTurn) => void }) {
+function TurnList({ onRestore }: { onRestore: (turn: SearchAction) => void }) {
   const t = useTranslations("conversation");
   const { turns } = useConversation();
   const endRef = useRef<HTMLLIElement>(null);
@@ -68,7 +68,7 @@ export function Transcript() {
   const { subject, setCollapsed, reset, restoreSearch, setComposerElement } = useConversation();
   const router = useRouter();
 
-  function restore(turn: SearchTurn) {
+  function restore(turn: SearchAction) {
     if (!restoreSearch(turn)) router.push("/");
   }
 

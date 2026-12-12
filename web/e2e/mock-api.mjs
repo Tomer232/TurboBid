@@ -207,16 +207,20 @@ async function chooseBadgeAction(request, response, listing, actionId) {
   const { evaluation_revision: revision, choice, confirmed } = await readJson(request);
   if (!Number.isInteger(revision) || revision < 0) return problem(response, 422, "validation_error");
   const current = () => send(response, 200, { evaluation_revision: listing.evaluation_revision, badge_actions: listing.badge_actions });
-  const replay = state.acceptedChoices.some((accepted) =>
-    accepted.listingId === listing.id && accepted.actionId === actionId && accepted.choice === choice && accepted.revision === revision);
-  if (replay) return current();
   const action = listing.badge_actions?.find(({ id }) => id === actionId);
   if (!action) return problem(response, 404, "badge_action_not_found");
+  if (listing.status === "closed") return problem(response, 409, "listing_closed");
+  const last = state.acceptedChoices.findLast((accepted) => accepted.listingId === listing.id && accepted.actionId === actionId);
+  if (last?.choice === choice && last?.revision === revision) return current();
   if (revision !== listing.evaluation_revision) return problem(response, 409, "stale_badge_action");
-  if (!action.allowed_choices.includes(choice)) return problem(response, 422, "unsupported_choice");
+  const offered = [claimsPeriodAction(), serviceGapAction(), mileageConflictAction()].find(({ id }) => id === actionId);
+  if (!offered.allowed_choices.includes(choice) && !(choice === "reopen" && offered.allowed_choices.includes("dismiss"))) {
+    return problem(response, 422, "unsupported_choice");
+  }
   if (["missed_service", "acknowledge_conflict"].includes(choice) && confirmed !== true) {
     return problem(response, 422, "confirmation_required");
   }
+  if (!action.allowed_choices.includes(choice)) return problem(response, 409, "invalid_badge_action");
   applyChoice(listing, action, choice);
   state.acceptedChoices.push({ listingId: listing.id, actionId, choice, revision });
   nextRevision(listing);
@@ -886,7 +890,7 @@ function awaitingReply(response, user) {
 
 // Spec 049 §7: the conversation's refinements, one line per message, a later line winning.
 const REFINEMENTS = [
-  [/sports|ספורט/i, (filters) => ({ ...filters, body_type: ["coupe", "convertible"] })],
+  [/sports|ספורט/i, (filters) => filters],
   [/80/, (filters) => ({ ...filters, max_price: 80000 })],
   [/automatic only|רק אוטומט/i, (filters) => ({ ...filters, gearbox: "automatic" })],
   [/manual too|גם ידנית/i, (filters) => ({ ...filters, gearbox: undefined })],
@@ -930,7 +934,27 @@ async function find(request, response) {
   const refined = refinedFilters(text);
   if (refined) {
     const results = answer.results.filter(({ listing }) => !refined.max_price || (listing.current_price ?? listing.starting_price) <= refined.max_price);
-    return send(response, 200, { ...answer, filters: refined, results });
+    const he = language === "he";
+    const sports = he ? "רכב ספורט" : "sports car";
+    const criteria = /sports|ספורט/i.test(text) ? [{ key: "category", label: sports }] : [];
+    const found = { ...answer, filters: refined, results, criteria };
+    if (text.endsWith("80?")) {
+      return send(response, 200, {
+        ...found, filters: {}, results: [],
+        clarification: {
+          question: he ? "מה הכוונה ב־80?" : "What does 80 mean?",
+          choices: [{ label: he ? "תקציב" : "Budget", text: he ? "רכב ספורט עד 80 אלף" : "sports car up to 80k" }],
+        },
+      });
+    }
+    if (/up to 80k|ספורט עד 80 אלף/.test(text)) {
+      return send(response, 200, {
+        ...found, results: [],
+        notices: [he ? "אין מידע על הטווח" : "Range is unknown"],
+        alternatives: [{ label: he ? "ללא הגבלת מחיר" : "Remove price cap", text: sports }],
+      });
+    }
+    return send(response, 200, found);
   }
   if (text.includes("two filters")) return send(response, 200, { ...answer, filters: TWO_FILTERS });
   if (text.includes("green badges") || text.includes("תגים ירוקים")) {
@@ -961,6 +985,7 @@ async function listingRoute(request, response, apiPath) {
   if (part === "questions") return listQuestions(response, listing);
   if (part) {
     if (!user) return problem(response, 401, "not_authenticated");
+    if (part === "badge-actions" && !isSeller) return problem(response, 404, "listing_not_found");
     if (!isSeller) return problem(response, 403, "not_owner");
     if (part === "submit") return submit(response, listing, user);
     if (part === "badge-actions" && method === "PUT") return chooseBadgeAction(request, response, listing, fileId);

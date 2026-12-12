@@ -50,9 +50,9 @@ describe("spec 049 §7: refining a search", () => {
     expect(refinedSearchText(soFar, " include manual too ")).toBe("sports car\nunder 80k\nautomatic only\ninclude manual too");
   });
 
-  it("drops the oldest lines when the whole is over the route's 500 characters", () => {
+  it("keeps the oldest constraint for validation even over the route's 500 characters", () => {
     const old = "x".repeat(300);
-    expect(refinedSearchText(`${old}\n${"y".repeat(150)}`, "z".repeat(100))).toBe(`${"y".repeat(150)}\n${"z".repeat(100)}`);
+    expect(refinedSearchText(`${old}\n${"y".repeat(150)}`, "z".repeat(100))).toBe(`${old}\n${"y".repeat(150)}\n${"z".repeat(100)}`);
   });
 });
 

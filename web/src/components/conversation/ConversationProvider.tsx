@@ -13,14 +13,15 @@ import {
   type RefObject,
 } from "react";
 import { useSession } from "@/components/session/SessionProvider";
-import { usePathname } from "@/i18n/navigation";
+import { usePathname } from "next/navigation";
 import {
   lastTwoCars,
   TURNS_BEFORE_CONVERSATION,
   withViewedCar,
   type ComparedCar,
   type ComparisonTurn,
-  type SearchTurn,
+  type Search,
+  type SearchAction,
   type Subject,
   type Turn,
 } from "@/lib/conversation";
@@ -32,6 +33,7 @@ export type Pane = "chat" | "page";
 const WIDE_SCREEN = "(min-width: 1200px)";
 
 export interface Conversation {
+  searchState?: [Search | null, (search: Search | null) => void];
   turns: Turn[];
   /** §1: from the second buyer turn, on a page with a chat bar, until the buyer collapses it. */
   open: boolean;
@@ -55,11 +57,11 @@ export interface Conversation {
   viewCar: (car: ComparedCar) => void;
   /** §7: brings back an earlier search: on the home page at once, or once it opens. True when
    * the home page showed it already. */
-  restoreSearch: (turn: SearchTurn) => boolean;
+  restoreSearch: (turn: SearchAction) => boolean;
   /** The search the home page should open with, if one was asked for before it opened. */
-  pendingRestoreRef: RefObject<SearchTurn | null>;
+  pendingRestoreRef: RefObject<SearchAction | null>;
   /** The home page's way of showing a restored search, while it shows. */
-  searchRestorerRef: RefObject<((turn: SearchTurn) => void) | null>;
+  searchRestorerRef: RefObject<((turn: SearchAction) => void) | null>;
   /** §7: compares the last two cars opened, as a new turn. `inChat` is true when the open
    * conversation shows it (on a narrow screen, on the chat pane); false when the page should. */
   compare: (text: string) => { turn: ComparisonTurn; inChat: boolean };
@@ -134,27 +136,31 @@ function useAccountId(): string | null | undefined {
   return user === undefined ? undefined : (user?.id ?? null);
 }
 
-/** §4: the buyer's conversation for this tab, in memory only, so nothing private reaches the
- * disk. It lives in the locale layout, so internal navigation, the logo, Back and Forward keep
- * it. Signing out or another account signing in starts it again. */
+/** Remount the buyer state on reset or departure from a signed-in account. Late replies
+ * still point at the previous provider and cannot populate the new conversation. */
 export function ConversationProvider({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const wide = useWideScreen();
   const accountId = useAccountId();
-  const [history, setHistory] = useState<History>(EMPTY_HISTORY);
   const [owner, setOwner] = useState(accountId);
+  const [generation, setGeneration] = useState(0);
+  const reset = useCallback(() => setGeneration((value) => value + 1), []);
+  if (accountId !== owner && accountId !== undefined) {
+    setOwner(accountId);
+    if (owner) reset();
+  }
+  return <BuyerConversation key={generation} reset={reset}>{children}</BuyerConversation>;
+}
+
+function BuyerConversation({ children, reset }: { children: ReactNode; reset: () => void }) {
+  const pathname = usePathname().replace(/^\/(en|he)(?=\/|$)/, "") || "/";
+  const wide = useWideScreen();
+  const [history, setHistory] = useState<History>(EMPTY_HISTORY);
+  const [search, setSearch] = useState<Search | null>(null);
+  if (pathname !== "/" && search) setSearch(null);
   const [subject, setSubject] = useState<Subject | null>(null);
   const [paneOfRoute, setPaneOfRoute] = useState<{ route: string; pane: Pane }>({ route: pathname, pane: "page" });
   const [composerSlot, setComposerElement] = useState<HTMLElement | null>(null);
-  const pendingRestoreRef = useRef<SearchTurn | null>(null);
-  const searchRestorerRef = useRef<((turn: SearchTurn) => void) | null>(null);
-
-  // A history started signed out carries over to the account that signs in; one started by an
-  // account never reaches anyone else.
-  if (accountId !== owner && accountId !== undefined) {
-    setOwner(accountId);
-    if (owner) setHistory(EMPTY_HISTORY);
-  }
+  const pendingRestoreRef = useRef<SearchAction | null>(null);
+  const searchRestorerRef = useRef<((turn: SearchAction) => void) | null>(null);
 
   // §3: a newly visited page opens on its own pane.
   const pane = paneOfRoute.route === pathname ? paneOfRoute.pane : "page";
@@ -174,7 +180,6 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const viewCar = useCallback((car: ComparedCar) => {
     setHistory((current) => ({ ...current, viewedCars: withViewedCar(current.viewedCars, car) }));
   }, []);
-  const reset = useCallback(() => setHistory(EMPTY_HISTORY), []);
   const compare = useCallback(
     (text: string) => {
       const turn: ComparisonTurn = { kind: "comparison", id: newTurnId(), text, cars: lastTwoCars(history.viewedCars) };
@@ -185,7 +190,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     },
     [history, addTurn, wide, setPane],
   );
-  const restoreSearch = useCallback((turn: SearchTurn) => {
+  const restoreSearch = useCallback((turn: SearchAction) => {
     if (searchRestorerRef.current) {
       searchRestorerRef.current(turn);
       return true;
@@ -196,6 +201,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
   const conversation = useMemo<Conversation>(
     () => ({
+      searchState: [search, setSearch],
       turns: history.turns,
       open,
       collapsed: history.collapsed,
@@ -218,7 +224,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       searchRestorerRef,
       compare,
     }),
-    [history, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, viewCar, restoreSearch, compare],
+    [history, search, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, viewCar, restoreSearch, compare],
   );
 
   return <ConversationContext.Provider value={conversation}>{children}</ConversationContext.Provider>;
@@ -242,8 +248,8 @@ export function useConversationSubject(subject: Subject | null, car?: ComparedCa
 }
 
 /** §7: while the home page shows, a search restored from the history shows on it at once. A
- * search asked for before it opened has been read by then, and is done with. */
-export function useSearchRestorer(show: (turn: SearchTurn) => void): void {
+ * choice made on a listing waits until home mounts. */
+export function useSearchRestorer(show: (turn: SearchAction) => void): void {
   const { searchRestorerRef, pendingRestoreRef } = useConversation();
   const latestShow = useRef(show);
 
@@ -253,7 +259,9 @@ export function useSearchRestorer(show: (turn: SearchTurn) => void): void {
 
   useEffect(() => {
     searchRestorerRef.current = (turn) => latestShow.current(turn);
+    const pending = pendingRestoreRef.current;
     pendingRestoreRef.current = null;
+    if (pending) latestShow.current(pending);
     return () => {
       searchRestorerRef.current = null;
     };

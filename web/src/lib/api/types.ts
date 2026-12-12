@@ -606,8 +606,20 @@ export interface FindResultOut {
   why: string;
 }
 
+export interface FindChoice {
+  label: string;
+  text: string;
+}
+
+export interface FindGuidance {
+  criteria?: { key: string; label: string }[];
+  clarification?: { question: string; choices: FindChoice[] } | null;
+  notices?: string[];
+  alternatives?: FindChoice[];
+}
+
 /** FB-7: the answer of `POST /listings/find`. */
-export interface FindOut {
+export interface FindOut extends FindGuidance {
   filters: FindFilters;
   language: "he" | "en";
   ranking: "blended" | "trust_only";
