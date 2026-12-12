@@ -1958,6 +1958,69 @@
         "title": "FieldError",
         "type": "object"
       },
+      "FindChoice": {
+        "properties": {
+          "label": {
+            "description": "What choosing it means, in the request's language",
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "description": "The full revised request to search with, prior conditions kept",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "text"
+        ],
+        "title": "FindChoice",
+        "type": "object"
+      },
+      "FindClarification": {
+        "properties": {
+          "choices": {
+            "description": "Explicit answers; may be empty",
+            "items": {
+              "$ref": "#/components/schemas/FindChoice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "question": {
+            "description": "One question in the request's language",
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "choices"
+        ],
+        "title": "FindClarification",
+        "type": "object"
+      },
+      "FindCriterion": {
+        "properties": {
+          "key": {
+            "description": "Stable name of the condition, such as `max_mileage_km`",
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "description": "The condition in the request's language",
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "FindCriterion",
+        "type": "object"
+      },
       "FindFilters": {
         "additionalProperties": false,
         "description": "F-1: the typed filter set, shared by find and the public list route. Every field is\noptional; a list means \"any of\". Unset fields are left out of the JSON.",
@@ -2119,6 +2182,33 @@
       },
       "FindOut": {
         "properties": {
+          "alternatives": {
+            "description": "Spec 050.2: with no exact match, searches that relax one named condition",
+            "items": {
+              "$ref": "#/components/schemas/FindChoice"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "clarification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindClarification"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spec 050.2: when set, nothing was searched and `results` is empty"
+          },
+          "criteria": {
+            "description": "Spec 050.2: conditions beyond `filters` that were applied, preferences included",
+            "items": {
+              "$ref": "#/components/schemas/FindCriterion"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
           "filters": {
             "$ref": "#/components/schemas/FindFilters",
             "description": "The filters that were applied"
@@ -2141,6 +2231,14 @@
             "title": "Language",
             "type": "string"
           },
+          "notices": {
+            "description": "Spec 050.2: plain text caveats and ignored wishes",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
           "ranking": {
             "enum": [
               "blended",
@@ -2150,7 +2248,7 @@
             "type": "string"
           },
           "results": {
-            "description": "At most 5, best first",
+            "description": "At most 5, best first, exact matches only",
             "items": {
               "$ref": "#/components/schemas/FindResultOut"
             },
@@ -6360,7 +6458,7 @@
   "info": {
     "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a), find me a car (spec 015b), the generated listing text (spec 021b), sell in chat (spec 024b).",
     "title": "TurboBid listing-service",
-    "version": "0.7.0"
+    "version": "0.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
