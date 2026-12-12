@@ -19,7 +19,7 @@ from listing.history_events import Event
 from listing.history_sources import validated_sources
 from listing.history_store import Evidence, lock_vehicle, retain, vehicle_digest
 from listing.listing_evidence import read_documents, with_registry_history
-from listing.models import Fact, Listing, ListingColourReview, ListingStatus
+from listing.models import Document, Fact, Listing, ListingColourReview, ListingStatus
 from listing.settings import Settings
 
 
@@ -91,6 +91,30 @@ def evaluate_history(
     check = current_check(colour, db.get(ListingColourReview, listing.id))
     inputs = with_registry_history(db, listing.plate, inputs)
     inputs = replace(inputs, photo_colour_mismatch=photo_disagrees(check))
+    return evaluate_snapshot(
+        db,
+        listing,
+        now,
+        inputs,
+        documents,
+        facts,
+        first_publication=first_publication,
+        accepted_document=accepted_document,
+    )
+
+
+def evaluate_snapshot(
+    db: Session,
+    listing: Listing,
+    now: datetime,
+    inputs: badge_rules.RuleInputs,
+    documents: list[Document],
+    facts: list[Fact],
+    *,
+    first_publication: bool,
+    accepted_document: UUID | None,
+) -> HistoryEvaluation:
+    """Use the same locked facts, document revisions and calendar day as the public pair."""
     try:
         identity = _identity(db, listing, inputs, db.info.get("settings"))
         if identity is None:

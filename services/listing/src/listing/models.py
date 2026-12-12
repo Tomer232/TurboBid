@@ -542,6 +542,30 @@ class Badge(Base):
     evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class Publication(Base):
+    """051d. Keep the legacy badges and order writable for a single-switch rollback."""
+
+    __tablename__ = "publications"
+    __table_args__ = (
+        Index("ix_publications_order", text("rank_key DESC"), "listing_id"),
+        CheckConstraint(
+            "jsonb_array_length(badges) = 2 AND "
+            "jsonb_array_length(badges->0->'reasons') > 0 AND "
+            "jsonb_array_length(badges->1->'reasons') > 0",
+            name="pair",
+        ),
+        {"schema": LISTING_SCHEMA},
+    )
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id"), primary_key=True
+    )
+    revision: Mapped[int] = mapped_column(Integer)
+    badges: Mapped[list] = mapped_column(JSONB)
+    rank_key: Mapped[int] = mapped_column(BigInteger)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    semantic_key: Mapped[str] = mapped_column(String(64))
+
+
 class BadgeActionKind(enum.StrEnum):
     missing_evidence = "missing_evidence"
     service_gap = "service_gap"

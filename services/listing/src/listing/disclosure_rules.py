@@ -15,6 +15,7 @@ DISCLOSURE = "disclosure"
 
 # In display order within a severity (051a A6: stable rule id order).
 RULES: dict[str, str] = {
+    "seller.mileage_contradicts_odometer": RED,
     "seller.licence_colour_mismatch": RED,
     "seller.licence_ownership_date_mismatch": RED,
     "seller.basics_missing": DISCLOSURE,

@@ -95,6 +95,9 @@ def fact_source(fact: FactIn) -> Source:
 def badge_source(badge: BadgeIn) -> Source:
     lines = [f"{badge.badge.value} badge: {badge.colour.value}"]
     for reason in badge.reasons:
+        if reason.text:
+            lines.append(reason.text)
+            continue
         params = ", ".join(
             f"{name}={display_value(value)}" for name, value in sorted(reason.params.items())
         )

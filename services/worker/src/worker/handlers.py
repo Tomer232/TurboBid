@@ -308,6 +308,7 @@ def in_order(handlers: Sequence[Handler]) -> Handler:
 HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
     "listing.live": (handle_listing_live, notify_listing_live, store_model_stats_chunk),
     "listing.changed": (notify_listing_changed,),
+    "listing.evaluation_changed": (handle_badge_actions_changed,),
     "listing.badge_actions_changed": (handle_badge_actions_changed,),
     "listing.history_changed": (handle_history_changed,),
     "auction.close": (handle_auction_close,),

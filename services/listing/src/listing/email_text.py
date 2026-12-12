@@ -18,8 +18,10 @@ from babel.dates import format_date, format_datetime, get_timezone
 from babel.numbers import format_decimal
 
 from listing.badge_rules import as_date
+from listing.disclosure_text import description
 from listing.listing_card import MESSAGES_DIR, label, reason_text, ui_label
 from listing.models import Badge
+from listing.schemas import ReasonOut
 
 TIME_ZONE = get_timezone("Asia/Jerusalem")
 BABEL_LOCALES = {"he": "he_IL", "en": "en_IL"}
@@ -99,11 +101,15 @@ def badge_lines(locale: str, badges: list[Badge]) -> str:
             colour=label(locale, f"badge_colours.{badge.colour}"),
         )
         reasons = " ".join(
-            reason_text(
-                locale,
-                reason["rule_id"],
-                _email_reason_params(locale, reason["params"]),
-                for_seller=True,
+            (
+                description(locale, ReasonOut(**reason))
+                if "severity" in reason
+                else reason_text(
+                    locale,
+                    reason["rule_id"],
+                    _email_reason_params(locale, reason["params"]),
+                    for_seller=True,
+                )
             ).rstrip(".")
             + "."
             for reason in badge.reasons

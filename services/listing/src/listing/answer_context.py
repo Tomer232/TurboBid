@@ -15,6 +15,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from listing.buyer_guard import VIN_FACT_NAMES
+from listing.disclosure_text import description, heading
 from listing.listing_evidence import public_badges
 from listing.model_stats import model_ref
 from listing.models import (
@@ -59,7 +60,7 @@ def answer_request(db: Session, listing: Listing, question: Question) -> AnswerR
             ),
         ),
         facts=buyer_visible_facts(db, listing.id),
-        badges=badge_reasons(db, listing.id),
+        badges=badge_reasons(db, listing.id, question.language),
         statements=seller_statements(db, listing.id),
     )
 
@@ -98,7 +99,7 @@ def buyer_visible_facts(db: Session, listing_id: uuid.UUID) -> list[ContextFact]
     ]
 
 
-def badge_reasons(db: Session, listing_id: uuid.UUID) -> list[ContextBadge]:
+def badge_reasons(db: Session, listing_id: uuid.UUID, language: str) -> list[ContextBadge]:
     badges = []
     for badge in public_badges(db, listing_id):
         reasons = sorted(badge.reasons, key=lambda reason: reason.level != "colour")
@@ -107,7 +108,14 @@ def badge_reasons(db: Session, listing_id: uuid.UUID) -> list[ContextBadge]:
                 badge=badge.badge,
                 colour=badge.colour,
                 reasons=[
-                    ContextReason(rule_id=r.rule_id, level=r.level, params=r.params)
+                    ContextReason(
+                        rule_id=r.rule_id,
+                        level=r.level,
+                        params=r.params,
+                        text=f"{heading(language, badge)} · {description(language, r)}"
+                        if badge.snapshot_revision
+                        else None,
+                    )
                     for r in reasons[:MAX_AGENT_BADGE_REASONS]
                 ],
             )

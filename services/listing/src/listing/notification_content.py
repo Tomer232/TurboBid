@@ -118,6 +118,12 @@ def _listing_changed_sections(locale: str, params: dict[str, Any]) -> str:
         for change in params["badge_changes"]
         if (line := badge_change_line(locale, change["badge"], change["from"], change["to"]))
     ]
+    if params.get("evidence_changed"):
+        badges.append(
+            "פרטי הגילוי או ממצאי הרכב השתנו."
+            if locale == "he"
+            else "Seller disclosure or vehicle findings changed."
+        )
     return (
         optional_section(locale, "documents_added_section", added)
         + optional_section(locale, "documents_removed_section", removed)

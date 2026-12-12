@@ -102,11 +102,31 @@ def search_listing(body: ListingSearchIn, request: Request, db: DB) -> ListingSe
 )
 def search_listing_cards(body: CardSearchIn, request: Request, db: DB) -> CardSearchResults:
     """R-4.b: rank the cards of exactly these listings."""
+    candidates = card_candidates(body.listing_ids)
+    if body.revisions is None:
+        candidates = and_(candidates, Chunk.card_revision.is_(None))
+    else:
+        # Missing or stale vectors must not demote a listing. Fall back to trust for the set.
+        candidates = and_(
+            candidates,
+            or_(
+                false(),
+                *(
+                    and_(Chunk.listing_id == key, Chunk.card_revision == revision)
+                    for key, revision in body.revisions.items()
+                    if key in body.listing_ids
+                ),
+            ),
+        )
+        current = db.scalars(select(Chunk.listing_id).where(candidates)).all()
+        db.commit()
+        if set(current) != set(body.listing_ids):
+            return CardSearchResults(results=[])
     # 015 FB-4: a repeat query reuses its vector; candidates and rankings are read fresh.
     rows = rank_chunks(
         db,
         request.app.state.bedrock,
-        card_candidates(body.listing_ids),
+        candidates,
         body.query,
         body.top_k,
         body.mode,

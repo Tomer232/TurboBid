@@ -490,6 +490,26 @@
           "has_notice": {
             "title": "Has Notice",
             "type": "boolean"
+          },
+          "headline_code": {
+            "title": "Headline Code",
+            "type": "string"
+          },
+          "seller_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  1,
+                  2,
+                  3
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seller Level"
           }
         },
         "required": [
@@ -528,8 +548,27 @@
             "title": "Colour",
             "type": "string"
           },
+          "completed_groups": {
+            "items": {
+              "enum": [
+                "basics",
+                "service",
+                "claims"
+              ],
+              "type": "string"
+            },
+            "title": "Completed Groups",
+            "type": "array"
+          },
           "coverage": {
             "$ref": "#/components/schemas/CoverageOut"
+          },
+          "headline_code": {
+            "title": "Headline Code",
+            "type": "string"
+          },
+          "history_coverage": {
+            "$ref": "#/components/schemas/HistoryCoverageOut"
           },
           "reasons": {
             "items": {
@@ -538,6 +577,22 @@
             "minItems": 1,
             "title": "Reasons",
             "type": "array"
+          },
+          "seller_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  1,
+                  2,
+                  3
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seller Level"
           }
         },
         "required": [
@@ -1755,6 +1810,26 @@
         "title": "DatasetStatusOut",
         "type": "object"
       },
+      "DateInterval": {
+        "properties": {
+          "from": {
+            "format": "date",
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "format": "date",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "DateInterval",
+        "type": "object"
+      },
       "DocumentFactOut": {
         "properties": {
           "garage_registered": {
@@ -2219,6 +2294,17 @@
             ],
             "title": "Card Text"
           },
+          "evaluation_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Revision"
+          },
           "model": {
             "anyOf": [
               {
@@ -2434,6 +2520,19 @@
             ],
             "title": "Min Seats"
           },
+          "min_seller_level": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Seller Level"
+          },
           "min_year": {
             "anyOf": [
               {
@@ -2614,6 +2713,69 @@
           "status"
         ],
         "title": "HealthOut",
+        "type": "object"
+      },
+      "HistoryCoverageOut": {
+        "properties": {
+          "covered": {
+            "items": {
+              "$ref": "#/components/schemas/DateInterval"
+            },
+            "title": "Covered",
+            "type": "array"
+          },
+          "covered_days": {
+            "minimum": 0.0,
+            "title": "Covered Days",
+            "type": "integer"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day",
+                  "month"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision"
+          },
+          "requested": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateInterval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requested_days": {
+            "minimum": 0.0,
+            "title": "Requested Days",
+            "type": "integer"
+          },
+          "uncovered": {
+            "items": {
+              "$ref": "#/components/schemas/DateInterval"
+            },
+            "title": "Uncovered",
+            "type": "array"
+          }
+        },
+        "required": [
+          "requested",
+          "covered",
+          "uncovered",
+          "covered_days",
+          "requested_days",
+          "precision"
+        ],
+        "title": "HistoryCoverageOut",
         "type": "object"
       },
       "InternalDocumentList": {
@@ -3084,6 +3246,17 @@
             ],
             "title": "Ends At"
           },
+          "evaluation_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Revision"
+          },
           "facts": {
             "description": "Registry and seller facts; document facts are under `documents`",
             "items": {
@@ -3522,6 +3695,17 @@
               }
             ],
             "title": "Ends At"
+          },
+          "evaluation_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Revision"
           },
           "final_price": {
             "anyOf": [
@@ -4785,6 +4969,154 @@
         "title": "Problem",
         "type": "object"
       },
+      "PublicInterval": {
+        "properties": {
+          "from": {
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "PublicInterval",
+        "type": "object"
+      },
+      "PublicReading": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "km": {
+            "title": "Km",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "km"
+        ],
+        "title": "PublicReading",
+        "type": "object"
+      },
+      "PublicReasonParams": {
+        "description": "051d. A closed set of parameters, including only dated values from check-only facts.",
+        "properties": {
+          "claim_date": {
+            "title": "Claim Date",
+            "type": "string"
+          },
+          "claims_count": {
+            "title": "Claims Count",
+            "type": "integer"
+          },
+          "covered": {
+            "items": {
+              "$ref": "#/components/schemas/PublicInterval"
+            },
+            "title": "Covered",
+            "type": "array"
+          },
+          "covered_days": {
+            "title": "Covered Days",
+            "type": "integer"
+          },
+          "damage": {
+            "enum": [
+              "theft",
+              "total_loss"
+            ],
+            "title": "Damage",
+            "type": "string"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "distinct_visits": {
+            "title": "Distinct Visits",
+            "type": "integer"
+          },
+          "flag": {
+            "enum": [
+              "flag.colour_changed",
+              "flag.tyre_changed",
+              "flag.lpg_added",
+              "flag.structural_change"
+            ],
+            "title": "Flag",
+            "type": "string"
+          },
+          "higher": {
+            "$ref": "#/components/schemas/PublicReading"
+          },
+          "incident_date": {
+            "title": "Incident Date",
+            "type": "string"
+          },
+          "inspection_date": {
+            "title": "Inspection Date",
+            "type": "string"
+          },
+          "latest_visit": {
+            "title": "Latest Visit",
+            "type": "string"
+          },
+          "lower": {
+            "$ref": "#/components/schemas/PublicReading"
+          },
+          "precision": {
+            "enum": [
+              "day",
+              "month"
+            ],
+            "title": "Precision",
+            "type": "string"
+          },
+          "repair_date": {
+            "title": "Repair Date",
+            "type": "string"
+          },
+          "requested": {
+            "$ref": "#/components/schemas/PublicInterval"
+          },
+          "requested_days": {
+            "title": "Requested Days",
+            "type": "integer"
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "since": {
+            "title": "Since",
+            "type": "string"
+          },
+          "source": {
+            "const": "vehicle_history",
+            "title": "Source",
+            "type": "string"
+          },
+          "uncovered": {
+            "items": {
+              "$ref": "#/components/schemas/PublicInterval"
+            },
+            "title": "Uncovered",
+            "type": "array"
+          }
+        },
+        "title": "PublicReasonParams",
+        "type": "object"
+      },
       "QuestionIn": {
         "additionalProperties": false,
         "properties": {
@@ -5074,14 +5406,51 @@
             "type": "string"
           },
           "params": {
-            "additionalProperties": true,
-            "title": "Params",
-            "type": "object"
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "$ref": "#/components/schemas/PublicReasonParams"
+              }
+            ],
+            "description": "PublicReasonParams when severity is set. Legacy badges use an open object.",
+            "title": "Params"
           },
           "rule_id": {
             "description": "Labelled by `badge_rules.<rule_id>` in web/messages",
             "title": "Rule Id",
             "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "red",
+              "yellow",
+              "green",
+              "grey",
+              "notice",
+              "disclosure"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "source_categories": {
+            "items": {
+              "enum": [
+                "registry",
+                "seller",
+                "vehicle_licence",
+                "garage_invoice",
+                "odometer_photo",
+                "inspection_report",
+                "vehicle_history",
+                "verified_evidence"
+              ],
+              "type": "string"
+            },
+            "title": "Source Categories",
+            "type": "array"
           }
         },
         "required": [
@@ -5376,8 +5745,27 @@
             "title": "Colour",
             "type": "string"
           },
+          "completed_groups": {
+            "items": {
+              "enum": [
+                "basics",
+                "service",
+                "claims"
+              ],
+              "type": "string"
+            },
+            "title": "Completed Groups",
+            "type": "array"
+          },
           "coverage": {
             "$ref": "#/components/schemas/CoverageOut"
+          },
+          "headline_code": {
+            "title": "Headline Code",
+            "type": "string"
+          },
+          "history_coverage": {
+            "$ref": "#/components/schemas/HistoryCoverageOut"
           },
           "nudges": {
             "description": "Documents that would improve the badge",
@@ -5403,6 +5791,22 @@
             "minItems": 1,
             "title": "Reasons",
             "type": "array"
+          },
+          "seller_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  1,
+                  2,
+                  3
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seller Level"
           }
         },
         "required": [
@@ -5801,6 +6205,7 @@
         },
         "required": [
           "id",
+          "evaluation_revision",
           "seller",
           "plate",
           "car",
@@ -5832,7 +6237,6 @@
           "facts",
           "model_stats",
           "mileage_nudges",
-          "evaluation_revision",
           "badge_actions"
         ],
         "title": "SellerListingDetailOut",
@@ -6084,6 +6488,17 @@
               }
             ],
             "title": "Ends At"
+          },
+          "evaluation_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Revision"
           },
           "final_price": {
             "anyOf": [
@@ -7024,6 +7439,24 @@
               ],
               "description": "Maximum owners, including leasing and rental",
               "title": "Max Owners"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_seller_level",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 3,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Seller Level"
             }
           },
           {

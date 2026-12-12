@@ -32,3 +32,21 @@ def test_r5_empty_card_text_refused(client):
     resp = client.put(f"/internal/v1/chunks/listing-cards/{uuid.uuid4()}", json={"text": ""})
     assert resp.status_code == 422
     assert resp.json()["code"] == "validation_error"
+
+
+def test_051d_r5_reject_late_cards_and_skip_stale_similarity(client, bedrock) -> None:
+    key = str(uuid.uuid4())
+    url = f"/internal/v1/chunks/listing-cards/{key}"
+    search = "/internal/v1/retrieval/listing-cards"
+    body = {"query": "routine", "listing_ids": [key], "revisions": {key: 3}}
+    assert client.put(url, json={"text": "routine", "evaluation_revision": 2}).json()["embedded"]
+    assert client.post(search, json=body).json()["results"] == []
+    for revision in (1, 2, 3):
+        response = client.put(
+            url,
+            json={"text": "routine" if revision == 3 else "stale", "evaluation_revision": revision},
+        )
+        assert response.json() == {"embedded": False}
+    assert client.put(url, json={"text": "legacy"}).json() == {"embedded": False}
+    assert len(bedrock.calls) == 1
+    assert client.post(search, json=body).json()["results"][0]["listing_id"] == key

@@ -16,7 +16,7 @@ from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 from tb_common.request_id import get_request_id
 
-from listing import badge_rules
+from listing import badge_rules, publication
 from listing.auction_rules import (
     MAXIMUM_RESERVE_PRICE,
     MAXIMUM_STARTING_PRICE,
@@ -65,6 +65,7 @@ from listing.models import (
     ListingStatusEvent,
     MileageLabel,
     Outbox,
+    Publication,
     User,
 )
 from listing.registry import LISTABLE_OUTCOMES, LookupOutcome, lookup_plate, normalize_plate
@@ -149,6 +150,7 @@ def public_view(
 ) -> ListingOut:
     sold_to = winner if winner is not None and winner.id == listing.winner_id else None
     return ListingOut(
+        evaluation_revision=badges[0].snapshot_revision if badges else None,
         id=listing.id,
         seller={"id": seller.id, "display_name": seller.display_name},
         plate=listing.plate,
@@ -226,13 +228,15 @@ def detail_view(
         badges = seller_badges(db, listing.id)
         return SellerListingDetailOut(
             **_fields(summary)
-            | {"badges": refreshed_badges if badges and refreshed_badges is not None else badges},
+            | {
+                "evaluation_revision": evaluation_revision(db, listing.id),
+                "badges": refreshed_badges if badges and refreshed_badges is not None else badges,
+            },
             documents=seller_documents(db, listing.id, now),
             colour_check=colour_check,
             facts=public_facts(db, listing.id, for_seller=True),
             model_stats=model_stats,
             mileage_nudges=mileage_nudges(listing.mileage_label),
-            evaluation_revision=evaluation_revision(db, listing.id),
             badge_actions=owner_actions(db, listing.id),
         )
     summary = public_view(listing, seller, now, winner, photos=photos, badges=[])
@@ -243,7 +247,11 @@ def detail_view(
             check_only_ids(db, listing.id),
         )
     return ListingDetailOut(
-        **_fields(summary) | {"badges": badges},
+        **_fields(summary)
+        | {
+            "badges": badges,
+            "evaluation_revision": badges[0].snapshot_revision if badges else None,
+        },
         documents=public_documents(db, listing.id),
         colour_check=colour_check,
         facts=public_facts(db, listing.id),
@@ -261,7 +269,12 @@ def _colour_detail(
     )
     cached = db.get(ListingColourReview, listing.id)
     check = current_check(sources, cached)
-    if cached is None or cached.evidence == sources.key() or listing.status == ListingStatus.closed:
+    if (
+        publication.mode(db) == "live"
+        or cached is None
+        or cached.evidence == sources.key()
+        or listing.status == ListingStatus.closed
+    ):
         return check, None
     # A photo or accepted licence changed after the last worker evaluation.
     result = badge_rules.evaluate(with_registry_history(db, listing.plate, inputs))
@@ -741,7 +754,7 @@ def get_listing(
         raise ProblemError(404, "listing_not_found", "No such listing.")
     listing, seller = row
     is_seller = viewer is not None and viewer.id == listing.seller_id
-    if is_seller:
+    if is_seller or publication.mode(db) == "live":
         # Keep the seller's badges and document results on the same side of a completion.
         db.refresh(listing, with_for_update={"read": True})
     if listing.status not in PUBLIC_STATUSES and not is_seller:
@@ -752,17 +765,21 @@ def get_listing(
 PageNo = Annotated[int, Query(ge=1, le=10_000)]
 PageSize = Annotated[int, Query(ge=1, le=100)]
 
+
 # L-9.a, C-16: the browse order of live listings, best trust rank first.
-RANK_ORDER = (Listing.rank_key.desc(), Listing.ends_at.asc().nulls_last(), Listing.id)
+def rank_order(published: bool) -> tuple[Any, ...]:
+    key = Publication.rank_key if published else Listing.rank_key
+    return (key.desc().nulls_last(), Listing.ends_at.asc().nulls_last(), Listing.id)
 
 
-def listings_with_sellers(status: str, filters: FindFilters) -> Select[Any]:
+def listings_with_sellers(
+    status: str, filters: FindFilters, published: bool = False
+) -> Select[Any]:
     """Listings in `status` that pass the F-1 filters, each with its seller."""
-    return (
-        select(Listing, User)
-        .join(User, User.id == Listing.seller_id)
-        .where(Listing.status == status, *filter_conditions(filters))
-    )
+    query = select(Listing, User).join(User, User.id == Listing.seller_id)
+    if published:
+        query = query.outerjoin(Publication, Publication.listing_id == Listing.id)
+    return query.where(Listing.status == status, *filter_conditions(filters, published))
 
 
 def public_cards(db: Session, rows: Sequence[Any], now: datetime) -> list[ListingOut]:
@@ -817,6 +834,7 @@ def browse_listings(
     max_owners: Annotated[
         int | None, Query(ge=1, le=9, description="Maximum owners, including leasing and rental")
     ] = None,
+    min_seller_level: Annotated[int | None, Query(ge=1, le=3)] = None,
     no_red: Annotated[bool | None, Query(description="Exclude listings with any red badge")] = None,
     green: Annotated[
         list[BadgeName] | None, Query(description="Require these badges to be green")
@@ -839,9 +857,11 @@ def browse_listings(
         max_owners=max_owners,
         make=make,
         no_red=no_red,
+        min_seller_level=min_seller_level,
         green=green,
     )
-    query = listings_with_sellers(status, filters)
+    published = publication.mode(db) == "live"
+    query = listings_with_sellers(status, filters, published)
     if model:
         commercial = Listing.car["commercial_name"].astext
         query = query.where(or_(contains(Listing.car_model, model), contains(commercial, model)))
@@ -856,7 +876,10 @@ def browse_listings(
     elif sort == "ending":
         order = [Listing.ends_at.asc().nulls_last(), Listing.id]
     else:
-        order = list(RANK_ORDER)
+        order = list(rank_order(published))
+    if published:
+        # No evaluation may move the selected listings between ranking and card assembly.
+        query = query.with_for_update(read=True, of=Listing)
     rows = db.execute(query.order_by(*order).offset((page - 1) * page_size).limit(page_size)).all()
     return ListingPage(
         items=public_cards(db, rows, clock()), page=page, page_size=page_size, total=total
@@ -944,7 +967,20 @@ def transition(
     if body.to == ListingStatus.live and submission_licence_block(db, listing.id):
         raise ProblemError(409, "invalid_transition", "The vehicle licence blocks this listing.")
     if body.to == ListingStatus.live:
-        check_history(db, listing, now, first_publication=True)
+        if publication.mode(db) == "legacy":
+            check_history(db, listing, now, first_publication=True)
+        else:
+            from listing.evaluation import evaluate_in_transaction
+
+            checked = evaluate_in_transaction(
+                db,
+                listing,
+                now,
+                first_publication=True,
+                review_before_publish=db.info["settings"].seller_review_before_publish,
+            )
+            if checked.blocked:
+                raise ProblemError(409, "invalid_transition", "Seller review required.")
     old = listing.status
     reason = body.reason.model_dump()
     listing.status = body.to

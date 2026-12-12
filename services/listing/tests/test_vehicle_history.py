@@ -127,8 +127,10 @@ def traced_answer(prompt: AnswerRequest, s3: Any) -> str:
 
 @pytest.mark.usefixtures("genuine")
 def test_b1_ac7_c21_three_owners_no_private_evidence(
-    db: Session, add_vehicle: Callable, make_client: Callable, aws: Any
+    db: Session, add_vehicle: Callable, make_client: Callable, aws: Any, app: FastAPI
 ) -> None:
+    app.state.settings = replace(app.state.settings, disclosure_publication="live")
+    db.info["settings"] = app.state.settings
     clients = [make_client() for _ in range(3)]
     for plate in ("1111111", "2222222", "3333333"):
         add_vehicle(plate, vin=VIN)
@@ -179,6 +181,16 @@ def test_b1_ac7_c21_three_owners_no_private_evidence(
     )
     card = clients[2].post(f"/internal/v1/listings/{c}/evaluate").json()["card_text"]
     trace = traced_answer(prompt, aws.s3)
+    seller, car = detail.json()["badges"]
+    assert seller["seller_level"] == 3 and car["seller_level"] is None
+    assert car["colour"] == "yellow"
+    reason = car["reasons"][0]
+    assert reason["fact_ids"] == [] and reason["source_categories"] == ["vehicle_history"]
+    assert reason["params"]["date"] == DAY.isoformat()
+    assert "Vehicle history" in card and "Vehicle history" in trace
+    assert "claims_report" not in detail.text and "claims_report" not in card
+    assert mcp["badges"][0]["seller_level"] == 3
+    assert "Vehicle history" in mcp["badges"][1]["reasons"][0]["text"]
     for private in (a, b, document, "private passage significant", VIN):
         assert private not in detail.text and private not in repr(result)
         assert private not in repr(mcp) and private not in prompt.model_dump_json()

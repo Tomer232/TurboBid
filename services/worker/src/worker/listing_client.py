@@ -167,6 +167,7 @@ class Evaluation:
 
     blocked: Block | None
     card_text: str
+    evaluation_revision: int | None = None
 
 
 @dataclass(frozen=True)
@@ -359,7 +360,11 @@ class ListingClient:
         card_text = body.get("card_text")
         if not isinstance(card_text, str):
             raise UnexpectedResponse("evaluate response is neither blocked nor a card text")
-        return Evaluation(blocked=None, card_text=card_text)
+        return Evaluation(
+            blocked=None,
+            card_text=card_text,
+            evaluation_revision=_optional_int(body.get("evaluation_revision")),
+        )
 
     def transition(
         self, listing_id: str, to: str, reason: dict[str, Any], check_attempt: int | None = None

@@ -92,10 +92,17 @@ class AgentClient:
         AgentUnavailable; the visitor can only retry either way."""
         return self._post(FIND_FILTERS_PATH, FindFiltersRequest(text=text), FindFiltersResult)
 
-    def rank_listing_cards(self, query: str, listing_ids: list[uuid.UUID]) -> list[uuid.UUID]:
+    def rank_listing_cards(
+        self,
+        query: str,
+        listing_ids: list[uuid.UUID],
+        *,
+        revisions: dict[uuid.UUID, int] | None = None,
+    ) -> list[uuid.UUID]:
         """The listings whose cards match `query` best, best first, at most
         CARD_RANK_MAX_RESULTS of them."""
         request = CardRankRequest(
+            revisions=revisions,
             query=query,
             listing_ids=listing_ids,
             top_k=min(len(listing_ids), CARD_RANK_MAX_RESULTS),

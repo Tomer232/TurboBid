@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
-from listing import badge_actions, badge_rules
+from listing import badge_actions, badge_rules, publication
 from listing.auth import DB
 from listing.badge_action_store import seller_answers, sync_actions
 from listing.check_attempts import CheckAttempt, require_current_attempt
@@ -33,6 +33,7 @@ from listing.colour_checks import (
     refresh_review,
 )
 from listing.disclosure import evaluation_date
+from listing.disclosure_rules import finding
 from listing.events import announce_listing_change
 from listing.facts import submission_licence_block
 from listing.listing_card import CardInputs, render_card
@@ -45,16 +46,18 @@ from listing.listing_evidence import (
 from listing.listings import load_for_update
 from listing.model_stats import model_ref
 from listing.models import (
+    CAR_DOCUMENT_TYPES,
     Badge,
     Document,
+    Fact,
     Listing,
     ListingColourReview,
     ListingStatus,
 )
 from listing.registry import car_seat_count
-from listing.schemas import BlockedOut, EvaluateOut
+from listing.schemas import BlockedOut, EvaluateOut, SellerBadgeOut
 from listing.trust_rank import rank_key
-from listing.vehicle_history import check_history
+from listing.vehicle_history import check_history, evaluate_snapshot
 
 internal_router = APIRouter(tags=["internal"])
 
@@ -171,9 +174,8 @@ def evaluate_listing(
 
 
 def _changed_badge_colours(
-    db: Session, listing_id: uuid.UUID, results: Sequence[badge_rules.BadgeResult]
+    previous: dict[str, str], results: Sequence[SellerBadgeOut]
 ) -> list[dict[str, str]]:
-    previous = {b.badge: b.colour for b in badge_colours(db, [listing_id]).get(listing_id, [])}
     return [
         {"badge": b.badge, "from": previous[b.badge], "to": b.colour}
         for b in results
@@ -190,6 +192,8 @@ def evaluate_in_transaction(
     document_after: str | None = None,
     review_before_publish: bool = False,
     accepted_document: uuid.UUID | None = None,
+    first_publication: bool = False,
+    migration: bool = False,
 ) -> EvaluateOut:
     """Evaluate the current evidence while the caller holds the listing lock. With
     `review_before_publish`, a checking listing with an unacknowledged contradiction stops
@@ -199,9 +203,13 @@ def evaluate_in_transaction(
         if blocked is not None:
             return EvaluateOut(blocked=blocked)
 
-    check_history(db, listing, now, accepted_document=accepted_document)
+    mode = publication.mode(db)
+    if mode == "legacy":
+        check_history(db, listing, now, accepted_document=accepted_document)
     documents = read_documents(db, listing.id)
-    evidence, inputs = load_colour_evidence(db, listing.id, now.date(), documents=documents)
+    facts = list(db.scalars(select(Fact).where(Fact.listing_id == listing.id).order_by(Fact.id)))
+    day = now.date() if mode == "legacy" else evaluation_date(now)
+    evidence, inputs = load_colour_evidence(db, listing.id, day, documents=documents, facts=facts)
     check = current_check(evidence, db.get(ListingColourReview, listing.id))
     inputs = replace(
         with_registry_history(db, listing.plate, inputs),
@@ -209,28 +217,69 @@ def evaluate_in_transaction(
     )
     result = badge_rules.evaluate(inputs)
     answers = seller_answers(db, listing.id)
-    actions = badge_actions.actions_for(
-        replace(inputs, facts=inputs.facts + answers.facts, today=evaluation_date(now))
-    )
-    sync_actions(db, listing, actions, now)
+    current = replace(inputs, facts=inputs.facts + answers.facts, today=evaluation_date(now))
+    actions = badge_actions.actions_for(current)
     if (
-        review_before_publish
+        (review_before_publish or mode == "live")
         and listing.status == ListingStatus.checking.value
         and badge_actions.unacknowledged_conflicts(actions, answers.acknowledged)
     ):
+        sync_actions(db, listing, actions, now)
         return EvaluateOut(blocked=BlockedOut(code=SELLER_REVIEW, fields=[]))
-    if listing.status == ListingStatus.live:
+
+    previous = {}
+    if listing.status == ListingStatus.live and not migration:
+        previous = {b.badge: b.colour for b in badge_colours(db, [listing.id]).get(listing.id, [])}
+    revision = None
+    badges = [badge_out(b) for b in result.badges]
+    changed, notify = True, False
+    if mode != "legacy":
+        history = evaluate_snapshot(
+            db,
+            listing,
+            now,
+            current,
+            documents,
+            facts,
+            first_publication=first_publication,
+            accepted_document=accepted_document,
+        )
+        if any(a.kind == "seller_conflict" and a.item == "mileage" for a in actions):
+            # 051c also checks the entered reading against the accepted photo.
+            seller = history.disclosure.seller
+            conflict = finding("seller.mileage_contradicts_odometer")
+            seller = replace(
+                seller,
+                colour="red",
+                headline_code=conflict.rule_id,
+                reasons=(conflict, *seller.reasons),
+            )
+            history = replace(history, disclosure=replace(history.disclosure, seller=seller))
+        pair, number, changed, notify = publication.publish(
+            db, listing, history, current, documents, result, now, migration=migration
+        )
+        if mode == "live":
+            badges, revision = pair, number
+    if changed:
+        sync_actions(db, listing, actions, now, advance=mode == "legacy")
+    if listing.status == ListingStatus.live and not migration and changed:
+        changes = _changed_badge_colours(previous, badges)
+        if mode == "live":
+            document_before = document_before if document_before in CAR_DOCUMENT_TYPES else None
+            document_after = document_after if document_after in CAR_DOCUMENT_TYPES else None
         announce_listing_change(
             db,
             listing,
             now,
             document_before=document_before,
             document_after=document_after,
-            badge_changes=_changed_badge_colours(db, listing.id, result.badges),
+            badge_changes=changes,
+            evidence_changed=mode == "live" and notify,
         )
-    store_badges(db, listing.id, result.badges, now)
-    listing.rank_key = rank_key(result.badges, _newest_document_date(documents))
-    listing.mileage_label = result.mileage_label
+    if not migration and changed:
+        store_badges(db, listing.id, result.badges, now)
+        listing.rank_key = rank_key(result.badges, _newest_document_date(documents))
+        listing.mileage_label = result.mileage_label
     card_text = render_card(
         CardInputs(
             car=listing.car,
@@ -238,12 +287,13 @@ def evaluate_in_transaction(
             mileage=listing.mileage,
             mileage_label=result.mileage_label,
             price=listing.current_price or listing.starting_price,
-            badges=result.badges,
+            badges=tuple(badges) if revision else result.badges,
         )
     )
     return EvaluateOut(
         blocked=None,
-        badges=[badge_out(b) for b in result.badges],
+        evaluation_revision=revision,
+        badges=badges,
         card_text=card_text,
         model=model_ref(listing.car),
     )

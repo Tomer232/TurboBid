@@ -38,6 +38,7 @@ def announce_listing_change(
     *,
     document_before: str | None = None,
     document_after: str | None = None,
+    evidence_changed: bool = False,
     badge_changes: Sequence[dict[str, str]] = (),
 ) -> None:
     """ME-6 to ME-8: announce visibility transitions and badge colours together."""
@@ -45,7 +46,7 @@ def announce_listing_change(
         return
     added = [document_after] if document_before is None and document_after is not None else []
     removed = [document_before] if document_before is not None and document_after is None else []
-    if added or removed or badge_changes:
+    if added or removed or badge_changes or evidence_changed:
         add_event(
             db,
             "listing.changed",
@@ -54,6 +55,7 @@ def announce_listing_change(
                 "documents_added": added,
                 "documents_removed": removed,
                 "badge_changes": list(badge_changes),
+                **({"evidence_changed": True} if evidence_changed else {}),
                 "request_id": get_request_id(),
             },
             now,
