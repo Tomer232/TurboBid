@@ -15,6 +15,7 @@ export type Subject =
 export interface ComparedCar {
   listingId: string;
   title: string;
+  names: string[];
   year: number | null;
   mileage: number | null;
   price: number | null;
@@ -85,7 +86,7 @@ export function refinedSearchText(searchSoFar: string, words: string): string {
 
 // §7: a reference to both cars takes precedence over evidence terms such as mileage.
 const TWO_CARS_EN = /\b(?:(?:two|both|2) (?:cars|vehicles|listings)|both of them|these two|those two|(?:other|previous|first|second|last) (?:one|car|vehicle|listing))\b/iu;
-const TWO_CARS_HE = /(?:שני|שתי) (?:ה?(?:רכבים|מכוניות|מודעות)|אלה|אלו)|(?:הרכב|המכונית|המודעה) (?:הקודמ|האחר|הראשו|השני)/u;
+const TWO_CARS_HE = /(?:שני|שתי) (?:ה?(?:רכבים|מכוניות|מודעות)|אלה|אלו)|(?:הרכב|המכונית|המודעה) (?:הקוד[םמ]|האחר|הראשו|השני)/u;
 const COMPARE = /\b(?:compare|comparison|comparing)\b|(?:^|\s)(?:ל?השוו|תשוו|השוה|תשוה)/iu;
 const VERSUS = /\b(?:versus|vs)\b|(?:^|\s)(?:מול|לעומת)(?:\s|$)/iu;
 const UNCLEAR_EN = /\b(?:which (?:one|is|of|has|would|do|car|vehicle)|between (?:them|the two)|cheaper|more expensive|better than|difference between|both of these|they differ|the other|either of them)\b/iu;
@@ -93,17 +94,56 @@ const UNCLEAR_HE = /איזה מהם|איזו מהן|מי מהם|מי מהן|בי
 
 export function asksForComparison(words: string): boolean {
   const text = words.trim().replace(/\s+/g, " ");
-  if (TWO_CARS_EN.test(text) || TWO_CARS_HE.test(text) || COMPARE.test(text)) return true;
-  // A mileage check against the dashboard compares two sources on the same listing.
-  const odometer = /\bodometer\b|מד (?:המרחק|הקילומטרים)/iu.test(text);
-  const mileage = /\bmileage\b|קילומטראז/iu.test(text);
-  return VERSUS.test(text) && !(odometer && mileage);
+  if (TWO_CARS_EN.test(text) || TWO_CARS_HE.test(text)) return true;
+  return (COMPARE.test(text) || VERSUS.test(text)) && !checksOdometer(text);
 }
 
-/** Unclear references never reach the public question endpoint. Ask for a narrower question. */
-export function mayReferToOtherCar(words: string): boolean {
-  const text = words.replace(/\s+/g, " ");
-  return UNCLEAR_EN.test(text) || UNCLEAR_HE.test(text);
+// A mileage check against the dashboard compares two sources on the same listing.
+function checksOdometer(text: string): boolean {
+  const odometer = /\bodometer\b|מד (?:המרחק|הקילומטרים)/iu.test(text);
+  const mileage = /\bmileage\b|קילומטראז/iu.test(text);
+  return odometer && mileage;
+}
+
+// Prior visits can be referred to without saying "car" or "compare".
+const EARLIER_EN = /\b(?:the (?:previous|other|earlier|first|second|last) (?:car|one|listing|vehicle)|(?:i|we) (?:just |previously |already )?(?:saw|viewed|opened|looked at)|from (?:before|earlier))\b/iu;
+const EARLIER_HE = /(?:מה|לה|בה|כמו ה|לעומת ה|מול ה)(?:קוד(?:ם|מת)|ראשו[ןנ]ה?|שני(?:יה)?|אחר(?:ת)?)(?!\p{L})|(?:שראיתי|שפתחתי|שבדקתי|שראינו|שפתחנו) (?:קודם|לפני|עכשיו)|(?:הרכב|המכונית|המודעה) (?:הקוד[םמ]|האחר|הראשו|השני)/u;
+const RELATIVE_EN = /\b(?:than (?![\d₪$])|as (?:much|good|cheap|fast|expensive) as |relative to |compared (?:to|with) |instead of |in comparison to )/iu;
+const RELATIVE_HE = /(?:יותר|פחות)\s+(?:[א-ת]+\s+)?מ(?=[א-ת])|(?:יקר|זול|עדיף|חדש|ישן|חסכוני|מהיר|בטוח)ה? מ(?=[א-ת])|בהשוואה ל|יחסית ל|לעומת /u;
+
+function nameWords(text: string): string[] {
+  return text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/** Use only public names, in either language. A make shared with the current car
+ * alone does not turn an ordinary question about this car into a comparison. */
+function namesAnotherCar(text: string, viewed: ComparedCar[], listingId: string): boolean {
+  const current = viewed.find((car) => car.listingId === listingId);
+  const own = new Set(current?.names.flatMap(nameWords));
+  // Hebrew attaches prepositions and the definite article to the name.
+  const words = new Set(nameWords(text).flatMap((word) => [word, word.replace(/^[ובכלמש]?ה?(?=[א-ת])/u, "")]));
+  return viewed.some((car) => car.listingId !== listingId && car.names.flatMap(nameWords).some(
+    (name) => name.length >= 2 && /\p{L}/u.test(name) && !own.has(name) && words.has(name),
+  ));
+}
+
+/** §7: resolve the audience before opening a comparison or posting a listing question.
+ * Only an unambiguous pair may use the last two listings automatically. */
+export function comparisonIntent(words: string, viewed: ComparedCar[], listingId?: string): "compare" | "clarify" | "ordinary" {
+  const text = words.trim().replace(/\s+/g, " ");
+  const explicit = asksForComparison(text);
+  if (!listingId && !explicit) return "ordinary";
+  const earlier = EARLIER_EN.test(text) || EARLIER_HE.test(text);
+  const relative = RELATIVE_EN.test(text) || RELATIVE_HE.test(text);
+  const named = listingId && namesAnotherCar(text, viewed, listingId);
+  if (earlier || named) return "clarify";
+  if (explicit) {
+    const pair = TWO_CARS_EN.test(text) || TWO_CARS_HE.test(text) || /^(?:compare(?: them)?|השוואה בין הרכבים|תשווה ביניהם)[?.!]?$/iu.test(text);
+    return viewed.length > 2 || !pair ? "clarify" : "compare";
+  }
+  if (checksOdometer(text)) return "ordinary";
+  if (relative && viewed.length >= 2) return "clarify";
+  return UNCLEAR_EN.test(text) || UNCLEAR_HE.test(text) ? "clarify" : "ordinary";
 }
 
 /** The two most recently opened distinct cars, newest last, or null with fewer than two. */
@@ -123,6 +163,7 @@ export function comparedCarOf(listing: ListingDetailOut, title: string): Compare
   return {
     listingId: listing.id,
     title,
+    names: car ? [car.make_en, car.make_he, car.commercial_name, car.model_he].filter((name): name is string => !!name) : [],
     year: car?.year ?? null,
     mileage: listing.mileage,
     price: listing.current_price ?? listing.starting_price,

@@ -10,7 +10,7 @@ import { Link } from "@/i18n/navigation";
 import { askQuestion } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { Problem, QuestionOut } from "@/lib/api/types";
-import { asksForComparison, mayReferToOtherCar, type ComparisonTurn, type QuestionTurn } from "@/lib/conversation";
+import { comparisonIntent, type ComparisonTurn, type QuestionTurn } from "@/lib/conversation";
 import { QUESTION_LIMITS, textProblem } from "@/lib/question-text";
 import { AnswerCard } from "./AnswerCard";
 import { QuestionProblem } from "./QuestionProblem";
@@ -122,11 +122,12 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
 
   async function ask() {
     setNotice(null);
-    if (asksForComparison(text)) {
+    const intent = comparisonIntent(text, conversation.viewedCars, listingId);
+    if (intent === "compare") {
       compare(text.trim());
       return;
     }
-    if (mayReferToOtherCar(text)) {
+    if (intent === "clarify") {
       setNotice({ kind: "unclear" });
       return;
     }
