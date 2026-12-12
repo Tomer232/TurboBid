@@ -55,6 +55,11 @@
     "show_more": "הצגת עוד התראות",
     "retry": "ניסיון חוזר",
     "empty": "אין עדיין התראות. גם הודעות דוא״ל על המודעות, ההצעות והשאלות שלך יופיעו כאן.",
+    "close": "סגירת ההתראות",
+    "mark_all_read": "סימון הכול כנקרא",
+    "loading": "ההתראות נטענות",
+    "view_all": "לכל ההתראות",
+    "open_page": "מעבר לעמוד",
     "kinds": {
       "listing_live": { "title": "המכירה שלך נפתחה", "description": "עבור <foreign>{car}</foreign>" },
       "check_failed": { "title": "הבדיקות נכשלו", "description": "עבור <foreign>{car}</foreign>" },

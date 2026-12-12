@@ -17,18 +17,19 @@ const item: MyNotificationOut = {
 
 test.use({ viewport: { width: 360, height: 740 } });
 
-for (const { locale, unreadLabel, itemTitle } of [
-  { locale: "en", unreadLabel: "unread notifications", itemTitle: "New question" },
-  { locale: "he", unreadLabel: "התראות שלא נקראו", itemTitle: "שאלה חדשה" },
+for (const { locale, title, unreadLabel, itemTitle, markAll, openPage } of [
+  { locale: "en", title: "Notifications", unreadLabel: "unread notifications", itemTitle: "New question", markAll: "Mark all as read", openPage: "Go to the page" },
+  { locale: "he", title: "התראות", unreadLabel: "התראות שלא נקראו", itemTitle: "שאלה חדשה", markAll: "סימון הכול כנקרא", openPage: "מעבר לעמוד" },
 ] as const) {
-  test(`NL-7, NL-10: /${locale} fits at 360px and marks an item when opened by keyboard`, async ({ page, request }) => {
+  test(`NL-3, NL-7, NL-10: /${locale} bell popup fits at 360px and opens an item expanded on the page`, async ({ page, request }) => {
     await resetApi(request);
     let unread = 120;
     const markedPaths: string[] = [];
     await page.route("**/api/listing/users/me/notifications**", async (route) => {
       if (route.request().method() === "POST") {
-        markedPaths.push(new URL(route.request().url()).pathname);
-        unread -= 1;
+        const path = new URL(route.request().url()).pathname;
+        markedPaths.push(path);
+        unread = path.endsWith("/notifications/read") ? 0 : unread - 1;
         await route.fulfill({ json: { unread_count: unread } });
         return;
       }
@@ -42,7 +43,7 @@ for (const { locale, unreadLabel, itemTitle } of [
     }));
     await page.goto(`/${locale}/me/bids`);
     const header = page.locator("header");
-    const bell = header.getByRole("link", { name: `120 ${unreadLabel}`, exact: true });
+    const bell = header.getByRole("button", { name: `120 ${unreadLabel}`, exact: true });
     await expect(bell).toHaveText("99+");
     const overflow = () => page.locator("html").evaluate((root) => root.scrollWidth - root.clientWidth);
     for (const width of [700, 480, 360]) {
@@ -51,17 +52,38 @@ for (const { locale, unreadLabel, itemTitle } of [
     }
 
     await bell.click();
-    await expect(page).toHaveURL(`/${locale}/me/notifications`);
-    await expect(bell).toHaveText("99+");
-    const itemLink = page.getByRole("link", { name: new RegExp(itemTitle) });
-    await expect(itemLink).toHaveAttribute("href", `/${locale}/${item.path}`);
+    const popup = page.getByRole("dialog");
+    const itemLink = popup.getByRole("link", { name: new RegExp(itemTitle) });
+    await expect(itemLink).toHaveAttribute("href", `/${locale}/me/notifications?open=${item.id}`);
     await expect(itemLink).toContainText(item.listing_title[locale]);
-    expect(markedPaths).toEqual([]);
+    const box = await popup.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360);
     expect(await overflow()).toBe(0);
+    await page.keyboard.press("Escape");
+    await expect(popup).toBeHidden();
+    await expect(bell).toBeFocused();
+    expect(markedPaths).toEqual([]);
+
+    await bell.click();
     await itemLink.focus();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(`/${locale}/${item.path}`);
-    await expect(header.getByRole("link", { name: `119 ${unreadLabel}`, exact: true })).toHaveText("99+");
+    await expect(page).toHaveURL(`/${locale}/me/notifications?open=${item.id}`);
+    await expect(popup).toBeHidden();
+    const row = page.locator("main li").filter({ hasText: item.listing_title[locale] });
+    await expect(row.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    await expect(row.getByText(item.body)).toBeVisible();
+    await expect(header.getByRole("button", { name: `119 ${unreadLabel}`, exact: true })).toHaveText("99+");
     expect(markedPaths).toEqual([`/api/listing/users/me/notifications/${item.id}/read`]);
+    expect(await overflow()).toBe(0);
+
+    await header.getByRole("button", { name: `119 ${unreadLabel}`, exact: true }).click();
+    await popup.getByRole("button", { name: markAll }).click();
+    await expect(header.getByRole("button", { name: title, exact: true })).toHaveText("");
+    expect(markedPaths.at(-1)).toBe("/api/listing/users/me/notifications/read");
+    await page.keyboard.press("Escape");
+
+    await row.getByRole("link", { name: openPage }).click();
+    await expect(page).toHaveURL(`/${locale}/${item.path}`);
   });
 }

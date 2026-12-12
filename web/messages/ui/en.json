@@ -55,6 +55,11 @@
     "show_more": "Show more",
     "retry": "Retry",
     "empty": "No notifications yet. Emails about your listings, bids and questions will also appear here.",
+    "close": "Close notifications",
+    "mark_all_read": "Mark all as read",
+    "loading": "Loading notifications",
+    "view_all": "View all notifications",
+    "open_page": "Go to the page",
     "kinds": {
       "listing_live": { "title": "Your auction is live", "description": "for <foreign>{car}</foreign>" },
       "check_failed": { "title": "Checks failed", "description": "for <foreign>{car}</foreign>" },
