@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from listing.buyer_guard import VIN_FACT_NAMES
 from listing.disclosure_text import description, heading
-from listing.listing_evidence import public_badges
+from listing.listing_evidence import public_badges, rule_document
 from listing.model_stats import model_ref
 from listing.models import (
     CAR_DOCUMENT_TYPES,
@@ -67,7 +67,7 @@ def answer_request(db: Session, listing: Listing, question: Question) -> AnswerR
 
 def buyer_visible_facts(db: Session, listing_id: uuid.UUID) -> list[ContextFact]:
     rows = db.execute(
-        select(Fact, Document.document_type)
+        select(Fact, Document)
         .outerjoin(Document, Document.id == Fact.document_id)
         .where(
             Fact.listing_id == listing_id,
@@ -83,19 +83,25 @@ def buyer_visible_facts(db: Session, listing_id: uuid.UUID) -> list[ContextFact]
         )
         .order_by(Fact.source, Fact.name, Fact.id)
     )
+    listing = db.get(Listing, listing_id)
     return [
         ContextFact(
             id=fact.id,
             source=fact.source,
             name=fact.name,
             value=fact.value,
-            as_of=fact.as_of,
+            as_of=rule_document(document).capture_day
+            if document and document.document_type == "odometer_photo"
+            else fact.as_of,
+            mileage_label=listing.mileage_label
+            if listing and fact.source == "seller" and fact.name == "mileage"
+            else None,
             document_id=fact.document_id,
-            document_type=document_type,
+            document_type=document.document_type if document else None,
             quote=fact.quote,
             page=fact.page,
         )
-        for fact, document_type in rows
+        for fact, document in rows
     ]
 
 

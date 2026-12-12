@@ -51,7 +51,7 @@ interface ApiSetup {
   /** Spec 024 L-18: the most cars a seller can have checking or live; no limit when left out. */
   listingLimit?: number;
   /** Spec 051: the live car's disclosure case (see the mock API's `disclosureState`). */
-  disclosure?: "audi" | "actions" | "retained";
+  disclosure?: "audi" | "actions" | "retained" | "current" | "undated";
 }
 
 /** Restores the mock API's fixtures, changed as `setup` asks. */

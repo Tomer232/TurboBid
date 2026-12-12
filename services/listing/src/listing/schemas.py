@@ -973,8 +973,30 @@ class BadgeActionsOut(BaseModel):
     badge_actions: list[BadgeActionOut]
 
 
+class MileageReview(BaseModel):
+    token: str
+    photo_km: int | None
+    capture_date: date | None
+    status: Literal["current", "undated", "old", "ambiguous", "missing"]
+    can_check_original: bool
+
+
+class MileageCorrection(RequestModel):
+    token: Annotated[StrictStr, Field(pattern="^[a-f0-9]{64}$")]
+    source: Literal["photo", "manual", "check_original"]
+    mileage: Mileage | None = None
+
+    @model_validator(mode="after")
+    def check_source(self) -> MileageCorrection:
+        if (self.source == "manual") != (self.mileage is not None):
+            raise ValueError("Only manual corrections supply mileage.")
+        return self
+
+
 class SellerListingDetailOut(SellerListingOut):
     """One listing as its seller sees it (V-2): nudges, every document, unverified facts."""
+
+    mileage_review: MileageReview | None = Field(default=None, exclude_if=lambda v: v is None)
 
     badges: list[SellerBadgeOut] = Field(description="Empty until the listing is evaluated")
     documents: list[SellerListingDocumentOut]
@@ -986,7 +1008,7 @@ class SellerListingDetailOut(SellerListingOut):
         description="C-19: about the model, not this car; null when there are none"
     )
     mileage_nudges: list[DocumentTypeCode] = Field(
-        description="Spec 019 ME-6: documents that would confirm a seller-reported mileage"
+        description="052: a current odometer photo verifies mileage"
     )
     evaluation_revision: int = Field(
         description="Spec 051c: send it back with a badge action choice"
@@ -1184,7 +1206,8 @@ class ContextFact(BaseModel):
     source: Literal["registry", "seller", "document"]
     name: str
     value: FactValue
-    as_of: date
+    as_of: date | None
+    mileage_label: MileageLabelCode | None = Field(default=None, exclude_if=lambda v: v is None)
     document_id: uuid.UUID | None = None
     document_type: DocumentTypeCode | None = None
     quote: str | None = None

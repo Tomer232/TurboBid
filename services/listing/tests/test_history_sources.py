@@ -62,8 +62,8 @@ def test_only_explicit_incident_link_can_resolve_claim() -> None:
     assert evaluate_disclosure(inputs(), history=history + matched + (serious,)).car.colour == "red"
 
 
-def test_seller_photo_or_missing_date_is_not_independent_mileage() -> None:
-    assert not events("odometer_photo", {"odometer": 42000})
+def test_only_dated_readings_are_history() -> None:
+    assert events("odometer_photo", {"odometer": 42000}) == (Event(TODAY, "mileage", 42000),)
     assert not events("garage_invoice", {"service_visit.1.odometer": 42000})
     assert not events(
         "garage_invoice", {"service_visit.1.odometer": 42000, "service_visit.1.date": "2027-01-01"}

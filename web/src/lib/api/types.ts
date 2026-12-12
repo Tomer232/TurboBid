@@ -314,7 +314,18 @@ export interface SellerListingDocumentOut {
 
 /** One listing as its seller sees it: nudges, every document with its file name, and
  * unverified facts (V-2, NF-24.a). */
+export interface MileageReview {
+  token: string;
+  photo_km: number | null;
+  capture_date: string | null;
+  status: "current" | "old" | "undated" | "missing" | "ambiguous";
+  can_check_original: boolean;
+}
+
+export type MileageCorrection = { source: "photo" | "check_original" } | { source: "manual"; mileage: number };
+
 export interface SellerListingDetailOut extends Omit<SellerListingOut, "badges"> {
+  mileage_review?: MileageReview | null;
   colour_check?: ColourCheck | null;
   badges: SellerBadgeOut[];
   documents: SellerListingDocumentOut[];

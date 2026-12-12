@@ -90,17 +90,6 @@ def current_ownership(
 # ---------- basics (A4) ----------
 
 
-def consistent_with_timeline(reading: Reading, readings: list[Reading]) -> bool:
-    """Not below the latest earlier reading and not above any later one. An older reversal
-    elsewhere on the line stays a Car finding and does not void this reading."""
-    earlier = [other for other in readings if other.on < reading.on]
-    if earlier:
-        latest_day = max(other.on for other in earlier)
-        if reading.km < max(other.km for other in earlier if other.on == latest_day):
-            return False
-    return all(other.km >= reading.km for other in readings if other.on > reading.on)
-
-
 @dataclass(frozen=True)
 class Basics:
     licence: LicenceCheck | None
@@ -137,17 +126,11 @@ class Basics:
 
 
 def basics_of(evidence: Evidence, licence: DocumentEvidence | None) -> Basics:
-    photos = [
-        reading
-        for reading in evidence.readings
-        if reading.document is not None and reading.document.document_type == "odometer_photo"
-    ]
-    newest = max(photos, key=lambda reading: (reading.on, reading.km), default=None)
+    newest = evidence.current_photo()
     return Basics(
         licence=check_licence(evidence, licence) if licence is not None else None,
         odometer=newest,
-        odometer_consistent=newest is not None
-        and consistent_with_timeline(newest, evidence.readings),
+        odometer_consistent=evidence.mileage_evidence() is not None,
     )
 
 

@@ -665,7 +665,7 @@ describe("a car with no registry mileage (spec 022 MU-10, MU-11; spec 019 ME-13)
     const warning = screen.getByRole("note");
     expect(warning).toHaveTextContent("The registry has no mileage for this car");
     expect(warning).toHaveTextContent("The listing can go live without proof");
-    expect(warning).toHaveTextContent("its Seller badge is yellow at best");
+    expect(warning).toHaveTextContent("within seven days of submission");
     expect(warning).not.toHaveTextContent("To publish");
     expect(warning.compareDocumentPosition(section("Documents")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send for checks" })).toBeEnabled();
@@ -730,7 +730,7 @@ describe("a car with no registry mileage (spec 022 MU-10, MU-11; spec 019 ME-13)
     expect(screen.getByRole("button", { name: "שליחה מחדש" })).toBeEnabled();
   });
 
-  it("AC-16: a live listing with mileage nudges shows both document types under Mileage, each with an upload action", async () => {
+  it("AC-16: a live listing with mileage nudges offers a dated odometer photo under Mileage", async () => {
     const listing = { ...sellerLiveListing(NOW), mileage_label: "seller_reported" as const, mileage_nudges: mileageNudges("seller_reported") };
     stubApi({ listing });
     const uploads = holdUploads();
@@ -741,17 +741,15 @@ describe("a car with no registry mileage (spec 022 MU-10, MU-11; spec 019 ME-13)
     const mileage = within(nudges).getByRole("region", { name: "Mileage" });
     const items = within(mileage).getAllByRole("listitem");
     expect(items.map((item) => item.querySelector("p")?.textContent)).toEqual([
-      "Your mileage is shown as reported by you. A document of type Garage invoice would confirm it.",
-      "Your mileage is shown as reported by you. A document of type Inspection report would confirm it.",
+      "Your mileage is shown as reported by you. A document of type Odometer photo would confirm it.",
     ]);
-    expect(within(items[0]).getByRole("button", { name: "Upload: Garage invoice" })).toBeInTheDocument();
-    expect(within(items[1]).getByRole("button", { name: "Upload: Inspection report" })).toBeInTheDocument();
+    expect(within(items[0]).getByRole("button", { name: "Upload: Odometer photo" })).toBeInTheDocument();
     // The badge nudges stay as they were, above the mileage ones.
     expect(nudges).toHaveTextContent("Add a document of type Garage invoice.");
 
-    chooseFiles("Upload: Inspection report", [new File(["%PDF"], "bdika.pdf", { type: "application/pdf" })]);
+    chooseFiles("Upload: Odometer photo", [new File(["photo"], "dash.jpg", { type: "image/jpeg" })]);
     expect(uploads[0].url).toBe(`/api/listing/listings/${LISTING_IDS.live}/documents`);
-    expect(within(section("Documents")).getByText("bdika.pdf")).toBeInTheDocument();
+    expect(within(section("Documents")).getByText("dash.jpg")).toBeInTheDocument();
   });
 
   it("AC-16: a live listing whose mileage is confirmed has no Mileage nudges", async () => {
@@ -771,7 +769,7 @@ describe("a car with no registry mileage (spec 022 MU-10, MU-11; spec 019 ME-13)
     stubApi({ listing });
     renderSellerPage(listing);
     await settle();
-    expect(within(section("Improve your checks")).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(section("Improve your checks")).getAllByRole("listitem")).toHaveLength(1);
   });
 });
 

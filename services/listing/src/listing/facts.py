@@ -19,7 +19,8 @@ from tb_common.openapi import errors
 from tb_common.request_id import get_request_id
 
 from listing.auth import DB
-from listing.badge_rules import licence_mismatches, normalize_vin
+from listing.badge_rules import licence_mismatches, normalize_plate, normalize_vin
+from listing.capture import ISRAEL
 from listing.check_attempts import CheckAttempt, lock_document
 from listing.clock import Clock
 from listing.events import add_event
@@ -192,6 +193,13 @@ def _stored_status(listing: Listing, reading: DocumentReadingIn) -> DocumentStat
     """SR-2: keep non-licence documents for another car outside the evidence."""
     if reading.outcome != "read" or reading.document_type == "vehicle_licence":
         return DocumentStatus(reading.outcome)
+    if reading.document_type == "odometer_photo" and any(
+        f.name == "plate"
+        and f.status == FactStatus.verified
+        and normalize_plate(f.value) != listing.plate
+        for f in reading.fields
+    ):
+        return DocumentStatus.other_car
     registry_vin = listing.car.get("vin")
     if registry_vin:
         fields = {f.name: f.value for f in reading.fields if f.status == FactStatus.verified}
@@ -212,6 +220,11 @@ def _update_document(document: Document, reading: DocumentReadingIn, status: str
     document.read_method = reading.read_method
     document.issue_date = reading.issue_date or document.created_at.date()
     document.issue_date_found = reading.issue_date is not None
+    if reading.document_type == "odometer_photo":
+        # A model-inferred date cannot establish when the photo was taken.
+        day = document.captured_at.astimezone(ISRAEL).date() if document.captured_at else None
+        document.issue_date = day or document.created_at.date()
+        document.issue_date_found = day is not None
     document.issuer = reading.issuer
     document.summary = None
     document.unreadable_reason = reading.unreadable_reason
@@ -282,6 +295,7 @@ def replace_document_reading(
     # A late worker result must not replace a submission's blocking reading.
     if document.licence_block is not None and listing.status != ListingStatus.live:
         return DocumentStatus(document.status)
+    listing.mileage_receipt = None
     status = _stored_status(listing, reading)
     document.licence_block = None
     if status == DocumentStatus.read and reading.document_type == "vehicle_licence":

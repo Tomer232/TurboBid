@@ -693,7 +693,7 @@ def test_ac20_evaluating_twice_gives_equal_badges(client, add_vehicle, engine, d
     assert first == second
     assert first["badges"][1]["colour"] == "green"
     listing = db.get(Listing, uuid.UUID(listing_id))
-    assert listing.mileage_label == "registry"
+    assert listing.mileage_label == "seller_reported"
     assert listing.rank_key > 0
 
 
@@ -736,7 +736,7 @@ def test_ac19_public_listing_shows_verified_evidence_only(client, make_client, a
     assert all(r["level"] == "colour" for b in body["badges"] for r in b["reasons"])
     assert body["documents"] == []
     assert body["registry_data_date"] == "2026-12-01"
-    assert body["mileage_label"] == "registry"
+    assert body["mileage_label"] == "seller_reported"
     assert "original_filename" not in resp.text
     assert "rank_key" not in resp.text
     assert "s3_key" not in resp.text

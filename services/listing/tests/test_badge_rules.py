@@ -140,7 +140,9 @@ def reasons(inputs: rules.RuleInputs) -> dict[str, rules.Reason]:
 EMPTY = evidence()
 SHORT = {"last_owner_since": "2026-11"}
 MATCHING = document("vehicle_licence", LICENCE)
-SHORT_COMPLETE = evidence(MATCHING, registry=SHORT)
+photo, photo_fields = document("odometer_photo", {"odometer": 30000})
+PHOTO = replace(photo, captured_at=UPLOADED, submitted_at=UPLOADED), photo_fields
+SHORT_COMPLETE = evidence(MATCHING, PHOTO, registry=SHORT)
 PAINT = document("vehicle_licence", {"colour": "red"})
 PAINT_REGISTRY = {"colour": "white", "flag.colour_changed": False}
 PAINT_CONFLICT = evidence(PAINT, registry=PAINT_REGISTRY)
@@ -173,7 +175,12 @@ RULE_CASES = (
         evidence(report(method="image")),
         evidence(report()),
     ),
-    ("seller.mileage_unverified", "yellow", evidence(registry={"last_test_km": None}), EMPTY),
+    (
+        "seller.mileage_unverified",
+        "yellow",
+        evidence(registry={"last_test_km": None}),
+        SHORT_COMPLETE,
+    ),
     ("seller.no_service_records", "yellow", EMPTY, evidence(visits(("2025-01-07", None)))),
     ("seller.inspection_expired", "notice", evidence(inspection("fault", day="2026-09-09")), EMPTY),
     ("seller.station_not_licensed", "notice", evidence(inspection("fault"), licensed=False), EMPTY),
@@ -363,6 +370,7 @@ def complete(
 ) -> rules.RuleInputs:
     return evidence(
         MATCHING,
+        PHOTO,
         report(),
         visits(("2024-12-07", "routine"), ("2025-12-07", "routine")),
         *extra,
@@ -383,7 +391,7 @@ def test_037b_ac5_complete_evidence_is_green_on_both_badges() -> None:
 
 def test_037b_ac6_short_ownership_and_empty_window() -> None:
     assert reasons(SHORT_COMPLETE)["car.clean"].params == {"from": "2026-11-01", "to": "2026-11-09"}
-    empty = evidence(MATCHING, registry={"last_owner_since": "2026-12"})
+    empty = evidence(MATCHING, PHOTO, registry={"last_owner_since": "2026-12"})
     assert reasons(empty)["car.clean"].params == {}
     assert reasons(empty)["seller.complete"].params == {}
     for locale in listing_card.LOCALES:
@@ -393,7 +401,9 @@ def test_037b_ac6_short_ownership_and_empty_window() -> None:
     assert "seller.claims_not_covered" in reasons(evidence(MATCHING, registry=longer))
     assert badges(evidence(MATCHING, registry=longer))["car"].nudges == ("claims_report",)
     one_report = document("claims_report", period(1, "2026-09-01", "2026-11-09"))
-    assert [b.colour for b in badges(evidence(MATCHING, one_report, registry=longer)).values()] == [
+    assert [
+        b.colour for b in badges(evidence(MATCHING, PHOTO, one_report, registry=longer)).values()
+    ] == [
         "green",
         "green",
     ]
@@ -435,12 +445,18 @@ def test_037b_ac7_many_body_repairs_share_one_reason() -> None:
 
 def test_037b_ac9_empty_evidence_and_nudges() -> None:
     assert set(reasons(EMPTY)) == {
+        "seller.mileage_unverified",
         "seller.no_licence",
         "seller.claims_not_covered",
         "seller.no_service_records",
         "car.not_enough_shown",
     }
-    assert badges(EMPTY)["seller"].nudges == ("vehicle_licence", "claims_report", "garage_invoice")
+    assert badges(EMPTY)["seller"].nudges == (
+        "vehicle_licence",
+        "claims_report",
+        "odometer_photo",
+        "garage_invoice",
+    )
     assert badges(EMPTY)["car"].nudges == ("claims_report",)
 
 

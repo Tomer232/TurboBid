@@ -2,6 +2,7 @@ import { apiRequest, jsonBody } from "./request";
 import type {
   AwaitingReplyList,
   BadgeActionChoiceIn,
+  MileageCorrection,
   BadgeActionsOut,
   BidPage,
   BidPlacedOut,
@@ -136,6 +137,13 @@ export function recheckDocument(listingId: string, documentId: string): Promise<
 }
 
 /** 051c: the seller's answer to one private action, bound to the evaluation they saw. */
+export function correctMileage(listingId: string, token: string, choice: MileageCorrection): Promise<void> {
+  return apiRequest(`${listingPath(listingId)}/mileage-review`, {
+    method: "PUT",
+    ...jsonBody({ token, ...choice }),
+  });
+}
+
 export function chooseBadgeAction(listingId: string, actionId: string, choice: BadgeActionChoiceIn): Promise<BadgeActionsOut> {
   return apiRequest(`${listingPath(listingId)}/badge-actions/${encodeURIComponent(actionId)}`, {
     method: "PUT",

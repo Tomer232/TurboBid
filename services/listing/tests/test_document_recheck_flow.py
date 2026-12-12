@@ -183,7 +183,7 @@ def test_upload_recheck_retrieval_and_badges(
         93000,
         "Clutch inspection performed at the test garage.",
     }
-    assert completed["mileage_label"] == "confirmed_by_document"
+    assert completed["mileage_label"] == "seller_reported"
     assert completed["badges"] != baseline_badges
     ask = buyer.post(listing_path + "/questions", json={"text": "Was the clutch inspected?"})
     assert ask.status_code == 201, ask.text

@@ -240,6 +240,8 @@ class Listing(Base):
     car_make: Mapped[str | None] = mapped_column(Text)
     car_model: Mapped[str | None] = mapped_column(Text)
     car_year: Mapped[int | None] = mapped_column(Integer)
+    mileage_review_open: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    mileage_receipt: Mapped[str | None] = mapped_column(String(64))
     mileage: Mapped[int] = mapped_column(Integer)
     rank_key: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     # Spec 021 LS-5: the title and description in both languages (L-17).
@@ -457,6 +459,8 @@ class Document(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Spec 006a: the stored reading.
     document_type: Mapped[str | None] = mapped_column(String(24))
     read_method: Mapped[str | None] = mapped_column(String(8))

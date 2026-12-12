@@ -29,6 +29,8 @@ def document_events(doc: rules.DocumentEvidence, today: date) -> Iterator[tuple[
         repaired = doc.dated("safety_repair.date")
         if repaired and repaired <= today:
             yield "safety_repair.annotation", Event(repaired, "safety", "repaired_inspected")
+    if kind == "odometer_photo" and doc.document.capture_day and doc.document.capture_day <= today:
+        yield from _mileage(doc, "odometer", doc.document.capture_day)
     if kind == "inspection_report":
         inspected = doc.dated("inspection.date")
         if inspected and inspected <= today:

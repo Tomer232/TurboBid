@@ -47,6 +47,7 @@ from listing.listing_evidence import (
     without_check_only_sources,
 )
 from listing.listing_filters import contains, filter_conditions
+from listing.mileage_review import review_for
 from listing.model_stats import listing_model_stats, model_ref
 from listing.models import (
     PLATE_LOCK_INDEX,
@@ -204,10 +205,9 @@ def seller_view(
 
 
 def mileage_nudges(mileage_label: str | None) -> list[str]:
-    """Spec 019 ME-6: a mileage only the seller vouches for is confirmed by a dated garage
-    invoice or inspection report (B-4)."""
+    """052: only a current photo verifies mileage."""
     if mileage_label == MileageLabel.seller_reported.value:
-        return [DocumentType.garage_invoice.value, DocumentType.inspection_report.value]
+        return [DocumentType.odometer_photo.value]
     return []
 
 
@@ -236,6 +236,7 @@ def detail_view(
             colour_check=colour_check,
             facts=public_facts(db, listing.id, for_seller=True),
             model_stats=model_stats,
+            mileage_review=review_for(db, listing, now),
             mileage_nudges=mileage_nudges(listing.mileage_label),
             badge_actions=owner_actions(db, listing.id),
         )
@@ -631,6 +632,7 @@ def patch_listing(
             )
     if body.mileage is not None:  # LS-8: against the snapshot stored on the listing
         check_mileage_against_registry(listing.car, body.mileage)
+        listing.mileage_receipt = None
     if "starting_price" in changes:  # SP-6: a stored price is never re-judged
         _check_starting_price(changes["starting_price"])
     if "reserve_price" in changes:
@@ -691,6 +693,7 @@ def submit(
     if _plate_taken(db, listing.plate, listing.id):
         raise _plate_taken_error()
     old = listing.status
+    listing.mileage_receipt = None
     listing.status = ListingStatus.checking.value
     listing.status_reason = None
     listing.check_attempt += 1  # Spec 017 CA-1: a check of an earlier submission is refused.
@@ -701,7 +704,7 @@ def submit(
     db.execute(
         update(Document)
         .where(Document.listing_id == listing.id)
-        .values(check_status=DocumentCheckStatus.pending.value)
+        .values(check_status=DocumentCheckStatus.pending.value, submitted_at=now)
     )
     event_id = uuid.uuid4()
     db.add(

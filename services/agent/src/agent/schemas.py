@@ -294,7 +294,8 @@ class FactIn(RequestModel):
     source: FactSource
     name: ShortText
     value: StrictStr | StrictInt | StrictBool
-    as_of: datetime | date
+    as_of: datetime | date | None
+    mileage_label: Literal["registry", "seller_reported", "confirmed_by_document"] | None = None
     document_id: uuid.UUID | None = None
     document_type: DocumentType | None = None
     quote: LongText | None = None

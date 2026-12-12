@@ -299,3 +299,33 @@ test("051d: a level-only change (Seller 2 to 3, still green) reaches the seller,
   await page.goto("/en");
   await expect(carCard(page).locator('[data-badge-mark="seller"]')).toContainText(COPY.en.cardLevel);
 });
+
+
+for (const locale of LOCALES) {
+  for (const disclosure of ["current", "undated"] as const) {
+    test(`052: ${locale} ${disclosure} mileage correction by keyboard on a phone`, async ({ page, request }) => {
+      await page.setViewportSize({ width: 320, height: 720 });
+      await resetApi(request, { disclosure });
+      await openSignedIn(page, SELLER_ACCOUNT, locale, SELL);
+      const review = page.locator('section[aria-labelledby="mileage-review"]');
+      await expect(review).toContainText("23,000");
+      await expect(review).toContainText("24,250");
+      expect(await review.evaluate((panel) => {
+        const rect = panel.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= window.innerWidth && panel.scrollWidth <= panel.clientWidth;
+      })).toBe(true);
+      const saved = page.waitForRequest((req) => req.url().endsWith("/mileage-review"));
+      if (disclosure === "current") {
+        await expect(review.getByRole("textbox")).toHaveCount(0);
+        await review.getByRole("button", { name: /24,250/ }).press("Enter");
+        expect((await saved).postDataJSON()).toEqual({ token: "a".repeat(64), source: "photo" });
+      } else {
+        const input = review.getByRole("textbox");
+        await input.fill("24001");
+        await input.press("Enter");
+        expect((await saved).postDataJSON()).toEqual({ token: "a".repeat(64), source: "manual", mileage: 24001 });
+      }
+      await expect(review).toHaveCount(0);
+    });
+  }
+}

@@ -41,7 +41,12 @@ def fit_image(data: bytes, media_type: str, *, long_edge: int | None = None) -> 
         width, height = image.size
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ImageCannotBeOpened from exc
-    if long_edge is None and fits(data) and max(width, height) <= MAX_EDGE_PIXELS:
+    if (
+        not image.info.get("exif")
+        and long_edge is None
+        and fits(data)
+        and max(width, height) <= MAX_EDGE_PIXELS
+    ):
         return ModelImage(data, media_type)
     try:
         # Phone photos store their rotation as EXIF; apply it before the pixels are resampled.

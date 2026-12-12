@@ -18,7 +18,7 @@ from listing.agent_client import AgentClient
 from listing.disclosure_rules import RULES
 from listing.disclosure_text import LABELS
 from listing.models import Listing, Outbox
-from listing_testkit import FakeClock, add_document, pdf_bytes, sign_up, transition
+from listing_testkit import FakeClock, add_document, dashboard_photo, pdf_bytes, sign_up, transition
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 from test_mcp_endpoint import connect, result_data
@@ -29,7 +29,8 @@ API = "/api/v1/listings"
 
 
 def upload(client: TestClient, key: str, seed: int, kind: str, **fields: Any) -> None:
-    doc = add_document(client, key, pdf_bytes(seed=seed)).json()["id"]
+    data = dashboard_photo(NOW) if kind == "odometer_photo" else pdf_bytes(seed=seed)
+    doc = add_document(client, key, data).json()["id"]
     recheck(client, key, doc, fields, kind)
 
 
@@ -464,3 +465,72 @@ def test_confirmation_follows_only_its_original_service_gap(
     assert previous["id"] == original and previous["response"] == "missed_service"
     assert evaluate(client, key)["evaluation_revision"] == restored["evaluation_revision"]
     assert changes(db) == before + 2
+
+
+def test_052_live_correction_preserves_auction_and_notifies_once(
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    make_client: Callable,
+    db: Session,
+) -> None:
+    """L-1, C-8, C-22, Q-2: one click, one effective number and a single notification."""
+    from listing.answer_context import buyer_visible_facts
+    from listing_testkit import bid
+
+    add_vehicle("3333333", vin=VIN)
+    key, _ = submit(client, "3333333")
+    assert transition(client, key, "live").is_success
+    buyer = make_client()
+    sign_up(buyer)
+    assert bid(buyer, key, 50000).is_success
+    upload(client, key, 3, "odometer_photo", odometer=85001)
+    path = f"{API}/{key}"
+    view = client.get(path).json()
+    before = changes(db)
+    body = {"token": view["mileage_review"]["token"], "source": "photo"}
+    for _ in range(2):
+        response = client.put(path + "/mileage-review", json=body)
+        assert response.status_code == 204, response.text
+    assert changes(db) == before + 1
+    saved = buyer.get(path).json()
+    assert saved["mileage"] == 85001 and saved["mileage_label"] == "confirmed_by_document"
+    assert "mileage_contradicts_odometer" not in str(saved)
+    assert saved["ends_at"] == view["ends_at"] and saved["bid_count"] == 1
+    assert client.get(path).json().get("mileage_review") is None
+    assert buyer.get(API).json()["items"][0]["mileage"] == 85001
+    facts = buyer_visible_facts(db, UUID(key))
+    [current] = [f for f in facts if f.name == "mileage"]
+    assert current.value == 85001 and current.mileage_label == "confirmed_by_document"
+
+    published.constraints = {"max_mileage_km": 85000}
+    assert buyer.post(API + "/find", json={"text": "under 85000 km"}).json()["results"] == []
+    published.constraints = {"max_mileage_km": 85001}
+    [hit] = buyer.post(API + "/find", json={"text": "up to 85001 km"}).json()["results"]
+    assert hit["listing"]["mileage"] == 85001
+
+
+def test_052_dispute_by_removing_live_photo_allows_one_manual_save(
+    published: FakeFindAgent, client: TestClient, add_vehicle: Callable, clock: FakeClock
+) -> None:
+    add_vehicle("3333333", vin=VIN)
+    key, _ = submit(client, "3333333")
+    assert transition(client, key, "live").is_success
+    path = f"{API}/{key}"
+    assert client.get(path).json().get("mileage_review") is None
+    upload(client, key, 3, "odometer_photo", odometer=87000)
+    view = client.get(path).json()
+    old = view["mileage_review"]["token"]
+    doc = view["documents"][0]["id"]
+    assert client.delete(f"{path}/documents/{doc}").is_success
+    review = client.get(path).json()["mileage_review"]
+    assert review["status"] == "missing"
+    body = {"source": "manual", "mileage": 86000, "token": old}
+    assert client.put(path + "/mileage-review", json=body).status_code == 409
+    body["token"] = review["token"]
+    assert client.put(path + "/mileage-review", json=body).is_success
+    saved = client.get(path).json()
+    assert saved["mileage"] == 86000 and saved["mileage_label"] == "seller_reported"
+    assert saved.get("mileage_review") is None
+    clock.set(NOW + timedelta(days=40))
+    assert client.put(path + "/mileage-review", json=body).status_code == 409

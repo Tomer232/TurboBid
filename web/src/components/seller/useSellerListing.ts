@@ -128,7 +128,7 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
         listing: { ...current.listing, documents: changedDocuments(current.listing.documents, change) },
       };
     });
-    if (live) void reload();
+    if (live || (listing && isSellerView(listing) && listing.mileage_review)) void reload();
   }
 
   return { listing, problem, reload, recordDocument };

@@ -18,6 +18,7 @@ from tb_common.openapi import errors
 from tb_common.request_id import get_request_id
 
 from listing.auth import DB, CurrentUser
+from listing.capture import capture_time
 from listing.check_attempts import CheckAttempt, lock_document
 from listing.clock import Clock
 from listing.evaluation import evaluate_in_transaction
@@ -26,6 +27,7 @@ from listing.file_store import FileStore, document_key
 from listing.listing_evidence import documents_with_facts, seller_document
 from listing.listings import owned_for_update
 from listing.live_documents import DOCUMENT_RECHECK, find_document, queue_document_check
+from listing.mileage_review import review_for
 from listing.models import (
     Document,
     DocumentCheckStatus,
@@ -170,8 +172,13 @@ def upload_document(
         check_status=DocumentCheckStatus.pending.value,
         check_attempt=0,
         created_at=now,
+        captured_at=capture_time(upload.data, now)
+        if upload.file_type.content_type.startswith("image/")
+        else None,
+        submitted_at=now if listing.status == ListingStatus.live else None,
     )
     store: FileStore = request.app.state.file_store
+    listing.mileage_receipt = None
     store.put(document.s3_key, upload.data, upload.file_type.content_type)
     try:
         db.add(document)
@@ -275,7 +282,12 @@ def delete_document(
     _check_changeable(listing)
     document = find_document(db, listing, document_id)
     if listing.status == ListingStatus.live and document.status == DocumentStatus.read:
+        if document.document_type == "odometer_photo" and review_for(db, listing, clock()):
+            # The conflict action disappears on re-evaluation. Keep one manual save
+            # available to the owner who just disputed the photo.
+            listing.mileage_review_open = True
         withdraw_citations(db, listing.id, document)
+    listing.mileage_receipt = None
     db.delete(document)
     now = clock()
     # A draft was never checked. After any check, even a failed one, agent-service may hold

@@ -1384,3 +1384,16 @@ def test_045_ac5_pdf_with_a_page_without_text_layer_reports_image(client, s3, be
 
     assert result["read_method"] == "image"
     assert result["fields"][0]["status"] == "verified"
+
+
+def test_052_small_photo_strips_exif_before_model() -> None:
+    from agent.image_scaling import fit_image
+
+    tags = Image.Exif()
+    tags[272] = "private camera model"
+    tags[34665] = {36867: "2026:12:01 12:00:00"}
+    data = io.BytesIO()
+    Image.new("RGB", (16, 16)).save(data, format="JPEG", exif=tags)
+    output = fit_image(data.getvalue(), "image/jpeg")
+    assert b"private camera" not in output.data
+    assert not Image.open(io.BytesIO(output.data)).getexif()

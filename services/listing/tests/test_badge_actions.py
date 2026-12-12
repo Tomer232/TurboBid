@@ -151,13 +151,13 @@ def test_a_mileage_far_from_the_dashboard_is_a_conflict_with_both_sources() -> N
     contradiction = conflict()
     assert [value.source for value in contradiction.source_values] == ["seller", "document"]
     assert contradiction.document_types == ("odometer_photo",)
-    assert actions.mileage_contradiction(85_400, 85_000, "episode") is None
+    assert actions.mileage_contradiction(85_001, 85_000, "episode") is not None
     assert actions.mileage_contradiction(None, 85_000, "episode") is None
 
 
 def test_an_acknowledgement_covers_only_the_conflict_it_was_given_for() -> None:
     acknowledged = frozenset({conflict().gap_key})
-    assert actions.unacknowledged_conflicts([conflict()], acknowledged) == []
+    assert actions.unacknowledged_conflicts([conflict()], acknowledged) == [conflict()]
     replaced = conflict(dashboard_km=86_000)
     assert actions.unacknowledged_conflicts([replaced], acknowledged) == [replaced]
 
@@ -241,6 +241,11 @@ def test_a_choice_outside_the_kind_is_unsupported(kind: str, choice: actions.Cho
 
 
 def test_a_non_blocking_conflict_can_be_acknowledged_once_confirmed() -> None:
-    acknowledged = actions.apply_choice(conflict(), ActionState(), "acknowledge_conflict", True)
+    acknowledged = actions.apply_choice(
+        replace(conflict(), item="ownership_date", blocking=False),
+        ActionState(),
+        "acknowledge_conflict",
+        True,
+    )
     assert acknowledged == ActionState(response="acknowledge_conflict")
     assert actions.allowed_choices(conflict(), acknowledged) == frozenset()
