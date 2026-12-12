@@ -209,21 +209,27 @@ def test_nf12_at_most_five_reads_at_once(services, check_deps):
     """NF-12: seven documents are read with at most five in flight."""
     services.documents = {f"d0000000-0000-4000-8000-00000000000{i}": "uploaded" for i in range(7)}
     lock = threading.Lock()
-    in_flight, peak = [0], [0]
+    first_batch = threading.Barrier(5, timeout=10)
+    started = in_flight = peak = 0
 
     def slow_read(request: httpx.Request) -> httpx.Response:
+        nonlocal started, in_flight, peak
         with lock:
-            in_flight[0] += 1
-            peak[0] = max(peak[0], in_flight[0])
-        time.sleep(0.1)
+            started += 1
+            in_flight += 1
+            peak = max(peak, in_flight)
+            wait_for_peers = started <= 5
+        # Wait for all five readers even on a loaded runner. The final pair must not wait.
+        if wait_for_peers:
+            first_batch.wait()
         with lock:
-            in_flight[0] -= 1
+            in_flight -= 1
         return services.read_document(request, "")
 
     services.overrides["read_document"] = slow_read
     created(check_deps)
 
-    assert peak[0] == 5
+    assert peak == 5
     assert len(services.calls_to("store_reading")) == 7
 
 
