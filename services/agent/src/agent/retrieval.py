@@ -18,6 +18,7 @@ from sqlalchemy import (
     Integer,
     Row,
     and_,
+    case,
     cast,
     exists,
     false,
@@ -236,13 +237,24 @@ def _text_ranking(candidates: ColumnElement[bool], query: str) -> Any:
     words = list(dict.fromkeys(re.findall(r"\w+", query.lower())))[:MAX_QUERY_WORDS]
     tsquery = func.to_tsquery("simple", " | ".join(words))
     relevance = func.ts_rank(Chunk.search_vector, tsquery)
+    # Repeated terms on a form can outscore a repair line matching more of the query.
+    # With positions stripped each matching lexeme contributes once. Keep the original
+    # frequency score for ties and the original ranking for card searches.
+    coverage = case(
+        (
+            Chunk.kind != ChunkKind.listing_card,
+            func.ts_rank(func.strip(Chunk.search_vector), tsquery),
+        ),
+        else_=0,
+    )
+    order = [coverage.desc(), relevance.desc(), Chunk.id]
     return (
         select(
             Chunk.id.label("chunk_id"),
-            func.row_number().over(order_by=[relevance.desc(), Chunk.id]).label("rank"),
+            func.row_number().over(order_by=order).label("rank"),
         )
         .where(candidates, Chunk.search_vector.bool_op("@@")(tsquery))
-        .order_by(relevance.desc(), Chunk.id)
+        .order_by(*order)
         .limit(RANKING_DEPTH)
         .cte("text_ranking")
     )
