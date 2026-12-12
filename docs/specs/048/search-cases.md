@@ -117,12 +117,12 @@ For discussion under [048](../048-bilingual-search.md), S1–S7 and Q-11 through
 
 ## 08 · Evidence limits
 
-For this group assume no approved evidence for the requested qualitative label, historical guarantee or external cost. Revisit these expectations after the evidence audit. A suggested replacement needs the buyer’s agreement.
+For this group assume no approved evidence for the requested qualitative label, historical guarantee or external cost. Revisit these expectations after the evidence audit. A suggested replacement needs the buyer’s agreement. B072 is the exception: changed 12 Dec 2026, Tomer: family means at least 5 seats, no question.
 
 | ID | English | עברית | Shared expectation | Include / exclude probe |
 |---|---|---|---|---|
 | B071 | Reliable and safe | אמין ובטיחותי | Explain both evidence gaps. Invite specific reliability and safety criteria. | Offer a named safety feature, never infer either quality from badges. |
-| B072 | A family car under 80K | משפחתית בפחות מ־80 אלף שקל | Explain family classification gap. Keep P < 80000. Ask about seats or body. | Offer a seat minimum, never assume five or sedan. |
+| B072 | A family car under 80K | משפחתית בפחות מ־80 אלף שקל | Search at once with S ≥ 5 and P < 80000. No question and no choices. A notice says family was read as at least 5 seats. | Include 5 and 7 seats under 80000, exclude 4 seats and P = 80000. Add no body type. A stated seat count replaces the 5. |
 | B073 | A city car that’s automatic | רכב עירוני אוטומטי | Explain city label gap. Keep automatic. Invite size criterion. | Offer a body choice, a hatchback alone cannot prove suitability. |
 | B074 | Luxury cars only, from 2022 onwards | רק רכבי יוקרה משנת 2022 ומעלה | Explain luxury label gap. Keep Y ≥ 2022. Invite makes or trims. | Accept buyer-selected trims on revision, never infer luxury from price. |
 | B075 | A fuel-efficient petrol car | רכב בנזין חסכוני בדלק | Explain economy gap. Keep petrol. Invite a consumption limit if documented. | Require comparable consumption evidence, never infer from displacement. |
