@@ -3,6 +3,8 @@ import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { ConversationProvider } from "@/components/conversation/ConversationProvider";
+import { ConversationShell } from "@/components/conversation/ConversationShell";
 import { SiteHeader } from "@/components/header/SiteHeader";
 import { QuestionLanguageProvider } from "@/components/questions/QuestionLanguage";
 import { SessionProvider } from "@/components/session/SessionProvider";
@@ -40,10 +42,14 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
                 <a href="#main" className="skip-link">
                   {t("skip_to_content")}
                 </a>
-                <SiteHeader />
-                <main id="main" className="mx-auto max-w-content md:px-[clamp(0px,calc(4.3vw-16px),40px)]">
-                  {children}
-                </main>
+                <ConversationProvider>
+                  <SiteHeader />
+                  <ConversationShell>
+                    <main id="main" className="mx-auto max-w-content md:px-[clamp(0px,calc(4.3vw-16px),40px)]">
+                      {children}
+                    </main>
+                  </ConversationShell>
+                </ConversationProvider>
               </QuestionLanguageProvider>
             </SessionProvider>
           </DirectionProvider>
