@@ -1,6 +1,6 @@
 "use client";
 
-import { MessagesSquare, ScanText, X } from "lucide-react";
+import { CircleAlert, MessagesSquare, ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useLayoutEffect, useRef, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
@@ -95,6 +95,7 @@ interface ChatBarProps {
   pendingMessage: string;
   /** CB-7: a refusal or an answer for the thin card, or null for none. */
   notice: ReactNode;
+  error: boolean;
   onCloseNotice: () => void;
   /** For a page that moves focus to the input. */
   inputRef?: Ref<HTMLInputElement>;
@@ -119,6 +120,7 @@ export function ChatBar({
   disabled = false,
   pendingMessage,
   notice,
+  error,
   onCloseNotice,
   inputRef,
   tools,
@@ -146,7 +148,8 @@ export function ChatBar({
       <div role="status" className="empty:sr-only">{pending && <Card className={THIN_CARD}>{pendingMessage}</Card>}</div>
       {!pending && notice && (
         <Card className={THIN_CARD}>
-          <div className="min-w-0 flex-1">{notice}</div>
+          {error && <CircleAlert className="mt-1 shrink-0 text-flag" size={18} aria-hidden="true" />}
+          <div className="min-w-0 flex-1" role={error ? "alert" : undefined}>{notice}</div>
           <Button
             type="button"
             variant="quiet"

@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { ChatBar } from "@/components/chat/ChatBar";
+import { useComposerNotice } from "@/components/chat/useComposerNotice";
 import { newTurnId, useConversation } from "@/components/conversation/ConversationProvider";
 import { ComparisonReply } from "@/components/conversation/TurnReply";
 import { useSession } from "@/components/session/SessionProvider";
@@ -13,7 +14,7 @@ import type { Problem, QuestionOut } from "@/lib/api/types";
 import { comparisonIntent, type ComparisonTurn, type QuestionTurn } from "@/lib/conversation";
 import { QUESTION_LIMITS, textProblem } from "@/lib/question-text";
 import { AnswerCard } from "./AnswerCard";
-import { QuestionProblem } from "./QuestionProblem";
+import { QuestionProblemText } from "./QuestionProblem";
 
 /** A question the public list never shows: it is answered to the asker only, in the card. */
 type PrivateOutcome = "declined" | "failed";
@@ -43,7 +44,7 @@ function NoticeContent({ notice, listingId }: { notice: Notice; listingId: strin
   const fieldErrors = useTranslations("field_errors");
   switch (notice.kind) {
     case "text":
-      return <p role="alert">{fieldErrors(fieldErrors.has(notice.problemKey) ? notice.problemKey : "invalid")}</p>;
+      return fieldErrors(fieldErrors.has(notice.problemKey) ? notice.problemKey : "invalid");
     case "unclear":
       return <p role="alert">{conversation("comparison_unclear")}</p>;
     case "sign_in":
@@ -53,7 +54,7 @@ function NoticeContent({ notice, listingId }: { notice: Notice; listingId: strin
         </p>
       );
     case "refused":
-      return <QuestionProblem problem={notice.problem} />;
+      return <QuestionProblemText problem={notice.problem} />;
     case "private":
       return (
         <p data-outcome={notice.outcome}>
@@ -105,7 +106,9 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
   const replyPlace = useReplyPlace(conversation.composerSlot !== null);
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const { notice, setNotice, error } = useComposerNotice<Notice>(
+    (item) => item.kind === "text" || item.kind === "refused" || (item.kind === "private" && item.outcome === "failed"),
+  );
 
   /** The reply in the thin card, unless the buyer has left this car or the conversation shows it. */
   function showReply(reply: Notice) {
@@ -191,6 +194,7 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
       pending={pending}
       pendingMessage={t("asking")}
       notice={notice && <NoticeContent notice={notice} listingId={listingId} />}
+      error={error}
       onCloseNotice={() => setNotice(null)}
     />
   );
