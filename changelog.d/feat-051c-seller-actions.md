@@ -1,0 +1,4 @@
+### Added
+- The seller's listing detail lists one private action per missing item or contradiction, with the missing dates, acceptable documents, affected groups, consequence and allowed choices, and carries an `evaluation_revision`. Buyers, the card, MCP and the assistant never receive them (051c).
+- `PUT /api/v1/listings/{listing_id}/badge-actions/{action_id}` dismisses or reopens an action, answers a service gap of more than 24 months (serviced without records, stored or unused, or a confirmed missed service) and acknowledges a non-blocking contradiction. A stale revision is `409 stale_badge_action`; an identical replay returns the earlier result (051c).
+- With `SELLER_REVIEW_BEFORE_PUBLISH=true`, a submitted listing whose mileage or licence contradicts verified evidence stops in `check_failed` with `seller_review_required` until the seller corrects, replaces or acknowledges it. Off by default (051c).
