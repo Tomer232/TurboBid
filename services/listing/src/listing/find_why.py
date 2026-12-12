@@ -20,13 +20,27 @@ from listing.listing_filters import HYBRID_FUEL_BY_BASE
 from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge
 from listing.registry_body_types import body_type_of
 from listing.registry_sources import drive_technology_of
-from listing.schemas import FindFilters
+from listing.schemas import FindConstraints, FindFilters
 from listing.sports_cars import SportsRequest, sporty_model
 
 # The sporty model fact; the web UI catalogue has no entry for it.
 SPORTY_MODEL_FACT = {
     SportsRequest.sports: {"en": "Sports model: {car}", "he": "דגם ספורט: {car}"},
     SportsRequest.hot_hatch: {"en": "Hot hatch: {car}", "he": "הוט האץ': {car}"},
+}
+
+# Spec 050.2: the facts behind the further constraints; the web catalogue has none of them.
+CONSTRAINT_FACTS = {
+    "en": {
+        "km": "{km} km",
+        "horsepower": "{count} hp",
+        "battery_electric": "Battery electric",
+    },
+    "he": {
+        "km": "{km} ק״מ",
+        "horsepower": "{count} כ״ס",
+        "battery_electric": "חשמלית מלאה",
+    },
 }
 
 # FB-6: below this many filter facts, the best badge reason is added.
@@ -39,6 +53,7 @@ class ListingFacts:
     price: int  # current price, or the starting price while there are no bids
     seats: int | None
     badges: list[Badge]  # in the badge order of badge_rules.BADGES
+    mileage: int | None = None  # the listed odometer reading, km
 
 
 def why_line(
@@ -46,12 +61,16 @@ def why_line(
     filters: FindFilters,
     facts: ListingFacts,
     sports: SportsRequest | None = None,
+    constraints: FindConstraints | None = None,
 ) -> str:
     """For a sports car or hot hatch request, the registry model that makes the car one;
-    then the facts that satisfy each filter that was set, in F-1's order; then, with fewer
-    than two facts, the reason the listing's first green badge gives first."""
+    then the facts that satisfy each filter that was set, in F-1's order, and each further
+    constraint; then, with fewer than two facts, the reason the listing's first green badge
+    gives first."""
     parts = [] if sports is None else [sporty_model_fact(language, sports, facts.car)]
     parts += filter_facts(language, filters, facts)
+    if constraints is not None:
+        parts += constraint_facts(language, filters, constraints, facts)
     if len(parts) < MIN_FILTER_FACTS:
         reason = best_badge_reason(language, facts.badges)
         if reason is not None:
@@ -93,6 +112,42 @@ def filter_facts(language: str, filters: FindFilters, facts: ListingFacts) -> li
         parts.append(words("find.why.no_red"))
     for badge in filters.green or []:
         parts.append(words("find.why.green").format(badge=badge_name(language, badge)))
+    return parts
+
+
+def constraint_facts(
+    language: str, filters: FindFilters, constraints: FindConstraints, facts: ListingFacts
+) -> list[str]:
+    """The listing's own value for each further constraint that names one; a fact the F-1
+    filters already showed is not repeated, and an exclusion names nothing to show."""
+    words = CONSTRAINT_FACTS[language]
+    specs = facts.car.get("specs") or {}
+    parts: list[str] = []
+    if constraints.makes and not filters.make:
+        parts.append(_make_name(language, facts.car))
+    if constraints.models or constraints.trims:
+        names = [
+            facts.car.get("commercial_name"),
+            facts.car.get("trim") if constraints.trims else None,
+        ]
+        parts.append(" ".join(name for name in names if name))
+    if constraints.min_price is not None and filters.max_price is None:
+        parts.append(format_price(language, facts.price))
+    if constraints.max_year is not None and filters.min_year is None:
+        parts.append(str(facts.car["year"]))
+    if constraints.max_seats is not None and filters.min_seats is None:
+        parts.append(ui_label(language, "find.why.seats").format(count=facts.seats))
+    has_mileage = constraints.min_mileage_km is not None or constraints.max_mileage_km is not None
+    if has_mileage and facts.mileage is not None:
+        km = format_decimal(facts.mileage, locale=BABEL_LOCALES[language])
+        parts.append(words["km"].format(km=km))
+    has_power = constraints.min_horsepower is not None or constraints.max_horsepower is not None
+    if has_power and specs.get("horsepower") is not None:
+        parts.append(words["horsepower"].format(count=specs["horsepower"]))
+    if constraints.powertrain:
+        drive = drive_technology_of(specs)
+        key = f"enums.drive_technology.{drive}" if drive in HYBRID_DRIVE_TECHNOLOGIES else None
+        parts.append(ui_label(language, key) if key else words["battery_electric"])
     return parts
 
 

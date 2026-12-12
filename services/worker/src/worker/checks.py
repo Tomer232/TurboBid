@@ -433,19 +433,15 @@ def recheck_removed_document(
     listing_id: str, document_id: str, listings: ListingClient, agent: AgentClient
 ) -> None:
     """`document.removed`, O-10 to O-13 (D-15): listing-service already deleted the facts
-    with the document; drop its chunks, then refresh the badges."""
+    with the document. Its chunks and text go whatever the listing's status, since a failed
+    or earlier check may have stored them (043 RT-1); only a live listing has badges to
+    refresh."""
     listing = listings.get_listing(listing_id)
-    if listing is None:
-        return
-    if listing.status == "closed":
-        agent.delete_document_chunks(document_id)
-        return
-    if listing.status != LIVE:
-        return
-    with _rejections_logged(listing.id):
-        with logged_step("delete_document_chunks", listing.id, document_id=document_id):
+    with _rejections_logged(listing_id):
+        with logged_step("delete_document_chunks", listing_id, document_id=document_id):
             agent.delete_document_chunks(document_id)
-        _refresh_badges(listing.id, listings, agent, review_colour=True)
+        if listing is not None and listing.status == LIVE:
+            _refresh_badges(listing.id, listings, agent, review_colour=True)
 
 
 def recheck_photos(listing_id: str, listings: ListingClient, agent: AgentClient) -> None:

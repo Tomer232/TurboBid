@@ -18,6 +18,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+# Spec 048 S1: logged with each find request, so a result can be traced to the rules that
+# admitted it. Change it whenever SPORTY_MODELS, NOT_SPORTY_MODELS or STYLING_PACKS change.
+RULES_VERSION = "2026-12-12"
+
 
 class SportsRequest(StrEnum):
     sports = "sports"  # any sporty model, hot hatches included
@@ -32,7 +36,7 @@ class SportyModel:
     hot_hatch: bool = False
 
 
-def _compact(value: str | None) -> str:
+def compact(value: str | None) -> str:
     """Upper case, letters and digits only: "MX-5", "mx 5" and "MX5" all read "MX5"."""
     return re.sub(r"[^0-9A-Z]", "", (value or "").upper())
 
@@ -42,7 +46,7 @@ def _words(value: str | None) -> list[str]:
 
 
 def _rule(make: str, model: str, version: str = "", hot_hatch: bool = False) -> SportyModel:
-    return SportyModel(_compact(make), _compact(model), tuple(_words(version)), hot_hatch)
+    return SportyModel(compact(make), compact(model), tuple(_words(version)), hot_hatch)
 
 
 SPORTY_MODELS = (
@@ -144,7 +148,7 @@ def _has_version(rule: SportyModel, commercial_name: str, trim: str) -> bool:
     if not rule.version:
         return True
     joined = "".join(rule.version)
-    if _compact(commercial_name).startswith(rule.model + joined):  # "I20N", "CIVICTYPER"
+    if compact(commercial_name).startswith(rule.model + joined):  # "I20N", "CIVICTYPER"
         return True
     words = _words(commercial_name) + _words(trim)
     if joined in words:
@@ -166,13 +170,13 @@ def _model_matches(rule: SportyModel, commercial: str) -> bool:
 
 def sporty_model(car: dict[str, Any], wanted: SportsRequest) -> SportyModel | None:
     """The rule a car snapshot's registry make, commercial name and trim satisfy, if any."""
-    make = _compact(car.get("make_en"))
+    make = compact(car.get("make_en"))
     commercial_name = car.get("commercial_name") or ""
     trim = car.get("trim") or ""
-    commercial = _compact(commercial_name)
+    commercial = compact(commercial_name)
     if not make or not commercial or _is_other_car(make, commercial):
         return None
-    if any(pack in _compact(trim) or pack in commercial for pack in STYLING_PACKS):
+    if any(pack in compact(trim) or pack in commercial for pack in STYLING_PACKS):
         return None
     for rule in SPORTY_MODELS:
         if wanted is SportsRequest.hot_hatch and not rule.hot_hatch:

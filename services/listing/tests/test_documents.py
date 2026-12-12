@@ -406,6 +406,22 @@ def test_ac10_delete_removes_row_and_object_and_announces_on_live(client, add_ve
     }
 
 
+def test_050_delete_after_a_failed_check_announces_the_removal(client, add_vehicle, db):
+    """043 RT-1: a failed check may have read the document, so deleting it from a
+    check_failed listing leaves one document.removed row."""
+    add_vehicle("1111111")
+    sign_up(client)
+    listing_id = create_listing(client, "1111111")["id"]
+    document_id = add_document(client, listing_id, pdf_bytes()).json()["id"]
+    assert client.post(f"/api/v1/listings/{listing_id}/submit").status_code == 202
+    assert transition(client, listing_id, "check_failed").status_code == 200
+
+    resp = client.delete(f"/api/v1/listings/{listing_id}/documents/{document_id}")
+    assert resp.status_code == 204
+    [event] = _document_events(db, "document.removed")
+    assert (event.payload["listing_id"], event.payload["document_id"]) == (listing_id, document_id)
+
+
 def test_d15_delete_status_rules_and_unknown_ids(client, add_vehicle, engine):
     """D-15.a: delete follows the upload statuses; an unknown document is 404."""
     lid = _draft(client, add_vehicle)

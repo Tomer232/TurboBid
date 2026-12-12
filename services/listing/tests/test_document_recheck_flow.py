@@ -11,25 +11,14 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
-from agent.app import create_app
-from agent.bedrock import BedrockClient, EmbeddingModel
-from agent.file_store import FileStore
-from agent.models import VECTOR_DIMENSION, Chunk, ChunkKind
-from agent.settings import Settings
-from agent.tracing import Tracer
+from agent.models import Chunk, ChunkKind
 from agent_testkit import (
-    AWS_REGION,
-    DOCUMENT_MODEL_ID,
-    MODEL_ID,
     FakeBedrockRuntime,
-    agent_database_url,
-    alembic_config,
-    ensure_database,
     extracted,
     field,
     text_pdf,
 )
-from alembic import command
+from document_flow_testkit import migrated_agent_database, running_agent, through_http
 from fastapi.testclient import TestClient
 from find_testkit import live_car
 from listing.models import Listing
@@ -42,54 +31,17 @@ from worker.checks import recheck_removed_document, run_live_document_check
 from worker.handlers import HANDLERS, Deps
 from worker.listing_client import ListingClient, LiveDocumentCheck
 from worker.messages import Message
-from worker.service_client import ServiceClient
-
-
-def through_http(app_client: TestClient) -> ServiceClient:
-    def send(request: httpx.Request) -> httpx.Response:
-        response = app_client.request(
-            request.method,
-            request.url.raw_path.decode(),
-            content=request.content,
-            headers=request.headers,
-        )
-        return httpx.Response(
-            response.status_code, content=response.content, headers=response.headers
-        )
-
-    return ServiceClient("http://testserver", transport=httpx.MockTransport(send), retries=0)
 
 
 @pytest.fixture(scope="module")
 def agent_schema() -> str:
-    url = agent_database_url()
-    ensure_database(url)
-    command.upgrade(alembic_config(url), "head")
-    return url
+    return migrated_agent_database()
 
 
 @pytest.fixture
 def reading_agent(agent_schema: str, aws) -> Iterator[tuple[TestClient, FakeBedrockRuntime]]:
-    app = create_app(
-        Settings(
-            database_url=agent_schema,
-            aws_region=AWS_REGION,
-            listing_service_url="http://listing.test",
-            document_model_id=DOCUMENT_MODEL_ID,
-        ),
-        configure_logs=False,
-    )
-    bedrock = FakeBedrockRuntime()
-    app.state.bedrock = BedrockClient(
-        bedrock,
-        Tracer(None),
-        EmbeddingModel(MODEL_ID, VECTOR_DIMENSION),
-        sleep=lambda _seconds: None,
-    )
-    app.state.file_store = FileStore(aws.s3)
-    with TestClient(app) as client:
-        yield client, bedrock
-    app.state.engine.dispose()
+    with running_agent(agent_schema, aws.s3) as agent:
+        yield agent
 
 
 def deliver_check(

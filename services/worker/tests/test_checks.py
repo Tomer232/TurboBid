@@ -589,6 +589,17 @@ def test_027_removal_still_drops_chunks_if_listing_closed_after_removal(
     assert services.calls == [f"get_listing {LISTING_ID}", f"delete_chunks {DOC_A}"]
 
 
+@pytest.mark.parametrize("status", ["check_failed", "checking"])
+def test_050_removal_off_live_drops_chunks_without_evaluating(
+    services: CheckServices, check_deps: Deps, status: str
+) -> None:
+    """043 RT-1: a document deleted after a failed check loses its chunks and text; a listing
+    that is not live has no badges to refresh, even if it was resubmitted meanwhile."""
+    services.status = status
+    run("document.removed", check_deps, listing_id=LISTING_ID, document_id=DOC_A)
+    assert services.calls == [f"get_listing {LISTING_ID}", f"delete_chunks {DOC_A}"]
+
+
 def test_o13_failure_on_a_live_listing_raises_and_keeps_it_live(services, check_deps):
     """O-12, O-13: a rejected reading on a live listing is logged and raised; no transition."""
     services.status = "live"

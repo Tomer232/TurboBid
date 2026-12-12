@@ -385,9 +385,9 @@ def render_source(source: Source) -> str:
 
 def answer_of_run(state: AssistantState, facts: list[FactIn]) -> AnswerOut:
     """The outcome the caller gets. Only sentences that pass the quote check are kept; with
-    none left, the outcome is `not_provided` (QB-5). A final answer that does not fit the
-    schema is treated as one with no sentences. The seller request supplies a fallback
-    document type (PA-9)."""
+    none left, the outcome is `not_provided` (QB-5), and with one dropped for an unbacked
+    number, `partly_answered`. A final answer that does not fit the schema is treated as one
+    with no sentences. The seller request supplies a fallback document type (PA-9)."""
     asked_document_type = state["asked_document_type"]
     try:
         final = FinalAnswer.model_validate(state["final_reply"])
@@ -408,12 +408,15 @@ def answer_of_run(state: AssistantState, facts: list[FactIn]) -> AnswerOut:
         )
         for s in final.sentences
     ]
-    sentences = checked_sentences(proposed, state["sources"], facts)
+    checked = checked_sentences(proposed, state["sources"], facts)
+    sentences = checked.sentences
     if not sentences:
         if state["asked_seller"] or final.outcome == "answer":
             return not_provided(asked_document_type)
         return not_provided(suggested_document_type)
-    if final.outcome == "partly_answered":
+    # 050 package 4: a sentence that fell for a number its evidence does not hold leaves part
+    # of the question unanswered, so the seller is asked for it.
+    if final.outcome == "partly_answered" or checked.dropped_unbacked_numbers:
         return AnswerOut(
             outcome=AnswerOutcome.partly_answered,
             sentences=sentences,

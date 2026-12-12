@@ -1240,6 +1240,115 @@ class FindFilters(RequestModel):
         return {name: value for name, value in handler(self).items() if value is not None}
 
 
+Powertrain = Literal["battery_electric", "hybrid", "plug_in_hybrid"]
+CarCategory = Literal["sports", "hot_hatch"]
+ShortName = Annotated[StrictStr, Field(min_length=1, max_length=40)]
+NameList = Annotated[list[ShortName], Field(min_length=1, max_length=5)]
+# A registry model or trim name has Latin letters or digits ("COROLLA", "MX5", "S LINE").
+RegistryName = Annotated[StrictStr, Field(min_length=1, max_length=40, pattern="[0-9A-Za-z]")]
+RegistryNameList = Annotated[list[RegistryName], Field(min_length=1, max_length=5)]
+
+
+class _OmitUnset(BaseModel):
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler):
+        return {name: value for name, value in handler(self).items() if value is not None}
+
+
+class FindConstraints(_OmitUnset):
+    """Spec 050.2: hard conditions F-1 has no field for, as agent-service sends them. Bounds
+    are inclusive whole units; a list means "any of", an `exclude_` list "none of". A car
+    with an unknown value never matches (048 S3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    min_price: Annotated[StrictInt, Field(ge=1)] | None = None
+    min_mileage_km: Annotated[StrictInt, Field(ge=0, le=999_999)] | None = None
+    max_mileage_km: Annotated[StrictInt, Field(ge=0, le=999_999)] | None = None
+    max_year: Annotated[StrictInt, Field(ge=1900, le=2100)] | None = None
+    max_seats: Annotated[StrictInt, Field(ge=2, le=9)] | None = None
+    min_owners: Annotated[StrictInt, Field(ge=1, le=9)] | None = None
+    min_horsepower: Annotated[StrictInt, Field(ge=1, le=2000)] | None = None
+    max_horsepower: Annotated[StrictInt, Field(ge=1, le=2000)] | None = None
+    makes: NameList | None = None
+    exclude_makes: NameList | None = None
+    models: RegistryNameList | None = None
+    exclude_models: RegistryNameList | None = None
+    trims: RegistryNameList | None = None
+    exclude_fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
+    exclude_body_type: Annotated[list[BodyType], Field(min_length=1)] | None = None
+    powertrain: Annotated[list[Powertrain], Field(min_length=1)] | None = None
+    category: CarCategory | None = None
+    exclude_category: Literal["sports"] | None = None
+
+
+class FindPreferences(_OmitUnset):
+    """Spec 050.2, 048 S4: conditions that only move a car up the order."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_price: Annotated[StrictInt, Field(ge=1)] | None = None
+    max_owners: Annotated[StrictInt, Field(ge=1, le=9)] | None = None
+    min_year: Annotated[StrictInt, Field(ge=1900, le=2100)] | None = None
+    max_mileage_km: Annotated[StrictInt, Field(ge=0, le=999_999)] | None = None
+    fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
+    exclude_fuel: Annotated[list[Fuel], Field(min_length=1)] | None = None
+    powertrain: Annotated[list[Powertrain], Field(min_length=1)] | None = None
+    body_type: Annotated[list[BodyType], Field(min_length=1)] | None = None
+    gearbox: Gearbox | None = None
+    make: ShortName | None = None
+    green: Annotated[list[BadgeNameCode], Field(min_length=1)] | None = None
+
+
+UnsupportedTopic = Literal[
+    "reliability",
+    "safety",
+    "family",
+    "city",
+    "luxury",
+    "economy",
+    "driving_enjoyment",
+    "accident_free",
+    "future_repairs",
+    "insurance_cost",
+    "winning_price",
+    "driving_range",
+    "foreign_currency",
+    "combined_alternatives",
+    "engine_size",
+    "opening_price",
+    "styling",
+    "other",
+]
+
+
+class UnsupportedRequest(BaseModel):
+    topic: UnsupportedTopic
+    required: bool
+
+
+class Ambiguity(BaseModel):
+    kind: Literal["bare_number", "distance_kind", "price_tolerance", "gearbox_conflict"]
+    amount: Annotated[int, Field(ge=0, le=99_999_999)] | None = None
+    unit: Literal["km", "mi"] | None = None
+    thousands: bool = False
+
+
+class FindCriterion(BaseModel):
+    key: str = Field(description="Stable name of the condition, such as `max_mileage_km`")
+    label: str = Field(description="The condition in the request's language")
+
+
+class FindChoice(BaseModel):
+    label: str = Field(description="What choosing it means, in the request's language")
+    text: str = Field(description="The full revised request to search with, prior conditions kept")
+
+
+class FindClarification(BaseModel):
+    question: str = Field(description="One question in the request's language")
+    choices: list[FindChoice] = Field(description="Explicit answers; may be empty")
+
+
 class FindIn(RequestModel):
     text: Annotated[StrictStr, Field(description="1 to 500 characters after trimming")]
 
@@ -1257,6 +1366,9 @@ class FindResultOut(BaseModel):
 FindIntent = Literal["find", "sell"]
 
 
+FIND_GUIDANCE_FIELDS = {"criteria", "clarification", "alternatives", "notices"}
+
+
 class FindOut(BaseModel):
     intent: FindIntent = Field(
         description="`sell`: the visitor wants to sell a car of their own, so nothing was searched"
@@ -1264,7 +1376,33 @@ class FindOut(BaseModel):
     filters: FindFilters = Field(description="The filters that were applied")
     language: Locale = Field(description="The language the request is written in")
     ranking: Literal["blended", "trust_only"]
-    results: list[FindResultOut] = Field(description="At most 5, best first")
+    results: list[FindResultOut] = Field(description="At most 5, best first, exact matches only")
+    criteria: list[FindCriterion] = Field(
+        default_factory=list,
+        description="Spec 050.2: conditions beyond `filters` that were applied, preferences "
+        "included",
+    )
+    clarification: FindClarification | None = Field(
+        default=None,
+        description="Spec 050.2: when set, nothing was searched and `results` is empty",
+    )
+    alternatives: list[FindChoice] = Field(
+        default_factory=list,
+        description="Spec 050.2: with no exact match, searches that relax one named condition",
+    )
+    notices: list[str] = Field(
+        default_factory=list, description="Spec 050.2: plain text caveats and ignored wishes"
+    )
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_guidance(self, handler: SerializerFunctionWrapHandler):
+        """Spec 050.2's fields are left out when they say nothing, so a plain search reads
+        exactly as it did before them."""
+        return {
+            name: value
+            for name, value in handler(self).items()
+            if name not in FIND_GUIDANCE_FIELDS or value
+        }
 
 
 # ---------- the calls to agent-service for find (spec 015, section 4) ----------
@@ -1289,6 +1427,11 @@ class FindFiltersResult(BaseModel):
     language: Locale
     # Spec 024 SA-1: an agent-service without the field is still a find.
     intent: FindIntent = "find"
+    # Spec 050.2: absent from an agent-service that predates it.
+    constraints: FindConstraints = Field(default_factory=FindConstraints)
+    preferences: FindPreferences = Field(default_factory=FindPreferences)
+    unsupported: list[UnsupportedRequest] = Field(default_factory=list)
+    ambiguity: Ambiguity | None = None
 
 
 class CardRankRequest(BaseModel):
