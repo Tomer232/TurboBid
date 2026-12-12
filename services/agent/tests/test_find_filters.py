@@ -35,6 +35,23 @@ F1_FIELDS = {
     "no_red",
     "green",
 }
+F1_NUMBERS = {"max_price", "min_year", "min_seats", "max_owners"}
+SPEC_050_FIELDS = {
+    "bounds",
+    "makes",
+    "exclude_makes",
+    "models",
+    "exclude_models",
+    "trims",
+    "exclude_fuel",
+    "exclude_body_type",
+    "powertrain",
+    "category",
+    "exclude_category",
+    "prefer",
+    "unsupported",
+    "ambiguity",
+}
 
 
 def model_reply(
@@ -52,17 +69,23 @@ def find(client, text: str = "family car, automatic, up to 80 thousand") -> dict
 def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
     """AC-3 / FA-1, 024 AC-1: one InvokeModel Messages call whose structured output schema
     is F-1 plus `query`, `language` and `intent`, with no `tool_choice` and no sampling
-    parameters. Spec 038 AC-3 / OC-3 adds the optional integer `max_owners`."""
+    parameters. Spec 050.2 moves F-1's numbers (spec 038's `max_owners` included) into
+    `bounds`, worded as the visitor worded them, and adds the conditions F-1 lacks."""
     bedrock.replies = [model_reply(gearbox="automatic")]
 
     find(client)
 
     (call,) = bedrock.message_calls
     (schema,) = bedrock.reply_schemas()
-    assert set(schema["properties"]) == F1_FIELDS | {"query", "language", "intent"}
+    assert set(schema["properties"]) == (F1_FIELDS - F1_NUMBERS) | SPEC_050_FIELDS | {
+        "query",
+        "language",
+        "intent",
+    }
     assert schema["required"] == ["query", "language", "intent"]
     assert schema["properties"]["intent"]["enum"] == ["find", "sell"]
-    assert schema["properties"]["max_owners"] == {"type": "integer"}
+    bound = schema["properties"]["bounds"]["items"]["properties"]
+    assert "owners" in bound["field"]["enum"] and bound["value"] == {"type": "number"}
     assert schema["additionalProperties"] is False
     assert "tool_choice" not in call and "tools" not in call
     assert "temperature" not in call and "top_p" not in call and "thinking" not in call

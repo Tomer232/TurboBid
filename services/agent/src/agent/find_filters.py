@@ -21,6 +21,7 @@ from tb_common.openapi import errors
 
 from agent.bedrock import BedrockClient, ModelCall, ModelUnavailable
 from agent.document_model import load_prompt
+from agent.find_interpretation import EXTRA_REPLY_PROPERTIES, interpretation_of_reply
 from agent.problems import RETRY_AFTER_SECONDS
 from agent.query_cache import ExpiringCache, query_key
 from agent.schemas import (
@@ -45,27 +46,28 @@ SYSTEM_PROMPT = load_prompt("find_filters.md")
 MAX_OUTPUT_TOKENS = 1000
 EFFORT = "low"
 LANGUAGES = {language.value for language in Language}
+# Reply keys that are not F-1 filters.
+NOT_FILTERS = {"query", "language", "intent", *EXTRA_REPLY_PROPERTIES}
 
 
 def _any_of(values: type[StrEnum]) -> dict[str, Any]:
     return {"type": "array", "items": {"type": "string", "enum": [v.value for v in values]}}
 
 
-# FA-1: F-1 plus `query`, `language` and `intent` (spec 024 SA-1). Structured outputs take
-# no numeric bounds, so `FindFilters` checks them; the filters are optional, the rest not.
+# FA-1: F-1 plus `query`, `language` and `intent` (spec 024 SA-1). Spec 050.2 moves F-1's
+# numbers into `bounds`, worded as the visitor worded them, and adds the conditions F-1 has
+# no field for. Structured outputs take no numeric bounds, so the schemas check them; the
+# filters are optional, the rest not.
 REPLY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "max_price": {"type": "integer"},
-        "min_year": {"type": "integer"},
         "body_type": _any_of(BodyType),
         "fuel": _any_of(Fuel),
         "gearbox": {"type": "string", "enum": [g.value for g in Gearbox]},
-        "min_seats": {"type": "integer"},
-        "max_owners": {"type": "integer"},
         "make": {"type": "string"},
         "no_red": {"type": "boolean"},
         "green": _any_of(BadgeName),
+        **EXTRA_REPLY_PROPERTIES,
         "query": {"type": "string"},
         "language": {"type": "string", "enum": sorted(LANGUAGES)},
         "intent": {"type": "string", "enum": [i.value for i in Intent]},
@@ -146,12 +148,12 @@ def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | Non
     language = output.get("language")
     if not isinstance(query, str) or language not in LANGUAGES:
         return None
-    # A null filter is the same as an absent one.
+    interpretation = interpretation_of_reply(output)
+    # A null filter is the same as an absent one. A number from `bounds` wins over the same
+    # F-1 field given directly, as a reply from before spec 050.2 would give it.
     filter_values = {
-        k: v
-        for k, v in output.items()
-        if k not in ("query", "language", "intent") and v is not None
-    }
+        k: v for k, v in output.items() if k not in NOT_FILTERS and v is not None
+    } | interpretation.numeric_filters
     kept: dict[str, Any] = {}
     dropped: list[DroppedFilter] = []
     for name, value in filter_values.items():
@@ -165,7 +167,8 @@ def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | Non
         query=query,
         language=Language(language),
         intent=intent_of_reply(output.get("intent")),
-        dropped=dropped,
+        dropped=dropped + interpretation.dropped,
+        **interpretation.spec_050_fields(),
     )
 
 

@@ -1,6 +1,60 @@
 {
   "components": {
     "schemas": {
+      "Ambiguity": {
+        "description": "The one question to ask. `amount` is the number as the visitor gave it, already\nmultiplied out when they wrote thousands (\"80k\" is 80000).",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "maximum": 99999999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AmbiguityKind"
+          },
+          "thousands": {
+            "default": false,
+            "description": "The visitor wrote k, K or אלף",
+            "title": "Thousands",
+            "type": "boolean"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DistanceUnit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for distance_kind"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "Ambiguity",
+        "type": "object"
+      },
+      "AmbiguityKind": {
+        "description": "Spec 050.2, 048 S5: two readings that would find different cars.",
+        "enum": [
+          "bare_number",
+          "distance_kind",
+          "price_tolerance",
+          "gearbox_conflict"
+        ],
+        "title": "AmbiguityKind",
+        "type": "string"
+      },
       "AnswerIn": {
         "additionalProperties": false,
         "properties": {
@@ -239,6 +293,15 @@
           "other"
         ],
         "title": "BodyType",
+        "type": "string"
+      },
+      "CarCategory": {
+        "description": "Spec 050.2, 048 S2: a category backed by the reviewed sports model rules.",
+        "enum": [
+          "sports",
+          "hot_hatch"
+        ],
+        "title": "CarCategory",
         "type": "string"
       },
       "CardSearchHit": {
@@ -535,6 +598,14 @@
         "title": "ContentType",
         "type": "string"
       },
+      "DistanceUnit": {
+        "enum": [
+          "km",
+          "mi"
+        ],
+        "title": "DistanceUnit",
+        "type": "string"
+      },
       "DocumentReading": {
         "description": "037 overview, section 3.",
         "properties": {
@@ -796,6 +867,277 @@
         "title": "FieldStatus",
         "type": "string"
       },
+      "FindConstraints": {
+        "additionalProperties": false,
+        "description": "Spec 050.2: the hard conditions F-1 has no field for. Every bound is inclusive and\nin whole units (NIS, km, model year, seats, owners, horsepower); a list means \"any of\"\nand an `exclude_` list means \"none of\". A car with an unknown value never matches.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exclude_body_type": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyType"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Body Type"
+          },
+          "exclude_category": {
+            "anyOf": [
+              {
+                "const": "sports",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Category"
+          },
+          "exclude_fuel": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Fuel"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Fuel"
+          },
+          "exclude_makes": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Makes"
+          },
+          "exclude_models": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "pattern": "[0-9A-Za-z]",
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Models"
+          },
+          "makes": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Makes"
+          },
+          "max_horsepower": {
+            "anyOf": [
+              {
+                "maximum": 2000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Horsepower"
+          },
+          "max_mileage_km": {
+            "anyOf": [
+              {
+                "maximum": 999999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Mileage Km"
+          },
+          "max_seats": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seats"
+          },
+          "max_year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Year"
+          },
+          "min_horsepower": {
+            "anyOf": [
+              {
+                "maximum": 2000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Horsepower"
+          },
+          "min_mileage_km": {
+            "anyOf": [
+              {
+                "maximum": 999999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Mileage Km"
+          },
+          "min_owners": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Owners"
+          },
+          "min_price": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Price"
+          },
+          "models": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "pattern": "[0-9A-Za-z]",
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Models"
+          },
+          "powertrain": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Powertrain"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Powertrain"
+          },
+          "trims": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "pattern": "[0-9A-Za-z]",
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trims"
+          }
+        },
+        "title": "FindConstraints",
+        "type": "object"
+      },
       "FindFilters": {
         "additionalProperties": false,
         "description": "F-1: the filter set of `search_listings`. Every field is optional; a list means\n\"any of\". Absent fields are left out of the response.",
@@ -951,6 +1293,21 @@
       },
       "FindFiltersOut": {
         "properties": {
+          "ambiguity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ambiguity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spec 050.2: set when one question must come first"
+          },
+          "constraints": {
+            "$ref": "#/components/schemas/FindConstraints",
+            "description": "Spec 050.2: hard conditions beyond F-1"
+          },
           "dropped": {
             "description": "Fields the model filled with a bad value",
             "items": {
@@ -970,10 +1327,22 @@
             "$ref": "#/components/schemas/Language",
             "description": "The language the request is written in"
           },
+          "preferences": {
+            "$ref": "#/components/schemas/FindPreferences",
+            "description": "Spec 050.2: conditions that only rank"
+          },
           "query": {
             "description": "The words that are not a filter; may be empty",
             "title": "Query",
             "type": "string"
+          },
+          "unsupported": {
+            "description": "Spec 050.2: requests no listing evidence settles",
+            "items": {
+              "$ref": "#/components/schemas/UnsupportedRequest"
+            },
+            "title": "Unsupported",
+            "type": "array"
           }
         },
         "required": [
@@ -984,6 +1353,163 @@
           "dropped"
         ],
         "title": "FindFiltersOut",
+        "type": "object"
+      },
+      "FindPreferences": {
+        "additionalProperties": false,
+        "description": "Spec 050.2, 048 S4: conditions that only move a car up the order.",
+        "properties": {
+          "body_type": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyType"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Type"
+          },
+          "exclude_fuel": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Fuel"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Fuel"
+          },
+          "fuel": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Fuel"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel"
+          },
+          "gearbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gearbox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "green": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BadgeName"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Green"
+          },
+          "make": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Make"
+          },
+          "max_mileage_km": {
+            "anyOf": [
+              {
+                "maximum": 999999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Mileage Km"
+          },
+          "max_owners": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Owners"
+          },
+          "max_price": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Price"
+          },
+          "min_year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Year"
+          },
+          "powertrain": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Powertrain"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Powertrain"
+          }
+        },
+        "title": "FindPreferences",
         "type": "object"
       },
       "Fuel": {
@@ -1758,6 +2284,16 @@
         "title": "PlateSeen",
         "type": "string"
       },
+      "Powertrain": {
+        "description": "Spec 050.2: a drive subtype the registry can prove. `hybrid` is a hybrid that does\nnot plug in.",
+        "enum": [
+          "battery_electric",
+          "hybrid",
+          "plug_in_hybrid"
+        ],
+        "title": "Powertrain",
+        "type": "string"
+      },
       "Problem": {
         "properties": {
           "code": {
@@ -2484,6 +3020,49 @@
           "extraction_invalid"
         ],
         "title": "UnreadableReason",
+        "type": "string"
+      },
+      "UnsupportedRequest": {
+        "properties": {
+          "required": {
+            "description": "True for a requirement, false for a preference",
+            "title": "Required",
+            "type": "boolean"
+          },
+          "topic": {
+            "$ref": "#/components/schemas/UnsupportedTopic"
+          }
+        },
+        "required": [
+          "topic",
+          "required"
+        ],
+        "title": "UnsupportedRequest",
+        "type": "object"
+      },
+      "UnsupportedTopic": {
+        "description": "Spec 050.2, 048 §08: a request no listing evidence can settle.",
+        "enum": [
+          "reliability",
+          "safety",
+          "family",
+          "city",
+          "luxury",
+          "economy",
+          "driving_enjoyment",
+          "accident_free",
+          "future_repairs",
+          "insurance_cost",
+          "winning_price",
+          "driving_range",
+          "foreign_currency",
+          "combined_alternatives",
+          "engine_size",
+          "opening_price",
+          "styling",
+          "other"
+        ],
+        "title": "UnsupportedTopic",
         "type": "string"
       }
     }
