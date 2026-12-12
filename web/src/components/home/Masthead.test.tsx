@@ -123,6 +123,32 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     }
   });
 
+  it("RV-3: the cover keeps its top right corner, where the demo photos print their DEMO label", () => {
+    renderInApp(<Masthead listings={TWO_CARS} />);
+    const covers = screen.getByRole("link", { name: "Mazda 3 Sport 2019" }).querySelectorAll("img");
+    expect(covers).toHaveLength(1);
+    expect(covers[0]).toHaveClass("object-cover", "object-right-top");
+  });
+
+  it.each([
+    ["en", "Previous car", "Next car", "Show Mazda 3 Sport 2019", "Show Toyota Corolla 2021"],
+    ["he", "הרכב הקודם", "הרכב הבא", "הצגת Mazda 3 Sport 2019", "הצגת Toyota Corolla 2021"],
+  ] as const)("RV-4: in %s the controls are light marks inside 44px targets", (locale, previous, next, current, other) => {
+    renderInApp(<Masthead listings={TWO_CARS} />, { locale });
+    for (const name of [previous, next]) {
+      const arrow = screen.getByRole("button", { name });
+      expect(arrow).toHaveClass("size-11");
+      expect(arrow.querySelector("span")).toHaveClass("size-8", "bg-ink/45");
+      expect(arrow.querySelector("svg")).toHaveAttribute("width", "16");
+    }
+    const currentDash = screen.getByRole("button", { name: current });
+    const otherDash = screen.getByRole("button", { name: other });
+    expect(currentDash).toHaveClass("size-11");
+    expect(currentDash.firstElementChild).toHaveClass("h-0.5", "bg-signal");
+    expect(otherDash.firstElementChild).toHaveClass("h-0.5", "bg-surface-3/80");
+    expect(currentDash.parentElement).not.toHaveClass("bg-ink");
+  });
+
   it("AC-4, RV-2: with no car, the headline and the two actions, and no h1 of its own", () => {
     renderInApp(<Masthead listings={[]} />);
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();

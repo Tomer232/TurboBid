@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText } from "lucide-react";
+import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 import type { ReactNode } from "react";
@@ -9,7 +9,6 @@ import { CHAT_INPUT_ID } from "@/components/chat/chat-ids";
 import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
 import { TimeLeftText } from "@/components/listing/TimeLeftText";
 import { Foreign, Ltr } from "@/components/text/Bidi";
-import { Button } from "@/components/ui/button";
 import { useFormats } from "@/i18n/format";
 import { Link } from "@/i18n/navigation";
 import { isPersonalImport } from "@/lib/car";
@@ -28,10 +27,10 @@ const HEADLINE = "type-display text-[clamp(48px,5.4vw,96px)] leading-[0.88] wrap
 const WORDMARK =
   "font-wordmark text-[clamp(48px,5.4vw,96px)] leading-[0.88] font-extrabold tracking-[-0.05em] whitespace-nowrap text-ink italic";
 
-// The cross-fade between covers; reduced motion switches at once.
-const COVER = "object-cover transition-opacity duration-500 motion-reduce:transition-none";
-
-const ARROW = "size-12 border-surface-0/40";
+// The cross-fade between covers; reduced motion switches at once. Anchored to the top right so
+// the orange DEMO label printed in that corner of the demo photos is never cropped, and keeps the
+// margin the photo gives it; the bottom, under the controls, takes the crop instead.
+const COVER = "object-cover object-right-top transition-opacity duration-500 motion-reduce:transition-none";
 
 /** The buyer-facing name without its trailing year, and that year, for two lines. */
 function splitYear(name: string, listing: ListingOut): [string, string] {
@@ -108,19 +107,37 @@ interface CarIndicatorProps {
   onShow: () => void;
 }
 
-/** RV-4: one bar per car; the current one in the brand orange. */
+/** RV-4: one thin dash per car, the current one in signal red, each in a 44px target. */
 function CarIndicator({ listing, current, onShow }: CarIndicatorProps) {
   const t = useTranslations("masthead");
   const name = useBuyerListingTitle(listing);
   return (
     <button
       type="button"
-      className="flex h-11 w-11 cursor-pointer items-center px-1.5"
+      className="grid size-11 cursor-pointer place-items-center"
       aria-label={t("show_car", { name })}
       aria-current={current ? "true" : undefined}
       onClick={onShow}
     >
-      <span className={cn("block h-1 w-full", current ? "bg-signal" : "bg-surface-0/50")} />
+      <span className={cn("block h-0.5 w-6 rounded-full", current ? "bg-signal" : "bg-surface-3/80")} />
+    </button>
+  );
+}
+
+interface CarArrowProps {
+  label: string;
+  Icon: LucideIcon;
+  onClick: () => void;
+}
+
+/** RV-4: a small translucent chevron inside a 44px target, mirrored in Hebrew. */
+function CarArrow({ label, Icon, onClick }: CarArrowProps) {
+  return (
+    <button type="button" className="group grid size-11 cursor-pointer place-items-center rounded-full" onClick={onClick}>
+      <span className="grid size-8 place-items-center rounded-full bg-ink/45 text-surface-0 backdrop-blur-sm transition-colors group-hover:bg-ink/75">
+        <Icon className="directional" size={16} strokeWidth={2} aria-hidden="true" />
+      </span>
+      <span className="sr-only">{label}</span>
     </button>
   );
 }
@@ -157,21 +174,15 @@ function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: C
         {listing.photos.length === 0 && <span className="type-body-sm">{t("card.no_photo")}</span>}
       </Link>
       {listings.length > 1 && (
-        <div className="pointer-events-none absolute inset-x-4 bottom-4 flex items-center justify-between gap-2">
-          <div className="pointer-events-auto flex rounded-[3px] bg-ink px-1.5">
+        <div className="pointer-events-none absolute inset-x-2 bottom-1 flex items-center justify-between gap-2">
+          <div className="pointer-events-auto flex drop-shadow-sm">
             {listings.map((car, index) => (
               <CarIndicator key={car.id} listing={car} current={index === carousel.index} onShow={() => carousel.show(index)} />
             ))}
           </div>
-          <div className="pointer-events-auto flex gap-2">
-            <Button type="button" size="icon" className={ARROW} onClick={carousel.previous}>
-              <ChevronLeft className="directional" size={22} strokeWidth={2} aria-hidden="true" />
-              <span className="sr-only">{t("masthead.previous")}</span>
-            </Button>
-            <Button type="button" size="icon" className={ARROW} onClick={carousel.next}>
-              <ChevronRight className="directional" size={22} strokeWidth={2} aria-hidden="true" />
-              <span className="sr-only">{t("masthead.next")}</span>
-            </Button>
+          <div className="pointer-events-auto flex">
+            <CarArrow label={t("masthead.previous")} Icon={ChevronLeft} onClick={carousel.previous} />
+            <CarArrow label={t("masthead.next")} Icon={ChevronRight} onClick={carousel.next} />
           </div>
         </div>
       )}
