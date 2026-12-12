@@ -413,3 +413,54 @@ def test_badge_answers_follow_shadow_cutover_and_rollback(
     assert answers()[late["id"]] == old["sentences"][:1]
     assert answers()[new["id"]] == new["sentences"]
     assert len(fake.requests) == 3
+
+
+def test_confirmation_follows_only_its_original_service_gap(
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    db: Session,
+    make_client: Callable,
+) -> None:
+    from test_badge_action_flow import action, choose, evaluate, live, owner_view
+
+    key = live(client, add_vehicle, db.bind)
+    path = f"{API}/{key}"
+    buyer = make_client()
+    owner = owner_view(client, key)
+    original = action(owner, "routine_service")["id"]
+    assert choose(
+        client, key, original, owner["evaluation_revision"], "missed_service", confirmed=True
+    ).is_success
+    confirmed = evaluate(client, key)
+    assert confirmed["badges"][1]["colour"] == "yellow"
+    before = changes(db)
+    doc = add_document(client, key, pdf_bytes(seed=12)).json()["id"]
+    recheck(
+        client, key, doc, {"service_visit.1.kind": "routine", "service_visit.1.date": "2024-06-01"}
+    )
+    # Inspect the very first publication, before any replay can correct a stale answer.
+    first = buyer.get(path).json()
+    assert first["badges"][1]["colour"] == "grey"
+    assert "missed_service" not in str(first)
+    new = action(owner_view(client, key), "routine_service")
+    assert new["id"] != original and new["response"] is None and new["kind"] == "service_gap"
+    assert changes(db) == before + 1
+    events = db.scalars(select(Outbox).where(Outbox.event_type == "listing.changed")).all()
+    added = [
+        event.payload for event in events if "garage_invoice" in event.payload["documents_added"]
+    ]
+    assert len(added) == 1
+    assert {"badge": "car", "from": "yellow", "to": "grey"} in added[0]["badge_changes"]
+    replay = evaluate(client, key)
+    assert replay["evaluation_revision"] == first["evaluation_revision"]
+    assert "missed_service" not in str(replay)
+    assert changes(db) == before + 1
+
+    assert client.delete(f"{path}/documents/{doc}").is_success
+    restored = buyer.get(path).json()
+    assert restored["badges"][1]["headline_code"] == "missed_service"
+    previous = action(owner_view(client, key), "routine_service")
+    assert previous["id"] == original and previous["response"] == "missed_service"
+    assert evaluate(client, key)["evaluation_revision"] == restored["evaluation_revision"]
+    assert changes(db) == before + 2
