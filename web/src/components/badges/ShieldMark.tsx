@@ -15,7 +15,7 @@ const STROKES: Record<DisclosureGroup, string> = {
 
 const SIZES = {
   row: { width: 40, height: 45, numeral: 17 },
-  masthead: { width: 28, height: 32, numeral: 19 },
+  masthead: { width: 39, height: 44, numeral: 21 },
   card: { width: 20, height: 23, numeral: 19 },
 };
 
@@ -29,8 +29,8 @@ interface ShieldMarkProps {
   size: keyof typeof SIZES;
 }
 
-// Before 051 the shield carried only the badge's colour, on all three strokes alike.
-const LEGACY_TONES: Record<BadgeColour, string> = {
+// Legacy badges and the masthead summary use one published colour for the entire shield.
+const STATUS_TONES: Record<BadgeColour, string> = {
   green: "text-verified",
   yellow: "text-seller",
   red: "text-flag",
@@ -49,21 +49,23 @@ export function ShieldMark({ level, groups, colour, size }: ShieldMarkProps) {
   const { width, height, numeral } = SIZES[size];
   const earned = new Set(groups ?? []);
   const tone = (group: DisclosureGroup) =>
-    level === undefined ? LEGACY_TONES[colour] : strokeTone(earned.has(group), colour, groups !== undefined);
+    level === undefined ? STATUS_TONES[colour] : strokeTone(earned.has(group), colour, groups !== undefined);
+  const masthead = size === "masthead";
   return (
     <svg
-      className="flex-none"
+      className={cn("flex-none", masthead && (colour === "grey" ? "text-ink-muted" : STATUS_TONES[colour]))}
       width={width}
       height={height}
       viewBox="0 0 44 50"
       aria-hidden="true"
       data-shield-level={level === undefined ? "unknown" : (level ?? "dash")}
     >
+      {masthead && <path d="M4 9 L22 3 L40 9 V23 Q40 39 22 48 Q4 39 4 23 Z" />}
       {DISCLOSURE_GROUPS.map((group) => (
         <path
           key={group}
           d={STROKES[group]}
-          className={tone(group)}
+          className={masthead ? undefined : tone(group)}
           stroke="currentColor"
           strokeWidth={size === "row" ? 3.5 : 4.5}
           strokeLinecap="round"
