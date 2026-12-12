@@ -52,6 +52,7 @@ from listing.models import (
 from listing.registry import car_seat_count
 from listing.schemas import EvaluateOut
 from listing.trust_rank import rank_key
+from listing.vehicle_history import check_history
 
 internal_router = APIRouter(tags=["internal"])
 
@@ -181,6 +182,7 @@ def evaluate_in_transaction(
     *,
     document_before: str | None = None,
     document_after: str | None = None,
+    accepted_document: uuid.UUID | None = None,
 ) -> EvaluateOut:
     """Evaluate the current evidence while the caller holds the listing lock."""
     if listing.status == ListingStatus.checking.value:
@@ -188,6 +190,7 @@ def evaluate_in_transaction(
         if blocked is not None:
             return EvaluateOut(blocked=blocked)
 
+    check_history(db, listing, now, accepted_document=accepted_document)
     documents = read_documents(db, listing.id)
     evidence, inputs = load_colour_evidence(db, listing.id, now.date(), documents=documents)
     check = current_check(evidence, db.get(ListingColourReview, listing.id))

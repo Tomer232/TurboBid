@@ -92,6 +92,7 @@ from listing.seller_rules import (
     require_below_listing_limit,
     require_car_not_already_yours,
 )
+from listing.vehicle_history import check_history
 
 router = APIRouter(tags=["listings"])
 internal_router = APIRouter(tags=["internal"])
@@ -939,6 +940,8 @@ def transition(
     # Another delivery can finish storing a licence after this worker evaluated the listing.
     if body.to == ListingStatus.live and submission_licence_block(db, listing.id):
         raise ProblemError(409, "invalid_transition", "The vehicle licence blocks this listing.")
+    if body.to == ListingStatus.live:
+        check_history(db, listing, now, first_publication=True)
     old = listing.status
     reason = body.reason.model_dump()
     listing.status = body.to

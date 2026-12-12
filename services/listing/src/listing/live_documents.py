@@ -28,6 +28,7 @@ from listing.models import (
     Outbox,
 )
 from listing.schemas import CompleteDocumentCheckIn, LiveDocumentCheckOut, StartDocumentCheckIn
+from listing.withdrawal import withdraw_citations
 
 internal_router = APIRouter(tags=["internal"])
 CHECK_PATH = "/listings/{listing_id}/documents/{document_id}/checks/{document_attempt}"
@@ -182,6 +183,8 @@ def complete_document_check(
     if body.reading is not None:
         ensure_reading_document(body.reading, document_id)
         document_before = read_document_type(document)
+        if document_before is not None:
+            withdraw_citations(db, listing.id, document)
         status = replace_document_reading(db, listing, document, body.reading, now)
         document.reading_revision = body.revision
         if status == DocumentStatus.read:
@@ -200,6 +203,7 @@ def complete_document_check(
             now,
             document_before=document_before,
             document_after=document_after,
+            accepted_document=document.id,
         )
     db.commit()
     return _check_out(document)
