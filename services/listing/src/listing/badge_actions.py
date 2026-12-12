@@ -1,19 +1,21 @@
 """Private seller actions on badge evidence (spec 051c). Pure policy, no I/O.
 
-An action tells one seller what they can do about one gap or contradiction before it
-becomes public. Its identity comes from what is missing, the ownership episode and the
-last relevant evidence, never from the evaluation date, so a gap the seller dismissed does
-not come back tomorrow only because the daily cutoff moved.
+051a's evaluation names what is missing or contradicted; this module turns that into the
+seller's single action list. An action's identity comes from what is missing, the
+ownership episode and the last relevant evidence, never from the evaluation date, so a gap
+the seller dismissed does not come back tomorrow only because the daily cutoff moved.
 """
 
 from __future__ import annotations
 
-import calendar
 import hashlib
 import json
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Literal
+
+from listing.disclosure import ActionCandidate as EvaluatedCandidate
+from listing.disclosure import DisclosureEvaluation, PublicCoverage
 
 ActionKind = Literal["missing_evidence", "service_gap", "seller_conflict"]
 Choice = Literal[
@@ -24,9 +26,9 @@ Choice = Literal[
     "missed_service",
     "acknowledge_conflict",
 ]
+Consequence = Literal["disclosure_gain", "car_history", "seller_red", "service_question"]
 Precision = Literal["day", "month"]
 
-SERVICE_PROMPT_MONTHS = 24
 SERVICE_RESPONSES: frozenset[Choice] = frozenset(
     {"serviced_without_records", "stored_unused", "missed_service"}
 )
@@ -41,6 +43,30 @@ CHOICES_BY_KIND: dict[ActionKind, frozenset[Choice]] = {
 CONSEQUENTIAL: frozenset[Choice] = frozenset({"missed_service", "acknowledge_conflict"})
 # Once given, these answers stand: reopening cannot withdraw an adverse finding.
 FINAL: frozenset[Choice] = frozenset({"missed_service", "acknowledge_conflict"})
+# The seller's answer 051a reads as an explicit confirmation of missed care.
+MISSED_SERVICE_ANSWER = "no_service_performed"
+# A seller's mileage further than this from the newest accepted odometer photo is a
+# contradiction rather than a reading taken on another day.
+MILEAGE_CONTRADICTION_KM = 1_000
+DOCUMENTS_FOR_ITEM: dict[str, tuple[str, ...]] = {
+    "vehicle_licence": ("vehicle_licence",),
+    "odometer_photo": ("odometer_photo",),
+    "ownership_date": ("vehicle_licence",),
+    "claims_history": ("claims_report",),
+    "routine_service": ("garage_invoice",),
+    "photo_colour": ("vehicle_licence",),
+    "mileage": ("odometer_photo",),
+    "seller.licence_colour_mismatch": ("vehicle_licence",),
+    "seller.licence_ownership_date_mismatch": ("vehicle_licence",),
+}
+GROUPS_FOR_ITEM: dict[str, frozenset[str]] = {
+    "vehicle_licence": frozenset({"seller.basics"}),
+    "odometer_photo": frozenset({"seller.basics"}),
+    "ownership_date": frozenset({"seller.service", "seller.claims"}),
+    "claims_history": frozenset({"seller.claims", "car"}),
+    "routine_service": frozenset({"seller.service"}),
+    "photo_colour": frozenset({"seller.basics"}),
+}
 
 
 @dataclass(frozen=True, order=True)
@@ -67,7 +93,7 @@ class SourceValue:
 
 @dataclass(frozen=True)
 class ActionCandidate:
-    """One gap or contradiction found while evaluating, before deduplication."""
+    """One gap or contradiction, before deduplication."""
 
     kind: ActionKind
     reason_code: str
@@ -99,6 +125,16 @@ class Action:
     blocking: bool
     prompt: bool
     allowed_choices: frozenset[Choice] = field(default_factory=frozenset)
+
+    @property
+    def consequence(self) -> Consequence:
+        if self.kind == "seller_conflict":
+            return "seller_red"
+        if self.kind == "service_gap":
+            return "service_question"
+        if any(group.startswith("seller.") for group in self.affected_groups):
+            return "disclosure_gain"
+        return "car_history"
 
 
 @dataclass(frozen=True)
@@ -140,136 +176,134 @@ def gap_identity(candidate: ActionCandidate) -> str:
     return digest[:32]
 
 
-def ownership_episode(start: DatePoint | None) -> str:
-    if start is None:
+def ownership_episode(coverage: PublicCoverage) -> str:
+    if coverage.ownership_since is None:
         return "unknown"
-    return f"{start.on.isoformat()}/{start.precision}"
+    return f"{coverage.ownership_since.isoformat()}/{coverage.ownership_precision}"
 
 
-# ---------- the service gap (051 §2.3, C-17) ----------
+# ---------- from 051a's evaluation ----------
 
 
-def add_months(on: date, months: int) -> date:
-    """Calendar months, clamped to the last day of a shorter month."""
-    month_index = on.month - 1 + months
-    year, month = on.year + month_index // 12, month_index % 12 + 1
-    return date(year, month, min(on.day, calendar.monthrange(year, month)[1]))
+def candidates_from(
+    evaluation: DisclosureEvaluation, mileage: ActionCandidate | None = None
+) -> list[ActionCandidate]:
+    """Every action candidate of one evaluation, plus a seller mileage contradiction."""
+    coverage = evaluation.seller.coverage
+    episode = ownership_episode(coverage)
+    found = [_from_evaluated(item, evaluation, episode) for item in evaluation.actions]
+    quiet = _quiet_service_gap(evaluation, episode)
+    return [*found, *([quiet] if quiet else []), *([mileage] if mileage else [])]
 
 
-def service_candidate(
-    ownership_start: DatePoint | None,
-    last_eligible_visit: date | None,
-    last_visit_ref: str | None,
-    today: date,
-) -> ActionCandidate | None:
-    """The service action for this ownership, or None when there is nothing to show.
-
-    Within 24 calendar months of the later of ownership start and the last eligible
-    routine visit the gap is shown quietly; one day later the seller is asked once. With
-    neither date known there is no anchor to measure from: ownership clarification is a
-    separate action.
-    """
-    start = _lower_bound(ownership_start)
-    visit = DatePoint(last_eligible_visit) if last_eligible_visit else None
-    anchors = [point for point in (start, visit) if point is not None]
-    if not anchors:
-        return None
-    anchor = max(anchors)
-    # A month-precision start could be its last day: never ask before 24 months can be sure.
-    due = add_months(_upper_bound(anchor), SERVICE_PROMPT_MONTHS)
-    if last_eligible_visit is not None and today <= due:
-        return None  # the visit earns the service segment
-    overdue = today > due
-    return ActionCandidate(
-        kind="service_gap" if overdue else "missing_evidence",
-        reason_code="service_gap" if overdue else "service_not_shown",
-        item="routine_service",
-        episode=ownership_episode(ownership_start),
-        last_evidence=last_visit_ref,
-        affected_groups=frozenset({"seller.service"}),
-        document_types=("garage_invoice",),
-        missing=(Period(_gap_start(anchor, last_eligible_visit), DatePoint(today)),),
-        prompt=overdue,
-    )
-
-
-def _lower_bound(point: DatePoint | None) -> DatePoint | None:
-    if point is None or point.precision == "day":
-        return point
-    return DatePoint(point.on.replace(day=1), "month")
-
-
-def _upper_bound(point: DatePoint) -> date:
-    if point.precision == "day":
-        return point.on
-    return point.on.replace(day=calendar.monthrange(point.on.year, point.on.month)[1])
-
-
-def _gap_start(anchor: DatePoint, last_visit: date | None) -> DatePoint:
-    # The missing period starts the day after a visit, and when ownership began.
-    if anchor.on == last_visit:
-        return DatePoint(anchor.on + timedelta(days=1))
-    return anchor
-
-
-# ---------- claims and contradictions (051 §2.4, L-5 to L-7) ----------
-
-
-def claims_candidate(
-    ownership_start: DatePoint | None,
-    uncovered: tuple[Period, ...],
-    last_claims_evidence: str | None,
-) -> ActionCandidate | None:
-    """One request for every uncovered part of this ownership's claims window. The window
-    never starts before ownership, so a previous owner's papers are never asked for."""
-    if not uncovered:
-        return None
+def _from_evaluated(
+    item: EvaluatedCandidate, evaluation: DisclosureEvaluation, episode: str
+) -> ActionCandidate:
+    coverage = evaluation.seller.coverage
+    missing = (_period(item.period.start, item.period.end, coverage),) if item.period else ()
+    if item.item == "resolve_conflict":
+        return _licence_conflict(item.rule_ids[0], evaluation, episode)
+    if item.item == "routine_service":
+        latest = coverage.latest_visit
+        return ActionCandidate(
+            kind="service_gap",
+            reason_code="service_gap",
+            item=item.item,
+            episode=episode,
+            last_evidence=latest.isoformat() if latest else None,
+            affected_groups=GROUPS_FOR_ITEM[item.item],
+            document_types=DOCUMENTS_FOR_ITEM[item.item],
+            missing=missing,
+        )
     return ActionCandidate(
         kind="missing_evidence",
-        reason_code="claims_period_uncovered",
-        item="claims_report",
-        episode=ownership_episode(ownership_start),
-        last_evidence=last_claims_evidence,
-        affected_groups=frozenset({"seller.claims", "car"}),
-        document_types=("claims_report",),
-        missing=uncovered,
+        reason_code=f"{item.item}_missing",
+        item=item.item,
+        episode=episode,
+        last_evidence=_last_claims_evidence(coverage) if item.item == "claims_history" else None,
+        affected_groups=GROUPS_FOR_ITEM[item.item],
+        document_types=DOCUMENTS_FOR_ITEM[item.item],
+        missing=missing,
     )
 
 
-def conflict_candidate(
-    field_name: str,
-    seller_value: str | int,
-    evidence: SourceValue,
-    episode: str,
-    *,
-    blocking: bool,
+def _licence_conflict(
+    rule_id: str, evaluation: DisclosureEvaluation, episode: str
 ) -> ActionCandidate:
-    """A seller's entry that contradicts verified evidence, with both sources shown."""
+    """A licence that contradicts the registry: both values, as 051a's reason states them."""
+    reason = next(item for item in evaluation.seller.reasons if item.rule_id == rule_id)
     return ActionCandidate(
         kind="seller_conflict",
-        reason_code=f"{field_name}_contradicts_{evidence.source}",
-        item=field_name,
+        reason_code=rule_id.removeprefix("seller."),
+        item=rule_id,
         episode=episode,
         last_evidence=None,
         affected_groups=frozenset({"seller.basics"}),
-        document_types=(evidence.document_type,) if evidence.document_type else (),
-        source_values=(SourceValue("seller", field_name, seller_value), evidence),
-        blocking=blocking,
+        document_types=DOCUMENTS_FOR_ITEM[rule_id],
+        source_values=(
+            SourceValue("document", rule_id, str(reason.params["licence"]), "vehicle_licence"),
+            SourceValue("registry", rule_id, str(reason.params["registry"])),
+        ),
     )
 
 
-def acknowledged_conflicts(
-    candidates: list[ActionCandidate], acknowledged_keys: frozenset[str]
-) -> frozenset[str]:
-    """The current conflicts the seller acknowledged. An acknowledgement covers exactly the
-    conflict it was given for: a corrected or replaced value has another key, and a
-    blocking conflict can never be acknowledged away."""
-    return frozenset(
-        candidate.gap_key
-        for candidate in candidates
-        if candidate.kind == "seller_conflict"
-        and not candidate.blocking
-        and candidate.gap_key in acknowledged_keys
+def _quiet_service_gap(evaluation: DisclosureEvaluation, episode: str) -> ActionCandidate | None:
+    """Within 24 months of ownership or the last visit an unearned service segment is
+    shown without a request, warning or notification (051 §7)."""
+    seller, coverage = evaluation.seller, evaluation.seller.coverage
+    asked = any(item.item == "routine_service" for item in evaluation.actions)
+    if "service" in seller.earned or asked or coverage.ownership_since is None:
+        return None
+    latest = coverage.latest_visit
+    start = (
+        DatePoint(latest + timedelta(days=1))
+        if latest
+        else DatePoint(coverage.ownership_since, coverage.ownership_precision or "day")
+    )
+    return ActionCandidate(
+        kind="missing_evidence",
+        reason_code="routine_service_not_shown",
+        item="routine_service",
+        episode=episode,
+        last_evidence=latest.isoformat() if latest else None,
+        affected_groups=GROUPS_FOR_ITEM["routine_service"],
+        document_types=DOCUMENTS_FOR_ITEM["routine_service"],
+        missing=(Period(start, DatePoint(evaluation.evaluated_on)),),
+        prompt=False,
+    )
+
+
+def _period(start: date, end: date, coverage: PublicCoverage) -> Period:
+    month_start = coverage.ownership_precision == "month" and start == coverage.ownership_since
+    return Period(DatePoint(start, "month" if month_start else "day"), DatePoint(end))
+
+
+def _last_claims_evidence(coverage: PublicCoverage) -> str | None:
+    covered_until = max((part.end for part in coverage.covered), default=None)
+    return covered_until.isoformat() if covered_until else None
+
+
+def mileage_contradiction(
+    seller_km: int | None, odometer_km: int | None, episode: str
+) -> ActionCandidate | None:
+    """The seller's mileage against the newest accepted odometer photo. Within the
+    tolerance the two are the same reading; beyond it the seller sees both sources."""
+    if seller_km is None or odometer_km is None:
+        return None
+    if abs(seller_km - odometer_km) <= MILEAGE_CONTRADICTION_KM:
+        return None
+    return ActionCandidate(
+        kind="seller_conflict",
+        reason_code="mileage_contradicts_odometer",
+        item="mileage",
+        episode=episode,
+        last_evidence=None,
+        affected_groups=frozenset({"seller.basics"}),
+        document_types=DOCUMENTS_FOR_ITEM["mileage"],
+        source_values=(
+            SourceValue("seller", "mileage", seller_km),
+            SourceValue("document", "mileage", odometer_km, "odometer_photo"),
+        ),
     )
 
 
@@ -277,7 +311,7 @@ def acknowledged_conflicts(
 
 
 def merge_candidates(candidates: list[ActionCandidate]) -> list[Action]:
-    """One action per gap, however many badges or groups need the same evidence."""
+    """One action per gap, however many badges, groups or periods need the same evidence."""
     merged: dict[str, Action] = {}
     for candidate in candidates:
         key = candidate.gap_key
@@ -315,6 +349,18 @@ def _union(first: tuple[str, ...], second: tuple[str, ...]) -> tuple[str, ...]:
 def _display_order(action: Action) -> tuple[int, str, str]:
     rank = {"seller_conflict": 0, "service_gap": 1, "missing_evidence": 2}[action.kind]
     return rank, action.item, action.gap_key
+
+
+def unacknowledged_conflicts(actions: list[Action], acknowledged: frozenset[str]) -> list[Action]:
+    """Contradictions the seller has not acknowledged. An acknowledgement covers exactly the
+    conflict it was given for: a corrected or replaced value has another key, and a
+    blocking conflict can never be acknowledged away."""
+    return [
+        action
+        for action in actions
+        if action.kind == "seller_conflict"
+        and (action.blocking or action.gap_key not in acknowledged)
+    ]
 
 
 # ---------- choices ----------
