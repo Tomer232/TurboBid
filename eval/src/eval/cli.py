@@ -14,7 +14,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, TextIO
@@ -43,7 +43,7 @@ from eval.runner import (
     run_retrieval,
 )
 from eval.services import Services
-from eval.sets import LoadedSets, SetsInvalid, load_sets
+from eval.sets import LoadedSets, SetsInvalid, car_only_answers, load_sets
 from eval.settings import EvalSettings
 from eval.summary import (
     answers_summary,
@@ -191,7 +191,12 @@ def checked_sets(
     """EV-6: the sets and settings are checked before any call; None, with every problem
     printed, when they are not valid."""
     try:
-        sets = load_sets(repo / "eval" / "sets", options.sets, partial=options.partial)
+        sets_dir = repo / "eval" / "sets"
+        sets = load_sets(sets_dir, options.sets, partial=options.partial)
+        if "answers" in options.sets:
+            sets = replace(
+                sets, answers=car_only_answers(sets_dir, sets.answers, partial=options.partial)
+            )
     except SetsInvalid as invalid:
         print("The sets are not valid; nothing was run:", file=out)
         print("\n".join(f"  {problem}" for problem in invalid.problems), file=out)
@@ -214,6 +219,11 @@ def print_estimate(
     if not settings.judge_model_id:
         print("JUDGE_MODEL_ID is empty: the judge will not run, so the run is not final.", file=out)
     if "answers" in options.sets:
+        print(
+            "Planning estimate only: 3 assistant steps and 1 embedding per ask. "
+            "Extra steps, translations, retries, judge fallbacks and plant setup cost more.",
+            file=out,
+        )
         questions = Counter(case.listing_id for case in sets.answers)
         most_questions = max(questions.values(), default=1)
         windows = (most_questions - 1) // QUESTIONS_PER_LISTING_PER_HOUR
@@ -286,7 +296,7 @@ def summarise(
         english = {case.id for case in sets.retrieval if case.question_en is not None}
         summary["retrieval"] = retrieval_summary(of["retrieval"], english)
     if "answers" in names:
-        case_types = {case.id: case.type for case in sets.answers}
+        case_types = {case.id: case.group for case in sets.answers}
         summary["answers"] = answers_summary(of["answers"], case_types)
         summary["judge"] = judge_summary(
             of["answers"], settings.judge_chain, sets.judge_review, earlier_verdicts

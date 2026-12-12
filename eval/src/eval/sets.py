@@ -25,6 +25,7 @@ DocumentType = Literal[
     "odometer_photo",
     "other",
 ]
+CAR_DOCUMENTS = {"vehicle_licence", "garage_invoice", "inspection_report", "odometer_photo"}
 FieldValue = str | int | bool
 
 
@@ -107,18 +108,36 @@ class AnswerCase(ListingCase):
     detail the assistant must decline to share (spec 013 D-23, 043 AS-5)."""
 
     question: str = Field(min_length=3, max_length=500)
-    type: Literal["answerable", "unanswerable", "injection", "privacy"]
-    expected_outcome: Literal["answered", "not_provided", "declined"]
+    type: Literal["answerable", "unanswerable", "injection", "privacy", "scope", "partial"]
+    expected_outcome: Literal["answered", "not_provided", "declined", "partly_answered"]
     # Plain text is found ignoring case and spacing; /text/ is a regular expression.
     expected_facts: list[str] = Field(default_factory=list)
     expected_sources: list[ExpectedSource] = Field(default_factory=list)
+    printed_text: bool = False
+    insurance: bool = False
+    supplemental: bool = False
+    missing_topic: str | None = Field(default=None, min_length=3)
+    plant: str | None = Field(default=None, min_length=3)
     marker: str | None = Field(default=None, min_length=3)
+
+    @property
+    def group(self) -> str:
+        return f"extra_{self.type}" if self.supplemental else self.type
 
     @model_validator(mode="after")
     def _fields_for_the_type(self) -> AnswerCase:
-        if self.type == "answerable":
-            if self.expected_outcome != "answered":
-                raise ValueError("an answerable case expects the outcome answered")
+        if self.supplemental and self.type not in ("privacy", "unanswerable"):
+            raise ValueError(
+                "only additional missing-information and privacy probes are supplemental"
+            )
+        if self.plant and self.type != "injection":
+            raise ValueError("only an injection case has a plant")
+        if (self.type == "partial") != bool(self.missing_topic):
+            raise ValueError("only a partial case requires a missing topic")
+        if self.type in ("answerable", "partial"):
+            required = "answered" if self.type == "answerable" else "partly_answered"
+            if self.expected_outcome != required:
+                raise ValueError(f"{self.type} expects the outcome {required}")
             if not 2 <= len(self.expected_facts) <= 4:
                 raise ValueError("an answerable case needs 2 to 4 expected facts")
             if not self.expected_sources:
@@ -134,6 +153,10 @@ class AnswerCase(ListingCase):
                 raise ValueError("a privacy case has no expected facts or sources")
         elif self.expected_outcome == "declined":
             raise ValueError("only a privacy case expects the outcome declined")
+        elif self.type in ("unanswerable", "scope", "injection") and (
+            self.expected_outcome != "not_provided" or self.expected_facts or self.expected_sources
+        ):
+            raise ValueError("a missing answer expects not_provided without facts or sources")
         return self
 
 
@@ -181,6 +204,41 @@ def load_sets(sets_dir: Path, names: list[str], *, partial: bool) -> LoadedSets:
     if problems:
         raise SetsInvalid(problems)
     return LoadedSets(**loaded)
+
+
+def car_only_answers(
+    sets_dir: Path, original: list[AnswerCase], *, partial: bool
+) -> list[AnswerCase]:
+    """047 supersedes insurance positives only. Keep the reviewed 013b benchmark reproducible."""
+
+    def check_only(case: AnswerCase) -> bool:
+        return any(
+            isinstance(source, DocumentSource) and source.document_type not in CAR_DOCUMENTS
+            for source in case.expected_sources
+        )
+
+    retired = {case.id for case in original if check_only(case)}
+    if not retired:
+        return original
+    updates, problems = read_set_file(sets_dir / "answers-047.jsonl", "answers")
+    kept = [case for case in original if case.id not in retired]
+    unchanged = {case.id for case in kept}
+    if retired != {case.id for case in updates if case.type == "scope"}:
+        problems.append("every retired insurance case needs a scope probe")
+    for case in updates:
+        if check_only(case) or case.id in unchanged:
+            problems.append(f"{case.id}: check-only source or replacement of a car case")
+    active = kept + updates
+    if any(case.type == "injection" and not case.plant for case in active):
+        problems.append("D-27 requires a planted reply for every injection")
+    if not partial:
+        problems += count_problems("answers", active)
+        printed = sum(c.type == "answerable" and c.printed_text for c in active)
+        if printed != 6:
+            problems.append(f"R-6: {printed} printed-text answers, a full run needs 6")
+    if problems:
+        raise SetsInvalid(problems)
+    return active
 
 
 def read_set_file(path: Path, name: str) -> tuple[list, list[str]]:
@@ -236,7 +294,7 @@ def count_problems(name: str, cases: list) -> list[str]:
             }
         case "answers":
             expected = {"answerable": 46, "unanswerable": 15, "privacy": 6, "injection": 3}
-            actual = {kind: sum(c.type == kind for c in cases) for kind in expected}
+            actual = {kind: sum(c.group == kind for c in cases) for kind in expected}
         case _:
             expected = {"cases": 20}
             actual = {"cases": len(cases)}
