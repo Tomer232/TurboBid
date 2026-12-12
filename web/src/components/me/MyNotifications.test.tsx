@@ -41,6 +41,8 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+// The stored email of a sale names the other party's address (009); the web never shows it.
+const PRIVATE_EMAIL = "dealer@example.test";
 const USER: UserOut = { id: "user-a", display_name: "Dana", locale: "he" };
 const API = "/api/listing/users/me/notifications";
 const COUNT_URL = `${API}?page=1&page_size=1`;
@@ -50,13 +52,15 @@ const FIRST: MyNotificationOut = {
   kind: "question_for_seller",
   listing_id: "listing-a",
   listing_title: { en: "Family car", he: "רכב משפחתי" },
-  subject: "שאלה על הרכב שלך",
-  body: "<b>Was it serviced?</b> dealer@example.test",
+  subject: `Write to ${PRIVATE_EMAIL}`,
+  body: `<b>Was it serviced?</b> Buyer: Dana (${PRIVATE_EMAIL})`,
   read: false,
   created_at: "2026-12-05T15:09:00Z",
   path: "listings/listing-a#questions-heading",
 };
 const READ_URL = `${API}/${FIRST.id}/read`;
+const FIRST_DETAILS = "A buyer asked about your car. Your reply appears on the listing for every buyer.";
+const SECOND_DETAILS = "Your listing did not pass its checks, so it is not live yet. Open it to see what to fix.";
 const SECOND: MyNotificationOut = {
   ...FIRST,
   id: "second",
@@ -71,8 +75,24 @@ function page(items: MyNotificationOut[], extras: Partial<MyNotificationPage> = 
   return { items, page: 1, page_size: 20, total: items.length, unread_count: 0, ...extras };
 }
 
+const KINDS = [
+  "listing_live", "check_failed", "outbid", "question_for_seller", "question_answered",
+  "auction_won", "auction_sold", "auction_unsold", "bid_received", "listing_changed",
+] as const;
+
+function detailsOf(locale: "en" | "he", kind: (typeof KINDS)[number]): string {
+  return { en: english, he: hebrew }[locale].notifications.kinds[kind].details;
+}
+
 const RECENT_URL = `${API}?page=1&page_size=5`;
 const READ_ALL_URL = `${API}/read`;
+
+function expectNoStoredEmail(): void {
+  const text = document.body.innerHTML;
+  expect(text).not.toContain(PRIVATE_EMAIL);
+  expect(text).not.toContain(FIRST.subject);
+  expect(text).not.toContain("Was it serviced?");
+}
 
 function urlsOf(fetchMock: { mock: { calls: unknown[][] } }): unknown[] {
   return fetchMock.mock.calls.map(([url]) => url);
@@ -284,15 +304,35 @@ describe("my notifications", () => {
     expect(toggles[0].querySelector("bdi")).toHaveTextContent(FIRST.listing_title[locale]);
     expect(within(rows[0]).getByText(date)).toHaveAttribute("dir", "ltr");
     // Details stay collapsed until a row is expanded.
-    for (const row of rows) expect(within(row).getByText(FIRST.body)).not.toBeVisible();
+    expect(within(rows[0]).getByText(detailsOf(locale, "question_for_seller"))).not.toBeVisible();
+    expect(within(rows[1]).getByText(detailsOf(locale, "check_failed"))).not.toBeVisible();
+    expectNoStoredEmail();
   });
 
-  it.each(["en", "he"] as const)("NL-6.a / AC-5: every notification kind has a %s title and car description", (locale) => {
+  it.each(["en", "he"] as const)("NL-6.a / AC-5: every notification kind has a %s title, car description, details and action", (locale) => {
     const kinds = { en: english, he: hebrew }[locale].notifications.kinds;
-    expect(kinds).toEqual(Object.fromEntries([
-      "listing_live", "check_failed", "outbid", "question_for_seller", "question_answered",
-      "auction_won", "auction_sold", "auction_unsold", "bid_received", "listing_changed",
-    ].map((kind) => [kind, { title: expect.any(String), description: expect.stringContaining("<foreign>{car}</foreign>") }])));
+    expect(kinds).toEqual(Object.fromEntries(KINDS.map((kind) => [kind, {
+      title: expect.any(String),
+      description: expect.stringContaining("<foreign>{car}</foreign>"),
+      // Fixed text: no placeholder can carry stored email values into the page.
+      details: expect.stringMatching(/^[^{}<>@]+$/),
+      action: expect.stringMatching(/^[^{}<>@]+$/),
+    }])));
+  });
+
+  it.each(["en", "he"] as const)("NL-6.a, spec 040 security: every kind expanded in %s shows its details, never the stored email", async (locale) => {
+    const items = KINDS.map((kind, index) => ({ ...FIRST, id: `item-${index}`, kind, read: true }));
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(200, page(items)));
+    renderInApp(<MyNotifications />, { user: USER, locale });
+    const user = userEvent.setup();
+    const rows = await screen.findAllByRole("listitem");
+    for (const [index, kind] of KINDS.entries()) {
+      await user.click(within(rows[index]).getByRole("button"));
+      expect(within(rows[index]).getByText(detailsOf(locale, kind))).toBeVisible();
+      const catalogue = { en: english, he: hebrew }[locale].notifications.kinds[kind];
+      expect(within(rows[index]).getByRole("link", { name: catalogue.action })).toHaveAttribute("href", `/${locale}/${FIRST.path}`);
+    }
+    expectNoStoredEmail();
   });
 
   it("NL-7 / AC-6: opening marks nothing; expanding unread shows details, posts once and updates the bell", async () => {
@@ -313,9 +353,9 @@ describe("my notifications", () => {
     const user = userEvent.setup();
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    // The stored email text shows as text, never as markup.
-    expect(within(rows[0]).getByText(FIRST.body)).toBeVisible();
-    expect(within(rows[0]).getByRole("link", { name: "Go to the page" })).toHaveAttribute("href", `/en/${FIRST.path}`);
+    expect(within(rows[0]).getByText(FIRST_DETAILS)).toBeVisible();
+    expect(within(rows[0]).getByRole("link", { name: "Reply on your listing" })).toHaveAttribute("href", `/en/${FIRST.path}`);
+    expectNoStoredEmail();
     expect(urlsOf(fetchMock)).toEqual([COUNT_URL, LIST_URL, READ_URL]);
     expect(fetchMock.mock.calls[2][1]?.method).toBe("POST");
     mark.resolve(jsonResponse(200, { unread_count: 2 }));
@@ -325,7 +365,8 @@ describe("my notifications", () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await user.click(within(rows[1]).getByRole("button"));
-    expect(within(rows[1]).getByRole("link", { name: "Go to the page" })).toHaveAttribute("href", `/en/${SECOND.path}`);
+    expect(within(rows[1]).getByText(SECOND_DETAILS)).toBeVisible();
+    expect(within(rows[1]).getByRole("link", { name: "Fix your listing" })).toHaveAttribute("href", `/en/${SECOND.path}`);
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(navigation.router.push).not.toHaveBeenCalled();
   });
@@ -341,7 +382,7 @@ describe("my notifications", () => {
 
     const rows = await screen.findAllByRole("listitem");
     expect(within(rows[0]).getByRole("button")).toHaveAttribute("aria-expanded", "true");
-    expect(within(rows[0]).getByText(FIRST.body)).toBeVisible();
+    expect(within(rows[0]).getByText(FIRST_DETAILS)).toBeVisible();
     expect(within(rows[1]).getByRole("button")).toHaveAttribute("aria-expanded", "false");
     await screen.findByRole("button", { name: "1 unread notification" });
     expect(within(rows[0]).queryByText("Unread")).toBeNull();
@@ -352,6 +393,31 @@ describe("my notifications", () => {
     expect(within(rows[0]).getByRole("button")).toHaveAttribute("aria-expanded", "true");
     expect(within(rows[1]).getByRole("button")).toHaveAttribute("aria-expanded", "true");
     expect(urlsOf(fetchMock).filter((url) => String(url).endsWith("/read"))).toEqual([READ_URL, `${API}/${SECOND.id}/read`]);
+  });
+
+  it("NL-7: choosing the same popup item again reopens its row after it was collapsed", async () => {
+    navigation.query = `open=${FIRST.id}`;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (url === COUNT_URL) return jsonResponse(200, { unread_count: 1 });
+      if (url === LIST_URL) return jsonResponse(200, page([FIRST], { unread_count: 1 }));
+      if (url === RECENT_URL) return jsonResponse(200, page([FIRST], { page_size: 5, unread_count: 1 }));
+      return jsonResponse(200, { unread_count: 0 });
+    });
+    renderInApp(<StrictMode><SiteHeader /><MyNotifications /></StrictMode>, { user: USER });
+    const toggle = within((await screen.findAllByRole("listitem"))[0]).getByRole("button");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: "Notifications" });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(screen.getByRole("button", { name: "Notifications" }));
+    await user.click(await within(await screen.findByRole("dialog")).findByRole("link", { name: /New question/ }));
+    // The URL is already `?open=first`, so the navigation alone would change nothing.
+    expect(navigation.router.push).toHaveBeenCalledExactlyOnceWith(`/en/me/notifications?open=${FIRST.id}`);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(FIRST_DETAILS)).toBeVisible();
+    expect(urlsOf(fetchMock).filter((url) => String(url).endsWith("/read"))).toEqual([READ_URL]);
   });
 
   it("NL-7: ignores a count that returns after an item is marked", async () => {
@@ -376,7 +442,7 @@ describe("my notifications", () => {
     });
     renderInApp(<MyNotifications />, { user: USER });
     await userEvent.setup().click(await screen.findByRole("button", { name: /New question/ }));
-    expect(screen.getByRole("link", { name: "Go to the page" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Reply on your listing" })).toBeVisible();
     await waitFor(() => expect(urlsOf(fetchMock)).toEqual([LIST_URL, READ_URL]));
     expect(screen.getByText("Unread")).toBeVisible();
   });

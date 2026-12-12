@@ -59,18 +59,67 @@
     "mark_all_read": "Mark all as read",
     "loading": "Loading notifications",
     "view_all": "View all notifications",
-    "open_page": "Go to the page",
     "kinds": {
-      "listing_live": { "title": "Your auction is live", "description": "for <foreign>{car}</foreign>" },
-      "check_failed": { "title": "Checks failed", "description": "for <foreign>{car}</foreign>" },
-      "outbid": { "title": "You were outbid", "description": "on <foreign>{car}</foreign>" },
-      "question_for_seller": { "title": "New question", "description": "about <foreign>{car}</foreign>" },
-      "question_answered": { "title": "Your question was answered", "description": "about <foreign>{car}</foreign>" },
-      "auction_won": { "title": "You won the auction", "description": "for <foreign>{car}</foreign>" },
-      "auction_sold": { "title": "Sale complete", "description": "for <foreign>{car}</foreign>" },
-      "auction_unsold": { "title": "Auction ended without a sale", "description": "for <foreign>{car}</foreign>" },
-      "bid_received": { "title": "New bid", "description": "on <foreign>{car}</foreign>" },
-      "listing_changed": { "title": "Listing updated", "description": "for <foreign>{car}</foreign>" }
+      "listing_live": {
+        "title": "Your auction is live",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "Bidding is open. Follow new bids and answer buyers' questions on your listing.",
+        "action": "See your listing"
+      },
+      "check_failed": {
+        "title": "Checks failed",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "Your listing did not pass its checks, so it is not live yet. Open it to see what to fix.",
+        "action": "Fix your listing"
+      },
+      "outbid": {
+        "title": "You were outbid",
+        "description": "on <foreign>{car}</foreign>",
+        "details": "Another buyer bid more than you. Bid again before the auction ends to lead again.",
+        "action": "Bid again"
+      },
+      "question_for_seller": {
+        "title": "New question",
+        "description": "about <foreign>{car}</foreign>",
+        "details": "A buyer asked about your car. Your reply appears on the listing for every buyer.",
+        "action": "Reply on your listing"
+      },
+      "question_answered": {
+        "title": "Your question was answered",
+        "description": "about <foreign>{car}</foreign>",
+        "details": "The seller replied to your question. The reply is on the listing.",
+        "action": "Read the reply"
+      },
+      "auction_won": {
+        "title": "You won the auction",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "Your bid won. The final price is on the listing, and the email we sent you has the seller's contact details for arranging the sale.",
+        "action": "See the listing"
+      },
+      "auction_sold": {
+        "title": "Sale complete",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "Your car sold. The final price is on the listing, and the email we sent you has the buyer's contact details for arranging the sale.",
+        "action": "See the listing"
+      },
+      "auction_unsold": {
+        "title": "Auction ended without a sale",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "The auction closed without a sale. The listing shows how it ended.",
+        "action": "See the listing"
+      },
+      "bid_received": {
+        "title": "New bid",
+        "description": "on <foreign>{car}</foreign>",
+        "details": "A buyer bid on your car. The listing shows the highest bid and the time left.",
+        "action": "See your listing"
+      },
+      "listing_changed": {
+        "title": "Listing updated",
+        "description": "for <foreign>{car}</foreign>",
+        "details": "There is new information, such as documents or checks, on a car you bid on. Review it before you bid again.",
+        "action": "See the listing"
+      }
     }
   },
   "language": {
