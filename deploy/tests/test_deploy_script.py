@@ -134,6 +134,7 @@ class Machine:
             "TURBOBID_REPO_URL": str(self.origin),
             "TURBOBID_ROOT": str(self.root),
             "TURBOBID_CONFIG_DIR": str(self.config_dir),
+            "TURBOBID_RUNTIME_DIR": str(self.tmp),
             "TURBOBID_UNIT_DIR": str(self.tmp / "units"),
             "TURBOBID_PROXY_CONFIG": str(self.tmp / "Caddyfile"),
             "TURBOBID_USER": getpass.getuser(),
@@ -197,6 +198,25 @@ def test_h4_environment_file_is_private_and_complete(machine: Machine) -> None:
     assert (machine.config_dir / "proxy.env").read_text() == "SITE_ADDRESS=':80'\n"
 
 
+def test_build_cannot_replace_privileged_helpers(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(
+        STUBS,
+        "uv",
+        """
+echo 'raise SystemExit(1)' > deploy/write_environment.py
+echo 'raise SystemExit(1)' > deploy/publication_mode.py
+echo 'exit 1' > deploy/install_configuration.sh
+echo 'exit 1' > deploy/backup.sh
+""",
+    )
+    result = machine.deploy(machine.commit())
+    assert result.returncode == 0, result.stderr
+    expected = (DEPLOY_DIR / "backup.sh").read_bytes()
+    assert (machine.config_dir / "backup.sh").read_bytes() == expected
+
+
 def test_ac4_unhealthy_deploy_rolls_back_and_fails(machine: Machine) -> None:
     """AC-4, D-4: a release that never becomes healthy is switched back, with its logs."""
     assert machine.deploy(machine.commit()).returncode == 0
@@ -226,6 +246,24 @@ def test_d4_failed_step_before_the_switch_leaves_current_alone(machine: Machine)
     assert (machine.root / "current").resolve() == good_release
     assert machine.releases() == [good_release]
     assert machine.stub_calls().count("systemctl restart") == 1
+
+
+@pytest.mark.parametrize("failure", ["migration", "health"])
+def test_d4_restore_both_settings_files(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    assert machine.deploy(machine.commit()).returncode == 0
+    original = (machine.root / "current").resolve()
+    files = [machine.config_dir / name for name in ("turbobid.env", "proxy.env")]
+    before = [path.read_bytes() for path in files]
+    monkeypatch.setitem(STUBS, "aws", STUBS["aws"].replace(":80", ":8080"))
+    if failure == "migration":
+        write_executable(machine.origin / ".venv/bin/alembic", "exit 1")
+    result = machine.deploy(machine.commit(health="unhealthy"))
+    assert result.returncode != 0
+    assert ("run the migrations" if failure == "migration" else "check health") in result.stderr
+    assert [path.read_bytes() for path in files] == before
+    assert (machine.root / "current").resolve() == original
 
 
 def test_ac5_service_without_its_directory_is_skipped(machine: Machine) -> None:

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Nightly database dump to S3 (spec 011, H-6), run as root by turbobid-backup.service through
-# with_environment.sh (for FILES_BUCKET and AWS_REGION). Keeps the newest seven dumps.
+# Nightly database dump to S3 (spec 011, H-6), run as root by turbobid-backup.service with
+# the root-owned backup.env (FILES_BUCKET and AWS_REGION). Keeps the newest seven dumps.
 #
 # The data of the `registry` schema is left out: it reloads from data.gov.il (the nightly
 # sync, or J-1 in infra/README.md). Its tables are still dumped, empty, so a restore gives

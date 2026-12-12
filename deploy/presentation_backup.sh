@@ -3,6 +3,20 @@ sql() {
   runuser -u postgres -- psql -X -qAt -v ON_ERROR_STOP=1 -d "$1" -c "$2"
 }
 
+check_versions() {
+  local versions
+  step="check 051 migration versions and pending catalogue refresh ($1)"
+  versions=$(sql turbobid "SELECT (SELECT version_num FROM agent.alembic_version),
+    (SELECT version_num FROM listing.alembic_version),
+    (SELECT count(*) FROM listing.badge_catalogue_upgrade)")
+  # The only partial states follow agent first, then listing 0028 through 0030.
+  case "$1:$versions" in
+    before:0004\|0027\|0|before:0005\|002[789]\|0) return 0 ;;
+    *:0005\|0030\|0) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # Before 0028 there are no retained-history tables. A partial schema is never safe.
 check_history() {
   local tables
@@ -64,6 +78,8 @@ verified_backup() {
     AND backend_type='client backend' AND pid <> pg_backend_pid()
     HAVING current_setting('port')='5432' AND current_database()='turbobid'")
   [[ "$clients" == 0 ]]
+  check_versions before
+  step="check retained history and baseline counts"
   check_history before
   baseline=$(inventory turbobid)
   [[ "$baseline" =~ ^[1-9][0-9]*(\|[0-9]+){7}$ ]]
@@ -79,6 +95,16 @@ verified_backup() {
   test_restore
   printf '%s\n' "$baseline" > "$attempt/counts"
   ln -f "$attempt/counts" "$backups/pending"
+}
+
+check_find_inventory() {
+  local available
+  step="verify unexpired published inventory for find"
+  available=$(sql turbobid "SELECT EXISTS (SELECT FROM listing.listings l
+    JOIN listing.users u ON u.id=l.seller_id
+    JOIN listing.publications p ON p.listing_id=l.id
+    WHERE l.status='live' AND (l.ends_at IS NULL OR l.ends_at > now()))")
+  [[ "$available" == t ]]
 }
 
 verify_publications() {

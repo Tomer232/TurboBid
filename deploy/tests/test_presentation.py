@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 import pytest
+from publication_mode import PROTECTED, deploy_mode
 from test_deploy_script import DEPLOY_DIR, SSM_RESPONSE, STUBS, Machine, write_executable
 
 pytestmark = [pytest.mark.nodb, pytest.mark.skipif(os.name == "nt", reason="Linux")]
@@ -21,6 +22,18 @@ case "$1" in
   psql)
     case "${*: -1}" in
       *pg_stat_activity*) echo 0 ;;
+      *"sent_at IS NULL"*)
+        if [[ "$FAIL" != empty ]]; then echo aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa; fi ;;
+      *"sent_at IS NOT NULL"*)
+        echo progress >> "$STUB_LOG"
+        if [[ "$FAIL" == stalled ]]; then echo f; else echo t; fi ;;
+      *badge_catalogue_upgrade*)
+        case "$FAIL" in
+          version) echo '0004|0026|0' ;;
+          pending) echo '0004|0027|1' ;;
+          wrong_head) echo '0005|0029|0' ;;
+          *) cat "$TURBOBID_ROOT/versions" ;;
+        esac ;;
       *pg_tables*) echo 5 ;;
       *history_vehicles*) if [[ "$FAIL" == genuine ]]; then echo 1; else echo 0; fi ;;
       *pg_database_size*) echo 100 ;;
@@ -32,6 +45,13 @@ case "$1" in
           echo '2|4|1|2|3|4|5|4'
         else
           echo '2|4|1|2|3|4|5|6'
+        fi ;;
+      *ends_at*)
+        if [[ "$FAIL" == expired ]] ||
+            [[ "$FAIL" == expires && -e "$TURBOBID_ROOT/started" ]]; then
+          echo f
+        else
+          echo t
         fi ;;
       *publications*) echo 2 ;;
       CREATE*) [[ "$FAIL" != collision ]] ;;
@@ -57,17 +77,21 @@ fi
 SYSTEMCTL = """
 echo "systemctl $*" >> "$STUB_LOG"
 if [[ "$1" == show ]]; then echo inactive; fi
+if [[ "$1" == start ]]; then touch "$TURBOBID_ROOT/started"; fi
 if [[ "$1" == start && "$2" == "$FAIL" ]]; then exit 1; fi
 """
 
 
 def configure(monkeypatch: pytest.MonkeyPatch, origin: str = "presentation") -> None:
-    response = json.loads(SSM_RESPONSE)
-    for key, value in {
-        "HISTORY_ORIGIN": origin,
-        "DISCLOSURE_PUBLICATION": "live",
-        "SELLER_REVIEW_BEFORE_PUBLISH": "true",
-    }.items():
+    response = json.loads(SSM_RESPONSE.replace(":80", "demo.example.org"))
+    settings = {"FILES_BUCKET": "test-bucket", "EVENTS_QUEUE_URL": "test-queue"}
+    if origin:
+        settings.update(
+            HISTORY_ORIGIN=origin,
+            DISCLOSURE_PUBLICATION="live",
+            SELLER_REVIEW_BEFORE_PUBLISH="true",
+        )
+    for key, value in settings.items():
         response["Parameters"].append({"Name": "/turbobid/" + key, "Value": value})
     monkeypatch.setitem(STUBS, "aws", f"cat <<'EOF'\n{json.dumps(response)}\nEOF")
 
@@ -75,7 +99,9 @@ def configure(monkeypatch: pytest.MonkeyPatch, origin: str = "presentation") -> 
 @pytest.fixture
 def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Machine:
     machine = Machine(tmp_path)
+    configure(monkeypatch, "")
     assert machine.deploy(machine.commit()).returncode == 0
+    (machine.root / "versions").write_text("0004|0027|0")
     machine.stub_log.write_text("")
     (machine.origin / "deploy/services").write_bytes((DEPLOY_DIR / "services").read_bytes())
     for directory in ("services/agent", "services/worker", "web"):
@@ -83,9 +109,38 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Machine:
         path.mkdir()
         (path / "placeholder").touch()
     write_executable(machine.origin / ".venv/bin/python", SHADOW)
+    write_executable(
+        machine.origin / ".venv/bin/alembic",
+        """
+echo "alembic $*" >> "$STUB_LOG"
+case "$4" in
+  head) exit 0 ;;
+  0005)
+    if grep -q '^0004' "$TURBOBID_ROOT/versions"; then
+      echo '0005|0027|0' > "$TURBOBID_ROOT/versions"
+    fi ;;
+  0030)
+    if [[ "$FAIL" == migration ]]; then echo listing-password >&2; exit 1; fi
+    echo '0005|0030|0' > "$TURBOBID_ROOT/versions" ;;
+  *) exit 1 ;;
+esac
+""",
+    )
     monkeypatch.setenv("FAIL", "")
     monkeypatch.setitem(STUBS, "runuser", POSTGRES)
     monkeypatch.setitem(STUBS, "systemctl", SYSTEMCTL)
+    monkeypatch.setitem(STUBS, "sync", 'echo "sync $*" >> "$STUB_LOG"')
+    monkeypatch.setitem(
+        STUBS,
+        "curl",
+        STUBS["curl"]
+        + """
+if [[ "$*" == *--write-out* ]]; then
+  [[ "$*" == *"--resolve demo.example.org:443:127.0.0.1"* ]] || exit 1
+  if [[ "$FAIL" == proxy ]]; then echo 503; else echo 200; fi
+fi
+""",
+    )
     monkeypatch.setitem(STUBS, "df", "echo available; echo 4000000000")
     configure(monkeypatch)
     (machine.config_dir / "presentation.request").touch(mode=0o600)
@@ -118,8 +173,14 @@ def test_cutover_then_normal_deploy(host: Machine) -> None:
         "start worker",
         "curl http://127.0.0.1:8004",
         "start listing-relay",
+        "progress",
         "start web",
+        "sync -f",
         "start caddy",
+        "curl https://demo.example.org/api/listing/healthz",
+        "curl https://demo.example.org/api/agent/healthz",
+        "curl https://demo.example.org/he",
+        "curl https://demo.example.org/en",
     ):
         assert token in calls
         calls = calls.split(token, 1)[1]
@@ -155,6 +216,11 @@ def test_deny_before_pause(host: Machine, monkeypatch: pytest.MonkeyPatch, failu
         "collision",
         "restore",
         "mismatch",
+        "pending",
+        "version",
+        "wrong_head",
+        "expired",
+        "expires",
         "migration",
         "shadow",
         "counts",
@@ -162,6 +228,7 @@ def test_deny_before_pause(host: Machine, monkeypatch: pytest.MonkeyPatch, failu
         "worker",
         "readiness",
         "listing-relay",
+        "stalled",
         "web",
     ],
 )
@@ -169,8 +236,6 @@ def test_hold_on_failure(host: Machine, monkeypatch: pytest.MonkeyPatch, failure
     monkeypatch.setenv("FAIL", failure)
     if failure == "disk":
         monkeypatch.setitem(STUBS, "df", "echo available; echo 10")
-    if failure == "migration":
-        write_executable(host.origin / ".venv/bin/alembic", "echo listing-password >&2; exit 1")
     if failure == "readiness":
         monkeypatch.setitem(STUBS, "curl", '[[ "$*" != *8002* ]]')
     commit = host.commit()
@@ -186,15 +251,95 @@ def test_hold_on_failure(host: Machine, monkeypatch: pytest.MonkeyPatch, failure
         assert "alembic" not in calls
     if failure == "collision":
         assert "dropdb" not in calls
-    if failure == "migration":
+    if failure in {"pending", "version"}:
+        assert "pg_dump" not in calls and "alembic" not in calls
+    if failure in {"migration", "wrong_head"}:
         assert "shadow" not in calls
+    if failure == "migration":
+        assert (host.root / "versions").read_text().strip() == "0005|0027|0"
     if failure == "readiness":
         assert "start listing-api" not in calls
+    if failure == "expired":
+        assert "start agent-api" not in calls
+    if failure == "expires":
+        assert "start web" in calls
     if failure == "counts":
         assert host.deploy(commit).returncode != 0
         assert host.stub_calls().count("pg_dump") == 1
-    if failure == "worker":
+    if failure in {"worker", "migration"}:
         monkeypatch.setenv("FAIL", "")
         retry = host.deploy(commit)
         assert retry.returncode == 0, retry.stderr
         assert host.stub_calls().count("pg_dump") == 2
+
+
+@pytest.mark.parametrize("changed", [*PROTECTED, "proxy.env"])
+@pytest.mark.parametrize("stage", ["first", "retry", "repeat"])
+def test_protected_settings(tmp_path: Path, changed: str, stage: str) -> None:
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    marker = "presentation.live" if stage == "repeat" else "presentation.request"
+    (tmp_path / marker).touch(mode=0o600)
+    settings = "".join(f"{name}='original'\n" for name in PROTECTED)
+    flags = (
+        "HISTORY_ORIGIN='presentation'\nDISCLOSURE_PUBLICATION='live'\n"
+        "SELLER_REVIEW_BEFORE_PUBLISH='true'\n"
+    )
+    (tmp_path / "turbobid.env").write_text(settings + (flags if stage != "first" else ""))
+    (tmp_path / "proxy.env").write_text("original")
+    (candidate / "proxy.env").write_text("replacement" if changed == "proxy.env" else "original")
+    (candidate / "turbobid.env").write_text(
+        settings.replace(f"{changed}='original'", f"{changed}='replacement'") + flags
+    )
+    with pytest.raises(SystemExit) as error:
+        deploy_mode(tmp_path, candidate)
+    assert "original" not in str(error.value) and "replacement" not in str(error.value)
+
+
+def test_pin_survives_failed_attempts_and_pruning(
+    host: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = (host.root / "current").resolve()
+    commit = host.commit()
+    monkeypatch.setenv("FAIL", "worker")
+    for _ in range(2):
+        assert host.deploy(commit).returncode != 0
+    monkeypatch.setenv("FAIL", "")
+    assert host.deploy(commit).returncode == 0
+    assert host.deploy(commit).returncode == 0
+    assert original.is_dir()
+    (host.config_dir / "presentation-backups/pinned").unlink()
+    assert host.deploy(commit).returncode == 0
+    assert not original.exists()
+
+
+@pytest.mark.parametrize("failure", ["proxy", "signal"])
+def test_interrupted_live_activation_retries_behind_gates(
+    host: Machine, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    commit = host.commit()
+    monkeypatch.setenv("FAIL", failure)
+    monkeypatch.setitem(
+        STUBS,
+        "sync",
+        """
+if [[ "$FAIL" == signal && -f "$TURBOBID_CONFIG_DIR/presentation.live" ]]; then
+  kill -TERM "$PPID"
+fi
+""",
+    )
+    assert host.deploy(commit).returncode != 0
+    assert (host.config_dir / "presentation.live").exists()
+    assert (host.config_dir / "hold-caddy").exists()
+    assert not (host.tmp / "turbobid-proxy-probe").exists()
+    gate = (host.tmp / "units/caddy.service.d/051.conf").read_text()
+    assert "presentation.activating" in gate and "turbobid-proxy-probe" in gate
+    if failure == "signal":
+        assert "start caddy" not in host.stub_calls()
+    monkeypatch.setenv("FAIL", "empty")
+    host.stub_log.write_text("")
+    retry = host.deploy(commit)
+    assert retry.returncode == 0, retry.stderr
+    assert "pg_dump" in host.stub_calls() and "progress" not in host.stub_calls()
+    assert not list(host.config_dir.glob("hold-*"))
+    assert not (host.config_dir / "presentation.activating").exists()

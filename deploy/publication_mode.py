@@ -9,6 +9,14 @@ import sys
 from pathlib import Path
 
 LIVE = ("presentation", "live", "true")
+PROTECTED = (
+    "SESSION_SECRET",
+    "ADDRESS_HASH_SALT",
+    "LISTING_DATABASE_URL",
+    "AGENT_DATABASE_URL",
+    "FILES_BUCKET",
+    "EVENTS_QUEUE_URL",
+)
 
 
 def read_environment(path: Path) -> dict[str, str]:
@@ -54,12 +62,16 @@ def deploy_mode(config: Path, candidate: Path) -> str:
     new = read_environment(candidate / "turbobid.env")
     previous, target = publication(old), publication(new)
     legacy = ("", "legacy", "false")
-    if requested and not complete and target == LIVE and previous in (legacy, LIVE):
-        if old.get("SESSION_SECRET") != new["SESSION_SECRET"]:
-            raise SystemExit("Keep the existing session secret for the presentation cutover")
-        return "cutover"
-    if not requested and complete and previous == target == LIVE:
-        return "normal"
+    first = requested and not complete and target == LIVE and previous in (legacy, LIVE)
+    repeat = not requested and complete and previous == target == LIVE
+    interrupted = (config / "presentation.activating").exists() or any(config.glob("hold-*"))
+    if first or repeat:
+        for name in PROTECTED:
+            if not old.get(name) or old[name] != new.get(name):
+                raise SystemExit(f"Missing or changed protected setting: {name}")
+        if (config / "proxy.env").read_bytes() != (candidate / "proxy.env").read_bytes():
+            raise SystemExit("Keep the proxy configuration unchanged during cutover")
+        return "cutover" if first or interrupted else "normal"
     started = (config / "presentation-backups").exists()
     if not requested and not complete and not started and previous == target == legacy:
         return "normal"
