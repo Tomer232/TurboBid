@@ -21,6 +21,13 @@ from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge
 from listing.registry_body_types import body_type_of
 from listing.registry_sources import drive_technology_of
 from listing.schemas import FindFilters
+from listing.sports_cars import SportsRequest, sporty_model
+
+# The sporty model fact; the web UI catalogue has no entry for it.
+SPORTY_MODEL_FACT = {
+    SportsRequest.sports: {"en": "Sports model: {car}", "he": "דגם ספורט: {car}"},
+    SportsRequest.hot_hatch: {"en": "Hot hatch: {car}", "he": "הוט האץ': {car}"},
+}
 
 # FB-6: below this many filter facts, the best badge reason is added.
 MIN_FILTER_FACTS = 2
@@ -34,10 +41,17 @@ class ListingFacts:
     badges: list[Badge]  # in the badge order of badge_rules.BADGES
 
 
-def why_line(language: str, filters: FindFilters, facts: ListingFacts) -> str:
-    """The facts that satisfy each filter that was set, in F-1's order; then, with fewer
-    than two of them, the reason the listing's first green badge gives first."""
-    parts = filter_facts(language, filters, facts)
+def why_line(
+    language: str,
+    filters: FindFilters,
+    facts: ListingFacts,
+    sports: SportsRequest | None = None,
+) -> str:
+    """For a sports car or hot hatch request, the registry model that makes the car one;
+    then the facts that satisfy each filter that was set, in F-1's order; then, with fewer
+    than two facts, the reason the listing's first green badge gives first."""
+    parts = [] if sports is None else [sporty_model_fact(language, sports, facts.car)]
+    parts += filter_facts(language, filters, facts)
     if len(parts) < MIN_FILTER_FACTS:
         reason = best_badge_reason(language, facts.badges)
         if reason is not None:
@@ -80,6 +94,19 @@ def filter_facts(language: str, filters: FindFilters, facts: ListingFacts) -> li
     for badge in filters.green or []:
         parts.append(words("find.why.green").format(badge=badge_name(language, badge)))
     return parts
+
+
+def sporty_model_fact(language: str, sports: SportsRequest, car: dict[str, Any]) -> str:
+    """The make and commercial name, and the trim when it is what names the sporty version
+    ("Volkswagen POLO GTI", "Mazda MX 5")."""
+    commercial_name = car.get("commercial_name") or ""
+    trim = car.get("trim") or ""
+    names = [_make_name(language, car), commercial_name]
+    rule = sporty_model(car, sports)
+    if rule is not None and rule.version and trim.upper() not in commercial_name.upper():
+        names.append(trim)
+    name = " ".join(part for part in names if part)
+    return SPORTY_MODEL_FACT[sports][language].format(car=name)
 
 
 def _make_name(language: str, car: dict[str, Any]) -> str:

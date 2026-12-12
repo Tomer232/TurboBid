@@ -40,6 +40,8 @@ def live_car(
     fuel: str = "petrol",
     make_he: str = "טויוטה יפן",
     make_en: str | None = "Toyota",
+    commercial_name: str = "COROLLA",
+    trim: str = "SUN",
     merkav: str | None = "סדאן",
     gearbox: str | None = "automatic",
     drive_technology_he: str | None = None,
@@ -51,7 +53,14 @@ def live_car(
     model spec row, so no body type, gearbox or seat count."""
     model_code = f"M{plate}"
     add_vehicle(
-        plate, model_code=model_code, year=year, fuel=fuel, make_he=make_he, make_en=make_en
+        plate,
+        model_code=model_code,
+        year=year,
+        fuel=fuel,
+        make_he=make_he,
+        make_en=make_en,
+        commercial_name=commercial_name,
+        trim=trim,
     )
     if with_spec:
         with Session(engine) as db:
