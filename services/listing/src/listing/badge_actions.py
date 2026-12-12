@@ -212,6 +212,67 @@ def _gap_start(anchor: DatePoint, last_visit: date | None) -> DatePoint:
     return anchor
 
 
+# ---------- claims and contradictions (051 §2.4, L-5 to L-7) ----------
+
+
+def claims_candidate(
+    ownership_start: DatePoint | None,
+    uncovered: tuple[Period, ...],
+    last_claims_evidence: str | None,
+) -> ActionCandidate | None:
+    """One request for every uncovered part of this ownership's claims window. The window
+    never starts before ownership, so a previous owner's papers are never asked for."""
+    if not uncovered:
+        return None
+    return ActionCandidate(
+        kind="missing_evidence",
+        reason_code="claims_period_uncovered",
+        item="claims_report",
+        episode=ownership_episode(ownership_start),
+        last_evidence=last_claims_evidence,
+        affected_groups=frozenset({"seller.claims", "car"}),
+        document_types=("claims_report",),
+        missing=uncovered,
+    )
+
+
+def conflict_candidate(
+    field_name: str,
+    seller_value: str | int,
+    evidence: SourceValue,
+    episode: str,
+    *,
+    blocking: bool,
+) -> ActionCandidate:
+    """A seller's entry that contradicts verified evidence, with both sources shown."""
+    return ActionCandidate(
+        kind="seller_conflict",
+        reason_code=f"{field_name}_contradicts_{evidence.source}",
+        item=field_name,
+        episode=episode,
+        last_evidence=None,
+        affected_groups=frozenset({"seller.basics"}),
+        document_types=(evidence.document_type,) if evidence.document_type else (),
+        source_values=(SourceValue("seller", field_name, seller_value), evidence),
+        blocking=blocking,
+    )
+
+
+def acknowledged_conflicts(
+    candidates: list[ActionCandidate], acknowledged_keys: frozenset[str]
+) -> frozenset[str]:
+    """The current conflicts the seller acknowledged. An acknowledgement covers exactly the
+    conflict it was given for: a corrected or replaced value has another key, and a
+    blocking conflict can never be acknowledged away."""
+    return frozenset(
+        candidate.gap_key
+        for candidate in candidates
+        if candidate.kind == "seller_conflict"
+        and not candidate.blocking
+        and candidate.gap_key in acknowledged_keys
+    )
+
+
 # ---------- deduplication ----------
 
 

@@ -30,19 +30,12 @@ def claims_gap(groups: set[str], last_evidence: str | None = "doc-1", end: date 
     )
 
 
-def mileage_conflict(dashboard_km: int, *, blocking: bool = False) -> ActionCandidate:
-    return ActionCandidate(
-        kind="seller_conflict",
-        reason_code="mileage_contradicts_document",
-        item="mileage",
-        episode="2024-07-01/month",
-        last_evidence="photo-1",
-        affected_groups=frozenset({"seller.basics"}),
-        source_values=(
-            SourceValue("seller", "mileage", 60_000),
-            SourceValue("document", "mileage", dashboard_km, "odometer_photo"),
-        ),
-        blocking=blocking,
+def mileage_conflict(
+    dashboard_km: int, *, seller_km: int = 60_000, blocking: bool = False
+) -> ActionCandidate:
+    dashboard = SourceValue("document", "mileage", dashboard_km, "odometer_photo")
+    return actions.conflict_candidate(
+        "mileage", seller_km, dashboard, "2024-07-01/month", blocking=blocking
     )
 
 
@@ -240,3 +233,38 @@ def test_only_a_non_blocking_conflict_can_be_acknowledged() -> None:
     with pytest.raises(ChoiceRejected) as rejected:
         actions.apply_choice(blocking, ActionState(), "acknowledge_conflict", True)
     assert rejected.value.status == 409
+
+
+# ---------- claims requests and acknowledgements (051c tests 3 and 4) ----------
+
+
+def test_the_audi_gets_one_request_for_the_uncovered_part_of_its_ownership() -> None:
+    owned = DatePoint(date(2024, 7, 1), "month")
+    uncovered = (Period(DatePoint(date(2024, 7, 1), "month"), DatePoint(date(2026, 7, 31))),)
+    candidate = actions.claims_candidate(owned, uncovered, "claims-doc-1")
+    assert candidate is not None
+    assert candidate.missing == uncovered
+    assert candidate.missing[0].start.on >= owned.on  # never the previous owner's period
+    assert actions.claims_candidate(owned, (), "claims-doc-1") is None
+
+
+def test_a_conflict_shows_both_sources() -> None:
+    conflict = mileage_conflict(85_000)
+    assert [value.source for value in conflict.source_values] == ["seller", "document"]
+    assert conflict.document_types == ("odometer_photo",)
+    assert conflict.reason_code == "mileage_contradicts_document"
+
+
+def test_an_acknowledgement_covers_only_the_conflict_it_was_given_for() -> None:
+    acknowledged = frozenset({mileage_conflict(85_000).gap_key})
+    same = [mileage_conflict(85_000)]
+    assert actions.acknowledged_conflicts(same, acknowledged) == acknowledged
+    corrected = [mileage_conflict(85_000, seller_km=85_000)]
+    assert actions.acknowledged_conflicts(corrected, acknowledged) == frozenset()
+    replaced = [mileage_conflict(86_000)]
+    assert actions.acknowledged_conflicts(replaced, acknowledged) == frozenset()
+
+
+def test_a_blocking_conflict_is_never_acknowledged_away() -> None:
+    blocking = mileage_conflict(85_000, blocking=True)
+    assert actions.acknowledged_conflicts([blocking], frozenset({blocking.gap_key})) == set()
