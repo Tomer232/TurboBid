@@ -303,3 +303,39 @@ def test_ac8_reversal_red_partition_and_current_search(
     )
     fresh = client.post(API + "/find", json={"text": "routine service"}).json()
     assert [item["listing"]["id"] for item in fresh["results"]] == [other, grey]
+
+
+def test_dismiss_after_confirm_and_after_publication(
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    db: Session,
+    make_client: Callable,
+) -> None:
+    """C-13, AC-8. Only the material publication moves the lower worker fence."""
+    from test_badge_action_flow import action, choose, evaluate, live, owner_view
+
+    key = live(client, add_vehicle, db.bind)
+    owner = owner_view(client, key)
+    service_gap = action(owner, "routine_service")
+    missing = action(owner, "claims_history")
+    start = owner["evaluation_revision"]
+    confirmed = choose(client, key, service_gap["id"], start, "missed_service", confirmed=True)
+    assert confirmed.json()["evaluation_revision"] == start + 1
+    dismissed = choose(client, key, missing["id"], start + 1, "dismiss")
+    assert dismissed.json()["evaluation_revision"] == start + 2
+    internal = f"/internal/v1/listings/{key}"
+    pending = client.get(internal).json()
+    assert pending["publication_revision"] == start
+    assert pending["evaluation_revision"] == start + 2
+    refreshed = evaluate(client, key)
+    assert refreshed["evaluation_revision"] == start + 3
+    assert "Seller reports no service" in refreshed["card_text"]
+    assert choose(client, key, missing["id"], start + 3, "reopen").is_success
+    current = client.get(internal).json()
+    assert current["publication_revision"] == start + 3
+    assert current["evaluation_revision"] == start + 4
+    assert evaluate(client, key) == refreshed
+    assert (
+        make_client().get(f"{API}/{key}").json()["badges"][1]["headline_code"] == "missed_service"
+    )

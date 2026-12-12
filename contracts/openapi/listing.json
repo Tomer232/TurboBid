@@ -2962,6 +2962,18 @@
             "title": "Plate",
             "type": "string"
           },
+          "publication_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest published evidence. Dismissing a private prompt does not advance it.",
+            "title": "Publication Revision"
+          },
           "status": {
             "enum": [
               "draft",

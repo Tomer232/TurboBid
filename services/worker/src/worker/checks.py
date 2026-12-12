@@ -452,11 +452,19 @@ def recheck_removed_document(
 def refresh_after_seller_answer(
     listing_id: str, evaluation_revision: int, listings: ListingClient, agent: AgentClient
 ) -> None:
-    """`listing.badge_actions_changed` (051c): re-evaluate a live listing once for the
-    seller's answer. An evaluation since then already read it, so a later revision is
-    skipped and a replayed event adds no work."""
+    """Reconcile a queued answer or card against current evidence, never event contents.
+
+    The seller form also advances on private dismissals. Only a newer publication
+    supersedes this work. Equal card deliveries are idempotent at the agent.
+    """
     listing = _live_listing(listing_id, listings)
-    if listing is None or listing.evaluation_revision != evaluation_revision:
+    if listing is None or listing.evaluation_revision is None:
+        return
+    published = listing.publication_revision
+    if published is None:
+        # Before 051d the worker only knew the seller form revision.
+        published = listing.evaluation_revision
+    if not published <= evaluation_revision <= listing.evaluation_revision:
         return
     with _rejections_logged(listing.id):
         _refresh_badges(listing.id, listings, agent)
