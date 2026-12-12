@@ -29,6 +29,8 @@ _WHITESPACE = re.compile(r"\s+")
 # one token. Digits right after a Latin letter belong to a name, such as Q3, i30 or MX-5.
 NUMBER = re.compile(r"(?<![A-Za-z0-9])(?<![A-Za-z]-)[0-9]+(?:[.,/][0-9]+)*")
 THOUSANDS = re.compile(r"[0-9]{1,3}(?:,[0-9]{3})+")
+# Check digit boundaries even in identifiers and across normalized thousands spaces.
+NUMERIC_SPAN = re.compile(r"\d{1,3}(?: \d{3})+(?:[.,]\d+)?(?!\d)|\d+(?:[.,/]\d+)*")
 # Each month's English name and Hebrew spellings; מרס is the other spelling of מרץ.
 MONTH_NAMES = [
     ("January", "ינואר"),
@@ -124,9 +126,27 @@ def normalise(text: str) -> str:
 
 
 def quote_found(quote: str, source_text: str) -> bool:
-    """An empty quote proves nothing, so it never passes."""
+    """At least one exact occurrence must leave every number and date intact."""
     needle = normalise(quote)
-    return bool(needle) and needle in normalise(source_text)
+    if not needle:
+        return False
+    source = normalise(source_text)
+    start = source.find(needle)
+    if start == -1:
+        return False
+    # Both offsets must be valid for the same occurrence. A search for "85,000"
+    # can first hit "185,000" and then find the actual reading later on the page.
+    inside = {
+        offset
+        for pattern in (NUMERIC_SPAN, DATE)
+        for token in pattern.finditer(source)
+        for offset in range(token.start() + 1, token.end())
+    }
+    while start != -1:
+        if start not in inside and start + len(needle) not in inside:
+            return True
+        start = source.find(needle, start + 1)
+    return False
 
 
 def checked_sentences(
@@ -253,7 +273,7 @@ def matching_fact_citations(
         if fact.quote is None:
             continue
         stored_quote = normalise(fact.quote)
-        if stored_quote and (stored_quote in chunk_quote or chunk_quote in stored_quote):
+        if quote_found(stored_quote, chunk_quote) or quote_found(chunk_quote, stored_quote):
             matches.append(citation_out(fact_source(fact), fact.quote))
     return matches
 

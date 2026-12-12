@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -183,6 +184,69 @@ def check(text: str, source: Source, quote: str) -> CheckedAnswer:
 
 def fact(item: FactIn) -> Source:
     return SOURCES[f"fact:{item.id}"]
+
+
+@pytest.mark.parametrize("source", [PAGE, REPLY], ids=["document", "seller"])
+@pytest.mark.parametrize(
+    ("text", "quote", "claim"),
+    [
+        ("Mileage: 185,000 km", "85,000 km", "Mileage: 85,000 km"),
+        ("מונה: 185,000 ק״מ", "85,000 ק״מ", "נרשמו 85,000 ק״מ"),
+        ("Test: 21/03/2027", "1/03/2027", "Test: 01/03/2027"),
+        ("טסט: 21.03.2027", "1.03.2027", "הטסט ב-1 במרץ 2027"),
+        ("Measured 12.5 litres", "2.5 litres", "2.5 litres"),
+        ("נפח: 2.75", "נפח: 2.7", "נפח: 2.7"),
+        ("Price: ₪85,000.", "₪85", "₪85"),
+        ("טסט: 2027-03-21", "2027-03-2", "02/03/2027"),
+        ("185,000 km and 285,000 km", "85,000 km", "85,000 km"),
+    ],
+)
+def test_qb5_clipped_number_is_not_a_citation(
+    source: Source, text: str, quote: str, claim: str
+) -> None:
+    proposed = ProposedSentence(claim, [ProposedCitation(source.id, quote)])
+    checked = checked_sentences([proposed], {source.id: replace(source, text=text)})
+    assert checked.sentences == []
+
+
+@pytest.mark.parametrize(
+    ("source", "quote"),
+    [
+        ("185 and 850", "85"),  # Neither occurrence has two valid boundaries.
+        ("185,000 km", "000 km"),
+        ("185\u00a0000 ק״מ", "000 ק״מ"),
+        ("85,000.75", "85,000."),
+        ("2027-03-21", "03-21"),
+        ("Test: 21 March 2027", "March 2027"),
+        ("טסט: 21 במרץ 2027", "21 במרץ"),
+    ],
+)
+def test_qb5_partial_numeric_spans_fail(source: str, quote: str) -> None:
+    assert not quote_found(quote, source)
+
+
+@pytest.mark.parametrize(
+    ("source", "quote"),
+    [
+        ("185,000 km, then (85,000 km).", "85,000 km"),
+        ("85,000 ק״מ, לעומת 185,000 ק״מ.", "85,000 ק״מ"),
+        ("Mileage: 85,000, verified.", "85,000"),
+        ("נפח: 2.75.", "2.75"),
+        ("Test: (01/03/2027).", "01/03/2027"),
+        ("טסט: 21\nבמרץ 2027.", "21 במרץ 2027"),
+        ("Test: 2027-03-21, valid.", "2027-03-21"),
+    ],
+)
+def test_qb5_complete_numeric_excerpts_stand(source: str, quote: str) -> None:
+    assert quote_found(quote, source)
+
+
+def test_qb6a_clipped_stored_fact_cannot_replace_a_complete_page_quote() -> None:
+    page = replace(PAGE, text="Mileage: 185,000 km")
+    clipped = ODOMETER.model_copy(update={"quote": "85,000 km", "value": 85000})
+    proposed = ProposedSentence("185,000 km", [ProposedCitation(page.id, "185,000 km")])
+    checked = checked_sentences([proposed], {page.id: page}, [clipped])
+    assert checked.sentences[0].citations[0].source_id == page.id
 
 
 @pytest.mark.parametrize(
