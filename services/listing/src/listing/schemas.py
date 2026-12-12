@@ -646,9 +646,9 @@ class DueListingsOut(BaseModel):
 
 # ---------- facts and badges (spec 006a) ----------
 
-# 037 catalogue: identity, claims periods, claims, use, mileage, visits, inspection,
-# equipment and notes at their per-document limits.
-MAX_CATALOGUE_FIELDS = 11 + 50 + 60 + 1 + 1 + 120 + 10 + 20 + 10
+# 037 catalogue: identity, policy period, claims periods, claims, use, mileage, visits,
+# inspection, licence safety repair (051a), equipment and notes at their per-document limits.
+MAX_CATALOGUE_FIELDS = 11 + 2 + 50 + 60 + 1 + 1 + 160 + 10 + 2 + 20 + 10
 
 
 class ReadingFieldIn(RequestModel):

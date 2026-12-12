@@ -70,7 +70,7 @@
             "items": {
               "$ref": "#/components/schemas/FactIn"
             },
-            "maxItems": 3000,
+            "maxItems": 3400,
             "title": "Facts",
             "type": "array"
           },
