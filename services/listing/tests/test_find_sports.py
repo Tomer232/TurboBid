@@ -17,7 +17,7 @@ import pytest
 from find_testkit import FakeFindAgent, live_car
 from listing import find
 from listing.agent_client import AgentClient
-from listing.find_registry import extract
+from listing.find_registry import RegistryRequest, extract
 from listing.models import FindRequest
 from listing.sports_cars import (
     SportsRequest,
@@ -238,27 +238,85 @@ def test_hot_hatch_excludes_roadsters() -> None:
     ],
 )
 def test_badge_and_interior_words_are_not_paint(text: str) -> None:
-    assert extract(text) == (text, {})
+    assert extract(text) == RegistryRequest(text, {})
 
 
 def test_registry_turns_and_chip_labels() -> None:
     """053, Q-11. A later colour replaces only paint. Preserve unrelated exclusions."""
-    assert extract("German brand, red exterior, excluding Audi\nblue colour") == (
+    assert extract("German brand, red exterior, excluding Audi\nblue colour") == RegistryRequest(
         "excluding Audi",
         {"brand_origin": ["german"], "exterior_color": ["blue"]},
     )
-    assert extract("מכונית גרמנית בצבע אדום\nכחולה") == (
+    assert extract("מכונית גרמנית בצבע אדום\nכחולה") == RegistryRequest(
         "",
         {"brand_origin": ["german"], "exterior_color": ["blue"]},
     )
-    assert extract("red sports car with no red flags") == (
+    assert extract("red sports car with no red flags") == RegistryRequest(
         "sports car with no red flags",
         {"exterior_color": ["red"]},
     )
-    assert extract("not German or Japanese") == (
+    assert extract("not German or Japanese") == RegistryRequest(
         "",
         {"exclude_brand_origin": ["german", "japanese"]},
     )
+
+
+@pytest.mark.parametrize(
+    "language,automatic,paint,origin,mixed,either",
+    [
+        (
+            "en",
+            "automatic",
+            "automatic, preferably red",
+            "sports car preferably German",
+            "German car or red car",
+            "German or Japanese",
+        ),
+        (
+            "he",
+            "אוטומטי",
+            "אוטומטי, עדיף אדום",
+            "רכב ספורט עדיף גרמני",
+            "רכב גרמני או רכב אדום",
+            "גרמני או יפני",
+        ),
+    ],
+)
+def test_registry_preferences_and_alternatives(
+    client: Any,
+    engine: Any,
+    add_vehicle: Any,
+    no_listing_limit: Any,
+    agent: FakeFindAgent,
+    language: str,
+    automatic: str,
+    paint: str,
+    origin: str,
+    mixed: str,
+    either: str,
+) -> None:
+    """053, 048 S4/5: only requirements narrow the candidate set."""
+    sign_up(client)
+    car = partial(live_car, client, engine, add_vehicle)
+    mazda = car("2200001", **MX5)
+    polo = car("2200002", **POLO_GTI)
+    hyundai = car("2200003", **I20N)
+    agent.language = language
+    agent.filters = {"gearbox": "automatic"}
+    response = find_cars(client, paint)
+    assert found_ids(response) == {mazda, polo, hyundai}
+    assert agent.filter_requests == [{"text": automatic}]
+    assert response.json()["criteria"][0]["key"] == "prefer.exterior_color"
+    response = find_cars(client, origin)
+    assert found_ids(response) == {mazda, polo, hyundai}
+    assert response.json()["results"][0]["listing"]["id"] == polo
+    assert "prefer.brand_origin" in {c["key"] for c in response.json()["criteria"]}
+    response = find_cars(client, mixed)
+    assert found_ids(response) == set()
+    assert response.json()["clarification"]["question"]
+    assert not response.json().get("criteria")
+    assert found_ids(find_cars(client, either)) == {mazda, polo}
+    assert len(agent.filter_requests) == 1
 
 
 def test_registry_evidence_survives_rank_failure(

@@ -1455,7 +1455,14 @@ ExteriorColor = Literal[
 ]
 
 
-class FindConstraints(_OmitUnset):
+class _RegistryConditions(_OmitUnset):
+    brand_origin: Annotated[list[BrandOrigin], Field(min_length=1)] | None = None
+    exclude_brand_origin: Annotated[list[BrandOrigin], Field(min_length=1)] | None = None
+    exterior_color: Annotated[list[ExteriorColor], Field(min_length=1)] | None = None
+    exclude_exterior_color: Annotated[list[ExteriorColor], Field(min_length=1)] | None = None
+
+
+class FindConstraints(_RegistryConditions):
     """Spec 050.2: hard conditions F-1 has no field for, as agent-service sends them. Bounds
     are inclusive whole units; a list means "any of", an `exclude_` list "none of". A car
     with an unknown value never matches (048 S3)."""
@@ -1480,13 +1487,9 @@ class FindConstraints(_OmitUnset):
     powertrain: Annotated[list[Powertrain], Field(min_length=1)] | None = None
     category: CarCategory | None = None
     exclude_category: Literal["sports"] | None = None
-    brand_origin: Annotated[list[BrandOrigin], Field(min_length=1)] | None = None
-    exclude_brand_origin: Annotated[list[BrandOrigin], Field(min_length=1)] | None = None
-    exterior_color: Annotated[list[ExteriorColor], Field(min_length=1)] | None = None
-    exclude_exterior_color: Annotated[list[ExteriorColor], Field(min_length=1)] | None = None
 
 
-class FindPreferences(_OmitUnset):
+class FindPreferences(_RegistryConditions):
     """Spec 050.2, 048 S4: conditions that only move a car up the order."""
 
     model_config = ConfigDict(extra="forbid")

@@ -7,7 +7,7 @@ Only colour_he identifies the registered exterior. Unknown values have no mappin
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -95,7 +95,8 @@ def _aliases() -> dict[str, tuple[str, str]]:
 
 _NAMES = _aliases()
 _TERM = re.compile(
-    r"\b(?P<negative>(?:not|no|without|excluding|anything but|except|ו?בלי|ו?לא|ללא|חוץ מ)\s+)?"
+    r"\b(?P<soft>(?:preferably|ideally|(?:i\s+)?prefer|עדיף|רצוי|מעדיפה|מעדיף)\s+)?"
+    r"(?P<negative>(?:not|no|without|excluding|anything but|except|ו?בלי|ו?לא|ללא|חוץ מ)\s+)?"
     r"(?:(?:an?|the)\s+)?"
     r"(?P<prefix>(?:exterior|paint|colou?r|ו?ב?צבע|מותג)\s*[:\-]?\s+)?"
     r"(?:ו?ב?(?=[א-ת]))?"
@@ -109,55 +110,92 @@ _NON_PAINT = re.compile(
     re.I,
 )
 _CLAUSE = re.compile(r"[,;.]|\b(?:and|with|but|עם|אבל)\b", re.I)
+_OR = re.compile(r"\b(?:or|או)\b", re.I)
 _FILLER = re.compile(
     r"(?:cars?|vehicles?|please|only|instead|and|or|או|רכב(?:ים)?|מכוני(?:ת|ות)|בלבד|בבקשה|רק|במקום|[\s,.!?])+",
     re.I,
 )
 
 
-def _extract_turn(line: str) -> tuple[str, dict[str, list[str]]]:
-    turn: dict[str, list[str]] = {}
+@dataclass
+class RegistryRequest:
+    remaining: str
+    required: dict[str, list[str]] = field(default_factory=dict)
+    preferred: dict[str, list[str]] = field(default_factory=dict)
+    mixed_alternatives: bool = False
+
+
+def _extract_turn(line: str) -> RegistryRequest:
+    turn = RegistryRequest(line)
+    previous: re.Match[str] | None = None
+    soft = negative = joined = False
 
     def take(match: re.Match[str]) -> str:
+        nonlocal previous, soft, negative, joined
         key, value = _NAMES[match["word"].lower()]
         if key == "exterior_color" and not (match["prefix"] or match["suffix"]):
             clause = _CLAUSE.split(line[: match.start()])[-1]
             clause += " " + _CLAUSE.split(line[match.end() :])[0]
             if _NON_PAINT.search(clause):
                 return match[0]
-        following_exclusion = "exclude_" + key in turn and re.search(
-            r"\b(?:or|או)\s*$", line[: match.start()], re.I
-        )
-        if match["negative"] or following_exclusion:
-            key = "exclude_" + key
-        values = turn.setdefault(key, [])
+
+        if previous and _OR.search(line, previous.end(), match.start()):
+            joined = True
+            if key != _NAMES[previous["word"].lower()][0]:
+                turn.mixed_alternatives = True
+        else:
+            soft = negative = False
+        previous = match
+        soft = soft or bool(match["soft"])
+        negative = negative or bool(match["negative"])
+        conditions = turn.preferred if soft else turn.required
+        values = conditions.setdefault("exclude_" + key if negative else key, [])
         if value not in values:
             values.append(value)
         return " "
 
-    return _TERM.sub(take, line), turn
+    rest = _TERM.sub(take, line)
+    if turn.required or turn.preferred:
+        # Drop the join only when it connected two local terms. A dangling OR
+        # between a registry choice and another kind of filter needs clarification.
+        if _OR.search(rest):
+            sides = _OR.split(rest)
+            if any(not part.strip() or _FILLER.fullmatch(part) for part in sides):
+                if not joined:
+                    turn.mixed_alternatives = True
+                rest = " ".join(sides)
+        rest = re.sub(r" +", " ", rest).strip(" ,")
+        turn.remaining = "" if _FILLER.fullmatch(rest) else rest
+    return turn
 
 
-def extract(text: str) -> tuple[str, dict[str, list[str]]]:
-    """Each newline starts a new refinement. Replace just the dimension it changes.
-    Keep the original remainder as the agent cache key when appending a short turn.
+def _refine(conditions: dict[str, list[str]], turn: dict[str, list[str]]) -> None:
+    for key, values in turn.items():
+        if key.startswith("exclude_"):
+            positive = key.removeprefix("exclude_")
+            if positive in conditions and set(conditions[positive]) <= set(values):
+                conditions.pop(positive)
+            values = list(dict.fromkeys(conditions.get(key, []) + values))
+        else:
+            conditions.pop("exclude_" + key, None)
+        conditions[key] = values
+
+
+def extract(text: str) -> RegistryRequest:
+    """Replace only the dimension changed by a later turn. Keep the agent cache key
+    unchanged when appending a short registry-only turn.
     """
-    conditions: dict[str, list[str]] = {}
+    result = RegistryRequest(text)
     remainder = []
     for line in text.splitlines():
-        rest, turn = _extract_turn(line)
-        if turn:
-            for key, values in turn.items():
-                if key.startswith("exclude_"):
-                    positive = key.removeprefix("exclude_")
-                    if positive in conditions and set(conditions[positive]) <= set(values):
-                        conditions.pop(positive)
-                    values = list(dict.fromkeys(conditions.get(key, []) + values))
-                else:
-                    conditions.pop("exclude_" + key, None)
-                conditions[key] = values
-            rest = re.sub(r" +", " ", rest).strip(" ,")
-            if not rest or _FILLER.fullmatch(rest):
-                continue
-        remainder.append(rest)
-    return ("\n".join(remainder).strip(), conditions) if conditions else (text, {})
+        turn = _extract_turn(line)
+        if turn.mixed_alternatives:
+            result.mixed_alternatives = True
+        else:
+            _refine(result.required, turn.required)
+            _refine(result.preferred, turn.preferred)
+        if turn.remaining:
+            remainder.append(turn.remaining)
+    if result.required or result.preferred or result.mixed_alternatives:
+        result.remaining = "\n".join(remainder).strip()
+    return result

@@ -306,6 +306,10 @@ def preference_conditions(
         make=preferences.make,
     )
     as_constraints = FindConstraints(
+        brand_origin=preferences.brand_origin,
+        exclude_brand_origin=preferences.exclude_brand_origin,
+        exterior_color=preferences.exterior_color,
+        exclude_exterior_color=preferences.exclude_exterior_color,
         max_mileage_km=preferences.max_mileage_km,
         exclude_fuel=preferences.exclude_fuel,
         powertrain=preferences.powertrain,
