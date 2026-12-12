@@ -320,6 +320,71 @@
         "clean": "No adverse findings in the evidence provided.",
         "not_enough_shown": "Too little evidence to judge the car."
       }
+    },
+    "disclosure": {
+      "label": "Seller disclosure",
+      "level": "Seller disclosure {level} of 3",
+      "no_basics": "Seller disclosure —",
+      "no_basics_spoken": "Seller disclosure: no level, the licence and odometer photo are not both confirmed",
+      "conflict": "Seller disclosure: unresolved conflict",
+      "pending": "Seller disclosure not checked yet",
+      "short_level": "Seller {level}",
+      "short_no_basics": "Seller —",
+      "short_conflict": "Seller: conflict",
+      "groups_done": "Completed: {groups}.",
+      "groups_none": "No group completed yet."
+    },
+    "groups": {
+      "basics": "Licence and odometer photo",
+      "service": "Routine service",
+      "claims": "Claims history"
+    },
+    "group_state": {
+      "earned": "Done",
+      "missing": "Not yet"
+    },
+    "car_headlines": {
+      "no_history": "Too little evidence to judge",
+      "partial_history": "Partial vehicle history",
+      "clear_period": "No adverse findings in the period checked",
+      "collision_documented": "Collision documented in {year}",
+      "claim_extent_unknown": "Claim recorded · extent unknown",
+      "service_gap": "No recent service record",
+      "missed_service": "Seller confirmed a missed service",
+      "safety_repair": "Safety damage repaired in {year}",
+      "mileage_reversal": "Mileage went down between readings",
+      "serious_damage": "Serious damage documented"
+    },
+    "car_short": {
+      "no_history": "Too little evidence",
+      "partial_history": "Partial history",
+      "clear_period": "Clear in period checked",
+      "collision_documented": "Collision {year}",
+      "claim_extent_unknown": "Claim recorded",
+      "service_gap": "No recent service",
+      "missed_service": "Missed service",
+      "safety_repair": "Safety repair {year}",
+      "mileage_reversal": "Mileage reversal",
+      "serious_damage": "Serious damage"
+    },
+    "car_pending": "Vehicle history not checked yet",
+    "notice_spoken": "Has a notice",
+    "detail": {
+      "seller_heading": "Seller disclosure",
+      "car_heading": "Vehicle history",
+      "conflict": "Two sources disagree and the seller has not resolved it. The groups below stay earned.",
+      "requested": "Period checked for this ownership: {range}.",
+      "no_requested": "The start of this ownership is not established, so no claims period could be checked.",
+      "covered": "Covered by evidence: {ranges}.",
+      "uncovered": "No evidence for: {ranges}.",
+      "nothing_covered": "No evidence covers any part of this period.",
+      "covered_share": "{covered} of {requested} days covered.",
+      "current_heading": "This ownership",
+      "earlier_heading": "Earlier ownership",
+      "earlier_note": "Verified before the current seller owned the car.",
+      "earlier_event": "{date}: <event></event>",
+      "inspection": "These checks do not replace an independent inspection before you buy.",
+      "not_checked": "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim."
     }
   },
   "document_types": {
@@ -938,7 +1003,47 @@
       "done": "Read",
       "failed": "Could not be read"
     },
-    "claims_report_nudge": "Get the Har HaBituach insurance history report. It covers every insurer for three years."
+    "claims_report_nudge": "Get the Har HaBituach insurance history report. It covers every insurer for three years.",
+    "actions": {
+      "heading": "What you can still add",
+      "intro": "Only you see this list. Nothing changes on the listing until a recheck confirms it.",
+      "kinds": {
+        "missing_evidence": "Evidence is missing for: {groups}.",
+        "service_gap": "No routine service is documented in the last 24 months. Do you have later records?",
+        "seller_conflict": "Your entry and the evidence disagree."
+      },
+      "missing_periods": "Missing period: {ranges}.",
+      "accepted": "Accepted evidence: {types}.",
+      "benefit_level": "If a recheck confirms it: Seller disclosure {level} of 3.",
+      "benefit_groups": "It would complete: {groups}.",
+      "benefit_car": "The Car finding may change once the recheck finishes.",
+      "upload": "Upload a document",
+      "dont_have": "I don’t have it",
+      "dismissed_heading": "Set aside",
+      "dismissed_note": "No credit is given while an item is set aside.",
+      "reopen": "Reopen",
+      "service_legend": "What happened since then?",
+      "choices": {
+        "serviced_without_records": "Serviced, but I have no records",
+        "stored_unused": "The car was stored or unused",
+        "missed_service": "No service was done"
+      },
+      "choice_note": "Missing records or storage leave the gap open. Your answer is shown to buyers as your statement.",
+      "missed_service_warning": "Buyers will see a yellow Car finding from your statement: “Seller confirmed a missed service”.",
+      "confirm": "Confirm",
+      "source_value": "{field} — {source}: <value></value>",
+      "sources": {
+        "seller": "Your entry",
+        "registry": "Ministry of Transport registry"
+      },
+      "correct": "Correct your entry or upload a replacement, then check again. A corrected typo leaves no warning.",
+      "conflict_preview": "If you proceed without correcting it, buyers see a red Seller shield with this conflict. Your earned groups stay listed in the details.",
+      "acknowledge_check": "I understand buyers will see this conflict.",
+      "acknowledge": "Proceed with this conflict",
+      "blocking": "This blocks publication. Correct it or upload a replacement; no choice here can lift it.",
+      "stale": "This item changed after a newer check. Review the updated preview and choose again.",
+      "failed": "Your choice was not saved. Try again."
+    }
   },
   "my_listings": {
     "title": "My listings",

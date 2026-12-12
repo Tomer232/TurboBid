@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { PriceBar } from "@/components/auction/PriceBar";
-import { BadgeTiles } from "@/components/badges/BadgeTiles";
+import { BadgeRow } from "@/components/badges/BadgeRow";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { BuyerListingName } from "@/components/listing/BuyerListingName";
 import { CarFacts } from "@/components/listing/CarFacts";
@@ -120,7 +120,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
         <Gallery photos={listing.photos} />
         <div className={LAYOUT}>
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-            <BadgeTiles badges={listing.badges} documents={listing.documents} facts={listing.facts} />
+            <BadgeRow badges={listing.badges} documents={listing.documents} facts={listing.facts} view="buyer" />
           </div>
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             <PriceBar initialListing={listing} initialBids={bids} />

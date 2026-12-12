@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { BadgeList } from "@/components/badges/BadgeList";
+import { BadgeRow } from "@/components/badges/BadgeRow";
 import type { EvidenceDocument } from "@/components/badges/ReasonSources";
 import { ColourCheck } from "@/components/listing/ColourCheck";
 import { Link } from "@/i18n/navigation";
@@ -27,7 +27,7 @@ interface SellerListingProps {
 
 /** W-3, second half: the listing's status and what the seller can do in it. A draft or a
  * failed check, what is still missing (W-12). Checking, each document's progress (C-15).
- * Live, the badges as on the public page (W-2) and the nudges (C-13). */
+ * Live, the badges exactly as buyers see them (W-2) and the nudges or private actions (C-13). */
 export function SellerListing({ listing, reload, refreshProblem, recordDocument }: SellerListingProps) {
   const t = useTranslations("seller");
   const locale = useLocale();
@@ -51,10 +51,11 @@ export function SellerListing({ listing, reload, refreshProblem, recordDocument 
       {status === "live" && <p>{t("live_intro")}</p>}
       {evaluated && (
         <>
-          <BadgeList
+          <BadgeRow
             badges={listing.badges}
             documents={evidenceDocuments(listing.documents)}
             facts={listing.facts}
+            view="seller"
           />
           <ColourCheck check={listing.colour_check} photos={listing.photos} />
           <p>

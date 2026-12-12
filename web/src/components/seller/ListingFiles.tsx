@@ -6,6 +6,7 @@ import { deleteDocument, deletePhoto, recheckDocument, uploadDocument, uploadPho
 import type { PhotoRef, SellerListingDetailOut } from "@/lib/api/types";
 import { registryHasNoMileage } from "@/lib/car";
 import { DOCUMENT_RULES, PHOTO_RULES } from "@/lib/file-rules";
+import { BadgeActions } from "./BadgeActions";
 import { DocumentUploads } from "./DocumentUploads";
 import { DraftStrip } from "./DraftStrip";
 import { Nudges } from "./Nudges";
@@ -37,7 +38,8 @@ function needsMileageWarning(listing: SellerListingDetailOut, editable: boolean)
 }
 
 /** W-3: photos and documents while the listing can still change, then submit. Once live,
- * only documents can be added, from the documents list or from a nudge. */
+ * only documents can be added, from the documents list or from a nudge. A listing-service
+ * that sends 051c's private actions replaces the nudges with that single list. */
 export function ListingFiles({ listing, onSubmitted, reload, recordDocument, ref }: ListingFilesProps) {
   const listingId = listing.id;
   const photos = useUploads<PhotoRef>(listing.photos, {
@@ -78,8 +80,18 @@ export function ListingFiles({ listing, onSubmitted, reload, recordDocument, ref
           hasOdometerPhoto={listing.documents.some((document) => document.document_type === "odometer_photo")}
         />
       )}
-      {listing.status === "live" && (
-        <Nudges badges={listing.badges} mileageNudges={listing.mileage_nudges} onFiles={documents.add} />
+      {listing.badge_actions !== undefined && listing.evaluation_revision !== undefined ? (
+        <BadgeActions
+          listingId={listingId}
+          revision={listing.evaluation_revision}
+          actions={listing.badge_actions}
+          onFiles={documents.add}
+          reload={reload}
+        />
+      ) : (
+        listing.status === "live" && (
+          <Nudges badges={listing.badges} mileageNudges={listing.mileage_nudges} onFiles={documents.add} />
+        )
       )}
       {editable && <PhotoUploads photos={photos} />}
       {needsMileageWarning(listing, editable) && <MileageEvidenceWarning />}
