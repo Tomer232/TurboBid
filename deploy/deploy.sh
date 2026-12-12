@@ -6,7 +6,8 @@
 # The deploy workflow pipes this file over SSH, so the script that runs is always the one in
 # the commit being deployed. Each deploy builds a new release directory, switches the
 # `current` link to it and restarts the units. When a step fails, or a service is not healthy
-# in time, `current` goes back to the previous release and its units restart (D-4).
+# in time, normal deploys restore the previous release (D-4). The first 051d cutover
+# instead holds traffic and consumers for a compatible retry (see PRESENTATION.md).
 #
 # The paths, the service user and the health timeout can be overridden, so the tests run this
 # script in a temporary directory with stub commands.
@@ -23,7 +24,13 @@ releases_to_keep=3
 
 # Nanoseconds keep releases in deploy order when sorted by name.
 release="$root/releases/$(date -u +%Y%m%d%H%M%S%N)-${commit:0:12}"
+install -d -m 0755 "$config_dir"
+exec 9>"$config_dir/deploy.lock"
+flock -n 9 || { echo "another deployment is running" >&2; exit 1; }
 previous_release=$(readlink "$root/current" || true)
+candidate=$(mktemp -d "$config_dir/.candidate.XXXXXXXX")
+trap 'rm -rf "$candidate"' EXIT
+cutover_started=false
 step="start"
 switched=false
 
@@ -68,13 +75,17 @@ build_web() {
   (cd "$release/web" && as_service_user npm ci --no-audit --no-fund && as_service_user npm run build)
 }
 
-write_environment() {
-  install -d -m 0755 "$config_dir"
+prepare_environment() {
   aws ssm get-parameters-by-path --region "$aws_region" --path /turbobid/ --recursive \
     --with-decryption --output json \
     | python3 "$release/deploy/write_environment.py" \
-      --settings "$release/deploy/settings.env" --output-dir "$config_dir"
-  chown "$service_user:" "$config_dir/turbobid.env"
+      --settings "$release/deploy/settings.env" --output-dir "$candidate"
+}
+
+publish_environment() {
+  chown "$service_user:" "$candidate/turbobid.env"
+  mv -f "$candidate/proxy.env" "$config_dir/proxy.env"
+  mv -f "$candidate/turbobid.env" "$config_dir/turbobid.env"
 }
 
 run_migrations() {
@@ -166,7 +177,9 @@ on_failure() {
   trap - ERR
   set +e
   log "FAILED at step: $step"
-  roll_back
+  if [[ "$cutover_started" != true ]]; then
+    roll_back
+  fi
   exit 1
 }
 trap on_failure ERR
@@ -177,17 +190,26 @@ step="install dependencies"
 install_dependencies
 step="build the web app"
 build_web
-step="write the environment file"
-write_environment
-step="run the migrations"
-run_migrations
-step="switch current"
-switch_current "$release"
-switched=true
-step="restart the units"
-restart_units "$release"
-step="check health"
-check_health "$release"
+step="validate publication settings and host marker"
+prepare_environment
+mode=$(python3 "$release/deploy/publication_mode.py" "$config_dir" "$candidate")
+if [[ "$mode" == cutover ]]; then
+  source "$release/deploy/presentation.sh"
+  cut_over </dev/null
+else
+  [[ "$mode" == normal ]]
+  step="write the environment file"
+  publish_environment
+  step="run the migrations"
+  run_migrations
+  step="switch current"
+  switch_current "$release"
+  switched=true
+  step="restart the units"
+  restart_units "$release"
+  step="check health"
+  check_health "$release"
+fi
 
 trap - ERR
 remove_old_releases || log "could not remove old releases"
