@@ -266,6 +266,30 @@ def test_d4_restore_both_settings_files(
     assert (machine.root / "current").resolve() == original
 
 
+def test_first_legacy_rollback_preserves_nightly_backup(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    response = STUBS["aws"].replace(
+        '"Parameters": [',
+        '"Parameters": ['
+        '{"Name": "/turbobid/FILES_BUCKET", "Value": "test-files"},'
+        '{"Name": "/turbobid/AWS_REGION", "Value": "us-east-1"},',
+    )
+    monkeypatch.setitem(STUBS, "aws", response)
+    assert machine.deploy(machine.commit()).returncode == 0
+    old = (machine.root / "current").resolve()
+    (machine.config_dir / "deployments" / old.name).rename(machine.tmp / "unused")
+    backup = machine.config_dir / "backup.env"
+    backup.unlink()
+    result = machine.deploy(machine.commit(health="unhealthy"))
+    assert result.returncode != 0
+    assert "the previous release is serving again" in result.stderr
+    assert (machine.root / "current").resolve() == old
+    assert backup.read_text() == "AWS_REGION='us-east-1'\nFILES_BUCKET='test-files'\n"
+    assert stat.S_IMODE(backup.stat().st_mode) == 0o600
+    assert (machine.config_dir / "backup.sh").is_file()
+
+
 def test_ac5_service_without_its_directory_is_skipped(machine: Machine) -> None:
     """AC-5, D-6: pricing-api is in the table but services/pricing is not in the release."""
     result = machine.deploy(machine.commit())

@@ -78,6 +78,13 @@ SYSTEMCTL = """
 echo "systemctl $*" >> "$STUB_LOG"
 if [[ "$1" == show ]]; then echo inactive; fi
 if [[ "$1" == start ]]; then touch "$TURBOBID_ROOT/started"; fi
+if [[ "$*" == "start caddy" ]]; then
+  if grep -q 'bind 127.0.0.1' "$TURBOBID_PROXY_CONFIG"; then
+    echo "$PPID" > "$TURBOBID_ROOT/probe-pid"
+  else
+    echo public-listener >> "$STUB_LOG"
+  fi
+fi
 if [[ "$1" == start && "$2" == "$FAIL" ]]; then exit 1; fi
 """
 
@@ -137,7 +144,13 @@ esac
         + """
 if [[ "$*" == *--write-out* ]]; then
   [[ "$*" == *"--resolve demo.example.org:443:127.0.0.1"* ]] || exit 1
-  if [[ "$FAIL" == proxy ]]; then echo 503; else echo 200; fi
+  if [[ "$*" == */en && "$FAIL" == killed ]]; then
+    if [[ -e "$TURBOBID_ROOT/retrying" ]]; then
+      kill -KILL "$(cat "$TURBOBID_ROOT/probe-pid")"
+    fi
+    touch "$TURBOBID_ROOT/retrying"
+    echo 503
+  elif [[ "$*" == */en && "$FAIL" == proxy ]]; then echo 503; else echo 200; fi
 fi
 """,
     )
@@ -181,6 +194,8 @@ def test_cutover_then_normal_deploy(host: Machine) -> None:
         "curl https://demo.example.org/api/agent/healthz",
         "curl https://demo.example.org/he",
         "curl https://demo.example.org/en",
+        "stop caddy",
+        "public-listener",
     ):
         assert token in calls
         calls = calls.split(token, 1)[1]
@@ -189,6 +204,7 @@ def test_cutover_then_normal_deploy(host: Machine) -> None:
     assert (attempt / "database.dump").stat().st_mode & 0o777 == 0o600
     assert "DISCLOSURE_PUBLICATION='live'" in (host.config_dir / "turbobid.env").read_text()
     assert (host.config_dir / "presentation.live").exists()
+    assert (host.tmp / "Caddyfile").read_bytes() == (DEPLOY_DIR / "Caddyfile").read_bytes()
     assert host.deploy(commit).returncode == 0
     assert host.stub_calls().count("pg_dump") == 1
 
@@ -330,6 +346,7 @@ fi
     )
     assert host.deploy(commit).returncode != 0
     assert (host.config_dir / "presentation.live").exists()
+    assert "public-listener" not in host.stub_calls()
     assert (host.config_dir / "hold-caddy").exists()
     assert not (host.tmp / "turbobid-proxy-probe").exists()
     gate = (host.tmp / "units/caddy.service.d/051.conf").read_text()
@@ -343,3 +360,20 @@ fi
     assert "pg_dump" in host.stub_calls() and "progress" not in host.stub_calls()
     assert not list(host.config_dir.glob("hold-*"))
     assert not (host.config_dir / "presentation.activating").exists()
+
+
+def test_killed_during_english_probe_leaves_only_loopback(
+    host: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAIL", "killed")
+    commit = host.commit()
+    assert host.deploy(commit).returncode == -9
+    assert host.stub_calls().count("curl https://demo.example.org/en") == 2
+    assert "public-listener" not in host.stub_calls()
+    config = (host.tmp / "Caddyfile").read_text()
+    assert "bind 127.0.0.1" in config and "auto_https disable_redirects" in config
+    assert (host.config_dir / "presentation.activating").exists()
+    monkeypatch.setenv("FAIL", "")
+    retry = host.deploy(commit)
+    assert retry.returncode == 0, retry.stderr
+    assert host.stub_calls().count("public-listener") == 1

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import stat
 import sys
 from pathlib import Path
@@ -74,6 +75,13 @@ def deploy_mode(config: Path, candidate: Path) -> str:
         return "cutover" if first or interrupted else "normal"
     started = (config / "presentation-backups").exists()
     if not requested and not complete and not started and previous == target == legacy:
+        # A pre-upgrade release has no trusted unit copy. Its first rollback
+        # installs the new backup unit, which needs its own root-owned settings.
+        if old and not (config / "backup.env").exists():
+            for name in ("FILES_BUCKET", "AWS_REGION"):
+                if not old.get(name) or old[name] != new.get(name):
+                    raise SystemExit(f"Cannot preserve legacy backup setting: {name}")
+            shutil.copy(candidate / "backup.env", candidate / "backup.env.previous")
         return "normal"
     raise SystemExit("Unsafe publication transition. Check host markers and flat SSM overrides")
 

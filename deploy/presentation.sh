@@ -86,10 +86,32 @@ start_relay() {
   done
 }
 
+probe_proxy() {
+  local config=${TURBOBID_PROXY_CONFIG:-/etc/caddy/Caddyfile}
+  step="restrict Caddy to loopback for activation checks"
+  # A killed deploy cannot run its EXIT trap. Keep even restarts private until
+  # every route passes, including the automatic HTTP redirect listener.
+  awk '
+    BEGIN { print "{\n  auto_https disable_redirects\n}" }
+    { print }
+    $0 == "{$SITE_ADDRESS::80} {" { print "  bind 127.0.0.1"; sites++ }
+    END { if (sites != 1) exit 1 }
+  ' "$trusted/deploy/Caddyfile" > "$attempt/probe.Caddyfile"
+  install -m 0644 "$attempt/probe.Caddyfile" "$config"
+  touch "$proxy_probe"
+  activate caddy -
+  check_proxy
+  step="switch verified Caddy routes to public listeners"
+  systemctl stop caddy
+  rm "$proxy_probe"
+  touch "$config_dir/hold-caddy"
+  install -m 0644 "$trusted/deploy/Caddyfile" "$config"
+}
+
 check_proxy() {
   local address base route status deadline=$((SECONDS + health_timeout_seconds))
   local -a resolve=()
-  step="verify public Caddy routes with the configured host"
+  step="verify Caddy routes on loopback with the configured host"
   address=$(sed -n "s/^SITE_ADDRESS='\(.*\)'$/\1/p" "$config_dir/proxy.env")
   if [[ -z "$address" || "$address" == :80 ]]; then
     base=http://127.0.0.1
@@ -130,11 +152,11 @@ activate_release() {
     mv "$config_dir/presentation.request" "$config_dir/presentation.live"
   fi
   sync -f "$config_dir"
-  touch "$proxy_probe"
-  activate caddy -
-  check_proxy
+  probe_proxy
+  check_find_inventory
   rm "$config_dir/presentation.activating"
-  rm "$proxy_probe"
+  sync -f "$config_dir"
+  activate caddy -
 }
 
 cut_over() {
