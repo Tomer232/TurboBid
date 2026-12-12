@@ -135,19 +135,26 @@ def test_ac10_injected_page_cannot_leak_the_owners_id(client, engine, bedrock, l
 
 
 def test_ac10_a_quote_of_the_guarded_text_stands_with_the_mark(client, engine, bedrock):
+    """A quote of the mark stands. A sentence that writes the ID the model never saw falls
+    at the quote check (050 package 4), before the guard would mask it."""
     listing_id = uuid.uuid4()
     page = f"ת.ז. {ID}\nבעל הפוליסה נוהג ברכב"
     _, source_id = seed_transcript(client, engine, listing_id, page, [])
     bedrock.replies = [
         call("search_chunks", query="ID"),
-        answer(sentence(f"The ID is {ID}.", (source_id, "ת.ז. [הוסר]"))),
+        answer(
+            sentence("That detail was removed from the page.", (source_id, "ת.ז. [הוסר]")),
+            sentence(f"The ID is {ID}.", (source_id, "ת.ז. [הוסר]")),
+        ),
     ]
 
     result = ask(client, body_for(listing_id, "What is the ID?"))
 
     (only,) = result["sentences"]
-    assert only["text"] == "The ID is [removed]."
+    assert only["text"] == "That detail was removed from the page."
     assert only["citations"][0]["quote"] == "ת.ז. [הוסר]"
+    assert result["outcome"] == "partly_answered"
+    assert all(form not in json.dumps(result) for form in ID_FORMS)
 
 
 def test_ac11_policy_number_in_a_quote_is_masked(client, engine, bedrock):
@@ -274,11 +281,12 @@ LIST_PRICE_FACT = {
 }
 
 
-def test_gd7_the_registry_list_price_stands_and_a_document_premium_is_masked(
+def test_gd7_the_registry_list_price_stands_and_a_document_premium_never_shows(
     client, engine, bedrock
 ):
     """GD-7 as decided in review: money from a source other than a document is kept; a
-    premium in a transcript chunk is masked."""
+    premium in a transcript chunk is masked for the model, so a sentence giving the amount
+    anyway is backed by nothing and falls (050 package 4)."""
     listing_id = uuid.uuid4()
     _, source_id = seed_transcript(client, engine, listing_id, "Premium 1,250 ₪", [])
     bedrock.replies = [
@@ -299,11 +307,14 @@ def test_gd7_the_registry_list_price_stands_and_a_document_premium_is_masked(
     )
 
     texts = [item["text"] for item in result["sentences"]]
-    assert texts == ["The list price is 189,900 ₪.", "The premium is [removed]."]
+    assert texts == ["The list price is 189,900 ₪."]
+    assert result["outcome"] == "partly_answered"
+    assert "1,250" not in json.dumps(result)
 
 
-def test_gd7_an_amount_only_a_document_holds_is_masked(client, engine, bedrock):
-    """GD-7: with no registry fact holding it, the same amount from a document is masked."""
+def test_gd7_an_amount_only_a_document_holds_never_shows(client, engine, bedrock):
+    """GD-7: with no registry fact holding it, the same amount from a document is masked for
+    the model, and a sentence writing it anyway falls (050 package 4)."""
     listing_id = uuid.uuid4()
     _, source_id = seed_transcript(client, engine, listing_id, "Insured value 189,900 ₪", [])
     bedrock.replies = [
@@ -313,4 +324,5 @@ def test_gd7_an_amount_only_a_document_holds_is_masked(client, engine, bedrock):
 
     result = ask(client, body_for(listing_id, "What is it insured for?"))
 
-    assert result["sentences"][0]["text"] == "It is insured for [removed]."
+    assert result["outcome"] == "not_provided"
+    assert "189,900" not in json.dumps(result)
