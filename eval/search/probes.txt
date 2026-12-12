@@ -1,0 +1,81 @@
+B001 body=suv price=80000 ; price=80001 / body=sedan
+B002 fuel=electric price=50000 ; fuel=hybrid_petrol price=49000
+B003 body=suv price=100 ; price=101
+B004 price=45499 ; price=45500
+B005 make=toyota price=60000 ; make=honda
+B006 price=30000 / price=42500 ; price=29999 / price=42501
+B007 price=40000 ; price=25000
+B008 gearbox=manual price=35000 ; gearbox=automatic
+B009 price=90001 ; price=89999
+B010 body=hatchback opening=19999 price=21000 ; opening=20000
+B014 make=mazda model=3 ; model=2
+B015 make=toyota model=corolla year=2020 ; year=2019 / year=2021
+B016 make=peugeot model=2008 year=2021 ; year=2020 / model=208
+B017 seats=7 ; seats=6 / seats=8
+B020 make=hyundai engine=1.6L ; engine=1.4L
+B021 km=482 ; km=483
+B022 fuel=electric range=483 ; range=482
+B023 km=99999 ; km=100000
+B024 fuel=diesel km=120000 / fuel=diesel km=150000 ; km=119999
+B025 km=80 ; km=81 / km=80000
+B026 km=80467 ; km=80468
+B027 fuel=electric range=400 km=39999 ; km=40000 / range=unknown
+B028 price=90000 km=60000 ; price=60000 km=90000
+B029 hp=150 ; hp=149 / hp=unknown
+B031 model=mx5 sports=yes / model=i20 trim=n sports=yes / model=polo trim=gti sports=yes ; model=q3 trim=s_line sports=no / model=polo trim=base sports=no
+B032 model=polo trim=gti body=hatchback performance=yes / model=i20 trim=n body=hatchback performance=yes ; model=mx5 trim=base body=convertible performance=no / model=i20 trim=base performance=no
+B033 sports=yes roof=fixed ; roof=convertible / roof=unknown
+B034 make=hyundai model=i20 trim=n ; trim=n_line / trim=base
+B035 make=audi model=q3 trim=s_line ; trim=base
+B036 make=mazda model=mx5 price=149999 ; model=5 / price=150000
+B037 body=hatchback styling=yes ; styling=unknown hp=250
+B038 body=hatchback model=polo sports=no ; trim=gti sports=yes / sports=unknown
+B039 sports=yes seats=2 gearbox=manual ; seats=4
+B040 sports=yes year=2022 price=120000 ; year=2021 / sports=no styling=yes price=110000
+B041 make=toyota gearbox=automatic / make=honda gearbox=automatic ; gearbox=manual
+B042 body=sedan price=64999 diesel_engine=no fuel=petrol ; body=suv diesel_engine=yes fuel=hybrid_diesel / price=65000
+B043 make=kia fuel=electric hybrid=no / make=toyota hybrid=yes ; make=toyota / fuel=hybrid_petrol hybrid=yes
+B044 make=honda ; make=mazda / make=subaru / make=unknown
+B045 gearbox=automatic fuel=petrol hybrid=no ; fuel=electric / hybrid=yes plug=yes fuel=hybrid_petrol
+B046 hybrid=yes plug=no ; plug=yes / plug=unknown
+B047 plug=yes price=110000 / fuel=electric price=110000 ; plug=no fuel=hybrid_petrol
+B048 make=toyota model=corolla body=sedan / make=toyota model=yaris body=sedan ; body=hatchback / model=yaris body=hatchback
+B049 seats=5 gearbox=manual fuel=petrol / seats=5 gearbox=automatic fuel=diesel ; gearbox=automatic / seats=4 gearbox=automatic fuel=diesel
+B050 make=kia model=rio year=2019 ; model=niro / model=unknown
+B051 owners=1 ; owners=0 / owners=2
+B052 owners=1 gearbox=automatic / owners=2 gearbox=automatic ; owners=3 / owners=unknown
+B053 owners=2 seats=7 ; owners=3 / seats=unknown
+B054 seats=5 / seats=7 ; seats=4
+B055 seats=8 year=2020 ; seats=7 year=2019
+B056 seller=green car=green ; seller=yellow / car=yellow
+B057 seller=red car=green ; seller=green car=red
+B058 seller=green car=grey ; car=red / seller=grey
+B059 make=toyota seller=grey car=grey ; seller=red / car=red
+B060 owners=1 car=green price=55000 ; owners=unknown seller=green
+B061 gearbox=automatic price=69999 hybrid=yes / gearbox=automatic price=69999 hybrid=no ; gearbox=manual
+B062 seats=5 make=toyota / seats=5 make=kia ; seats=4
+B063 price=74999 / price=75000 / price=90000 ; price=90001
+B064 gearbox=manual diesel_engine=no / gearbox=manual diesel_engine=yes ; gearbox=automatic
+B065 body=suv owners=unknown car=yellow ; body=sedan
+B066 gearbox=automatic sports=no ; gearbox=manual
+B067 gearbox=manual price=40000 body=hatchback / gearbox=manual price=40000 body=sedan ; gearbox=automatic
+B068 body=suv year=2021 price=85000 ; year=2020
+B069 make=toyota model=corolla gearbox=automatic owners=1 / make=toyota model=corolla gearbox=automatic owners=2 ; gearbox=manual / owners=3
+B070 make=volkswagen model=golf trim=base fuel=diesel / make=volkswagen model=golf trim=base fuel=petrol ; trim=gti / trim=unknown
+B081 body=suv price=100000 ; price=100001
+B082 body=suv price=120000 km=100000 ; km=100001
+B083 sports=yes km=482 ; km=483 / sports=no
+B084 sports=yes range=482 km=100000 ; range=483 / range=unknown
+B085 make=honda gearbox=manual body=sedan ; gearbox=automatic
+B086 make=toyota gearbox=automatic price=70000 ; price=75000 / gearbox=manual
+B087 body=suv fuel=petrol price=89999 ; body=sedan / price=90000
+B088 body=sedan fuel=diesel price=89999 ; body=suv fuel=petrol
+B089 make=kia price=65000 hybrid=yes / make=kia price=65000 hybrid=no ; make=toyota
+B090 gearbox=manual ; gearbox=automatic
+B091 body=suv price=50000 gearbox=automatic ; price=50001
+B093 body=hatchback fuel=electric year=2022 ; year=2021 / fuel=hybrid_petrol
+B096 sports=yes gearbox=manual price=95000 ; sports=no styling=yes gearbox=automatic
+B097 fuel=electric owners=1 price=130000 ; owners=2
+B098 gearbox=automatic year=2018 ; year=2017
+B099 make=kia price=72000 ; price=72001
+B100 make=mazda gearbox=automatic price=59999 ; live=no

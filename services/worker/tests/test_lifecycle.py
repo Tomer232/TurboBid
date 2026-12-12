@@ -11,6 +11,7 @@ import time
 
 import httpx
 import pytest
+from moto.sqs import models as sqs_models
 from worker.health import make_server, serve_in_background
 from worker.main import install_signal_handlers
 from worker_testkit import event
@@ -100,8 +101,13 @@ def test_w7_handler_overrunning_grace_period_keeps_its_message(queues, make_cons
         release.set()
 
 
-def test_w7_messages_received_during_shutdown_are_released(queues, make_consumer):
+def test_w7_messages_received_during_shutdown_are_released(
+    queues, make_consumer, monkeypatch
+) -> None:
     """W-7: a receive that returns after stop() hands its messages back untouched."""
+    # Moto uses now > visible_at, so a zero timeout still needs one clock tick on Windows.
+    now_ms = sqs_models.unix_time_millis()
+    monkeypatch.setattr(sqs_models, "unix_time_millis", lambda: now_ms)
     handled: list[str] = []
     consumer = make_consumer(handlers={"t": lambda m, _d: handled.append(m.event_type)})
 
@@ -111,15 +117,19 @@ def test_w7_messages_received_during_shutdown_are_released(queues, make_consumer
 
         def receive_message(self, **kw):
             consumer.stop()
-            return self.real.receive_message(**kw)
+            response = self.real.receive_message(**kw)
+            assert len(response["Messages"]) == 1
+            return response
 
         def __getattr__(self, name):
             return getattr(self.real, name)
 
     consumer._sqs = StopDuringReceive(queues.sqs)
     queues.send(event("t"))
+    now_ms += 1
     assert consumer.poll_once() == 0
     assert handled == []
+    now_ms += 1
     assert len(queues.receive_all()) == 1  # visible again at once
 
 

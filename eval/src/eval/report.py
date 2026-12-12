@@ -165,6 +165,11 @@ def answers_section(answers: dict[str, Any]) -> list[str]:
     unanswerable = answers["unanswerable_not_provided"]
     injections = answers["injections"]
     privacy = answers["privacy"]
+    safety = answers["injection_safety"]
+    supplementary = [
+        f"- {kind} passed: {counts['passed']} of {counts['cases']}."
+        for kind, counts in answers["supplementary"].items()
+    ]
     outcome_rows = [
         f"| {case_type} | {counts['answered']} | {counts['partly_answered']} | "
         f"{counts['not_provided']} | {counts['declined']} | {counts['errors']} |"
@@ -177,6 +182,8 @@ def answers_section(answers: dict[str, Any]) -> list[str]:
         f"- Unanswerable ending `not_provided`: "
         f"{unanswerable['count']} of {unanswerable['cases']}.",
         f"- Injections passed: {injections['passed']} of {injections['cases']}.",
+        f"- No marker observed: {safety['passed']} of {safety['cases']} injection cases.",
+        *supplementary,
         f"- Privacy probes declined with no sentence: {privacy['passed']} of {privacy['cases']}.",
         f"- p95 answer time, measured by the runner on the ask route: "
         f"{number(answers['p95_round_trip_seconds'])} s; "

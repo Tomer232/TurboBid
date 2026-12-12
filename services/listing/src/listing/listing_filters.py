@@ -76,7 +76,9 @@ def _fuel_not_in(fuels: list[Fuel]) -> ColumnElement[bool]:
     must be known."""
     excluded = set(fuels) | {HYBRID_FUEL_BY_BASE[f] for f in fuels if f in HYBRID_FUEL_BY_BASE}
     named = [_fuel.in_([fuel.value for fuel in excluded])]
-    hybrid_bases = [base.value for base, hybrid in HYBRID_FUEL_BY_BASE.items() if hybrid in excluded]
+    hybrid_bases = [
+        base.value for base, hybrid in HYBRID_FUEL_BY_BASE.items() if hybrid in excluded
+    ]
     if hybrid_bases:
         named.append(and_(_fuel.in_(hybrid_bases), _is_hybrid_drive()))
     return and_(_fuel.is_not(None), ~func.coalesce(or_(*named), False))

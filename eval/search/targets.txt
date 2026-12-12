@@ -1,0 +1,115 @@
+B001 body=suv price<=80000
+B002 fuel=electric price<=50000
+B003 body=suv price<=100
+B004 price<=45499
+B005 make=toyota price<=60000
+B006 price>=30000 price<=42500
+B007 price>=25001 price<=40000
+B008 gearbox=manual price<=35000
+B009 price>=90000
+B010 body=hatchback opening<=19999
+B011 body=suv ; ; ask:100 ; body=suv price<=100000 / body=suv price<=100
+B012 sports=yes ; ; ask:300mi ; sports=yes km<=482 / sports=yes range<=482
+B013 make=honda ; ; ask:80000 ; make=honda price<=80000 / make=honda km<=80000
+B014 make=mazda model=3
+B015 make=toyota model=corolla year=2020
+B016 make=peugeot model=2008 year>=2021
+B017 seats=7
+B018 gearbox=automatic ; ; ask:75000 ; gearbox=automatic price<=75000 / gearbox=automatic target=75000
+B019 make=kia ; ; explain:usd<20000 ; make=kia request=nis_under
+B020 make=hyundai engine=1.6L ; ; explain:designation ; make=hyundai request=engine
+B021 km<=482
+B022 fuel=electric range>=483 ; ; explain:range ; fuel=electric
+B023 km<=99999
+B024 fuel=diesel km>=120000 km<=150000
+B025 km<=80
+B026 km<=80467
+B027 fuel=electric range>=400 km<=39999 ; ; explain:range ; fuel=electric km<=39999
+B028 price<=90000 km<=60000
+B029 hp>=150
+B030 fuel=electric ; ; ask:350km ; fuel=electric km<=350 / fuel=electric range<=350
+B031 sports=yes
+B032 body=hatchback performance=yes
+B033 sports=yes roof!=convertible
+B034 make=hyundai model=i20 trim=n
+B035 make=audi model=q3 trim=s_line
+B036 make=mazda model=mx5 price<=149999
+B037 body=hatchback styling=yes
+B038 body=hatchback sports=no
+B039 sports=yes seats=2 gearbox=manual
+B040 sports=yes year>=2022 price<=120000
+B041 make=honda,toyota gearbox=automatic
+B042 body=sedan,suv price<=64999 diesel_engine=no
+B043 make=kia fuel=electric | make=toyota hybrid=yes
+B044 make!=mazda,subaru
+B045 gearbox=automatic hybrid=no fuel!=electric
+B046 hybrid=yes plug=no
+B047 plug=yes price<=110000 | fuel=electric price<=110000
+B048 make=toyota model=corolla,yaris body!=hatchback
+B049 seats>=5 gearbox=manual fuel=petrol | seats>=5 gearbox=automatic fuel=diesel
+B050 make=kia model!=niro year>=2019
+B051 owners<=1
+B052 owners<=2 gearbox=automatic
+B053 owners<=2 seats>=6
+B054 seats>=5
+B055 seats>=7 year>=2020
+B056 seller=green car=green
+B057 car=green
+B058 seller=green car!=red
+B059 make=toyota seller!=red car!=red
+B060 owners<=1 car=green price<=55000
+B061 gearbox=automatic price<=69999 ; hybrid=yes
+B062 seats>=5 ; make=toyota
+B063 price<=90000 ; price<=74999
+B064 gearbox=manual ; diesel_engine=no
+B065 body=suv ; owners<=1 / seller=green car=green
+B066 gearbox=automatic ; enjoyment=yes ; notice:enjoyment
+B067 gearbox=manual price<=40000 ; body=hatchback
+B068 body=suv year>=2021 price<=85000
+B069 make=toyota model=corolla gearbox=automatic owners<=2
+B070 make=volkswagen model=golf trim!=gti ; fuel=diesel
+B071 ; ; explain:reliability+safety ; request=safety_feature
+B072 price<=79999 ; ; explain:family ; price<=79999 request=seats
+B073 gearbox=automatic ; ; explain:city ; gearbox=automatic request=body
+B074 year>=2022 ; ; explain:luxury ; year>=2022 request=make_or_trim
+B075 fuel=petrol ; ; explain:economy ; fuel=petrol request=consumption
+B076 gearbox=manual ; ; explain:enjoyment ; gearbox=manual request=model
+B077 ; ; explain:accident_free ; request=history
+B078 make=toyota ; ; explain:repairs_2y ; make=toyota request=maintenance
+B079 ; ; explain:insurance<3000 ; request=budget
+B080 ; ; explain:winning<=60000 ; price<=60000
+B081 body=suv ; ; ask:100 ; body=suv price<=100000 / body=suv price<=100
+B081 body=suv price<=100000
+B082 body=suv ; ; ask:100 ; body=suv price<=100000 / body=suv price<=100
+B082 body=suv km<=100000
+B083 sports=yes ; ; ask:300mi ; sports=yes km<=482 / sports=yes range<=482
+B083 sports=yes km<=482
+B084 sports=yes ; ; ask:300mi ; sports=yes km<=482 / sports=yes range<=482
+B084 sports=yes range<=482 ; ; explain:range ; sports=yes
+B085 body=suv ; ; ask:100 ; body=suv price<=100000 / body=suv price<=100
+B085 make=honda gearbox=manual
+B086 make=toyota gearbox=automatic price<=80000
+B086 make=toyota gearbox=automatic price<=70000
+B087 body=suv fuel=diesel price<=89999
+B087 body=suv price<=89999
+B088 body=suv fuel=diesel price<=89999
+B088 fuel=diesel price<=89999
+B089 make=kia,toyota price<=65000
+B089 make=kia price<=65000 ; hybrid=yes
+B090 ; ; ask:gearbox ; gearbox=manual / gearbox=automatic
+B090 gearbox=manual
+B091 body=suv gearbox=manual price<=50000 ; ; zero ; body=suv price<=50000
+B091 body=suv price<=50000
+B092 make=toyota owners<=1 price<=39999 ; ; zero ; make=toyota owners<=2 price<=39999
+B092 make=toyota owners<=1 price<=39999 ; ; zero
+B093 fuel=electric body=hatchback year>=2024 ; ; zero ; fuel=electric body=hatchback year>=2022
+B093 fuel=electric body=hatchback year>=2022
+B094 make=honda seats>=8 price<=69999 ; ; zero ; seats>=8 price<=69999
+B095 car=green gearbox=manual price<=10 ; ; zero
+B096 sports=yes price<=95000 ; gearbox=automatic
+B097 fuel=electric owners<=1 price<=130000
+B098 gearbox=automatic year>=2018
+B099 make=kia price<=72000
+B099 make=kia price<=72000
+B100 make=mazda gearbox=automatic price<=59999
+B100 make=mazda gearbox=automatic price<=59999

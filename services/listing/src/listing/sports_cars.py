@@ -207,7 +207,7 @@ _APOSTROPHE = "['׳`’]"
 _HOT_HATCH = re.compile(
     r"\bhot\s*hatch(?:back)?(?:es|s)?\b"
     r"|\bsporty\s+hatch(?:back)?s?\b"
-    rf"|{_HE_START}הוט\s*האץ{_APOSTROPHE}?"
+    rf"|{_HE_START}הוט\s*הא(?:ץ{_APOSTROPHE}?|צ{_APOSTROPHE}?ים)"
     rf"|{_HE_START}האץ{_APOSTROPHE}?\s+חם{_HE_END}"
     rf"|{_HE_START}האצ{_APOSTROPHE}?בק(?:ים)?\s+(?:ה)?ספורטיבי(?:ים)?{_HE_END}"
 )
