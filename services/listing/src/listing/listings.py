@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query, Request
-from sqlalchemy import Select, func, or_, select, update
+from sqlalchemy import Select, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from tb_common.colour_review import ColourCheckOut
@@ -27,6 +27,7 @@ from listing.auction_rules import (
     starting_price_problem,
 )
 from listing.auth import DB, CurrentUser, OptionalUser
+from listing.badge_action_store import evaluation_revision, owner_actions
 from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
 from listing.colour_checks import current_check, listing_photos, load_colour_evidence
@@ -92,6 +93,7 @@ from listing.seller_rules import (
     require_below_listing_limit,
     require_car_not_already_yours,
 )
+from listing.vehicle_history import check_history
 
 router = APIRouter(tags=["listings"])
 internal_router = APIRouter(tags=["internal"])
@@ -230,6 +232,8 @@ def detail_view(
             facts=public_facts(db, listing.id, for_seller=True),
             model_stats=model_stats,
             mileage_nudges=mileage_nudges(listing.mileage_label),
+            evaluation_revision=evaluation_revision(db, listing.id),
+            badge_actions=owner_actions(db, listing.id),
         )
     summary = public_view(listing, seller, now, winner, photos=photos, badges=[])
     badges = public_badges(db, listing.id)
@@ -567,6 +571,12 @@ def create_listing(
         updated_at=now,
     )
     db.add(listing)
+    if settings.history_origin is not None:
+        db.flush()
+        db.execute(
+            text("INSERT INTO listing.history_listings (listing_id, origin) VALUES (:id, :origin)"),
+            {"id": listing.id, "origin": settings.history_origin},
+        )
     record_status(db, listing, None, ListingStatus.draft.value, {"code": "created"})
     db.commit()
     return seller_view(listing, user, clock(), photos=[], badges=[])
@@ -933,6 +943,8 @@ def transition(
     # Another delivery can finish storing a licence after this worker evaluated the listing.
     if body.to == ListingStatus.live and submission_licence_block(db, listing.id):
         raise ProblemError(409, "invalid_transition", "The vehicle licence blocks this listing.")
+    if body.to == ListingStatus.live:
+        check_history(db, listing, now, first_publication=True)
     old = listing.status
     reason = body.reason.model_dump()
     listing.status = body.to
@@ -1019,4 +1031,5 @@ def internal_listing(listing_id: uuid.UUID, db: DB) -> InternalListingOut:
         model_key=model_ref(listing.car),
         check_attempt=listing.check_attempt,
         vin=(listing.car or {}).get("vin"),
+        evaluation_revision=evaluation_revision(db, listing.id),
     )

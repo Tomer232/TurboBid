@@ -444,6 +444,19 @@ def recheck_removed_document(
             _refresh_badges(listing.id, listings, agent, review_colour=True)
 
 
+def refresh_after_seller_answer(
+    listing_id: str, evaluation_revision: int, listings: ListingClient, agent: AgentClient
+) -> None:
+    """`listing.badge_actions_changed` (051c): re-evaluate a live listing once for the
+    seller's answer. An evaluation since then already read it, so a later revision is
+    skipped and a replayed event adds no work."""
+    listing = _live_listing(listing_id, listings)
+    if listing is None or listing.evaluation_revision != evaluation_revision:
+        return
+    with _rejections_logged(listing.id):
+        _refresh_badges(listing.id, listings, agent)
+
+
 def recheck_photos(listing_id: str, listings: ListingClient, agent: AgentClient) -> None:
     listing = _live_listing(listing_id, listings)
     if listing is not None:

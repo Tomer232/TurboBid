@@ -21,6 +21,7 @@ from listing import (
     INTERNAL_PREFIX,
     SERVICE_NAME,
     auction,
+    badge_action_routes,
     documents,
     evaluation,
     facts,
@@ -141,6 +142,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(listing_text.router, prefix=API_PREFIX)
     app.include_router(sell_chat.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
+    app.include_router(badge_action_routes.router, prefix=API_PREFIX)
     app.include_router(auction.router, prefix=API_PREFIX)
     app.include_router(documents.router, prefix=API_PREFIX)
     app.include_router(photos.router, prefix=API_PREFIX)

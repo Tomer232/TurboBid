@@ -116,6 +116,8 @@ class ListingRef:
     check_attempt: int | None = None
     # Spec 043: the registry VIN, which agent-service masks like a private term.
     vin: str | None = None
+    # Spec 051c: None only from a listing-service released before it.
+    evaluation_revision: int | None = None
 
 
 @dataclass(frozen=True)
@@ -265,6 +267,7 @@ class ListingClient:
             model_key=_model_key(body.get("model_key")),
             check_attempt=check_attempt,
             vin=body.get("vin") if isinstance(body.get("vin"), str) else None,
+            evaluation_revision=_optional_int(body.get("evaluation_revision")),
         )
 
     def list_documents(self, listing_id: str) -> list[DocumentRef]:
@@ -510,3 +513,7 @@ def _document(item: Any) -> DocumentRef:
         )
     except (KeyError, TypeError) as exc:
         raise UnexpectedResponse("a document in the list lacks a required field") from exc
+
+
+def _optional_int(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None

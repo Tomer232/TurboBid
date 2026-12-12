@@ -1145,6 +1145,19 @@ def _seed_listing_0024(engine: Engine, plate: str) -> tuple[uuid.UUID, uuid.UUID
     return listing_id, document_id
 
 
+def test_051b_b4_no_history_backfill(database_url: str) -> None:
+    url, engine = _scratch_database(database_url, "_history")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0027")
+    listing_id, _ = _seed_listing_0024(engine, "1000028")
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT id FROM listing.listings")) == listing_id
+        assert not conn.scalar(text("SELECT count(*) FROM listing.history_vehicles"))
+        assert not conn.scalar(text("SELECT count(*) FROM listing.history_listings"))
+    engine.dispose()
+
+
 def test_0025_041_wc2_ac2_quarantines_legacy_failed_licences(database_url: str) -> None:
     url, engine = _scratch_database(database_url, "_mig0025")
     cfg = alembic_config(url)

@@ -445,3 +445,34 @@ def test_045_ac12_lq5_vin_quoted_in_swapped_halves(
         [ExtractedField(name, value, quote, 1)], {1: page_text}, TODAY, allow_reordered=True
     )
     assert checked.status == status
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "quote", "status"),
+    [
+        ("service_visit.1.repair_scope", "significant", "נזק משמעותי בחזית", "verified"),
+        ("service_visit.1.repair_scope", "serious_structural", "נזק מבני לשלדה", "verified"),
+        ("service_visit.1.repair_scope", "unspecified", "תיקון פחחות", "verified"),
+        ("service_visit.1.repair_scope", "cosmetic_only", "תיקון שריטות בדלת", "verified"),
+        ("service_visit.1.repair_scope", "cosmetic_only", "Cosmetic paint repair", "verified"),
+        ("service_visit.1.repair_scope", "cosmetic_only", "החלפת פגוש 300 ש״ח", "unverified"),
+        ("service_visit.1.repair_scope", "minor", "תיקון שריטות בדלת", "unverified"),
+        ("service_visit.1.incident_date", "2026-03-01", "תאריך אירוע: 01/03/2026", "verified"),
+        ("service_visit.1.incident_date", "2026-03-01", "תאריך אירוע", "unverified"),
+        ("safety_repair.date", "2023-05-01", "תוקן נזק בטיחותי 01.05.2023", "verified"),
+        ("safety_repair.date", "2023-05-01", "תוקן נזק בטיחותי", "unverified"),
+        ("safety_repair.date", "2027-05-01", "תוקן נזק בטיחותי 01.05.2027", "unverified"),
+        (
+            "safety_repair.annotation",
+            "תוקן נזק בטיחותי ונבדק",
+            "תוקן נזק בטיחותי ונבדק",
+            "verified",
+        ),
+    ],
+)
+def test_051a_a1_repair_scope_incident_and_licence_safety_repair(
+    name: str, value: FieldValue, quote: str, status: str
+) -> None:
+    """051a A1: the reader's new fields. A cosmetic-only scope needs cosmetic wording in its
+    quote; a price or a part name alone never verifies it. Dates must be printed."""
+    assert check(name, value, quote, f"page: {quote}").status == status

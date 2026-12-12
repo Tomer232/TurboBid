@@ -52,6 +52,7 @@ from listing.uploads import (
     count_pdf_pages,
     read_upload,
 )
+from listing.withdrawal import withdraw_citations
 
 router = APIRouter(tags=["documents"])
 internal_router = APIRouter(tags=["internal"])
@@ -273,6 +274,8 @@ def delete_document(
     listing = owned_for_update(db, listing_id, user, not_found_code="document_not_found")
     _check_changeable(listing)
     document = find_document(db, listing, document_id)
+    if listing.status == ListingStatus.live and document.status == DocumentStatus.read:
+        withdraw_citations(db, listing.id, document)
     db.delete(document)
     now = clock()
     # A draft was never checked. After any check, even a failed one, agent-service may hold

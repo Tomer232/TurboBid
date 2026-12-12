@@ -26,6 +26,22 @@ IDENTIFIER_DASHES = "\u002d\u2010\u2011\u2012\u2013\u2212"
 # (`שנת ביטוח: 2026`) never verifies them (042 PC-3, 045 CY-1 and LQ-3).
 DATE_PRINTED_IN_QUOTE = re.compile(
     r"validity_date|ownership_date|policy_period\.(?:from|to)|claims_period\.\d+\.(?:from|to)"
+    r"|safety_repair\.date|service_visit\.\d+\.incident_date"
+)
+REPAIR_SCOPE = re.compile(r"service_visit\.\d+\.repair_scope")
+# 051 findings: only wording that limits the work to the paint or surface supports a
+# cosmetic-only scope. A price, a part name or a depreciation value never does.
+COSMETIC_WORDING = (
+    "קוסמטי",
+    "שריט",
+    "ליטוש",
+    "פוליש",
+    "צביעה",
+    "תיקון צבע",
+    "cosmetic",
+    "scratch",
+    "polish",
+    "paint",
 )
 
 
@@ -233,13 +249,16 @@ def without_glue(text: str) -> str:
 
 def quote_prints_value(name: str, value: FieldValue, quote: str) -> bool:
     """A label alone, or a label beside another field's value, never verifies these fields
-    (042 PC-3, 045 CY-1 and LQ-3). Plates and VINs get the same check with the page."""
+    (042 PC-3, 045 CY-1 and LQ-3). Plates and VINs get the same check with the page. A
+    cosmetic-only repair scope needs cosmetic wording in its quote (051a A1)."""
     if DATE_PRINTED_IN_QUOTE.fullmatch(name):
         return quote_holds_date(quote, str(value))
     if name == "year":
         return re.search(rf"(?<!\d){value}(?!\d)", quote) is not None
     if name == "model":
         return collapse_whitespace(str(value)).casefold() in collapse_whitespace(quote).casefold()
+    if REPAIR_SCOPE.fullmatch(name) and value == "cosmetic_only":
+        return any(word in quote.casefold() for word in COSMETIC_WORDING)
     return True
 
 

@@ -201,6 +201,7 @@ def locked_question(db: Session, question_id: uuid.UUID) -> Question:
     question = db.scalar(
         select(Question)
         .where(Question.id == question_id, Question.removed_at.is_(None))
+        .execution_options(populate_existing=True)
         .with_for_update()
     )
     if question is None:

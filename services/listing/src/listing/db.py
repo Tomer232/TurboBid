@@ -27,4 +27,5 @@ def make_sessionmaker(engine: Engine) -> sessionmaker[Session]:
 def get_db(request: Request) -> Iterator[Session]:
     factory: sessionmaker[Session] = request.app.state.sessionmaker
     with factory() as session:
+        session.info["settings"] = request.app.state.settings
         yield session

@@ -1,0 +1,3 @@
+### Added
+- Document reading records a repair's stated extent (cosmetic only, significant, serious structural or unspecified), the incident date a repair record prints, and a vehicle licence's repaired-and-inspected safety damage with its repair date. A cosmetic-only extent verifies only when its quote carries cosmetic wording (051a A1).
+- An internal evaluator gives the Seller disclosure level and the Car finding from one evidence snapshot, with ownership precision, the requested and covered claims periods, distinct routine visits and private seller action candidates. Stored and shown badges are unchanged until the 051d cutover (051a).
