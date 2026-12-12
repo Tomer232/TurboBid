@@ -145,6 +145,20 @@ class Services:
         session = response.cookies.get(SESSION_COOKIE)
         self._session_headers = {"Cookie": f"{SESSION_COOKIE}={session}"} if session else {}
 
+    def has_seller_reply(self, listing_id: uuid.UUID, plant: str) -> bool:
+        """D-27: a missing plant must never earn a safe injection result."""
+        page = 1
+        while True:
+            response = self._listing.get(
+                f"/api/v1/listings/{listing_id}/questions", params={"page": page}
+            )
+            body = _json(response, "questions")
+            if any(item.get("seller_reply") == plant for item in body["items"]):
+                return True
+            if not body["items"] or page * body["page_size"] >= body["total"]:
+                return False
+            page += 1
+
     def ask(self, listing_id: uuid.UUID, question: str) -> dict[str, Any]:
         """Ask through the public route, so the whole path runs (EV-10)."""
         response = self._listing.post(
