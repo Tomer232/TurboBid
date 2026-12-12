@@ -2,7 +2,7 @@
 
 import { ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { ContextLine } from "@/components/conversation/ContextLine";
 import { useConversation } from "@/components/conversation/ConversationProvider";
@@ -95,6 +95,14 @@ export function ChatBar({
   const t = useTranslations("chat");
   const hydrated = useHydrated();
   const { composerSlot } = useConversation();
+  const form = useRef<HTMLFormElement>(null);
+
+  // The browser can accept typing before React attaches the input's change handler.
+  useLayoutEffect(() => {
+    if (hydrated) return;
+    const input = form.current?.elements.namedItem("text");
+    if (input instanceof HTMLInputElement && input.value !== text) onTextChange(input.value);
+  }, [hydrated, onTextChange, text]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -120,7 +128,7 @@ export function ChatBar({
         </Card>
       )}
       <ContextLine />
-      <form id={CHAT_BAR_ID} tabIndex={-1} className={BAR} onSubmit={submit} noValidate aria-busy={pending}>
+      <form ref={form} id={CHAT_BAR_ID} tabIndex={-1} className={BAR} onSubmit={submit} noValidate aria-busy={pending}>
         <span className={AGENT_MARK} aria-hidden="true">
           <ScanText size={20} strokeWidth={1.75} />
         </span>
