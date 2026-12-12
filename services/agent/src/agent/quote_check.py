@@ -28,9 +28,7 @@ _WHITESPACE = re.compile(r"\s+")
 # A number written in digits. Thousands separators and the dots and slashes of a date stay in
 # one token. Digits right after a Latin letter belong to a name, such as Q3, i30 or MX-5.
 NUMBER = re.compile(r"(?<![A-Za-z0-9])(?<![A-Za-z]-)[0-9]+(?:[.,/][0-9]+)*")
-DIGIT_RUN = re.compile(r"[0-9]+")
 THOUSANDS = re.compile(r"[0-9]{1,3}(?:,[0-9]{3})+")
-DATE_SEPARATORS = re.compile(r"[./]")
 # Each month's English name and Hebrew spellings; מרס is the other spelling of מרץ.
 MONTH_NAMES = [
     ("January", "ינואר"),
@@ -48,14 +46,50 @@ MONTH_NAMES = [
 ]
 HEBREW_LETTER = "\u05d0-\u05ea"
 # A Hebrew month may carry one prefix letter, as in "במרץ".
-MONTH_WORDS = [
-    (
-        number,
-        re.compile(rf"\b{english}\b"),
-        re.compile(rf"(?<![{HEBREW_LETTER}])[בלמהו]?(?:{hebrew})(?![{HEBREW_LETTER}])"),
-    )
+MONTHS = {
+    name: number
     for number, (english, hebrew) in enumerate(MONTH_NAMES, start=1)
-]
+    for name in (english, *hebrew.split("|"))
+}
+MONTH = (
+    rf"(?:\b(?:{'|'.join(en for en, _ in MONTH_NAMES)})\b|"
+    rf"(?<![{HEBREW_LETTER}])[בלמהו]?(?:{'|'.join(he for _, he in MONTH_NAMES)})"
+    rf"(?![{HEBREW_LETTER}]))"
+)
+# Israeli numeric dates are day first unless the four-digit year comes first.
+DATE = re.compile(
+    r"(?<!\d)(?P<iso_year>\d{4})[-./](?P<iso_month>\d{1,2})[-./](?P<iso_day>\d{1,2})(?!\d)"
+    r"|(?<!\d)(?P<day>\d{1,2})[-./](?P<month>\d{1,2})[-./](?P<year>\d{4})(?!\d)"
+    rf"|(?:(?<!\d)(?P<before>\d{{1,2}})\s+)?(?P<name>{MONTH})"
+    r"(?(before)|(?:\s+(?P<after>\d{1,2})(?!\d))?)(?:,?\s+(?P<named_year>\d{4})(?!\d))?"
+)
+
+UNITS = {
+    "km": r'km|kilomet(?:er|re)s?|ק["״]?מ|קילומטר(?:ים)?',
+    "mile": r"mi|miles?|מייל(?:ים)?",
+    "seat": r"seats?|מושבים|מקומות",
+    "owner": r"owners?|בעלים|בעלויות",
+    "nis": r'₪|nis|ils|ש["״]?ח|שקלים',
+    "hp": r'hp|horsepower|כ["״]?ס',
+    "litre": r"l|lit(?:er|re)s?|ליטר(?:ים)?",
+    "cc": r'cc|סמ["״]?ק',
+    "percent": r"%|percent|אחוזים",
+    "month": r"months?|חודשים",
+    "year": r"years?|שנים",
+}
+SUFFIX = re.compile(
+    r"\s*(?:" + "|".join(f"(?P<{key}>{pattern})" for key, pattern in UNITS.items()) + r")(?!\w)",
+    re.IGNORECASE,
+)
+# Registry and seller fact templates often imply the unit in the field name alone.
+PREFIX = re.compile(
+    r"(?:(?P<km>\b(?:mileage|odometer|mileage_km|odometer_km)|מונה|מד המרחק)"
+    r"|(?P<seat>\b(?:seats?|seat_count)|מושבים)"
+    r"|(?P<owner>\b(?:owners?|owner_count)|בעלים|יד)"
+    r"|(?P<hp>\bhorsepower)|(?P<nis>₪|\b(?:price|nis|ils)))\s*[:=]?\s*$",
+    re.IGNORECASE,
+)
+
 # The facts that name the car itself. A sentence may name the car, its year included, without
 # citing them.
 CAR_IDENTITY_FACTS = frozenset({"make", "model", "commercial_name", "year", "trim"})
@@ -133,30 +167,51 @@ def evidence_text(source: Source, citation: ProposedCitation) -> str:
 
 
 def numbers_backed(sentence: str, evidence: Sequence[str]) -> bool:
-    """Every number and month the sentence states appears in its evidence. A number is
-    compared as a value, so 123,456 matches 123456 and 01/03/2027 matches 2027-03-01."""
-    joined = normalise("\n".join(evidence))
-    known = numbers_in(joined)
-    for token in NUMBER.findall(sentence):
-        is_date = len(DATE_SEPARATORS.findall(token)) >= 2
-        if canonical_number(token) not in known and not (
-            is_date and all(str(int(run)) in known for run in DIGIT_RUN.findall(token))
-        ):
-            return False
-    for number, english, hebrew in MONTH_WORDS:
-        named = english.search(sentence) or hebrew.search(sentence)
-        held = english.search(joined) or hebrew.search(joined) or str(number) in known
-        if named and not held:
-            return False
-    return True
+    """Match complete claims. Different claims can cite different sources, but a date
+    or a quantity and its unit must come from the same source."""
+    known = set()
+    for source in evidence:
+        known.update(numeric_claims(normalise(source), evidence=True))
+    return numeric_claims(normalise(sentence)) <= known
 
 
-def numbers_in(text: str) -> set[str]:
-    """Each number token of the text, and each run of digits inside one, as values."""
-    tokens = NUMBER.findall(text)
-    return {canonical_number(t) for t in tokens} | {
-        str(int(run)) for t in tokens for run in DIGIT_RUN.findall(t)
-    }
+type DateParts = tuple[int | None, int, int | None]
+type NumericClaim = DateParts | tuple[str, str]
+
+
+def date_parts(match: re.Match[str]) -> DateParts:
+    if name := match["name"]:
+        month = MONTHS[name] if name in MONTHS else MONTHS[name[1:]]
+        year, day = match["named_year"], match["before"] or match["after"]
+        return int(year) if year else None, month, int(day) if day else None
+    return (
+        int(match["iso_year"] or match["year"]),
+        int(match["iso_month"] or match["month"]),
+        int(match["iso_day"] or match["day"]),
+    )
+
+
+def numeric_claims(text: str, *, evidence: bool = False) -> set[NumericClaim]:
+    claims: set[NumericClaim] = set()
+
+    def take_date(match: re.Match[str]) -> str:
+        year, month, day = date_parts(match)
+        claims.add((year, month, day))
+        if evidence:
+            # Less precise references may omit a day or year, never swap their roles.
+            claims.update({(year, month, None), (None, month, day), (None, month, None)})
+            if year:
+                claims.add(("", str(year)))
+        return " | "
+
+    remaining = DATE.sub(take_date, text)
+    for number in NUMBER.finditer(remaining):
+        value = canonical_number(number.group())
+        unit = SUFFIX.match(remaining, number.end()) or PREFIX.search(remaining[: number.start()])
+        claims.add((unit.lastgroup if unit else "", value))
+        if evidence:
+            claims.add(("", value))
+    return claims
 
 
 def canonical_number(token: str) -> str:
