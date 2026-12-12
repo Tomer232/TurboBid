@@ -820,6 +820,21 @@ class FindRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class AuctionRequest(Base):
+    """QA-2: rate-limit private snapshots without retaining either side of the chat."""
+
+    __tablename__ = "auction_requests"
+    __table_args__ = (
+        Index("ix_auction_requests_user", "user_id", "created_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(f"{LISTING_SCHEMA}.users.id"))
+    listing_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(f"{LISTING_SCHEMA}.listings.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ListingTextRequest(Base):
     """One request for a generated listing text (spec 021 LS-3), kept only so the hourly
     limit can count it. Neither the plate nor the text is stored."""

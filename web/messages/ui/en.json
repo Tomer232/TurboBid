@@ -1111,6 +1111,19 @@
       "lost": "Lost"
     }
   },
+  "auctionAnswer": {
+    "source": "This auction · Private snapshot as of {time} (Israel time)",
+    "current": "Current price",
+    "opening": "Opening price",
+    "none": "No bids yet",
+    "count": "Bids",
+    "latest": "Last bid",
+    "minimum": "Minimum next bid",
+    "start": "Started",
+    "end": "Ends",
+    "missing": "Unavailable",
+    "followup": "Please ask about the rest separately."
+  },
   "questions": {
     "heading": "Questions and answers",
     "empty": "No questions about this car yet.",

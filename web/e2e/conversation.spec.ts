@@ -25,6 +25,16 @@ const CAR_A = `/listings/${LISTING_IDS.live}`;
 const CAR_B = `/listings/${LISTING_IDS.endingSoon}`;
 const PHONE = { width: 360, height: 740 };
 
+function auctionSnapshot(amount: number | null) {
+  return {
+    status: "auction", listing_id: LISTING_IDS.live, as_of: "2026-12-12T10:20:30Z",
+    starting_price: 50000, current_price: amount, bid_count: amount === null ? 0 : 1,
+    last_bid_amount: amount, last_bid_at: amount && "2026-12-12T10:19:15Z",
+    minimum_bid: amount ? amount + 500 : 50000, started_at: null,
+    ends_at: "2026-12-13T10:00:00Z", mixed: amount !== null,
+  };
+}
+
 function words(locale: Locale) {
   return CATALOGUE[locale].conversation as Record<string, string>;
 }
@@ -84,6 +94,41 @@ test.beforeEach(async ({ request }) => {
 
 for (const locale of LOCALES) {
   for (const width of [360, 1280]) {
+    test(`054 Q-1: private auction snapshots in ${locale} at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await signIn(page, BUYER_ACCOUNT, locale);
+      await page.goto(`/${locale}${CAR_A}`);
+      await page.waitForLoadState("networkidle");
+      let calls = 0;
+      await page.route(`**/api/listing${CAR_A}/questions`, async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        expect(route.request().postDataJSON().accept_auction).toBe(true);
+        calls++;
+        const amount = calls === 1 ? null : 71234;
+        await route.fulfill({ status: 201, json: auctionSnapshot(amount) });
+      });
+      const he = locale === "he";
+      const published = page.locator("li[data-question-status]");
+      const before = await published.count();
+      await send(page, he ? "מה המחיר עכשיו?" : "current price ?");
+      const card = page.getByTestId("auction-answer");
+      await expect(card).toContainText(he ? "עדיין אין הצעות" : "No bids yet");
+      await expect(card).toContainText("12:20:30");
+      await expect(card).toContainText(he ? "לא זמין" : "Unavailable");
+      await expect(card).toContainText("₪50,000");
+      await expectNoSidewaysScroll(page);
+      await send(page, he ? "מתי הוגשה ההצעה האחרונה והאם היו תאונות?" : "Last bid and any accidents?");
+      const answers = conversation(page).getByTestId("auction-answer");
+      await expect(answers).toHaveCount(2);
+      await expect(answers.first()).not.toContainText("71,234");
+      await expect(answers.last()).toContainText("₪71,234");
+      await expect(answers.last()).toContainText("₪71,734");
+      await expect(answers.last()).toContainText("12:19:15");
+      await expect(answers.last()).toContainText(he ? "בנפרד" : "separately");
+      await expect(published).toHaveCount(before);
+      await expectNoSidewaysScroll(page);
+    });
+
     test(`049 §4, §7, I-11, 050.2: ${locale} at ${width}px keeps guidance and results across language switches`, async ({ page }) => {
       await page.setViewportSize({ width, height: 740 });
       const other = locale === "en" ? "he" : "en";
@@ -280,8 +325,8 @@ for (const locale of LOCALES) {
 
       await send(page, PLUGIN_QUESTION[locale]);
       expect(questions).toEqual([
-        { path: `/api/listing${CAR_A}/questions`, body: { text: CLAIMS_QUESTION[locale] } },
-        { path: `/api/listing${CAR_B}/questions`, body: { text: PLUGIN_QUESTION[locale] } },
+        { path: `/api/listing${CAR_A}/questions`, body: { accept_auction: true, text: CLAIMS_QUESTION[locale] } },
+        { path: `/api/listing${CAR_B}/questions`, body: { accept_auction: true, text: PLUGIN_QUESTION[locale] } },
       ]);
 
       // The history shows both cars, with a divider where the subject changed.
@@ -305,38 +350,50 @@ for (const locale of LOCALES) {
       await expect(conversation(page).locator("li[data-turn]")).toHaveCount(2);
     });
 
-    test("§6: a late answer about A stays with A after the buyer moved to B", async ({ page }) => {
-      await signIn(page, BUYER_ACCOUNT, locale);
-      let release!: () => void;
-      const released = new Promise<void>((resolve) => {
-        release = resolve;
+    for (const kind of ["public", "auction"]) {
+      test(`§6: a late answer (${kind}) about A stays with A after the buyer moved to B`, async ({ page }) => {
+        const words = kind === "auction" ? (locale === "he" ? "מה המחיר?" : "price?") : CLAIMS_QUESTION[locale];
+        await signIn(page, BUYER_ACCOUNT, locale);
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.route(`**/api/listing${CAR_A}/questions`, async (route) => {
+          if (route.request().method() === "POST") {
+            await released;
+            if (kind === "auction") return route.fulfill({ status: 201, json: auctionSnapshot(71234) });
+          }
+          await route.continue();
+        });
+        await page.goto(`/${locale}${CAR_A}`);
+        await page.waitForLoadState("networkidle");
+        await chatInput(page).fill(words);
+        await chatInput(page).press("Enter");
+        await expect(page.locator("#chat-bar")).toHaveAttribute("aria-busy", "true");
+
+        await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
+        await page.locator(`main a[href$="${CAR_B}"]`).first().click();
+        await expect(page).toHaveURL(new RegExp(`${CAR_B}$`));
+        const answered = page.waitForResponse((response) => response.url().endsWith(`${CAR_A}/questions`) && response.request().method() === "POST");
+        release();
+        await answered;
+
+        await expect(page.getByTestId("auction-answer")).toHaveCount(0);
+        await expect(page.getByTestId("answer-card")).toHaveCount(0);
+        await expect(page.locator("#chat-bar")).toHaveAttribute("aria-busy", "false");
+        await expect(page.locator("li[data-question-status]").filter({ hasText: words })).toHaveCount(0);
+
+        await send(page, PLUGIN_QUESTION[locale]);
+        const turnA = conversation(page).locator('[data-turn="question"]').first();
+        await expect(turnA).toContainText(words);
+        if (kind === "auction") {
+          await expect(turnA.getByTestId("auction-answer")).toContainText("₪71,234");
+          await expect(turnA.getByRole("link")).toHaveCount(0);
+          return;
+        }
+        await expect(turnA.getByRole("link")).toHaveAttribute("href", new RegExp(`${CAR_A}#question-`));
       });
-      await page.route(`**/api/listing${CAR_A}/questions`, async (route) => {
-        if (route.request().method() === "POST") await released;
-        await route.continue();
-      });
-      await page.goto(`/${locale}${CAR_A}`);
-      await page.waitForLoadState("networkidle");
-      await chatInput(page).fill(CLAIMS_QUESTION[locale]);
-      await chatInput(page).press("Enter");
-      await expect(page.locator("#chat-bar")).toHaveAttribute("aria-busy", "true");
-
-      await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
-      await page.locator(`main a[href$="${CAR_B}"]`).first().click();
-      await expect(page).toHaveURL(new RegExp(`${CAR_B}$`));
-      const answered = page.waitForResponse((response) => response.url().endsWith(`${CAR_A}/questions`) && response.request().method() === "POST");
-      release();
-      await answered;
-
-      await expect(page.getByTestId("answer-card")).toHaveCount(0);
-      await expect(page.locator("#chat-bar")).toHaveAttribute("aria-busy", "false");
-      await expect(page.locator("li[data-question-status]").filter({ hasText: CLAIMS_QUESTION[locale] })).toHaveCount(0);
-
-      await send(page, PLUGIN_QUESTION[locale]);
-      const turnA = conversation(page).locator('[data-turn="question"]').first();
-      await expect(turnA).toContainText(CLAIMS_QUESTION[locale]);
-      await expect(turnA.getByRole("link")).toHaveAttribute("href", new RegExp(`${CAR_A}#question-`));
-    });
+    }
 
     test("§4, §6: the owner's own car takes no question; signing out clears the history", async ({ page }) => {
       await signIn(page, SELLER_ACCOUNT, locale);

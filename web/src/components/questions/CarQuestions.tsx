@@ -66,7 +66,7 @@ export function CarQuestions({ listingId, sellerId, live, initialQuestions, car,
     <ListingQuestionsContext.Provider value={{ questions, replaceQuestion, dropQuestion, live }}>
       {showsBar && <SkipToChatBar label={t("skip_to_question_bar")} />}
       {children}
-      {showsBar && <AskBar listingId={listingId} title={car.title} onAsked={addQuestion} />}
+      {showsBar && <AskBar key={listingId} listingId={listingId} title={car.title} onAsked={addQuestion} />}
     </ListingQuestionsContext.Provider>
   );
 }

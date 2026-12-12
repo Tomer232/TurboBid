@@ -1103,7 +1103,23 @@ def _trimmed(value: str, minimum: int, maximum: int) -> str:
     return trimmed
 
 
+class AuctionAnswer(BaseModel):
+    status: Literal["auction"]
+    listing_id: uuid.UUID
+    as_of: datetime
+    starting_price: int
+    current_price: int | None
+    bid_count: int
+    last_bid_amount: int | None
+    last_bid_at: datetime | None
+    minimum_bid: int
+    started_at: datetime | None
+    ends_at: datetime | None
+    mixed: bool
+
+
 class QuestionIn(RequestModel):
+    accept_auction: StrictBool = False
     text: Annotated[StrictStr, Field(description="3 to 500 characters after trimming")]
 
     @field_validator("text")

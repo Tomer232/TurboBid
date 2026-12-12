@@ -9,11 +9,11 @@ check_versions() {
   versions=$(sql turbobid "SELECT (SELECT version_num FROM agent.alembic_version),
     (SELECT version_num FROM listing.alembic_version),
     (SELECT count(*) FROM listing.badge_catalogue_upgrade)")
-  # The only partial states follow agent first, then listing 0028 through 0031.
+  # The only partial states follow agent first, then listing 0028 through 0032.
   case "$1:$versions" in
     before:0004\|0027\|0|before:0005\|002[789]\|0) return 0 ;;
-    before:0005\|0030\|0) return 0 ;;
-    before:0005\|0031\|0|after:0005\|0031\|0) return 0 ;;
+    before:0005\|003[01]\|0) return 0 ;;
+    before:0005\|0032\|0|after:0005\|0032\|0) return 0 ;;
     *) return 1 ;;
   esac
 }

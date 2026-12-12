@@ -10,8 +10,8 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Request
-from sqlalchemy import and_, func, select
+from fastapi import APIRouter, Request, Response
+from sqlalchemy import delete, func, select, true
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
@@ -19,16 +19,26 @@ from tb_common.request_id import get_request_id
 
 from listing.agent_client import AgentClient, AgentUnavailable
 from listing.answer_context import answer_request, badge_reasons
+from listing.auction_answers import auction_intent, snapshot
 from listing.auth import DB, CurrentUser
 from listing.buyer_guard import BuyerGuard
 from listing.clock import Clock
 from listing.listings import PUBLIC_STATUSES, PageNo, PageSize, add_event, load_for_update
-from listing.models import Document, Listing, ListingStatus, Question, QuestionStatus, User
+from listing.models import (
+    AuctionRequest,
+    Document,
+    Listing,
+    ListingStatus,
+    Question,
+    QuestionStatus,
+    User,
+)
 from listing.publication import digest, mode
-from listing.rate_limit import hourly_limit_wait, lock_requester, rate_limited
+from listing.rate_limit import RATE_LIMIT_WINDOW, hourly_limit_wait, lock_requester, rate_limited
 from listing.schemas import (
     AnswerRequest,
     AnswerResult,
+    AuctionAnswer,
     AwaitingReplyList,
     AwaitingReplyOut,
     CitationOut,
@@ -176,23 +186,36 @@ def check_rate_limits(
     The asker's lock keeps parallel questions on two listings from both passing the
     across-listings limit."""
     lock_requester(db, f"questions:user:{asker_id}")
+    db.execute(
+        delete(AuctionRequest).where(
+            AuctionRequest.user_id == asker_id, AuctionRequest.created_at <= now - RATE_LIMIT_WINDOW
+        )
+    )
+    requests = (
+        select(Question.created_at, Question.listing_id)
+        .where(Question.asker_id == asker_id)
+        .union_all(
+            select(AuctionRequest.created_at, AuctionRequest.listing_id).where(
+                AuctionRequest.user_id == asker_id
+            )
+        )
+        .subquery()
+    )
     per_listing = settings.questions_per_listing_per_hour
     per_user = settings.questions_per_user_per_hour
     waits = [
         (
             hourly_limit_wait(
                 db,
-                Question.created_at,
-                and_(Question.asker_id == asker_id, Question.listing_id == listing_id),
+                requests.c.created_at,
+                requests.c.listing_id == listing_id,
                 now,
                 per_listing,
             ),
             f"At most {per_listing} questions an hour on one listing.",
         ),
         (
-            hourly_limit_wait(
-                db, Question.created_at, Question.asker_id == asker_id, now, per_user
-            ),
+            hourly_limit_wait(db, requests.c.created_at, true(), now, per_user),
             f"At most {per_user} questions an hour across all listings.",
         ),
     ]
@@ -203,9 +226,14 @@ def check_rate_limits(
 
 
 def open_question(
-    db: Session, listing_id: uuid.UUID, asker: User, text: str, now: datetime, settings: Settings
-) -> tuple[Question, AnswerRequest]:
-    """QA-1, QA-2, QA-5: check, store the question as pending and commit."""
+    db: Session,
+    listing_id: uuid.UUID,
+    asker: User,
+    body: QuestionIn,
+    clock: Clock,
+    settings: Settings,
+) -> tuple[Question, AnswerRequest] | AuctionAnswer:
+    """QA-1, QA-2, QA-5: check eligibility, then commit a private lookup or pending Q&A."""
     listing = load_for_update(db, listing_id)
     is_seller = listing.seller_id == asker.id
     if listing.status not in PUBLIC_STATUSES and not is_seller:
@@ -214,7 +242,19 @@ def open_question(
         raise ProblemError(403, "own_listing", "The seller cannot ask on their own listing.")
     if listing.status != ListingStatus.live.value:
         raise ProblemError(409, "listing_not_live", "Questions are taken on live listings only.")
+    now = clock()
     check_rate_limits(db, listing.id, asker.id, now, settings)
+    text = body.text
+    intent = auction_intent(text)
+    if intent:
+        if not body.accept_auction:
+            raise ProblemError(409, "refresh_required", "Refresh to see private auction answers.")
+        answer = snapshot(db, listing, now, mixed=intent == "mixed")
+        db.add(
+            AuctionRequest(id=uuid.uuid4(), user_id=asker.id, listing_id=listing.id, created_at=now)
+        )
+        db.commit()
+        return answer
     question = Question(
         id=uuid.uuid4(),
         listing_id=listing.id,
@@ -314,12 +354,13 @@ def store_failure(db: Session, question_id: uuid.UUID) -> None:
 @router.post(
     "/listings/{listing_id}/questions",
     status_code=201,
-    response_model=QuestionOut,
+    response_model=QuestionOut | AuctionAnswer,
     responses=errors(
         (401, "not_authenticated"),
         (403, "own_listing"),
         (404, "listing_not_found"),
         (409, "listing_not_live"),
+        (409, "refresh_required"),
         (422, "validation_error"),
         (429, "rate_limited"),
         (503, "ai_unavailable"),
@@ -331,11 +372,16 @@ def ask_question(
     user: CurrentUser,
     db: DB,
     request: Request,
+    response: Response,
     clock: Clock,
-) -> QuestionOut:
+) -> QuestionOut | AuctionAnswer:
     """QA-4: no database transaction is open while agent-service answers."""
     settings: Settings = request.app.state.settings
-    question, context = open_question(db, listing_id, user, body.text, clock(), settings)
+    opened = open_question(db, listing_id, user, body, clock, settings)
+    if isinstance(opened, AuctionAnswer):
+        response.headers["Cache-Control"] = "private, no-store"
+        return opened
+    question, context = opened
     agent: AgentClient = request.app.state.agent_client
     try:
         result = agent.answer(context)

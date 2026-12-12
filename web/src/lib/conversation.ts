@@ -1,4 +1,4 @@
-import type { FindChoice, FindFilters, FindGuidance, FindOut, ListingDetailOut, Problem, QuestionOut } from "./api/types";
+import type { AuctionAnswer, FindChoice, FindFilters, FindGuidance, FindOut, ListingDetailOut, Problem, QuestionOut } from "./api/types";
 import { isPersonalImport } from "./car";
 
 /** Spec 049 §1: the conversation replaces the single-turn layout from the second buyer turn. */
@@ -51,6 +51,7 @@ export interface QuestionTurn {
   title: string;
   status: "pending" | "answered" | "private" | "refused";
   question: QuestionOut | null;
+  auction?: AuctionAnswer;
   privateOutcome: "declined" | "failed" | null;
   problem: Problem | null;
 }

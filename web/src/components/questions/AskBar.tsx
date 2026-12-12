@@ -10,9 +10,10 @@ import { useSession } from "@/components/session/SessionProvider";
 import { Link } from "@/i18n/navigation";
 import { askQuestion } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
-import type { Problem, QuestionOut } from "@/lib/api/types";
+import type { AuctionAnswer, Problem, QuestionOut } from "@/lib/api/types";
 import { comparisonIntent, type ComparisonTurn, type QuestionTurn } from "@/lib/conversation";
 import { QUESTION_LIMITS, textProblem } from "@/lib/question-text";
+import { AuctionReply } from "./AuctionReply";
 import { AnswerCard } from "./AnswerCard";
 import { QuestionProblemText } from "./QuestionProblem";
 
@@ -26,6 +27,7 @@ type Notice =
   | { kind: "sign_in" }
   | { kind: "refused"; problem: Problem }
   | { kind: "private"; outcome: PrivateOutcome }
+  | { kind: "auction"; answer: AuctionAnswer }
   | { kind: "answer"; question: QuestionOut }
   | { kind: "comparison"; turn: ComparisonTurn };
 
@@ -61,6 +63,8 @@ function NoticeContent({ notice, listingId }: { notice: Notice; listingId: strin
           {t(notice.outcome)}
         </p>
       );
+    case "auction":
+      return <AuctionReply answer={notice.answer} />;
     case "answer":
       return <AnswerCard question={notice.question} />;
     case "comparison":
@@ -113,7 +117,7 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
   /** The reply in the thin card, unless the buyer has left this car or the conversation shows it. */
   function showReply(reply: Notice) {
     const { onScreen, inConversation } = replyPlace.current;
-    if (!onScreen || (inConversation && (reply.kind === "answer" || reply.kind === "private"))) return;
+    if (!onScreen || (inConversation && (reply.kind === "auction" || reply.kind === "answer" || reply.kind === "private"))) return;
     setNotice(reply);
   }
 
@@ -159,7 +163,11 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
     try {
       const asked = await askQuestion(listingId, turn.text);
       const status = asked.status;
-      if (isPrivateOutcome(status)) {
+      if (asked.listing_id !== listingId) throw new Error("Unexpected listing");
+      if (status === "auction") {
+        conversation.updateTurn(turn.id, () => ({ ...turn, status: "private", auction: asked }));
+        showReply({ kind: "auction", answer: asked });
+      } else if (isPrivateOutcome(status)) {
         conversation.updateTurn(turn.id, () => ({ ...turn, status: "private", privateOutcome: status }));
         showReply({ kind: "private", outcome: status });
       } else {
