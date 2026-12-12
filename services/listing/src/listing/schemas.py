@@ -1449,7 +1449,20 @@ class _OmitUnset(BaseModel):
         return {name: value for name, value in handler(self).items() if value is not None}
 
 
-class FindConstraints(_OmitUnset):
+BrandOrigin = Literal["german", "japanese", "korean", "french", "italian", "american"]
+ExteriorColor = Literal[
+    "red", "blue", "white", "black", "grey", "silver", "green", "yellow", "orange", "brown"
+]
+
+
+class _RegistryConditions(_OmitUnset):
+    brand_origin: Annotated[list[BrandOrigin], Field(min_length=1)] | None = None
+    exclude_brand_origin: Annotated[list[BrandOrigin], Field(min_length=1)] | None = None
+    exterior_color: Annotated[list[ExteriorColor], Field(min_length=1)] | None = None
+    exclude_exterior_color: Annotated[list[ExteriorColor], Field(min_length=1)] | None = None
+
+
+class FindConstraints(_RegistryConditions):
     """Spec 050.2: hard conditions F-1 has no field for, as agent-service sends them. Bounds
     are inclusive whole units; a list means "any of", an `exclude_` list "none of". A car
     with an unknown value never matches (048 S3)."""
@@ -1476,7 +1489,7 @@ class FindConstraints(_OmitUnset):
     exclude_category: Literal["sports"] | None = None
 
 
-class FindPreferences(_OmitUnset):
+class FindPreferences(_RegistryConditions):
     """Spec 050.2, 048 S4: conditions that only move a car up the order."""
 
     model_config = ConfigDict(extra="forbid")
@@ -1529,7 +1542,9 @@ class Ambiguity(BaseModel):
 
 
 class FindCriterion(BaseModel):
-    key: str = Field(description="Stable name of the condition, such as `max_mileage_km`")
+    key: str = Field(
+        description="Condition key, e.g. brand_origin, exterior_color or their exclude_ forms"
+    )
     label: str = Field(description="The condition in the request's language")
 
 

@@ -45,7 +45,7 @@ type Notice =
   | { kind: "comparison"; turn: ComparisonTurn };
 
 /** HM-13 to HM-18: the home page's chat bar. Find sends the text to "find me a car"; the answer
- * replaces the browsing view (`children`), and the text stays in the bar. Spec 024: words about
+ * replaces the browsing view (`children`), and the bar clears on submission. Spec 024: words about
  * selling one's own car, or a photo from the bar's icons, open the sell chat in its place, and
  * the bar then talks to it. Both live in the page only, so a reload brings the browsing view
  * back. Spec 049: each search is a turn of the buyer's conversation; a short message refines
@@ -57,6 +57,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [finding, setFinding] = useState(false);
+  const activeSearch = useRef<string | null>(null);
   const { notice, setNotice, error } = useComposerNotice<Notice>(
     (item) => item.kind === "text" || item.kind === "problem",
   );
@@ -66,7 +67,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
   const filterText = useFilterText();
   const [selling, setSelling] = useState(false);
   const sell = useSellChat();
-  useConversationSubject(selling ? null : { kind: "search", refining: search !== null });
+  useConversationSubject(selling ? null : { kind: "search", refining: !!search?.matchingText });
   useSearchRestorer(restore);
   // Wait for the owner view before sending a file to its document uploader.
   const addsDocuments = selling && canAttachDocuments(sell.listing);
@@ -98,28 +99,39 @@ export function HomeSearch({ children }: { children: ReactNode }) {
     if (finding) return;
     setNotice(null);
     if ("kind" in action) {
-      void find(action.searchText, "restore");
+      void find(action.searchText, "restore", action.previousMatch);
     } else {
-      void find(action.text, "choice");
+      void find(action.text, "choice", action.previousMatch);
     }
   }
 
-  async function find(words: string, mode: "typed" | "choice" | "restore" | "remove" = "typed") {
-    const searchText = mode === "typed" && search && isRefinement(words) ? refinedSearchText(search.words, words) : words;
+  async function find(
+    words: string,
+    mode: "typed" | "choice" | "restore" | "remove",
+    previousMatch: string | null,
+  ) {
+    const searchText = mode === "typed" && previousMatch ? refinedSearchText(previousMatch, words) : words;
     const errorKey = textProblem(searchText, FIND_LIMITS);
     if (errorKey) {
       setNotice({ kind: "text", key: errorKey });
       return;
     }
-    const turn: SearchTurn = { kind: "search", id: newTurnId(), text: words, status: "pending", searchText, filters: null, count: null };
+    if (mode === "typed") setText("");
+    const turn: SearchTurn = {
+      kind: "search", id: newTurnId(), text: words, status: "pending",
+      searchText, previousMatch, filters: null, count: null,
+    };
     const submitted = mode === "typed" || mode === "choice";
     if (submitted) conversation.addTurn(turn);
+    activeSearch.current = turn.id;
     setFinding(true);
     let answer: FindOut;
     try {
       answer = await findCars(searchText);
     } catch (error) {
       if (submitted) conversation.updateTurn(turn.id, () => ({ ...turn, status: "failed" }));
+      if (activeSearch.current !== turn.id) return;
+      if (mode === "typed") setText((draft) => draft || text);
       setNotice({ kind: "problem", problem: problemOf(error), namespace: "find" });
       return;
     } finally {
@@ -132,18 +144,27 @@ export function HomeSearch({ children }: { children: ReactNode }) {
           ...turn, status: "found", filters, criteria, clarification, notices, alternatives, count: answer.results.length,
         }));
       }
-      setSearch({ kind: "found", answer, words: searchText });
-      if (mode !== "typed") setText(mode === "remove" ? "" : words);
+      // Back to all auctions leaves the turn in history but ends this search.
+      if (activeSearch.current !== turn.id) return;
+      const matchingText = answer.results.length && !clarification ? searchText : previousMatch;
+      setSearch({ kind: "found", answer, matchingText });
       conversation.setPane("page");
       return;
     }
     // Spec 049 §7: the sell chat keeps its own messages, apart from the buyer's.
     conversation.removeTurn(turn.id);
-    if (mode !== "typed") return;
+    if (mode !== "typed" || activeSearch.current !== turn.id) return;
     // SW-4: the same words are the sell chat's first message.
-    if (!canSell()) return;
+    if (!canSell()) {
+      setText((draft) => draft || text);
+      return;
+    }
     openSellView();
-    await afterSellStep(sell.sendMessage(words));
+    const problem = await sell.sendMessage(words);
+    if (problem) {
+      setText((draft) => draft || text);
+      showSellProblem(problem);
+    }
   }
 
   function submit() {
@@ -163,7 +184,8 @@ export function HomeSearch({ children }: { children: ReactNode }) {
       compare(words);
       return;
     }
-    void (selling ? afterSellStep(sell.sendMessage(words)) : find(words));
+    if (selling) void afterSellStep(sell.sendMessage(words));
+    else void find(words, "typed", isRefinement(words) ? search?.matchingText ?? null : null);
   }
 
   /** §7: an explicit comparison, from the public facts of the last two cars opened, private. */
@@ -191,6 +213,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
   }
 
   function backToAllAuctions() {
+    activeSearch.current = null;
     setSearch(null);
     setSelling(false);
     sell.reset();
@@ -207,12 +230,9 @@ export function HomeSearch({ children }: { children: ReactNode }) {
     const criteria = search.kind === "found" ? search.answer.criteria ?? [] : [];
     const remaining = criteria.filter(({ key }) => key !== filter);
     const words = filterText(filters, remaining.map(({ label }) => label));
-    if (!words) backToAllAuctions();
-    else if (remaining.length) void find(words, "remove");
-    else {
-      setText("");
-      setSearch({ kind: "narrowed", filters, words });
-    }
+    if (!words) setSearch(null);
+    else if (remaining.length) void find(words, "remove", null);
+    else setSearch({ kind: "narrowed", filters, matchingText: words });
   }
 
   const pendingMessage = finding
@@ -228,7 +248,12 @@ export function HomeSearch({ children }: { children: ReactNode }) {
       {selling ? (
         <SellChat chat={sell} onBack={backToAllAuctions} onProblem={showSellProblem} />
       ) : search ? (
-        <SearchResults search={search} onChoose={restore} onRemoveFilter={removeFilter} onBack={backToAllAuctions} />
+        <SearchResults
+          search={search}
+          onChoose={(choice) => restore({ ...choice, previousMatch: search.matchingText })}
+          onRemoveFilter={removeFilter}
+          onBack={backToAllAuctions}
+        />
       ) : (
         children
       )}

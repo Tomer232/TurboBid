@@ -24,11 +24,11 @@ export interface ComparedCar {
   fuel: string | null;
 }
 
-export type SearchAction = SearchTurn | FindChoice;
+export type SearchAction = SearchTurn | (FindChoice & { previousMatch: string | null });
 
 export type Search =
-  | { kind: "found"; answer: FindOut; words: string }
-  | { kind: "narrowed"; filters: FindFilters; words: string };
+  | { kind: "found"; answer: FindOut; matchingText: string | null }
+  | { kind: "narrowed"; filters: FindFilters; matchingText: string };
 
 export interface SearchTurn extends FindGuidance {
   kind: "search";
@@ -37,6 +37,8 @@ export interface SearchTurn extends FindGuidance {
   status: "pending" | "found" | "failed";
   /** The words sent to "find me a car": the earlier refinements of this search and this one. */
   searchText: string;
+  /** Last match in this branch, in case replay yields no cars. */
+  previousMatch: string | null;
   filters: FindFilters | null;
   /** How many cars "find me a car" answered with; null when the results came from the filters. */
   count: number | null;

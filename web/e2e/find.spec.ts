@@ -41,7 +41,7 @@ test("AC-14: Find replaces the masthead, the rows and the list with the results;
   await expect(page.getByRole("region", { name: "On sale now" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Ending soon" })).toHaveCount(0);
   await expect(page.locator("#all-auctions")).toHaveCount(0);
-  await expect(chatBar(page)).toHaveValue("family car, automatic, up to 100 thousand, no red");
+  await expect(chatBar(page)).toHaveValue("");
 
   await page.getByRole("button", { name: "Back to all auctions" }).click();
   await expect(page.getByRole("region", { name: "On sale now" })).toBeVisible();
