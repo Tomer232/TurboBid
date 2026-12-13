@@ -19,7 +19,7 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-Parallel work is underway with Opus 5.5 medium. Demo A owns listing corrections at `612d2c5`. The [A4 correction](specs/056/A-guest-capacity.md) at `f9818bb` passed the real-route database failure check. Verify the failure again with both branches integrated before F, which follows migration `0034`. Demo E passed local agent review at `0391a17` and [J1](specs/056/J1-photo-evidence.md) is correcting gallery evidence decisions at `0140fd5` before J2. X2 matched the refreshed 061A tree. [061B](specs/061/B-tokens.md) is underway on `ee92c5c`, which adds the bilingual seventh-car regression test. [G3a](specs/056/G-bid-experience.md) must remove stale deleted cars on Back before R0. Continue each independent assignment when its prerequisites pass, without another start message. Review every integrated head before promotion.
+Parallel work continues with Opus 5.5 medium. [Demo F](specs/056/F-live-events.md) started from the verified Demo A integration `be0dd4c` after migration `0034`. The separate [account session fix](specs/056/A-guest-capacity.md) also starts there. The 061B theme passed on `9234046` and [061C](specs/061/C-primitives.md) is using the free UI slot. Integrate the session fix, F and 061C before assigning Demo B. Confirm migration order, session bootstrap, listing contracts, proxy forwarding and both locale journeys on that combined build. Demo E passed local agent review at `0391a17`. [J1](specs/056/J1-photo-evidence.md) is correcting gallery evidence decisions at `0140fd5` before J2. [G3a](specs/056/G-bid-experience.md) must remove stale deleted cars on Back before R0. Advance each independent assignment as its prerequisites pass.
 
 | Owner | Baseline work | Exit |
 |---|---|---|
@@ -72,10 +72,10 @@ Each table row is a batch. Each linked spec gets one owner. Use the sequence bel
 | Batch | Listing, worker or cross-service owner | Agent-service owner | Web owner |
 |---|---|---|---|
 | 1 | [Demo A · Shared Wi-Fi](specs/056/A-guest-capacity.md) A1–4. Guest identity, limits and overload. Listing and settings only. | [Demo E · AI reliability](specs/056/E-ai-reliability.md) E1–16. Agent and evaluation only. Include two-turn manual MX-5, exact seats, clarification and retained results. | [061B · Paper tokens](specs/061/B-tokens.md) U1.1–3. Global theme and type. |
-| 2 | [Demo F · Public stream](specs/056/F-live-events.md) F1–4. Listing, event log and proxy. Use ADR 015 match fields. | [Demo J1 · Image evidence](specs/056/J1-photo-evidence.md) J1.1–7. Versioned agent review only. | Reserved for F proxy if needed. |
+| 2 | [Demo F · Public stream](specs/056/F-live-events.md) F1–4. Listing, event log and proxy. Use ADR 015 match fields. | [Demo J1 · Image evidence](specs/056/J1-photo-evidence.md) J1.1–7. Versioned agent review only. | [061C · Primitives](specs/061/C-primitives.md) U2.1–3. Shared controls and accessibility. F retains any web proxy edits. |
 | 3 | [Demo B · Google and email](specs/056/B-google.md) B1–4. Identity, return intent, config and web. | — | B owns auth and session. |
 | 4 | [059E · Title](specs/059/e-automatic-title.md) E1–4. Registry default, optional per-language override, legacy migration. | — | E owns every display consumer. |
-| 5 | [059F · Private intake](specs/059/f-private-drafts.md) F1–5. Listing persistence and contract fixtures only. | — | [061C · Primitives](specs/061/C-primitives.md) U2.1–3. Controls and accessibility. |
+| 5 | [059F · Private intake](specs/059/f-private-drafts.md) F1–5. Listing persistence and contract fixtures only. | — | 061C moved to batch 2. Carry the accepted controls forward. |
 | 6 | [Demo J2 · Gallery gate](specs/056/J2-gallery-gate.md) J2.1–4. Listing, worker, owner status, legacy clients and public readers. | — | J2 owns photo status UI. |
 | 7 | [059G · Draft files](specs/059/g-draft-files.md) G1–5. Intake upload and handoff in listing and worker. | — | [061D · Shared components](specs/061/D-shared.md) U3.1–3. Retain the current nav until I cutover. |
 | 8 | [Demo D · Guest answers](specs/056/D-guest-questions.md) D1–5. Private preview, confirmed authenticated publication and relay. | — | D owns questions and conversation. |

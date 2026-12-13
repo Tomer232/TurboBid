@@ -17,6 +17,22 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Guest capacity integrated, public event stream started
+
+Verified the common ancestor `612d2c5` and combined the two accepted branch heads locally at `be0dd4c`, tree `35545d67e49ff889865cf6925b25f0e2dbfbfdb9`. No conflicts, planning commits or schema changes came in. The resulting listing tree is identical to `166c0ad` and common library identical to `f9818bb`. Ran the listing checkout with that common source first on the import path and verified both paths. **75 passed** in the focused access, quota, cleanup, gate and plate-budget run on private Postgres 16.2 with pgvector. The listing owner reported 336 checks on their branch. The comparison test read 31 vehicles during the replacement transaction and 34 after commit. The active one-hour quota survives cleanup. Two hours is the expiry threshold, with startup and ten-minute cleanup passes in batches of 200. Allow for delayed passes during downtime or failure.
+
+Repeated the encoded lookup, invalid input and unavailable table on the combined sources. Verified 200, 422 and 500 access records with a route template and no plate. The 500 error retained ProgrammingError and the request ID, without SQL or traceback. Only the local HTTP test client recorded its synthetic URL. Scratch server stopped. Proxy and instance timing remain open. Real question and watch reservations still need D and I.
+
+Started F from the local candidate. Independently reproduced two errors in shared account cookie verification. A non-ASCII payload raises UnicodeEncodeError and a non-ASCII signature raises TypeError. A common-only owner is correcting the codec on the same base under `718e8ed`. Require it before B. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
+### 13 December · Paper theme accepted locally, shared controls started
+
+Verified `9234046` on `ee92c5c`. Only global CSS changed in shipped code. Prices use tabular digits. Reduced motion removes transition delays and preserves animation completion events. Independently passed 27 unit and 32 Chromium cases with the offline mock, HE and EN. The owner reported 229 related browser cases. The 720 × 412 layout approximates zoom. True 200% browser zoom and component-specific focus checks stay with 061H.
+
+Verified all 36 before images against the refreshed baseline. All 28 identical files include the 390 px seller tip and laptop composer cases, so the previous overlaps remain assigned to D and F in 061. The eight changed captures were live detail and My listings. Archived the after set, observations and harness at `~/.t3/scratch/turbobid-061b-9234046/` with a 39-file manifest, SHA-256 `846ef794205d3722abe9a9a75330d846b7f000cdb48f2760beff45dfc8dcfe14`.
+
+Started 061C on the accepted theme, separate from F's proxy work. [061C](specs/061/C-primitives.md) owns field labels, control radii and the shared photo radius. D and E own card title and bid confirmation type. [061H](specs/061/H-responsive.md) moves 700/1000 to 768/1024 with all boundary checks, preserving the 1200 conversation split.
+
 ### 13 December · A4 exception correction verified on the common branch
 
 Reviewed `f9818bb` on `65fc9a2` with listing `612d2c5`. Independently ran 125 common, 33 listing and nine agent checks. **167 passed** on isolated Postgres 16.2 with pgvector and mocked providers. Stopped the scratch server. No API changes. The matched route's plate parameter now selects a safe error record. The full traceback remains available for unrelated routes.

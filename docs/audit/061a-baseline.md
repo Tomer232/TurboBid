@@ -126,7 +126,7 @@ For 061B–H to close. Observed, not diagnosed.
 | G-13 | Find clarification | Bare question + outline "Budget" button | No board; needs a state on the Find sheet | 061E |
 | G-14 | `/me/notifications` | The shared mock returns a user profile for the notifications request. The page expects a list. The browser stub restores the intended page. | Match the real route in the shared mock and exercise the localized error state. | 061G, retest L/M |
 | G-15 | Listing aside | "Ending soon" aside present from 1000 px (`lg:`); canvas 1024 | 1024 tablet rule | 061E/H |
-| G-16 | `globals.css` breakpoints | `md` 700, `lg` 1000, `xl` 1200 (also xs 480, sm 600). Phone header/menu switches at 700 | Phone below **768**, grids/sidebars at **1024**, split at 1200 (1200 already matches) | 061B/H. Tests at 767/768 and 1023/1024 will fail until changed |
+| G-16 | `globals.css` breakpoints | `md` 700, `lg` 1000, `xl` 1200 (also xs 480, sm 600). Phone header/menu switches at 700 | Phone below **768**, grids/sidebars at **1024**, split at 1200 (1200 already matches) | 061H U7.1b owns the change and boundary tests after route styling. 061B kept layout unchanged. |
 
 **G-14 trace at a8b267d.** `web/e2e/mock-api.mjs:1123–1132` falls through to the profile response with HTTP 200. `web/src/components/me/MyNotifications.tsx:193` reads `loaded.items.length` but the profile has no items. The existing browser interception at `web/e2e/notifications.spec.ts:34` masks this. The service has real handlers at `services/listing/src/listing/notifications.py:159,201,217`. These captures establish a mock defect only.
 
