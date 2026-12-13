@@ -1,0 +1,24 @@
+# 056A · Shared Wi-Fi and bounded guest access
+
+Read [the release brief](README.md) and [requirements delta](requirements.md) first. Implements CAP-1–3, U-1, Q-8, Q-11, NF-1/3/13–16/18–20/26. Course §§3, 5, 7–9.
+
+## Goal and current behavior
+
+Thirty people on one venue connection must be able to use the site at the same time. At 2262abe, `services/listing/src/listing/find.py` keys guests by hashed address and `deploy/settings.env` sets 20 searches per rolling hour. A room can exhaust that allowance on the first question. Preserve the signed-in limits and existing typed search behavior.
+
+## Change and interfaces
+
+- Issue an opaque, signed, short-lived first-party guest session at initial page bootstrap. Use a secure HttpOnly same-site cookie. Reuse it across tabs. First request without a cookie still works under an address bucket. Invalid or cleared cookies never disable aggregate limits. No fingerprint, plain IP in quota storage, or guest user row.
+- Apply atomic rolling limits before any model work. Proposed ceilings per hour per guest are 20 searches including alert parsing, 10 private questions and 30 plate previews. Independently cap an address at 180 guest model requests and 600 lookups per hour, and all guests together at 300 model requests per hour. These are upper bounds pending budget review. Signed users keep their current account limits. Handle proxy addresses using the trusted deployment path. Never use an arbitrary forwarded value supplied by the browser.
+- Reuse the listing rate limiter, extend its request accounting with purpose, salted guest/address keys and time. Retain counters only for the window plus cleanup slack under 24 h. Do not store question bodies for accounting. Register the guest key on public entry before concurrent actions. Count retries consistently. A rejected request has no downstream call.
+- Bound slow work separately from plate lookup, event delivery and bids. Size concurrency from measured service time, verified provider quota and M8. A 30-person simultaneous wave with six-second calls cannot meet an eight-second target if most requests wait through a second wave. Bound the waiting queue at 30 with a deadline inside the answer budget. Report a capacity shortfall explicitly if the quota cannot support the target. Avoid holding database connections while waiting on the model. Return localized `429 rate_limited` with `Retry-After` on quota exhaustion, retryable 503 on dependency timeout or overload. Preserve the input and render existing browse results. No automatic paid retries from the browser.
+- No new cloud service. Record totals by route, duration, quota reason and cost without raw inputs. Provide an estimate from measured token use before any live load. The local 30-client run costs $0 in provider calls.
+
+## Acceptance tests
+
+1. **A1** Start 30 clean sessions through one proxy. Each completes two searches, one private question once D lands, and one plate lookup in 60 s with deterministic stubs. Expect zero 429s, no mixed histories and no duplicate model submissions. Reuse this case in M.
+2. **A2** At 20 guest searches the next fails with a positive retry interval. Another guest on that address succeeds. Advance a fake clock through the rolling boundary and recover. Exercise every limit at N and N+1, simultaneous last slots, disabled cookies and invalid cookies. Aggregate stops survive session churn.
+3. **A3** With the model stalled, browse and bid remain usable. NF-14 bid p95 ≤500 ms, NF-15 plate p95 ≤300 ms. No 500, indefinite spinner or duplicate mutation. Repeat after recovery. Demonstrate signed-user isolation.
+4. **A4** Show quota settings, masked metrics and downstream call counts in the test report. A paid stress test or deployment is outside this assignment.
+
+Builder owns limiter internals, clock fixtures and cleanup scheduling. Do not alter bidding, authentication policy, model selection or search semantics.

@@ -1,0 +1,27 @@
+# 059E · A title is always supplied for the seller
+
+Read the [queue and shared delivery rules](../059-home-and-selling.md) and [ADR 013](../../adr/013-chat-first-selling.md) before starting. They are part of this assignment.
+
+## Goal and baseline
+
+Request 8. Course §§3, 5, 6, 8, 9. L-1/15/17, W-1–4/11, I-1–13, NF-1/24/26/32/35. Read 021, 024, 026 and 055. Compare `web/src/lib/buyer-listing.ts`, `listing-fields.ts`, `components/sell/ListingForm.tsx`, `ListingText.tsx` and `sell-chat/SellSummary.tsx` with listing-service `schemas.py`, `models.py`, `listings.py`, `listing_text.py` and `listing_card.py`. Buyer pages derive a name. Form and create validation require a title. Chat creation currently disappears on writing failure or import.
+
+## Requirements and contract
+
+- **AT-1** The server supplies an immediate, reproducible default from clean registry make, commercial model and year. Example **Audi Q3 2024**. Keep model digits and acronyms. Normalize whitespace. Remove only whole duplicate make/year tokens. Omit empty fields, country suffixes and raw model codes. Show trim separately. No seller input, Bedrock, mileage or description dependency. Use the same rule for chat, ordinary create and recovery form.
+- **AT-2** When too little safe identity exists, use available safe fields and year, otherwise a localized neutral “Imported vehicle” / “רכב ביבוא אישי” for a personal import or “Vehicle listing” / “מודעת רכב” for other sparse records. Never include plate, VIN or assumed specs. Keep within existing 5–120 character storage rules using whole components and the neutral fallback. Persist both locales. Unavailable data is never invented.
+- **AT-3** Add an explicit title source to DTOs and storage. Legacy rows retain 026 display, including the existing personal-import fallback. Never guess which old generated title was an intentional edit. New auto rows render the persisted deterministic title. Only an explicit Edit title save creates a manual override. Handle each language independently with a generated fallback for the other. Reset restores the automatic value. Use an additive migration with a legacy default and compatibility for previous clients.
+- **AT-4** For `POST /api/v1/listings` make title omission or blank content valid. Distinguish old clients supplying generated text from the new explicit override. Proposed new optional `title_overrides` contains per-language manual strings. Create without the new field from an old client with nonblank legacy title retains legacy display and storage. New clients omit the old generated title. On PATCH omission means unchanged, an explicit null for one locale clears that override, and nonblank manual text obeys length and existing input rules. Reject conflicting legacy and new commands. Reuse the same service for F/G. Regenerate OpenAPI and client types.
+- **AT-5** Only preview exposes **Edit title**, collapsed by default, with Save, Cancel and Restore automatic. No mandatory title, no edit in the main question order. Invalid optional edits stay editable with a Cancel path. Description writing can run independently once eligible. Its timeout, unsupported import or empty text must never block draft creation or send the user to a form. A late generated result cannot overwrite deliberate edits. Continue protecting independent seller description text.
+- **AT-6** All buyer-visible names use the selected title consistently in gallery, detail, search, masthead, questions, notifications and share metadata. Do not let an arbitrary title change registry filters, price, identity checks, vehicle names used as evidence or AI facts. Prefer one display helper, avoid appending the year twice in the masthead.
+
+## Acceptance tests
+
+1. **E1** New chat and form both create a listing without opening title controls. Test omitted, blank, sparse, bilingual, acronyms, make-in-model, repeated year and personal import. No raw identifier, blank page heading or manual-title error.
+2. **E2** Simulate timeout, invalid model result, offline text service and slow result after manual edit. Draft remains usable with automatic title and optional description. No extra model call to build a title.
+3. **E3** Manual HE-only, EN-only and both, Cancel, clear one override, reset, refresh, locale switch and reopen. Verify preview equals persisted buyer display. Reject invalid length and unauthorized edits. Old fixture titles and old client create/update behavior remain compatible.
+4. **E4** Run existing `buyer-listing.test.ts`, `test_listings_create.py`, `test_sell_form_listing.py`, `test_listing_text.py`, `selling.spec.ts` and `sell-chat.spec.ts`. Include upgrade from populated rows and compatibility rollback. Remove old assertions requiring human input. Keep validation coverage for deliberate edits.
+
+## Bounds and decisions
+
+Local derivation ≤20 ms per title in fixture tests. No new network call or live history rewrite. Preserve the existing edit policy after publication. Builder owns migration representation and reusable normalization. The seller can always decline editing and continue.

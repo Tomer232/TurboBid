@@ -1,0 +1,15 @@
+# 061D · Shared header, cards, evidence and conversation
+
+Start after **061C**. Read the [shared spec and overrides](README.md) and phase 3 of the [UI handoff](../060-ui-photo-finish.md). Branch `feat/061d-shared`. The shared FR, NFR and evidence rules apply.
+
+## Goal, ownership and interfaces
+
+Own shared header, navigation, wordmark, eyebrow, card variants, badge pair, SourceChip, ChatBar, panel and phone sheet. Preserve provider state and current control callbacks. Use a single component per pattern. Consume existing bid and notice state.
+
+## Acceptance
+
+- U3.1 Verify both auth states, logo reset, locale, account and unread count.
+- U3.2 Exercise all card, evidence and warning variants, missing image and both independent badge targets.
+- U3.3 Demonstrate one composer across all modes with no lost text on toggle or resize. Recheck 059A–D, including car seven and Back.
+
+Keep all work within this phase. Existing APIs, data rights and product behavior are fixed. The Builder chooses file structure and local test fixtures. Any new dependency or conflicting shared change goes back to the Architect.

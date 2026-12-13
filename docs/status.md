@@ -1,10 +1,18 @@
 # Status
 
+## Next steps · 13 December 2026
+
+Use the [13 December queue](next-steps.md) for all new assignments and the [059 build and review log](059-progress.md) for reports. Tomer confirmed chat-first selling, no Sell tab and the **full Photo Finish redesign before Wednesday**, then another full release run. [ADR 015](adr/015-demo-contracts.md) fixes the shared contracts. New work is planned only.
+
+059A and C merged. 059B, 059D, seller wording docs and 060 are in review. [Resolve the overlapping branches](specs/062/A-integration.md) before assigning more shared writes. The [UI inventory](specs/061/A-baseline.md), control inventory and test design can proceed independently. The historical lists below are superseded by the queue.
+
+**Release risk.** [Deploy 49101147397](https://github.com/Tomer232/TurboBid/actions/runs/49101147397) succeeded at `11972d2`. The two following deploys failed. [49124627352](https://github.com/Tomer232/TurboBid/actions/runs/49124627352) timed out connecting to SSH. No live state inferred. Local mocks only. When Tomer resumes live checks, verify the actual revision and recovery point, then [Audi evidence, buyer citation, unknown question and seller reply](specs/062/B-release.md) in HE and EN. Result pending.
+
 | | |
 |---|---|
-| Last session | 2026-12-12 |
-| TurboBid `main` synced to | `406d0d6` (PR #279). Listing migration 0032 and agent migration 0005. Last tag `v0.7.0` on `1642188`. |
-| Course repo synced to | `9c2c6ec`, unchanged on 12 Dec. |
+| Last session | 2026-12-13 |
+| TurboBid `main` synced to | `a8b267d` (PR #296). Listing migration 0032 and agent migration 0005. Last tag `v0.7.0` on `1642188`. |
+| Course repo synced to | `9c2c6ec`, unchanged on 13 Dec. |
 
 ## Live release, 12 Dec 2026
 

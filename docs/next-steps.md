@@ -1,0 +1,123 @@
+# TurboBid · 13 December build queue
+
+**Target** · Tuesday 15 December staff review with a verified working revision. Wednesday 16 December live demo with the full Photo Finish redesign, tested end to end after the final design changes. **Planning complete. No new implementation dispatched.** Current constraint is local mocks only.
+
+Tomer confirmed **chat-first selling, no Sell tab, design for styling, full redesign before Wednesday, release tests repeated afterwards**. Use this page for assignments. Follow [the demo contracts](adr/015-demo-contracts.md), [selling decision](adr/013-chat-first-selling.md), [registry decision](adr/014-registry-comparisons.md), [42 demo requirements](specs/056/requirements.md), [059 journeys](specs/059-home-and-selling.md) and [061 visual overrides](specs/061/README.md). Earlier scheduling notes and the supplied canvas instructions yield to these decisions.
+
+## What changed today
+
+Israel time, 13 December. Synced through `a8b267d` on main. Course `9c2c6ec` unchanged. [Review evidence for A–D](059-progress.md).
+
+| State | Work | What to verify or preserve |
+|---|---|---|
+| Merged | #282 badge emphasis, #281 five-seat family search, #283 session return, #284/285 plate-first selling, #286 seller action labels | Preserve intentional returns, lookup before asking terms and specific corrections. #280 predates midnight locally. |
+| Merged | #287 confirmed listing deletion, #289 stored translation **spec only**, #290/291 badge captions, #292 Show more and top match, #293 reversed VIN runs, #294 undated odometer fallback | Remove stale deleted cards and evidence. Preserve every eligible match. Recheck the Audi licence and dashboard against their actual source dates. |
+| Merged | [059A](specs/059/a-home-reset.md) #295 and [059C](specs/059/c-car-chat.md) #296 | Logo clears search, Back restores scroll, Ask pins that car and the purple control toggles. Retest with car seven. Merged differs from verified live. |
+| Open | [#288](https://github.com/Tomer232/TurboBid/pull/288) seller wording spec, [#297](https://github.com/Tomer232/TurboBid/pull/297) [059D](specs/059/d-buyer-answers.md), [#298](https://github.com/Tomer232/TurboBid/pull/298) [059B](specs/059/b-ranked-carousel.md), [#299](https://github.com/Tomer232/TurboBid/pull/299) [060](specs/060-registry-insights.md) | Existing owners only. At inspection #288 and #298 conflict with main. Resolve as [062A](specs/062/A-integration.md). #297 and #299 also share listing schemas, OpenAPI, web types and catalogues with B. Review each integrated head. |
+| Research delivered | [Registry baseline](data/registry-insights-2026-12-13.md), [national results](data/israel-fleet-findings-2026-12-13.md), standalone interactive explorer | [062H](specs/062/H-registry-visual.md) checks the existing visualization. 060 uses stricter cohorts, medians, coverage and successive successful load dates. Withhold biased mileage, never infer an individual car’s history. |
+| Unverified | [Last successful deployment](https://github.com/Tomer232/TurboBid/actions/runs/49101147397) `11972d2`. #295 and #296 deploys failed. [Latest failure](https://github.com/Tomer232/TurboBid/actions/runs/49124627352) timed out connecting over SSH. | Do not assume a running revision or cause. [062B](specs/062/B-release.md) owns recovery and Audi proof after live work resumes. No mock-demo outcome was supplied. Record actual findings separately. |
+
+## First assignments when work resumes
+
+The following four work packages can start together on the same recorded revision. Each has its own report. No code writes while integration is pending.
+
+| Owner | Baseline work | Exit |
+|---|---|---|
+| Existing PR owners with one Architect | [062A · Integration](specs/062/A-integration.md) | X1–4. Preserve both sides of existing conflicts and record reviewed heads. |
+| Design reviewer | [061A · Canvas inventory](specs/061/A-baseline.md) | U0.1–3. Capture routes and components, map the new flows, distinguish the MX-5 prototype miss from the real parser. |
+| Usability reviewer | [Demo L · Inventory only](specs/056/L-interface-audit.md) | Record every rendered control, purpose, failure state and expected outcome. No copy edits yet. |
+| Test reviewer | [Demo M · Design only](specs/056/M-release-tests.md) | Define fixture, account, recipient, timing and failure matrices. Include all 42 requirements, E16 and both languages. No production load. |
+
+[062C · Presentation](specs/062/C-presentation.md) and [062F · Listing-open timing](specs/062/F-open-timing.md) can use any free review slot. Record actual dates, denominator and commit for evidence. The presentation owner checks the real QR slide, intro, language, room, slots and fallbacks.
+
+## Dependency map
+
+```mermaid
+flowchart LR
+  X[Existing PR integration] --> A[Demo A capacity]
+  X --> E[Demo E reliability]
+  X --> F[Demo F events]
+  A --> B[Demo B auth]
+  E --> V[Demo J1 vision]
+  V --> J[Demo J2 gate]
+  F --> J
+  B --> D[Demo D guest answers]
+  E --> D
+  D --> Q[056 seller copy then 057 translation]
+  B --> G[Demo G bids]
+  F --> G
+  G --> H[Demo H banners then I watch]
+  X --> T[059E title then F intake]
+  T --> U[059G files]
+  J --> U
+  U --> S[059H plate then I chat]
+  B --> S
+  S --> K[059J journeys]
+  Q --> K
+  H --> K
+  K --> M[Demo M baseline]
+  P[061A to D foundations] --> R[061E to H screens and RTL]
+  M --> R
+  R --> L[Demo L final audit]
+  L --> I[061I sign-off]
+  I --> Z[Demo M final rerun]
+```
+
+Logical dependencies allow advance planning. The writer assignments below break ties. Identity and guest quotas precede guest writes. Score the mobile and HE/EN journeys on the integrated revision, including AC-19 and the public card regressions.
+
+## Implementation sequence
+
+Each table row is a batch. Each linked spec gets one owner. Use the sequence below as the default integration order. A free lane can advance when all its dependencies have landed and no other writer holds any of its files or services. Cells on the same row may run together. Empty cells are available for **read-only** independent review and test design. When one brief spans services it reserves them all. The order protects the real shared files, even where the logical dependency alone would allow an earlier start.
+
+| Batch | Listing, worker or cross-service owner | Agent-service owner | Web owner |
+|---|---|---|---|
+| 1 | [Demo A · Shared Wi-Fi](specs/056/A-guest-capacity.md) A1–4. Guest identity, limits and overload. Listing and settings only. | [Demo E · AI reliability](specs/056/E-ai-reliability.md) E1–16. Agent and evaluation only. Include two-turn manual MX-5, exact seats, clarification and retained results. | [061B · Paper tokens](specs/061/B-tokens.md) U1.1–3. Global theme and type. |
+| 2 | [Demo F · Public stream](specs/056/F-live-events.md) F1–4. Listing, event log and proxy. Use ADR 015 match fields. | [Demo J1 · Image evidence](specs/056/J1-photo-evidence.md) J1.1–7. Versioned agent review only. | Reserved for F proxy if needed. |
+| 3 | [Demo B · Google and email](specs/056/B-google.md) B1–4. Identity, return intent, config and web. | — | B owns auth and session. |
+| 4 | [059E · Title](specs/059/e-automatic-title.md) E1–4. Registry default, optional per-language override, legacy migration. | — | E owns every display consumer. |
+| 5 | [059F · Private intake](specs/059/f-private-drafts.md) F1–5. Listing persistence and contract fixtures only. | — | [061C · Primitives](specs/061/C-primitives.md) U2.1–3. Controls and accessibility. |
+| 6 | [Demo J2 · Gallery gate](specs/056/J2-gallery-gate.md) J2.1–4. Listing, worker, owner status, legacy clients and public readers. | — | J2 owns photo status UI. |
+| 7 | [059G · Draft files](specs/059/g-draft-files.md) G1–5. Intake upload and handoff in listing and worker. | — | [061D · Shared components](specs/061/D-shared.md) U3.1–3. Retain the current nav until I cutover. |
+| 8 | [Demo D · Guest answers](specs/056/D-guest-questions.md) D1–5. Private preview, confirmed authenticated publication and relay. | — | D owns questions and conversation. |
+| 9 | — | — | [056 · Seller wording](specs/056-seller-view-of-forwarded-questions.md) AC1–7. Seller locale on both surfaces. |
+| 10 | [057 · Stored translations](specs/057-stored-translations.md) ST-AC-1–10. Only eligible saved human text. No live backfill. | — | 057 owns Translate. |
+| 11 | [062G · AC-19](specs/062/G-browse-test.md) isolated test only, no schema changes. | — | [Demo G · Bids](specs/056/G-bid-experience.md) G1–4. One feed, committed prices, recovery and 500 ms pulse. |
+| 12 | — | — | [Demo H · Announcements](specs/056/H-new-listings.md) H1–4. Quiet All by default, mute, grouping, safe deferral. |
+| 13 | [Demo I · Watch](specs/056/I-preferences.md) I1–6. Find contract and opt-in, one free-text answer, deterministic match. | I owns parser integration. | I owns watch controls. |
+| 14 | [059H · Plate and turns](specs/059/h-plate-and-turns.md) H1–5 plus [Demo C](specs/056/C-plate-preview.md) C1–4. One safe public preview and controller. | H owns extraction integration. | H owns home routing and prompts. |
+| 15 | — | — | [059I · Seller chat](specs/059/i-seller-chat.md) I1–6 plus [Demo K](specs/056/K-selling.md) K1–5. Camera, files, Later, required gaps, recovery, preview, publish, no Sell tab. |
+| 16 | [059J · Independent acceptance](specs/059/j-acceptance.md) J1–10. Both locales, migrations, races, rollback, deletion and actual local HTTP. | — | J owns integrated tests. |
+| 17 | [Demo M · Functional baseline](specs/056/M-release-tests.md) run the local matrix before route restyling. Record failures and remaining live gates. | — | No concurrent changes to candidate. |
+| 18 | — | — | [061E · Buying](specs/061/E-buying.md) U4.1–3. All buying screens and states. |
+| 19 | — | — | [061F · Selling](specs/061/F-selling.md) U5.1–3. Style chat and recovery without a second wizard. |
+| 20 | — | — | [061G · Accounts](specs/061/G-account.md) U6.1–3. Auth, lists, bell and 404. |
+| 21 | — | — | [061H · Responsive and RTL](specs/061/H-responsive.md) U7.1–3. Accessibility, tokens, widths and laptop fold. |
+| 22 | — | — | [Demo L · Final edits](specs/056/L-interface-audit.md) L1–4. Shorten copy, audit all new and changed controls, repeat blocked journeys. |
+| 23 | [061I · Independent visual acceptance](specs/061/I-verification.md) U8.1–3. Compare every board and repeat 059J and L. | — | No simultaneous UI edits. |
+| 24 | [Demo M · Final rerun](specs/056/M-release-tests.md) M1–10 on the **redesigned** candidate. Repeat after a fix or version cut. | — | [062B · Live gate](specs/062/B-release.md) when authorized. |
+
+### Release checkpoints
+
+- **Tuesday** preserve a known compatible review build and recovery point independently of unfinished work. Verify actual availability when live testing resumes. A late change cannot replace a known working build without passing its gates.
+- **Wednesday** run the [15-minute rehearsal](specs/056/rehearsal.md) once in HE and once in EN, leaving up to five minutes for questions. Thirty guests on one address plus host and observer, 200 local listings, zero wrong leaders, private leaks, duplicate publications or lost events. Bid/plate p95 ≤500/300 ms, bid paint ≤1 s, banner ≤2 s, answer ≤8 s, gallery ≤12 s, five documents ≤90 s. M specifies counts, soak, real devices and failures. Live verification remains separate.
+- **Schedule risk** is the number of serial web and listing changes. This is the requested scope, not a completion forecast. Report any red gate with the affected journey and recovery option. Only Tomer can cut scope. A paid evaluation, Google setup, real photo validation, deployed checks, staff review and a real venue rehearsal cannot be inferred from CI.
+
+## Other work retained
+
+| Owner and timing | Scope and acceptance |
+|---|---|
+| [062D · Web preloads](specs/062/D-preload.md) after release verification | Adjacent approved photos, bell's five items, session reuse and exact search restoration. W1–3. |
+| [062E · Early description](specs/062/E-description.md) after selling and cost review | Prepare optional prose once per eligible revision. Never delay or replace a title. T1–3. |
+| [062I · Release cut](specs/062/I-release-cut.md) when due | v0.8.0 proposed. RC1–3. Freeze writers and rerun M on the actual release revision. |
+| [062J · Research triage](specs/062/J-deferred.md) after the demo | Photo sizes, AI streaming, Gmail import and further fleet analytics stay separate from this build. Google login gives no mailbox access. |
+| Existing [#198](https://github.com/Tomer232/TurboBid/issues/198) and [#200](https://github.com/Tomer232/TurboBid/issues/200) | Prior follow-ups. Keep drag-and-drop distinct from camera/files. Audit reader findings against later fixes before reopening work. Repeat privacy, VIN, date and citation regressions in E/M. |
+| Owner follow-ups from [status](status.md) | Capture 20 human verdicts and report partial answers separately under E14–15. Confirm HE wording under L. Retain the 012 AC-8 connector check, trace cleanup and credential rotation as separately authorized operations. The old Q-1.a limit note is stale. Current 010 has no numeric cap and Q-8 agrees with listing settings. |
+
+## Dispatch and completion rules
+
+The local planning branch is `docs/dec13-dispatch`. Until the docs are on main, supply the packet to each isolated checkout as a read-only reference. Start product work from the accepted code base. Never replace its newer requirements or status with a planning snapshot. For #288 keep the combined 056 and 057 index rows. For #299 keep the dated registry spec, ADR 014 and current data notes once. Retire the old registry ADR 013 name on integration. Leave the shared log local to the coordinator.
+
+1. Give a Builder one linked spec and its parent rules, on a fresh branch from updated main with this planning packet available. One isolated checkout, test database and set of ports. Use separate visible Opus 5.5 medium assignments per Tomer's existing preference when implementation is authorized. No duplicate agent for a task already in review. Demo C and K are tests only. Demo J1/J2 and 059J are different tasks.
+2. Each service, proxy, schema, migration chain, generated OpenAPI, locale catalog, shared component and test harness has one writer. During parallel work keep requirement and course-view deltas in the PR notes until that branch has the documentation slot. Apply those edits in the same PR before review. Merge one head at a time, refresh the other bases and regenerate rather than hand-merge contracts. Use a separate changelog fragment per behavior branch. Escalate unplanned overlaps before editing.
+3. Run focused checks then the [combined offline commands](specs/059-home-and-selling.md) with Postgres/pgvector and mocked providers. Report requirement and acceptance IDs, changed paths, base, head, exact test evidence, pass/fail/unverified, rollback and PR. No status edits by Builders. One coordinator records reports in the [shared log](059-progress.md) in sequence and independently reviews each exact head. CI green and reviewed evidence are both required.
+4. A downstream prerequisite tested early with fixtures remains pending until the real local integration run. Operational work stays gated by the local-only instruction. No live accounts, AWS operations, sends, uploads, paid batches or GitHub merges are authorized by this list.

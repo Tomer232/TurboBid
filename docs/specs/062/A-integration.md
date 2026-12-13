@@ -1,0 +1,17 @@
+# 062A · Reconcile existing work
+
+Architect and existing PR owners, one head at a time. Before new overlapping writes. Course §§3, 6, 8–9. W-1/2/4, Q-4/5, G-13, NF-24. Follow the [queue](../../next-steps.md). Local mocks only until live work resumes.
+
+## Goal
+
+Keep the integrated base intact. #288 adds the seller brief to the index alongside 057. Preserve newer status and 058. Use the packet’s 056 addendum. #297 goes first among behavior PRs, then #298, then 060. If another owner already merged one, start from its new base. No duplicate feature branch or bulk ours/theirs resolution.
+
+## Interfaces and boundaries
+
+#298 against a8b267d conflicts in requirements, course view, Masthead and useCarousel. Union W-1.a/W-1.b/W-2.a and keep reset and pinned Ask in §3. Use B’s seven-item ranking, pressed-ID stability, independent tips and full link with C’s one-use Ask, stop on navigation, return to same ID with a fresh interval and A’s clean logo. Preserve both sets of tests. Regenerate listing OpenAPI and check locales against the combined schemas. For 060 keep ADR 013 for selling, registry ADR 014 only. Retain both data notes and canonical 060 with the skew boundary. Rebase migrations on actual heads, never reuse 0033/0006 if taken.
+
+## Acceptance
+
+X1 Record base, head, changed files, review disposition and every CI job. X2 Run 059J J1–J5 with both locales, car seven, nonzero Back scroll, badge tips and private guidance. X3 Run RI AC1–5, including stale data and migrated databases, once on the integrated candidate. X4 One 056, one registry ADR, one migration head per service and zero conflict markers. New regression goes to its current owner. No rollout or new feature.
+
+The owner chooses evidence format and fixture organization. Escalate any change to scope, cost or service contracts.

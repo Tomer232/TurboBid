@@ -1,0 +1,15 @@
+# 061G · Accounts and system pages
+
+Start after **061F**. Read the [shared spec and overrides](README.md) and phase 6 of the [UI handoff](../060-ui-photo-finish.md). Branch `feat/061g-account`. The shared FR, NFR and evidence rules apply.
+
+## Goal, ownership and interfaces
+
+Own auth, My bids, My listings shell, reply list, account notifications and 404. Reuse seller and auction components without changing their APIs. Preserve password and Google states, return intent, seller-only copy and delete confirmation.
+
+## Acceptance
+
+- U6.1 Verify provider cancellation and both successful returns without unsolicited writes.
+- U6.2 Compare every status, standing, price, mileage, action and unread count to the response, including an incomplete intake.
+- U6.3 Confirm deletion, reply, remove, translate, expand notification and 404 recovery in both locales. Keep personal bell events separate from public banners.
+
+Keep all work within this phase. Existing APIs, data rights and product behavior are fixed. The Builder chooses file structure and local test fixtures. Any new dependency or conflicting shared change goes back to the Architect.

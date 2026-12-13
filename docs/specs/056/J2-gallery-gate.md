@@ -1,0 +1,26 @@
+# 056J2 · Keep unrelated photos out of every public surface
+
+Read [the brief](README.md), [delta](requirements.md) and [J1](J1-photo-evidence.md). Implements PHOTO-1–5, L-5–8/11, C-2/20, D-1/2, U-4, NF-2/6/12/17/24/26/28. Course §§3–6, 8–9.
+
+## Current behavior and goal
+
+`photos.py` accepts up to eight 5 MiB JPEG/PNG photos. Public byte access depends on listing status. `listings.py` checks presence at submission. A UI-only check would leave direct uploads, direct image URLs and edits of already-live galleries unprotected. Make the server the authority.
+
+## Interfaces and lifecycle
+
+- Preserve existing upload/delete routes. Validate bytes, ownership, size and count. Accept normalized phone images from K. Gallery and private licence/odometer/document paths remain separate. The latter retain their existing checks. Require immutable IDs and keep pending objects private. Add owner-only review status to seller reads and the upload response, including revision, per-ID status, reason and suggested action. A seller-only retry operation for a failed revision is idempotent.
+- Proposed owner endpoints are `POST /api/v1/listings/{id}/photos/review-retry` with the gallery revision and `PUT /api/v1/listings/{id}/photos/order` with the revision and complete ordered ID list. The first ID must be an accepted exterior. Reject duplicates, missing IDs, other listings' IDs and stale revisions with typed errors. A reorder never alters image identity or forces fresh inference. Keep evidence revision separate from display order. If a review arrives during reordering, apply it only to the identical evidence set and preserve the current order.
+- Model states as queued, reviewing, accepted, needs_reference, unclear, rejected or unavailable. Persist decision codes against immutable IDs and the exact vehicle/gallery/reference revision. Maintain staged and last accepted public gallery membership separately. Never replace bytes behind a previously public ID. Keep rejected content out of all public serializers, cards, gallery, direct delivery and caches. Authorized previews use private/no-store. Check before honoring an ETag.
+- Enqueue on upload or material change using current worker/outbox. Coalesce a multi-select into one review after the upload batch settles. Start within 2 s of the last completed file. One J1 call per distinct stable evidence revision, reuse successful identical observations for C-20. Retry transient failures only under existing bounded policy. Repeated status reads, reorder-only changes and identical duplicate delivery trigger no extra calls. Reject late results under a listing lock. Re-evaluate dependent details when the anchor disappears. Compare legible plate transiently in code.
+- Reject `POST /api/v1/listings/{id}/submit` atomically with 409 `photo_review_pending`, `photo_review_unavailable`, `photo_reference_required` or `photo_replacement_required` and affected IDs when any included file lacks approval or no reference survives. Preserve existing `photo_required` for zero files. Revalidate the same accepted revision before going live. Lock or reject gallery mutation during checking. No direct path around the gate.
+- On a live listing, keep the last accepted public set during a proposed change. Promote only an approved complete set atomically. Never remove the last accepted exterior without a valid replacement. A rejected addition stays seller-only. C-20 retains its separate evidence rules and public badge meaning. Never downgrade a badge based solely on an uncertain vision result.
+- Preserve existing published inventory on migration as explicitly legacy, without labeling it newly verified. New drafts and resubmissions require full review. A change to an older live gallery requires validation of the proposed set. No automatic paid historical scan. Never expose staged objects on rollback. Hold mutations if old readers would expose them.
+
+## Acceptance
+
+1. **J2.1** Every J1 row propagates to correct per-ID status in both form and chat. One bad image among eight blocks submit. Replace just that file, preserve the other seven and all draft fields. Remove it instead and valid remaining set can proceed.
+2. **J2.2** Test direct submit, simultaneous uploads, ninth photo, forged MIME, oversized file, owner versus unrelated session, direct GET/conditional GET, edit while checking, deleted/replaced reference during review and duplicated delivery. Zero stale promotions or unauthorized bytes.
+3. **J2.3** Exercise live edit success, failure, pending closure, legacy edit and rollback. Confirm cards, direct URL, detail and thumbnails always agree on public membership. No public new-listing event on gallery changes.
+4. **J2.4** Provider outage leads to recoverable status, never silent acceptance. Retrying the same request produces one accepted revision. Report queue delay, model calls, terminal times and safe cleanup of failed uploads. Keep NF-12 p95 ≤90 s for submission with five documents.
+
+Builder owns migration layout, debounce implementation and worker scheduling using existing services. No permanent external storage addition or blanket badge changes. Any extra model call per evidence version needs explicit cost review.
