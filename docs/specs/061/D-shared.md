@@ -11,5 +11,6 @@ Own shared header, navigation, wordmark, eyebrow, card variants, badge pair, Sou
 - U3.1 Verify both auth states, logo reset, locale, account and unread count.
 - U3.2 Exercise all card, evidence and warning variants, missing image and both independent badge targets.
 - U3.3 Demonstrate one composer across all modes with no lost text on toggle or resize. Recheck 059A–D, including car seven and Back.
+- U3.4 Reproduce [F11 and A8](../../audit/demo-l-controls.md) with signed buyer and seller at 320 px in Hebrew. Identify the overflowing element, preserve readable labels and usable targets, and verify page scroll width equals client width in both locales. Check unread count unavailable separately from zero. Repeat across the route matrix under 061H.
 
 Keep all work within this phase. Existing APIs, data rights and product behavior are fixed. The Builder chooses file structure and local test fixtures. Any new dependency or conflicting shared change goes back to the Architect.

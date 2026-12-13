@@ -17,6 +17,8 @@ A new or returning participant chooses Continue with Google and resumes the exac
 
 ## Acceptance tests
 
+Apply [F7, F8 and F12](../../audit/demo-l-controls.md). Test both language mismatches with both providers. A valid protected return restores the initiating page language under AUTH-2. A plain sign-in still uses the stored account language under [I-2.a](../010-web-ui.md). Neither return silently changes that preference. Preserve safe query state and selected work without putting private text or identifiers in a URL. Check a fresh guest, expired session and a service outage separately. Record the exact request causing console noise. Preserve the protected route’s 401 contract and surface genuine outages.
+
 1. **B1** New Google user then returning user, two simultaneous first callbacks and repeated refresh produce one user, one subscription, correct locale and a working sign-out. A Google-only user cannot log in with a blank password. Existing email login passes.
 2. **B2** Wrong issuer, audience, signature, nonce, expiry, replay, missing verified email and cross-browser return fail without creating a session. External return targets are rejected. Prove a matching email alone cannot take ownership.
 3. **B3** Start from plate, bid and seller-contact paths supported by D. Test both languages, both auth methods, cancellation, blocked provider, Back, reload, slow session and expired intent. Exactly one resumed action, zero unsolicited writes. Bid changed during sign-in requires fresh confirmation.

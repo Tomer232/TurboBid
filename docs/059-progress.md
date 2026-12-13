@@ -17,6 +17,12 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Demo L inventory review
+
+Verified identical web trees at `a8b267d` and `e26ef0f`. Archived the raw local capture and reproduced the [comparison](audit/demo-l/comparison.md) from 654 unique records and 10,478 visible occurrences. The first comparator returned 67 IDs from 129 checklist rows. HM8 absorbed HM3 and AC8. Assigned a separate correction to the audit tooling. The Builder reported 662 Vitest and 411 mock Playwright passes on the baseline. Neither suite establishes final L1–4 acceptance.
+
+Recounted 32 overflow records, 20 notifications exceptions and 40 non-owner seller pages without headings. Updated [owners and retests](specs/056/L-interface-audit.md), including the difference between protected return language and ordinary sign-in. Kept browser sharing and the existing enlarged viewer in scope. No new standalone Share control inferred from the inventory.
+
 ### 13 December · 059B Ask press verified on `77bf44f`
 
 The Builder reproduced wrong-car navigation on `007002f` in Chromium and a wrong chat request in a unit test. Reviewed the three changed files on `77bf44f`. In `Masthead.tsx`, the listing ID now keys just Ask. Expiry or removal disconnects the pressed link, so release cannot target the replacement or remember it for Back. Reordering the same ID preserves the node and its focus. Browse and prefetch behavior are unchanged.

@@ -11,5 +11,6 @@ Own route presentation for home, closed, find, live and closed detail including 
 - U4.1 Cover idle, pending, refinement, valid zero, refusal with previous results retained, Show more, filter removal, top match and Back. Include E16.
 - U4.2 Exercise lightbox, badge panels, keyboard source popovers, show more Q&A, guest preview, confirmed bid, price pulse and closed state.
 - U4.3 Keep the selected car stable through rank and stream changes. The hero and composer fit 1440 × 824.
+- U4.4 Recheck [A1, F9 and HM3](../../audit/demo-l-controls.md). Verify accessible pause and resume of automatic rotation, reduced motion, the enlarged photo viewer and a clean public listing URL that opens as a guest. Preserve separate controls, car identity and keyboard access.
 
 Keep all work within this phase. Existing APIs, data rights and product behavior are fixed. The Builder chooses file structure and local test fixtures. Any new dependency or conflicting shared change goes back to the Architect.

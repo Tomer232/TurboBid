@@ -8,6 +8,17 @@ Audit the complete ordinary product, preserving Photo Finish, bilingual behavior
 
 ## Required audit deliverable
 
+Start from the [13 December inventory](../../audit/demo-l-controls.md). Record observed, unobserved, ambiguous and inapplicable rows separately. A match only shows that a control was present. Exercise its outcome separately. Recheck all role combinations after integration, including leader, outbid and seller. Keep raw captures local.
+
+| Findings | Implementation owner and retest |
+|---|---|
+| F1–2, A6 | Demo D owns private preview and deliberate publication. Preserve a single clear path to citations. Verify existing signed Q&A separately from guest return. |
+| F3–5, A4, A8 | Demo F/G handle stream loss, pending close, leader and outbid, and distinguish opening the bid panel from confirmation in Hebrew. H/I own banners and preferences. 061D/G handle personal count and list failures without implying a known zero. |
+| F6–8, F12 | Demo B exercises both sign-in methods, protected return, language and the guest session probe. Check query, text, focus and cancellation. |
+| F9, A1, A7 | 061E checks viewer and carousel. Test opening the ordinary public listing link in a clean guest session. 057 ST-AC-6–8 covers translating public questions and replies. |
+| F10–11, F13–14 | 059H/I own chat cutover. 061D owns the header. 061F owns seller-route recovery. 061G owns notifications and localized errors. 061H verifies overflow. |
+| A2–3, A5, C1–13 | L checks that actionable errors remain recoverable, effective hit areas are usable, clearing a conversation is deliberate, and copy is concise in both languages. Preserve required disclosures and distinguish reserve from minimum bid. Keep proposed wording separate from approved copy. |
+
 For each clickable, tappable or keyboard-triggered action record route, viewport, locale, role/state, visible/accessibility name, purpose, expected result or endpoint, pending/disabled/error behavior, actual result, decision (keep, combine, move, remove, fix), test ID and evidence. Include icon-only controls, links, menus, tabs, empty states and dynamic controls. Automate the comparison of the rendered interactive inventory to the checklist. Explain differences. Counting the table rows below is insufficient.
 
 | Area | Exercise at minimum |

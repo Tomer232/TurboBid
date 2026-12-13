@@ -25,7 +25,7 @@ The following four work packages run together. Each has its own report. Only sco
 |---|---|---|
 | Existing PR owners with one Architect | [062A · Integration](specs/062/A-integration.md) | X1–4. Preserve both sides of existing conflicts and record reviewed heads. |
 | Design reviewer | [061A · Canvas inventory](specs/061/A-baseline.md) | [Baseline reviewed](audit/061a-baseline.md). Refresh changed captures after integration. Component sheet comparisons remain unverified. |
-| Usability reviewer | [Demo L · Inventory only](specs/056/L-interface-audit.md) | Record every rendered control, purpose, failure state and expected outcome. No copy edits yet. |
+| Usability reviewer | [Demo L · Inventory only](specs/056/L-interface-audit.md) | [129 checklist rows](audit/demo-l-controls.md) reviewed. Fix classification of featured and My bids links before accepting the comparison. L1–4 still need the integrated build. |
 | Test reviewer | [Demo M · Design only](specs/056/M-release-tests.md) | [Matrix accepted](audit/demo-m-matrix.md). All 42 requirements plus E16 are mapped. Execution pending. |
 
 [062C · Presentation](specs/062/C-presentation.md) has a reviewed [evidence pack](audit/062c-rehearsal-evidence.md). P1–P3 await actual projection, device scans and two timed runs. Confirm the introduction, language, slot and room. [062F · Listing-open timing](specs/062/F-open-timing.md) is in progress on local mocks.
