@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { POLL_INTERVAL_MS } from "@/components/auction/useLiveListing";
+import { useListingFeeds } from "@/components/me/useListingFeeds";
 import { getSellerListing } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type {
@@ -111,6 +113,19 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
       clearTimeout(timer);
     };
   }, [checking, pendingColour, pendingService, reload]);
+
+  // 056 Demo G: a closing auction changes the status shown; the owner read says how it ended.
+  const feedStatus = useListingFeeds(live ? [listingId] : [], {
+    onEvents: (events) => {
+      if (events.some((event) => event.type === "auction.closed")) void reload();
+    },
+    onRecover: () => void reload(),
+  });
+  useEffect(() => {
+    if (feedStatus !== "reconnecting") return;
+    const poller = setInterval(() => void reload(), POLL_INTERVAL_MS);
+    return () => clearInterval(poller);
+  }, [feedStatus, reload]);
 
   function recordDocument(change: DocumentChange) {
     const owner = reads.current;

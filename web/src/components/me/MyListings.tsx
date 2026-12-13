@@ -12,7 +12,7 @@ import type { SellerListingOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
 import { DeleteListing } from "./DeleteListing";
 import { EmptyItems, ItemRow } from "./ItemRow";
-import { useMyItems } from "./useMyItems";
+import { useLiveMyItems } from "./useLiveMyItems";
 
 interface MyListingRowProps {
   listing: SellerListingOut;
@@ -35,11 +35,16 @@ function MyListingRow({ listing, onDeleted }: MyListingRowProps) {
   );
 }
 
+function listingOfOwn(listing: SellerListingOut) {
+  return listing;
+}
+
 /** W-4: the seller's listings, each with its status in words and its badge colours, each
- * opening its seller view. A deleted listing leaves the list at once. */
+ * opening its seller view. A deleted listing leaves the list at once, and a later read cannot
+ * bring it back. A closing auction reads the list again, so its status changes in place. */
 export function MyListings() {
   const t = useTranslations("my_listings");
-  const loaded = useMyItems(getMyListings);
+  const loaded = useLiveMyItems({ load: getMyListings, listingOf: listingOfOwn, follows: ["auction.closed"] });
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
   if (loaded === null) return null;
   if ("problem" in loaded) return <ProblemMessage problem={loaded.problem} />;
