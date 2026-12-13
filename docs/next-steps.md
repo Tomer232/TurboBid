@@ -19,11 +19,11 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-**Current base** · Local `integrate/demo-batch-2` at `1a34927` combines `9f496f0` (batch 1, 061C and J1) with the corrected F at `734d596`. This replaces the earlier preflight candidate. See [verification](059-progress.md). Batch 3 is underway on that revision. [B](specs/056/B-google.md) owns the listing and web changes. An independent tester owns the corrected 30-minute F3 soak.
+**Current base** · Local `integrate/demo-batch-2` at `1a34927` combines `9f496f0` (batch 1, 061C and J1) with the corrected F at `734d596`. This replaces the earlier preflight candidate. See [verification](059-progress.md). Batch 3 is underway on that revision. [B](specs/056/B-google.md) owns the listing and web changes. A separate Builder owns only the [F3 test harness correction](specs/056/F-live-events.md) and 1,800-second rerun. Integrate the test change after review.
 
 | Owner | Remaining acceptance |
 |---|---|
-| F | Replay, fuel matching and short F3 checks passed locally. Require all 30 complete reader histories on the long run. F4 needs the deployed proxy and separate devices when live work resumes. |
+| F | Replay, fuel matching and the 3,000-receipt burst passed locally. Two long attempts failed on reader timeouts. Require bounded reader retention, unchanged timing and all 30 exact histories on a full rerun before closing F3. F4 needs the deployed proxy and separate devices when live work resumes. |
 | J1 | Accepted locally at `c79da2b`. The real service handler preserved all 12 request IDs without exposing the digit group elsewhere. J2 still owns the publication gate. |
 | 061C | Accepted locally at `bde2d8b`. Both locales passed the real edge and neighbor checks. Repeat after 057 and in 061H. |
 

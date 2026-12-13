@@ -17,6 +17,16 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · F3 long run failed, test correction dispatched
+
+Verified all 31 file hashes in the local archive `~/.t3/scratch/turbobid-f3-1a34927`. On `1a34927`, 30 loopback clients received all 100 accepted bids in order in the burst. Receipt p95 was 97 ms, slowest receipt 113 ms and bid API p95 31 ms. The negative delivery controls passed.
+
+Neither soak reached 1,800 seconds. The first recorded 2,845 accepted bids, 21,555 reconnects and 19 complete histories. The second recorded 2,318 accepted bids, 17,565 reconnects and four complete histories. Both cleaned up all streams and checked-out connections. Aborted readers skipped final history capture. Exact delivery during the soak remains unverified.
+
+The second attempt recorded 26 reader timeouts within 10 ms of each other during a process-wide stall. A separate diagnostic tied pauses to full garbage collections and counted 1,550 retained readers and 10,473 frames for 30 server streams. The test keeps all closed readers for a final thread check. The busy host may also contribute. There is no confirmed server fault.
+
+Assigned [the F3 correction](specs/056/F-live-events.md) at `097dfb2` to Opus 5.5 medium on the same product base. Verify thread shutdown on each close, discard old readers, retain partial diagnostics and rerun with the original 3-second timeout. F3 stays open pending the full run. B retains auth and web ownership. F4 and M8 remain separate. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
 ### 13 December · Batch 2 integration and batch 3 start
 
 Reviewed `734d596` on `3707524`. Replay now advances through holes at the end of a drained page sequence. A fresh read of the retention boundary detects pruning during replay. Stream cursors that fail validation trigger reset. The recent list still rejects malformed page tokens. The 18-car, 36-watch fixture distinguishes a declared hybrid from a base fuel paired with a hybrid drive. Demo I must use both fuel fields and treat a missing fuel as ineligible for a fuel exclusion, per ADR 015. The corrected soak checks every accepted bid against every reader, including the first and last bid.
