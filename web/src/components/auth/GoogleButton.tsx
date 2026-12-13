@@ -81,21 +81,20 @@ interface GoogleButtonProps {
   withDivider?: boolean;
 }
 
-/** Whether to start Google at all: not before the session check answers, not when its header
- * says Google is off, and not when the check failed (email stays). A missing header (an older
- * server) leaves the challenge to find out. */
-function useGoogleWanted(): "wait" | "start" | "off" {
+/** Whether to offer Google at all: only once the session check has answered with
+ * `X-Google-Sign-In: enabled`. A pending or failed check, a missing or unrecognized header and
+ * a disabled one all leave email alone on the page. */
+function useGoogleOffered(): boolean {
   const { user, unavailable, googleSignIn } = useSession();
-  if (unavailable || googleSignIn === "disabled") return "off";
-  if (user === undefined) return "wait";
-  return "start";
+  return !unavailable && user !== undefined && googleSignIn === "enabled";
 }
 
 /** 056 Demo B, AUTH-1, AUTH-3: Continue with Google, in the page's language. Each attempt gets
  * its own single-use challenge, and Google's answer to it is sent once. Closing Google's window
  * changes nothing; a failure, an outage or a slow start or answer leaves a way to try again
- * after ten seconds, and email sign-in always stays beside it. When Google sign-in is off the
- * button is not shown, its script is not loaded and no challenge is asked for. */
+ * after ten seconds, and email sign-in always stays beside it. Unless the session check said
+ * Google is enabled, the button is not shown, its script is not loaded and no challenge is
+ * asked for. */
 export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withDivider = false }: GoogleButtonProps) {
   const t = useTranslations("auth");
   const locale = useLocale();
@@ -104,14 +103,14 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
   const [state, setState] = useState<State>({ kind: "starting" });
   const [attempt, setAttempt] = useState(0);
   const embedded = useSyncExternalStore(neverChanges, isEmbeddedBrowser, () => false);
-  const wanted = useGoogleWanted();
+  const offered = useGoogleOffered();
 
   useEffect(() => {
     callbacks.current = { onSignedIn, onProblem };
   });
 
   useEffect(() => {
-    if (wanted !== "start") return;
+    if (!offered) return;
     let active = true;
     let sent = false;
     // Until the button is drawn, and while Google's answer is on its way.
@@ -149,6 +148,8 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
         if (active) setState(problem.code === "provider_unavailable" ? { kind: "off" } : { kind: "problem", problem });
         return;
       }
+      // Left or turned off while the challenge was on its way: Google's script is not wanted.
+      if (!active) return;
       let google: GoogleIdentity;
       try {
         google = await loadGoogleIdentity();
@@ -184,9 +185,9 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
       abort.abort();
       clearTimeout(slowTimer);
     };
-  }, [wanted, locale, purpose, attempt]);
+  }, [offered, locale, purpose, attempt]);
 
-  if (wanted === "off" || state.kind === "off") return null;
+  if (!offered || state.kind === "off") return null;
   function retry() {
     setState({ kind: "starting" });
     setAttempt((count) => count + 1);

@@ -1,6 +1,8 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SessionContext } from "@/components/session/SessionProvider";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { GoogleButton, SLOW_SIGN_IN_MS } from "./GoogleButton";
 
@@ -8,6 +10,8 @@ import { GoogleButton, SLOW_SIGN_IN_MS } from "./GoogleButton";
 
 const CHALLENGE = { challenge_id: "c-1", nonce: "n-1", client_id: "client", expires_at: "2026-12-14T10:10:00Z" };
 const USER = { id: "u-1", display_name: "Noa", locale: "he", created_at: "2026-12-01T00:00:00Z" } as const;
+// The session check's `X-Google-Sign-In: enabled`: the only state in which Google starts.
+const GOOGLE_ON = { googleSignIn: "enabled" } as const;
 
 type Callback = (response: { credential?: string }) => void;
 
@@ -32,6 +36,34 @@ function fakeGoogle() {
   return seen;
 }
 
+/** Records each script the button adds and fails it at once, so no load stays pending. */
+function spyOnScriptLoads() {
+  return vi.spyOn(document.head, "append").mockImplementation((script) => {
+    queueMicrotask(() => (script as HTMLScriptElement).onerror?.(new Event("error")));
+  });
+}
+
+/** Answers a held challenge and lets everything waiting on it run. */
+async function answerLate(challenge: PromiseWithResolvers<Response>) {
+  await act(async () => {
+    challenge.resolve(jsonResponse(201, CHALLENGE));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+/** A page whose session check said Google is on, until the test turns it off. */
+function SwitchableGoogle() {
+  const [googleSignIn, setGoogleSignIn] = useState<"enabled" | "disabled">("enabled");
+  return (
+    <SessionContext.Provider value={{ user: null, googleSignIn, setUser: vi.fn() }}>
+      <button type="button" onClick={() => setGoogleSignIn("disabled")}>
+        Turn Google off
+      </button>
+      <GoogleButton onSignedIn={vi.fn()} />
+    </SessionContext.Provider>
+  );
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -39,11 +71,11 @@ afterEach(() => {
 });
 
 describe("GoogleButton", () => {
-  it("is not shown at all while Google sign-in is off", async () => {
+  it("hides itself when its challenge says Google is unavailable", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       jsonResponse(503, { status: 503, code: "provider_unavailable" }),
     );
-    renderInApp(<GoogleButton onSignedIn={vi.fn()} withDivider />);
+    renderInApp(<GoogleButton onSignedIn={vi.fn()} withDivider />, GOOGLE_ON);
     await waitFor(() => expect(screen.queryByTestId("google-sign-in")).toBeNull());
     expect(screen.queryByText("or")).toBeNull();
   });
@@ -55,7 +87,7 @@ describe("GoogleButton", () => {
       .mockResolvedValueOnce(jsonResponse(201, CHALLENGE))
       .mockResolvedValueOnce(jsonResponse(200, USER));
     const onSignedIn = vi.fn();
-    renderInApp(<GoogleButton onSignedIn={onSignedIn} />, { locale: "he" });
+    renderInApp(<GoogleButton onSignedIn={onSignedIn} />, { ...GOOGLE_ON, locale: "he" });
     await userEvent.click(await screen.findByRole("button", { name: "Continue with Google" }));
     await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(USER));
     expect(google).toMatchObject({ nonce: "n-1", locale: "he" });
@@ -72,7 +104,7 @@ describe("GoogleButton", () => {
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(jsonResponse(201, CHALLENGE))
       .mockResolvedValueOnce(jsonResponse(200, USER));
-    renderInApp(<GoogleButton purpose="link" onSignedIn={vi.fn()} />, { user: USER });
+    renderInApp(<GoogleButton purpose="link" onSignedIn={vi.fn()} />, { ...GOOGLE_ON, user: USER });
     await userEvent.click(await screen.findByRole("button", { name: "Continue with Google" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(fetchMock.mock.calls[1][0]).toBe("/api/listing/users/me/identities/google");
@@ -86,7 +118,7 @@ describe("GoogleButton", () => {
       .mockResolvedValueOnce(jsonResponse(401, { status: 401, code: "google_sign_in_failed" }))
       .mockResolvedValueOnce(jsonResponse(201, { ...CHALLENGE, challenge_id: "c-2" }));
     const onProblem = vi.fn();
-    renderInApp(<GoogleButton onSignedIn={vi.fn()} onProblem={onProblem} />);
+    renderInApp(<GoogleButton onSignedIn={vi.fn()} onProblem={onProblem} />, GOOGLE_ON);
     await userEvent.click(await screen.findByRole("button", { name: "Continue with Google" }));
     expect(await screen.findByText("Google sign-in didn't work. Try again, or sign in with email.")).toBeVisible();
     expect(onProblem).toHaveBeenCalledWith(expect.objectContaining({ code: "google_sign_in_failed" }));
@@ -100,7 +132,7 @@ describe("GoogleButton", () => {
     vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(jsonResponse(201, CHALLENGE))
       .mockReturnValueOnce(new Promise<Response>(() => {}));
-    renderInApp(<GoogleButton onSignedIn={vi.fn()} />);
+    renderInApp(<GoogleButton onSignedIn={vi.fn()} />, GOOGLE_ON);
     (await screen.findByRole("button", { name: "Continue with Google" })).click();
     expect(await screen.findByText("Signing in with Google…")).toBeVisible();
     await act(async () => {
@@ -115,35 +147,46 @@ describe("GoogleButton", () => {
     vi.spyOn(document.head, "append").mockImplementation((script) => {
       queueMicrotask(() => (script as HTMLScriptElement).onerror?.(new Event("error")));
     });
-    renderInApp(<GoogleButton onSignedIn={vi.fn()} />);
+    renderInApp(<GoogleButton onSignedIn={vi.fn()} />, GOOGLE_ON);
     expect(await screen.findByText(/Google sign-in doesn't work in this browser/)).toBeVisible();
     expect(screen.getByRole("link", { name: "open this page in your browser" })).toHaveAttribute("target", "_blank");
   });
 
-  it("asks for nothing and loads nothing when the session check says Google is off", async () => {
+  it.each([
+    ["the session check has not answered", { sessionPending: true }],
+    ["the header is missing", { googleSignIn: "unknown" }],
+    ["the header says Google is off", { googleSignIn: "disabled" }],
+    ["the session check failed", { sessionPending: true, unavailable: true }],
+    ["the session check failed after an enabled header", { googleSignIn: "enabled", sessionPending: true, unavailable: true }],
+  ] as const)("asks for nothing, loads nothing and shows nothing when %s", async (_case, session) => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
-    const append = vi.spyOn(document.head, "append");
-    renderInApp(<GoogleButton onSignedIn={vi.fn()} withDivider />, { googleSignIn: "disabled" });
+    const append = spyOnScriptLoads();
+    const { container } = renderInApp(<GoogleButton onSignedIn={vi.fn()} withDivider />, session);
     await act(async () => {});
-    expect(screen.queryByTestId("google-sign-in")).toBeNull();
-    expect(screen.queryByText("or")).toBeNull();
+    expect(container).toBeEmptyDOMElement();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(append).not.toHaveBeenCalled();
   });
 
-  it("leaves only email when the session check failed", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch");
-    renderInApp(<GoogleButton onSignedIn={vi.fn()} />, { sessionPending: true, unavailable: true });
-    await act(async () => {});
+  it("loads no script for a challenge that answers after Google was turned off", async () => {
+    const challenge = Promise.withResolvers<Response>();
+    vi.spyOn(globalThis, "fetch").mockReturnValueOnce(challenge.promise);
+    const append = spyOnScriptLoads();
+    renderInApp(<SwitchableGoogle />);
+    await userEvent.click(screen.getByRole("button", { name: "Turn Google off" }));
+    await answerLate(challenge);
+    expect(append).not.toHaveBeenCalled();
     expect(screen.queryByTestId("google-sign-in")).toBeNull();
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("waits for the session check before asking for a challenge", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch");
-    renderInApp(<GoogleButton onSignedIn={vi.fn()} />, { sessionPending: true });
-    await act(async () => {});
-    expect(fetchMock).not.toHaveBeenCalled();
+  it("loads no script for a challenge that answers after the button is gone", async () => {
+    const challenge = Promise.withResolvers<Response>();
+    vi.spyOn(globalThis, "fetch").mockReturnValueOnce(challenge.promise);
+    const append = spyOnScriptLoads();
+    const { unmount } = renderInApp(<GoogleButton onSignedIn={vi.fn()} />, GOOGLE_ON);
+    unmount();
+    await answerLate(challenge);
+    expect(append).not.toHaveBeenCalled();
   });
 
   it("starts when the session check says Google is on", async () => {
@@ -161,7 +204,7 @@ describe("GoogleButton", () => {
       .spyOn(globalThis, "fetch")
       .mockReturnValueOnce(slowChallenge.promise)
       .mockResolvedValueOnce(jsonResponse(201, { ...CHALLENGE, challenge_id: "c-2", nonce: "n-2" }));
-    renderInApp(<GoogleButton onSignedIn={vi.fn()} />);
+    renderInApp(<GoogleButton onSignedIn={vi.fn()} />, GOOGLE_ON);
     await act(async () => {
       vi.advanceTimersByTime(SLOW_SIGN_IN_MS);
     });
@@ -180,7 +223,7 @@ describe("GoogleButton", () => {
       .mockResolvedValueOnce(jsonResponse(201, CHALLENGE))
       .mockResolvedValueOnce(jsonResponse(200, USER));
     const onSignedIn = vi.fn();
-    renderInApp(<GoogleButton onSignedIn={onSignedIn} />);
+    renderInApp(<GoogleButton onSignedIn={onSignedIn} />, GOOGLE_ON);
     await screen.findByRole("button", { name: "Continue with Google" });
     await act(async () => {
       google.callback?.({ credential: "id-token" });
@@ -197,7 +240,7 @@ describe("GoogleButton", () => {
       .mockResolvedValueOnce(jsonResponse(201, CHALLENGE))
       .mockResolvedValueOnce(jsonResponse(401, { status: 401, code: "google_sign_in_failed" }))
       .mockResolvedValueOnce(jsonResponse(201, { ...CHALLENGE, challenge_id: "c-2" }));
-    renderInApp(<GoogleButton onSignedIn={vi.fn()} />);
+    renderInApp(<GoogleButton onSignedIn={vi.fn()} />, GOOGLE_ON);
     await screen.findByRole("button", { name: "Continue with Google" });
     const firstCallback = google.callback!;
     await act(async () => firstCallback({ credential: "id-token" }));
