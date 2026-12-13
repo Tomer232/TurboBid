@@ -7,7 +7,7 @@ Scope is [059A–D](specs/059-home-and-selling.md), starting at `11972d2`. Each 
 | [A · Logo reset](specs/059/a-home-reset.md) | [#295](https://github.com/Tomer232/TurboBid/pull/295) merged as `3f64325` | Reviewed `6159352`. All 8 required checks passed, 15 green overall, zero unresolved threads |
 | [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, Ask fixed at `77bf44f` | Local review passed. Independent 165/165 home and badge tests and 2/2 Chromium checks. All 15 checks passed, including 8 required. No unresolved review threads. |
 | [C · Car chat and toggle](specs/059/c-car-chat.md) | [#296](https://github.com/Tomer232/TurboBid/pull/296) merged as `a8b267d` | Reviewed `ffa2bc5`, 62/62 focused tests passed independently. All 8 required checks passed, 15 green overall. Logo cancels pending Ask and clears one-use return. Retest car seven with B |
-| [D · Buyer answers](specs/059/d-buyer-answers.md) | [#297](https://github.com/Tomer232/TurboBid/pull/297) open at `69c002f` | BA-4/D3 lookup reviewed. Independent question and conversation tests passed 169/169. One conflict with C in CarQuestions.tsx. Integration assigned. Review and CI on the combined revision remain open. |
+| [D · Buyer answers](specs/059/d-buyer-answers.md) | [#297](https://github.com/Tomer232/TurboBid/pull/297) integrated main at `f6e345e` | Conflict resolved. Independent 176/176 unit and 6/6 Chromium checks. Seller privacy finding resolved. CI and joint acceptance pending. |
 
 ### 13 December · Integration dispatch, 17:49 Israel time
 
@@ -16,6 +16,14 @@ Five Opus 5.5 medium assignments launched on separate branches. 059B owns only t
 Tomer authorized parallel work on A–D. Review each head separately, then check the integrated behavior of logo reset, Back scroll, the seventh vehicle's Ask control, chat toggling and buyer answers. Retest any affected behavior after resolving overlapping edits.
 
 ## Reports
+
+### 13 December · 059D merged main and combined acceptance started
+
+Reviewed `f6e345e` against parents `69c002f` and `a8b267d`. The 27-file change retains the private lookup and the single ownership-aware subject registration. Both catalogues parse, both sides of requirements and course edits survived, and the redacted public projection and tests are unchanged from `69c002f`. Diff check clean. Resolved the owner-guidance review finding after checking both roles.
+
+Independent `npm.cmd test -- src/components/questions src/components/conversation` passed 176/176 across five files. Chromium passed 6/6 without retries on a production build using mock ports 3317/4317. Covered C4 owner and closed-car recovery in HE/EN, AC-36 relay and reply, and BA-4 public redaction and private guidance. The Builder reported 697 unit, 99 plus 64 browser passes, clean contracts and static checks. Its database run failed at fixture setup without Postgres. Carry that gap into X3. [CI run 49136587259](https://github.com/Tomer232/TurboBid/actions/runs/49136587259) started with lint, change detection, eval and infra green. Other jobs pending.
+
+The #297 and #298 merge preview produced tree `8c403cef98c145af368693506cb72b699d43c863` without conflicts. Assigned independent X2 web and X3 backend checks on the same local sequence, adding #299 `711a37c` last. Compare final trees, OpenAPI, migration heads, same-day correction and recovery before sign-off. Both data notes match. #299 still uses the superseded registry ADR number in its filename, 060 spec and model comparisons module comment. Reconcile these in X4 while retaining the additional 060 review requirements. No change to main.
 
 ### 13 December · Demo L comparison and state review
 

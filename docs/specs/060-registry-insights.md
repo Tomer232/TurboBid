@@ -46,3 +46,11 @@ flowchart LR
 ## Boundaries and Builder decisions
 
 No change to individual owner/recall/mileage rules, auction, ranking, 059 work, or shared progress. No anonymous comparisons across ages, predictions, prices, defect rates or charts on the listing. Builder owns internal SQL, indexes, storage representation, component layout, field names for new data and test layout within these semantics. Use existing stacks, no new dependencies.
+
+## Decided in review
+
+* **RI-3, RI-5, AC3–4.** The same registry date can have two successful publications. A correction can withdraw the previously published median. A question must use a chunk matching the exact publication served by listing-service or omit model evidence. A date alone cannot establish this. Test a changed same-day retry before and after refresh, a missing revision, and an unchanged retry that requires no new embedding.
+* **RI-5, AC4.** Temporary loss of eligibility must remove model evidence. When a still-live model qualifies again, the existing nightly refresh must be able to restore it without another listing going live. Cover initial absence, expiry, recovery and duplicate live keys with mocks. Keep the work bounded to relevant model keys.
+* **RI-5, AC4–5.** Check the actual source supplied to the assistant in each language. Keep the model-only scope, all qualified facts and complete denominators within the source budget, even for a populated row. Never cut a sentence or a fraction mid-value. Keep the document source limit unchanged.
+
+The [national analysis](../data/israel-fleet-findings-2026-12-13.md) explains the original-use selection effect and further questions that require more than one snapshot.
