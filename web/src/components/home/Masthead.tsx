@@ -89,7 +89,9 @@ function Actions({ listing, onAsk }: { listing: ListingOut | undefined; onAsk: (
   const t = useTranslations("masthead");
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <AskAction listing={listing} onAsk={onAsk} />
+      {/* Keyed by the car, as the car's link is: a press begun on one car's Ask that ends after
+          the car on show changed releases on a removed element and asks about no car. */}
+      <AskAction key={listing?.id} listing={listing} onAsk={onAsk} />
       <a href={`#${LIST_ID}`} className={`${ACTION} px-0 text-ink hover:text-brand`}>
         {t("browse")}
         <ArrowDown size={18} strokeWidth={1.75} aria-hidden="true" />

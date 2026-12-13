@@ -176,6 +176,27 @@ test("059B B2: a click at the turn opens the car that was on show", async ({ pag
   await expect(page).toHaveURL(`/en/listings/${id}`);
 });
 
+test("059C J2: a press on Ask held while its car ends opens no car on release", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.clock.install();
+  await page.goto("/en");
+  await page.waitForLoadState("networkidle");
+  const region = masthead(page);
+  await region.getByRole("button", { name: COPY.en.next }).click();
+  await expect(carLink(page)).toHaveAttribute("data-listing", LISTING_IDS.endingSoon);
+  const ask = region.getByRole("link", { name: COPY.en.ask });
+  const pressed = await ask.elementHandle();
+  await hoverAt(page, ask);
+  await page.mouse.down();
+  // The car on show ends 30 minutes after the fixtures load.
+  await page.clock.fastForward("31:00");
+  await expect(carLink(page)).not.toHaveAttribute("data-listing", LISTING_IDS.endingSoon);
+  expect(await pressed!.evaluate((element) => element.isConnected)).toBe(false);
+  await page.mouse.up();
+  await page.waitForTimeout(1000);
+  await expect(page).toHaveURL(/\/en$/);
+});
+
 const TIPS = {
   en: { seller: ["Licence & mileage", "Service records"], car: ["Partial history"] },
   he: { seller: ["רישיון וקילומטראז׳", "תיעוד טיפולים"], car: ["היסטוריה חלקית"] },

@@ -6,6 +6,20 @@ import { asCard, liveListing } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
 import { Masthead } from "./Masthead";
 
+const { requestListingChat, rememberAskedListing } = vi.hoisted(() => ({
+  requestListingChat: vi.fn(),
+  rememberAskedListing: vi.fn(),
+}));
+
+vi.mock("@/components/conversation/ConversationProvider", () => ({
+  useConversation: () => ({ requestListingChat }),
+}));
+
+vi.mock("./featured-return", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./featured-return")>()),
+  rememberAskedListing,
+}));
+
 // Spec 059B, RC-1 to RC-3: seven ranked cars, one link over the whole feature, narrow controls.
 // The badge tips (RC-4) are in MastheadBadges.test.tsx.
 
@@ -31,6 +45,15 @@ function shownName(): string {
 
 function carLink(): HTMLElement {
   return within(screen.getByRole("heading", { level: 1 })).getByRole("link");
+}
+
+function askLink(): HTMLElement {
+  return screen.getByRole("link", { name: "Ask the agent" });
+}
+
+/** The test has no router: a click on a link stays on the page. */
+function stayOnPage(event: Event) {
+  event.preventDefault();
 }
 
 function indicators(): HTMLElement[] {
@@ -61,6 +84,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
 
 describe("059B RC-1: up to seven ranked live cars", () => {
@@ -241,6 +265,65 @@ describe("059B RC-2: one link over the whole feature", () => {
     act(() => refresh([third]));
     expect(next.isConnected).toBe(false);
     expect(carLink()).toHaveAttribute("href", `/en/listings/${third.id}`);
+  });
+});
+
+describe("059B RC-2, 059C CC-1: a press on Ask never moves to another car", () => {
+  beforeEach(() => window.addEventListener("click", stayOnPage, true));
+  afterEach(() => window.removeEventListener("click", stayOnPage, true));
+
+  /** The release of a press begun before the car changed: the click lands where the press began. */
+  function release(pressed: HTMLElement) {
+    fireEvent.pointerUp(pressed);
+    fireEvent.click(pressed);
+  }
+
+  it("J2: a press on Ask when its car ends asks about no car, not the next one", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Masthead listings={[{ ...first, ends_at: new Date(NOW + 3000).toISOString() }, second, third]} />);
+    fireEvent.pointerEnter(screen.getByRole("region"));
+    const pressed = askLink();
+    fireEvent.pointerDown(pressed);
+    advance(3000);
+    expect(shownName()).toBe(carName(2002));
+    expect(pressed.isConnected).toBe(false);
+    expect(askLink()).toHaveAttribute("data-ask-listing", second.id);
+    release(pressed);
+    expect(requestListingChat).not.toHaveBeenCalled();
+    expect(rememberAskedListing).not.toHaveBeenCalled();
+  });
+
+  it("J2: a press on Ask when a refresh removes its car asks about no car", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Refreshing first={[first, second, third]} />);
+    fireEvent.pointerEnter(screen.getByRole("region"));
+    const pressed = askLink();
+    fireEvent.pointerDown(pressed);
+    act(() => refresh([second, third]));
+    expect(shownName()).toBe(carName(2002));
+    expect(pressed.isConnected).toBe(false);
+    release(pressed);
+    expect(requestListingChat).not.toHaveBeenCalled();
+    expect(rememberAskedListing).not.toHaveBeenCalled();
+    // The new Ask asks about the car now on show.
+    fireEvent.click(askLink());
+    expect(requestListingChat).toHaveBeenCalledExactlyOnceWith(second.id);
+    expect(rememberAskedListing).toHaveBeenCalledExactlyOnceWith(second.id);
+  });
+
+  it("J2: when the shown car only moves in rank, Ask stays the same control, keeps focus and asks about it", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Refreshing first={[first, second, third]} />);
+    fireEvent.click(screen.getByRole("button", { name: `Show ${carName(2002)}` }));
+    const focused = askLink();
+    act(() => focused.focus());
+    fireEvent.pointerDown(focused);
+    act(() => refresh([third, first, second]));
+    expect(askLink()).toBe(focused);
+    expect(focused).toHaveFocus();
+    release(focused);
+    expect(requestListingChat).toHaveBeenCalledExactlyOnceWith(second.id);
+    expect(rememberAskedListing).toHaveBeenCalledExactlyOnceWith(second.id);
   });
 });
 
