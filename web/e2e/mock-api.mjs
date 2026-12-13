@@ -702,25 +702,38 @@ function changesListing(listing, draft) {
 }
 
 /** SL-5.7, SL-5.8: the registry's card for a car the seller has no listing of, with the problems
- * of its plate and of the values. A value that fails is taken out of the draft. */
+ * of its plate and of the values. A value that fails is taken out of the draft. A plate that
+ * cannot be listed, or is live under another seller, gets no card (spec 055 PF-2). */
 function checkNewCar(user, draft, problems) {
   if (!draft.plate) return null;
   const lookup = plateLookup(draft.plate);
   if (!LISTABLE_OUTCOMES.has(lookup.outcome)) {
     problems.push({ field: "plate", code: lookup.outcome });
-    delete draft.plate;
     return null;
   }
   const takenByOther = state.listings.some(
     (listing) => listing.plate === draft.plate && listing.seller.id !== user.id && COUNTED_STATUSES.has(listing.status),
   );
-  if (takenByOther) problems.push({ field: "plate", code: "plate_already_listed" });
+  if (takenByOther) {
+    problems.push({ field: "plate", code: "plate_already_listed" });
+    return null;
+  }
   if (atListingLimit(user)) problems.push({ field: null, code: "listing_limit_reached" });
   if (draft.mileage !== undefined && belowRegistry(lookup.car, draft.mileage)) {
     problems.push({ field: "mileage", code: "mileage_below_registry" });
     delete draft.mileage;
   }
   return lookup.car;
+}
+
+/** Spec 055 PF-2 to PF-4: without a valid plate the answer asks for the plate alone, and says
+ * why when it dropped a value the seller gave. */
+function plateOnlyAnswer(draft, unsupportedDuration, problems) {
+  const dropped = unsupportedDuration || Object.keys(draft).some((field) => field !== "plate");
+  if (dropped && !problems.some(({ field }) => field === "plate")) {
+    problems.push({ field: "plate", code: "plate_required_first" });
+  }
+  return { draft: {}, car: null, listing: null, missing: ["plate"], problems, ready: false };
 }
 
 /** `POST /sell/turns` (SL-4, SL-5), with the model faked: "limit" is over the rate limit and
@@ -730,7 +743,9 @@ async function sellTurn(request, response, user) {
   if (text.includes("limit")) return problem(response, 429, "rate_limited", {}, { "Retry-After": "1500" });
   if (text.includes("down")) return problem(response, 503, "sell_unavailable", {}, { "Retry-After": "30" });
   const myCars = openListingsOf(user);
-  const { my_car: myCar, ...said } = text.trim() ? fakeSellFields(text, asked, myCars) : {};
+  // Spec 055 PF-7: until a new car has a plate, the plate is all the chat asks for.
+  const askedNow = !listingId && !sent.plate ? ["plate"] : asked;
+  const { my_car: myCar, ...said } = text.trim() ? fakeSellFields(text, askedNow, myCars) : {};
   let named = null;
   if (listingId) {
     named = state.listings.find((listing) => listing.id === listingId);
@@ -742,9 +757,7 @@ async function sellTurn(request, response, user) {
   if (!draft.plate) delete draft.plate;
   const own = draft.plate ? ownListingOf(user, draft.plate) : null;
   const problems = [];
-  if (text === "run it for 5 days" || text === "להפעיל ל-5 ימים") {
-    problems.push({ field: "duration", code: "duration_not_offered" });
-  }
+  const unsupportedDuration = text === "run it for 5 days" || text === "להפעיל ל-5 ימים";
   let answerDraft = draft;
   let car = null;
   if (own && EDITABLE_STATUSES.has(own.status)) {
@@ -753,7 +766,9 @@ async function sellTurn(request, response, user) {
     answerDraft = {};
   } else {
     car = checkNewCar(user, draft, problems);
+    if (!car) return send(response, 200, plateOnlyAnswer(draft, unsupportedDuration, problems));
   }
+  if (unsupportedDuration) problems.push({ field: "duration", code: "duration_not_offered" });
   const { starting_price: start, reserve_price: reserve } = answerDraft;
   if (start !== undefined && reserve !== undefined && reserve < start) {
     problems.push({ field: "reserve_price", code: "reserve_below_start" });

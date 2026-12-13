@@ -544,6 +544,7 @@
     "starting_price_too_high": "מחיר הפתיחה יכול להיות לכל היותר <ltr>{amount}</ltr>.",
     "reserve_price_too_high": "מחיר המינימום יכול להיות לכל היותר <ltr>{amount}</ltr>.",
     "plate_already_listed": "לרכב הזה כבר יש מודעה בבדיקה או במכירה.",
+    "plate_required_first": "צריך קודם את מספר הרכב. את שאר הפרטים נשאל אחרי שנמצא את הרכב.",
     "photo_required": "צריך להוסיף קודם לפחות תמונה אחת.",
     "too_many_photos": "במודעה יכולות להיות עד 8 תמונות.",
     "too_many_documents": "במודעה יכולים להיות עד 10 מסמכים.",

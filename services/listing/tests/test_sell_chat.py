@@ -268,6 +268,7 @@ def test_ac11_a_listable_plate_returns_the_car(client, agent, add_vehicle):
     ],
 )
 def test_ac11_a_plate_that_cannot_be_listed_is_a_problem(client, agent, engine, status, code):
+    """055 PF-2, PF-3: the mileage given with it is dropped along with the plate."""
     if status is not None:
         add_plate_status(engine, PLATE, status)
     sign_up(client)
@@ -275,9 +276,9 @@ def test_ac11_a_plate_that_cannot_be_listed_is_a_problem(client, agent, engine, 
     body = answer(turn(client, draft={"plate": PLATE, "mileage": 50_000}))
 
     assert body["problems"] == [{"field": "plate", "code": code}]
-    assert body["draft"] == {"mileage": 50_000}
+    assert body["draft"] == {}
     assert body["car"] is None
-    assert body["missing"][0] == "plate"
+    assert body["missing"] == ["plate"]
     assert body["ready"] is False
 
 
@@ -290,6 +291,7 @@ def test_ac11_a_personal_import_is_listable(client, agent, engine):
 
 
 def test_ac11_another_sellers_live_plate_is_already_listed(client, make_client, agent, add_vehicle):
+    """055 PF-2: a plate live under another seller is not a valid plate either."""
     add_vehicle(PLATE)
     other = make_client()
     sign_up(other)
@@ -299,8 +301,9 @@ def test_ac11_another_sellers_live_plate_is_already_listed(client, make_client, 
     body = answer(turn(client, draft=FULL_DRAFT))
 
     assert body["problems"] == [{"field": "plate", "code": "plate_already_listed"}]
-    assert body["car"]["commercial_name"] == "COROLLA"
-    assert body["draft"]["plate"] == PLATE
+    assert body["car"] is None
+    assert body["draft"] == {}
+    assert body["missing"] == ["plate"]
     assert body["ready"] is False
 
 
@@ -380,13 +383,16 @@ def test_044_sp4_a_reserve_above_the_cap_is_removed(client, agent, add_vehicle):
 
 
 def test_ac13_missing_keeps_its_order(client, agent, add_vehicle):
+    """055 PF-2, PF-6: the plate alone until it is valid, then the rest in order."""
     add_vehicle(PLATE)
     sign_up(client)
     empty = answer(turn(client))
-    assert empty["missing"] == ["plate", "mileage", "starting_price", "duration"]
-    partial = answer(turn(client, draft={"duration": "1h", "starting_price": 1000}))
-    assert partial["missing"] == ["plate", "mileage"]
-    assert empty["ready"] is False and partial["ready"] is False
+    assert empty["missing"] == ["plate"]
+    plate_only = answer(turn(client, draft={"plate": PLATE}))
+    assert plate_only["missing"] == ["mileage", "starting_price", "duration"]
+    partial = answer(turn(client, draft={"plate": PLATE, "duration": "1h", "starting_price": 1000}))
+    assert partial["missing"] == ["mileage"]
+    assert not any(body["ready"] for body in (empty, plate_only, partial))
 
 
 def test_ac13_ready_once_nothing_is_missing_and_no_problem(client, agent, add_vehicle):
@@ -600,3 +606,212 @@ def test_ac17_agent_failure_is_sell_unavailable_on_both_routes(client, agent, st
         assert resp.status_code == 503
         assert resp.json()["code"] == "sell_unavailable"
         assert int(resp.headers["Retry-After"]) > 0
+
+
+# ---------- spec 055: the plate first (PF-1 to PF-7) ----------
+
+EIGHT_DIGIT_PLATE = "30000101"
+
+
+@pytest.mark.parametrize("text", ["30000101", "3000-0101", "30 000 101"])
+def test_055_ac1_a_plate_typed_alone_is_read_without_the_model(client, agent, add_vehicle, text):
+    """PF-1."""
+    add_vehicle(EIGHT_DIGIT_PLATE)
+    sign_up(client)
+
+    body = answer(turn(client, text))
+
+    assert agent.field_requests == []
+    assert body["draft"] == {"plate": EIGHT_DIGIT_PLATE}
+    assert body["car"]["commercial_name"] == "COROLLA"
+    assert body["missing"] == ["mileage", "starting_price", "duration"]
+
+
+def test_055_ac1_with_a_plate_in_the_draft_the_model_reads_the_text(client, agent, add_vehicle):
+    """PF-1: only a new car's first plate is read by code."""
+    add_vehicle(PLATE)
+    add_vehicle(EIGHT_DIGIT_PLATE)
+    sign_up(client)
+    agent.fields = {"plate": EIGHT_DIGIT_PLATE}
+
+    body = answer(turn(client, EIGHT_DIGIT_PLATE, draft={"plate": PLATE}))
+
+    assert len(agent.field_requests) == 1
+    assert body["draft"] == {"plate": EIGHT_DIGIT_PLATE}
+
+
+def test_055_ac1_with_a_listing_id_the_model_reads_the_text(client, agent, two_cars):
+    """PF-1: a turn about an own listing is unchanged."""
+    answer(turn(client, EIGHT_DIGIT_PLATE, listing_id=two_cars["A"]["id"]))
+    assert len(agent.field_requests) == 1
+
+
+def test_055_ac1_a_plate_with_other_words_goes_to_the_model(client, agent, add_vehicle):
+    add_vehicle(EIGHT_DIGIT_PLATE)
+    sign_up(client)
+    agent.fields = {"plate": EIGHT_DIGIT_PLATE, "mileage": 120_000}
+
+    body = answer(turn(client, "30000101 120000 km"))
+
+    assert len(agent.field_requests) == 1
+    assert body["draft"] == {"plate": EIGHT_DIGIT_PLATE, "mileage": 120_000}
+
+
+def test_055_pf1_a_plate_typed_alone_finds_an_own_listing(client, agent, two_cars):
+    """PF-1: every later rule runs as if the model had returned the plate."""
+    body = answer(turn(client, PLATE))
+    assert agent.field_requests == []
+    assert body["listing"]["id"] == two_cars["A"]["id"]
+
+
+def test_055_ac2_a_plate_typed_alone_works_with_agent_service_down(client, agent, add_vehicle):
+    """PF-1, NFR: no 503 sell_unavailable for a turn that needs no model."""
+    add_vehicle(EIGHT_DIGIT_PLATE)
+    sign_up(client)
+    agent.fields_status = 503
+    agent.fields = {"code": "sell_unavailable"}
+
+    body = answer(turn(client, EIGHT_DIGIT_PLATE))
+
+    assert body["draft"] == {"plate": EIGHT_DIGIT_PLATE}
+
+
+def test_055_nfr_a_plate_typed_alone_logs_no_model_call_and_no_plate(
+    client, agent, add_vehicle, caplog
+):
+    add_vehicle(EIGHT_DIGIT_PLATE)
+    sign_up(client)
+
+    with caplog.at_level(logging.INFO, logger="listing.sell_chat"):
+        answer(turn(client, EIGHT_DIGIT_PLATE))
+
+    [record] = [record for record in caplog.records if record.getMessage() == "sell turn"]
+    assert record.model_called is False
+    assert all(EIGHT_DIGIT_PLATE not in str(vars(record)) for record in caplog.records)
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        ("motorcycle", "vehicle_class_not_supported"),
+        ("inactive", "vehicle_inactive"),
+        ("cancelled", "vehicle_cancelled"),
+        (None, "plate_not_found"),
+    ],
+)
+def test_055_ac3_a_plate_that_cannot_be_listed_asks_for_the_plate_only(
+    client, agent, engine, status, code
+):
+    """PF-2."""
+    if status is not None:
+        add_plate_status(engine, EIGHT_DIGIT_PLATE, status)
+    sign_up(client)
+
+    body = answer(turn(client, EIGHT_DIGIT_PLATE))
+
+    assert body["problems"] == [{"field": "plate", "code": code}]
+    assert body["draft"] == {}
+    assert body["car"] is None
+    assert body["missing"] == ["plate"]
+    assert body["ready"] is False
+
+
+def test_055_ac3_another_sellers_live_plate_asks_for_the_plate_only(
+    client, make_client, agent, add_vehicle
+):
+    """PF-2."""
+    add_vehicle(EIGHT_DIGIT_PLATE)
+    other = make_client()
+    sign_up(other)
+    make_live(other, EIGHT_DIGIT_PLATE)
+    sign_up(client)
+
+    body = answer(turn(client, EIGHT_DIGIT_PLATE))
+
+    assert body["problems"] == [{"field": "plate", "code": "plate_already_listed"}]
+    assert body["draft"] == {}
+    assert body["car"] is None
+    assert body["missing"] == ["plate"]
+    assert body["ready"] is False
+
+
+@pytest.mark.parametrize("starting_price", [50_000, 300])
+def test_055_ac4_values_before_a_plate_are_dropped_and_explained(client, agent, starting_price):
+    """PF-3, PF-4: a too-low starting price is dropped unchecked, so it adds no problem."""
+    sign_up(client)
+    agent.fields = {"mileage": 120_000, "starting_price": starting_price}
+
+    body = answer(turn(client, f"120000 km, start at {starting_price}"))
+
+    assert body["draft"] == {}
+    assert body["missing"] == ["plate"]
+    assert body["problems"] == [{"field": "plate", "code": "plate_required_first"}]
+    assert body["ready"] is False
+
+
+def test_055_ac4_an_unsupported_duration_before_a_plate_is_not_reported(client, agent):
+    """PF-4: plate_required_first instead of duration_not_offered."""
+    sign_up(client)
+    agent.fields = {"unsupported_duration": True}
+
+    body = answer(turn(client, "run it for 5 days"))
+
+    assert body["problems"] == [{"field": "plate", "code": "plate_required_first"}]
+    assert body["missing"] == ["plate"]
+
+
+def test_055_ac5_values_with_a_plate_not_found_report_only_the_plate(client, agent):
+    """PF-3, PF-4: the plate's own problem says enough."""
+    sign_up(client)
+    agent.fields = {"plate": EIGHT_DIGIT_PLATE, "mileage": 50_000}
+
+    body = answer(turn(client, "30000101 with 50000 km"))
+
+    assert body["draft"] == {}
+    assert body["problems"] == [{"field": "plate", "code": "plate_not_found"}]
+
+
+def test_055_ac5_a_draft_without_a_plate_loses_its_values(client, agent):
+    """PF-3: values from the request's draft are dropped too."""
+    sign_up(client)
+
+    body = answer(turn(client, draft={"mileage": 50_000}))
+
+    assert body["draft"] == {}
+    assert body["missing"] == ["plate"]
+
+
+def test_055_ac6_values_with_a_valid_plate_are_kept(client, agent, add_vehicle):
+    """PF-6."""
+    add_vehicle(EIGHT_DIGIT_PLATE)
+    sign_up(client)
+    agent.fields = {"plate": EIGHT_DIGIT_PLATE, "mileage": 120_000}
+
+    body = answer(turn(client, "30000101, 120000 km"))
+
+    assert body["draft"] == {"plate": EIGHT_DIGIT_PLATE, "mileage": 120_000}
+    assert body["missing"] == ["starting_price", "duration"]
+    assert body["problems"] == []
+
+
+def test_055_ac8_without_a_plate_the_model_is_asked_for_the_plate(client, agent, add_vehicle):
+    """PF-7."""
+    add_vehicle(EIGHT_DIGIT_PLATE)
+    sign_up(client)
+    agent.fields = {"plate": EIGHT_DIGIT_PLATE}
+
+    answer(turn(client, "the plate is 30000101", asked=[]))
+
+    [request] = agent.field_requests
+    assert request["asked"] == ["plate"]
+
+
+def test_055_ac8_with_a_plate_in_the_draft_asked_is_passed_on(client, agent, add_vehicle):
+    """PF-7."""
+    add_vehicle(PLATE)
+    sign_up(client)
+
+    answer(turn(client, "120000", draft={"plate": PLATE}, asked=["mileage", "starting_price"]))
+
+    [request] = agent.field_requests
+    assert request["asked"] == ["mileage", "starting_price"]

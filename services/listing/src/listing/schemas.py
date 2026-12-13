@@ -1755,9 +1755,10 @@ class SellProblem(BaseModel):
     field: SellField | None = Field(description="Null for a problem with no field")
     code: str = Field(
         description=(
-            "A plate lookup outcome, plate_already_listed, listing_limit_reached, "
-            "mileage_below_registry, starting_price_too_low, starting_price_too_high, "
-            "reserve_price_too_high, reserve_below_start or duration_not_offered"
+            "A plate lookup outcome, plate_already_listed, plate_required_first, "
+            "listing_limit_reached, mileage_below_registry, starting_price_too_low, "
+            "starting_price_too_high, reserve_price_too_high, reserve_below_start or "
+            "duration_not_offered"
         )
     )
 
