@@ -241,6 +241,7 @@
                 "type": "null"
               }
             ],
+            "description": "The document that would answer the unanswered part: private guidance for the listing's seller, so null on every route a buyer or visitor reads (059D BA-4)",
             "title": "Suggested Document Type"
           },
           "text": {
@@ -5471,6 +5472,7 @@
                 "type": "null"
               }
             ],
+            "description": "The document that would answer the unanswered part: private guidance for the listing's seller, so null on every route a buyer or visitor reads (059D BA-4)",
             "title": "Suggested Document Type"
           },
           "text": {

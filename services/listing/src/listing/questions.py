@@ -145,10 +145,16 @@ def visible_sentences(db: Session, question: Question) -> list[dict[str, Any]]:
 
 
 def question_view(
-    db: Session, question: Question, asker_display_name: str, listing: Listing
+    db: Session,
+    question: Question,
+    asker_display_name: str,
+    listing: Listing,
+    *,
+    for_seller: bool = False,
 ) -> QuestionOut:
     """The AI's sentences, quotes and note pass the listing's buyer guard; the seller's reply
-    is shown as the seller wrote it (043 GD-4d)."""
+    is shown as the seller wrote it (043 GD-4d). The document that would answer is guidance
+    for the seller only, so every other reader gets null (059D BA-4)."""
     guard = BuyerGuard(listing)
     return QuestionOut(
         id=question.id,
@@ -160,7 +166,7 @@ def question_view(
         created_at=question.created_at,
         status=question.status,
         sentences=guard.sentences(visible_sentences(db, question)),
-        suggested_document_type=question.suggested_document_type,
+        suggested_document_type=question.suggested_document_type if for_seller else None,
         unanswered_note=guard.text(question.unanswered_note) if question.unanswered_note else None,
         seller_reply=question.seller_reply,
         seller_replied_at=question.seller_replied_at,
@@ -466,7 +472,8 @@ def reply_to_question(
     add_event(db, QUESTION_ANSWERED, question_event(question, seller_id), now)
     db.commit()
     asker = db.get(User, question.asker_id)
-    return question_view(db, question, asker.display_name, db.get(Listing, question.listing_id))
+    listing = db.get(Listing, question.listing_id)
+    return question_view(db, question, asker.display_name, listing, for_seller=True)
 
 
 @router.post(
@@ -496,7 +503,8 @@ def publish_as_is(question_id: uuid.UUID, user: CurrentUser, db: DB) -> Question
     question.status = QuestionStatus.accepted_by_seller.value
     db.commit()
     asker = db.get(User, question.asker_id)
-    return question_view(db, question, asker.display_name, db.get(Listing, question.listing_id))
+    listing = db.get(Listing, question.listing_id)
+    return question_view(db, question, asker.display_name, listing, for_seller=True)
 
 
 def check_listing_live(db: Session, listing_id: uuid.UUID) -> None:
@@ -565,7 +573,8 @@ def edit_reply(
     question.seller_reply_edited_at = clock()
     db.commit()
     asker = db.get(User, question.asker_id)
-    return question_view(db, question, asker.display_name, db.get(Listing, question.listing_id))
+    listing = db.get(Listing, question.listing_id)
+    return question_view(db, question, asker.display_name, listing, for_seller=True)
 
 
 @router.get(
@@ -591,7 +600,7 @@ def awaiting_reply(user: CurrentUser, db: DB) -> AwaitingReplyList:
     return AwaitingReplyList(
         items=[
             AwaitingReplyOut(
-                **question_view(db, question, name, listing).model_dump(),
+                **question_view(db, question, name, listing, for_seller=True).model_dump(),
                 listing_title=LocalizedText(he=listing.title_he, en=listing.title_en),
             )
             for question, name, listing in rows

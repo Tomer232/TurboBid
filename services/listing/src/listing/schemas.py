@@ -1169,7 +1169,10 @@ class QuestionOut(BaseModel):
         description="Empty unless the status is `answered`, `partly_answered` or "
         "`accepted_by_seller`, or `answered_by_seller` after `partly_answered`"
     )
-    suggested_document_type: DocumentTypeCode | None
+    suggested_document_type: DocumentTypeCode | None = Field(
+        description="The document that would answer the unanswered part: private guidance "
+        "for the listing's seller, so null on every route a buyer or visitor reads (059D BA-4)"
+    )
     unanswered_note: str | None = Field(
         description="`partly_answered` only: what is still unanswered, in the assistant's "
         "words and the question's language. Kept after the seller replies or publishes the "

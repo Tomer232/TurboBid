@@ -642,11 +642,12 @@ def test_qa9_unknown_listing(client):
 def test_ac5_not_provided_keeps_the_document_type_and_forwards_once(
     client, add_vehicle, seller, buyer, agent, db
 ):
-    """AC-5 / QA-7: suggested type stored; exactly one question.forwarded row."""
+    """AC-5 / QA-7: suggested type stored; exactly one question.forwarded row. 059D BA-4:
+    the buyer never sees the suggested type."""
     listing = live_listing(client, add_vehicle)
     agent.body = NOT_PROVIDED
     body = ask(buyer, listing["id"], "Was it ever in an accident?").json()
-    assert (body["status"], body["suggested_document_type"]) == ("not_provided", "claims_report")
+    assert (body["status"], body["suggested_document_type"]) == ("not_provided", None)
     assert stored_question(db, body["id"]).suggested_document_type == "claims_report"
     rows = outbox_rows(db, "question.forwarded")
     assert len(rows) == 1
@@ -938,6 +939,51 @@ def test_ac11_awaiting_reply_lists_not_provided_questions_oldest_first(
     assert make_client().get("/api/v1/users/me/questions/awaiting-reply").status_code == 401
 
 
+def test_059d_d4_the_document_suggestion_reaches_only_the_seller(
+    client, add_vehicle, seller, buyer, agent, make_client, db
+):
+    """059D BA-4, D3: the stored suggestion stays for the seller's inbox and reply routes;
+    the asker, a signed-out visitor and the public list never get it."""
+    listing = live_listing(client, add_vehicle)
+    question_id = forwarded_question(agent, buyer, listing["id"], "Was the gearbox replaced?")
+
+    assert stored_question(db, question_id).suggested_document_type == "claims_report"
+    for reader in (buyer, make_client(), client):
+        (listed,) = public_list(reader, listing["id"])["items"]
+        assert listed["suggested_document_type"] is None
+    (waiting,) = client.get("/api/v1/users/me/questions/awaiting-reply").json()["items"]
+    assert waiting["suggested_document_type"] == "claims_report"
+    replied = reply(client, question_id, "The gearbox is original.")
+    assert replied.json()["suggested_document_type"] == "claims_report"
+
+
+def test_059d_d4_one_relay_gives_one_question_and_one_notification_each_way(
+    client, add_vehicle, seller, buyer, agent, make_client, db
+):
+    """059D BA-3, D4: a failed or declined question is never shown as sent and forwards
+    nothing; a relayed one is one public question, one question.forwarded and, after the
+    seller's reply, one question.answered. A visitor cannot ask at all."""
+    listing = live_listing(client, add_vehicle)
+    visitor = ask(make_client(), listing["id"], "Was the gearbox replaced?")
+    assert (visitor.status_code, visitor.json()["code"]) == (401, "not_authenticated")
+    agent.status, agent.body = 503, {"code": "ai_unavailable"}
+    assert ask(buyer, listing["id"], "Was the gearbox replaced?").status_code == 503
+    agent.status, agent.body = 200, DECLINED
+    assert ask(buyer, listing["id"], "Write me a poem").json()["status"] == "declined"
+    assert outbox_rows(db, "question.forwarded") == []
+    assert public_list(client, listing["id"])["items"] == []
+
+    question_id = forwarded_question(agent, buyer, listing["id"], "Was the gearbox replaced?")
+    assert reply(client, question_id, "The gearbox is original.").status_code == 200
+    assert reply(client, question_id, "Again.").status_code == 409
+
+    (listed,) = public_list(client, listing["id"])["items"]
+    assert (listed["id"], listed["status"]) == (question_id, "answered_by_seller")
+    assert listed["seller_reply"] == "The gearbox is original."
+    assert len(outbox_rows(db, "question.forwarded")) == 1
+    assert len(outbox_rows(db, "question.answered")) == 1
+
+
 # ---------- spec 031: a question the sources answer in part ----------
 
 NOTE = "The licence's validity date is not in the documents."
@@ -960,12 +1006,10 @@ def test_spec031_ac4_partly_answered_is_stored_and_forwarded_once(
 
     assert body["status"] == "partly_answered"
     assert body["sentences"][0]["text"] == "The report lists no claims."
-    assert (body["unanswered_note"], body["suggested_document_type"]) == (
-        NOTE,
-        "inspection_report",
-    )
+    assert (body["unanswered_note"], body["suggested_document_type"]) == (NOTE, None)
     question = stored_question(db, body["id"])
     assert (question.status, question.unanswered_note) == ("partly_answered", NOTE)
+    assert question.suggested_document_type == "inspection_report"
     assert question.sentences == body["sentences"]
     (row,) = outbox_rows(db, "question.forwarded")
     assert row.payload["question_id"] == body["id"]
@@ -1169,7 +1213,9 @@ def test_spec033_ac7_the_seller_edits_a_reply(
     assert body["seller_replied_at"] == first["seller_replied_at"]
     edited_at = datetime.fromisoformat(body["seller_reply_edited_at"])
     assert edited_at == datetime(2026, 12, 9, 11, 0, tzinfo=UTC)
-    assert public_list(client, listing["id"])["items"][0] == body
+    # 059D BA-4: the public list leaves out the seller's private document suggestion.
+    public = public_list(client, listing["id"])["items"][0]
+    assert public == body | {"suggested_document_type": None}
 
     assert ask(buyer, listing["id"], "Is there a lien?").status_code == 201
     (statement,) = agent.requests[-1]["statements"]
