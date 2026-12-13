@@ -9,6 +9,9 @@ import { CarMark } from "@/components/badges/CarMark";
 import { ShieldMark } from "@/components/badges/ShieldMark";
 import { FactsLine } from "@/components/card/CarSummary";
 import { CoverPhoto } from "@/components/card/CoverPhoto";
+import { PriceAnnouncement } from "@/components/card/PriceAnnouncement";
+import { PulsingPrice } from "@/components/card/PulsingPrice";
+import { useHeldCards, useLiveCard } from "@/components/card/useLiveCard";
 import { CHAT_INPUT_ID } from "@/components/chat/chat-ids";
 import { useConversation } from "@/components/conversation/ConversationProvider";
 import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
@@ -204,12 +207,14 @@ function MastheadBadges({ badges, onTipOpenChange }: MastheadBadgesProps) {
 
 interface AuctionFiguresProps {
   listing: ListingOut;
+  /** 056 Demo G: the key of a newly accepted price's pulse, or null. */
+  pulseKey: number | null;
   onTipOpenChange: (badge: BadgeName, open: boolean) => void;
 }
 
 /** Size the figures against the text column, which can be narrower beside chat than on a phone.
  * RC-2: the figures lie above the car's link but let a click through; only the marks take it. */
-function AuctionFigures({ listing, onTipOpenChange }: AuctionFiguresProps) {
+function AuctionFigures({ listing, pulseKey, onTipOpenChange }: AuctionFiguresProps) {
   const t = useTranslations("auction");
   const formats = useFormats();
   const price = listing.current_price ?? listing.starting_price;
@@ -226,7 +231,9 @@ function AuctionFigures({ listing, onTipOpenChange }: AuctionFiguresProps) {
               "font-mono leading-10 font-semibold tracking-[-0.03em]",
               longPrice ? "text-[clamp(13px,4.6cqi,32px)]" : "text-[clamp(18px,6.8cqi,32px)]",
             )}>
-              <Ltr>{formats.price(price)}</Ltr>
+              <PulsingPrice pulseKey={pulseKey}>
+                <Ltr>{formats.price(price)}</Ltr>
+              </PulsingPrice>
             </span>
           </Figure>
           {listing.ends_at && (
@@ -258,10 +265,13 @@ function opensHere(event: MouseEvent): boolean {
 }
 
 /** RV-3: the current car's name and year (the page's h1), its facts, its price and time left.
- * RC-2: the name is the car's one link, stretched over the whole masthead, photo included. */
-function CarOnSale({ listing, hold }: CarOnSaleProps) {
+ * RC-2: the name is the car's one link, stretched over the whole masthead, photo included.
+ * 056 Demo G: its price and time left follow the live feed. */
+function CarOnSale({ listing: snapshot, hold }: CarOnSaleProps) {
   const t = useTranslations();
-  const [name, year] = splitYear(useBuyerListingTitle(listing), listing);
+  const { listing, pulse, announcedPrice, announces } = useLiveCard(snapshot);
+  const title = useBuyerListingTitle(listing);
+  const [name, year] = splitYear(title, listing);
 
   return (
     <div className="flex flex-col gap-4">
@@ -285,7 +295,12 @@ function CarOnSale({ listing, hold }: CarOnSaleProps) {
         </Link>
       </h1>
       <FactsLine listing={listing} className="text-[18px] text-ink-soft" />
-      <AuctionFigures listing={listing} onTipOpenChange={(badge, open) => hold(`tip:${badge}`, open)} />
+      <AuctionFigures
+        listing={listing}
+        pulseKey={pulse?.key ?? null}
+        onTipOpenChange={(badge, open) => hold(`tip:${badge}`, open)}
+      />
+      {announces && <PriceAnnouncement name={title} price={announcedPrice} />}
     </div>
   );
 }
@@ -433,6 +448,9 @@ function useCarsOnSale(listings: ListingOut[]): ListingOut[] {
 export function Masthead({ listings }: { listings: ListingOut[] }) {
   const t = useTranslations("masthead");
   const cars = useCarsOnSale(listings);
+  // 056 Demo G: the cars not on show stay current too. Live data never changes which cars
+  // show or their order, so nothing moves under a finger.
+  useHeldCards(cars);
   const ids = useMemo(() => cars.map((car) => car.id), [cars]);
   // CC-3: Back from a car asked about features that car again, with a full interval.
   const carousel = useCarousel(ids, () => returnIndex(ids));
