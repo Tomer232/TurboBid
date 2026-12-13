@@ -7,7 +7,7 @@ Scope is [059A–D](specs/059-home-and-selling.md), starting at `11972d2`. Each 
 | [A · Logo reset](specs/059/a-home-reset.md) | [#295](https://github.com/Tomer232/TurboBid/pull/295) merged as `3f64325` | Reviewed `6159352`. All 8 required checks passed, 15 green overall, zero unresolved threads |
 | [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f` | B3 fixture accepted. CI passed 8/8 required and 15/15 overall. Independent web tests 162/162. Verify Ask through expiry and removal before sign-off. |
 | [C · Car chat and toggle](specs/059/c-car-chat.md) | [#296](https://github.com/Tomer232/TurboBid/pull/296) merged as `a8b267d` | Reviewed `ffa2bc5`, 62/62 focused tests passed independently. All 8 required checks passed, 15 green overall. Logo cancels pending Ask and clears one-use return. Retest car seven with B |
-| [D · Buyer answers](specs/059/d-buyer-answers.md) | [#297](https://github.com/Tomer232/TurboBid/pull/297) open at `7926f22` | CI passed, BA-4/D3 incomplete. Public questions have no suggestion and the listing reply UI uses only that response. Owner-only lookup and a realistic composition test assigned. |
+| [D · Buyer answers](specs/059/d-buyer-answers.md) | [#297](https://github.com/Tomer232/TurboBid/pull/297) open at `69c002f` | BA-4/D3 lookup reviewed. Independent question and conversation tests passed 169/169. One conflict with C in CarQuestions.tsx. Integration assigned. Review and CI on the combined revision remain open. |
 
 ### 13 December · Integration dispatch, 17:49 Israel time
 
@@ -16,6 +16,14 @@ Five Opus 5.5 medium assignments launched on separate branches. 059B owns only t
 Tomer authorized parallel work on A–D. Review each head separately, then check the integrated behavior of logo reset, Back scroll, the seventh vehicle's Ask control, chat toggling and buyer answers. Retest any affected behavior after resolving overlapping edits.
 
 ## Reports
+
+### 13 December · 059D private seller guidance reviewed on the feature branch
+
+At `69c002f` the correction changes nine web files plus the changelog fragment, based on `7926f22`. The PR branches from `3f64325`. Reviewed the listing projection in `questions.py:147-169,406,437,581-608`. Public answers and lists retain null suggestions. The authenticated awaiting-reply query filters by the current seller and excludes removed and settled questions. The web hook reads it without caching for the owner only, filters by listing and keys by question. The reply form remains usable on slow and failed reads. The page loads these suggestions on entry or account or listing change. It does not subscribe to new arrivals.
+
+Independent `npm.cmd test -- src/components/questions src/components/conversation` passed 169/169 in five files on the exact revision. Checked HE/EN composition tests with null public suggestions and a private response, account and listing changes, 401/500 and late reads. The Builder reported 679 unit and 388 mocked Playwright passes. No live verification. Diff check clean.
+
+GitHub showed zero checks and one unresolved review thread on this revision. A local merge preview against `a8b267d` found one conflict in `CarQuestions.tsx`. Keep D’s seller lookup and provider value together with C’s single ownership-aware conversation registration. The older duplicate registration and bar condition must go. Assigned this integration on #297. Recheck the combined head, both locales, guest and owner paths, CI and review disposition before acceptance.
 
 ### 13 December · B3 fixture accepted, Ask regression check assigned
 
