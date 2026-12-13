@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
+import { useSession } from "@/components/session/SessionProvider";
 import { Button } from "@/components/ui/button";
 import { linkGoogle, signInWithGoogle, startGoogleSignIn } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
@@ -80,10 +81,21 @@ interface GoogleButtonProps {
   withDivider?: boolean;
 }
 
+/** Whether to start Google at all: not before the session check answers, not when its header
+ * says Google is off, and not when the check failed (email stays). A missing header (an older
+ * server) leaves the challenge to find out. */
+function useGoogleWanted(): "wait" | "start" | "off" {
+  const { user, unavailable, googleSignIn } = useSession();
+  if (unavailable || googleSignIn === "disabled") return "off";
+  if (user === undefined) return "wait";
+  return "start";
+}
+
 /** 056 Demo B, AUTH-1, AUTH-3: Continue with Google, in the page's language. Each attempt gets
- * its own single-use challenge. Closing Google's window changes nothing; a failure, an outage
- * or a slow answer leaves a way to try again, and email sign-in always stays beside it. When
- * Google sign-in is off the button is not shown at all. */
+ * its own single-use challenge, and Google's answer to it is sent once. Closing Google's window
+ * changes nothing; a failure, an outage or a slow start or answer leaves a way to try again
+ * after ten seconds, and email sign-in always stays beside it. When Google sign-in is off the
+ * button is not shown, its script is not loaded and no challenge is asked for. */
 export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withDivider = false }: GoogleButtonProps) {
   const t = useTranslations("auth");
   const locale = useLocale();
@@ -92,19 +104,26 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
   const [state, setState] = useState<State>({ kind: "starting" });
   const [attempt, setAttempt] = useState(0);
   const embedded = useSyncExternalStore(neverChanges, isEmbeddedBrowser, () => false);
+  const wanted = useGoogleWanted();
 
   useEffect(() => {
     callbacks.current = { onSignedIn, onProblem };
   });
 
   useEffect(() => {
+    if (wanted !== "start") return;
     let active = true;
-    let slowTimer: ReturnType<typeof setTimeout> | undefined;
+    let sent = false;
+    // Until the button is drawn, and while Google's answer is on its way.
+    let slowTimer = setTimeout(() => active && setState({ kind: "slow" }), SLOW_SIGN_IN_MS);
     const abort = new AbortController();
 
     async function send(challenge: GoogleChallengeOut, credential: string | undefined) {
-      if (!active || !credential) return;
+      // A late callback (after a retry or unmount) or a repeated one sends nothing.
+      if (!active || sent || !credential) return;
+      sent = true;
       setState({ kind: "sending" });
+      clearTimeout(slowTimer);
       slowTimer = setTimeout(() => active && setState({ kind: "slow" }), SLOW_SIGN_IN_MS);
       const signIn = purpose === "link" ? linkGoogle : signInWithGoogle;
       try {
@@ -125,6 +144,7 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
       try {
         challenge = await startGoogleSignIn(locale, purpose);
       } catch (error) {
+        clearTimeout(slowTimer);
         const problem = problemOf(error);
         if (active) setState(problem.code === "provider_unavailable" ? { kind: "off" } : { kind: "problem", problem });
         return;
@@ -133,10 +153,12 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
       try {
         google = await loadGoogleIdentity();
       } catch {
+        clearTimeout(slowTimer);
         if (active) setState({ kind: "blocked" });
         return;
       }
       if (!active || !slot.current) return;
+      clearTimeout(slowTimer);
       google.initialize({
         client_id: challenge.client_id,
         nonce: challenge.nonce,
@@ -162,11 +184,15 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
       abort.abort();
       clearTimeout(slowTimer);
     };
-  }, [locale, purpose, attempt]);
+  }, [wanted, locale, purpose, attempt]);
 
-  if (state.kind === "off") return null;
-  const retry = (
-    <Button type="button" variant="secondary" onClick={() => setAttempt((count) => count + 1)}>
+  if (wanted === "off" || state.kind === "off") return null;
+  function retry() {
+    setState({ kind: "starting" });
+    setAttempt((count) => count + 1);
+  }
+  const retryButton = (
+    <Button type="button" variant="secondary" onClick={retry}>
       {t("google_retry")}
     </Button>
   );
@@ -177,11 +203,11 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
         {state.kind === "sending" && t("google_sending")}
         {state.kind === "slow" && t("google_slow")}
       </div>
-      {state.kind === "slow" && retry}
+      {state.kind === "slow" && retryButton}
       {state.kind === "problem" && (
         <>
           <ProblemMessage problem={state.problem} />
-          {retry}
+          {retryButton}
         </>
       )}
       {(state.kind === "blocked" || embedded) && (
