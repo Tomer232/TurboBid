@@ -127,6 +127,8 @@ Each case lists setup, steps, expected, negatives, level, run. "Owner" is where 
 Per locale, per DV-2/DV-3 and D on DV-4/DV-5:
 guest home → browse → plate lookup → Sell → cancel login → back to preview (usable) → open live car → private question → Publish question → sign in (email, then Google stub) → editable preview → explicit Publish.
 Expected: no sign-in wall before a protected action. Quota, session and identity records are allowed. No listing, seller intake, published question, relay or bid before its corresponding signed confirmation. Restore the same car, language and selected text. One public question after Publish. No plate in navigation, history or logs.
+
+**PLATE-1 log proof.** Use a synthetic fixture only on local infrastructure. Inspect service access and exception records separately. Include a formatted lookup, invalid input, quota rejection and an unavailable registry. Check raw, decoded and normalized forms including database parameters. Confirm the lookup still receives the expected plate and requests retain their correlation IDs. Exercise the local proxy with an unavailable upstream as well as a healthy one. Report any proxy surface that could not be observed. Keep test-client diagnostics separate from server output. Store counts and safe field names only.
 Negatives: expired return handle (fake clock 10 min + 1 s), reload during callback, Back during callback, account switch mid-return (private state discarded), Google disabled (email still works), cross-browser handle replay (rejected).
 
 ### M3 · Publication and announcements (L) · owners 059I, J2, F, H, I
