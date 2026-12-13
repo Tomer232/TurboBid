@@ -16,8 +16,12 @@ import boto3
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
+from google_testkit import CLIENT_ID as GOOGLE_CLIENT_ID
+from google_testkit import JWKS_URL as GOOGLE_JWKS_URL
+from google_testkit import FakeGoogle
 from listing import registry_download
 from listing.app import create_app
+from listing.google_identity import GoogleKeys
 from listing.models import Vehicle
 from listing.settings import Settings
 from listing_testkit import (
@@ -128,7 +132,8 @@ def _clean(request: pytest.FixtureRequest) -> None:
                 "registry.datasets, registry.history, registry.load_runs, registry.model_stats, "
                 "registry.model_stats_publications, registry.model_cohort_history, "
                 "listing.find_requests, listing.listing_text_requests, listing.sell_requests, "
-                "listing.guest_quota_events "
+                "listing.guest_quota_events, listing.sign_in_challenges, listing.return_intents, "
+                "listing.user_identities "
                 "CASCADE"
             )
         )
@@ -228,3 +233,19 @@ def add_vehicle(engine: Engine):
         return row
 
     return _add
+
+
+@pytest.fixture
+def google(app, settings: Settings) -> Iterator[FakeGoogle]:
+    """056 Demo B: Google sign-in on, against local keys behind a mocked transport."""
+    fake = FakeGoogle()
+    original_settings, original_keys = app.state.settings, app.state.google_keys
+    app.state.settings = replace(
+        settings, google_client_id=GOOGLE_CLIENT_ID, google_jwks_url=GOOGLE_JWKS_URL
+    )
+    app.state.google_keys = GoogleKeys(
+        GOOGLE_JWKS_URL, transport=fake.transport(), clock=fake.clock
+    )
+    yield fake
+    app.state.google_keys.close()
+    app.state.settings, app.state.google_keys = original_settings, original_keys
