@@ -187,6 +187,8 @@
     "results_heading": "{count, plural, one {# live car matches, best first} other {# live cars match, best first}}",
     "narrowed_heading": "{count, plural, one {# live car} other {# live cars}}",
     "no_results": "No live car matches this right now.",
+    "show_more": "Show {count} more matches",
+    "top_match": "Top match",
     "rate_limited_wait": "You have searched many times in the last hour. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
     "chips": {
       "max_price": "Up to <ltr>{price}</ltr>",

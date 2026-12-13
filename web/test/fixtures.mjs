@@ -872,6 +872,7 @@ export function findAnswer(nowMs, language) {
     language,
     ranking: "blended",
     results: listings.map((listing, index) => ({ listing: asCard(listing), why: FIND_WHY[language][index] })),
+    more: [],
   };
 }
 
