@@ -21,6 +21,7 @@ import { photoSource } from "@/lib/api/listing-browser";
 import { BADGE_ORDER, type BadgeName, type ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 import { cn } from "@/lib/utils";
+import { useCarPressGuard } from "./car-press";
 import { carsOnSale, nextEnd } from "./cars-on-sale";
 import { forgetAskedListing, rememberAskedListing, returnIndex } from "./featured-return";
 import { LIST_ID } from "./list-id";
@@ -69,7 +70,13 @@ function AskAction({ listing, onAsk }: { listing: ListingOut | undefined; onAsk:
       {t("ask")}
     </>
   );
-  if (!listing) return <a href={`#${CHAT_INPUT_ID}`} className={className}>{content}</a>;
+  if (!listing) {
+    return (
+      <a href={`#${CHAT_INPUT_ID}`} className={className} data-car-control="">
+        {content}
+      </a>
+    );
+  }
 
   function ask(event: MouseEvent<HTMLAnchorElement>) {
     if (!listing || !isPlainClick(event)) return;
@@ -79,7 +86,14 @@ function AskAction({ listing, onAsk }: { listing: ListingOut | undefined; onAsk:
   }
 
   return (
-    <Link href={`/listings/${listing.id}`} prefetch={false} className={className} data-ask-listing={listing.id} onClick={ask}>
+    <Link
+      href={`/listings/${listing.id}`}
+      prefetch={false}
+      className={className}
+      data-ask-listing={listing.id}
+      data-car-control={listing.id}
+      onClick={ask}
+    >
       {content}
     </Link>
   );
@@ -260,6 +274,7 @@ function CarOnSale({ listing, hold }: CarOnSaleProps) {
         <Link
           href={`/listings/${listing.id}`}
           data-listing={listing.id}
+          data-car-control={listing.id}
           // RC-1: turning through seven cars must not fetch seven car pages.
           prefetch={false}
           className="text-ink no-underline after:absolute after:inset-0 after:z-1"
@@ -427,6 +442,7 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
   // CC-3: Back from a car asked about features that car again, with a full interval.
   const carousel = useCarousel(ids, () => returnIndex(ids));
   const listing = cars[carousel.index];
+  const carPressGuard = useCarPressGuard();
   useEffect(forgetAskedListing, []);
 
   return (
@@ -435,6 +451,7 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
       aria-label={listing ? t("on_sale") : undefined}
       aria-labelledby={listing ? undefined : "masthead-title"}
       {...carousel.holdHandlers}
+      {...carPressGuard}
       className={cn(
         "@container relative -mx-4 -mt-6 grid border-b border-ink md:-mx-[clamp(16px,4.3vw,56px)]",
         listing && "grid-cols-[0.82fr_1.18fr] max-lg:grid-cols-1",
