@@ -10,6 +10,7 @@ Own route presentation for home, closed, find, live and closed detail including 
 
 - U4.1 Cover idle, pending, refinement, valid zero, refusal with previous results retained, Show more, filter removal, top match and Back. Exercise both [E16](../056/E-ai-reliability.md) refinements. The “fun manual car” suggestion uses the same meaning as typing it. Only explicit sports wording requests a sports filter. Check both languages.
 - U4.2 Exercise lightbox, badge panels, keyboard source popovers, show more Q&A, guest preview, confirmed bid, price pulse and closed state.
+- U4.2c Define and use the bid confirmation amount style in the token source, IBM Plex Mono 500 at 40/44 with −0.04em tracking and tabular digits. Check the maximum amount and its currency at 320 px in both directions.
 - U4.2a Preserve 060 RI-5. Show no panel or placeholder when model figures are unavailable or the car is a personal import. Keep dated population data visually distinct from badge evidence. Test both reasons for withholding mileage.
 - U4.2b Use U3.2b in the gallery and viewer. Exercise a missing cover alongside valid photos, all failed, no photos and a changed source. Preserve access to working photos, focus return and Back. Count repeated requests for the same failed URL separately from requests for other images. Keep recovery possible on a later visit.
 - U4.3 Keep the selected car stable through rank and stream changes. The hero and composer fit 1440 × 824.

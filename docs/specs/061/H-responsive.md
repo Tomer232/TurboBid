@@ -9,6 +9,7 @@ Own cross-screen corrections after route owners finish. Cover every mapped surfa
 ## Acceptance
 
 - U7.1 All reference and boundary widths pass without clipping or unintended horizontal scrolling.
+- U7.1b Own [G-16](../../audit/061a-baseline.md). Move the global medium and large breakpoints from 700 and 1000 to 768 and 1024 px. Keep the 1200 px conversation split. Align corresponding component queries, header and grid changes in the same revision. Exercise 767/768, 1023/1024 and 1199/1200 in both languages, as guest and signed in. Check focus and unsent input through resize and actual browser zoom at 200%. Record emulated widths separately. Include the chat input, gallery and menu focus treatments beyond the first three home stops.
 - U7.1a Repeat U3.2a and U5.4a at 320 and 390 px in both directions and at 200% zoom. Check that long tip text and a raised keyboard leave a usable way to reach and dismiss each control.
 - U7.2 Zero serious or critical axe findings, keyboard traps or invisible controls. Verify contrast, names, direction and live announcements manually.
 - U7.3 Scan shipped components for hard-coded hex and font families, duplicate shared patterns and example data. Resolve every violation or return it to its owner.

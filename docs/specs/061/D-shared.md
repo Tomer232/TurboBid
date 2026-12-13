@@ -10,6 +10,7 @@ Own shared header, navigation, wordmark, eyebrow, card variants, badge pair, Sou
 
 - U3.1 Verify both auth states, logo reset, locale, account and unread count.
 - U3.2 Exercise all card, evidence and warning variants, missing image and both independent badge targets.
+- U3.2c Add and use the shared card title style in the token source, Barlow Condensed 800 at 24/24 with −0.02em tracking and uppercase Latin. Keep Heebo for Hebrew glyphs and the existing Latin model name treatment. Use the named 2 px token on photo slots.
 - U3.2a At 390 px in HE and EN, keep the open tip clear of mileage, gearbox and interactive controls. Exercise keyboard, hover and touch, including Escape and outside dismissal. For pre-051 colour-only data preserve the localized colour. A numbered seller level without groups uses its level label. Never infer groups, findings or levels from colour. Verify no accidental navigation.
 - U3.2b Reproduce the [062F broken cover](../../audit/062f-open-timing.md) on full and compact cards and the rotating hero. Test an absent photo, 404 and decode failure separately. Keep the footprint and accessible HE/EN fallback, badge access and card link. No broken icon, retry loop or extra request from the fallback. A late failure for the previous car must leave the next cover intact. Show a replacement image when its source changes. Hand the same fallback to 061E.
 - U3.3 Demonstrate one composer across all modes with no lost text on toggle or resize. Recheck 059A–D, including car seven and Back.
