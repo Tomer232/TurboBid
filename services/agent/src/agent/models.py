@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
     CheckConstraint,
     Computed,
+    Date,
     DateTime,
     Index,
     Integer,
@@ -68,6 +69,9 @@ class Chunk(Base):
     make_code: Mapped[str | None] = mapped_column(String(20))
     model_code: Mapped[str | None] = mapped_column(String(20))
     year: Mapped[int | None] = mapped_column(SmallInteger)
+    # Spec 060: the registry load date of a model statistics chunk. A question may use the
+    # chunk only when listing-service serves that same date; a pre-060 chunk has none.
+    stats_data_date: Mapped[date | None] = mapped_column(Date)
     text: Mapped[str] = mapped_column(Text)
     embedded_text: Mapped[str] = mapped_column(Text)
     # No vector index on purpose: every search ranks one listing's chunks or at most 200

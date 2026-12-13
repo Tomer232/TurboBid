@@ -9,6 +9,7 @@ from agent.models import Chunk, ChunkKind
 from agent_testkit import (
     MODEL_ID,
     QUERY_VECTOR,
+    STATS_DATE,
     WITHOUT_WORKING_LANGFUSE,
     put_card,
     search,
@@ -61,6 +62,7 @@ def test_ac8_listing_search_returns_own_documents_and_model_stats_only(
             query="brakes model statistics",
             listing_id=listing_a,
             model=MODEL,
+            model_stats_date=STATS_DATE,
             top_k=20,
             mode=mode,
         )
@@ -71,6 +73,50 @@ def test_ac8_listing_search_returns_own_documents_and_model_stats_only(
             assert {uuid.UUID(r["chunk_id"]) for r in with_model} == own_documents | {own_stats}
     stats_hit = next(r for r in with_model if r["kind"] == "model_stats")
     assert (stats_hit["document_id"], stats_hit["page"]) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "model_stats_date",
+    [None, "2026-12-11"],
+    ids=["no fresh comparison", "another load date"],
+)
+def test_060_model_stats_used_only_for_the_comparison_listing_service_serves(
+    client, listing_service, model_stats_date
+):
+    """Spec 060 RI-5: the statistics chunk is a candidate only when the question carries the
+    load date listing-service serves and the chunk has that same date: no date (withheld,
+    expired or legacy) or a chunk not yet refreshed to the new date leaves it out."""
+    listing_id = uuid.uuid4()
+    seed_document_chunks(client, uuid.uuid4(), listing_id, ["Brakes replaced."])
+    put_model_stats(client, listing_service, MODEL)
+
+    body = {"query": "model statistics", "listing_id": listing_id, "model": MODEL, "top_k": 20}
+    if model_stats_date is not None:
+        body["model_stats_date"] = model_stats_date
+    assert {r["kind"] for r in search(client, **body)} == {"document"}
+    assert "model_stats" in {
+        r["kind"] for r in search(client, **body | {"model_stats_date": STATS_DATE})
+    }
+
+
+def test_060_legacy_chunk_without_a_date_is_never_used(client, engine, listing_service):
+    """Spec 060 RI-4: a statistics chunk stored before load dates existed has none, so no
+    question date matches it."""
+    listing_id = uuid.uuid4()
+    seed_document_chunks(client, uuid.uuid4(), listing_id, ["Brakes replaced."])
+    put_model_stats(client, listing_service, MODEL)
+    with Session(engine) as s, s.begin():
+        s.query(Chunk).filter_by(kind=ChunkKind.model_stats).update({"stats_data_date": None})
+
+    results = search(
+        client,
+        query="model statistics",
+        listing_id=listing_id,
+        model=MODEL,
+        model_stats_date=STATS_DATE,
+        top_k=20,
+    )
+    assert {r["kind"] for r in results} == {"document"}
 
 
 def test_ac8_result_fields(client, engine):

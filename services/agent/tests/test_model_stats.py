@@ -1,11 +1,13 @@
-"""Per-model statistics chunks: G-13 (AC-13, AC-14)."""
+"""Per-model statistics chunks: G-13 (AC-13, AC-14), with spec 060's dated comparison."""
 
 from __future__ import annotations
+
+from datetime import date
 
 import pytest
 from agent.models import Chunk, ChunkKind
 from agent.registry_client import ModelStatsRow
-from agent_testkit import stats_row
+from agent_testkit import STATS_DATE, stats_row
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -27,8 +29,9 @@ def put_stats(client, key: dict):
 
 
 def test_ac13_stores_every_number_in_hebrew_and_english(client, engine, listing_service):
-    """AC-13 / G-13.b: one chunk whose text carries every number of the row, in both
-    languages, read from listing-service by the model key."""
+    """AC-13 / G-13.b, 060 RI-5: one chunk whose text carries every figure of the row with its
+    denominator, scope and load date, in both languages, read from listing-service by the model
+    key; the chunk keeps the load date."""
     listing_service.add(stats_row(**KEY))
 
     resp = put_stats(client, KEY)
@@ -41,11 +44,34 @@ def test_ac13_stores_every_number_in_hebrew_and_english(client, engine, listing_
         2019,
         None,
     )
+    assert chunk.stats_data_date == date.fromisoformat(STATS_DATE)
     english, hebrew = chunk.text.split("\n")
-    assert "Model statistics" in english and "נתונים סטטיסטיים" in hebrew
+    assert "About the model, not this car" in english and "על הדגם, לא על הרכב הזה" in hebrew
     for line in (english, hebrew):
-        for number in ("413", "1092", "2019", "4821", "3 ", "87250", "37%", "2.5"):
-            assert number in line, (number, line)
+        for figure in (
+            "COROLLA",
+            "413",
+            "2019",
+            STATS_DATE,
+            "4821",
+            "3100",
+            "4100",
+            "87250",
+            "61.5",
+            "4700",
+            "2.5",
+            "1702",
+            "4600",
+            "37%",
+            "812",
+            "2300",
+            "4790",
+            "2026-12-11",
+            "-3",
+        ):
+            assert figure in line, (figure, line)
+    assert "of 4821 cars have a valid reading" in english
+    assert "not the number of owners" in english and "white: 2300 of 4790" in english
     assert chunk.embedded_text == chunk.text
     (request,) = listing_service.requests
     assert dict(request.url.params) == {"make_code": "413", "model_code": "1092", "year": "2019"}
@@ -105,7 +131,7 @@ def test_ac14_refresh_counts_refreshed_and_removed(client, engine, listing_servi
     listing_service.add(stats_row(**OTHER_KEY))
     put_stats(client, KEY)
     put_stats(client, OTHER_KEY)
-    listing_service.add(stats_row(**KEY, recall_campaigns=4))
+    listing_service.add(stats_row(**KEY, recall_campaigns=4, data_date="2026-12-13"))
     listing_service.remove(**OTHER_KEY)
 
     resp = client.post("/internal/v1/chunks/model-stats/refresh")
@@ -113,17 +139,76 @@ def test_ac14_refresh_counts_refreshed_and_removed(client, engine, listing_servi
     assert resp.status_code == 200
     assert resp.json() == {"refreshed": 1, "removed": 1}
     (chunk,) = stats_chunks(engine)
-    assert chunk.model_code == "1092" and "4 recall campaigns" in chunk.text
+    assert chunk.model_code == "1092" and "4 distinct open campaigns" in chunk.text
+    assert chunk.stats_data_date == date(2026, 12, 13)
+
+
+def test_060_same_text_on_a_new_load_date_is_re_embedded(client, engine, listing_service):
+    """060 RI-5: the load date is in the text, so a new publication with the same figures still
+    replaces the chunk and its date."""
+    listing_service.add(stats_row(**KEY))
+    put_stats(client, KEY)
+    listing_service.add(stats_row(**KEY, data_date="2026-12-13"))
+
+    assert put_stats(client, KEY).json() == {"stored": True, "embedded": True}
+    (chunk,) = stats_chunks(engine)
+    assert chunk.stats_data_date == date(2026, 12, 13) and "2026-12-13" in chunk.text
+
+
+def render(**overrides) -> tuple[str, str]:
+    from agent.model_stats import render_model_stats
+
+    english, hebrew = render_model_stats(ModelStatsRow.from_json(stats_row(**overrides))).split(
+        "\n"
+    )
+    return english, hebrew
 
 
 @pytest.mark.nodb
-def test_g13_missing_values_rendered_as_unknown():
-    """G-13.b: a row with no mileage, share or owner count still renders, in both languages."""
-    from agent.model_stats import render_model_stats
-
-    row = ModelStatsRow(
-        **stats_row(median_last_test_km=None, leasing_or_rental_share=None, median_owner_count=None)
+def test_060_young_cohort_says_why_with_coverage_and_never_estimates():
+    """060 AC2: 8 of 239 readings: the median is said to be withheld, with its coverage; no
+    km figure, no colour, no small version count and no change line."""
+    english, hebrew = render(
+        car_count=239,
+        variant_car_count=None,
+        km_reading_count=8,
+        mileage_withheld_reason="too_few_readings",
+        median_last_test_km=None,
+        median_test_age_months=None,
+        colour_code=None,
+        colour_count=None,
+        previous_data_date=None,
+        car_count_change=None,
     )
-    english, hebrew = render_model_stats(row).split("\n")
-    assert english.count("unknown") == 3
-    assert hebrew.count("לא ידוע") == 3
+    assert "8 of 239 cars have a valid reading" in english
+    assert "median withheld: too few valid readings" in english
+    assert "מעט מדי קריאות תקפות" in hebrew and "ל-8 מתוך 239" in hebrew
+    for line in (english, hebrew):
+        assert " km" not in line and 'ק"מ' not in line
+        assert "model code" not in line and "קוד דגם" not in line
+        assert "2026-12-11" not in line
+
+
+@pytest.mark.nodb
+def test_060_skewed_readings_give_the_neutral_reason():
+    """060 RI-2: readings skewed by fleet use withhold the median with the neutral reason."""
+    english, hebrew = render(
+        mileage_withheld_reason="insufficient_comparable_readings",
+        median_last_test_km=None,
+        median_test_age_months=None,
+    )
+    assert "median withheld: too few comparable readings" in english
+    assert "אין מספיק קריאות ברות השוואה" in hebrew
+
+
+@pytest.mark.nodb
+def test_060_withheld_periods_and_leasing_keep_their_denominators():
+    """060 RI-2: a withheld periods median or leasing marker still names the cars it rests on."""
+    english, hebrew = render(
+        median_owner_count=None, leasing_or_rental_count=None, leasing_or_rental_share=None
+    )
+    assert "4700 cars have an ownership timeline; median recorded ownership periods withheld" in (
+        english
+    )
+    assert "originally leasing or rental: withheld (4600 cars with a mileage row)" in english
+    assert "לא מוצג" in hebrew

@@ -1,5 +1,11 @@
-"""Per-model statistics chunks (G-13): one chunk per model key, rendered by a fixed template
-from listing-service's row, with no model call."""
+"""Per-model statistics chunks (G-13, spec 060): one chunk per model key, rendered by a fixed
+template from listing-service's published comparison, with no model call.
+
+The text names its scope (the model's Israeli registration cohort, not this car), the registry
+load date, and every figure with its denominator. A withheld figure is said to be withheld,
+never estimated. The chunk carries the load date, so a question uses it only while
+listing-service still serves that same comparison (retrieval.listing_candidates).
+"""
 
 from __future__ import annotations
 
@@ -17,8 +23,6 @@ from agent.registry_client import ModelStatsRow, RegistryClient
 from agent.schemas import ModelKey, ModelStatsRefreshed, ModelStatsStored
 
 router = APIRouter(tags=["chunks"])
-
-UNKNOWN = {"en": "unknown", "he": "לא ידוע"}
 
 
 @router.put(
@@ -86,6 +90,7 @@ def store_model_stats(
             return ModelStatsStored(stored=False, embedded=False)
         text = render_model_stats(row)
         if chunk is not None and chunk.embedded_text == text:
+            chunk.stats_data_date = row.data_date
             return ModelStatsStored(stored=True, embedded=False)
         vector = bedrock.embed(text, key.model_dump()).vector
         if chunk is None:
@@ -97,47 +102,174 @@ def store_model_stats(
             )
             db.add(chunk)
         chunk.text = chunk.embedded_text = text
+        chunk.stats_data_date = row.data_date
         chunk.embedding = vector
         chunk.embedding_model_id = bedrock.model.model_id
         record_corpus_model(db, bedrock.model)
     return ModelStatsStored(stored=True, embedded=True)
 
 
+COLOUR_NAMES = {
+    "white": ("white", "לבן"),
+    "black": ("black", "שחור"),
+    "grey": ("grey", "אפור"),
+    "silver": ("silver", "כסוף"),
+    "blue": ("blue", "כחול"),
+    "red": ("red", "אדום"),
+    "green": ("green", "ירוק"),
+    "brown": ("brown", "חום"),
+    "beige": ("beige", "בז'"),
+    "yellow": ("yellow", "צהוב"),
+    "orange": ("orange", "כתום"),
+    "gold": ("gold", "זהב"),
+    "purple": ("purple", "סגול"),
+}
+
+
 def render_model_stats(row: ModelStatsRow) -> str:
-    """G-13.b: every number of the row, once in English and once in Hebrew."""
-    english = (
-        f"Model statistics for make {row.make_code}, model {row.model_code}, year {row.year}: "
-        f"{row.car_count} cars registered; {row.recall_campaigns} recall campaigns; "
-        f"median mileage at the last annual test: {_km(row.median_last_test_km, 'en')}; "
-        f"share that started as leasing or rental: "
-        f"{_percent(row.leasing_or_rental_share, 'en')}; "
-        f"median number of owners: {_number(row.median_owner_count, 'en')}."
+    """G-13.b, spec 060 RI-5: every figure with its denominator, in English then Hebrew."""
+    return f"{_english(row)}\n{_hebrew(row)}"
+
+
+def _english(row: ModelStatsRow) -> str:
+    variant = (
+        f" ({row.variant_car_count} of model code {row.model_code})"
+        if row.variant_car_count is not None
+        else ""
     )
-    hebrew = (
-        f"נתונים סטטיסטיים לדגם: יצרן {row.make_code}, דגם {row.model_code}, "
-        f"שנת ייצור {row.year}: {row.car_count} רכבים רשומים; "
-        f"{row.recall_campaigns} קריאות ריקול; "
-        f"קילומטראז' חציוני בטסט השנתי האחרון: {_km(row.median_last_test_km, 'he')}; "
-        f"שיעור הרכבים שהתחילו כליסינג או השכרה: "
-        f"{_percent(row.leasing_or_rental_share, 'he')}; "
-        f"מספר בעלים חציוני: {_number(row.median_owner_count, 'he')}."
+    parts = [
+        f"Israeli registry comparison for the model {row.commercial_name} (make {row.make_code}, "
+        f"type {row.model_type}), manufactured and first registered in {row.year}; registry "
+        f"load date {row.data_date.isoformat()}. About the model, not this car",
+        f"{row.car_count} active cars in Israel{variant}",
+        _english_mileage(row),
+        _english_periods(row),
+        _english_leasing(row),
+        f"open recall records on the load date: {row.open_recall_vehicles} of {row.car_count} "
+        f"cars, {row.recall_campaigns} distinct open campaigns including service campaigns",
+        _english_colour(row),
+    ]
+    if row.car_count_change is not None and row.previous_data_date is not None:
+        parts.append(
+            f"change since {row.previous_data_date.isoformat()}: {row.car_count_change:+d} cars"
+        )
+    return "; ".join(parts) + "."
+
+
+def _english_mileage(row: ModelStatsRow) -> str:
+    counts = (
+        f"last annual test mileage: {row.km_reading_count} of {row.car_count} cars have a valid "
+        f"reading, {row.no_test_count} not yet tested"
     )
-    return f"{english}\n{hebrew}"
+    if row.mileage_withheld_reason == "insufficient_comparable_readings":
+        return f"{counts}; median withheld: too few comparable readings"
+    if row.median_last_test_km is None or row.median_test_age_months is None:
+        return f"{counts}; median withheld: too few valid readings"
+    return (
+        f"{counts}; median {row.median_last_test_km} km at a median "
+        f"{row.median_test_age_months:g} months after first registration"
+    )
 
 
-def _km(value: int | None, language: str) -> str:
-    if value is None:
-        return UNKNOWN[language]
-    return f"{value} km" if language == "en" else f'{value} ק"מ'
+def _english_periods(row: ModelStatsRow) -> str:
+    base = f"{row.timeline_count} cars have an ownership timeline"
+    if row.median_owner_count is None:
+        return f"{base}; median recorded ownership periods withheld"
+    return (
+        f"{base}; median recorded ownership periods {row.median_owner_count:g} "
+        "(start months, dealers included; not the number of owners)"
+    )
 
 
-def _percent(share: float | None, language: str) -> str:
-    if share is None:
-        return UNKNOWN[language]
+def _english_leasing(row: ModelStatsRow) -> str:
+    if row.leasing_or_rental_count is None or row.leasing_or_rental_share is None:
+        return (
+            f"originally leasing or rental: withheld ({row.mileage_row_count} cars "
+            "with a mileage row)"
+        )
+    return (
+        f"originally leasing or rental: {row.leasing_or_rental_count} of "
+        f"{row.mileage_row_count} cars with a mileage row "
+        f"({_percent(row.leasing_or_rental_share)})"
+    )
+
+
+def _english_colour(row: ModelStatsRow) -> str:
+    if row.colour_code is None:
+        return f"most common colour not stated ({row.colour_recognized} recognised colours)"
+    return (
+        f"most common colour {COLOUR_NAMES[row.colour_code][0]}: {row.colour_count} of "
+        f"{row.colour_recognized} cars with a recognised colour"
+    )
+
+
+def _hebrew(row: ModelStatsRow) -> str:
+    variant = (
+        f" (מתוכם {row.variant_car_count} בקוד דגם {row.model_code})"
+        if row.variant_car_count is not None
+        else ""
+    )
+    parts = [
+        f"השוואה ממאגר הרכב הישראלי לדגם {row.commercial_name} (יצרן {row.make_code}, "
+        f"סוג {row.model_type}), שנת ייצור ועלייה לכביש {row.year}; תאריך טעינת המאגר "
+        f"{row.data_date.isoformat()}. על הדגם, לא על הרכב הזה",
+        f"{row.car_count} רכבים פעילים בישראל{variant}",
+        _hebrew_mileage(row),
+        _hebrew_periods(row),
+        _hebrew_leasing(row),
+        f"רשומות ריקול פתוחות בתאריך הטעינה: {row.open_recall_vehicles} מתוך {row.car_count} "
+        f"רכבים, {row.recall_campaigns} קמפיינים פתוחים שונים כולל קמפייני שירות",
+        _hebrew_colour(row),
+    ]
+    if row.car_count_change is not None and row.previous_data_date is not None:
+        parts.append(
+            f"שינוי מאז {row.previous_data_date.isoformat()}: {row.car_count_change:+d} רכבים"
+        )
+    return "; ".join(parts) + "."
+
+
+def _hebrew_mileage(row: ModelStatsRow) -> str:
+    counts = (
+        f"קילומטראז' בטסט השנתי האחרון: ל-{row.km_reading_count} מתוך {row.car_count} רכבים "
+        f"יש קריאה תקפה, {row.no_test_count} טרם עברו טסט"
+    )
+    if row.mileage_withheld_reason == "insufficient_comparable_readings":
+        return f"{counts}; החציון לא מוצג: אין מספיק קריאות ברות השוואה"
+    if row.median_last_test_km is None or row.median_test_age_months is None:
+        return f"{counts}; החציון לא מוצג: מעט מדי קריאות תקפות"
+    return (
+        f'{counts}; חציון {row.median_last_test_km} ק"מ, בגיל חציוני של '
+        f"{row.median_test_age_months:g} חודשים מהעלייה לכביש"
+    )
+
+
+def _hebrew_periods(row: ModelStatsRow) -> str:
+    base = f"ל-{row.timeline_count} רכבים יש היסטוריית בעלות"
+    if row.median_owner_count is None:
+        return f"{base}; חציון תקופות הבעלות הרשומות לא מוצג"
+    return (
+        f"{base}; חציון תקופות בעלות רשומות {row.median_owner_count:g} "
+        "(חודשי התחלה, כולל סוחרים; לא מספר הבעלים)"
+    )
+
+
+def _hebrew_leasing(row: ModelStatsRow) -> str:
+    if row.leasing_or_rental_count is None or row.leasing_or_rental_share is None:
+        return f"מקור ליסינג או השכרה: לא מוצג ({row.mileage_row_count} רכבים עם רשומת קילומטראז')"
+    return (
+        f"מקור ליסינג או השכרה: {row.leasing_or_rental_count} מתוך {row.mileage_row_count} "
+        f"רכבים עם רשומת קילומטראז' ({_percent(row.leasing_or_rental_share)})"
+    )
+
+
+def _hebrew_colour(row: ModelStatsRow) -> str:
+    if row.colour_code is None:
+        return f"הצבע הנפוץ לא מוצג ({row.colour_recognized} צבעים מזוהים)"
+    return (
+        f"הצבע הנפוץ {COLOUR_NAMES[row.colour_code][1]}: {row.colour_count} מתוך "
+        f"{row.colour_recognized} רכבים עם צבע מזוהה"
+    )
+
+
+def _percent(share: float) -> str:
     return f"{round(share * 100, 1):g}%"
-
-
-def _number(value: float | None, language: str) -> str:
-    if value is None:
-        return UNKNOWN[language]
-    return f"{value:g}"

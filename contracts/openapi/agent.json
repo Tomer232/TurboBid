@@ -1707,6 +1707,19 @@
                 "type": "null"
               }
             ]
+          },
+          "model_stats_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spec 060: load date of the model comparison listing-service serves now. Without it no model statistics chunk is used",
+            "title": "Model Stats Date"
           }
         },
         "required": [
@@ -1845,6 +1858,19 @@
                 "type": "null"
               }
             ]
+          },
+          "model_stats_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spec 060: the model's statistics chunk is searched only when its load date is this one",
+            "title": "Model Stats Date"
           },
           "query": {
             "maxLength": 2000,

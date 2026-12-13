@@ -99,6 +99,11 @@ class ListingSearchIn(RequestModel):
     query: QueryText
     listing_id: uuid.UUID
     model: ModelKey | None = None
+    model_stats_date: date | None = Field(
+        default=None,
+        description="Spec 060: the model's statistics chunk is searched only when its load "
+        "date is this one",
+    )
     document_revisions: DocumentRevisions | None = Field(
         default=None,
         description="Accepted revision per document; a null revision selects legacy chunks. "
@@ -280,6 +285,11 @@ LongText = Annotated[StrictStr, Field(max_length=5000)]
 class ListingContextIn(RequestModel):
     id: uuid.UUID
     model_key: ModelKey | None
+    model_stats_date: date | None = Field(
+        default=None,
+        description="Spec 060: load date of the model comparison listing-service serves now. "
+        "Without it no model statistics chunk is used",
+    )
     document_revisions: DocumentRevisions | None = Field(
         default=None,
         description="Accepted revision per document; a null revision selects legacy chunks. "
