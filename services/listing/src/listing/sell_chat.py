@@ -46,6 +46,7 @@ from listing.schemas import (
     PlatePhotoOut,
     SellCarDetails,
     SellDraft,
+    SellField,
     SellFieldsResult,
     SellProblem,
     SellTurnIn,
@@ -150,11 +151,11 @@ def plate_typed_alone(body: SellTurnIn) -> str | None:
     return normalize_plate(body.text)
 
 
-def asked_fields(body: SellTurnIn) -> list[str]:
+def asked_fields(body: SellTurnIn) -> list[SellField]:
     """PF-7: until a new car has a plate, the plate is the only thing the chat asks for."""
     if body.listing_id is None and body.draft.plate is None:
         return ["plate"]
-    return list(body.asked)
+    return body.asked
 
 
 def typed_values(
