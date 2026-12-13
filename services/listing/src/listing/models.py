@@ -835,6 +835,27 @@ class AuctionRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class GuestQuotaEvent(Base):
+    """One accepted signed-out request (056 Demo A), kept only for the rolling-hour guest,
+    address and all-guest limits. Both keys are salted hashes; no address, cookie value or
+    request text is stored, and rows older than two hours are deleted."""
+
+    __tablename__ = "guest_quota_events"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('search', 'watch', 'question', 'plate')", name="purpose"),
+        Index("ix_guest_quota_events_guest", "guest_key", "created_at"),
+        Index("ix_guest_quota_events_address", "address_key", "created_at"),
+        Index("ix_guest_quota_events_created", "created_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(16))
+    guest_key: Mapped[str] = mapped_column(String(64))
+    address_key: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ListingTextRequest(Base):
     """One request for a generated listing text (spec 021 LS-3), kept only so the hourly
     limit can count it. Neither the plate nor the text is stored."""

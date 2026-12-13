@@ -9,7 +9,6 @@ facts. The model never sees a listing, never writes SQL and writes no word the v
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import time
 import uuid
@@ -19,13 +18,14 @@ from typing import Any
 from fastapi import APIRouter, Request
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
 from listing import find_registry, publication
 from listing.agent_client import AgentClient, AgentUnavailable
 from listing.auth import DB, OptionalUser
-from listing.clock import Clock
+from listing.clock import Clock, ClockFn
 from listing.find_criteria import Search, additional_criteria
 from listing.find_guidance import (
     MAX_ALTERNATIVES,
@@ -35,6 +35,12 @@ from listing.find_guidance import (
     relaxable_keys,
 )
 from listing.find_why import ListingFacts, why_line
+from listing.guest_quota import (
+    GuestLimits,
+    Purpose,
+    guest_keys,
+    reserve,
+)
 from listing.listing_evidence import badges_of
 from listing.listing_filters import (
     badge_matches,
@@ -43,6 +49,7 @@ from listing.listing_filters import (
     seat_count,
 )
 from listing.listings import listings_with_sellers, public_cards, rank_order
+from listing.model_gate import ModelBusy, ModelGate
 from listing.models import (
     FindRanking,
     FindRequest,
@@ -88,37 +95,32 @@ FAMILY_CAR_SEATS = 5
 REQUIRED_FAMILY = UnsupportedRequest(topic="family", required=True)
 
 
-# ---------- who is asking (FB-1) ----------
-
-
-def client_address(request: Request) -> str:
-    """Caddy, the one proxy in front of the service, appends the address it saw to
-    X-Forwarded-For. Anything to the left of that entry was sent by the client and is never
-    trusted. Without the header (a local run, no proxy) the peer's own address is used."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[-1].strip()
-    return request.client.host if request.client else ""
-
-
-def address_hash(address: str, salt: str) -> str:
-    """FB-1: only this is stored, never the address itself."""
-    return hashlib.sha256(f"{salt}{address}".encode()).hexdigest()
+# ---------- who is asking (FB-1, 056 Demo A) ----------
 
 
 def open_find_request(
-    db: Session, visitor: User | None, hashed: str | None, text: str, now: datetime, limit: int
+    db: Session, visitor: User | None, request: Request, text: str, now: datetime
 ) -> FindRequest:
-    """FB-1, as QA-2: check the limit and store the request, in one transaction. The request
-    stays `failed` until results are stored, so a request that dies midway reads as one."""
+    """FB-1, as QA-2: check the limit and store the request, in one transaction. A signed-in
+    user is counted by account; a guest by the guest quotas (056 Demo A). The request stays
+    `failed` until results are stored, so a request that dies midway reads as one."""
+    settings = request.app.state.settings
+    hashed = None
     if visitor is not None:
-        visitor_key, counted_by = f"user:{visitor.id}", FindRequest.user_id == visitor.id
+        limit = settings.find_rate_limit_per_hour
+        lock_requester(db, f"user:{visitor.id}")
+        check_hourly_limit(
+            db,
+            FindRequest.created_at,
+            FindRequest.user_id == visitor.id,
+            now,
+            limit,
+            f"At most {limit} searches an hour.",
+        )
     else:
-        visitor_key, counted_by = f"address:{hashed}", FindRequest.address_hash == hashed
-    lock_requester(db, visitor_key)
-    check_hourly_limit(
-        db, FindRequest.created_at, counted_by, now, limit, f"At most {limit} searches an hour."
-    )
+        keys = guest_keys(request)
+        hashed = keys.address_key
+        reserve(db, keys, Purpose.search, now, GuestLimits.from_settings(settings))
     find_request = FindRequest(
         id=uuid.uuid4(),
         user_id=visitor.id if visitor is not None else None,
@@ -286,17 +288,22 @@ def store_results(
 # ---------- the filters ----------
 
 
+def find_unavailable() -> ProblemError:
+    return ProblemError(
+        503,
+        "find_unavailable",
+        "Finding cars is unavailable. Try again later.",
+        headers={"Retry-After": str(FIND_RETRY_AFTER_SECONDS)},
+    )
+
+
 def filters_from_agent(agent: AgentClient, text: str) -> FindFiltersResult:
-    """FB-8: agent-service's 503 and 502 both reach the visitor as 503 find_unavailable."""
+    """FB-8: agent-service's 503 and 502 both reach the visitor as 503 find_unavailable, as
+    does a search that finds every model slot taken (056 Demo A)."""
     try:
         return agent.find_filters(text)
     except AgentUnavailable as exc:
-        raise ProblemError(
-            503,
-            "find_unavailable",
-            "Finding cars is unavailable. Try again later.",
-            headers={"Retry-After": str(FIND_RETRY_AFTER_SECONDS)},
-        ) from exc
+        raise find_unavailable() from exc
 
 
 def without_guessed_body_type(wanted: FindFiltersResult) -> FindFiltersResult:
@@ -356,18 +363,35 @@ def alternatives(
     response_model=FindOut,
     responses=errors((422, "validation_error"), (429, "rate_limited"), (503, "find_unavailable")),
 )
-def find_cars(
+async def find_cars(
     body: FindIn, visitor: OptionalUser, db: DB, request: Request, clock: Clock
 ) -> FindOut:
-    """FB-1 to FB-8. No sign-in needed. No transaction is open while agent-service works."""
+    """FB-1 to FB-8. No sign-in needed. The limit is checked and the request stored before
+    any model work; then the search waits for a model slot (056 Demo A) without holding a
+    thread or a database connection."""
     started = time.monotonic()
-    settings = request.app.state.settings
-    hashed = None
-    if visitor is None:
-        hashed = address_hash(client_address(request), settings.address_hash_salt)
-    find_request = open_find_request(
-        db, visitor, hashed, body.text, clock(), settings.find_rate_limit_per_hour
+    find_request = await run_in_threadpool(
+        open_find_request, db, visitor, request, body.text, clock()
     )
+    gate: ModelGate = request.app.state.model_gate
+    try:
+        async with gate.slot():
+            return await run_in_threadpool(
+                answer_find_request, body, db, request, clock, find_request, started
+            )
+    except ModelBusy as exc:
+        raise find_unavailable() from exc
+
+
+def answer_find_request(
+    body: FindIn,
+    db: Session,
+    request: Request,
+    clock: ClockFn,
+    find_request: FindRequest,
+    started: float,
+) -> FindOut:
+    """Everything after the limit: the filters, the candidates, the ranking, the results."""
     agent: AgentClient = request.app.state.agent_client
     registry = find_registry.extract(body.text)
     remaining = registry.remaining
@@ -406,6 +430,7 @@ def find_cars(
     question = None if selling else clarification(search, wanted)
     searched = not selling and question is None
     candidates = candidates_in_trust_order(db, search, clock()) if searched else []
+    db.commit()  # 056 Demo A: return the connection before the card ranking call
     ordered_ids, ranking = rank_candidates(agent, wanted.query, candidates)
     if candidates and publication.mode(db) == "live":
         fresh = candidates_in_trust_order(db, search, clock())

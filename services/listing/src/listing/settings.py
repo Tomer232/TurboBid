@@ -40,9 +40,21 @@ class Settings:
     # Spec 009 I-9.d: links in emails point to the web site at this address.
     site_base_url: str = DEFAULT_SITE_BASE_URL
     # Spec 015 FB-1: a signed-out visitor's address is stored only as SHA-256 with this salt,
-    # and each visitor may ask "find me a car" this many times in a rolling hour.
+    # and a signed-in user may ask "find me a car" this many times in a rolling hour.
     address_hash_salt: str | None = None
     find_rate_limit_per_hour: int = 20
+    # 056 Demo A: rolling-hour guest limits, per guest (or per address without a guest
+    # cookie), per address across guests, and across all guests. Upper bounds, not budget.
+    guest_searches_per_hour: int = 20
+    guest_questions_per_hour: int = 10
+    guest_plate_lookups_per_hour: int = 30
+    address_guest_model_requests_per_hour: int = 180
+    address_plate_lookups_per_hour: int = 600
+    all_guest_model_requests_per_hour: int = 300
+    # 056 Demo A: searches running model calls at once, how many may wait, and for how long.
+    model_concurrency: int = 30
+    model_queue_limit: int = 30
+    model_queue_wait_seconds: float = 2.0
     # Spec 016 NF-8: a listing in `checking` this long after its last status change is stuck.
     check_timeout_minutes: int = 10
     # Spec 024 SL-1: listings one seller may have in checking or live at once.
@@ -100,6 +112,17 @@ class Settings:
             site_base_url=env_str("SITE_BASE_URL", DEFAULT_SITE_BASE_URL) or DEFAULT_SITE_BASE_URL,
             address_hash_salt=env_str("ADDRESS_HASH_SALT"),
             find_rate_limit_per_hour=env_int("FIND_RATE_LIMIT_PER_HOUR", 20),
+            guest_searches_per_hour=env_int("GUEST_SEARCHES_PER_HOUR", 20),
+            guest_questions_per_hour=env_int("GUEST_QUESTIONS_PER_HOUR", 10),
+            guest_plate_lookups_per_hour=env_int("GUEST_PLATE_LOOKUPS_PER_HOUR", 30),
+            address_guest_model_requests_per_hour=env_int(
+                "ADDRESS_GUEST_MODEL_REQUESTS_PER_HOUR", 180
+            ),
+            address_plate_lookups_per_hour=env_int("ADDRESS_PLATE_LOOKUPS_PER_HOUR", 600),
+            all_guest_model_requests_per_hour=env_int("ALL_GUEST_MODEL_REQUESTS_PER_HOUR", 300),
+            model_concurrency=env_int("MODEL_CONCURRENCY", 30),
+            model_queue_limit=env_int("MODEL_QUEUE_LIMIT", 30),
+            model_queue_wait_seconds=env_int("MODEL_QUEUE_WAIT_SECONDS", 2),
             check_timeout_minutes=env_int("CHECK_TIMEOUT_MINUTES", 10),
             seller_listing_limit=env_int("SELLER_LISTING_LIMIT", 3),
             sell_rate_limit_per_hour=env_int("SELL_RATE_LIMIT_PER_HOUR", 30),

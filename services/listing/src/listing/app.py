@@ -43,7 +43,9 @@ from listing.badge_catalogue_upgrade import refresh_badge_catalogue
 from listing.clock import system_clock
 from listing.db import make_engine, make_sessionmaker
 from listing.file_store import FileStore, aws_client
+from listing.guest_quota import GuestTokens
 from listing.mcp_endpoint import mount_mcp
+from listing.model_gate import ModelGate
 from listing.registry_load import config_from_settings
 from listing.settings import Settings, required
 from listing.uploads import MULTIPART_OVERHEAD_BYTES
@@ -115,6 +117,10 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.state.settings = settings
     app.state.clock = system_clock  # NF-11: the one clock for the auction rules
     app.state.session_codec = SessionCodec(settings.session_secret)
+    app.state.guest_tokens = GuestTokens(settings.session_secret)
+    app.state.model_gate = ModelGate(
+        settings.model_concurrency, settings.model_queue_limit, settings.model_queue_wait_seconds
+    )
     app.state.file_store = FileStore(
         aws_client("s3", settings), required(settings.files_bucket, "FILES_BUCKET")
     )

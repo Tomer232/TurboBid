@@ -19,8 +19,9 @@ from find_testkit import FakeFindAgent, live_car
 from listing import find
 from listing.agent_client import AgentClient
 from listing.app import create_app
-from listing.find import blend, client_address
+from listing.find import blend
 from listing.find_why import ListingFacts, why_line
+from listing.guest_quota import client_address
 from listing.models import Badge, FindRequest, Listing, Ownership
 from listing.schemas import FindFilters
 from listing_testkit import TEST_ADDRESS_HASH_SALT, close_now, sign_up
@@ -473,9 +474,13 @@ def test_fb1_text_is_1_to_500_characters(client, agent):
 # ---------- rate limit: AC-8 ----------
 
 
-def test_ac8_the_21st_request_in_an_hour_from_one_address_is_429(client, agent, clock, db):
-    """AC-8 / FB-1: 20 requests an hour per address; the 21st is 429 with Retry-After. A
-    client-set left-most X-Forwarded-For entry does not escape the limit."""
+def test_ac8_the_21st_request_in_an_hour_from_one_guest_is_429(
+    client, make_client, agent, clock, db
+):
+    """AC-8 / FB-1, 056 Demo A: 20 requests an hour per guest; the 21st is 429 with
+    Retry-After. Without a guest cookie the address is the guest, and a client-set left-most
+    X-Forwarded-For entry does not escape it. A bootstrapped guest on the same address has
+    its own 20, then its own 429."""
     for _ in range(20):
         assert find_cars(client).status_code == 200
     clock.advance(timedelta(minutes=10))
@@ -486,9 +491,16 @@ def test_ac8_the_21st_request_in_an_hour_from_one_address_is_429(client, agent, 
     assert spoofed.json()["code"] == "rate_limited"
     assert 0 < int(spoofed.headers["Retry-After"]) <= 50 * 60
     assert find_cars(client, address=OTHER_ADDRESS).status_code == 200
+    neighbour = make_client()
+    assert neighbour.get(
+        "/api/v1/sessions/current", headers={"X-Forwarded-For": ADDRESS}
+    ).json() == {"user": None}
+    for _ in range(20):
+        assert find_cars(neighbour).status_code == 200
+    assert find_cars(neighbour).status_code == 429
     clock.advance(timedelta(minutes=51))
     assert find_cars(client).status_code == 200
-    assert len(agent.filter_requests) == 22
+    assert len(agent.filter_requests) == 42
 
 
 def test_ac8_a_signed_in_user_is_counted_by_user(client, make_client, agent, db):

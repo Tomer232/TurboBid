@@ -93,6 +93,12 @@ class UserMeOut(UserOut):
     email: str
 
 
+class CurrentSessionOut(BaseModel):
+    """ADR 015: null for a guest. Never carries the guest cookie's value."""
+
+    user: UserOut | None
+
+
 class UserContactOut(BaseModel):
     """Spec 009 NA-4: internal only, so the worker can subscribe and address a user."""
 

@@ -14,7 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi_mcp import FastApiMCP
 from tb_common.request_id import reset_request_id, set_request_id
 
-from listing.find import client_address
+from listing.guest_quota import client_address
 from listing.mcp_results import listing_detail, listing_summary
 from listing.schemas import FindFilters, ListingDetailOut, ListingPage
 

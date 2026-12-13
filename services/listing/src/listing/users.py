@@ -1,5 +1,5 @@
-"""Users and sessions: sign-up, sign-in, sign-out, me (U-1 to U-7, I-2), and a user's
-contact details for the worker (spec 009 NA-4)."""
+"""Users and sessions: sign-up, sign-in, the current session (ADR 015), sign-out, me
+(U-1 to U-7, I-2), and a user's contact details for the worker (spec 009 NA-4)."""
 
 from __future__ import annotations
 
@@ -15,14 +15,17 @@ from tb_common.request_id import get_request_id
 from listing.auth import (
     DB,
     CurrentUser,
+    OptionalUser,
     clear_session_cookie,
     hash_password,
     set_session_cookie,
     verify_password,
 )
+from listing.guest_quota import keep_guest_cookie
 from listing.listings import add_event, utcnow
 from listing.models import User
 from listing.schemas import (
+    CurrentSessionOut,
     SignInIn,
     SignUpIn,
     UserContactOut,
@@ -84,6 +87,19 @@ def sign_in(body: SignInIn, request: Request, response: Response, db: DB) -> Use
         raise ProblemError(401, "invalid_credentials", "Email or password is wrong.")
     set_session_cookie(request, response, user.id)
     return _out(user)
+
+
+@router.get("/sessions/current", response_model=CurrentSessionOut)
+def current_session(
+    visitor: OptionalUser, request: Request, response: Response
+) -> CurrentSessionOut:
+    """ADR 015: the browser's one session check. Always 200: the user for a valid session,
+    otherwise null and a guest cookie that only names a quota bucket (056 Demo A)."""
+    response.headers["Cache-Control"] = "private, no-store"
+    if visitor is not None:
+        return CurrentSessionOut(user=_out(visitor))
+    keep_guest_cookie(request, response)
+    return CurrentSessionOut(user=None)
 
 
 @router.delete("/sessions/current", status_code=204, responses=errors((401, "not_authenticated")))
