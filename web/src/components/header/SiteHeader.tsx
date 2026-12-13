@@ -12,13 +12,18 @@ const HEADER = "z-3 border-b border-ink bg-surface-0 md:sticky md:top-0";
 // The wordmark: the wheel, then condensed italic capitals with "Bid" in vermilion. Read as one
 // word, "TurboBid": the wheel is decoration.
 const WORDMARK =
-  "inline-flex items-center gap-[2px] font-wordmark text-[40px] leading-[0.9] font-extrabold tracking-[-0.05em] whitespace-nowrap text-ink italic no-underline hover:text-ink max-md:text-[32px]";
+  "inline-flex items-center gap-[2px] font-wordmark text-[40px] leading-[0.9] font-extrabold tracking-[-0.05em] whitespace-nowrap text-ink italic no-underline hover:text-ink max-md:text-[32px] max-[360px]:text-[28px]";
+
+// 061D U3.4 (F11): under 360px a signed-in Hebrew row (the wordmark, the menu, "English", the
+// bell and the account) is 22px wider than the phone, so the row and the wordmark tighten there.
+const ROW =
+  "relative mx-auto flex min-h-19 max-w-content items-center gap-8 px-[clamp(16px,4.3vw,56px)] max-md:min-h-15.5 max-md:gap-2 md:max-lg:gap-3 max-[360px]:gap-1";
 
 /** SH-1: one row: the wordmark, the site links, then the language switch and the account. */
 export function SiteHeader() {
   return (
     <header className={HEADER}>
-      <div className="relative mx-auto flex min-h-19 max-w-content items-center gap-8 px-[clamp(16px,4.3vw,56px)] max-md:min-h-15.5 max-md:gap-2 md:max-lg:gap-3">
+      <div className={ROW}>
         <HomeLink className={WORDMARK}>
           <HeaderWheel />
           <span>
