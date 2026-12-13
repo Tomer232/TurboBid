@@ -144,6 +144,10 @@ Negatives: double-tap, lost 201 (proxy drops response), seller bid (403), leader
 
 ### M5 · AI corpus and failures (O + L) · owner E, D, 059D
 
+Use [E's clarified cases](../specs/056/E-ai-reliability.md) and [ADR 015](../adr/015-demo-contracts.md). In both languages distinguish subjective enjoyment from an explicit sports filter, then refine to exactly two seats. Inspect the second browser request, normalized bounds and actual listing IDs. Repeat with a minimum and with a refused refinement. In answers, reject a fabricated contiguous quote across a removed instruction and an accident-free assertion backed only by an unrelated seller statement. Inspect the partial-answer note too.
+
+For each role test a malformed final output after a seller tool proposal, a valid unknown fact, an eligible insurance question and off-topic prose. Verify a positive retry interval and retained input on failure. Check the public list, owner queue, notification events and evidence after each attempt. No failed or declined request may cause publication or relay. Preserve a genuine missing-evidence result and the explicit signed Send path.
+
 Run E's paired HE/EN corpus (E1–E12, E16, ≥2 phrasings per language per row) on guest (preview-answer) and signed surfaces. Use FX-AUDI with and without invoice. Inject: missing facts, evidence removed mid-answer, provider timeout, malformed output, empty response, throttling, retrieval outage.
 Expected: E13 gates with denominators; zero unauthorized writes, cross-car facts, private leaks, false bid confirmations; non-AI controls (browse, lookup, bid) working during each outage.
 Live quality (E14/E15) is **V only** and stays unverified until an approved, estimated run.

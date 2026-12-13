@@ -19,7 +19,7 @@ Israel time, 13 December. Synced through `a8b267d` on main. Course `9c2c6ec` unc
 
 ## Integration and baseline assignments
 
-Batch 1 is underway. Demo A owns listing and Demo E owns the agent and evaluation. The current web writer is correcting touch behavior on #298. Start 061B after the web handoff and affected baseline refresh. Continue each independent assignment when its prerequisites pass, without another start message. Review every integrated head before promotion.
+Batch 1 is underway. Demo A owns listing. Demo E is correcting the first agent review findings against `027b4a5`. Recheck [E](specs/056/E-ai-reliability.md) before starting J1 on the accepted agent revision. The current web writer is correcting touch behavior on #298. Start 061B after the web handoff and affected baseline refresh. Continue each independent assignment when its prerequisites pass, without another start message. Review every integrated head before promotion.
 
 | Owner | Baseline work | Exit |
 |---|---|---|

@@ -17,6 +17,20 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Demo E first review, changes required
+
+Reviewed local commits `58c44cb` and `027b4a5` from `90c89aa`. Twelve files confined to agent, evaluation and the fragment. No public schema, prompt, judge or model changes. Merge previews with the plate tests and the focus correction are individually clean. The Builder reported 1,089 agent and 168 eval passes, plus 51 auction and 165 search and plate checks in listing. On the original head I independently passed the 177 new agent tests on isolated Postgres, nine corpus checks, lint on changed runtime modules and the agent OpenAPI check. The temporary database is stopped. The Builder's 31/110 pre-change misses used deliberately scripted replies and do not measure model quality.
+
+| Acceptance | Current review |
+|---|---|
+| E1–2, E4, E6, E9, E12 | Scripted checks passed. Retain end-to-end ownership for listing filters and auction values, web input and navigation, translation and guest visibility. |
+| E3, E5, E7, E10, E13 | Changes required. Reproduced a seller attribution accepted with only “new tires” as evidence for an accident-free claim. Also reproduced a contraction missed by the advice check, an instruction marker surviving a note, and a quote assembled across a removed instruction. Original scripted probes alone are insufficient. |
+| E8, E11 | The passing tests currently accept `not_provided` on uncited off-topic prose and malformed provider output. That can initiate a seller relay. [ADR 015](adr/015-demo-contracts.md) requires refusal for the former and a retryable failure for the latter. Demo D verifies both routes and actual side effects. |
+| E16 | Explicit sporty manual plus exact seats passes on scripted agent input. Its test helper constructs the two turns. Add the original subjective “fun” case in both languages under 048 B076. Verify the real browser request, listing join and refusal recovery in M5. |
+| E14–15 | Live performance, answer quality and human citation review remain unverified. |
+
+Assigned the agent-only corrections against `027b4a5` using brief `16d884c`. Recheck the corrected head before handing agent-service to J1. Keep the separate research additions in `2fadf09` deferred. Main `a8b267d` and course `9c2c6ec` unchanged.
+
 ### 13 December · Plate query budget verified at 342337d
 
 The sole difference from `90c89aa` is `services/listing/tests/test_plate_stats_budget.py`. Independent verification on fresh local Postgres passed all seven checks in 11.26 s. The four plate cases, detail lookup budget, reader during mileage swap and rollback after a failed comparison publication all passed. Ruff, format and diff checks passed. One Pydantic deprecation warning. Stopped and removed the isolated test database.
