@@ -1061,6 +1061,16 @@
         "service_gap": "No routine service is documented in the last 24 months. Do you have later records?",
         "seller_conflict": "Your entry and the evidence disagree."
       },
+      "reasons": {
+        "vehicle_licence_missing": "The vehicle licence is missing.",
+        "odometer_photo_missing": "A photo of the gauge cluster showing the odometer is missing.",
+        "photo_colour_missing": "The car’s colour in the photos differs from the colour on record. A vehicle licence settles it."
+      },
+      "benefits": {
+        "vehicle_licence_missing": "It would complete: Vehicle licence.",
+        "odometer_photo_missing": "It would complete: Odometer photo.",
+        "photo_colour_missing": "It would confirm the car’s colour."
+      },
       "missing_periods": "Missing period: {ranges}.",
       "accepted": "Accepted evidence: {types}.",
       "benefit_level": "If a recheck confirms it: Seller disclosure {level} of 3.",
