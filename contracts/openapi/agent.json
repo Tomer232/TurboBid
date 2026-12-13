@@ -3755,6 +3755,43 @@
         ]
       }
     },
+    "/internal/v1/listings/{listing_id}": {
+      "delete": {
+        "description": "Each document goes as on a document delete, leaving the tombstone that stops a read\nstill in flight from storing it again (RT-1); then the card and anything left. Twice is\nharmless.",
+        "operationId": "delete_listing_data_internal_v1_listings__listing_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Delete Listing Data",
+        "tags": [
+          "listings"
+        ]
+      }
+    },
     "/internal/v1/listings/{listing_id}/document-text": {
       "delete": {
         "description": "RT-2: a closed listing keeps its facts, fact chunks and badges, but not its document\ntext, private terms or transcript chunks.",
