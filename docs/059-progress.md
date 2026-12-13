@@ -5,7 +5,7 @@ Scope is [059A–D](specs/059-home-and-selling.md), starting at `11972d2`. Each 
 | Assignment | Builder | Independent review |
 |---|---|---|
 | [A · Logo reset](specs/059/a-home-reset.md) | [#295](https://github.com/Tomer232/TurboBid/pull/295) merged as `3f64325` | Reviewed `6159352`. All 8 required checks passed, 15 green overall, zero unresolved threads |
-| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, held Ask fixed at `77bf44f` | X2 blocked by a rotation freeze on focus loss. Correction assigned. Earlier checks on `77bf44f` passed 165/165 home and badge tests, 2/2 Chromium checks and 15/15 CI jobs including 8 required. |
+| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, held Ask fixed at `77bf44f` | Focus recovery passed at `a27f363`. X2 remains blocked on a touch release opening the replacement car. Earlier checks on `77bf44f` passed 165/165 home and badge tests, 2/2 Chromium checks and 15/15 CI jobs including 8 required. |
 | [C · Car chat and toggle](specs/059/c-car-chat.md) | [#296](https://github.com/Tomer232/TurboBid/pull/296) merged as `a8b267d` | Reviewed `ffa2bc5`, 62/62 focused tests passed independently. All 8 required checks passed, 15 green overall. Logo cancels pending Ask and clears one-use return. Retest car seven with B |
 | [D · Buyer answers](specs/059/d-buyer-answers.md) | [#297](https://github.com/Tomer232/TurboBid/pull/297) integrated main at `f6e345e` | Conflict resolved. Independent 176/176 unit and 6/6 Chromium checks. Seller privacy finding resolved. All 8 required checks passed, 15 green overall. Joint acceptance pending. |
 
@@ -16,6 +16,20 @@ Five Opus 5.5 medium assignments launched on separate branches. 059B owns only t
 Tomer authorized parallel work on A–D. Review each head separately, then check the integrated behavior of logo reset, Back scroll, the seventh vehicle's Ask control, chat toggling and buyer answers. Retest any affected behavior after resolving overlapping edits.
 
 ## Reports
+
+### 13 December · Batch 1 and carousel touch correction
+
+Tomer authorized continuation across batches without another start message. Assign each free service after reviewing its prerequisites. Keep local branches isolated and validate the combination before release. Main `a8b267d` and course `9c2c6ec` are unchanged.
+
+| Owner | Work in progress | Review boundary |
+|---|---|---|
+| Demo E | Agent and eval from `90c89aa`, using the E1–16 brief at `1252d73` | Check HE/EN reliability, evidence and the two-turn exact-seat case. Listing and browser findings go to their owners. |
+| Demo A | Listing and settings from `342337d`, using the A1–4 brief at `75bf897` | The only change from E's base is the AC5 test file. A implements the optional session check and quota accounting. B replaces the guest page-load 401. D and I must exercise their actual routes after integration. |
+| 059B | Touch handling on #298 from `a27f363` | Rerun X2 on the corrected combined head with settled navigation and history checks. Refresh affected 061A views before 061B. |
+
+Reviewed `a27f363`. The focused element is now checked against actual masthead containment after a list change. Independent checks passed 131 home unit tests and 12/12 Chromium focus cases in HE and EN without retries. CI was still running at review. The previous touch pass on a paused clock is inconclusive. The Builder observed replacement history entries in eight of eight attempts on the original head. Treat both Ask and the car link as blocked until the settled touch checks pass. Focus recovery and touch target identity are separate.
+
+Reviewed the AC5 test-only commit `342337d`. It records SQL during fresh public requests and checks full-key equality, missing or stale data, unsupported cars and external calls. Keep execution evidence separate from inspection. Merge preview of that base and `a27f363` is clean. Neither the provisional web head nor the planning packet belongs in the backend change sets.
 
 ### 13 December · X3 offline suites passed, plate query count pending
 

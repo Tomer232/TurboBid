@@ -6,6 +6,8 @@ Start after **061A**. Read the [shared spec and overrides](README.md) and phase 
 
 Own the global stylesheet, theme, fonts and root layout only. Map the Paper palette and shadcn variables, typography, logical spacing, focus, selection and motion from Foundations. Record remaining component literals by owner.
 
+The current build generates the ignored `web/src/styles/tokens.css` from the Paper column via `web/scripts/build-tokens.mjs`. Check the resulting styles before changing them. Keep a single token source and the four local swap fonts already registered by `web/src/app/fonts.ts`. Preserve SessionProvider and ConversationProvider above the changing locale in the root layout. Keep token tests and the style guard in force. Report any source mismatch before changing the design data. The reduced-motion guard must leave meaningful loading, error and auction states visible.
+
 ## Acceptance
 
 - U1.1 Computed root tokens match Foundations and all listed type styles in both locales.
