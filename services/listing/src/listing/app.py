@@ -30,6 +30,7 @@ from listing import (
     listing_text,
     listings,
     live_documents,
+    live_routes,
     notifications,
     photos,
     question_translation,
@@ -45,6 +46,7 @@ from listing.db import make_engine, make_sessionmaker
 from listing.file_store import FileStore, aws_client
 from listing.guest_quota import GuestTokens
 from listing.guest_quota_cleanup import GuestQuotaCleaner
+from listing.live_feed import LiveHub
 from listing.mcp_endpoint import mount_mcp
 from listing.model_gate import ModelGate
 from listing.registry_load import config_from_settings
@@ -96,9 +98,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # 056 Demo A: expired guest quota rows go whether or not visitors arrive.
     cleaner = GuestQuotaCleaner(app.state.sessionmaker, lambda: app.state.clock())
     cleaner.start()
+    # 056 Demo F: the process's one reader of new public events, shared by every stream.
+    # Retention counts wall-clock time, whatever the auction clock says.
+    hub = LiveHub(app.state.sessionmaker, system_clock)
+    hub.start()
+    app.state.live_hub = hub
     try:
         yield
     finally:
+        await hub.stop()
         await cleaner.stop()
 
 
@@ -118,11 +126,13 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
             "bids and auction close (spec 002), photos and documents (spec 003), "
             "facts, badges and the trust rank (spec 006a), questions answered with quotes "
             "(spec 008a), email notification records (spec 009a), find me a car (spec 015b), "
-            "the generated listing text (spec 021b), sell in chat (spec 024b)."
+            "the generated listing text (spec 021b), sell in chat (spec 024b), "
+            "the committed public change feed (056 Demo F)."
         ),
     )
     app.state.settings = settings
     app.state.clock = system_clock  # NF-11: the one clock for the auction rules
+    app.state.live_heartbeat_seconds = live_routes.HEARTBEAT_SECONDS
     app.state.session_codec = SessionCodec(settings.session_secret)
     app.state.guest_tokens = GuestTokens(settings.session_secret)
     app.state.model_gate = ModelGate(
@@ -162,6 +172,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(questions.router, prefix=API_PREFIX)
     app.include_router(question_translation.router, prefix=API_PREFIX)
     app.include_router(notifications.router, prefix=API_PREFIX)
+    app.include_router(live_routes.router, prefix=API_PREFIX)
     app.include_router(auction.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(listings.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(documents.internal_router, prefix=INTERNAL_PREFIX)

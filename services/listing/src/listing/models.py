@@ -856,6 +856,54 @@ class GuestQuotaEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class PublicEventType(enum.StrEnum):
+    """056 Demo F: the public changes the live feed carries."""
+
+    listing_live = "listing.live"
+    bid_accepted = "bid.accepted"
+    auction_closed = "auction.closed"
+
+
+class PublicEvent(Base):
+    """One committed public change (056 Demo F, ADR 015), written in the transaction that
+    made it. `position` is the stream cursor: it is taken from `PublicEventCursor` as the
+    transaction's last write, so positions become visible in commit order and a reader that
+    asks for everything after a position never skips one. `payload` holds only the
+    allowlisted public projection; `source_id` (the bid, or the listing for a first
+    publication or a close) makes each logical change unique."""
+
+    __tablename__ = "public_events"
+    __table_args__ = (
+        UniqueConstraint("event_type", "source_id"),
+        CheckConstraint(f"event_type IN ({_in(PublicEventType)})", name="event_type"),
+        Index("ix_public_events_listing", "listing_id"),
+        Index("ix_public_events_committed", "committed_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    position: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    event_type: Mapped[str] = mapped_column(String(16))
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id")
+    )
+    source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    payload: Mapped[dict] = mapped_column(JSONB)
+    committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PublicEventCursor(Base):
+    """The single row that hands out stream positions (056 Demo F). Every writer locks it
+    for the last moment of its transaction only. `pruned_through` is the highest position
+    retention has deleted: a cursor below it can no longer be replayed."""
+
+    __tablename__ = "public_event_cursor"
+    __table_args__ = (CheckConstraint("id = 1", name="single_row"), {"schema": LISTING_SCHEMA})
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    position: Mapped[int] = mapped_column(BigInteger)
+    pruned_through: Mapped[int] = mapped_column(BigInteger)
+
+
 class ListingTextRequest(Base):
     """One request for a generated listing text (spec 021 LS-3), kept only so the hourly
     limit can count it. Neither the plate nor the text is stored."""
