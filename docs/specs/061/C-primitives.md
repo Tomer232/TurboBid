@@ -18,4 +18,12 @@ Preserve the current component APIs and existing consumers. Check a 40 px visual
 - U2.2 Check focus return, Escape, keyboard traversal, accessible names and logical RTL movement.
 - U2.3 The smallest interactive visual has a 44 × 44 px target and does not overlap adjacent controls.
 
+## U2.3 follow-up on aee9dad
+
+The shared size test explicitly exempts `inline`. Several buttons using that size are standalone controls. The [control inventory](../../audit/demo-l-controls.md#targets-below-44-px) measured the notification close button at 18 × 18 and a single-digit bid history button at 14 × 44. Both still lack any expansion. Preserve the small visual where possible and give these controls the same effective minimum in both dimensions. Keep the public API and callers' absolute positioning. Allow space at the caller if an enlarged target would cover another action or be clipped.
+
+- Reproduce both cases on the current build before changing them. Cover notification close and mark-all-read, bid count, filter removal, All photos, chat notice close and Translate / Show original. Check the remaining inline Button consumers for positioning or overlap regressions. Keep existing links, text selection, focus and event handling. No change to authentication, bidding, translation eligibility, data or copy.
+- Verify actual edge hits after animation settles in Chromium, English and Hebrew at 390 and desktop. Check the closest neighbors as well. Give the notification popover a local nonempty response. Verify that an edge click closes only the popover, opens history once, removes just the intended chip or opens the expected photo. Include a wrapped chip row, a single digit and a 320 px narrow check. Avoid new horizontal scroll. Distinguish existing header overflow from control regressions. Keep the previous header and toolbar tests.
+- Limit changes to the shared primitive, its utility, tests, current fragment and minimal spacing or positioning in affected inline Button consumers. Inline prose links, the header layout and page restyling remain with their assigned owners. The follow-up is local with the existing mock API. No provider or device work.
+
 Keep all work within this phase. Existing APIs, data rights and product behavior are fixed. The Builder chooses file structure and local test fixtures. Any new dependency or conflicting shared change goes back to the Architect.
