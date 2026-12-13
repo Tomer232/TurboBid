@@ -25,6 +25,10 @@ A seller can correct the listing from the mileage review itself. Buyers see the 
 - Reverse upload order for two dated captures. Retain the newest valid capture. Test stale action replay, deletion, replacement, historical reversal, wrong vehicle, lower-than-registry value, foreign seller, duplicate notifications and privacy. Check pre-existing conflict actions.
 - Test keyboard and phone in both locales, including correct number formatting, manual entry and a no-upload correction. Verify public output through a local API and mocked external dependencies.
 
+## Amendment, 13 December 2026
+
+Tomer decided on 13 December 2026 that an odometer photo with no usable original capture timestamp (missing, invalid, ambiguous or in the future) is dated by its upload instant and is eligible as the current photo on that basis. This replaces the sentence in Evidence 1 that an upload date is never substituted, the parts of Evidence 4 that make a missing capture date a reason to stay seller-reported, and the Acceptance line that missing or invalid metadata cannot verify current mileage. A usable capture timestamp still wins over the upload instant. Everything else in 052 holds: the seven-day window is counted from the dating instant, the newest dated photo is the current one, equal instants with different readings need review, the current photo is authoritative for the advertised mileage, and a different typed value opens the existing mileage review and is never silently shown as photo-verified.
+
 ## Boundaries
 
 No seller dashboard redesign, historical batch conversion, or assertion that EXIF authenticates a camera. The Builder owns schema mechanics, component structure and local test fixtures.
