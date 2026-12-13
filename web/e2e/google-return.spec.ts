@@ -423,3 +423,195 @@ test("Google off: the sign-in page shows only email, with no Google request and 
   await submitSignIn(page, BUYER_ACCOUNT);
   await expect(page.locator("header").getByRole("button", { name: BUYER_ACCOUNT.display_name })).toBeVisible();
 });
+
+// 056 Demo B browser follow-up, 14 December: a tab that cannot keep the way back, the
+// session check's header as the only switch for Google, the registration notice and a draft
+// kept through the inline Google window.
+
+const FOLLOW_UP = {
+  en: {
+    registrationNotice: "New to TurboBid? We'll send one confirmation email from AWS Notifications. Click its link once to get TurboBid emails.",
+    saveRetry: "Try again",
+    or: "or",
+  },
+  he: {
+    registrationNotice: "חדשים בטורבוביד? נשלח אליך מייל אישור אחד מ-AWS Notifications. יש ללחוץ על הקישור שבו פעם אחת כדי לקבל מיילים מטורבוביד.",
+    saveRetry: "לנסות שוב",
+    or: "או",
+  },
+} as const;
+
+/** The tab's sessionStorage as a privacy setting or an in-app browser may leave it. */
+const BROKEN_STORAGE = {
+  "drops the pointer silently": () => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key !== "turbobid.return") setItem.call(this, key, value);
+    };
+  },
+  "denies sessionStorage itself": () => {
+    Object.defineProperty(window, "sessionStorage", {
+      get() {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    });
+  },
+  "refuses to store the pointer": () => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === "turbobid.return") throw new DOMException("The operation is insecure.", "SecurityError");
+      setItem.call(this, key, value);
+    };
+  },
+} as const;
+
+/** Every request that starts Google: its script and its challenge. */
+function recordGoogleRequests(page: Page): string[] {
+  const requests: string[] = [];
+  page.on("request", (sent) => {
+    if (/accounts\.google\.com|\/sessions\/google/.test(sent.url())) requests.push(sent.url());
+  });
+  return requests;
+}
+
+function recordPageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  return errors;
+}
+
+/** How many times the page explains the confirmation email (its sender's name appears once in
+ * each explanation, in both languages). */
+async function confirmationExplanations(page: Page): Promise<number> {
+  return (await page.locator("main").innerText()).split("AWS Notifications").length - 1;
+}
+
+async function askSignedOut(page: Page, question: string) {
+  await chatBar(page).locator('input[type="text"]').fill(question);
+  await chatBar(page).locator('input[type="text"]').press("Enter");
+}
+
+for (const locale of LOCALES) {
+  const text = { ...TEXT[locale], ...FOLLOW_UP[locale] };
+
+  for (const [breakage, breakStorage] of Object.entries(BROKEN_STORAGE)) {
+    test(`storage: /${locale} a tab that ${breakage} keeps the question and offers a way on`, async ({ page, request }) => {
+      await page.addInitScript(breakStorage);
+      const errors = recordPageErrors(page);
+      await open(page, `/${locale}${CAR}`);
+      await askSignedOut(page, text.question);
+      await notice(page).getByRole("link", { name: text.signInToAsk }).click();
+      await expect(page.getByTestId("return-save-failed")).toContainText(text.saveFailed);
+      await expect(page).toHaveURL(`/${locale}${CAR}`);
+      await expect(chatBar(page).locator('input[type="text"]')).toHaveValue(text.question);
+      // Trying again meets the same tab: the draft still stays.
+      await page.getByTestId("return-save-failed").getByRole("button", { name: text.saveRetry }).click();
+      await expect(page.getByTestId("return-save-failed")).toContainText(text.saveFailed);
+      await expect(page).toHaveURL(`/${locale}${CAR}`);
+      await page.getByRole("link", { name: text.saveSkip }).click();
+      await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in`));
+      expect(decodeURIComponent(page.url())).not.toContain(text.question);
+      await submitSignIn(page, MISMATCHED[locale]);
+      await expect(page.locator("header").getByRole("button", { name: MISMATCHED[locale].display_name })).toBeVisible();
+      expect((await authCounts(request)).returnsRedeemed).toBe(0);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const header of [null, "Enabled"] as const) {
+    test(`availability: /${locale} a ${header === null ? "missing" : "unrecognized"} Google header leaves only email`, async ({ page, request }) => {
+      await resetApi(request, { google: true, googleHeader: header });
+      await useFakeGoogle(page);
+      const googleRequests = recordGoogleRequests(page);
+      await open(page, `/${locale}${CAR}`);
+      await askSignedOut(page, text.question);
+      await expect(notice(page).getByRole("link", { name: text.signInToAsk })).toBeVisible();
+      await expect(page.getByTestId("google-sign-in")).toHaveCount(0);
+      await open(page, `/${locale}/sign-in`);
+      await expect(page.locator("main form")).toBeVisible();
+      await expect(page.getByTestId("google-sign-in")).toHaveCount(0);
+      await expect(page.getByText(text.or, { exact: true })).toHaveCount(0);
+      expect(googleRequests).toEqual([]);
+      await submitSignIn(page, ACCOUNT_IN[locale]);
+      await expect(page.locator("header").getByRole("button", { name: ACCOUNT_IN[locale].display_name })).toBeVisible();
+    });
+  }
+
+  test(`notice and inline return: /${locale} a question kept through Google leaves with its account`, async ({ page, request }) => {
+    await useFakeGoogle(page);
+    const writes = recordWrites(page);
+    await open(page, `/${locale}${CAR}`);
+    await askSignedOut(page, text.question);
+    await expect(notice(page).getByText(text.registrationNotice)).toBeVisible();
+    expect(await confirmationExplanations(page)).toBe(1);
+    await googleButton(page).click();
+    await expect(notice(page).getByText(text.questionReturned)).toBeVisible();
+    await expect(chatBar(page).locator('input[type="text"]')).toHaveValue(text.question);
+    await signOutFromHeader(page, { display_name: "Noa Google" }, text.signOut);
+    await expect(chatBar(page).locator('input[type="text"]')).toHaveValue("");
+    await expect(page.getByText(text.questionReturned)).toHaveCount(0);
+    expect(writes).toEqual([]);
+    expect(await authCounts(request)).toMatchObject({ googleSignIns: 1, returnsKept: 0, returnsRedeemed: 0 });
+  });
+
+  test(`notice and inline return: /${locale} sell words kept through Google leave with their account`, async ({ page, request }) => {
+    await useFakeGoogle(page);
+    const writes = recordWrites(page);
+    await open(page, `/${locale}`);
+    await askSignedOut(page, text.sell);
+    await expect(notice(page).getByText(text.registrationNotice)).toBeVisible();
+    expect(await confirmationExplanations(page)).toBe(1);
+    await googleButton(page).click();
+    await expect(notice(page).getByText(text.sellReturned)).toBeVisible();
+    await expect(chatBar(page).locator('input[type="text"]')).toHaveValue(text.sell);
+    await signOutFromHeader(page, { display_name: "Noa Google" }, text.signOut);
+    await expect(chatBar(page).locator('input[type="text"]')).toHaveValue("");
+    expect(writes).toEqual([]);
+    expect(await authCounts(request)).toMatchObject({ googleSignIns: 1, returnsKept: 0, returnsRedeemed: 0 });
+  });
+
+  test(`notice: /${locale} sign-in explains the confirmation email once, sign-up keeps its own hint, linking says nothing`, async ({ page }) => {
+    await useFakeGoogle(page, SELLER_ACCOUNT.email);
+    await open(page, `/${locale}/sign-up`);
+    await expect(googleButton(page)).toBeVisible();
+    await expect(page.getByText(text.registrationNotice)).toHaveCount(0);
+    expect(await confirmationExplanations(page)).toBe(1); // the email field's hint
+    await open(page, `/${locale}/sign-in`);
+    await expect(googleButton(page)).toBeVisible();
+    await expect(page.getByText(text.registrationNotice)).toBeVisible();
+    expect(await confirmationExplanations(page)).toBe(1);
+    // The Google address has a password account: after the password, linking creates nothing.
+    await googleButton(page).click();
+    await expect(page.getByText(text.linkRequired)).toBeVisible();
+    await submitSignIn(page, SELLER_ACCOUNT);
+    await expect(page.getByRole("heading", { name: text.linkTitle })).toBeVisible();
+    await expect(googleButton(page)).toBeVisible();
+    expect(await confirmationExplanations(page)).toBe(0);
+  });
+}
+
+test("availability: Google waits for the session check, and its failure leaves email working", async ({ page, request }) => {
+  await useFakeGoogle(page);
+  const googleRequests = recordGoogleRequests(page);
+  const sessionAnswer = Promise.withResolvers<void>();
+  await page.route("**/api/listing/sessions/current", async (route) => {
+    await sessionAnswer.promise;
+    await route.continue();
+  });
+  await page.goto("/en/sign-in");
+  await expect(page.locator("main form")).toBeVisible();
+  await expect(page.getByTestId("google-sign-in")).toHaveCount(0);
+  await expect(page.getByText("or", { exact: true })).toHaveCount(0);
+  expect(googleRequests).toEqual([]);
+  sessionAnswer.resolve();
+  await expect(googleButton(page)).toBeVisible(); // the mock's header says enabled
+
+  await page.unroute("**/api/listing/sessions/current");
+  await resetApi(request, { google: true, sessionDown: true });
+  googleRequests.length = 0;
+  await open(page, "/en/sign-in");
+  await expect(page.getByTestId("google-sign-in")).toHaveCount(0);
+  expect(googleRequests).toEqual([]);
+  await submitSignIn(page, BUYER_ACCOUNT);
+  await expect(page).toHaveURL("/en");
+});
