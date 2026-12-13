@@ -17,7 +17,7 @@ import {
   listingAt,
 } from "@/lib/live/testkit";
 import { jsonResponse } from "../../../test/render";
-import { PULSE_MS, useLiveListing } from "./useLiveListing";
+import { FACTS_REFRESH_MS, PULSE_MS, RECOVERY_DELAYS_MS, useLiveListing } from "./useLiveListing";
 
 /** 056 Demo G1–G3: the detail page's auction state, fed by a real LiveFeed on a fake
  * EventSource and by a fake listing-service whose answers the test can hold back and
@@ -45,6 +45,10 @@ interface Service {
   down: boolean;
   /** Public reads wait in `held` until the test releases them. */
   holdPublicReads: boolean;
+  /** The viewer's own bids fail as a network error; public reads still answer. */
+  privateDown: boolean;
+  /** Reads of the viewer's own bids wait in `held` too. */
+  holdPrivateReads: boolean;
 }
 
 let service: Service;
@@ -84,13 +88,14 @@ function serveListingService() {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = String(input);
     requests.push(url);
-    if (service.down) throw new TypeError("Failed to fetch");
+    const isPrivate = url.includes("/users/me/");
+    if (service.down || (isPrivate && service.privateDown)) throw new TypeError("Failed to fetch");
     // The answer as of the moment the request arrives; it may be delivered much later.
     const isOther = url.includes(LISTING_B);
     let body: unknown = isOther ? OTHER_LISTING : service.listing;
     if (url.includes("/users/me/bids")) body = service.myBids;
     else if (url.endsWith("/bids")) body = isOther ? { items: [], total: 0 } : { items: service.bids, total: service.bids.length };
-    if (service.holdPublicReads && !url.includes("/users/me/")) {
+    if (isPrivate ? service.holdPrivateReads : service.holdPublicReads) {
       return new Promise<Response>((resolve) => held.push(() => resolve(jsonResponse(200, body))));
     }
     return jsonResponse(200, body);
@@ -99,6 +104,7 @@ function serveListingService() {
 
 const publicReads = () => requests.filter((url) => url.endsWith(`/listings/${LISTING_A}`)).length;
 const privateReads = () => requests.filter((url) => url.includes("/users/me/")).length;
+const historyReads = () => requests.filter((url) => url.endsWith(`/listings/${LISTING_A}/bids`)).length;
 const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
 
 async function releaseHeld(order: "oldest first" | "newest first" = "oldest first") {
@@ -108,9 +114,13 @@ async function releaseHeld(order: "oldest first" | "newest first" = "oldest firs
   await settle();
 }
 
+/** The signed-in account; a rerender after changing it is a sign-in as someone else. */
+let sessionUser: UserOut | null;
+
 function renderLive(user: UserOut | null = BUYER, listing = service.listing, bids = service.bids) {
+  sessionUser = user;
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <SessionContext.Provider value={{ user, setUser: () => {} }}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={{ user: sessionUser, setUser: () => {} }}>{children}</SessionContext.Provider>
   );
   return renderHook(({ initial }) => useLiveListing(initial.listing, initial.bids), {
     wrapper,
@@ -136,6 +146,8 @@ beforeEach(() => {
     myBids: { items: [], total: 0 },
     down: false,
     holdPublicReads: false,
+    privateDown: false,
+    holdPrivateReads: false,
   };
   held = [];
   requests = [];
@@ -156,7 +168,33 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  Reflect.deleteProperty(document, "visibilityState");
 });
+
+/** Shows or hides the page for the hook's own retries; the feed watches `tab`. */
+function showDocument(state: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+}
+
+/** Lets time pass on a healthy stream: the server's heartbeat keeps it from being judged dead. */
+async function advanceHealthy(ms: number) {
+  for (let left = ms; left > 0; left -= 10_000) {
+    await act(() => vi.advanceTimersByTimeAsync(Math.min(10_000, left)));
+    act(() => stream().send("heartbeat", control("40")));
+  }
+}
+
+function closedListing(serverTime = "2026-12-17T09:30:01+00:00"): ListingDetailOut {
+  return listingAt(1, serverTime, {
+    status: "closed",
+    outcome: "sold",
+    final_price: 150_000,
+    winner: { display_name: "Dana" },
+  });
+}
 
 describe("own bid and its echo (G1)", () => {
   for (const order of ["201 first", "echo first"] as const) {
@@ -488,5 +526,206 @@ describe("lifecycle", () => {
     const requestsAtUnmount = requests.length;
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(requests).toHaveLength(requestsAtUnmount);
+  });
+});
+
+describe("standing reconciliation (G1, G2)", () => {
+  const OTHER_BUYER: UserOut = { id: "buyer-2", display_name: "Dana", locale: "he" };
+
+  it("a first bid from another tab on the same account is found when the count moves", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    expect(result.current.standing).toBeNull();
+    const readsBefore = privateReads();
+
+    service.myBids = myBids(listingAt(2, T0), { leading: true });
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    expect(privateReads()).toBe(readsBefore + 1);
+    expect(result.current.standing).toBe("leading");
+  });
+
+  it("a viewer who has not bid is read once per new count, never in a loop", async () => {
+    renderLive();
+    await sendLive("ready", control("40"));
+    const readsBefore = privateReads();
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    await sendLive("bid.accepted", bidEvent(3, { cursor: "42" }));
+    expect(privateReads()).toBe(readsBefore + 2);
+    await advanceHealthy(FACTS_REFRESH_MS * 2);
+    expect(privateReads()).toBe(readsBefore + 2);
+  });
+
+  it("a burst while a private read is in flight costs one more read, not one per bid", async () => {
+    renderLive();
+    await sendLive("ready", control("40"));
+    service.holdPrivateReads = true;
+    const readsBefore = privateReads();
+    for (const [count, cursor] of [[2, "41"], [3, "42"], [4, "43"], [5, "44"]] as const) {
+      await sendLive("bid.accepted", bidEvent(count, { cursor }));
+    }
+    expect(privateReads()).toBe(readsBefore + 1);
+    await releaseHeld();
+    expect(privateReads()).toBe(readsBefore + 2);
+    await releaseHeld();
+    expect(privateReads()).toBe(readsBefore + 2);
+  });
+
+  it("a failed private read is retried and never stands in for 'no bid'", async () => {
+    service.myBids = myBids(service.listing, { leading: true });
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    expect(result.current.standing).toBe("leading");
+
+    service.privateDown = true;
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    expect(result.current.standing).toBeNull();
+    const afterFailure = privateReads();
+
+    service.privateDown = false;
+    service.myBids = myBids(listingAt(2, T0), { leading: false });
+    await act(() => vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[0]));
+    expect(privateReads()).toBe(afterFailure + 1);
+    expect(result.current.standing).toBe("outbid");
+    await advanceHealthy(FACTS_REFRESH_MS * 2);
+    expect(privateReads()).toBe(afterFailure + 1);
+  });
+
+  it("a private read that keeps failing is retried a bounded number of times", async () => {
+    renderLive();
+    await sendLive("ready", control("40"));
+    service.privateDown = true;
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    const afterFailure = privateReads();
+    await advanceHealthy(5 * 60_000);
+    expect(privateReads()).toBe(afterFailure + RECOVERY_DELAYS_MS.length);
+  });
+
+  it("a 'no bid' answer read before the viewer's own 201 cannot erase the lead", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.holdPrivateReads = true;
+    act(() => {
+      void result.current.refresh();
+    });
+    act(() => result.current.applyBid(created(2)));
+    await releaseHeld();
+    expect(result.current.standing).toBe("leading");
+  });
+
+  it("a late answer for the previous account never shows for the next one", async () => {
+    const initial = { listing: service.listing, bids: service.bids };
+    const { result, rerender } = renderLive();
+    await sendLive("ready", control("40"));
+
+    service.myBids = myBids(listingAt(2, T0), { leading: true });
+    service.holdPrivateReads = true;
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    const lateAnswerForBuyer = held;
+    held = [];
+
+    service.holdPrivateReads = false;
+    service.myBids = myBids(listingAt(2, T0), { leading: false });
+    sessionUser = OTHER_BUYER;
+    rerender({ initial });
+    await settle();
+    expect(result.current.standing).toBe("outbid");
+
+    for (const release of lateAnswerForBuyer) release();
+    await settle();
+    expect(result.current.standing).toBe("outbid");
+  });
+});
+
+describe("facts with no event of their own (G3)", () => {
+  it(`reads the listing alone every ${FACTS_REFRESH_MS / 1000} s on a healthy stream, never the history`, async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    const listingReads = publicReads();
+    const history = historyReads();
+    service.listing = listingAt(1, "2026-12-16T09:31:00+00:00", { mileage_label: "confirmed_by_document" });
+
+    await advanceHealthy(FACTS_REFRESH_MS);
+    expect(publicReads()).toBe(listingReads + 1);
+    expect(historyReads()).toBe(history);
+    expect(result.current.listing.mileage_label).toBe("confirmed_by_document");
+    expect(result.current.pulse).toBeNull();
+  });
+
+  it("makes no read while the tab is hidden", async () => {
+    renderLive();
+    await sendLive("ready", control("40"));
+    act(() => tab.show("hidden"));
+    const readsWhenHidden = requests.length;
+    await act(() => vi.advanceTimersByTimeAsync(FACTS_REFRESH_MS * 3));
+    expect(requests).toHaveLength(readsWhenHidden);
+  });
+});
+
+describe("recovering the close (G3)", () => {
+  it("a failed closing read is retried until the winner is known, then stops", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.listing = closedListing();
+    service.down = true;
+    await sendLive("auction.closed", closedEvent(1));
+    expect(result.current.listing).toMatchObject({ status: "closed", winner: null });
+
+    service.down = false;
+    await act(() => vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[0]));
+    expect(result.current.listing.winner).toEqual({ display_name: "Dana" });
+    const readsAfterRecovery = requests.length;
+    await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
+    expect(requests).toHaveLength(readsAfterRecovery);
+  });
+
+  it("a closing read that keeps failing is retried a bounded number of times", async () => {
+    renderLive();
+    await sendLive("ready", control("40"));
+    service.down = true;
+    await sendLive("auction.closed", closedEvent(1));
+    const afterFailure = publicReads();
+    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+    expect(publicReads()).toBe(afterFailure + RECOVERY_DELAYS_MS.length);
+  });
+
+  it("a hidden tab waits to be shown before it retries", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.listing = closedListing();
+    service.down = true;
+    await sendLive("auction.closed", closedEvent(1));
+    service.down = false;
+    showDocument("hidden");
+    const readsWhenHidden = requests.length;
+    await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
+    expect(requests).toHaveLength(readsWhenHidden);
+
+    showDocument("visible");
+    await settle();
+    expect(result.current.listing.winner).toEqual({ display_name: "Dana" });
+  });
+
+  it("a healthy stream past the deadline with no closing event reads for the close, a bounded number of times", async () => {
+    service.listing = listingAt(1, T0, { ends_at: "2026-12-16T09:30:02+00:00" });
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    const before = publicReads();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(result.current.hasEnded).toBe(true);
+    // Still under the facts interval, so every read here is a closing read.
+    await advanceHealthy(RECOVERY_DELAYS_MS.reduce((total, delay) => total + delay, 0) + 3_000);
+    expect(publicReads()).toBe(before + RECOVERY_DELAYS_MS.length);
+  });
+
+  it("a healthy stream past the deadline shows the close once a read finds it", async () => {
+    service.listing = listingAt(1, T0, { ends_at: "2026-12-16T09:30:02+00:00" });
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.listing = closedListing("2026-12-16T09:30:03+00:00");
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(result.current.hasEnded).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[0]));
+    expect(result.current.listing).toMatchObject({ status: "closed", winner: { display_name: "Dana" } });
+    expect(result.current.connection).toBe("idle");
   });
 });

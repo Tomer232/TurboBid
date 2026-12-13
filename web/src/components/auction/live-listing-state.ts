@@ -25,27 +25,43 @@ export interface LiveListingState {
   pulse: PricePulse | null;
   pulseCount: number;
   standing: StandingRecord | null;
+  /** A full read (listing and history) has seen the auction closed. A closing event alone
+   * names no winner and may leave rows unseen, so until then the close is still read for. */
+  closureRead: boolean;
 }
 
 export type LiveListingAction =
   | { type: "opened"; listing: ListingDetailOut; bids: BidOut[] }
   | { type: "read"; listing: ListingDetailOut; bids: BidOut[] }
+  /** A listing read without its history: badges, documents and facts have no event. */
+  | { type: "facts"; listing: ListingDetailOut }
   | { type: "events"; events: readonly ListingEvent[] }
   | { type: "own_bid"; listingId: string; placed: BidPlacedOut }
   | { type: "standing"; record: StandingRecord }
   | { type: "pulse_ended"; key: number };
 
 export function openLiveListing(listing: ListingDetailOut, bids: BidOut[]): LiveListingState {
-  return { auction: liveAuction(listing, bids), pulse: null, pulseCount: 0, standing: null };
+  return {
+    auction: liveAuction(listing, bids),
+    pulse: null,
+    pulseCount: 0,
+    standing: null,
+    closureRead: listing.status === "closed",
+  };
 }
 
 export function liveListingReducer(state: LiveListingState, action: LiveListingAction): LiveListingState {
   switch (action.type) {
     case "opened":
       return openLiveListing(action.listing, action.bids);
-    case "read":
+    case "read": {
       if (action.listing.id !== state.auction.listing.id) return state;
-      return withAuction(state, applyBidHistory(applyListingSnapshot(state.auction, action.listing), action.bids));
+      const read = withAuction(state, applyBidHistory(applyListingSnapshot(state.auction, action.listing), action.bids));
+      const closureRead = action.listing.status === "closed";
+      return closureRead && !read.closureRead ? { ...read, closureRead } : read;
+    }
+    case "facts":
+      return withAuction(state, applyListingSnapshot(state.auction, action.listing));
     case "events":
       return withAuction(state, applyFeedEvents(state.auction, action.events));
     case "own_bid":
