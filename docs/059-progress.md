@@ -5,7 +5,7 @@ Scope is [059A–D](specs/059-home-and-selling.md), starting at `11972d2`. Each 
 | Assignment | Builder | Independent review |
 |---|---|---|
 | [A · Logo reset](specs/059/a-home-reset.md) | [#295](https://github.com/Tomer232/TurboBid/pull/295) merged as `3f64325` | Reviewed `6159352`. All 8 required checks passed, 15 green overall, zero unresolved threads |
-| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, held Ask fixed at `77bf44f` | Focus recovery passed at `a27f363`. X2 remains blocked on a touch release opening the replacement car. Earlier checks on `77bf44f` passed 165/165 home and badge tests, 2/2 Chromium checks and 15/15 CI jobs including 8 required. |
+| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, held Ask fixed at `77bf44f` | Focus recovery passed at `a27f363`. Touch correction `3f367f4` passed 62 independent unit and 15 Chromium cases. Combined X2 pending. Earlier checks on `77bf44f` passed 165/165 home and badge tests, 2/2 Chromium checks and 15/15 CI jobs including 8 required. |
 | [C · Car chat and toggle](specs/059/c-car-chat.md) | [#296](https://github.com/Tomer232/TurboBid/pull/296) merged as `a8b267d` | Reviewed `ffa2bc5`, 62/62 focused tests passed independently. All 8 required checks passed, 15 green overall. Logo cancels pending Ask and clears one-use return. Retest car seven with B |
 | [D · Buyer answers](specs/059/d-buyer-answers.md) | [#297](https://github.com/Tomer232/TurboBid/pull/297) integrated main at `f6e345e` | Conflict resolved. Independent 176/176 unit and 6/6 Chromium checks. Seller privacy finding resolved. All 8 required checks passed, 15 green overall. Joint acceptance pending. |
 
@@ -16,6 +16,14 @@ Five Opus 5.5 medium assignments launched on separate branches. 059B owns only t
 Tomer authorized parallel work on A–D. Review each head separately, then check the integrated behavior of logo reset, Back scroll, the seventh vehicle's Ask control, chat toggling and buyer answers. Retest any affected behavior after resolving overlapping edits.
 
 ## Reports
+
+### 13 December · Touch correction verified on the PR head
+
+Reviewed #298 `3f367f4` against `a27f363`. The capture handlers in `web/src/components/home/car-press.ts:25` track the car at pointer down. They prevent focus and activation when a touch lifts on another car. The keyed Ask, full-card link and no-car fallback carry the marker. No timer or route changes. A cancel clears the press and keyboard activation bypasses the pointer check.
+
+Independent checks on the exact head passed 62/62 masthead unit tests and 15/15 RC-2 Chromium tests with no retries on mock ports 3110/4110. The HE/EN tests at `web/e2e/ranked-carousel.spec.ts:501` verify the lift location, resume the clock, and check the URL, history, network requests, conversation and rotation. Ordinary taps, subsequent deliberate taps, keyboard recovery, same-car reorder, cancellation and mouse release also passed. The Builder reported the four expired-car touch cases failing before the fix and 75/75 passes over five repeats after. No-car fallback has unit coverage. Physical touch devices and other engines remain unverified. At review CI had four passing jobs, nine pending, no failures and no open review threads.
+
+The merge preview of `342337d` with #298 yields tree `e2990ad781a03879fec429c2fdbfcc8b86ebf171`. Its six changed files are confined to web. Main advanced to `6eb15dd` through #300, changing only the test instructions in CLAUDE.md. Course `9c2c6ec` is unchanged. Separate Opus 5.5 medium assignments are checking the combined X2 journeys and refreshing 061A evidence from that same sequence plus main. Compare final trees and check the seventh car's service citation after the rank change. Start 061B on the reviewed combination.
 
 ### 13 December · Demo E first review, changes required
 
