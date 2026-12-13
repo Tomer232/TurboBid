@@ -4,6 +4,18 @@
 
 **Design reviewed on 13 December. Execution pending.** The source draft is `2602b4c`. This revision sets the fixture and measurement rules. No test, provider call or load run is evidenced here. The Builder records observed results separately under M10.
 
+## Test locations after the first two batches
+
+Use these paths from the combined local test tree `b6d92f5` when translating the historical names below into runnable checks. Retain the original baseline for comparison. The [review log](../059-progress.md) tracks local findings. These checks supplement the journeys and do not count as a release run.
+
+| Area | Tests in the local candidate | Additional proof required |
+|---|---|---|
+| CAP-1–3 | Listing tests in `test_guest_quota.py`, `test_guest_quota_cleanup.py`, `test_model_gate.py` and `test_find.py::test_ac8_the_21st_request_in_an_hour_from_one_guest_is_429`. Common tests in `test_access_log.py` and `test_session.py`. | Repeat the wave via the browser bootstrap and actual D and I routes. Verify account cookie recovery over HTTP and check both service and proxy logs. |
+| AI-1–4 and E16 | Agent tests in `test_056e_answer_corpus.py`, `test_056e_release_probes.py`, `test_056e_failures.py`, `test_find_two_turn.py` and `eval/tests/test_reliability_corpus.py`. | Exercise both guest and signed-in paths, no accidental seller relay, one clarification with results preserved, sporty and unsupported enjoyment variants. Score live results separately. |
+| LIVE-1–5, NEW-1 and MATCH | Listing tests in `test_live_events.py`, `test_live_match.py`, `test_live_load.py` and proxy framing in `deploy/tests/test_proxy_routes.py`. | Check the replay gap and complete delivery to every reader per [F](../specs/056/F-live-events.md). Include the two fuel encodings in both SSE and recent responses. Run I's actual matcher, G's reconnect and H's deduplication. Short soak, 1,800-second soak, browser delivery and deployed proof have distinct evidence. |
+| PHOTO-1–4 | Agent tests in `test_056j1_photo_evidence.py`, `test_colour_review.py` and `test_contract.py`. | Check the deterministic privacy regression, two different models with a shared prefix, contradictory secondary views, and support after removal. J2 must prove actual plate veto, gallery withholding and promotion. Real labelled images remain separate. |
+| UX and 059J | Browser tests in `web/e2e/theme.spec.ts`, `primitives.spec.ts`, `ranked-carousel.spec.ts` and `ranked-ask-journey.spec.ts`. | Recheck Hebrew Translate edge hits and neighbors, physical phones, Back reconciliation and unchanged car identity on the integrated redesign. |
+
 ## 1. How to read this
 
 - **42 requirement IDs** (CAP 3, AUTH 3, PLATE 3, ASK 3, AI 4, LIVE 5, NEW 4, MATCH 4, PHOTO 5, SELL 4, UX 4) plus **E16** each map to: existing tests at `2f0edda` (by name), the task tests that must be added by their owner (named, not yet written), and the M integration case(s) that prove them on the integrated candidate.
