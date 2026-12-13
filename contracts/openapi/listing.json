@@ -2736,6 +2736,14 @@
             "title": "Language",
             "type": "string"
           },
+          "more": {
+            "description": "Spec 058 SA-1: the exact matches after the first five, in the same order; empty when `results` has fewer than five",
+            "items": {
+              "$ref": "#/components/schemas/FindResultOut"
+            },
+            "title": "More",
+            "type": "array"
+          },
           "notices": {
             "description": "Spec 050.2: plain text caveats and ignored wishes",
             "items": {
