@@ -17,6 +17,22 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Demo E local corrections accepted, J1 started
+
+Reviewed `0391a17` on `027b4a5`. Re-ran the seven affected agent test files and the eval corpus validator on a private PG16 instance with mocked providers. **492 passed**, server stopped. Verified no contract diff. Empty or malformed answers now return retryable 503 even after a seller-tool proposal. Uncited prose and unanswered unsupported actions decline. Genuine unknowns and supported partial answers retain their separate paths. Quotes must fit a contiguous eligible span. The seller exception needs a quote that makes the claim. Both E16 meanings have scripted two-turn coverage. These checks cover specific language patterns. Live parsing, semantic support and E14–15 remain unverified.
+
+[D](specs/056/D-guest-questions.md) must prove the public and private side effects against this revision. M5 must cover retained results and recovery. Started [J1](specs/056/J1-photo-evidence.md) on `0391a17` with the agent service and its internal contract only. No live model or photo approval.
+
+### 13 December · X2 passed locally, 061B started
+
+Verified the parent chain from `342337d` through `f3e93ee` to `36b1826`. Trees `e2990ad` and `2670c5a74971f18fdad8114b2d6a6812905692df` match the refreshed 061A build. The verifier passed all 11 earlier probes, 52 ranked carousel cases, 268 related cases and 10 temporary interaction checks. The new J2 pair passed plus six repeats. Independently reviewed the sole added test in `ee92c5c` and reran it in both languages against the local Chromium build with retries off. **2 passed**. Verified seven of nine, Ask just before rotation, one question after 30 seconds and a rank change, a single car-specific citation and Back. The mock stored the question and the test supplied its reply. This proves routing and presentation only.
+
+Back can restore a removed car elsewhere in the old ranking. The existing J2 target survives. [G3a](specs/056/G-bid-experience.md) must reconcile the inventory and prove recovery before R0. [061B](specs/061/B-tokens.md) started on `ee92c5c` with global styles and type only. Chromium touch emulation leaves physical devices outstanding.
+
+### 13 December · 062F baseline accepted
+
+Reviewed [062F](audit/062f-open-timing.md) from `2a5de8b`. Archived 22 files with hashes outside Git. Recomputed the cold, warm and Back figures and verified both targets on all 320 trials. Corrected the distinction between the URL change, action readiness and visible feedback. A repeated 404 for the same cover occurred in 30 of 40 cold broken-photo opens in phone emulation. 061D owns card fallback, 061E owns gallery and navigation feedback, and 062F repeats after 061E. No cache changes or performance claims about real phones.
+
 ### 13 December · 061A refresh verified and #298 green
 
 Verified the two parents of `f04391a`. The first merge yields the expected `e2990ad` tree, and main adds one CLAUDE.md line. Compare X2 to product tree `2670c5a74971f18fdad8114b2d6a6812905692df`. No product or test edits from the capture run. X4 decisions, seller brief and migration files match `90c89aa`. The planning merge preview is clean. Main `6eb15dd` and course `9c2c6ec` unchanged.

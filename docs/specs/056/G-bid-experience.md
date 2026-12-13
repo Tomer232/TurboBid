@@ -22,4 +22,10 @@ Read [the brief](README.md), [delta](requirements.md) and [F](F-live-events.md).
 3. **G3** Drop stream, miss three bids, reconnect twice and process an older HTTP response last. Latest state wins, every accepted bid appears once, no replay animation storm. Fallback reflects a bid within 6 s on a healthy HTTP path. Test closed auction after sleeping the phone.
 4. **G4** HE/EN, 320 px phone through 1366×768 shared laptop, zoom and reduced motion. Full amount legible, minimum reachable with keyboard, no price clipping or focus theft. Zero model calls.
 
+### G3a · Restored inventory
+
+The [J2 journey](../059/j-acceptance.md) at `ee92c5c` reproduced a stale home snapshot. While the buyer asks about car seven, a seller deletes car three. Back restores the correct conversation target but can still show the deleted listing. Reconcile restored ranked and visible inventory against the existing public reads. Reuse current data when available, coalesce refreshes and ignore late responses. Never issue a detail request per card, replay a model search or add a new event type for this fix.
+
+Extend the journey in HE and EN. After reconciliation, verify the deleted ID is absent from the carousel and live rows, the next eligible car fills the gap and the surviving seventh car remains selected at its new rank for the existing return interval. If the selected car itself was removed, keep Ask from targeting a replacement during a held press. Preserve scroll, search and drafts. A known deletion must survive a stale response or failed refresh. Check restored navigation and visibility return, including the disconnected path. Required before Demo M R0.
+
 Builder owns rendering and shared hook internals. No bespoke projector route, bid bot, automatic bidding, artificial activity or pricing-rule changes.
