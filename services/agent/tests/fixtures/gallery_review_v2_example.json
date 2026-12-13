@@ -1,0 +1,166 @@
+{
+  "request": {
+    "version": 2,
+    "review_revision": "listing-3f2a:gallery-7",
+    "bucket": "turbobid-files",
+    "photos": [
+      {
+        "photo_id": "00000561-0000-4000-8000-000000000001",
+        "key": "listings/3f2a/photos/00000561-0000-4000-8000-000000000001.jpg",
+        "content_type": "image/jpeg"
+      },
+      {
+        "photo_id": "00000562-0000-4000-8000-000000000002",
+        "key": "listings/3f2a/photos/00000562-0000-4000-8000-000000000002.jpg",
+        "content_type": "image/jpeg"
+      },
+      {
+        "photo_id": "00000563-0000-4000-8000-000000000003",
+        "key": "listings/3f2a/photos/00000563-0000-4000-8000-000000000003.jpg",
+        "content_type": "image/jpeg"
+      },
+      {
+        "photo_id": "00000564-0000-4000-8000-000000000004",
+        "key": "listings/3f2a/photos/00000564-0000-4000-8000-000000000004.jpg",
+        "content_type": "image/jpeg"
+      }
+    ],
+    "vehicle": {
+      "make": "audi",
+      "model_family": "q3",
+      "year": 2021,
+      "paint": "white",
+      "official_colour_change": false
+    },
+    "licence": "white",
+    "registry": "לבן"
+  },
+  "response": {
+    "version": 2,
+    "review_revision": "listing-3f2a:gallery-7",
+    "reference_ids": [
+      "00000561-0000-4000-8000-000000000001"
+    ],
+    "photos": [
+      {
+        "photo_id": "00000561-0000-4000-8000-000000000001",
+        "decision": "accepted",
+        "role": "reference",
+        "shot_type": "exterior",
+        "main_vehicle_count": 1,
+        "observed": {
+          "make": "Audi",
+          "model_family": "Q3 S line",
+          "paint": "ivory white"
+        },
+        "fields": {
+          "make": "match",
+          "model": "match",
+          "paint": "match"
+        },
+        "plate": {
+          "visibility": "readable",
+          "digits": "1234567"
+        },
+        "plate_required": false,
+        "supported_by": [],
+        "reasons": [],
+        "action": "none"
+      },
+      {
+        "photo_id": "00000562-0000-4000-8000-000000000002",
+        "decision": "accepted",
+        "role": "detail",
+        "shot_type": "interior",
+        "main_vehicle_count": 1,
+        "observed": {
+          "make": null,
+          "model_family": null,
+          "paint": null
+        },
+        "fields": {
+          "make": "not_visible",
+          "model": "not_visible",
+          "paint": "not_visible"
+        },
+        "plate": {
+          "visibility": "not_visible",
+          "digits": null
+        },
+        "plate_required": false,
+        "supported_by": [
+          "00000561-0000-4000-8000-000000000001"
+        ],
+        "reasons": [],
+        "action": "none"
+      },
+      {
+        "photo_id": "00000563-0000-4000-8000-000000000003",
+        "decision": "rejected",
+        "role": "none",
+        "shot_type": "document_or_screenshot",
+        "main_vehicle_count": 0,
+        "observed": {
+          "make": null,
+          "model_family": null,
+          "paint": null
+        },
+        "fields": {
+          "make": "not_visible",
+          "model": "not_visible",
+          "paint": "not_visible"
+        },
+        "plate": {
+          "visibility": "not_visible",
+          "digits": null
+        },
+        "plate_required": false,
+        "supported_by": [],
+        "reasons": [
+          "screenshot_or_document"
+        ],
+        "action": "replace"
+      },
+      {
+        "photo_id": "00000564-0000-4000-8000-000000000004",
+        "decision": "rejected",
+        "role": "none",
+        "shot_type": "exterior",
+        "main_vehicle_count": 1,
+        "observed": {
+          "make": "Audi",
+          "model_family": "Q3 S line",
+          "paint": "black"
+        },
+        "fields": {
+          "make": "match",
+          "model": "match",
+          "paint": "conflict"
+        },
+        "plate": {
+          "visibility": "partial",
+          "digits": null
+        },
+        "plate_required": false,
+        "supported_by": [],
+        "reasons": [
+          "paint_conflict"
+        ],
+        "action": "replace"
+      }
+    ],
+    "limitations": [],
+    "paint_evidence": {
+      "outcome": "usable",
+      "paint": "ivory white",
+      "photo_indices": [
+        1
+      ],
+      "pairs": {
+        "photos_licence": "compatible",
+        "photos_registry": "compatible",
+        "licence_registry": "compatible"
+      }
+    }
+  }
+}
