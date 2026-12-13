@@ -74,3 +74,30 @@ export function useSpokenBadge(): (badge: BadgeColourOut) => string {
     return `${t("badges.car")}: ${headlines.car(badge, [], "full")}`;
   };
 }
+
+/** 059 RC-4: what a badge's tip lists, each item in one to three words: the Seller groups
+ * earned and any conflict, or the Car finding. Never a missing group, a count or advice. An
+ * older summary without its groups names only its level; a pre-051 one only its colour. */
+export function useBadgeTip(): (badge: BadgeColourOut | undefined) => string[] {
+  const t = useTranslations();
+
+  function sellerItems(badge: BadgeColourOut): string[] {
+    const earned =
+      badge.completed_groups?.map((group) => t(`badges.tip.groups.${group}`)) ??
+      (badge.seller_level ? [t("badges.tip.level", { level: badge.seller_level })] : []);
+    if (badge.colour === "red") return [...earned, t("badges.tip.conflict")];
+    return earned.length > 0 ? earned : [t("badges.tip.unverified")];
+  }
+
+  function carItem(badge: BadgeColourOut): string {
+    const key = `badges.tip.car.${badge.headline_code?.replace(/^car\./, "")}`;
+    return badge.headline_code && t.has(key) ? t(key) : t(`badge_colours.${badge.colour}`);
+  }
+
+  return (badge) => {
+    if (!badge) return [t("badges.tip.pending")];
+    if (!hasDisclosureLevel(badge)) return [t(`badge_colours.${badge.colour}`)];
+    const items = badge.badge === "seller" ? sellerItems(badge) : [carItem(badge)];
+    return badge.has_notice ? [...items, t("badges.tip.notices")] : items;
+  };
+}
