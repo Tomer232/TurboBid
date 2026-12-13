@@ -27,6 +27,10 @@ from agent.schemas import (
 # NF-18: a chunk is cut to this before the model sees it, and its quotes are checked
 # against the same cut text.
 CHUNK_TEXT_LIMIT = 1200
+# Spec 060 RI-5: a model statistics chunk is never cut, since a cut would drop figures and
+# denominators of the second language. Its fixed template stays under this length, and a
+# text that would not is withheld when stored (model_stats.store_model_stats).
+MODEL_STATS_TEXT_LIMIT = 2400
 
 FACT_ORIGINS = {
     FactSource.registry: "From the national vehicle registry.",
@@ -144,7 +148,7 @@ def chunk_source(
         return Source(
             id=f"chunk:{chunk_id}",
             kind=CitationKind.model_stats,
-            text=text[:CHUNK_TEXT_LIMIT],
+            text=text,
             note="Statistics about this car's model in the national registry, not about this car.",
         )
     heading = embedded_text.removesuffix(text).strip()

@@ -12,13 +12,14 @@ from unittest.mock import Mock
 import httpx
 import pytest
 from agent.models import Chunk, ChunkKind
+from agent.registry_client import RegistryClient
 from agent_testkit import (
     FakeBedrockRuntime,
     extracted,
     field,
     text_pdf,
 )
-from document_flow_testkit import migrated_agent_database, running_agent, through_http
+from document_flow_testkit import in_process, migrated_agent_database, running_agent, through_http
 from fastapi.testclient import TestClient
 from find_testkit import live_car
 from listing.models import Listing
@@ -89,6 +90,8 @@ def test_spec036_ac7_nightly_reevaluation_rebuilds_a_legacy_hybrid_card(
     db.commit()
 
     agent, model = reading_agent
+    # Spec 060: the nightly refresh reads the live listing's model statistics from here.
+    agent.app.state.registry = RegistryClient("http://testserver", transport=in_process(client))
     with closing(through_http(client)) as listing_http, closing(through_http(agent)) as agent_http:
         agent_client = AgentClient(agent_http)
         agent_client.store_listing_card(listing_id, old_card)

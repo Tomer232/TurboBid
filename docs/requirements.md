@@ -66,7 +66,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | G-10 | A car first registered before 2017 has no mileage or ownership rows. The card says so in words; it is not an error | M |
 | G-11 | The first load is a documented one-off command. The nightly load can also be started by hand. Both are safe to re-run | M |
 | G-12 | The ministry's list of licensed garages and test stations is loaded with the other datasets. It is used only to grade inspection reports and invoices (C-5). The Builder confirms the dataset id on day one; if it cannot be loaded, the Architect decides by ADR | M |
-| G-13 | Per-model statistics, recomputed after each load: recall campaigns per model, median mileage by model and age, share of each model that started as leasing or rental, typical owner count by age | S |
+| G-13 | After a successful load of all comparison inputs, publish dated Israeli model and registration-year cohorts, retaining prior counts. Show coverage, median last-test mileage and age, recorded ownership periods, original lease/rental markers, common colour and open recall matches under spec 060 | S |
 | G-14 | Day-one check, before anything else is built on the registry: the bulk files download from the course EC2 instance in us-east-1. If they do not, the Architect decides the fallback by ADR | M |
 
 ## 4. Listings (L)
@@ -157,7 +157,7 @@ The model reads documents. Code decides everything in this section.
 | C-16 | **Trust rank.** Red last. Order by disclosure level, then distinct routine service visits, then actual share of the requested claims period covered. A disclosed repaired accident alone cannot put a comparable documented listing below one with no evidence. Never show the internal score | M |
 | C-17 | **Dates.** Claims coverage stops at the issue date at the latest. Keep dated service history. Ask about a gap after 24 calendar months without a documented routine service during current ownership. Until then, an unearned service segment stays visible without prompting. A gap alone never proves missed work. Retain the 90-day inspection rule and nightly recheck | M |
 | C-18 | Only an original PDF with a text layer counts toward claims coverage, even when that layer is garbled (045 OR-1). A photo, or a PDF with a page without a text layer, does not complete the window, and the reason says so | S |
-| C-19 | Per-model statistics (G-13) appear beside the badges as context, labelled as about the model. They never change a colour | S |
+| C-19 | Per-model statistics (G-13) appear after seller plate lookup and beside listing badges as model context. They never change badge colours or serve as evidence about the individual car (060) | S |
 | C-20 | Compare gallery, licence and registry colour under 029. A photo discrepancy prompts private review. Model colour alone cannot penalise a seller. A supported registry change is context | S |
 | C-21 | Carry verified vehicle events across listings with dates, provenance and corrections. Earlier evidence cannot satisfy a new seller’s disclosure. Do not carry over seller statements, files, private identifiers, listing text or demo data (051) | M |
 | C-22 | A seller may correct or re-upload before proceeding. Explain the consequence of leaving a verified conflict unresolved. Retain hard blocks and independently established findings. Keep the correction dialogue private | M |

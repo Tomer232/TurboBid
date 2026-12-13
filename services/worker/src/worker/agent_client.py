@@ -10,8 +10,8 @@ Spec 004:
 - `DELETE /internal/v1/chunks/documents/{document_id}`: `204`, also when there were none.
 - `PUT /internal/v1/chunks/model-stats` body `{make_code, model_code, year}`: `200 {stored,
   embedded}` (G-13.b, spec 016 MS-3).
-- `POST /internal/v1/chunks/model-stats/refresh`: `200 {refreshed, removed}` (G-13.d, spec 016
-  MS-3); `409 embedding_model_mismatch`, `503 registry_unavailable`.
+- `POST /internal/v1/chunks/model-stats/refresh` body `{live_keys}`: `200 {refreshed, removed}`
+  (G-13.d, spec 016 MS-3, spec 060); `409 embedding_model_mismatch`, `503 registry_unavailable`.
 
 Spec 043:
 - `POST /internal/v1/documents/transcribe` body `{document_id, listing_id, s3_bucket, s3_key,
@@ -24,6 +24,7 @@ card store, raises AiUnavailable (006c O-4). Any other 4xx raises RejectedReques
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import asdict
 from typing import Any
 
@@ -164,7 +165,9 @@ class AgentClient:
         response = self._request("PUT", MODEL_STATS_PATH, json=asdict(key))
         require_status(response, 200, f"PUT {MODEL_STATS_PATH}")
 
-    def refresh_model_stats(self) -> None:
-        """G-13.d: re-render every stored model statistics chunk from the latest registry."""
-        response = self._request("POST", MODEL_STATS_REFRESH_PATH)
+    def refresh_model_stats(self, live_keys: Sequence[ModelKey]) -> None:
+        """G-13.d: re-render every stored model statistics chunk from the latest registry,
+        and (spec 060) restore the chunk of each live listing's model that qualifies again."""
+        body = {"live_keys": [asdict(key) for key in live_keys]}
+        response = self._request("POST", MODEL_STATS_REFRESH_PATH, json=body)
         require_status(response, 200, f"POST {MODEL_STATS_REFRESH_PATH}")

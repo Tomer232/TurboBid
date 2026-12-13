@@ -15,14 +15,16 @@ from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
 from listing.auth import DB
-from listing.models import Dataset, ModelStats
-from listing.registry import is_stale, lookup_plate, normalize_plate
+from listing.model_stats import internal_model_stats, listing_model_stats
+from listing.models import Dataset
+from listing.registry import LookupOutcome, is_stale, lookup_plate, normalize_plate
 from listing.registry_load import LoadInProgress, get_run, start_background_run
 from listing.registry_sources import DATASET_NAMES
 from listing.schemas import (
     LoadIn,
     LoadRunOut,
     LoadStartedOut,
+    ModelRef,
     ModelStatsOut,
     PlateLookupOut,
     RegistryStatusOut,
@@ -43,8 +45,16 @@ def get_plate(plate: str, db: DB, request: Request) -> PlateLookupOut:
         raise ProblemError(
             422, "invalid_plate", "A plate is 7 or 8 digits; dashes and spaces are ignored."
         )
-    result = lookup_plate(db, digits, request.app.state.settings.registry_stale_days)
-    return PlateLookupOut(outcome=result.outcome, plate=result.plate, car=result.car)
+    stale_days = request.app.state.settings.registry_stale_days
+    result = lookup_plate(db, digits, stale_days)
+    model_stats = (
+        listing_model_stats(db, result.car, stale_days)
+        if result.outcome is LookupOutcome.ok and result.car
+        else None
+    )
+    return PlateLookupOut(
+        outcome=result.outcome, plate=result.plate, car=result.car, model_stats=model_stats
+    )
 
 
 @router.get("/registry/status", response_model=RegistryStatusOut)
@@ -104,6 +114,7 @@ def load_status(run_id: uuid.UUID, request: Request) -> LoadRunOut:
         error=run["error"],
         started_at=run["started_at"],
         finished_at=run["finished_at"],
+        model_stats=run["model_stats"],
     )
 
 
@@ -114,21 +125,18 @@ def load_status(run_id: uuid.UUID, request: Request) -> LoadRunOut:
 )
 def model_stats(
     db: DB,
+    request: Request,
     make_code: Annotated[str, Query(min_length=1, max_length=20)],
     model_code: Annotated[str, Query(min_length=1, max_length=20)],
     year: Annotated[int, Query(ge=1900, le=2100)],
 ) -> ModelStatsOut:
-    """G-13: one model's statistics, for agent-service. Models under 30 cars have none."""
-    row = db.get(ModelStats, (make_code, model_code, year))
-    if row is None:
-        raise ProblemError(404, "no_stats", "No statistics for this model.")
-    return ModelStatsOut(
-        make_code=row.make_code,
-        model_code=row.model_code,
-        year=row.year,
-        car_count=row.car_count,
-        recall_campaigns=row.recall_campaigns,
-        median_last_test_km=row.median_last_test_km,
-        leasing_or_rental_share=row.leasing_or_rental_share,
-        median_owner_count=row.median_owner_count,
+    """G-13, spec 060: one model key's published comparison, for agent-service. A key with no
+    publishable cohort, an ambiguous key, a pre-060 row and an expired one all have none."""
+    stats = internal_model_stats(
+        db,
+        ModelRef(make_code=make_code, model_code=model_code, year=year),
+        request.app.state.settings.registry_stale_days,
     )
+    if stats is None:
+        raise ProblemError(404, "no_stats", "No statistics for this model.")
+    return stats

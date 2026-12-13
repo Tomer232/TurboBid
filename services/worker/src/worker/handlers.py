@@ -25,7 +25,13 @@ from worker.checks import (
     run_live_document_check,
 )
 from worker.email_topic import EmailTopic
-from worker.listing_client import CloseOutcome, ListingClient, LiveDocumentCheck, UnexpectedResponse
+from worker.listing_client import (
+    CloseOutcome,
+    ListingClient,
+    LiveDocumentCheck,
+    ModelKey,
+    UnexpectedResponse,
+)
 from worker.messages import InvalidPayload, Message, payload_id
 from worker.notifications import (
     handle_user_created,
@@ -39,6 +45,7 @@ from worker.notifications import (
     notify_question_for_seller,
 )
 from worker.scheduling import AuctionCloseScheduler
+from worker.service_client import ServiceUnavailable
 from worker.timeutil import ceil_to_second, parse_utc, utcnow
 from worker.visibility import EXTEND_EVERY_SECONDS, keep_visible
 
@@ -261,12 +268,36 @@ def store_model_stats_chunk(message: Message, deps: Deps) -> None:
 
 def refresh_model_stats_chunks(message: Message, deps: Deps) -> None:
     """Spec 016 MS-3 (G-13.d): after the nightly re-evaluation, re-render every model
-    statistics chunk from the latest registry statistics. Never changes a listing.
+    statistics chunk from the latest registry statistics. Spec 060: the live listings' model
+    keys go with it, so a model whose figures were withheld for a while gets its chunk back
+    once it qualifies again, without another listing going live. Never changes a listing.
 
     Twice is harmless: agent-service re-embeds a chunk only when its text changed (NF-6).
     """
-    deps.agent.refresh_model_stats()
-    log.info("model statistics chunks refreshed", extra={"request_id": message.request_id})
+    live_keys = live_model_keys(deps.listing)
+    deps.agent.refresh_model_stats(live_keys)
+    log.info(
+        "model statistics chunks refreshed",
+        extra={"request_id": message.request_id, "live_keys": len(live_keys)},
+    )
+
+
+def live_model_keys(listings: ListingClient) -> list[ModelKey]:
+    """Each live listing's model key, once. A listing that cannot be read is left out and
+    logged, so the stored chunks are still refreshed."""
+    keys: dict[ModelKey, None] = {}
+    for listing_id in listings.live_listing_ids():
+        try:
+            listing = listings.get_listing(listing_id)
+        except (ServiceUnavailable, UnexpectedResponse) as exc:
+            log.warning(
+                "live listing unreadable; its model key is left out",
+                extra={"listing_id": listing_id, "error": type(exc).__name__},
+            )
+            continue
+        if listing is not None and listing.status == "live" and listing.model_key is not None:
+            keys[listing.model_key] = None
+    return list(keys)
 
 
 def handle_registry_sync(message: Message, deps: Deps) -> None:

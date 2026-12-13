@@ -292,16 +292,43 @@ WITHOUT_WORKING_LANGFUSE = pytest.mark.parametrize(
 # ---------- listing-service ----------
 
 
+STATS_DATE = "2026-12-12"
+# The load run that published STATS_DATE's comparison (spec 060).
+STATS_REVISION = "7e57a000-0000-4000-8000-000000000001"
+
+
 def stats_row(make_code: str = "413", model_code: str = "1092", year: int = 2019, **overrides):
+    """listing-service's published comparison for one model key (spec 060)."""
     row = {
         "make_code": make_code,
         "model_code": model_code,
         "year": year,
+        "commercial_name": "COROLLA",
+        "model_type": "P",
         "car_count": 4821,
-        "recall_campaigns": 3,
+        "variant_car_count": 3100,
+        "data_date": STATS_DATE,
+        "revision": STATS_REVISION,
+        "built_at": "2026-12-12T03:00:00Z",
+        "fresh_until": "2026-12-15",
+        "previous_data_date": "2026-12-11",
+        "car_count_change": -3,
+        "km_reading_count": 4100,
+        "no_test_count": 12,
+        "km_unavailable_count": 709,
+        "mileage_withheld_reason": None,
         "median_last_test_km": 87250,
-        "leasing_or_rental_share": 0.37,
+        "median_test_age_months": 61.5,
+        "timeline_count": 4700,
         "median_owner_count": 2.5,
+        "mileage_row_count": 4600,
+        "leasing_or_rental_count": 1702,
+        "leasing_or_rental_share": 0.37,
+        "open_recall_vehicles": 812,
+        "recall_campaigns": 3,
+        "colour_code": "white",
+        "colour_count": 2300,
+        "colour_recognized": 4790,
     }
     row.update(overrides)
     return row
