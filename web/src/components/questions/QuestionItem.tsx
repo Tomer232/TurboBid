@@ -7,7 +7,7 @@ import { BIDI_TAGS } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
-import type { QuestionOut } from "@/lib/api/types";
+import type { DocumentType, QuestionOut } from "@/lib/api/types";
 import { Answer } from "./Answer";
 import { EditReplyForm } from "./EditReplyForm";
 import { NotProvided } from "./NotProvided";
@@ -26,6 +26,9 @@ export function questionAnchor(questionId: string): string {
 interface QuestionItemProps {
   question: QuestionOut;
   factSources: Map<string, FactSource>;
+  /** 059D BA-4: the document that would answer, from the seller's private awaiting-reply
+   * route; the public question always carries null. */
+  suggestedDocumentType: DocumentType | null;
   /** True for the listing's seller: a question waiting for a reply gets a reply box. */
   canReply: boolean;
   /** Spec 033 QM-10: true for the seller of a live listing; their reply gets Edit reply. */
@@ -52,6 +55,7 @@ interface QuestionItemProps {
 export function QuestionItem({
   question,
   factSources,
+  suggestedDocumentType,
   canReply,
   canEditReply,
   canRemove,
@@ -110,7 +114,7 @@ export function QuestionItem({
         {question.status === "not_provided" && (
           <NotProvided language={question.language} />
         )}
-        {awaitingReply && canReply && <SellerSuggestion documentType={question.suggested_document_type} />}
+        {awaitingReply && canReply && <SellerSuggestion documentType={suggestedDocumentType} />}
         {awaitingReply && canReply && (
           <ReplyForm
             questionId={question.id}

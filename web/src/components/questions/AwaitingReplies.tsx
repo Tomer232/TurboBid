@@ -51,6 +51,7 @@ export function AwaitingReplies() {
               key={item.id}
               question={replies[item.id] ?? item}
               factSources={NO_FACT_SOURCES}
+              suggestedDocumentType={item.suggested_document_type}
               canReply
               canEditReply={false}
               canRemove

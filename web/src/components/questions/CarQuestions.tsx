@@ -5,9 +5,10 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { SkipToChatBar } from "@/components/chat/ChatBar";
 import { useConversationSubject } from "@/components/conversation/ConversationProvider";
 import { useSession } from "@/components/session/SessionProvider";
-import type { QuestionOut } from "@/lib/api/types";
+import type { DocumentType, QuestionOut } from "@/lib/api/types";
 import type { ComparedCar } from "@/lib/conversation";
 import { AskBar } from "./AskBar";
+import { useSellerSuggestions } from "./useSellerSuggestions";
 
 interface ListingQuestions {
   /** The published questions, newest first. */
@@ -17,6 +18,9 @@ interface ListingQuestions {
   dropQuestion: (questionId: string) => void;
   /** Spec 033 QM-5, QM-9: only a live car's questions can be removed or replies edited. */
   live: boolean;
+  /** 059D BA-4: for the listing's seller only, the document that would answer each question
+   * waiting for their reply, by question id. Empty for everyone else. */
+  sellerSuggestions: ReadonlyMap<string, DocumentType>;
 }
 
 const ListingQuestionsContext = createContext<ListingQuestions | null>(null);
@@ -47,6 +51,7 @@ export function CarQuestions({ listingId, sellerId, live, initialQuestions, car,
   const t = useTranslations("chat");
   const { user } = useSession();
   const [questions, setQuestions] = useState(initialQuestions);
+  const sellerSuggestions = useSellerSuggestions(listingId, sellerId);
   const showsBar = live && user?.id !== sellerId;
   useConversationSubject({ kind: "listing", listingId, title: car.title, canAsk: showsBar }, car);
 
@@ -63,7 +68,7 @@ export function CarQuestions({ listingId, sellerId, live, initialQuestions, car,
   }
 
   return (
-    <ListingQuestionsContext.Provider value={{ questions, replaceQuestion, dropQuestion, live }}>
+    <ListingQuestionsContext.Provider value={{ questions, replaceQuestion, dropQuestion, live, sellerSuggestions }}>
       {showsBar && <SkipToChatBar label={t("skip_to_question_bar")} />}
       {children}
       {showsBar && <AskBar key={listingId} listingId={listingId} title={car.title} onAsked={addQuestion} />}

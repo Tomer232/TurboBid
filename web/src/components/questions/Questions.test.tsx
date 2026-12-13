@@ -18,6 +18,10 @@ import { AwaitingReplies } from "./AwaitingReplies";
 import { CarQuestions } from "./CarQuestions";
 import { QuestionsSection } from "./QuestionsSection";
 
+// These tests count and order the page's requests for replies and removals. The seller's read of
+// their private suggestions has its own tests in BuyerAnswers.test.tsx (059D BA-4).
+vi.mock("./useSellerSuggestions", () => ({ useSellerSuggestions: () => new Map() }));
+
 const NOW = Date.parse("2026-12-05T10:00:00Z");
 const LISTING = liveListing(NOW);
 const BUYER: UserOut = { id: "7d1c3f3e-0000-4000-8000-000000000002", display_name: "Avi Buyer", locale: "en" };

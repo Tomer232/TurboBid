@@ -66,6 +66,35 @@ test("AC-36: a buyer asks, the seller replies from my listings, the buyer sees t
   await expect(replied.getByTestId("seller-reply")).toContainText("אין שעבוד על הרכב.");
 });
 
+test("059D BA-4: on the car page the seller alone gets the suggestion, from the private route", async ({ page }) => {
+  await signIn(page, BUYER_ACCOUNT, "en", LIVE_LISTING);
+  await ask(page, "Is there a lien on the car?");
+  const asked = questionItem(page, "Is there a lien on the car?");
+  await expect(asked).toHaveAttribute("data-question-status", "not_provided");
+  await expect(asked.getByTestId("seller-suggestion")).toHaveCount(0);
+
+  // A visitor reads the redacted public list and never the seller's route.
+  await page.context().clearCookies();
+  const privateReads: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.url().endsWith("/users/me/questions/awaiting-reply")) privateReads.push(sent.url());
+  });
+  await page.goto(`/en${LIVE_LISTING}`);
+  const listed = (await (await page.request.get(`/api/listing${LIVE_LISTING}/questions`)).json()) as {
+    items: { text: string; suggested_document_type: string | null }[];
+  };
+  expect(listed.items.find((item) => item.text === "Is there a lien on the car?")?.suggested_document_type).toBeNull();
+  await expect(questionItem(page, "Is there a lien on the car?").getByTestId("seller-suggestion")).toHaveCount(0);
+  expect(privateReads).toHaveLength(0);
+
+  await signIn(page, SELLER_ACCOUNT, "en", LIVE_LISTING);
+  const waiting = questionItem(page, "Is there a lien on the car?");
+  await expect(waiting.getByTestId("seller-suggestion")).toHaveText("מוצג רק לך. מסמך שיענה על השאלה: דוח תביעות ביטוח.");
+  await expect(waiting.getByLabel("התשובה שלך")).toBeVisible();
+  // Only questions still waiting for the seller carry one; an answered question never does.
+  await expect(page.locator('li[data-question-status="answered"] [data-testid="seller-suggestion"]')).toHaveCount(0);
+});
+
 /** Spec 030 AC-6: the fuel question in each language, and the registry line the answer shows. */
 const FUEL_QUESTIONS = {
   en: {

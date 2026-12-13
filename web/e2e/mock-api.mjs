@@ -823,10 +823,16 @@ const PUBLISHED_QUESTION_STATUSES = new Set([
   "accepted_by_seller",
 ]);
 
+/** 059D BA-4: the listing-service sends the document that would answer only on the seller's
+ * own routes, so the public list and the asker's answer carry null. */
+function publicQuestion(stored) {
+  return { ...stored, suggested_document_type: null };
+}
+
 function listQuestions(response, listing) {
-  const items = state.questions.filter(
-    (candidate) => candidate.listing_id === listing.id && PUBLISHED_QUESTION_STATUSES.has(candidate.status),
-  );
+  const items = state.questions
+    .filter((candidate) => candidate.listing_id === listing.id && PUBLISHED_QUESTION_STATUSES.has(candidate.status))
+    .map(publicQuestion);
   send(response, 200, { items, page: 1, page_size: 100, total: items.length });
 }
 
@@ -855,7 +861,7 @@ async function ask(request, response, listing, user) {
     asker_display_name: user.display_name,
   };
   state.questions.unshift(asked);
-  send(response, 201, asked);
+  send(response, 201, publicQuestion(asked));
 }
 
 async function reply(request, response, questionId, user) {
