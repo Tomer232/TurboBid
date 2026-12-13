@@ -44,20 +44,22 @@ def _model_family_code(car: dict[str, Any]) -> str | None:
     return compact(car.get("commercial_name")) or None
 
 
-def _fuel(car: dict[str, Any], specs: dict[str, Any]) -> str | None:
-    """The fuel find's filter would place the car under, hybrids by their drive technology.
-    An electric record that also names a hybrid drive matches no fuel filter in find, so it
-    is null here too."""
+def _fuel_codes(car: dict[str, Any], specs: dict[str, Any]) -> tuple[str | None, str | None]:
+    """The fuel find's filter would place the car under, hybrids by their drive technology,
+    and the base fuel find's plain filter also admits it under (ADR 015, 13 December
+    amendment). A petrol record with a hybrid drive is `hybrid_petrol` that also matches
+    petrol; a record registered as `hybrid_petrol` matches the hybrid only. An electric
+    record that also names a hybrid drive matches no fuel filter in find, so it is null."""
     try:
         fuel = Fuel(car.get("fuel"))
     except ValueError:
-        return None
+        return None, None
     hybrid_drive = drive_technology_of(specs) in HYBRID_DRIVE_TECHNOLOGIES
     if fuel is Fuel.electric and hybrid_drive:
-        return None
+        return None, None
     if fuel in HYBRID_FUEL_BY_BASE and hybrid_drive:
-        return HYBRID_FUEL_BY_BASE[fuel].value
-    return fuel.value
+        return HYBRID_FUEL_BY_BASE[fuel].value, fuel.value
+    return fuel.value, None
 
 
 def _gearbox(specs: dict[str, Any]) -> str | None:
@@ -71,13 +73,15 @@ def match_facts(db: Session, listing: Listing) -> dict[str, Any]:
     specs = car.get("specs") or {}
     body_type = body_type_of(specs.get("body_type_he"))
     seats = db.scalar(select(seat_count()).where(Listing.id == listing.id))
+    fuel, also_matches_fuel = _fuel_codes(car, specs)
     return {
         "version": MATCH_VERSION,
         "body_type": body_type.value if body_type else None,
         "make_code": _make_code(car),
         "model_family_code": _model_family_code(car),
         "year": listing.car_year,
-        "fuel": _fuel(car, specs),
+        "fuel": fuel,
+        "also_matches_fuel": also_matches_fuel,
         "gearbox": _gearbox(specs),
         "seats": seats,
     }

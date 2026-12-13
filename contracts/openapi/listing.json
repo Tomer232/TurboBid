@@ -4767,6 +4767,22 @@
         "additionalProperties": false,
         "description": "Public match facts, version 1. Codes are the canonical strings find uses, never\nlocalized labels; null means the snapshot does not carry the fact, and a null never\nsatisfies a constrained watch.",
         "properties": {
+          "also_matches_fuel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "petrol",
+                  "diesel"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The base fuel a plain fuel search also admits the car under: `petrol` or `diesel` for a petrol or diesel record whose hybrid drive makes `fuel` its hybrid, null otherwise, including for a car registered as a hybrid. A watch matches a fuel when it equals `fuel` or this value, and excludes the car when either is excluded. Absent on events stored before it was added, which reads as null",
+            "title": "Also Matches Fuel"
+          },
           "body_type": {
             "anyOf": [
               {
@@ -10243,7 +10259,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 32,
                   "type": "string"
                 },
                 {
@@ -10260,7 +10275,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "maxLength": 32,
                   "type": "string"
                 },
                 {
@@ -10574,6 +10588,22 @@
                 "additionalProperties": false,
                 "description": "Public match facts, version 1. Codes are the canonical strings find uses, never\nlocalized labels; null means the snapshot does not carry the fact, and a null never\nsatisfies a constrained watch.",
                 "properties": {
+                  "also_matches_fuel": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "petrol",
+                          "diesel"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The base fuel a plain fuel search also admits the car under: `petrol` or `diesel` for a petrol or diesel record whose hybrid drive makes `fuel` its hybrid, null otherwise, including for a car registered as a hybrid. A watch matches a fuel when it equals `fuel` or this value, and excludes the car when either is excluded. Absent on events stored before it was added, which reads as null",
+                    "title": "Also Matches Fuel"
+                  },
                   "body_type": {
                     "anyOf": [
                       {

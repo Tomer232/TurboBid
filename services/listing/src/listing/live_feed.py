@@ -40,7 +40,7 @@ RING_SIZE = 1024
 POLL_SECONDS = 0.1
 PRUNE_INTERVAL_SECONDS = 5 * 60
 MAX_STREAMS = 300
-_CURSOR = re.compile(r"^[0-9]{1,18}$")
+_CURSOR = re.compile(r"[0-9]{1,18}")
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,7 @@ def cursor_text(position: int) -> str:
 
 def parse_cursor(value: str | None) -> int | None:
     """A cursor this service issued, or None for anything else."""
-    if value is None or not _CURSOR.match(value):
+    if value is None or not _CURSOR.fullmatch(value):
         return None
     return int(value)
 
@@ -88,7 +88,7 @@ def feed_event(row: PublicEvent) -> FeedEvent:
 
 
 def read_marks(db: Session) -> FeedMarks:
-    row = db.get(PublicEventCursor, 1)
+    row = db.get(PublicEventCursor, 1, populate_existing=True)
     assert row is not None, "migration 0035 creates the cursor row"
     return FeedMarks(row.position, row.pruned_through)
 

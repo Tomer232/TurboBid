@@ -1963,6 +1963,14 @@ class MatchFactsV1(BaseModel):
         description="A petrol or diesel car with a hybrid drive is `hybrid_petrol` or "
         "`hybrid_diesel`; an electric record that names a hybrid drive is null"
     )
+    also_matches_fuel: Literal["petrol", "diesel"] | None = Field(
+        default=None,
+        description="The base fuel a plain fuel search also admits the car under: `petrol` "
+        "or `diesel` for a petrol or diesel record whose hybrid drive makes `fuel` its "
+        "hybrid, null otherwise, including for a car registered as a hybrid. A watch matches "
+        "a fuel when it equals `fuel` or this value, and excludes the car when either is "
+        "excluded. Absent on events stored before it was added, which reads as null",
+    )
     gearbox: Gearbox | None
     seats: int | None
 

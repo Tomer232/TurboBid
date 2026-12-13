@@ -31,7 +31,9 @@ from test_live_events import _bid, _live_via, _wait_ready
 OBSERVERS = 29
 FIXTURE_LISTINGS = 200
 ACCEPTED_BIDS = 100
+TABS = OBSERVERS + 1
 SOAK_SECONDS = float(os.environ.get("LIVE_SOAK_SECONDS", "20"))
+DRAIN_SECONDS = 10.0
 
 
 def percentile(values: list[float], share: float) -> float:
@@ -166,21 +168,68 @@ def test_f3_thirty_tabs_one_hundred_alternating_bids(busy_server):
             client.close()
 
 
+def delivery_problems(placed: list[str], received: dict[int, list[str]], tabs: int) -> list[str]:
+    """Why the soak's delivery fails, or nothing: a nonempty run, and every one of `tabs`
+    tabs saw exactly the committed bids, each once, in commit order, across reconnects."""
+    problems = [] if placed else ["no bid was accepted"]
+    missing = sorted(set(range(tabs)) - set(received))
+    if missing:
+        problems.append(f"no history for tabs {missing}")
+    for index, ids in sorted(received.items()):
+        if ids != placed:
+            problems.append(f"tab {index} saw {len(ids)} bids, not the {len(placed)} committed")
+    return problems
+
+
+def drain(reader: SseReader, seen: list[str], final: str | None) -> None:
+    """Wait, at most DRAIN_SECONDS, until the tab has seen the final committed bid."""
+    reader.wait_for(
+        lambda frames: (
+            final is None or final in seen or any(f.data.get("bid_id") == final for f in frames)
+        ),
+        timeout=DRAIN_SECONDS,
+    )
+
+
+@pytest.mark.nodb
+def test_delivery_problems_catch_a_lost_first_last_or_whole_history():
+    placed = ["a", "b", "c"]
+    complete = {0: ["a", "b", "c"], 1: ["a", "b", "c"]}
+    assert delivery_problems(placed, complete, 2) == []
+    for received in (
+        {0: ["b", "c"], 1: ["a", "b", "c"]},  # the first bid lost
+        {0: ["a", "b"], 1: ["a", "b", "c"]},  # the last bid lost
+        {0: [], 1: ["a", "b", "c"]},  # a tab that saw nothing
+        {1: ["a", "b", "c"]},  # a tab with no history at all
+        {0: ["a", "b", "b", "c"], 1: ["a", "b", "c"]},  # a duplicate
+        {0: ["a", "c", "b"], 1: ["a", "b", "c"]},  # out of order
+    ):
+        assert delivery_problems(placed, received, 2), received
+    assert delivery_problems([], {0: [], 1: []}, 2) == ["no bid was accepted"]
+
+
 def test_f3_soak_connect_disconnect_without_leaks(busy_server):
+    """Thirty tabs open a first stream before any bid, then reconnect at random with their
+    last cursor while two buyers bid. After the writes stop, each tab drains through the
+    final commit, within DRAIN_SECONDS, and must have seen exactly the committed bids."""
     server = busy_server
     seller = signed_in_client(server.base_url, "Seller")
     listing_id = _live_via(server, seller, "7654321")
     bidders = [signed_in_client(server.base_url, name) for name in ("Dana", "Omer")]
-    stop = threading.Event()
+    stop_writes = threading.Event()
+    writes_done = threading.Event()
+    all_ready = threading.Barrier(TABS + 1, timeout=30)
     placed: list[str] = []
     bid_seconds: list[float] = []
-    received: dict[int, list[str]] = {i: [] for i in range(30)}
+    received: dict[int, list[str]] = {}
     reconnects = [0]
     failures: list[str] = []
+    readers: list[SseReader] = []
 
     def bidding() -> None:
+        all_ready.wait()
         price, turn = 50_000, 0
-        while not stop.is_set():
+        while not stop_writes.is_set():
             started = time.perf_counter()
             resp = bidders[turn % 2].post(
                 f"/api/v1/listings/{listing_id}/bids", json={"amount": price}
@@ -191,32 +240,49 @@ def test_f3_soak_connect_disconnect_without_leaks(busy_server):
                 return
             placed.append(resp.json()["id"])
             price, turn = price + 500, turn + 1
-            stop.wait(0.5)
+            stop_writes.wait(0.5)
 
     def tab(index: int) -> None:
         resume: str | None = None
         rng = random.Random(index)
-        while not stop.is_set():
+        seen: list[str] = []
+        drained = False
+        while not drained:
             reader = SseReader(server.base_url, last_event_id=resume, name=f"soak{index}")
+            readers.append(reader)
             reader.start()
             if not reader.wait_for(lambda f: any(x.event == "ready" for x in f), timeout=10):
-                failures.append(f"tab {index} not ready: {reader.status} {reader.error}")
                 reader.close()
-                return
-            stop.wait(rng.uniform(0.5, 3.0))
-            reader.close()
-            if any(f.event == "reset" for f in reader.frames):
+                raise AssertionError(f"tab {index} not ready: {reader.status} {reader.error}")
+            if resume is None:
+                all_ready.wait()
+            if not writes_done.wait(rng.uniform(0.5, 3.0)):
+                reader.close()
+            else:
+                drain(reader, seen, placed[-1] if placed else None)
+                reader.close()
+                drained = True
+            if reader.error is not None:
+                raise AssertionError(f"tab {index}: {reader.error!r}")
+            if reader.events("reset"):
                 failures.append(f"tab {index} reset")
-            received[index].extend(f.data["bid_id"] for f in reader.events("bid.accepted"))
+            seen.extend(f.data["bid_id"] for f in reader.events("bid.accepted"))
             resume = reader.last_id
             reconnects[0] += 1
+        received[index] = seen
+
+    def recorded(target, *args: Any) -> None:
+        try:
+            target(*args)
+        except BaseException as exc:  # noqa: BLE001 - every background failure fails the test
+            failures.append(f"{target.__name__}{args}: {exc!r}")
+            all_ready.abort()
 
     samples: list[dict[str, Any]] = []
-    workers = [threading.Thread(target=bidding)] + [
-        threading.Thread(target=tab, args=(i,)) for i in range(30)
-    ]
+    bidder = threading.Thread(target=recorded, args=(bidding,))
+    tabs = [threading.Thread(target=recorded, args=(tab, i)) for i in range(TABS)]
     started = time.monotonic()
-    for worker in workers:
+    for worker in [bidder, *tabs]:
         worker.start()
     try:
         while time.monotonic() - started < SOAK_SECONDS and not failures:
@@ -234,34 +300,33 @@ def test_f3_soak_connect_disconnect_without_leaks(busy_server):
                 }
             )
     finally:
-        stop.set()
-        for worker in workers:
-            worker.join(30)
+        stop_writes.set()
+        bidder.join(30)
+        writes_done.set()  # `placed` is final: every tab now drains through its last bid
+        for worker in tabs:
+            worker.join(DRAIN_SECONDS + 30)
+    leftover = [w.name for w in [bidder, *tabs] if w.is_alive()]
+    leftover += [r.name for r in readers if r._thread.is_alive()]
     deadline = time.monotonic() + 5
     while server.hub.open_streams and time.monotonic() < deadline:
         time.sleep(0.05)
 
-    # Every tab saw every bid committed while it was connected or before it resumed, once
-    # each, in order: the replay after each reconnect filled the gap exactly.
-    last_seen = {i: ids[-1] for i, ids in received.items() if ids}
-    for index, ids in received.items():
-        assert len(ids) == len(set(ids)), f"tab {index} saw a bid twice"
-        if ids:
-            assert ids == placed[placed.index(ids[0]) : placed.index(ids[0]) + len(ids)], index
     measured = {
         "soak_seconds": SOAK_SECONDS,
         "accepted_bids": len(placed),
         "reconnects": reconnects[0],
+        "tabs_with_complete_history": sum(ids == placed for ids in received.values()),
         "bid_api_p95_s": percentile(bid_seconds, 0.95) if bid_seconds else None,
         "bid_api_max_s": max(bid_seconds) if bid_seconds else None,
         "open_streams_after": server.hub.open_streams,
         "pool_checked_out_after": server.app.state.engine.pool.checkedout(),
         "pool_size": server.app.state.engine.pool.size(),
-        "tabs_with_bids": len(last_seen),
         "samples": samples,
     }
     record_evidence("f3_soak", measured)
     assert not failures, failures
+    assert not leftover, leftover
+    assert delivery_problems(placed, received, TABS) == [], measured
     assert measured["open_streams_after"] == 0
     assert measured["pool_checked_out_after"] == 0
     assert all(s["ring"] <= server.hub._ring.maxlen for s in samples)

@@ -13,18 +13,24 @@ from typing import Any
 
 import pytest
 from listing.listing_filters import constraint_conditions, filter_conditions
+from listing.live_feed import LiveHub
 from listing.live_match import MAKE_KEYS, make_key
 from listing.models import BodyType, Listing, PublicEvent
 from listing.schemas import FindConstraints, FindFilters, MatchFactsV1
 from listing.sports_cars import compact
 from listing_testkit import make_live, sign_up
-from live_testkit import add_registry_car
-from sqlalchemy import Engine, and_, select
+from live_testkit import PUBLICATIONS_PATH, add_registry_car
+from sqlalchemy import Engine, and_, func, select
 from sqlalchemy.orm import Session
+from test_live_replay import Tab, run_hub
 
 PARITY = json.loads(
     (Path(__file__).parent / "fixtures" / "live" / "match_v1_parity.json").read_text("utf-8")
 )
+
+
+HYBRID_OF = {"petrol": "hybrid_petrol", "diesel": "hybrid_diesel"}
+UNKNOWN_FUEL = {car["id"] for car in PARITY["cars"] if car["facts"]["fuel"] is None}
 
 
 def browser_match(facts: dict[str, Any], watch: dict[str, Any]) -> bool:
@@ -38,8 +44,13 @@ def browser_match(facts: dict[str, Any], watch: dict[str, Any]) -> bool:
         checks.append(code is not None and re.match(rule, code) is not None)
     if "body_type" in watch:
         checks.append(facts["body_type"] in watch["body_type"])
+    fuels = {facts["fuel"], facts["also_matches_fuel"]} - {None}
     if "fuel" in watch:
-        checks.append(facts["fuel"] in watch["fuel"])
+        checks.append(facts["fuel"] is not None and bool(fuels & set(watch["fuel"])))
+    if "exclude_fuel" in watch:
+        excluded = set(watch["exclude_fuel"])
+        excluded |= {HYBRID_OF[fuel] for fuel in excluded if fuel in HYBRID_OF}
+        checks.append(facts["fuel"] is not None and not fuels & excluded)
     if "gearbox" in watch:
         checks.append(facts["gearbox"] == watch["gearbox"])
     if "min_seats" in watch:
@@ -65,6 +76,7 @@ def find_conditions(watch: dict[str, Any]) -> list:
         makes=[watch["make"]] if "make" in watch else None,
         models=[watch["model"]] if "model" in watch else None,
         max_year=watch.get("max_year"),
+        exclude_fuel=watch.get("exclude_fuel"),
     )
     return filter_conditions(filters) + constraint_conditions(constraints)
 
@@ -101,8 +113,48 @@ def test_watches_agree_with_find_on_identical_facts(parity_cars, db: Session):
         assert found_cars == sorted(case["find"]), watch
 
         matched = sorted(car_id for car_id, f in facts.items() if browser_match(f, watch))
-        expected = sorted(set(case["find"]) - set(case.get("find_only", [])))
-        assert matched == expected, watch
+        expected = set(case["find"])
+        if "exclude_fuel" in watch:
+            # A watch never admits an unknown fuel; find's exclusion lets an electric record
+            # with a conflicting hybrid drive through (ADR 015, 13 December amendment).
+            expected -= UNKNOWN_FUEL
+        assert matched == sorted(expected), watch
+
+
+def test_both_hybrid_sources_differ_only_in_the_base_fuel_they_also_match():
+    facts = {car["id"]: car["facts"] for car in PARITY["cars"]}
+    for drive, registered, base in (
+        ("toyota_petrol_hybrid_drive", "toyota_registry_hybrid_fuel", "petrol"),
+        ("diesel_hybrid_drive", "registry_hybrid_diesel_fuel", "diesel"),
+    ):
+        assert facts[drive]["fuel"] == facts[registered]["fuel"] == HYBRID_OF[base]
+        assert facts[drive]["also_matches_fuel"] == base
+        assert facts[registered]["also_matches_fuel"] is None
+    assert facts["electric_naming_plug_in"]["fuel"] is None
+    assert facts["unknown_fuel"]["fuel"] is None
+    assert all(f["also_matches_fuel"] is None for f in facts.values() if f["fuel"] is None)
+
+
+def test_recent_list_and_stream_carry_the_same_facts(parity_cars, client, engine, clock, db):
+    expected = {parity_cars[car["id"]]: car["facts"] for car in PARITY["cars"]}
+    first = db.scalar(select(func.min(PublicEvent.position)))
+    recent = client.get(PUBLICATIONS_PATH, params={"limit": 50}).json()["items"]
+    assert {item["listing_id"]: item["match"] for item in recent} == expected
+
+    async def scenario(hub: LiveHub) -> None:
+        tab = Tab(hub, engine, clock, str(first - 1))
+        try:
+            await tab.until(lambda f: any(x.event == "ready" for x in f))
+            streamed = {
+                f.data["listing_id"]: f.data["match"]
+                for f in tab.frames
+                if f.event == "listing.live"
+            }
+            assert streamed == expected
+        finally:
+            await tab.close()
+
+    run_hub(engine, clock, scenario)
 
 
 @pytest.mark.nodb
@@ -116,6 +168,13 @@ def test_several_factory_codes_share_one_make_key_and_keys_are_canonical():
     assert make_key("Lynk & Co") == "lynk_co"
     assert all(re.fullmatch(r"[0-9a-z_]+", key) for key in MAKE_KEYS)
     assert len(MAKE_KEYS) == len(set(MAKE_EN.values()))  # no two makes share a key
+
+
+@pytest.mark.nodb
+def test_an_old_stored_event_without_the_added_field_reads_as_null():
+    facts = dict(PARITY["cars"][0]["facts"])
+    del facts["also_matches_fuel"]
+    assert MatchFactsV1.model_validate(facts).also_matches_fuel is None
 
 
 @pytest.mark.nodb
@@ -143,3 +202,6 @@ def test_vocabulary_is_the_frozen_adr_015_list():
         "lpg",
     ]
     assert defs["Gearbox"]["enum"] == ["automatic", "manual"]
+    also = schema["properties"]["also_matches_fuel"]
+    assert {"enum": ["petrol", "diesel"], "type": "string"} in also["anyOf"]
+    assert also["default"] is None

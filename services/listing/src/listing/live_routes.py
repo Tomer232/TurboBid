@@ -53,6 +53,8 @@ RECENT_WINDOW = timedelta(minutes=30)
 NO_STORE = {"Cache-Control": "no-store"}
 STREAM_HEADERS = {**NO_STORE, "X-Accel-Buffering": "no"}
 Cursor = Annotated[str | None, Query(max_length=32)]
+# Unbounded here: the stream answers any cursor it never issued, however long, with `reset`.
+StreamCursor = Annotated[str | None, Query()]
 
 
 def _frame(event: str, cursor: str, data: dict[str, Any]) -> bytes:
@@ -111,11 +113,16 @@ class FeedStream:
             self._hub.close_stream()
 
     async def _catch_up(self, start: int | None) -> AsyncIterator[bytes]:
-        """Stored events after `start` in pages, oldest first, up to the high-water mark
-        read with each page. A position that cannot be replayed gives one `reset` instead."""
-        after = start
+        """Stored events after `start` in pages, oldest first, through the high-water mark
+        read with the first page. Once drained the stream stands at that mark, even when
+        its last positions hold no row: a repeated change takes a position without writing
+        one, and deleting a listing deletes its events. A position that cannot be replayed,
+        or that retention passes during the replay, gives one `reset` instead."""
+        after, through = start, None
         while True:
-            marks, page = await self._read(partial(self._page, after=after))
+            through, marks, page = await self._read(
+                partial(self._page, after=after, through=through)
+            )
             if not replayable(after, marks):
                 self.position = marks.high_water
                 yield _control_frame("reset", marks.high_water, self._clock())
@@ -124,14 +131,22 @@ class FeedStream:
                 self.position = after = event.position
                 yield _event_frame(event)
             if len(page) < REPLAY_PAGE_SIZE:
+                self.position = through
                 return
 
     @staticmethod
-    def _page(db: Session, after: int | None) -> tuple[FeedMarks, list[FeedEvent]]:
+    def _page(
+        db: Session, after: int | None, through: int | None
+    ) -> tuple[int, FeedMarks, list[FeedEvent]]:
+        """The replay bound, the marks and the next page. The marks are read again after
+        the page, so a prune that removed part of it shows as a cursor no longer
+        replayable rather than as a silent gap."""
         marks = read_marks(db)
-        if after is None or not replayable(after, marks):
-            return marks, []
-        return marks, read_after(db, after, marks.high_water, REPLAY_PAGE_SIZE)
+        through = marks.high_water if through is None else through
+        if not replayable(after, marks):
+            return through, marks, []
+        page = read_after(db, after, through, REPLAY_PAGE_SIZE)
+        return through, read_marks(db), page
 
     async def _read(self, read: Callable[[Session], Any]) -> Any:
         def run() -> Any:
@@ -171,6 +186,7 @@ _EXAMPLES = {
             "model_family_code": "Q3",
             "year": 2024,
             "fuel": "petrol",
+            "also_matches_fuel": None,
             "gearbox": "automatic",
             "seats": 5,
         },
@@ -240,8 +256,8 @@ _STREAM_RESPONSES: dict[int | str, dict[str, Any]] = {
 )
 async def live_events(
     request: Request,
-    after: Cursor = None,
-    last_event_id: Annotated[str | None, Header(max_length=32)] = None,
+    after: StreamCursor = None,
+    last_event_id: Annotated[str | None, Header()] = None,
 ) -> StreamingResponse:
     """LIVE-1, NEW-1: committed public changes, in commit order, for one visible tab."""
     hub: LiveHub = request.app.state.live_hub
