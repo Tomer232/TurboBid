@@ -42,6 +42,7 @@ ATTEMPTS_ON_INTERNAL_PATHS = [
 ROUTES = [
     ("/api/listing/listings?limit=5", "listing", "/api/v1/listings?limit=5"),
     ("/api/listing/healthz", "listing", "/healthz"),
+    ("/api/listing/live/publications?since=4", "listing", "/api/v1/live/publications?since=4"),
     ("/api/agent/anything", "agent", "/api/v1/anything"),
     ("/api/agent/healthz", "agent", "/healthz"),
     ("/mcp", "listing", "/mcp"),
@@ -58,11 +59,16 @@ WRITE_ROUTES = [
 ]
 
 
+LIVE_EVENTS_PATH = "/api/v1/live/events"
+
+
 class Upstream(ThreadingHTTPServer):
     def __init__(self, name: str, port: int) -> None:
         self.name = name
         self.paths: list[str] = []
         self.methods: list[str] = []
+        self.last_event_ids: list[str | None] = []
+        self.release_stream = threading.Event()
         super().__init__(("127.0.0.1", port), RecordingHandler)
 
 
@@ -72,6 +78,9 @@ class RecordingHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         self.server.paths.append(self.path)
         self.server.methods.append(self.command)
+        if self.server.name == "listing" and self.path.startswith(LIVE_EVENTS_PATH):
+            self._stream_events()
+            return
         body = self.server.name.encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
@@ -79,6 +88,19 @@ class RecordingHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     do_POST = do_DELETE = do_PATCH = do_GET
+
+    def _stream_events(self) -> None:
+        """Like the live feed: one frame now, the next only when the test releases it."""
+        self.server.last_event_ids.append(self.headers.get("Last-Event-ID"))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(b"retry: 3000\n\nid: 7\nevent: ready\ndata: {}\n\n")
+        self.wfile.flush()
+        self.server.release_stream.wait(10)
+        self.wfile.write(b"id: 7\nevent: heartbeat\ndata: {}\n\n")
+        self.wfile.flush()
 
     def log_message(self, format: str, *args: object) -> None:
         pass
@@ -192,3 +214,33 @@ def test_question_writes_reach_listing_service_with_their_method(
     assert (status, body) == (200, "listing")
     assert upstreams["listing"].paths[-1] == upstream_path
     assert upstreams["listing"].methods[-1] == method
+
+
+def test_live_events_stream_through_the_proxy_frame_by_frame(
+    proxy_port: int, upstreams: dict[str, Upstream]
+) -> None:
+    """056 Demo F: the first frame reaches the browser while the upstream still holds the
+    stream open, with the cursor header and query passed through."""
+    listing = upstreams["listing"]
+    listing.release_stream.clear()
+    connection = http.client.HTTPConnection("127.0.0.1", proxy_port, timeout=5)
+    try:
+        path = "/api/listing/live/events?after=7"
+        connection.request("GET", path, headers={"Last-Event-ID": "7"})
+        response = connection.getresponse()
+        assert response.status == 200
+        assert response.getheader("Content-Type", "").startswith("text/event-stream")
+        assert response.getheader("Cache-Control") == "no-store"
+        received = b""
+        while b"event: ready" not in received:
+            chunk = response.read1(65536)  # times out if the proxy buffers
+            assert chunk, "the stream ended before its first frame"
+            received += chunk
+        assert not listing.release_stream.is_set()
+        assert listing.paths[-1] == "/api/v1/live/events?after=7"
+        assert listing.last_event_ids[-1] == "7"
+        listing.release_stream.set()
+        assert b"event: heartbeat" in received + response.read()
+    finally:
+        listing.release_stream.set()
+        connection.close()
