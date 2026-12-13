@@ -99,6 +99,37 @@
       }
     }
   },
+  "announcements": {
+    "just_listed": "עלה למכירה",
+    "summary_label": "חדש מאז שהסתכלת",
+    "banner_label": "מודעה חדשה",
+    "new_listings": "{count, plural, one {מודעה חדשה אחת} other {# מודעות חדשות}}",
+    "show_all": "הצגת הכול",
+    "dismiss": "סגירה",
+    "view": "לצפייה",
+    "view_listing": "לצפייה ב־{name}",
+    "opening_price": "מחיר פתיחה",
+    "no_photo": "אין תמונה",
+    "spoken_single": "עלה למכירה: {name}",
+    "spoken_count": "{count, plural, one {מודעה חדשה אחת} other {# מודעות חדשות}}. אפשר לראות אותן ב״עלה למכירה״.",
+    "list_trigger": "עלה למכירה, {count, plural, =0 {אין רכבים} one {רכב אחד} other {# רכבים}}",
+    "list_label": "רכבים שעלו למכירה ב־30 הדקות האחרונות ועדיין במכירה",
+    "list_empty": "לא עלו מודעות חדשות ב־30 הדקות האחרונות.",
+    "close_list": "סגירת ״עלה למכירה״",
+    "close_entry": "הסרת {name} מהרשימה",
+    "mode_label": "התראות על מודעות חדשות",
+    "modes": {
+      "all": "כל המודעות החדשות",
+      "matches": "רק התאמות",
+      "mute": "השתקה"
+    },
+    "matches_unavailable": "כדי לראות רק התאמות צריך להגדיר מעקב לביקור הזה.",
+    "unreadable_warning": "חלק מהמודעות החדשות לא ניתנות לבדיקה מול המעקב שלך, ולכן מוצגות כאן כל המודעות החדשות.",
+    "leave_title": "לעזוב את הדף?",
+    "leave_body": "מה שהקלדת כאן עוד לא נשמר.",
+    "stay": "להישאר כאן",
+    "leave": "לפתוח את הרכב"
+  },
   "language": {
     "other": "English"
   },
