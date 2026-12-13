@@ -4,6 +4,8 @@ Read [the brief](README.md), [delta](requirements.md) and [rehearsal](rehearsal.
 
 ## Baseline and environment
 
+Use the [reviewed test matrix](../../audit/demo-m-matrix.md) for setup, recipients, sampling and the R0/R1 repeat. The 200 listings are disposable local test fixtures. Keep every fixture off the demo site. The full audience run has 32 browser contexts. The second seller and load bidders use separate API sessions.
+
 At 2262abe the latest deployment succeeded. The readiness of the proposed experience has not been established. Run against the exact integrated revision. Record server/web/schema versions, migration state, environments, device/browser versions, language, network, timing method and paid-versus-mocked dependencies. Use the repository's current CI workflows, service test commands, OpenAPI checks, web lint/type/build, browser suites and isolated Postgres. Mock Google, vision, LLM, email, queues and storage in CI. Keep production free of generated cars, automatic bids, bulk traffic and committed plates/files.
 
 ## Test plan

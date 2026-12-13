@@ -17,6 +17,10 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Demo M design accepted with corrections
+
+Reviewed the [release matrix](audit/demo-m-matrix.md) from `2602b4c` against ADR 015 and M1–10. Checked 42 unique requirements plus E16, reconciled the 27 partial and 15 unmapped baseline test areas, and recalculated both load variants. The 32-browser run uses 105 guest model requests and 30 lookups. Expect 21 and 12 notifications, with two and one deferred. The 30-browser run uses 102 requests, 29 lookups and 20 and 11 notifications. Exclude the API-only second seller from browser totals. Isolated test fixtures permitted. No load or product checks run for this design review. R0, R1 and live evidence remain pending. Assigned 062F to measure the pre-redesign listing path on local mocks.
+
 ### 059A · Independent review of 6159352
 
 HR-2 corrected. Reviewed useBackScroll.ts lines 31–79, SearchResults.tsx lines 21–45, HomeSearch.tsx line 266 and the nonzero scroll journey in home-reset.spec.ts. The test opens card 15, restores 22 results within two pixels and asserts no additional find call in HE and EN across two widths. Independently ran the provider, home link and scroll suites, 24/24 passed. Diff check clean. A1–A4 pass for current scope. Browser restoration across a full reload is lost under manual restoration. Forward and physical devices remain unverified. Pending seller changes belong to I/J.

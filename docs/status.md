@@ -8,6 +8,8 @@ Use the [13 December queue](next-steps.md) for all new assignments and the [059 
 
 **Release risk.** [Deploy 49101147397](https://github.com/Tomer232/TurboBid/actions/runs/49101147397) succeeded at `11972d2`. The two following deploys failed. [49124627352](https://github.com/Tomer232/TurboBid/actions/runs/49124627352) timed out connecting to SSH. No live state inferred. Local mocks only. When Tomer resumes live checks, verify the actual revision and recovery point, then [Audi evidence, buyer citation, unknown question and seller reply](specs/062/B-release.md) in HE and EN. Result pending.
 
+**Demo M design reviewed.** The [matrix](audit/demo-m-matrix.md) covers 42 requirements plus E16. Use isolated test fixtures for the 200 local listings. Release execution has not started. The [062F listing timing baseline](specs/062/F-open-timing.md) is in progress.
+
 | | |
 |---|---|
 | Last session | 2026-12-13 |
