@@ -17,6 +17,10 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Local proxy verification and resumption
+
+The complete `deploy/tests/test_proxy_routes.py` suite passed on `3707524` with the verified local Caddy binary and stub upstreams. The 24 tests include the nine route and streaming checks below. No live F4 result. The usage limit interrupted the inline correction and prevented the first J1 test assignment from starting. After 22:50 Israel time, dispatched the saved inline changes, test-only privacy correction and F fixes on separate Opus 5.5 medium assignments. Their results remain pending.
+
 ### 13 December · Batch 2 local preflight and corrections
 
 Built `test/demo-batch-2-preflight` locally on `55b35db`, adding F at `3707524` as `40a4579`, J1 at `f697402` as `b1d7740` and 061C at `aee9dad` as `b6d92f5`. Tree `de778142e80edd412a31ef300111b21f0bd37ebd`. Verified disjoint changes and identical component trees. Single migration heads listing `0035`, agent `0006`. All 74 fragments validated. A combined run passed 34 selected tests and failed one privacy assertion described below. Main `6eb15dd` and course `9c2c6ec` remain unchanged. No push or deployment.

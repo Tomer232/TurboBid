@@ -19,7 +19,7 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-Use `integrate/demo-batch-1` at `55b35db` for the reviewed first-batch changes. Local `test/demo-batch-2-preflight` at `b6d92f5` includes the committed work from [F](specs/056/F-live-events.md) at `3707524`, [J1](specs/056/J1-photo-evidence.md) at `f697402` and [061C](specs/061/C-primitives.md) at `aee9dad`. It is a test base. Run these independent corrections with Opus 5.5 medium.
+Use `integrate/demo-batch-1` at `55b35db` for the reviewed first-batch changes. Local `test/demo-batch-2-preflight` at `b6d92f5` includes the committed work from [F](specs/056/F-live-events.md) at `3707524`, [J1](specs/056/J1-photo-evidence.md) at `f697402` and [061C](specs/061/C-primitives.md) at `aee9dad`. It is a test base. All three corrections were dispatched to Opus 5.5 medium after the 22:50 usage reset.
 
 | Owner | Remaining acceptance |
 |---|---|
