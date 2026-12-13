@@ -5,7 +5,7 @@ Scope is [059A–D](specs/059-home-and-selling.md), starting at `11972d2`. Each 
 | Assignment | Builder | Independent review |
 |---|---|---|
 | [A · Logo reset](specs/059/a-home-reset.md) | [#295](https://github.com/Tomer232/TurboBid/pull/295) merged as `3f64325` | Reviewed `6159352`. All 8 required checks passed, 15 green overall, zero unresolved threads |
-| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f` | B3 fixture accepted. CI passed 8/8 required and 15/15 overall. Independent web tests 162/162. Verify Ask through expiry and removal before sign-off. |
+| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, Ask fixed at `77bf44f` | Local review passed. Independent 165/165 home and badge tests and 2/2 Chromium checks. CI for the new head pending. |
 | [C · Car chat and toggle](specs/059/c-car-chat.md) | [#296](https://github.com/Tomer232/TurboBid/pull/296) merged as `a8b267d` | Reviewed `ffa2bc5`, 62/62 focused tests passed independently. All 8 required checks passed, 15 green overall. Logo cancels pending Ask and clears one-use return. Retest car seven with B |
 | [D · Buyer answers](specs/059/d-buyer-answers.md) | [#297](https://github.com/Tomer232/TurboBid/pull/297) open at `69c002f` | BA-4/D3 lookup reviewed. Independent question and conversation tests passed 169/169. One conflict with C in CarQuestions.tsx. Integration assigned. Review and CI on the combined revision remain open. |
 
@@ -16,6 +16,14 @@ Five Opus 5.5 medium assignments launched on separate branches. 059B owns only t
 Tomer authorized parallel work on A–D. Review each head separately, then check the integrated behavior of logo reset, Back scroll, the seventh vehicle's Ask control, chat toggling and buyer answers. Retest any affected behavior after resolving overlapping edits.
 
 ## Reports
+
+### 13 December · 059B Ask press verified on `77bf44f`
+
+The Builder reproduced wrong-car navigation on `007002f` in Chromium and a wrong chat request in a unit test. Reviewed the three changed files on `77bf44f`. In `Masthead.tsx`, the listing ID now keys just Ask. Expiry or removal disconnects the pressed link, so release cannot target the replacement or remember it for Back. Reordering the same ID preserves the node and its focus. Browse and prefetch behavior are unchanged.
+
+Independent review ran `npm.cmd test -- src/components/home src/components/badges` (165/165, nine files) and the rotation-boundary and held-Ask cases in `e2e/ranked-carousel.spec.ts` (Chromium 2/2, no retries, local production build and mock API on 3197/4197). The Builder reported 713 unit and 49 focused browser passes. Diff check clean. If the focused car disappears, focus can return to the document body. Check keyboard recovery and touch on the integrated build. Other browser engines and physical devices remain open.
+
+[CI run 49134528550](https://github.com/Tomer232/TurboBid/actions/runs/49134528550) began with lint and change detection passing and 11 jobs pending. No unresolved review threads. The earlier all-green run covers only `007002f`. Keep X2 open for the combined #297/#298 behavior.
 
 ### 13 December · 059D private seller guidance reviewed on the feature branch
 

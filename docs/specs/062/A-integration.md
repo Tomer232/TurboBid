@@ -12,7 +12,7 @@ Keep the integrated base intact. #288 adds the seller brief to the index alongsi
 
 ## Acceptance
 
-For X2 on #298 press Ask, then expire or remove the selected car before release. Allow cancellation, never a request or a Back target for the replacement. Reordering the same ID preserves the control and its focus. Keep this separate from the full-card link test and the ordinary car-seven rotation test.
+For X2 on #298 press Ask, then expire or remove the selected car before release. Allow cancellation, never a request or a Back target for the replacement. Reordering the same ID preserves the control and its focus. If the focused car disappears, check that keyboard navigation recovers and rotation resumes after focus and pointer leave. Repeat on touch. Keep this separate from the full-card link test and the ordinary car-seven rotation test.
 
 X1 Record base, head, changed files, review disposition and every CI job. X2 Run 059J J1–J5 with both locales, car seven, nonzero Back scroll, badge tips and private guidance. X3 Run RI AC1–5, including stale data and migrated databases, once on the integrated candidate. X4 One 056, one registry ADR, one migration head per service and zero conflict markers. New regression goes to its current owner. No rollout or new feature.
 
