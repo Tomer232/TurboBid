@@ -96,10 +96,12 @@ function ActionFacts({ action }: { action: BadgeActionOut }) {
 function ActionBenefit({ action }: { action: BadgeActionOut }) {
   const t = useTranslations();
   const groups = useGroupNames(action);
+  // A single item, such as the licence, completes only part of its group, so it names itself.
+  const benefitKey = `seller.actions.benefits.${action.reason_code}`;
   if (action.consequence === "seller_red") return null;
   return (
     <p className="type-body-sm font-semibold" data-benefit>
-      {groups ? t("seller.actions.benefit_groups", { groups }) : null}
+      {t.has(benefitKey) ? t(benefitKey) : groups ? t("seller.actions.benefit_groups", { groups }) : null}
       {action.affected_groups.includes("car") ? ` ${t("seller.actions.benefit_car")}` : null}
     </p>
   );

@@ -246,7 +246,8 @@ def action_candidates(
     if service.gap_open and service.gap_from is not None:
         period = DateRange(service.gap_from, inputs.today)
         actions.append(ActionCandidate("routine_service", period, ("seller.service_not_earned",)))
-    if inputs.photo_colour_mismatch:
+    # The licence asked for above settles the colour too, so it is asked for only once.
+    if inputs.photo_colour_mismatch and basics.licence_matched:
         actions.append(ActionCandidate("photo_colour", None, ()))
     return tuple(actions)
 

@@ -1061,6 +1061,16 @@
         "service_gap": "אין תיעוד של טיפול תקופתי ב־24 החודשים האחרונים. יש לך מסמכים מאוחרים יותר?",
         "seller_conflict": "מה שהזנת לא תואם את המסמכים."
       },
+      "reasons": {
+        "vehicle_licence_missing": "חסר רישיון רכב.",
+        "odometer_photo_missing": "חסרה תמונת לוח המחוונים עם מד המרחק.",
+        "photo_colour_missing": "צבע הרכב בתמונות שונה מהצבע הרשום. רישיון רכב יכריע בזה."
+      },
+      "benefits": {
+        "vehicle_licence_missing": "זה ישלים: רישיון רכב.",
+        "odometer_photo_missing": "זה ישלים: תמונת מד מרחק.",
+        "photo_colour_missing": "זה יאשר את צבע הרכב."
+      },
       "missing_periods": "תקופה חסרה: {ranges}.",
       "accepted": "מסמכים מתאימים: {types}.",
       "benefit_level": "אם בדיקה חוזרת תאשר: גילוי המוכר {level} מתוך 3.",

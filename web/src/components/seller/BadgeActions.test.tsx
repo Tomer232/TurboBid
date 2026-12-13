@@ -154,6 +154,29 @@ describe("051c private actions on the seller page", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
+  it.each([
+    [
+      "en",
+      ["The vehicle licence is missing.", "It would complete: Vehicle licence."],
+      ["A photo of the gauge cluster showing the odometer is missing.", "It would complete: Odometer photo."],
+    ],
+    [
+      "he",
+      ["חסר רישיון רכב.", "זה ישלים: רישיון רכב."],
+      ["חסרה תמונת לוח המחוונים עם מד המרחק.", "זה ישלים: תמונת מד מרחק."],
+    ],
+  ] as const)("051c: in %s, the licence and the odometer photo each name their own item and gain", (locale, licence, odometer) => {
+    const basics: BadgeActionOut = { ...claimsPeriodAction(), missing: [], affected_groups: ["seller.basics"] };
+    const licenceAction: BadgeActionOut = { ...basics, id: "ac000000-0000-4000-8000-0000000000a1", reason_code: "vehicle_licence_missing", item: "vehicle_licence", document_types: ["vehicle_licence"] };
+    const odometerAction: BadgeActionOut = { ...basics, id: "ac000000-0000-4000-8000-0000000000a2", reason_code: "odometer_photo_missing", item: "odometer_photo", document_types: ["odometer_photo"] };
+    renderActions([licenceAction, odometerAction], { locale });
+    for (const [id, [title, benefit]] of [[licenceAction.id, licence], [odometerAction.id, odometer]] as const) {
+      const item = action(id);
+      expect(item.querySelector("p")?.textContent).toBe(title);
+      expect(item.querySelector("[data-benefit]")?.textContent).toBe(benefit);
+    }
+  });
+
   it("an empty list shows nothing", () => {
     renderActions([]);
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
