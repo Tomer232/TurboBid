@@ -169,13 +169,14 @@ def test_059b_b3_card_summary_names_the_groups_of_its_level(
     app: FastAPI,
 ) -> None:
     """B3: two level-2 cards differ in their earned groups; no private field reaches a card."""
+    service_seller = make_client()
     add_vehicle("1111111", vin=VIN)
-    serviced = basics(make_client(), "1111111")
-    service(client, serviced, 2)
-    owner = make_client()
+    serviced = basics(service_seller, "1111111")
+    service(service_seller, serviced, 2)
+    claims_seller = make_client()
     add_vehicle("2222222", vin=VIN)
-    claimed = basics(owner, "2222222")
-    claims(owner, claimed, "2024-07-15")
+    claimed = basics(claims_seller, "2222222")
+    claims(claims_seller, claimed, "2024-07-15")
 
     cards = {item["id"]: item for item in client.get(API).json()["items"]}
     groups = {key: cards[key]["badges"][0]["completed_groups"] for key in (serviced, claimed)}
