@@ -506,6 +506,24 @@ def test_google_off_leaves_email_sign_in_working(client, make_client):
     assert signed_in.status_code == 200
 
 
+def test_the_session_check_says_google_sign_in_is_off(client):
+    """With no client ID the page can skip Google without a failing challenge request."""
+    resp = client.get("/api/v1/sessions/current")
+    assert resp.status_code == 200
+    assert resp.headers["X-Google-Sign-In"] == "disabled"
+    assert resp.json() == {"user": None}
+
+
+def test_the_session_check_says_google_sign_in_is_on(client, google):
+    guest = client.get("/api/v1/sessions/current")
+    assert guest.headers["X-Google-Sign-In"] == "enabled"
+    assert guest.json() == {"user": None}  # the same body either way
+    user = sign_up(client)
+    signed_in = client.get("/api/v1/sessions/current")
+    assert signed_in.headers["X-Google-Sign-In"] == "enabled"
+    assert signed_in.json() == {"user": user}
+
+
 # ---------- privacy and speed ----------
 
 

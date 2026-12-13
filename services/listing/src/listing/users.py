@@ -41,6 +41,7 @@ router = APIRouter(tags=["users"])
 internal_router = APIRouter(tags=["internal"])
 
 USER_CREATED = "user.created"
+GOOGLE_SIGN_IN_HEADER = "X-Google-Sign-In"
 
 
 def user_out(user: User) -> UserOut:
@@ -96,13 +97,31 @@ def sign_in(body: SignInIn, request: Request, response: Response, db: DB) -> Use
     return user_out(user)
 
 
-@router.get("/sessions/current", response_model=CurrentSessionOut)
+@router.get(
+    "/sessions/current",
+    response_model=CurrentSessionOut,
+    responses={
+        200: {
+            "headers": {
+                GOOGLE_SIGN_IN_HEADER: {
+                    "description": (
+                        "Whether Continue with Google is configured, so the page can skip it "
+                        "without a failing request. Email sign-in works either way."
+                    ),
+                    "schema": {"type": "string", "enum": ["enabled", "disabled"]},
+                }
+            }
+        }
+    },
+)
 def current_session(
     visitor: OptionalUser, request: Request, response: Response
 ) -> CurrentSessionOut:
     """ADR 015: the browser's one session check. Always 200: the user for a valid session,
     otherwise null and a guest cookie that only names a quota bucket (056 Demo A)."""
     response.headers["Cache-Control"] = "private, no-store"
+    google_on = bool(request.app.state.settings.google_client_id)
+    response.headers[GOOGLE_SIGN_IN_HEADER] = "enabled" if google_on else "disabled"
     if visitor is not None:
         return CurrentSessionOut(user=user_out(visitor))
     keep_guest_cookie(request, response)
