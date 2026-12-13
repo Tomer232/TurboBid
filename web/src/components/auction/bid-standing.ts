@@ -5,6 +5,9 @@ import type { BidPlacedOut, ListingDetailOut, MyBidPage } from "@/lib/api/types"
  * row's display name, which two bidders can share. */
 export type BidStanding = "leading" | "outbid" | "won" | "lost";
 
+/** The part of the auction a standing depends on. */
+export type AuctionPosition = Pick<ListingDetailOut, "id" | "bid_count" | "status">;
+
 /** One authorized answer, and the auction state it describes. */
 export interface StandingRecord {
   viewerId: string;
@@ -17,12 +20,19 @@ export interface StandingRecord {
 }
 
 /** The record for one listing in the viewer's bids, or null when the page cannot tell:
- * the listing is not on it, but the viewer has more bids than one page holds. */
-export function standingFromMyBids(page: MyBidPage, viewerId: string, listingId: string): StandingRecord | null {
+ * the listing is not on it, but the viewer has more bids than one page holds. `seen` is the
+ * auction as this browser knew it when the read started: a viewer missing from the page had
+ * not bid by then, so a later bid, theirs from another tab included, calls for a new read. */
+export function standingFromMyBids(
+  page: MyBidPage,
+  viewerId: string,
+  seen: AuctionPosition,
+): StandingRecord | null {
+  const listingId = seen.id;
   const item = page.items.find((candidate) => candidate.listing.id === listingId);
   if (item === undefined) {
     if (page.total > page.items.length) return null;
-    return { viewerId, listingId, standing: null, bidCount: 0, closed: false };
+    return { viewerId, listingId, standing: null, bidCount: seen.bid_count, closed: seen.status === "closed" };
   }
   const closed = item.listing.status === "closed";
   const live: BidStanding = item.is_highest_bidder ? "leading" : "outbid";
@@ -49,8 +59,6 @@ export function newerStanding(current: StandingRecord | null, incoming: Standing
   return current.closed && !incoming.closed ? current : incoming;
 }
 
-type AuctionPosition = Pick<ListingDetailOut, "id" | "bid_count" | "status">;
-
 function describes(record: StandingRecord | null, listing: AuctionPosition, viewerId: string): record is StandingRecord {
   return record !== null && record.viewerId === viewerId && record.listingId === listing.id;
 }
@@ -66,8 +74,9 @@ export function confirmedStanding(
   return sameState ? record.standing : null;
 }
 
-/** Whether to read the viewer's bids again. A viewer who has not bid only learns of their
- * own bid from its 201, so only a bidder is re-read when the auction moves on. */
+/** Whether to read the viewer's bids again: the answer held is for someone else, or the
+ * auction has moved on since it was read. Every new bid counts, since one placed from the
+ * viewer's other tab reaches this one as an anonymous event. */
 export function needsStandingCheck(
   record: StandingRecord | null,
   listing: AuctionPosition,
@@ -75,6 +84,5 @@ export function needsStandingCheck(
 ): boolean {
   if (viewerId === null) return false;
   if (!describes(record, listing, viewerId)) return true;
-  if (record.standing === null) return false;
   return record.bidCount < listing.bid_count || (listing.status === "closed" && !record.closed);
 }

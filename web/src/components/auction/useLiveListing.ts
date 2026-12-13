@@ -11,6 +11,7 @@ import {
   needsStandingCheck,
   standingFromMyBids,
   standingFromOwnBid,
+  type AuctionPosition,
   type BidStanding,
 } from "./bid-standing";
 import { bidsUpToPrice, liveListingReducer, openLiveListing, type PricePulse } from "./live-listing-state";
@@ -21,6 +22,11 @@ export const POLL_INTERVAL_MS = 5_000;
 export const PULSE_MS = 500;
 /** Failed refreshes in a row before the figures are shown as stale. */
 export const STALE_AFTER_FAILURES = 2;
+/** Badges, documents and facts have no event: a healthy stream reads the listing this often. */
+export const FACTS_REFRESH_MS = 60_000;
+/** A read that must not be left failed is retried after each of these delays, then left to
+ * the next event, poll or return to the tab. */
+export const RECOVERY_DELAYS_MS = [2_000, 5_000, 10_000, 30_000] as const;
 const TICK_MS = 1_000;
 
 export interface LiveListing {
@@ -42,7 +48,7 @@ export interface LiveListing {
   /** Set for `PULSE_MS` after each newly accepted price, never on a load or a repeat. */
   pulse: PricePulse | null;
   /** The signed-in viewer's confirmed standing; null for a guest, the seller, a viewer who
-   * has not bid, and while a newer bid is being checked. */
+   * has not bid, while a newer bid is being checked, and while the check cannot be read. */
   standing: BidStanding | null;
 }
 
@@ -76,8 +82,16 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
   const listingId = listing.id;
   const isLive = listing.status === "live";
   const viewerId = useStandingViewer(listing);
-  const reads = useRef<{ refresh: () => Promise<void>; checkStanding: () => Promise<void> } | null>(null);
+  const reads = useRef<Reads | null>(null);
   const clock = useServerClock(initialListing, setNowMs);
+  // Which viewer and listing the last standing read failed for: that standing is unknown.
+  const [standingFailedFor, setStandingFailedFor] = useState<string | null>(null);
+  const standingKey = `${viewerId} ${listingId}`;
+  // The auction as it stands when a standing read starts (see standingFromMyBids).
+  const seenPosition = useRef<AuctionPosition>(listing);
+  useEffect(() => {
+    seenPosition.current = listing;
+  }, [listing]);
 
   useEffect(() => {
     let active = true;
@@ -94,11 +108,25 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
     });
     const readStanding = coalesced(async () => {
       if (viewerId === null) return;
+      const seen = seenPosition.current;
       try {
-        const record = standingFromMyBids(await getMyBids(), viewerId, listingId);
-        if (active && record !== null) dispatch({ type: "standing", record });
+        const record = standingFromMyBids(await getMyBids(), viewerId, seen);
+        if (!active) return;
+        setStandingFailedFor(null);
+        if (record !== null) dispatch({ type: "standing", record });
       } catch {
-        // The standing stays unconfirmed until the next check.
+        // Unknown, never "no bid": retried, and read again on the next bid or tab return.
+        if (active) setStandingFailedFor(standingKey);
+      }
+    });
+    const readFacts = coalesced(async () => {
+      try {
+        const fresh = await getListing(listingId);
+        if (!active) return;
+        clock.observe(fresh.server_time);
+        dispatch({ type: "facts", listing: fresh });
+      } catch {
+        // The figures come from the stream; the facts wait for the next interval.
       }
     });
     reads.current = {
@@ -106,15 +134,19 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
         await Promise.all([readPublic(), readStanding()]);
       },
       checkStanding: readStanding,
+      refreshFacts: readFacts,
     };
     return () => {
       active = false;
       reads.current = null;
     };
-  }, [listingId, viewerId, clock]);
+  }, [listingId, viewerId, standingKey, clock]);
 
   const refresh = useCallback(async () => {
     await reads.current?.refresh();
+  }, []);
+  const checkStanding = useCallback(async () => {
+    await reads.current?.checkStanding();
   }, []);
 
   useEffect(() => {
@@ -140,10 +172,24 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
     return () => clearInterval(poller);
   }, [shouldPoll]);
 
+  // The poll above covers a failed stream; a healthy one still carries no badge or document.
+  useEffect(() => {
+    if (connection !== "live") return;
+    const refresher = setInterval(() => void reads.current?.refreshFacts(), FACTS_REFRESH_MS);
+    return () => clearInterval(refresher);
+  }, [connection]);
+
   const standingCheckDue = needsStandingCheck(state.standing, listing, viewerId);
   useEffect(() => {
-    if (standingCheckDue) void reads.current?.checkStanding();
-  }, [standingCheckDue, listing.bid_count, listing.status, viewerId]);
+    if (standingCheckDue) void checkStanding();
+  }, [standingCheckDue, listing.bid_count, listing.status, viewerId, checkStanding]);
+  useRetryWhileDue(standingCheckDue && standingFailedFor === standingKey, checkStanding);
+
+  const endsAtMs = listing.ends_at === null ? null : Date.parse(listing.ends_at);
+  const hasEnded = isLive && endsAtMs !== null && nowMs >= endsAtMs;
+  // Past the deadline with no closing event, or closed with no full read yet: either way the
+  // winner and the last rows are still to be read, and once closed no poll runs.
+  useRetryWhileDue(hasEnded || (listing.status === "closed" && !state.closureRead), refresh);
 
   const { pulse } = state;
   useEffect(() => {
@@ -161,13 +207,12 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
   );
 
   const bids = useMemo(() => bidsUpToPrice(state.auction), [state.auction]);
-  const endsAtMs = listing.ends_at === null ? null : Date.parse(listing.ends_at);
 
   return {
     listing,
     bids,
     nowMs,
-    hasEnded: isLive && endsAtMs !== null && nowMs >= endsAtMs,
+    hasEnded,
     refresh,
     applyBid,
     connection,
@@ -175,6 +220,48 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
     pulse,
     standing: confirmedStanding(state.standing, listing, viewerId),
   };
+}
+
+interface Reads {
+  refresh: () => Promise<void>;
+  checkStanding: () => Promise<void>;
+  refreshFacts: () => Promise<void>;
+}
+
+/** While `due`, calls `retry` after each of `RECOVERY_DELAYS_MS` in turn, until it is no
+ * longer due or the delays run out. A hidden tab waits until it is shown again. */
+function useRetryWhileDue(due: boolean, retry: () => Promise<void>): void {
+  useEffect(() => {
+    if (!due) return;
+    let attempts = 0;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function attempt() {
+      attempts += 1;
+      await retry();
+      if (!stopped) scheduleNext();
+    }
+    function onVisibilityChange() {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      void attempt();
+    }
+    function scheduleNext() {
+      if (attempts >= RECOVERY_DELAYS_MS.length) return;
+      timer = setTimeout(() => {
+        if (document.visibilityState === "visible") void attempt();
+        else document.addEventListener("visibilitychange", onVisibilityChange);
+      }, RECOVERY_DELAYS_MS[attempts]);
+    }
+
+    scheduleNext();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [due, retry]);
 }
 
 /** The signed-in viewer who can hold a standing here, or null: a guest, a session still
