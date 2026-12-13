@@ -14,7 +14,8 @@ flowchart LR
 
 | Module | Exports |
 |---|---|
-| `feed.ts` | `liveFeed()`, `LiveFeed`, `PUBLICATIONS`, `FeedStatus`, `RecoveryReason`, `FeedListener`, timing constants |
+| `feed.ts` | `liveFeed()`, `Feed`, `LiveFeed`, `StreamlessFeed`, `PUBLICATIONS`, `FeedStatus`, `RecoveryReason`, `FeedListener`, timing constants |
+| `coalesced.ts` | `coalesced(read)`: one read in flight, at most one queued |
 | `auction-state.ts` | `liveAuction`, `applyListingSnapshot`, `applyBidHistory`, `applyOwnBid`, `applyFeedEvents`, `pulsePrice`, `LiveAuction`, `AuctionListing` |
 | `events.ts` | Event types, `parseFeedEvent`, `parseRecentPublications`, `isMatchFactsV1` |
 | `publications.ts` | `getRecentPublications({ since, pageToken, limit })` |
@@ -66,6 +67,23 @@ merge(applyOwnBid(auctionRef.current, placed));
 - `auction.closed` does not carry the winner. Refresh once on it, as `applyFeedEvents` leaves `winner` unchanged.
 - Leadership and own-bid state are private. Read them from the authorized account APIs, never from `bidder_display_name`, which two bidders can share.
 - A rejected bid changes nothing here. After an uncertain outcome (network error), call `refresh` before allowing another attempt.
+
+### The detail page: `useLiveListing`
+
+`web/src/components/auction/useLiveListing.ts` is the pattern above, wired. `PriceBar` calls it as before; the old fields keep their meaning.
+
+| Field | Meaning |
+|---|---|
+| `listing`, `bids`, `nowMs` | As before. `bids` never holds a row above `current_price`: a history read newer than its listing read waits for the price. |
+| `refresh()` | Reads listing, bids and the viewer's standing; coalesced, so a burst of calls makes at most one read in flight and one after it. Call it after an uncertain bid outcome. |
+| `applyBid(placed)` | The 201. Ignored if the page has moved to another listing since. |
+| `connection` | The feed status; `idle` once closed. Polling every `POLL_INTERVAL_MS` runs while `reconnecting`, and after a failed refresh until one succeeds; never while `paused`. |
+| `stale` | `STALE_AFTER_FAILURES` (2) refreshes failed in a row. |
+| `hasEnded` | The server clock passed `ends_at` and no closure arrived yet: show closing, disable bidding. |
+| `pulse` | `{ price, key }` for `PULSE_MS` (500 ms) after a newly accepted price; a new `key` retargets. Null on load, unchanged reads, repeats and replays of known bids. |
+| `standing` | `leading`, `outbid`, `won` or `lost`, from `GET /users/me/bids` or the viewer's own 201 at the same bid count; null while a newer bid is checked, for guests, the seller and non-bidders. Guests and the seller make no private request. |
+
+Not wired yet (next owner, UI): the pulse animation and its polite announcement, a reconnecting or stale cue, the leading/outbid line, disabling Place bid on `hasEnded` or `standing === "leading"`, and calling `refresh()` from `BidForm` after a network error instead of allowing a silent retry. Without `EventSource` (old browsers, jsdom), `liveFeed()` returns a `StreamlessFeed` that reports `reconnecting` while visible, so the hook falls back to the 5 s poll.
 
 ## H: new-listing banner
 

@@ -1,0 +1,2 @@
+### Changed
+- The auction detail state now follows the shared live feed instead of polling every five seconds: own bids and their echoes merge in either order, late or repeated answers never move the price back or reopen a closed auction, the five-second poll runs only while the stream is down or a refresh failed, and the hook exposes connection, staleness, server-time closing, a price pulse and the viewer's standing confirmed by their own account reads (056 Demo G).
