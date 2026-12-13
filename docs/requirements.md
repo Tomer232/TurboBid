@@ -306,6 +306,7 @@ Not a separate service: listing-service mounts the endpoint on its own app (ADR 
 |---|---|---|
 | W-1 | Browse: live listings by trust rank, each card showing its Seller level and Car finding, and a chat input for "describe the car you need" (Q-11) | M |
 | W-2 | Listing: photos, the auction panel on top (price, time left, bid box, history), the two badges, each opening to its reasons, sources and coverage, the price range, published Q&A, and a plain chat input at the bottom | M |
+| W-1.b | Home feature (spec 059B, ADR 013): up to seven ranked live cars from one ranked request, an expired car dropped at its end time; one link over the whole feature with every control separate above it; a "3 / 7" position on narrow layouts; each badge tip lists only earned Seller groups, an actual conflict or the Car finding, one to three words per item, from the public summary's `completed_groups` | M |
 | W-3 | Create listing: type the plate, see the car card from the registry, then mileage, prices, photos and documents, then check progress, the badges and the nudges | M |
 | W-4 | Seller dashboard: my listings with status and badges, questions waiting for a reply, nudges | M |
 | W-5 | Sign up and sign in | M |
