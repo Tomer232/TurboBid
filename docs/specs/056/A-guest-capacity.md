@@ -26,3 +26,13 @@ Use a single accounting path for searches and future watch parses. Reserve the p
 4. **A4** Show quota settings, masked metrics and downstream call counts in the test report. A paid stress test or deployment is outside this assignment.
 
 Builder owns limiter internals, clock fixtures and cleanup scheduling. Do not alter bidding, authentication policy, model selection or search semantics.
+
+## Review of 612d2c5
+
+**Listing correction, A2–A3.** The original A2 expiry test makes a successful reservation after advancing time. Test an idle service and a backlog larger than one cleanup batch as well. While the service runs, prune expired quota events independently of successful visitor traffic, within the under-24-hour retention bound. Recover on startup after downtime. Keep the one-hour window intact and avoid holding a connection between passes. Verify cleanup failure recovery and shutdown. Keep work bounded per transaction.
+
+Check the wait deadline before admitting a queued caller, including when a slot becomes free during the final sleep. A late wake must produce the existing retryable 503 without a model call. Recover capacity after timeout or cancellation. Validate the new quota and gate settings on startup, including the meaning of zero waiting slots. Invalid cookies, including non-ASCII input, must consistently take the existing fallback path. Keep the guest and account cookies separate.
+
+The plate route now commits quota work before reading the registry. Include the [concurrent comparison reader check](../062/A-integration.md) in the focused A3 verification on real Postgres. The separate logging change below has its own owner.
+
+**Common middleware correction, A4 and PLATE-1.** The access logger at `libs/common/src/tb_common/middleware.py:74` records the resolved path, which includes the typed plate. The quota logger test only checks listing records. Keep plate values out of the emitted access log for success, validation, missing, rate-limited and failure responses. Log a stable route label even when routing has not completed. Preserve request IDs, status, method, timing, existing unrelated route behavior and request processing. Do not change the path seen by the actual application. Verify the emitted JSON and request records with synthetic inputs, including formatted and encoded plate paths and query strings. No routing or public contract change. Own common middleware and its tests only.
