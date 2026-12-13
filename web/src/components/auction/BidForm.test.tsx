@@ -1,5 +1,6 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFormats } from "@/i18n/format";
 import type { Locale } from "@/i18n/routing";
@@ -7,6 +8,7 @@ import { placeBid } from "@/lib/api/listing-browser";
 import { ApiError } from "@/lib/api/request";
 import type { BidPlacedOut } from "@/lib/api/types";
 import { renderInApp } from "../../../test/render";
+import { unverified, type BidRecovery } from "./bid-recovery";
 import { BidForm } from "./BidForm";
 
 vi.mock("@/lib/api/listing-browser", () => ({ placeBid: vi.fn() }));
@@ -35,8 +37,54 @@ function placed(amount: number): BidPlacedOut {
   };
 }
 
-function renderForm(locale: Locale = "en") {
-  renderInApp(<BidForm listingId="listing" minimumBid={minimumBid} onBidPlaced={vi.fn()} />, { locale });
+interface FormProps {
+  minimumBid?: number;
+  bidCount?: number;
+  blocked?: boolean;
+  returnedAmount?: number | null;
+  recoverBid?: () => Promise<BidRecovery>;
+  canBidAfter?: (recovery: BidRecovery) => boolean;
+}
+
+function form({
+  minimumBid: minimum = minimumBid,
+  bidCount = 0,
+  blocked = false,
+  returnedAmount = null,
+  recoverBid = () => Promise.resolve(unverified("failed")),
+  canBidAfter = () => false,
+}: FormProps = {}) {
+  return (
+    <BidForm
+      listingId="listing"
+      minimumBid={minimum}
+      bidCount={bidCount}
+      blocked={blocked}
+      returnedAmount={returnedAmount}
+      onBidPlaced={vi.fn()}
+      recoverBid={recoverBid}
+      canBidAfter={canBidAfter}
+    />
+  );
+}
+
+function renderForm(locale: Locale = "en", props: FormProps = {}) {
+  return renderInApp(form(props), { locale });
+}
+
+let changeProps: (change: FormProps) => void = () => {};
+
+/** The form under a parent whose props the test changes, as live updates do. */
+function LiveForm({ initial }: { initial: FormProps }) {
+  const [props, setProps] = useState(initial);
+  useEffect(() => {
+    changeProps = (change) => setProps((current) => ({ ...current, ...change }));
+  }, []);
+  return form(props);
+}
+
+function renderLiveForm(initial: FormProps = {}, locale: Locale = "en") {
+  renderInApp(<LiveForm initial={initial} />, { locale });
 }
 
 function amountField(): HTMLInputElement {
@@ -200,5 +248,236 @@ describe("spec 044: confirm before placing (B-14)", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe(MAXIMUM_MESSAGE[locale]);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+const CLEAR: BidRecovery = { status: "clear", viewerId: "u-buyer", listingId: "listing", bidCount: 1 };
+
+/** A recoverBid the test answers when it chooses. */
+function heldRecovery() {
+  let answer: (recovery: BidRecovery) => void = () => {};
+  const recoverBid = vi.fn(() => new Promise<BidRecovery>((resolve) => (answer = resolve)));
+  return {
+    recoverBid,
+    answer: (recovery: BidRecovery) =>
+      act(async () => {
+        answer(recovery);
+      }),
+  };
+}
+
+async function confirmAndFail(error: unknown) {
+  vi.mocked(placeBid).mockRejectedValue(error);
+  bidWith("30000");
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+  await act(async () => {});
+}
+
+describe("056 Demo G2: a bid whose outcome is unknown", () => {
+  it.each([
+    ["no answer", new ApiError({ status: 0, code: "network_error", request_id: null })],
+    ["a 502", new ApiError({ status: 502, code: "unknown", request_id: null })],
+    ["a 201 that cannot be read", new SyntaxError("Unexpected end of JSON input")],
+  ])("G2 lost 201 (%s): blocks, reads afresh and never posts again by itself", async (_, error) => {
+    const { recoverBid } = heldRecovery();
+    renderForm("en", { recoverBid });
+
+    await confirmAndFail(error);
+
+    expect(recoverBid).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("bid-outcome")).toHaveTextContent("Checking whether your bid went through.");
+    expect(screen.getByRole("button", { name: "Bid" })).toBeDisabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(placeBid).toHaveBeenCalledTimes(1);
+  });
+
+  it("clear: a fresh amount needs a fresh Confirm; nothing was resent meanwhile", async () => {
+    const { recoverBid, answer } = heldRecovery();
+    renderForm("en", { recoverBid, bidCount: 1, canBidAfter: (recovery) => recovery.status === "clear" });
+    await confirmAndFail(new ApiError({ status: 0, code: "network_error", request_id: null }));
+
+    await answer(CLEAR);
+
+    expect(screen.getByTestId("bid-outcome")).toHaveTextContent("Your bid did not go through");
+    expect(screen.getByRole("button", { name: "Bid" })).toBeEnabled();
+    expect(amountField()).toHaveValue(30000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(placeBid).toHaveBeenCalledTimes(1);
+
+    vi.mocked(placeBid).mockResolvedValue(placed(30000));
+    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(placeBid).toHaveBeenCalledTimes(1);
+  });
+
+  it("clear stops holding once the auction moves: the notice goes and the new minimum applies", async () => {
+    const { recoverBid, answer } = heldRecovery();
+    renderLiveForm({ recoverBid, bidCount: 1, canBidAfter: () => true });
+    await confirmAndFail(new ApiError({ status: 0, code: "network_error", request_id: null }));
+    await answer(CLEAR);
+    expect(screen.getByTestId("bid-outcome")).toBeInTheDocument();
+
+    act(() => changeProps({ bidCount: 2, minimumBid: 31000, canBidAfter: () => false }));
+
+    expect(screen.queryByTestId("bid-outcome")).toBeNull();
+    expect(screen.getByRole("button", { name: "Bid" })).toBeEnabled();
+  });
+
+  it("unverified: stays blocked; only Check again reads once more, and it never posts", async () => {
+    const { recoverBid, answer } = heldRecovery();
+    renderForm("en", { recoverBid, canBidAfter: () => true });
+    await confirmAndFail(new ApiError({ status: 503, code: "unknown", request_id: null }));
+
+    await answer(unverified("failed"));
+    expect(screen.getByTestId("bid-outcome")).toHaveTextContent("We could not check whether your bid went through.");
+    expect(screen.getByRole("button", { name: "Bid" })).toBeDisabled();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(recoverBid).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(recoverBid).toHaveBeenCalledTimes(2);
+    await answer(CLEAR);
+    expect(screen.getByRole("button", { name: "Bid" })).toBeEnabled();
+    expect(placeBid).toHaveBeenCalledTimes(1);
+  });
+
+  it("leading: the bid went through; blocked until another bid moves the count", async () => {
+    const { recoverBid, answer } = heldRecovery();
+    renderLiveForm({ recoverBid, bidCount: 1 });
+    await confirmAndFail(new ApiError({ status: 0, code: "network_error", request_id: null }));
+
+    await answer({ ...CLEAR, status: "leading" });
+    expect(screen.getByRole("button", { name: "Bid" })).toBeDisabled();
+    expect(screen.queryByTestId("bid-outcome")).toBeNull();
+
+    act(() => changeProps({ bidCount: 2, minimumBid: 31000 }));
+    expect(screen.getByRole("button", { name: "Bid" })).toBeEnabled();
+  });
+
+  it("a known rejection is shown as before and starts no check", async () => {
+    const { recoverBid } = heldRecovery();
+    renderForm("en", { recoverBid });
+    await confirmAndFail(new ApiError({ status: 409, code: "bid_too_low", request_id: "r", minimum_bid: 31000 }));
+    expect(recoverBid).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("The bid is below the minimum.");
+  });
+
+  it.each(["en", "he"] as const)("the checking notice in %s", async (locale) => {
+    const { recoverBid } = heldRecovery();
+    renderForm(locale, { recoverBid });
+    vi.mocked(placeBid).mockRejectedValue(new ApiError({ status: 0, code: "network_error", request_id: null }));
+    bidWith("30000", locale);
+    fireEvent.click(screen.getByRole("button", { name: LABELS[locale].confirm }));
+    await act(async () => {});
+    expect(screen.getByTestId("bid-outcome")).toHaveTextContent(
+      locale === "en" ? "Nothing more is sent." : "שום דבר נוסף לא נשלח.",
+    );
+  });
+});
+
+describe("056 Demo G: a minimum that moves under the person", () => {
+  it("G2: the minimum rises past the amount being confirmed: the dialog closes and Outbid offers the new minimum", () => {
+    renderLiveForm();
+    bidWith("22000");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    act(() => changeProps({ minimumBid: 22500, bidCount: 1 }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("bid-outbid")).toHaveTextContent("Outbid · Next bid ₪22,500");
+    // The prefilled minimum was never typed over, so it follows the new minimum.
+    expect(amountField()).toHaveValue(22500);
+    expect(placeBid).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Review the new minimum" }));
+    const dialog = screen.getByRole("dialog", { name: "Confirm your bid of" });
+    expect(dialog).toHaveAccessibleDescription(/22,500/);
+    expect(placeBid).not.toHaveBeenCalled();
+  });
+
+  it("a minimum that still sits under the amount being confirmed leaves the dialog alone", () => {
+    renderLiveForm();
+    bidWith("30000");
+    act(() => changeProps({ minimumBid: 22500, bidCount: 1 }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(/30,000/);
+    expect(screen.queryByTestId("bid-outbid")).toBeNull();
+  });
+
+  it("a typed amount the minimum overtakes is kept, with the Outbid cue", () => {
+    renderLiveForm();
+    fireEvent.change(amountField(), { target: { value: "23000" } });
+    act(() => changeProps({ minimumBid: 23500, bidCount: 1 }));
+    expect(amountField()).toHaveValue(23000);
+    expect(screen.getByTestId("bid-outbid")).toHaveTextContent("₪23,500");
+  });
+
+  it("in Hebrew the cue is Hebrew and the amount reads left to right", () => {
+    renderLiveForm({}, "he");
+    bidWith("22000", "he");
+    act(() => changeProps({ minimumBid: 22500, bidCount: 1 }));
+    const cue = screen.getByTestId("bid-outbid");
+    expect(cue).toHaveTextContent("עקפו אותך · ההצעה הבאה");
+    expect(within(cue).getByText(/22,500/)).toHaveAttribute("dir", "ltr");
+  });
+
+  it("G1 own echo: the stream moving the minimum while Confirm is in flight is not an Outbid", async () => {
+    let answer: (value: BidPlacedOut) => void = () => {};
+    vi.mocked(placeBid).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderLiveForm();
+    bidWith("22000");
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    act(() => changeProps({ minimumBid: 22500, bidCount: 1 }));
+    await act(async () => answer({ ...placed(22000), bid_count: 1 }));
+
+    expect(screen.queryByTestId("bid-outbid")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Your bid of ₪22,000 is the highest.");
+  });
+
+  it("no stale claim: once another bid moves the count, 'is the highest' goes", async () => {
+    vi.mocked(placeBid).mockResolvedValue({ ...placed(30000), bid_count: 1 });
+    renderLiveForm({ bidCount: 0 });
+    bidWith("30000");
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await act(async () => {});
+    act(() => changeProps({ bidCount: 1, minimumBid: 30500 }));
+    expect(screen.getByRole("status")).toHaveTextContent("is the highest");
+
+    act(() => changeProps({ bidCount: 2, minimumBid: 31000 }));
+    expect(screen.getByRole("status")).not.toHaveTextContent("is the highest");
+  });
+});
+
+describe("056 Demo G: blocked by the bar", () => {
+  it("blocked keeps the typed amount, disables Bid and closes an open dialog without sending", () => {
+    renderLiveForm();
+    bidWith("30000");
+    act(() => changeProps({ blocked: true }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Bid" })).toBeDisabled();
+    expect(amountField()).toHaveValue(30000);
+    fireEvent.submit(amountField().form!);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(placeBid).not.toHaveBeenCalled();
+  });
+});
+
+describe("056 Demo B with G: the bid back from sign-in", () => {
+  it("an amount returned after the form is showing fills it for review; it is never sent by itself", () => {
+    renderLiveForm();
+    act(() => changeProps({ returnedAmount: 40000 }));
+    expect(amountField()).toHaveValue(40000);
+    expect(screen.getByTestId("returned-bid")).toHaveTextContent("Nothing has been sent.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(placeBid).not.toHaveBeenCalled();
+  });
+
+  it("B3: the minimum moved during sign-in: the returned amount stays and needs a fresh confirmation", () => {
+    renderLiveForm({ returnedAmount: 21000 });
+    expect(screen.getByTestId("returned-bid")).toHaveTextContent("The minimum bid changed while you were signing in.");
+    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(englishMessage);
+    expect(placeBid).not.toHaveBeenCalled();
   });
 });

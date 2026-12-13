@@ -6,18 +6,22 @@ import { ReturnLink } from "@/components/auth/ReturnLink";
 import { TimeLeftText } from "@/components/listing/TimeLeftText";
 import { useSession } from "@/components/session/SessionProvider";
 import { useReturnedIntent } from "@/components/session/useReturnedIntent";
-import { Ltr } from "@/components/text/Bidi";
+import { BIDI_TAGS, Ltr } from "@/components/text/Bidi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { BidOut, BidPlacedOut, ListingDetailOut } from "@/lib/api/types";
+import { MAXIMUM_BID } from "@/lib/price-limits";
 import { isLastHour, timeLeft } from "@/lib/time-left";
 import { cn } from "@/lib/utils";
 import { AuctionOutcome } from "./AuctionOutcome";
+import { bidBlock, type BidBlock } from "./bid-controls";
+import type { BidStanding } from "./bid-standing";
 import { BidForm } from "./BidForm";
 import { BidHistory } from "./BidHistory";
-import { useLiveListing } from "./useLiveListing";
+import type { PricePulse } from "./live-listing-state";
+import { useLiveListing, type LiveListing } from "./useLiveListing";
 
 const PANEL_ID = "bid-panel";
 
@@ -45,19 +49,22 @@ type Panel = "bid" | "history" | null;
 
 interface PlaceBidProps {
   listing: ListingDetailOut;
+  block: BidBlock | null;
   expanded: boolean;
   onToggle: () => void;
 }
 
 /** CP-8, B-6.a: "Place bid" for a signed-in buyer; a way back here for a visitor; nothing to
  * bid with for the seller. 056 Demo B: the visitor's way back keeps the bid it saw (the minimum)
- * and reopens it here for review after sign-in. */
-function PlaceBid({ listing, expanded, onToggle }: PlaceBidProps) {
+ * and reopens it here for review after sign-in. 056 Demo G: disabled while the bar says why. */
+function PlaceBid({ listing, block, expanded, onToggle }: PlaceBidProps) {
   const t = useTranslations("auction");
   const locale = useLocale();
   const { user } = useSession();
   if (user === undefined) return null;
   if (user === null) {
+    // No bid could follow the sign-in: the auction is closing or no valid amount remains.
+    if (block !== null) return null;
     const intent = { action: "bid", locale, listing_id: listing.id, amount: listing.minimum_bid } as const;
     return (
       <Button asChild className={PLACE_BID}>
@@ -72,12 +79,65 @@ function PlaceBid({ listing, expanded, onToggle }: PlaceBidProps) {
     <Button
       type="button"
       className={PLACE_BID}
+      disabled={block !== null}
       aria-expanded={expanded}
       aria-controls={PANEL_ID}
       onClick={onToggle}
     >
       {t("place_bid")}
     </Button>
+  );
+}
+
+/** 056 Demo G: each newly accepted price grows to about 106% and back in green over
+ * `PULSE_MS`, by transform only; reduced motion keeps a still green for the same time. A new
+ * price during a pulse starts it again from the new figure, green throughout. */
+function PulsingPrice({ pulse, children }: { pulse: PricePulse | null; children: ReactNode }) {
+  return (
+    <span
+      key={pulse?.key ?? "steady"}
+      className={cn("inline-block origin-center", pulse && "animate-price-pulse motion-reduce:text-verified")}
+      data-pulse={pulse === null ? undefined : pulse.key}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** The latest accepted price for a screen reader, kept after the pulse ends so that it is
+ * read out in full. */
+function useAnnouncedPrice(pulse: PricePulse | null): PricePulse | null {
+  const [announced, setAnnounced] = useState<PricePulse | null>(null);
+  if (pulse !== null && pulse.key !== announced?.key) setAnnounced(pulse);
+  return announced;
+}
+
+interface AuctionNoticesProps {
+  live: LiveListing;
+  block: BidBlock | null;
+  standing: BidStanding | null;
+}
+
+/** 056 Demo G: the viewer's verified standing, why bidding is off, and whether the figures
+ * are live, in words, never colour or motion alone. Polite, so nothing steals focus. */
+function AuctionNotices({ live, block, standing }: AuctionNoticesProps) {
+  const t = useTranslations("auction");
+  const formats = useFormats();
+  const lines: ReactNode[] = [];
+  if (block === "closing") lines.push(t("bidding_closing"));
+  if (block === "capped") lines.push(t.rich("bidding_capped", { amount: formats.price(MAXIMUM_BID), ...BIDI_TAGS }));
+  if (standing === "leading" && block !== "closing") lines.push(t("standing_leading"));
+  if (standing === "outbid" && block === null) {
+    lines.push(t.rich("outbid_next", { amount: formats.price(live.listing.minimum_bid), ...BIDI_TAGS }));
+  }
+  if (live.stale) lines.push(t("live_stale"));
+  else if (live.connection === "reconnecting") lines.push(t("live_reconnecting"));
+  return (
+    <div aria-live="polite" className="type-body-sm flex flex-col gap-1 empty:hidden" data-testid="auction-notices">
+      {lines.map((line, index) => (
+        <p key={index}>{line}</p>
+      ))}
+    </div>
   );
 }
 
@@ -94,14 +154,19 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
   const t = useTranslations("auction");
   const authText = useTranslations("auth");
   const formats = useFormats();
-  const { listing, bids, nowMs, refresh, applyBid } = useLiveListing(initialListing, initialBids);
+  const live = useLiveListing(initialListing, initialBids);
+  const { listing, bids, nowMs, hasEnded, refresh, applyBid, pulse, standing } = live;
+  const announced = useAnnouncedPrice(pulse);
   const { user } = useSession();
   const [panel, setPanel] = useState<Panel>(null);
   // 056 Demo B: the bid a visitor chose before signing in, back for review, never placed.
   const [returnedBid, setReturnedBid] = useState<number | null>(null);
   const [returnExpired, setReturnExpired] = useState(false);
-  const live = listing.status === "live";
-  const left = live && listing.ends_at ? timeLeft(listing.ends_at, nowMs) : null;
+  const isLive = listing.status === "live";
+  const left = isLive && listing.ends_at ? timeLeft(listing.ends_at, nowMs) : null;
+  const block = isLive ? bidBlock(hasEnded, listing.minimum_bid, standing) : null;
+  // Kept mounted while the panel is closed, so a typed amount and an unsettled bid survive.
+  const canHoldBidForm = isLive && user !== undefined && user !== null && user.id !== listing.seller.id;
 
   useReturnedIntent("bid", `/listings/${listing.id}`, (redeemed) => {
     if (redeemed.kind === "expired") {
@@ -109,7 +174,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
       return;
     }
     // A closed auction shows its outcome, and a seller never bids on their own car.
-    if (redeemed.intent.amount === null || !live || user?.id === listing.seller.id) return;
+    if (redeemed.intent.amount === null || !isLive || user?.id === listing.seller.id) return;
     setReturnedBid(redeemed.intent.amount);
     setPanel("bid");
   });
@@ -133,7 +198,9 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
         <dl className="flex min-w-0 flex-[1_1_auto] flex-wrap gap-y-3 md:flex-nowrap">
           <Stat label={listing.current_price === null ? t("starting_price") : t("high_bid")} className="flex-[1.15_1_auto]">
             <dd className={HIGH_BID} data-testid="current-price">
-              <Ltr>{formats.price(listing.current_price ?? listing.starting_price)}</Ltr>
+              <PulsingPrice pulse={pulse}>
+                <Ltr>{formats.price(listing.current_price ?? listing.starting_price)}</Ltr>
+              </PulsingPrice>
             </dd>
           </Stat>
           {left && (
@@ -167,13 +234,17 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
           </Badge>
         )}
         <div className="ms-auto">
-          {live ? (
-            <PlaceBid listing={listing} expanded={panel === "bid"} onToggle={() => toggle("bid")} />
+          {isLive ? (
+            <PlaceBid listing={listing} block={block} expanded={panel === "bid"} onToggle={() => toggle("bid")} />
           ) : (
             <AuctionOutcome listing={listing} />
           )}
         </div>
       </Card>
+      <p className="sr-only" aria-live="polite" data-testid="price-announcement">
+        {announced !== null && t("price_announcement", { amount: formats.price(announced.price) })}
+      </p>
+      {isLive && <AuctionNotices live={live} block={block} standing={standing} />}
       {returnExpired && (
         <p role="status" className="type-body-sm text-ink-muted">
           {authText("return_expired")}
@@ -181,13 +252,19 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
       )}
       {/* CP-8: the bid form and the history, under the bar. */}
       <Card id={PANEL_ID} className="gap-6 border-ink px-6 py-4 max-md:px-4" hidden={panel === null}>
-        {panel === "bid" && live && (
-          <BidForm
-            listingId={listing.id}
-            minimumBid={listing.minimum_bid}
-            returnedAmount={returnedBid}
-            onBidPlaced={onBidPlaced}
-          />
+        {canHoldBidForm && (
+          <div hidden={panel !== "bid"}>
+            <BidForm
+              listingId={listing.id}
+              minimumBid={listing.minimum_bid}
+              bidCount={listing.bid_count}
+              blocked={block !== null}
+              returnedAmount={returnedBid}
+              onBidPlaced={onBidPlaced}
+              recoverBid={live.recoverBid}
+              canBidAfter={live.canBidAfter}
+            />
+          </div>
         )}
         <BidHistory bids={bids} />
       </Card>

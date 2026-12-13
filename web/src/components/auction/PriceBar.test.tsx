@@ -129,7 +129,8 @@ describe("placing a bid (CP-8, B-6)", () => {
   it("AC-23: Place bid opens the form, pre-filled with the minimum bid, and the history", () => {
     stubApi({ listing: LISTING, bids: [] });
     renderBar();
-    expect(screen.queryByLabelText("Your bid (NIS)")).toBeNull();
+    // 056 Demo G: kept mounted while closed, so a typed amount survives; not shown.
+    expect(screen.getByLabelText("Your bid (NIS)")).not.toBeVisible();
     openBidForm();
     expect(screen.getByRole("button", { name: "Place bid" })).toHaveAttribute("aria-expanded", "true");
     expect(amountInput()).toHaveValue(73000);

@@ -1,0 +1,402 @@
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BidOut, ListingDetailOut, ListingOut, MyBidPage, UserOut } from "@/lib/api/types";
+import { LiveFeed } from "@/lib/live/feed";
+import { FakeEventSource, FakeTab, bidEvent, bidIdFor, bidRow, control, listingAt } from "@/lib/live/testkit";
+import { createFormats } from "@/i18n/format";
+import { jsonResponse, renderInApp } from "../../../test/render";
+import { PriceBar } from "./PriceBar";
+import { PULSE_MS } from "./useLiveListing";
+
+/** 056 Demo G on the car page: the bar and its bid form fed by a real LiveFeed on a fake
+ * EventSource (this file's own fixtures, not the shared mock API) and a fake listing-service
+ * the test can break. Payloads follow the service's 201 and event schemas. */
+
+const feedHarness = vi.hoisted(() => ({ feed: null as unknown }));
+vi.mock("@/lib/live/feed", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/live/feed")>();
+  return { ...actual, liveFeed: () => feedHarness.feed };
+});
+
+const T0 = "2026-12-16T09:30:00+00:00";
+// Every bidder in the fixtures is called Dana: leadership never follows from the name.
+const BUYER: UserOut = { id: "buyer-1", display_name: "Dana", locale: "en" };
+const SELLER: UserOut = { id: "seller", display_name: "Seller", locale: "he" };
+
+interface Service {
+  listing: ListingDetailOut;
+  bids: BidOut[];
+  /** null: the viewer has no bid here. */
+  leading: boolean | null;
+  publicDown: boolean;
+  /** What `POST /bids` does. */
+  post: () => Promise<Response>;
+}
+
+let service: Service;
+let posts: number[];
+let sources: FakeEventSource[];
+
+function myBids(): MyBidPage {
+  if (service.leading === null) return { items: [], total: 0 };
+  const item = {
+    listing: service.listing as unknown as ListingOut,
+    my_highest_bid: 150_000,
+    my_last_bid_at: T0,
+    is_highest_bidder: service.leading,
+    is_winner: null,
+  };
+  return { items: [item], total: 1 };
+}
+
+/** The real 201 body for the bid that makes the count `count`. */
+function created(count: number) {
+  const price = 150_000 + (count - 1) * 500;
+  return { id: bidIdFor(count), amount: price, current_price: price, bid_count: count, minimum_bid: price + 500 };
+}
+
+function serveListingService() {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (init?.method === "POST") {
+      posts.push(JSON.parse(String(init.body)).amount);
+      return service.post();
+    }
+    if (url.includes("/users/me/bids")) return jsonResponse(200, myBids());
+    if (service.publicDown) throw new TypeError("Failed to fetch");
+    if (url.endsWith("/bids")) return jsonResponse(200, { items: service.bids, total: service.bids.length });
+    return jsonResponse(200, service.listing);
+  });
+}
+
+const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
+
+function stream(): FakeEventSource {
+  return sources[sources.length - 1];
+}
+
+async function sendLive(type: string, data: object) {
+  act(() => stream().send(type, data));
+  await settle();
+}
+
+/** The server has the bid that makes the count `count`, as both its reads and its stream say. */
+async function acceptBid(count: number, cursor: string) {
+  service.listing = listingAt(count, T0);
+  service.bids = [bidRow(count), ...service.bids];
+  await sendLive("bid.accepted", bidEvent(count, { cursor }));
+}
+
+function renderBar(user: UserOut | null = BUYER, locale: "en" | "he" = "en") {
+  return renderInApp(<PriceBar initialListing={service.listing} initialBids={service.bids} />, { user, locale });
+}
+
+async function openLive(user: UserOut | null = BUYER, locale: "en" | "he" = "en") {
+  const view = renderBar(user, locale);
+  await sendLive("ready", control("40"));
+  return view;
+}
+
+const price = () => screen.getByTestId("current-price");
+const pulsing = () => price().querySelector("[data-pulse]");
+const notices = () => screen.getByTestId("auction-notices");
+const placeBidButton = () => screen.getByRole("button", { name: "Place bid" });
+const bidButton = () => screen.getByRole("button", { name: "Bid" });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.parse(T0));
+  service = {
+    listing: listingAt(1, T0),
+    bids: [bidRow(1)],
+    leading: null,
+    publicDown: false,
+    post: async () => jsonResponse(201, created(2)),
+  };
+  posts = [];
+  sources = [];
+  feedHarness.feed = new LiveFeed({
+    url: "/api/listing/live/events",
+    openSource: (url) => {
+      const source = new FakeEventSource(url);
+      sources.push(source);
+      return source;
+    },
+    visibility: new FakeTab(),
+  });
+  serveListingService();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("G1: the price pulse and its announcement", () => {
+  it(`a new price pulses for ${PULSE_MS} ms (±50) by transform, then the figure is still`, async () => {
+    await openLive();
+    expect(pulsing()).toBeNull();
+
+    await acceptBid(2, "41");
+    expect(price()).toHaveTextContent("₪150,500");
+    expect(pulsing()).toHaveClass("animate-price-pulse", "inline-block");
+
+    await act(() => vi.advanceTimersByTimeAsync(PULSE_MS - 50));
+    expect(pulsing()).not.toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(pulsing()).toBeNull();
+  });
+
+  it("reduced motion: the same span carries a still green in place of the motion", async () => {
+    await openLive();
+    await acceptBid(2, "41");
+    expect(pulsing()).toHaveClass("motion-reduce:text-verified");
+  });
+
+  it("no pulse on load, the first catch-up read, a repeat event or a replay of an older bid", async () => {
+    await openLive();
+    expect(pulsing()).toBeNull();
+    await acceptBid(2, "41");
+    await act(() => vi.advanceTimersByTimeAsync(PULSE_MS));
+
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    await sendLive("bid.accepted", bidEvent(1, { cursor: "40" }));
+    expect(pulsing()).toBeNull();
+    expect(price()).toHaveTextContent("₪150,500");
+  });
+
+  it("a burst retargets one pulse to the latest price and keeps every history row", async () => {
+    await openLive();
+    await acceptBid(2, "41");
+    const first = Number(pulsing()?.getAttribute("data-pulse"));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    await acceptBid(3, "42");
+    await acceptBid(4, "43");
+
+    expect(price()).toHaveTextContent("₪151,500");
+    expect(Number(pulsing()?.getAttribute("data-pulse"))).toBe(first + 2);
+    fireEvent.click(screen.getByTestId("bid-count"));
+    expect(screen.getAllByRole("row")).toHaveLength(5);
+
+    await act(() => vi.advanceTimersByTimeAsync(PULSE_MS + 50));
+    expect(pulsing()).toBeNull();
+  });
+
+  it.each([
+    ["en", "New high bid"],
+    ["he", "הצעה גבוהה חדשה"],
+  ] as const)("the latest amount is announced politely in %s and stays after the pulse", async (locale, words) => {
+    await openLive(BUYER, locale);
+    const region = screen.getByTestId("price-announcement");
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region).toBeEmptyDOMElement();
+
+    await acceptBid(2, "41");
+    await act(() => vi.advanceTimersByTimeAsync(PULSE_MS + 50));
+    expect(region.textContent).toBe(`${words} ${createFormats(locale).price(150_500)}`);
+  });
+});
+
+describe("G1: the viewer's verified standing", () => {
+  for (const order of ["201 first", "echo first"] as const) {
+    it(`own bid, ${order}: leading, Place bid off, one pulse, nothing resent`, async () => {
+      await openLive();
+      fireEvent.click(placeBidButton());
+      fireEvent.click(bidButton());
+      service.leading = true;
+      let answer: (response: Response) => void = () => {};
+      service.post = () => new Promise((resolve) => (answer = resolve));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+      if (order === "echo first") await acceptBid(2, "41");
+      await act(async () => answer(jsonResponse(201, created(2))));
+      if (order === "201 first") await acceptBid(2, "41");
+      await settle();
+
+      expect(price()).toHaveTextContent("₪150,500");
+      expect(notices()).toHaveTextContent("You have the highest bid.");
+      expect(placeBidButton()).toBeDisabled();
+      expect(bidButton()).toBeDisabled();
+      expect(screen.queryByTestId("bid-outbid")).toBeNull();
+      expect(posts).toEqual([150_500]);
+    });
+  }
+
+  it("outbid by another tab's bidder: the private read says so, with the next minimum, and bidding reopens", async () => {
+    service.leading = true;
+    await openLive();
+    await settle();
+    expect(notices()).toHaveTextContent("You have the highest bid.");
+
+    service.leading = false;
+    await acceptBid(2, "41");
+    await settle();
+
+    expect(notices()).toHaveTextContent("Outbid · Next bid ₪151,000");
+    expect(notices()).not.toHaveTextContent("highest");
+    expect(placeBidButton()).toBeEnabled();
+  });
+
+  it("a same-name bid row never makes the viewer the leader", async () => {
+    await openLive();
+    await acceptBid(2, "41");
+    await settle();
+    expect(notices()).not.toHaveTextContent("highest");
+    expect(placeBidButton()).toBeEnabled();
+  });
+
+  it("the seller sees their listing, no standing and no bid form", async () => {
+    await openLive(SELLER, "he");
+    expect(screen.getByText("זו המודעה שלך.")).toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton", { hidden: true })).toBeNull();
+  });
+});
+
+describe("G2: when bidding is off", () => {
+  it("B-13: a valid huge bid shows its true amount and the exhausted state", async () => {
+    service.listing = listingAt(1, T0, { current_price: 4_999_800, minimum_bid: 5_000_300 });
+    await openLive();
+    expect(price()).toHaveTextContent("₪4,999,800");
+    expect(notices()).toHaveTextContent("Bids have reached the ₪5,000,000 limit.");
+    expect(placeBidButton()).toBeDisabled();
+  });
+
+  it("a guest sees no sign-in to bid once no valid bid remains", async () => {
+    service.listing = listingAt(1, T0, { current_price: 4_999_800, minimum_bid: 5_000_300 });
+    await openLive(null);
+    expect(screen.queryByRole("link", { name: "Sign in to bid" })).toBeNull();
+  });
+
+  it("past the end on the server's clock: closing, the open dialog closes, nothing is sent", async () => {
+    service.listing = listingAt(1, T0, { ends_at: "2026-12-16T09:30:20+00:00" });
+    await openLive();
+    fireEvent.click(placeBidButton());
+    fireEvent.change(screen.getByLabelText("Your bid (NIS)"), { target: { value: "160000" } });
+    fireEvent.click(bidButton());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(21_000));
+
+    expect(screen.getByTestId("time-left")).toHaveTextContent("Closing");
+    expect(notices()).toHaveTextContent("The auction is closing.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText("Your bid (NIS)")).toHaveValue(160000);
+    expect(posts).toEqual([]);
+  });
+});
+
+describe("G2/G3: the stream and the reads", () => {
+  it("a failed stream says reconnecting; two failed refreshes say the figures may be stale", async () => {
+    await openLive();
+    expect(notices()).not.toHaveTextContent("Reconnecting");
+
+    service.publicDown = true;
+    act(() => stream().fail(2));
+    await settle();
+    expect(notices()).toHaveTextContent("Reconnecting. New bids are checked every 5 seconds.");
+
+    await act(() => vi.advanceTimersByTimeAsync(10_500));
+    expect(notices()).toHaveTextContent("These figures may be out of date.");
+
+    service.publicDown = false;
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(notices()).not.toHaveTextContent("out of date");
+  });
+
+  it("G3: a typed amount survives a dropped stream and the catch-up after it", async () => {
+    await openLive();
+    fireEvent.click(placeBidButton());
+    const field = screen.getByLabelText("Your bid (NIS)");
+    fireEvent.change(field, { target: { value: "170000" } });
+
+    act(() => stream().fail(2));
+    service.listing = listingAt(3, T0);
+    service.bids = [bidRow(3), bidRow(2), bidRow(1)];
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+
+    expect(price()).toHaveTextContent("₪151,000");
+    expect(field).toHaveValue(170000);
+  });
+
+  it("closing the panel and opening it again keeps the typed amount", async () => {
+    await openLive();
+    fireEvent.click(placeBidButton());
+    fireEvent.change(screen.getByLabelText("Your bid (NIS)"), { target: { value: "170000" } });
+    fireEvent.click(placeBidButton());
+    fireEvent.click(placeBidButton());
+    expect(screen.getByLabelText("Your bid (NIS)")).toHaveValue(170000);
+  });
+});
+
+describe("G2 lost 201 on the car page", () => {
+  async function bidAndLoseTheAnswer() {
+    await openLive();
+    fireEvent.click(placeBidButton());
+    fireEvent.click(bidButton());
+    service.post = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await settle();
+  }
+
+  it("accepted after all: the reads show the lead and the form stays off; one POST in all", async () => {
+    await openLive();
+    fireEvent.click(placeBidButton());
+    fireEvent.click(bidButton());
+    service.post = async () => {
+      // The server took it; the answer was lost on the way back.
+      service.listing = listingAt(2, T0);
+      service.bids = [bidRow(2), bidRow(1)];
+      service.leading = true;
+      throw new TypeError("Failed to fetch");
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await settle();
+    await settle();
+
+    expect(price()).toHaveTextContent("₪150,500");
+    expect(notices()).toHaveTextContent("You have the highest bid.");
+    expect(bidButton()).toBeDisabled();
+    expect(posts).toEqual([150_500]);
+  });
+
+  it("not accepted: a fresh, explicit confirmation is offered, never a resend", async () => {
+    await bidAndLoseTheAnswer();
+    await settle();
+    expect(screen.getByTestId("bid-outcome")).toHaveTextContent("Your bid did not go through");
+    expect(bidButton()).toBeEnabled();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(posts).toEqual([150_500]);
+  });
+
+  it("the check cannot read: blocked until Check again, across a reconnect, and never posts", async () => {
+    service.publicDown = true;
+    await bidAndLoseTheAnswer();
+    await settle();
+    expect(screen.getByTestId("bid-outcome")).toHaveTextContent("We could not check");
+    expect(bidButton()).toBeDisabled();
+
+    service.publicDown = false;
+    await sendLive("ready", control("44"));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(bidButton()).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await settle();
+    expect(bidButton()).toBeEnabled();
+    expect(posts).toEqual([150_500]);
+  });
+});
+
+describe("G4: Hebrew", () => {
+  it("the standing, the cap and the reconnecting cue are Hebrew; amounts read left to right", async () => {
+    service.listing = listingAt(1, T0, { current_price: 4_999_800, minimum_bid: 5_000_300 });
+    await openLive(BUYER, "he");
+    act(() => stream().fail(2));
+    await settle();
+    const box = notices();
+    expect(box).toHaveTextContent("ההצעות הגיעו לתקרה של");
+    expect(within(box).getByText(/5,000,000/)).toHaveAttribute("dir", "ltr");
+    expect(box).toHaveTextContent("מתחברים מחדש.");
+  });
+});
