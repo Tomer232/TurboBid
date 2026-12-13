@@ -118,6 +118,21 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     expect(photoBox()).toHaveTextContent("No photo");
   });
 
+  it("061D U3.2b: a cover failing after the car changed leaves the next cover intact; the shown car's own failure says so", () => {
+    const toyotaCover = { id: "toyota-cover", url: `/api/v1/listings/${TOYOTA.id}/photos/toyota-cover` };
+    renderInApp(<Masthead listings={[MAZDA, { ...TOYOTA, photos: [toyotaCover] }]} />);
+    const mazdaCover = photoBox().querySelector(`img[src*="${MAZDA.photos[0].id}"]`)!;
+    fireEvent.click(screen.getByRole("button", { name: "Next car" }));
+    fireEvent.error(mazdaCover);
+    const shown = photoBox().querySelector('img[src*="toyota-cover"]')!;
+    expect(shown).toHaveClass("opacity-100");
+    expect(photoBox()).not.toHaveTextContent("No photo");
+    fireEvent.click(screen.getByRole("button", { name: "Previous car" }));
+    expect(photoBox().querySelector(`img[src*="${MAZDA.photos[0].id}"]`)).toBeNull();
+    expect(photoBox()).toHaveTextContent("No photo");
+    expect(screen.getByRole("link", { name: "Mazda 3 Sport 2019" })).toBeInTheDocument();
+  });
+
   it("AC-3: next and previous change the car; the bars show which one; one car has no controls", () => {
     const { unmount } = renderInApp(<Masthead listings={TWO_CARS} />);
     fireEvent.click(screen.getByRole("button", { name: "Next car" }));

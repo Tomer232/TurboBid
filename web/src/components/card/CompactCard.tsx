@@ -1,13 +1,12 @@
 import { useTranslations } from "next-intl";
-import Image from "next/image";
 import { TimeLeftText } from "@/components/listing/TimeLeftText";
 import { Ltr } from "@/components/text/Bidi";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
-import { photoSource } from "@/lib/api/listing-browser";
 import type { ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 import { CardName } from "./CarSummary";
+import { CoverPhoto } from "./CoverPhoto";
 
 // CD-6: the photo, 96x72, at the inline start.
 const PHOTO =
@@ -19,25 +18,18 @@ const PHOTO =
 export function CompactCard({ listing }: { listing: ListingOut }) {
   const t = useTranslations("card");
   const formats = useFormats();
-  const cover = listing.photos[0];
   const hasBids = listing.current_price !== null;
 
   return (
     <article className="group relative">
       <Card className="flex-row items-center gap-3 rounded-none border-0 border-t border-ink bg-transparent px-0 py-2.5 group-hover:text-brand">
         <div className={PHOTO}>
-          {cover ? (
-            <Image
-              src={photoSource(cover.url)}
-              alt=""
-              fill
-              sizes="96px"
-              unoptimized
-              className="object-cover group-hover:opacity-90"
-            />
-          ) : (
-            <span className="type-label">{t("no_photo")}</span>
-          )}
+          <CoverPhoto
+            path={listing.photos[0]?.url}
+            sizes="96px"
+            className="object-cover group-hover:opacity-90"
+            fallbackClassName="type-label"
+          />
         </div>
         <div className="flex min-w-0 flex-col">
           <CardName listing={listing} />

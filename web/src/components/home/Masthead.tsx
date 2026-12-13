@@ -2,13 +2,13 @@
 
 import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useBadgeTip, useSpokenBadge } from "@/components/badges/badge-headline";
 import { BadgeTip } from "@/components/badges/BadgeTip";
 import { CarMark } from "@/components/badges/CarMark";
 import { ShieldMark } from "@/components/badges/ShieldMark";
 import { FactsLine } from "@/components/card/CarSummary";
+import { CoverPhoto } from "@/components/card/CoverPhoto";
 import { CHAT_INPUT_ID } from "@/components/chat/chat-ids";
 import { useConversation } from "@/components/conversation/ConversationProvider";
 import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
@@ -17,7 +17,6 @@ import { Foreign, Ltr } from "@/components/text/Bidi";
 import { useFormats } from "@/i18n/format";
 import { Link } from "@/i18n/navigation";
 import { isPersonalImport } from "@/lib/car";
-import { photoSource } from "@/lib/api/listing-browser";
 import { BADGE_ORDER, type BadgeName, type ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 import { cn } from "@/lib/utils";
@@ -351,7 +350,6 @@ function CarPosition({ current, total }: { current: number; total: number }) {
  * car's link and lets a click through to it; only the controls take one. */
 function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: Carousel }) {
   const t = useTranslations();
-  const listing = listings[carousel.index];
 
   return (
     <div
@@ -359,21 +357,18 @@ function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: C
       className="pointer-events-none relative z-2 aspect-5/3 min-w-0 overflow-hidden bg-surface-2 @container/photo max-lg:order-first"
     >
       <div className="absolute inset-0 grid place-items-center text-ink">
-        {listings.map((car, index) =>
-          car.photos[0] ? (
-            <Image
-              key={car.id}
-              src={photoSource(car.photos[0].url)}
-              alt=""
-              fill
-              preload={index === 0}
-              unoptimized
-              sizes="(max-width: 1000px) 100vw, 60vw"
-              className={cn(COVER, index === carousel.index ? "opacity-100" : "opacity-0")}
-            />
-          ) : null,
-        )}
-        {listing.photos.length === 0 && <span className="type-body-sm">{t("card.no_photo")}</span>}
+        {/* Every car keeps its own cover, so a cover that fails after the car changed leaves
+            the car on show intact. Only the car on show shows its "No photo" text. */}
+        {listings.map((car, index) => (
+          <CoverPhoto
+            key={car.id}
+            path={car.photos[0]?.url}
+            sizes="(max-width: 1000px) 100vw, 60vw"
+            preload={index === 0}
+            className={cn(COVER, index === carousel.index ? "opacity-100" : "opacity-0")}
+            fallbackClassName={index === carousel.index ? "type-body-sm" : undefined}
+          />
+        ))}
       </div>
       {listings.length > 1 && (
         <div className="absolute inset-x-2 bottom-1 flex items-center justify-between gap-2">
