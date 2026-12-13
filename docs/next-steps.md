@@ -19,7 +19,15 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-Parallel work continues with Opus 5.5 medium. [Demo F](specs/056/F-live-events.md) started from the verified Demo A integration `be0dd4c` after migration `0034`. The separate [account session fix](specs/056/A-guest-capacity.md) passed local verification on `95f9cea`. The 061B theme passed on `9234046`. [061C](specs/061/C-primitives.md) passed its focused tests at `aee9dad`. Verify the inline control targets under `3560ce4` before closing U2.3. Integrate the session fix, F and 061C before assigning Demo B. Confirm migration order, session bootstrap, listing contracts, proxy forwarding and both locale journeys on that combined build. Demo E passed local agent review at `0391a17`. Use `integrate/demo-batch-1` at `55b35db` as the local first-batch base. It includes A, the account fix, E and 061B. Verify the integrated F and 061C changes there. [J1](specs/056/J1-photo-evidence.md) passed 218 checks at `d947b2d`. Finish multiword model and secondary photo checks under `98c2e37` before J2. [G3a](specs/056/G-bid-experience.md) must remove stale deleted cars on Back before R0. Advance each independent assignment as its prerequisites pass.
+Use `integrate/demo-batch-1` at `55b35db` for the reviewed first-batch changes. Local `test/demo-batch-2-preflight` at `b6d92f5` includes the committed work from [F](specs/056/F-live-events.md) at `3707524`, [J1](specs/056/J1-photo-evidence.md) at `f697402` and [061C](specs/061/C-primitives.md) at `aee9dad`. It is a test base. Run these independent corrections with Opus 5.5 medium.
+
+| Owner | Remaining acceptance |
+|---|---|
+| F | Resume through a missing final position, enforce complete soak delivery and preserve search parity for both hybrid encodings. Use `3636b3f` and [ADR 015](adr/015-demo-contracts.md). |
+| J1 | Correct the privacy assertion under `7c9d00a`. Verify the synthetic plate stays private even when the request ID shares digits. Test file only. |
+| 061C | Resume the saved patch on `aee9dad` and verify actual Hebrew Translate edge hits and adjacent text. Use `3636b3f`. |
+
+Combine the corrections without importing planning history. Verify listing migration `0035`, agent `0006`, both contracts, session bootstrap, proxy framing and both locale journeys before B. J1 is independent of B and must pass before J2. [G3a](specs/056/G-bid-experience.md) must remove stale deleted cars on Back before R0. Advance each independent assignment as its prerequisites pass.
 
 | Owner | Baseline work | Exit |
 |---|---|---|
