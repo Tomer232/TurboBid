@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Shared controls and keyboard review
+
+Reviewed `aee9dad` on `9234046`. Independently passed 32 unit tests for primitives, global styles and token generation. All 52 Chromium tests for primitives and theme passed in English and Hebrew against the production build with the local mock, retries disabled. Both test ports closed. Merge preview with `95f9cea` was clean. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
+Archived 60 before and 60 after captures with verified copies of the harness and metrics under `~/.t3/scratch/turbobid-061c-aee9dad`. The manifest SHA-256 starts with `2af04fbc1202`. Each side has 15 states per language at each of 390 and 1440. The before metrics repeat the four menu states. The harness overcounts some borders and can sample during animation. Use settled edge hits for target size. Inspected the phone menu, notifications, bid confirmation and failed sign-in. Matching the full design sheet and physical touch remain unverified.
+
+The size test exempts every inline Button, including standalone icons. [U2.3 follow-up](specs/061/C-primitives.md) assigned under `3560ce4` for the notification close, bid count and related actions. Keep account menu spacing with 061D. The header overflow and page-level text links remain with their screen owners.
+
 ### 13 December · Photo references with incomplete registry records
 
 Reviewed `c05e063` on `1bc8485`. All 149 focused gallery, colour, contract, HTTP and provider failure tests passed independently on temporary local PG16 with mocked services. The agent OpenAPI check passed and the server stopped. The earlier Q5 and third-colour examples now return unclear, and the mixed-separator identifier invalidates the response. A Q3 S Line linked to the plate-bearing Q3 still passes.
