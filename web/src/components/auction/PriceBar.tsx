@@ -95,7 +95,6 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
   const authText = useTranslations("auth");
   const formats = useFormats();
   const { listing, bids, nowMs, refresh, applyBid } = useLiveListing(initialListing, initialBids);
-  const { user } = useSession();
   const [panel, setPanel] = useState<Panel>(null);
   // 056 Demo B: the bid a visitor chose before signing in, back for review, never placed.
   const [returnedBid, setReturnedBid] = useState<number | null>(null);
@@ -103,15 +102,22 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
   const live = listing.status === "live";
   const left = live && listing.ends_at ? timeLeft(listing.ends_at, nowMs) : null;
 
-  useReturnedIntent("bid", `/listings/${listing.id}`, (redeemed) => {
-    if (redeemed.kind === "expired") {
-      setReturnExpired(true);
-      return;
-    }
-    // A closed auction shows its outcome, and a seller never bids on their own car.
-    if (redeemed.intent.amount === null || !live || user?.id === listing.seller.id) return;
-    setReturnedBid(redeemed.intent.amount);
-    setPanel("bid");
+  useReturnedIntent("bid", `/listings/${listing.id}`, {
+    onReturned(redeemed, ownerId) {
+      if (redeemed.kind === "expired") {
+        setReturnExpired(true);
+        return;
+      }
+      // A closed auction shows its outcome, and a seller never bids on their own car.
+      if (redeemed.intent.amount === null || !live || ownerId === listing.seller.id) return;
+      setReturnedBid(redeemed.intent.amount);
+      setPanel("bid");
+    },
+    onOwnerLeft() {
+      setReturnedBid(null);
+      setReturnExpired(false);
+      setPanel((open) => (open === "bid" ? null : open));
+    },
   });
 
   function toggle(wanted: Panel) {

@@ -119,12 +119,12 @@ export function linkGoogle(body: GoogleCredential, signal?: AbortSignal): Promis
 }
 
 /** 056 Demo B: the action a guest chose, kept on the server for ten minutes. */
-export function keepReturnIntent(intent: ReturnIntentIn): Promise<ReturnIntentCreatedOut> {
-  return apiRequest(`${BASE}/sessions/return-intents`, { method: "POST", ...jsonBody(intent) });
+export function keepReturnIntent(intent: ReturnIntentIn, signal?: AbortSignal): Promise<ReturnIntentCreatedOut> {
+  return apiRequest(`${BASE}/sessions/return-intents`, { method: "POST", signal, ...jsonBody(intent) });
 }
 
-export function redeemReturnIntent(handle: string): Promise<ReturnIntentOut> {
-  return apiRequest(`${BASE}/sessions/return-intents/redeem`, { method: "POST", ...jsonBody({ handle }) });
+export function redeemReturnIntent(handle: string, signal?: AbortSignal): Promise<ReturnIntentOut> {
+  return apiRequest(`${BASE}/sessions/return-intents/redeem`, { method: "POST", signal, ...jsonBody({ handle }) });
 }
 
 // ---------- selling (W-3, W-4, W-6) ----------

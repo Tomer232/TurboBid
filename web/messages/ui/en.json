@@ -609,7 +609,10 @@
     "link_title": "Link your Google account?",
     "link_text": "Your Google email belongs to this account. Link Google to sign in with it next time.",
     "link_skip": "Not now",
-    "return_expired": "Your earlier action couldn't be brought back. Nothing was sent."
+    "return_expired": "Your earlier action couldn't be brought back. Nothing was sent.",
+    "return_save_failed": "We couldn't keep this for after you sign in. What you entered is still here.",
+    "return_save_retry": "Try again",
+    "return_save_skip": "Sign in without it"
   },
   "errors": {
     "unknown": "Something went wrong.",

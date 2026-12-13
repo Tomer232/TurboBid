@@ -139,13 +139,20 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
     (item) => item.kind === "text" || item.kind === "refused" || (item.kind === "private" && item.outcome === "failed"),
   );
 
-  useReturnedIntent("publish_question", `/listings/${listingId}`, (redeemed) => {
-    if (redeemed.kind === "expired") {
-      setNotice({ kind: "return_expired" });
-      return;
-    }
-    setText(redeemed.intent.text ?? "");
-    setNotice({ kind: "returned" });
+  useReturnedIntent("publish_question", `/listings/${listingId}`, {
+    onReturned(redeemed) {
+      if (redeemed.kind === "expired") {
+        setNotice({ kind: "return_expired" });
+        return;
+      }
+      setText(redeemed.intent.text ?? "");
+      setNotice({ kind: "returned" });
+    },
+    // The question belonged to the account that signed in: nobody else sees it.
+    onOwnerLeft() {
+      setText("");
+      setNotice(null);
+    },
   });
 
   /** Google's window signed the visitor in on this page: the question is still in the bar. */

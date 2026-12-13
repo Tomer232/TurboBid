@@ -95,13 +95,20 @@ function HomeView({ children }: { children: ReactNode }) {
     return Boolean(user);
   }
 
-  useReturnedIntent("sell", "/", (redeemed) => {
-    if (redeemed.kind === "expired") {
-      setNotice({ kind: "return_expired" });
-      return;
-    }
-    setText(redeemed.intent.text ?? "");
-    setNotice({ kind: "returned" });
+  useReturnedIntent("sell", "/", {
+    onReturned(redeemed) {
+      if (redeemed.kind === "expired") {
+        setNotice({ kind: "return_expired" });
+        return;
+      }
+      setText(redeemed.intent.text ?? "");
+      setNotice({ kind: "returned" });
+    },
+    // The words belonged to the account that signed in: nobody else sees them.
+    onOwnerLeft() {
+      setText("");
+      setNotice(null);
+    },
   });
 
   function signedInWithGoogle(signedIn: UserOut) {
