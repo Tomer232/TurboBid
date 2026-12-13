@@ -1,17 +1,36 @@
 // Demo L: compares the controls that rendered (rendered-controls.json, from collect-controls.mjs)
 // with the checklist rows in docs/audit/demo-l-controls.md and prints a Markdown report.
 //   node docs/audit/demo-l/compare-controls.mjs > docs/audit/demo-l/comparison.md
-//   node docs/audit/demo-l/compare-controls.mjs path/to/rendered-controls.json > comparison.md
+//   node docs/audit/demo-l/compare-controls.mjs path/to/rendered-controls.json [supplement.json …] > comparison.md
+//
+// The first file is the baseline run (654 records at 906bfb1). Any further files are supplements
+// from `collect-controls.mjs --supplement`: states a plain load cannot reach. Their records feed
+// the row coverage and their own presence assertions, and are counted apart so the baseline
+// denominators stay as they were. A state with no record is reported as not observed, never as
+// a pass.
 //
 // Every rule below names one checklist row. A control is "matched" when exactly one row's rule
 // accepts it, "ambiguous" when two or more rows' rules accept it (it is then credited to none),
 // and "unmatched" when none does. Rule order does not matter. A rule marked `uncertain` is a
 // best-fit mapping the inventory does not state outright; the report lists those separately.
 // The report is deterministic: it depends only on the two input files.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const recordsPath = process.argv[2] ?? new URL("./rendered-controls.json", import.meta.url);
-const records = JSON.parse(readFileSync(recordsPath, "utf8"));
+const baselinePath = process.argv[2] ?? new URL("./rendered-controls.json", import.meta.url);
+const supplementPaths = process.argv.slice(3);
+const inputs = []; // { set, file, sha256 }, so a reader can check which records produced the report
+function readRecords(path, set) {
+  const bytes = readFileSync(path);
+  inputs.push({ set, file: basename(path instanceof URL ? fileURLToPath(path) : path), sha256: createHash("sha256").update(bytes).digest("hex") });
+  return JSON.parse(bytes.toString("utf8")).map((record) => ({ ...record, set }));
+}
+const baselineRecords = readRecords(baselinePath, "baseline");
+const supplementRecords = supplementPaths.flatMap((path) => readRecords(path, "supplement"));
+const records = [...baselineRecords, ...supplementRecords];
+const isBaseline = (record) => record.set === "baseline";
 const inventoryText = readFileSync(new URL("../demo-l-controls.md", import.meta.url), "utf8");
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -128,22 +147,15 @@ const RULES = [
   { id: "LS2", match: (c) => /^(All photos|כל התמונות)/.test(c.name) },
   { id: "LS3", match: (c) => /^(Previous photo|Next photo|התמונה הקודמת|התמונה הבאה)$/.test(c.name) },
   { id: "LS4", match: (c) => /^(Close the photos|סגירת התמונות)$/.test(c.name) },
-  { id: "LS6", match: (c) => onListing(c) && /^badge-control-/.test(c.id ?? "") },
-  {
-    id: "LS6",
-    uncertain: "The seller page shows the same badge buttons; the inventory has no seller-page badge row (SL8 points at them only from the sell chat). Credited to LS6.",
-    match: (c) => onSellerPage(c) && /^badge-control-/.test(c.id ?? ""),
-  },
+  // LS6's scope names "listing badges and seller detail badges": the seller detail page
+  // (SellerListing.tsx) renders the same BadgeRow, with the same badge-control- ids.
+  { id: "LS6", match: (c) => (onListing(c) || onSellerPage(c)) && /^badge-control-/.test(c.id ?? "") },
   // The documents bar; the per-document rows render only after it opens, which the collector does not do.
   { id: "LS8", match: (c) => c.controls === "document-facts-list" },
   { id: "LS9", match: (c) => /^(Show \d+ more question|עוד (שאלה אחת|\d+ שאלות))/.test(c.name) },
   { id: "LS10", match: (c) => /(more source|Fewer sources|עוד (מקור|\d+ מקורות)|פחות מקורות)/.test(c.name) },
-  { id: "LS11", match: (c) => onListing(c) && /^(Translate|Translating|Show original|תרגום|מתרגם|הצגת המקור)/.test(c.name) },
-  {
-    id: "LS11",
-    uncertain: "Translate on the awaiting-replies items of /me/listings; AC6 names only the reply, remove and listing controls there. Credited to LS11.",
-    match: (c) => c.page === "/me/listings" && /^(Translate|Translating|Show original|תרגום|מתרגם|הצגת המקור)/.test(c.name),
-  },
+  // LS11's scope is "Q&A and awaiting replies on My listings"; AC6 points back at it.
+  { id: "LS11", match: (c) => (onListing(c) || c.page === "/me/listings") && /^(Translate|Translating|Show original|תרגום|מתרגם|הצגת המקור)/.test(c.name) },
   { id: "LS13", match: (c) => onListing(c) && c.region === "chat" && isListingLink(c) },
   { id: "LS16", match: (c) => c.tag === "summary" && /(Registry details for verification|פרטי רישום לאימות)/.test(c.name) },
 
@@ -177,12 +189,8 @@ const RULES = [
 
   // Account
   { id: "AC1", match: (c) => c.page === "/sign-in" && c.region === "main" && (["email", "password"].includes(c.type) || c.type === "submit") },
-  { id: "AC2", match: (c) => c.page === "/sign-in" && c.region === "main" && c.target === "/sign-up" },
-  {
-    id: "AC2",
-    uncertain: "The “Sign in” link on /sign-up has no row of its own; credited to AC2, its counterpart on /sign-in.",
-    match: (c) => c.page === "/sign-up" && c.region === "main" && c.target === "/sign-in",
-  },
+  // AC2's scope is "/sign-in and /sign-up": each form links to the other.
+  { id: "AC2", match: (c) => c.region === "main" && ((c.page === "/sign-in" && c.target === "/sign-up") || (c.page === "/sign-up" && c.target === "/sign-in")) },
   { id: "AC3", match: (c) => c.page === "/sign-up" && c.region === "main" && (c.tag === "input" || c.type === "submit") },
   { id: "AC5", match: (c) => c.page === "/me/listings" && (c.target === "/sell/{id}" || (c.tag === "button" && /^(Delete|מחיקה)/.test(c.name))) },
   // AwaitingReplies.tsx is the only /listings/{id} link on /me/listings (rows link to /sell/{id}).
@@ -199,7 +207,7 @@ const NOT_REACHED = "state not reached by the collector's routes and clicks";
 const UNOBSERVED_REASON = {
   H12: "needs notifications; the mock has no notifications route",
   H13: "needs notifications; the mock has no notifications route",
-  H15: "the popover showed no error or Retry in this run, although the inventory says it renders on mock error",
+  H15: "renders only after a rejected recent-notifications request: supplementary state home/bell-failed (stubbed 503). The baseline mock answers that request with a 200 profile, so the baseline cannot show it",
   H19: NOT_A_CONTROL, H20: NOT_A_CONTROL,
   HM6: NOT_A_CONTROL, HM12: NOT_A_CONTROL, HM14: NOT_A_CONTROL, HM19: NOT_A_CONTROL,
   HM13: "needs a fixture with no live cars",
@@ -210,7 +218,7 @@ const UNOBSERVED_REASON = {
   CV9: "needs two cars opened in one conversation",
   CV12: "needs a search turn in an open conversation",
   CV13: "needs an answered question turn in the conversation",
-  CV15: "not rendered: the seller's own live car and the sold car showed no chat bar at all (see presence assertions)",
+  CV15: "renders only in an open conversation's transcript: supplementary states home/owner-ask-open and home/closed-car-open-chat. Absent on direct entry with the chat closed, as the inventory states",
   CV16: NOT_A_CONTROL, CV17: NOT_A_CONTROL,
   LS5: NOT_A_CONTROL, LS7: NOT_A_CONTROL, LS12: NOT_A_CONTROL, LS14: NOT_A_CONTROL, LS15: NOT_A_CONTROL,
   LS9: "the fixture listings have too few questions for “more questions”",
@@ -262,6 +270,28 @@ const CHROME = [
 const HOME_ROWS = ["H2", "HM1", "HM2", "HM3", "HM4", "HM5", "HM7", "HM8", "HM9", "HM11", "CV1", "CV2", "CV4", "CV5", "CV8"];
 const LIVE_CAR = ["LS1", "LS2", "LS6", "LS8", "LS13", "LS16", "AU1"];
 const CRASHED = "F13: on the mock, /me/notifications crashes into Next's default error page, which has no site header";
+const PAIR = [390, 1366];
+
+/** The href of each visible control the rules credit to `id` in a record. */
+function hrefsOf(record, id) {
+  return record.controls.flatMap((control, index) => (control.visible && classify(control, index, record).ids.join() === id ? [control.href] : []));
+}
+/** CV15 in an open conversation on a car page with no chat bar, leading to `destination`. */
+function cv15LeadsTo(destination) {
+  return (record) => {
+    const problems = [];
+    if (!record.probe?.conversationVisible) problems.push("conversation not open");
+    if (record.probe?.chatBarCount !== 0) problems.push("chat bar present");
+    const wrong = hrefsOf(record, "CV15").filter((href) => href !== destination(record));
+    if (wrong.length) problems.push(`CV15 leads to ${wrong.join(", ")}, expected ${destination(record)}`);
+    return problems;
+  };
+}
+/** The stub answered the recent-notifications requests with exactly these statuses. */
+function stubAnswered(statuses) {
+  return (record) => (JSON.stringify(record.probe?.stubCalls ?? null) === JSON.stringify(statuses)
+    ? [] : [`stub answered ${JSON.stringify(record.probe?.stubCalls ?? null)}, expected ${JSON.stringify(statuses)}`]);
+}
 
 /** What each role must see, from the inventory, per route and state. Each assertion is checked
  * on every successful record in its scope (both locales; the listed widths, else all). `known`
@@ -279,10 +309,11 @@ const ASSERTIONS = [
   { route: "closed", state: "initial", roles: ALL_ROLES, rows: ["HM8", "HM9"] },
   { route: "listing-live", state: "initial", roles: ["guest"], rows: [...LIVE_CAR, "H2", "AU2", "CV1", "CV3", "CV8"] },
   { route: "listing-live", state: "initial", roles: ["buyer"], rows: [...LIVE_CAR, "H2", "AU3", "LS10", "LS11", "CV1", "CV3", "CV8"] },
-  { route: "listing-live", state: "initial", roles: ["seller"], rows: [...LIVE_CAR, "LS10", "SR14", "CV15"] },
+  // CV15 belongs to an open conversation's transcript only (see the supplementary states below).
+  { route: "listing-live", state: "initial", roles: ["seller"], rows: [...LIVE_CAR, "LS10", "SR14"], absent: ["CV15"] },
   { route: "listing-ending", state: "initial", roles: ALL_ROLES, rows: ["LS6", "LS8", "LS13", "AU1"] },
   { route: "listing-sold", state: "initial", roles: ALL_ROLES, rows: ["LS1", "LS6", "LS13", "AU1"] },
-  { route: "listing-sold", state: "initial", roles: SIGNED, rows: ["CV15"] },
+  { route: "listing-sold", state: "initial", roles: SIGNED, rows: [], absent: ["CV15"] },
   { route: "listing-unknown", state: "initial", roles: ALL_ROLES, rows: ["H21"] },
   { route: "unknown", state: "initial", roles: ALL_ROLES, rows: ["H21"] },
   { route: "sell", state: "initial", roles: SIGNED, rows: ["SL9"] },
@@ -310,13 +341,25 @@ const ASSERTIONS = [
   { route: "listing-live", state: "photos-open", roles: ALL_ROLES, rows: ["LS3", "LS4"] },
   { route: "listing-live", state: "chat-open", roles: ["guest", "buyer"], rows: ["CV10", "CV11", "CV8"] },
   { route: "listing-live", state: "chat-open", roles: ["guest", "buyer"], widths: [390], rows: ["CV14"] },
+
+  // Supplementary states (collect-controls.mjs --supplement). The C4 flows of car-chat.spec.ts.
+  { route: "home", state: "owner-ask-open", roles: ["seller"], widths: PAIR, rows: ["CV15"],
+    check: cv15LeadsTo((record) => `/${record.locale}/sell/${record.probe?.askTarget}`) },
+  { route: "home", state: "closed-car-open-chat", roles: ["guest", "buyer"], widths: PAIR, rows: ["CV15"],
+    check: cv15LeadsTo((record) => `/${record.locale}`) },
+  // Stubbed: the bell's recent list fails once, then Retry loads an empty page.
+  { route: "home", state: "bell-failed", roles: SIGNED, widths: PAIR, rows: ["H15"], check: stubAnswered([503]) },
+  { route: "home", state: "bell-retried", roles: SIGNED, widths: PAIR, rows: [], absent: ["H15"],
+    check: (record) => [...stubAnswered([503, 200])(record), ...(record.probe?.emptyShown ? [] : ["empty list not shown after Retry"])] },
 ];
+const SUPPLEMENTARY_STATES = new Set(["owner-ask-open", "closed-car-open-chat", "bell-failed", "bell-retried"]);
+const isSupplementaryAssertion = (assertion) => SUPPLEMENTARY_STATES.has(assertion.state);
 
 // ---- Validate row IDs against the inventory --------------------------------------------------
 
 const invalid = [];
 for (const rule of RULES) if (!inventory.has(rule.id)) invalid.push(`rule ${rule.id}`);
-for (const assertion of ASSERTIONS) for (const id of assertion.rows) if (!inventory.has(id)) invalid.push(`assertion ${id} on ${assertion.route}/${assertion.state}`);
+for (const assertion of ASSERTIONS) for (const id of [...assertion.rows, ...(assertion.absent ?? [])]) if (!inventory.has(id)) invalid.push(`assertion ${id} on ${assertion.route}/${assertion.state}`);
 for (const id of Object.keys(UNOBSERVED_REASON)) if (!inventory.has(id)) invalid.push(`unobserved reason ${id}`);
 
 // ---- Classify --------------------------------------------------------------------------------
@@ -333,26 +376,27 @@ const observedRecords = records.filter((record) => !failedAttempt(record));
 
 const signature = (control, record) => `${record.route}/${record.state} · ${control.region} · ${control.tag}${control.type ? `[${control.type}]` : ""} · “${control.name.replace(/\d[\d,]*/g, "N")}”${control.href ? ` ${control.href.replace(UUID, "{id}").replace(/^\/(he|en)/, "/{locale}")}` : ""}`;
 
-const rowUse = new Map(); // id → { count, places:Set, roles:Set }
+const rowUse = new Map(); // id → { count, baselineCount, places:Set, roles:Set }
 const ambiguous = new Map(); // signature → { ids, count }
 const unmatched = new Map(); // signature → { count, example }
 const uncertain = new Map(); // note → { id, count }
 const presentIds = new Map(); // record → Set of ids
-let visibleTotal = 0;
-let matchedTotal = 0;
+const totals = { baseline: { visible: 0, matched: 0 }, supplement: { visible: 0, matched: 0 } };
 
 for (const record of observedRecords) {
   const ids = new Set();
+  const total = totals[record.set];
   record.controls.forEach((control, index) => {
     if (!control.visible) return;
-    visibleTotal += 1;
+    total.visible += 1;
     const result = classify(control, index, record);
     if (result.ids.length === 1) {
       const id = result.ids[0];
-      matchedTotal += 1;
+      total.matched += 1;
       ids.add(id);
-      const use = rowUse.get(id) ?? { count: 0, places: new Set(), roles: new Set() };
+      const use = rowUse.get(id) ?? { count: 0, baselineCount: 0, places: new Set(), roles: new Set() };
       use.count += 1;
+      if (isBaseline(record)) use.baselineCount += 1;
       use.places.add(`${record.route}/${record.state}`);
       use.roles.add(record.role);
       rowUse.set(id, use);
@@ -363,7 +407,7 @@ for (const record of observedRecords) {
       }
       return;
     }
-    const key = signature(control, record);
+    const key = `${isBaseline(record) ? "" : "[supplement] "}${signature(control, record)}`;
     const bucket = result.ids.length > 1 ? ambiguous : unmatched;
     const entry = bucket.get(key) ?? { ids: result.ids, count: 0, example: `${record.role} ${record.locale} ${record.width}` };
     entry.count += 1;
@@ -378,21 +422,38 @@ const out = [];
 const sortedEntries = (map) => [...map].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
 const sum = (map) => [...map.values()].reduce((total, entry) => total + entry.count, 0);
 
-const initialRecords = records.filter((record) => record.state === "initial");
-const clicked = records.filter((record) => record.state !== "initial");
+const initialRecords = baselineRecords.filter((record) => record.state === "initial");
+const clicked = baselineRecords.filter((record) => record.state !== "initial");
 const failed = clicked.filter((record) => record.actError);
 const failedExpected = failed.filter(notApplicable);
 const failedUnexpected = failed.filter((record) => !notApplicable(record));
 const substitutedRecords = clicked.filter((record) => !record.actError && substituted(record));
 const failedControls = failed.reduce((total, record) => total + record.controls.filter((control) => control.visible).length, 0);
 
+const supplementFailed = supplementRecords.filter((record) => record.actError);
+const supplementObserved = supplementRecords.length - supplementFailed.length;
+
 out.push("## Scope");
 out.push("");
-out.push(`- Page states recorded: ${records.length} = ${initialRecords.length} initial loads + ${clicked.length} click attempts.`);
+out.push(`Inputs: ${inputs.map((input) => `${input.set} \`${input.file}\` (SHA-256 \`${input.sha256}\`)`).join("; ")}. Raw records stay outside Git.`);
+out.push("");
+out.push("Baseline (the archived run; these denominators exclude the supplement):");
+out.push("");
+out.push(`- Page states recorded: ${baselineRecords.length} = ${initialRecords.length} initial loads + ${clicked.length} click attempts.`);
 out.push(`- Click attempts: ${clicked.length - failed.length} reached a state, ${failed.length} failed (${failedExpected.length} where the action does not exist for that role or width, ${failedUnexpected.length} unexpected). ${substitutedRecords.length} of the successful clicks reached a different control than the state name says (see [Clicked states](#clicked-states)).`);
-out.push(`- Observed states used below: ${observedRecords.length} (${initialRecords.length} initial + ${clicked.length - failed.length} clicked). The ${failed.length} failed attempts are excluded: their ${failedControls} visible controls are the unchanged initial page and are already counted there.`);
-out.push(`- Visible controls in observed states: ${visibleTotal}. Matched to exactly one row: ${matchedTotal} (of which ${sum(uncertain)} through an uncertain mapping). Ambiguous: ${sum(ambiguous)}. Unmatched: ${sum(unmatched)}.`);
-out.push(`- Inventory rows: ${inventory.size}. Rules: ${RULES.length} for ${new Set(RULES.map((rule) => rule.id)).size} rows. Presence assertions: ${ASSERTIONS.length}.`);
+out.push(`- Observed states used below: ${initialRecords.length + clicked.length - failed.length} (${initialRecords.length} initial + ${clicked.length - failed.length} clicked). The ${failed.length} failed attempts are excluded: their ${failedControls} visible controls are the unchanged initial page and are already counted there.`);
+out.push(`- Visible controls in observed states: ${totals.baseline.visible}. Matched to exactly one row: ${totals.baseline.matched}.`);
+out.push("");
+out.push("Supplement (states a plain load cannot reach, from `collect-controls.mjs --supplement`):");
+out.push("");
+out.push(supplementRecords.length === 0
+  ? "- None supplied. The supplementary assertions below are not observed, and count as failures."
+  : `- Records: ${supplementRecords.length} from ${supplementPaths.length} file(s): ${supplementObserved} reached their state, ${supplementFailed.length} failed. Visible controls in reached states: ${totals.supplement.visible}, matched to exactly one row: ${totals.supplement.matched}.`);
+out.push("");
+out.push("Both sets:");
+out.push("");
+out.push(`- Ambiguous: ${sum(ambiguous)}. Unmatched: ${sum(unmatched)}. Matched through an uncertain mapping: ${sum(uncertain)}.`);
+out.push(`- Inventory rows: ${inventory.size}. Rules: ${RULES.length} for ${new Set(RULES.map((rule) => rule.id)).size} rows. Presence assertions: ${ASSERTIONS.length} = ${ASSERTIONS.filter((assertion) => !isSupplementaryAssertion(assertion)).length} on baseline states + ${ASSERTIONS.filter(isSupplementaryAssertion).length} on supplementary states.`);
 out.push("");
 
 out.push("## Row IDs not in the inventory");
@@ -406,18 +467,18 @@ out.push("## Unmatched visible controls");
 out.push(unmatched.size === 0 ? "None." : sortedEntries(unmatched).map(([key, entry]) => `- ${entry.count}× ${key} (e.g. ${entry.example})`).join("\n"));
 out.push("");
 out.push("## Uncertain mappings (matched, but the inventory does not name this control)");
-out.push(uncertain.size === 0 ? "None." : sortedEntries(uncertain).map(([note, entry]) => `- ${entry.id}, ${entry.count}×: ${note}`).join("\n"));
-const legacyCover = observedRecords.some((record) => record.controls.some((control) => control.visible && !control.dataAttributes));
+const legacyCover = observedRecords.some((record) => isBaseline(record) && record.controls.some((control) => control.visible && !control.dataAttributes));
+if (uncertain.size) out.push(sortedEntries(uncertain).map(([note, entry]) => `- ${entry.id}, ${entry.count}×: ${note}`).join("\n"));
+if (!uncertain.size && !legacyCover) out.push("None.");
 if (legacyCover) out.push("- HM3 vs HM8: these records predate the collector's `dataAttributes` field, so the masthead cover is told from a card by DOM order (the listing link right after the masthead's `#all-auctions` anchor). The per-state HM3 tally under the presence assertions checks that this finds exactly one cover on every home page that shows the masthead.");
 out.push("");
 
 out.push("## Presence assertions");
-out.push("Each row must render on every observed record in scope (both locales; listed widths, else 320–1366). Rows a role cannot have are not asserted.");
+out.push("Each row must render on every observed record in scope (both locales; listed widths, else 320–1366). Rows a role cannot have are not asserted. “Absent” rows must not render there. A state with no observed record is “not observed”, never a pass. Supplementary rows also check where the control leads or what the stub answered.");
 out.push("");
 out.push("| Route / state | Roles | Widths | Rows | Records | Result |");
 out.push("|---|---|---|---|---|---|");
-let assertionFailures = 0;
-let knownFailures = 0;
+const tally = { baseline: { pass: 0, fail: 0, known: 0, unobserved: 0 }, supplement: { pass: 0, fail: 0, known: 0, unobserved: 0 } };
 /** "buyer he 320, 390 · seller en all widths": records grouped by role and locale. */
 function describeRecords(list) {
   const groups = new Map();
@@ -436,37 +497,51 @@ for (const assertion of ASSERTIONS) {
     const absent = usable.filter((record) => !presentIds.get(record).has(id));
     if (absent.length) misses.push(`**${id} missing** on ${absent.length === usable.length ? "all" : describeRecords(absent)}`);
   }
+  for (const id of assertion.absent ?? []) {
+    const present = usable.filter((record) => presentIds.get(record).has(id));
+    if (present.length) misses.push(`**${id} present** on ${present.length === usable.length ? "all" : describeRecords(present)}`);
+  }
+  for (const record of assertion.check ? usable : []) {
+    const problems = assertion.check(record);
+    if (problems.length) misses.push(`**${record.role} ${record.locale} ${record.width}**: ${problems.join(", ")}`);
+  }
+  const counts = tally[isSupplementaryAssertion(assertion) ? "supplement" : "baseline"];
   let result = misses.length ? misses.join("; ") : "pass";
   if (misses.length && assertion.known) result += `. Known cause: ${assertion.known}`;
-  if (usable.length === 0) result = "not evaluable: no observed record in scope";
+  if (usable.length === 0) result = "**not observed**: no observed record in scope";
   if (usable.length < scope.length) result += ` (${scope.length - usable.length} failed attempts excluded)`;
-  if (misses.length || usable.length === 0) assertionFailures += 1;
-  if (misses.length && assertion.known) knownFailures += 1;
-  out.push(`| ${assertion.route}/${assertion.state} | ${assertion.roles.map((role) => ROLE_LETTER[role]).join(" ")} | ${assertion.widths?.join(", ") ?? "all"} | ${assertion.rows.join(" ")} | ${usable.length} | ${result} |`);
+  if (usable.length === 0) counts.unobserved += 1;
+  else if (misses.length) counts[assertion.known ? "known" : "fail"] += 1;
+  else counts.pass += 1;
+  const rows = [...assertion.rows, ...(assertion.absent ?? []).map((id) => `absent ${id}`)].join(" ");
+  out.push(`| ${assertion.route}/${assertion.state} | ${assertion.roles.map((role) => ROLE_LETTER[role]).join(" ")} | ${assertion.widths?.join(", ") ?? "all"} | ${rows} | ${usable.length} | ${result} |`);
 }
 out.push("");
-out.push(`${ASSERTIONS.length - assertionFailures} of ${ASSERTIONS.length} assertions pass. ${assertionFailures} fail: ${knownFailures} with a known, recorded cause and ${assertionFailures - knownFailures} without one.`);
+for (const [set, counts] of Object.entries(tally)) {
+  const total = counts.pass + counts.fail + counts.known + counts.unobserved;
+  out.push(`- ${set === "baseline" ? "Baseline states" : "Supplementary states"}: ${counts.pass} of ${total} pass. ${counts.known} fail with a known, recorded cause, ${counts.fail} fail without one, ${counts.unobserved} not observed.`);
+}
 out.push("");
 
 const coversByState = new Map();
-for (const record of observedRecords.filter((item) => item.route === "home")) {
+for (const record of observedRecords.filter((item) => item.route === "home" && isBaseline(item))) {
   const covers = [...record.controls.entries()].filter(([index, control]) => control.visible && classify(control, index, record).ids.join() === "HM3").length;
   const tally = coversByState.get(record.state) ?? new Map();
   tally.set(covers, (tally.get(covers) ?? 0) + 1);
   coversByState.set(record.state, tally);
 }
-out.push("HM3 cover links per observed home page (the masthead shows one cover; find results replace the masthead):");
+out.push("HM3 cover links per observed baseline home page (the masthead shows one cover; find results replace the masthead):");
 for (const [state, tally] of [...coversByState].sort((a, b) => a[0].localeCompare(b[0]))) {
   out.push(`- ${state}: ${[...tally].sort((a, b) => a[0] - b[0]).map(([covers, pages]) => `${covers} cover${covers === 1 ? "" : "s"} on ${pages} pages`).join(", ")}`);
 }
 out.push("");
 
 out.push("## Row coverage");
-out.push("Observed means at least one visible control matched the row in an observed state. Roles are checked against the row's Roles column (G B S; L counts as B).");
+out.push("Observed means at least one visible control matched the row in an observed state. “Supplement only” means no baseline record showed it. Roles are checked against the row's Roles column (G B S; L counts as B).");
 out.push("");
-out.push("| Row | Status | Visible occurrences | Routes / states | Roles seen | Note |");
+out.push("| Row | Status | Visible occurrences (baseline + supplement) | Routes / states | Roles seen | Note |");
 out.push("|---|---|---|---|---|---|");
-const counts = { observed: 0, explained: 0, unexplained: 0, roleMismatch: 0 };
+const counts = { observed: 0, supplementOnly: 0, explained: 0, unexplained: 0, roleMismatch: 0 };
 for (const [id, row] of inventory) {
   const use = rowUse.get(id);
   if (!use) {
@@ -476,17 +551,20 @@ for (const [id, row] of inventory) {
     continue;
   }
   counts.observed += 1;
+  const supplementOnly = use.baselineCount === 0;
+  if (supplementOnly) counts.supplementOnly += 1;
   const allowed = (row.roles ?? "").replace("L", "B");
   const extra = row.roles ? [...use.roles].filter((role) => !allowed.includes(ROLE_LETTER[role])) : [];
   if (extra.length) counts.roleMismatch += 1;
   const notes = [];
   if (extra.length) notes.push(`**seen for ${extra.join(", ")}; inventory lists ${row.roles}**`);
-  if (UNOBSERVED_REASON[id]) notes.push(`partly: ${UNOBSERVED_REASON[id]}`);
+  if (UNOBSERVED_REASON[id]) notes.push(supplementOnly ? UNOBSERVED_REASON[id] : `partly: ${UNOBSERVED_REASON[id]}`);
   const roles = ALL_ROLES.filter((role) => use.roles.has(role)).map((role) => ROLE_LETTER[role]).join(" ");
-  out.push(`| ${id} | observed | ${use.count} | ${[...use.places].sort().join(", ")} | ${roles} | ${notes.join("; ")} |`);
+  const occurrences = use.count === use.baselineCount ? `${use.count}` : `${use.baselineCount} + ${use.count - use.baselineCount}`;
+  out.push(`| ${id} | ${supplementOnly ? "observed, supplement only" : "observed"} | ${occurrences} | ${[...use.places].sort().join(", ")} | ${roles} | ${notes.join("; ")} |`);
 }
 out.push("");
-out.push(`Observed ${counts.observed}, unobserved with a stated reason ${counts.explained}, unobserved without one ${counts.unexplained}. Rows seen for a role the inventory does not list: ${counts.roleMismatch}.`);
+out.push(`Observed ${counts.observed} (${counts.observed - counts.supplementOnly} in the baseline, ${counts.supplementOnly} only in the supplement), unobserved with a stated reason ${counts.explained}, unobserved without one ${counts.unexplained}. Rows seen for a role the inventory does not list: ${counts.roleMismatch}.`);
 out.push("");
 
 out.push("## Visible controls per route and role (initial state, HE / EN at 390 and 1366 px)");
@@ -519,16 +597,37 @@ for (const record of clicked) {
 }
 out.push("");
 
+out.push("## Supplementary states");
+out.push("Every record from the supplement files, with what the collector observed. The bell states run behind a labelled stub of the bell's recent list only; the unread count and /me/notifications still reach the shared mock, so F13 is not masked.");
+out.push("");
+out.push("| Route / state | Role | Locale | Width | Final path | Result |");
+out.push("|---|---|---|---|---|---|");
+for (const record of supplementRecords) {
+  const probe = record.probe ?? {};
+  const facts = [
+    probe.stub && `stub answered ${JSON.stringify(probe.stubCalls)}`,
+    probe.conversationVisible !== undefined && `conversation ${probe.conversationVisible ? "open" : "closed"}, chat bar ${probe.chatBarCount}`,
+    probe.chatPaneOpenedBySwitch && "transcript brought forward with the Chat switch (CV14)",
+    probe.emptyShown && "empty list shown after Retry",
+  ].filter(Boolean);
+  const result = record.actError ? `**failed**: ${record.actError.replace(/\|/g, "/").slice(0, 90)}` : `${record.controls.filter((control) => control.visible).length} visible controls; ${facts.join("; ")}`;
+  out.push(`| ${record.route} / ${record.state} | ${record.role} | ${record.locale} | ${record.width} | ${(record.finalPath ?? "–").replace(UUID, "{id}")} | ${result} |`);
+}
+if (supplementRecords.length === 0) out.push("| — | — | — | — | — | none supplied |");
+const stubs = [...new Set(supplementRecords.map((record) => record.probe?.stub).filter(Boolean))];
+if (stubs.length) out.push(`\nStub: ${stubs.join("; ")}.`);
+out.push("");
+
 out.push("## Sideways overflow (scrollWidth − clientWidth > 0)");
 const overflow = records.filter((record) => record.sidewaysOverflowPx > 0);
-out.push(overflow.length === 0 ? "None." : overflow.map((record) => `- ${record.route}/${record.state} · ${record.role} ${record.locale} ${record.width}: ${record.sidewaysOverflowPx}px`).join("\n"));
+out.push(overflow.length === 0 ? "None." : overflow.map((record) => `- ${isBaseline(record) ? "" : "[supplement] "}${record.route}/${record.state} · ${record.role} ${record.locale} ${record.width}: ${record.sidewaysOverflowPx}px`).join("\n"));
 out.push("");
 
 out.push("## Console errors");
 const errors = new Map();
 for (const record of records) {
   for (const text of record.consoleErrors) {
-    const key = `${record.route}/${record.state} · ${text.replace(UUID, "{id}").slice(0, 140)}`;
+    const key = `${isBaseline(record) ? "" : "[supplement] "}${record.route}/${record.state} · ${text.replace(UUID, "{id}").slice(0, 140)}`;
     errors.set(key, { count: (errors.get(key)?.count ?? 0) + 1 });
   }
 }
@@ -536,12 +635,13 @@ out.push(errors.size === 0 ? "None." : sortedEntries(errors).map(([key, entry]) 
 out.push("");
 
 out.push("## Visible targets under 44×44 CSS px at 390 px, by checklist row");
-out.push("Smallest box per row across both locales, observed states only. Under 40 px is marked; 40–43 px is a near miss. A card title link that stretches over its card (HM8, LS13) is measured as the text box, so it is listed but its real target is the card. `?` is an unmatched or ambiguous control.");
+out.push("Smallest box per row across both locales, observed baseline states only (supplementary states follow below the table). Under 40 px is marked; 40–43 px is a near miss. A card title link that stretches over its card (HM8, LS13) is measured as the text box, so it is listed but its real target is the card. `?` is an unmatched or ambiguous control.");
 out.push("");
 out.push("| Row | Smallest | Example name | Occurrences |");
 out.push("|---|---|---|---|");
+function smallTargets(list) {
 const small = new Map();
-for (const record of observedRecords.filter((item) => item.width === 390)) {
+for (const record of list.filter((item) => item.width === 390)) {
   record.controls.forEach((control, index) => {
     if (!control.visible || (control.width >= 44 && control.height >= 44)) return;
     const ids = classify(control, index, record).ids;
@@ -552,11 +652,19 @@ for (const record of observedRecords.filter((item) => item.width === 390)) {
     small.set(id, entry);
   });
 }
+return small;
+}
+const small = smallTargets(observedRecords.filter(isBaseline));
 const sideOf = (entry) => Math.min(entry.width, entry.height);
 for (const [id, entry] of [...small].sort((a, b) => sideOf(a[1]) - sideOf(b[1]) || a[0].localeCompare(b[0]))) {
   const mark = sideOf(entry) < 40 ? " **under 40**" : "";
   out.push(`| ${id} | ${entry.width}×${entry.height}${mark} | ${entry.name} | ${entry.count} |`);
 }
+const supplementSmall = [...smallTargets(observedRecords.filter((record) => !isBaseline(record)))]
+  .filter(([id]) => !small.has(id))
+  .sort((a, b) => sideOf(a[1]) - sideOf(b[1]) || a[0].localeCompare(b[0]));
+out.push("");
+out.push(`Rows under 44×44 at 390 px only in supplementary states: ${supplementSmall.length === 0 ? "none." : supplementSmall.map(([id, entry]) => `${id} ${entry.width}×${entry.height}${sideOf(entry) < 40 ? " (under 40)" : ""} “${entry.name}”, ${entry.count}×`).join(" · ")}`);
 
 process.stdout.write(out.join("\n") + "\n");
 if (invalid.length) process.exitCode = 1;

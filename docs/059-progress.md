@@ -17,6 +17,10 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Demo L state checks verified
+
+Integrated `5a02020` on the baseline web tree from `a8b267d`. Verified both archived hashes and reproduced the [report](audit/demo-l/comparison.md) twice. Checked each role, language, width, link destination and stub sequence across 28 supplementary records. The four checks pass with the supplement and report unobserved without it. Baseline 119/124, supplement 4/4, 72/129 checklist rows observed. The five failures share the F13 mock cause. Leave full-page recovery, populated bell retry, the closed owner case and device checks open. The CV15 link box needs a hit-area check.
+
 ### 13 December · 059D merged main and combined acceptance started
 
 Reviewed `f6e345e` against parents `69c002f` and `a8b267d`. The 27-file change retains the private lookup and the single ownership-aware subject registration. Both catalogues parse, both sides of requirements and course edits survived, and the redacted public projection and tests are unchanged from `69c002f`. Diff check clean. Resolved the owner-guidance review finding after checking both roles.
