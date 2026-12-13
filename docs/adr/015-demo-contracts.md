@@ -57,6 +57,12 @@ Choose a same-origin SSE read backed by a transactionally ordered Postgres log. 
 | Watch | I adds purpose=watch to find, with no sale intent or search mutation. Strict price bounds convert to whole-shekel inclusive ranges. A required unsupported condition rejects the watch and preserves the last mode. Exact seats must never silently become a minimum. Evaluate against opening price, never later bids. All, Matches only and Mute affect banners only. Unknown projection versions expose the recent list with a warning. |
 | Recovery | Canonical listing and bid history win. Refresh private leadership separately. Pause during hidden state, catch up on return. After stream failure poll every 5 s while visible. No extra model calls per event, no optimistic winner, no banner on recheck or closure. |
 
+### 13 December amendment · Match v1 fuel parity
+
+The two Toyota fixtures on `3707524` both project `hybrid_petrol`. Only the record whose original fuel was petrol also matches a plain petrol search in 050.2. A browser receiving only this one code cannot reproduce both answers. Preserve the current search and the canonical fuel value. Before the first release of v1 add one nullable public enum field `also_matches_fuel` to the match object. Emit `petrol` or `diesel` only when the registry supplies that base fuel and drive evidence additionally qualifies it as the corresponding hybrid. Otherwise emit null. No raw drive code, new storage column or per-viewer lookup.
+
+For inclusion, intersect the requested values with both non-null codes. A directly registered hybrid matches a hybrid request only. For exclusions follow 048 B042 and 050.2. Excluding a base engine also excludes its hybrids. Excluding a hybrid excludes both sources of that hybrid. Missing or contradictory fuel cannot satisfy a fuel constraint. Preserve the stricter unknown-fact rule in a watch, including exclusion-only watches. Keep the original public event schema version because no consumer has shipped. Accept an absent additional field on old stored events as null.
+
 ### Consequences and release
 
 The full load gate is **30 guests plus host plus buyer observer** and 200 local listings. F's smaller test is an intermediate measure. M8 owns integrated timing. B3, A1, E12 and J2.1 have dependent clients. Test their upstream contracts with fixtures, then repeat end to end in D, H, I, 059J and M as applicable. Do not require a downstream PR to merge first.

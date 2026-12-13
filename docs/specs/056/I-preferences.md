@@ -15,6 +15,10 @@ Specs 048, 049, 050 and 053 already parse bilingual search and refinements. `Fin
 - Initial supported hard constraints are canonical body type, make, model, year bounds, fuel, gearbox, minimum seats and auction price bounds including strictness. Normalize Hebrew and English aliases through existing search mappings. F's safe projection must supply the corresponding typed values. Perform deterministic per-tab matching against the published snapshot. AND across dimensions, OR for supported alternatives within one dimension. Respect exclusions when represented. Missing facts cannot satisfy a hard filter. Reject compound logic the schema cannot encode. No model per listing or viewer at publication.
 - Match at publication using opening price, never private reserve or original registry price. Later bids do not retract an announcement. A click opens the current price. Publish partial inventory honestly. Filter only new banners, leave recent/public browse available, and label the distinction clearly. Preserve one watch across navigation, locale and sign-in in the same tab. Reset on sign-out, switching accounts, clear or end of tab. Store normalized criteria only, no raw text or cross-device persistence.
 
+### Fuel parity with search
+
+Apply [ADR 015's fuel amendment](../../adr/015-demo-contracts.md#13-december-amendment--match-v1-fuel-parity) to current results and saved watches. Read `fuel` and `also_matches_fuel` from F's projection. Run the actual TypeScript matcher against F's parity fixture without a per-car exception list. Exercise both petrol and diesel, inclusion and exclusion, the two different sources of a hybrid code and an unknown fuel. An extra public event or model call is unnecessary.
+
 ## Pass tests
 
 | ID | Given | Expect |
