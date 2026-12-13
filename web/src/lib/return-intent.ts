@@ -60,14 +60,51 @@ function storage(): Storage | null {
   }
 }
 
+// A pointer this page dropped but the tab refused to remove or overwrite: it is never read again.
+let undroppablePointer: string | null = null;
+
+function readPointer(): string | null {
+  try {
+    const raw = storage()?.getItem(STORAGE_KEY) ?? null;
+    return raw === undroppablePointer ? null : raw;
+  } catch {
+    return null; // reading is blocked: nothing is kept
+  }
+}
+
+/** Stores the pointer and reports whether it reads back as written, since a blocked or
+ * private-mode store may refuse it, throw, or drop it without a word. */
+function writePointer(raw: string): boolean {
+  try {
+    storage()?.setItem(STORAGE_KEY, raw);
+  } catch {
+    return false;
+  }
+  return readPointer() === raw;
+}
+
 function clearPointer(): void {
-  storage()?.removeItem(STORAGE_KEY);
+  let raw: string | null;
+  try {
+    raw = storage()?.getItem(STORAGE_KEY) ?? null;
+  } catch {
+    return; // nothing can be read, so nothing will be redeemed
+  }
+  if (raw === null) return;
+  try {
+    storage()?.removeItem(STORAGE_KEY);
+    undroppablePointer = null;
+    return;
+  } catch {
+    // Removal refused: an empty value is read as no pointer.
+  }
+  undroppablePointer = writePointer("") ? null : raw;
 }
 
 /** The kept pointer, whether or not its ten minutes are over, so the page it returns to can
  * say so. Anything damaged or not ours is dropped. */
 export function waitingReturn(): ReturnPointer | null {
-  const raw = storage()?.getItem(STORAGE_KEY);
+  const raw = readPointer();
   if (!raw) return null;
   try {
     const pointer: unknown = JSON.parse(raw);
@@ -137,8 +174,9 @@ function pointerFrom(intent: ReturnIntentIn, handle: unknown, expiresAt: unknown
 export type KeepOutcome = "kept" | "failed" | "superseded";
 
 /** Keeps the guest's chosen action before they leave for the sign-in page. `failed` keeps
- * nothing, after a refusal or {@link RETURN_SAVE_TIMEOUT_MS} without an answer, so the page can
- * leave the draft where it is; `superseded` means something newer took over meanwhile. */
+ * nothing, after a refusal, {@link RETURN_SAVE_TIMEOUT_MS} without an answer or a tab that
+ * cannot store the pointer, so the page can leave the draft where it is; `superseded` means
+ * something newer took over meanwhile. */
 export async function rememberReturn(intent: ReturnIntentIn): Promise<KeepOutcome> {
   forgetReturn();
   const generation = saveGeneration;
@@ -148,9 +186,8 @@ export async function rememberReturn(intent: ReturnIntentIn): Promise<KeepOutcom
     const kept = await keepReturnIntent(intent, abort.signal);
     if (generation !== saveGeneration) return "superseded";
     const pointer = pointerFrom(intent, kept.handle, kept.expires_at);
-    if (!pointer) return "failed";
-    storage()?.setItem(STORAGE_KEY, JSON.stringify(pointer));
-    return "kept";
+    // A pointer this tab cannot read back would leave the guest signed in without the action.
+    return pointer && writePointer(JSON.stringify(pointer)) ? "kept" : "failed";
   } catch {
     return generation === saveGeneration ? "failed" : "superseded";
   } finally {

@@ -110,6 +110,96 @@ describe("rememberReturn", () => {
   });
 });
 
+const SECURITY_ERROR = () => new DOMException("The operation is insecure.", "SecurityError");
+
+/** The tab's storage as a privacy setting or an embedded browser may leave it. */
+const BLOCKED_STORAGE = {
+  "a denied store": () =>
+    vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+      throw SECURITY_ERROR();
+    }),
+  "a throwing write": () =>
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    }),
+  "a write silently discarded": () => vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {}),
+  "a throwing read": () =>
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw SECURITY_ERROR();
+    }),
+};
+
+describe("unusable tab storage", () => {
+  it.each(Object.entries(BLOCKED_STORAGE))(
+    "treats a save the tab cannot read back as failed, after %s",
+    async (_case, block) => {
+      keepAnswer();
+      block();
+      expect(await rememberReturn(BID)).toBe("failed");
+      expect(waitingReturn()).toBeNull();
+      expect(pendingReturn()).toBeNull();
+      expect(redeemReturn("bid", CAR, "u-1")).toBeNull();
+    },
+  );
+
+  it.each(Object.entries(BLOCKED_STORAGE))("never throws on sign-out or leaving a page, with %s", (_case, block) => {
+    storePointer();
+    block();
+    expect(() => forgetReturn()).not.toThrow();
+    expect(() => leaveReturnPage("/")).not.toThrow();
+    expect(() => cancelReturnSave()).not.toThrow();
+  });
+
+  it("drops a pointer on sign-out even when the tab refuses to remove it", () => {
+    storePointer();
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw SECURITY_ERROR();
+    });
+    expect(() => forgetReturn()).not.toThrow();
+    expect(waitingReturn()).toBeNull();
+    expect(redeemReturn("bid", CAR, "u-1")).toBeNull();
+  });
+
+  it("drops an expired pointer when the tab refuses both to remove and to overwrite it", () => {
+    storePointer();
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw SECURITY_ERROR();
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw SECURITY_ERROR();
+    });
+    vi.setSystemTime(Date.parse(KEPT.expires_at));
+    expect(pendingReturn()).toBeNull();
+    expect(waitingReturn()).toBeNull();
+    expect(redeemReturn("bid", CAR, "u-1")).toBeNull();
+  });
+
+  it("redeems once even when the tab cannot remove the pointer it redeemed", async () => {
+    storePointer();
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw SECURITY_ERROR();
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw SECURITY_ERROR();
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(200, INTENT));
+    const redemption = redeemReturn("bid", CAR, "u-1")!;
+    expect(await redemption.result).toEqual({ kind: "intent", intent: INTENT });
+    expect(redemption.settle()).toBe(true);
+    expect(redeemReturn("bid", CAR, "u-1")).toBeNull();
+  });
+
+  it("keeps the next action once the tab's storage works again", async () => {
+    const denied = BLOCKED_STORAGE["a throwing write"]();
+    keepAnswer();
+    expect(await rememberReturn(BID)).toBe("failed");
+    denied.mockRestore();
+    keepAnswer();
+    expect(await rememberReturn(BID)).toBe("kept");
+    expect(waitingReturn()).toEqual(POINTER);
+  });
+});
+
 describe("pendingReturn and waitingReturn", () => {
   it("keep an expired pointer for its page to explain, but pendingReturn drops it", () => {
     storePointer();
