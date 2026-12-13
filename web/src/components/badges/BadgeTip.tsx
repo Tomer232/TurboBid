@@ -7,18 +7,16 @@ interface BadgeTipProps {
   /** What the tip says, read as the button's description. */
   tip: ReactNode;
   onOpenChange: (open: boolean) => void;
-  /** Classes for the wrapper, which is the layout item. */
-  className: string;
   buttonClassName: string;
-  /** The badge marks; their own labels name the button (WCAG 2.5.3: no label hides the
-   * visible captions). */
+  /** The badge mark; its own label names the button (WCAG 2.5.3: no label hides the visible
+   * caption). */
   children: ReactNode;
 }
 
-/** 059 RC-4: badge marks as one button whose short tip opens on hover, keyboard focus or a tap,
+/** 059 RC-4: a badge mark as a button whose short tip opens on hover, keyboard focus or a tap,
  * and closes on Escape, a tap outside, blur or a second tap. It sits above the masthead's car
  * link, so a tap on it never opens the car. */
-export function BadgeTip({ tip, onOpenChange, className, buttonClassName, children }: BadgeTipProps) {
+export function BadgeTip({ tip, onOpenChange, buttonClassName, children }: BadgeTipProps) {
   const [open, setOpen] = useState(false);
   const tipId = useId();
   const root = useRef<HTMLSpanElement>(null);
@@ -29,6 +27,17 @@ export function BadgeTip({ tip, onOpenChange, className, buttonClassName, childr
     setOpen(next);
     onOpenChange(next);
   };
+
+  // A tip that leaves with its car, on expiry or a refresh, must not keep the carousel held.
+  const release = useRef(onOpenChange);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    release.current = onOpenChange;
+    wasOpen.current = open;
+  });
+  useEffect(() => () => {
+    if (wasOpen.current) release.current(false);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -53,7 +62,7 @@ export function BadgeTip({ tip, onOpenChange, className, buttonClassName, childr
   return (
     <span
       ref={root}
-      className={cn("pointer-events-auto relative", className)}
+      className="pointer-events-auto relative"
       onPointerEnter={onMouse(true)}
       onPointerLeave={onMouse(false)}
     >

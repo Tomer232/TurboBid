@@ -52,7 +52,8 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
       await expect(car).toHaveCSS("stroke", "rgb(24, 125, 62)");
       await expect(shield).toHaveCSS("fill", "rgb(203, 229, 205)");
       await expect(car).toHaveCSS("fill", "rgb(203, 229, 205)");
-      const pair = masthead.locator("[data-badge-mark]").first().locator("..");
+      // 059 RC-4: each mark sits in its own button now, so the pair is found by its own marker.
+      const pair = masthead.locator("[data-badge-pair]");
       await expect(pair).toHaveCSS("border-inline-start-width", "1px");
       expect(await pair.evaluate((group) => parseFloat(getComputedStyle(group).paddingInlineStart))).toBeGreaterThanOrEqual(16);
       await expect(masthead.locator("[data-badge-caption]")).toHaveText(text.captions);
@@ -96,8 +97,13 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
         expect(items).toHaveLength(4);
         const row = (await masthead.locator("dl").locator("..").boundingBox())!;
         const figures = (await masthead.locator("dl").boundingBox())!;
+        // 059 RC-4: two 44px badge buttons fit beside the figures everywhere but the Hebrew stress
+        // case beside chat, where the pair moves as a group to its own row under them.
+        const wrapped = items[2].top >= figures.y + figures.height - 0.5;
+        expect(wrapped).toBe(locale === "he" && width === 1200);
+        const pair = (await masthead.locator("[data-badge-pair]").boundingBox())!;
         // AC-2: the captions do not make the row taller than the price and time figures.
-        expect(row.height).toBeLessThanOrEqual(figures.height + 0.5);
+        expect(row.height).toBeLessThanOrEqual(figures.height + (wrapped ? 8 + pair.height : 0) + 0.5);
         const inset = locale === "he" ? items[3].left - row.x : row.x + row.width - items[3].right;
         expect(Math.abs(inset)).toBeLessThan(1);
         const gap = locale === "he" ? items[2].left - items[3].right : items[3].left - items[2].right;
@@ -110,7 +116,7 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
           expect(item.clipped).toBe(false);
           // The price and the countdown each stay on one 40px line.
           if (index < 2) expect(item.height).toBeLessThanOrEqual(40);
-          if (index > 0) {
+          if (index > 0 && !(wrapped && index === 2)) {
             const previous = items[index - 1];
             expect(locale === "he" ? previous.left - item.right : item.left - previous.right).toBeGreaterThan(0);
           }
@@ -118,7 +124,7 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
         for (const [index, caption] of captions.entries()) {
           expect(caption.clipped).toBe(false);
           expect(caption.top).toBeGreaterThanOrEqual(marks[index].bottom);
-          expect(caption.bottom).toBeLessThanOrEqual(figures.y + figures.height + 0.5);
+          if (!wrapped) expect(caption.bottom).toBeLessThanOrEqual(figures.y + figures.height + 0.5);
         }
       }
       await masthead.getByRole("button", { name: locale === "he" ? "הרכב הבא" : "Next car" }).click();

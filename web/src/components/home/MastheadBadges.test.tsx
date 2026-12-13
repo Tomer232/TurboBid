@@ -6,14 +6,15 @@ import { asCard, carFinding, endingSoonListing, liveListing, sellerDisclosure } 
 import { renderInApp } from "../../../test/render";
 import { Masthead } from "./Masthead";
 
-// Spec 059B RC-4: the masthead's two badge marks are one button whose tip lists, in one to three
-// words per item, only the groups the seller earned, an actual conflict or the car's finding.
+// Spec 059B RC-4: each badge mark is its own button whose tip lists, in one to three words per
+// item, only that badge's evidence: the groups the seller earned or a conflict, or the car's finding.
 
 const NOW = Date.parse("2026-12-06T10:00:00Z");
 const MAZDA = asCard(liveListing(NOW)) as ListingOut;
 const TOYOTA = asCard(endingSoonListing(NOW)) as ListingOut;
 
 type Group = "basics" | "service" | "claims";
+type Name = "seller" | "car";
 
 function withBadges(badges: BadgeOut[]): ListingOut {
   return asCard({ ...liveListing(NOW), badges }) as ListingOut;
@@ -27,27 +28,25 @@ function car(headline: string, colour: "green" | "yellow" | "red" | "grey" = "ye
   return carFinding({ colour, headline, reasons: [{ rule_id: "car.x", level: "colour", params: {}, fact_ids: [] }] });
 }
 
-function mark(name: "seller" | "car"): HTMLElement {
+function mark(name: Name): HTMLElement {
   return document.querySelector<HTMLElement>(`[data-badge-mark="${name}"]`)!;
 }
 
-function badgeButton(): HTMLElement {
-  return mark("seller").closest("button")!;
+function badgeButton(name: Name): HTMLElement {
+  return mark(name).closest("button")!;
 }
 
-/** The tip, found through the button's description as a screen reader would. */
-function tipOf(): HTMLElement {
-  return document.getElementById(badgeButton().getAttribute("aria-describedby")!)!;
+/** A badge's tip, found through its button's description as a screen reader would. */
+function tipOf(name: Name): HTMLElement {
+  return document.getElementById(badgeButton(name).getAttribute("aria-describedby")!)!;
 }
 
-/** One badge's items in the tip, after its caption. */
-function tipItems(name: "seller" | "car"): string[] {
-  const section = tipOf().querySelector(`[data-badge-tip="${name}"]`)!;
-  return [...section.children].slice(1).map((item) => item.textContent ?? "");
+function tipItems(name: Name): string[] {
+  return [...tipOf(name).children].map((item) => item.textContent ?? "");
 }
 
-function tipOpen(): boolean {
-  return !tipOf().hidden;
+function openTips(): Name[] {
+  return (["seller", "car"] as const).filter((name) => !tipOf(name).hidden);
 }
 
 function tap(element: Element) {
@@ -70,10 +69,11 @@ describe("059B RC-4: short badge tips", () => {
   it("B3: two level-2 sellers name their own groups, never the missing one or a count", () => {
     renderInApp(<Masthead listings={[withBadges([seller(["basics", "service"]), car("partial_history", "grey")])]} />);
     expect(tipItems("seller")).toEqual(["Licence & mileage", "Service records"]);
-    expect(mark("seller")).toHaveAccessibleName("Seller disclosure 2 of 3");
-    expect(badgeButton()).toHaveAccessibleName(/^Seller disclosure 2 of 3 ?Car: Partial vehicle history$/);
-    expect(badgeButton()).not.toHaveAttribute("aria-label");
-    expect(tipOf().querySelector('[data-badge-tip="seller"]')!.firstChild).toHaveTextContent("Seller");
+    expect(tipItems("car")).toEqual(["Partial history"]);
+    expect(badgeButton("seller")).not.toBe(badgeButton("car"));
+    expect(badgeButton("seller")).toHaveAccessibleName("Seller disclosure 2 of 3");
+    expect(badgeButton("car")).toHaveAccessibleName("Car: Partial vehicle history");
+    for (const name of ["seller", "car"] as const) expect(badgeButton(name)).not.toHaveAttribute("aria-label");
   });
 
   it("B3: the other level-2 seller", () => {
@@ -152,37 +152,50 @@ describe("059B RC-4: short badge tips", () => {
     }
   });
 
-  it("B3: hover and keyboard focus open the tip; Escape and blur close it", () => {
-    renderInApp(<Masthead listings={[withBadges([seller(["basics", "service"]), car("clear_period")])]} />);
-    const button = badgeButton();
-    expect(tipOpen()).toBe(false);
-    fireEvent.pointerEnter(button.parentElement!, { pointerType: "mouse" });
-    expect(tipOpen()).toBe(true);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("SellerLicence & mileageService recordsVehicleChecked period clear");
-    fireEvent.pointerLeave(button.parentElement!, { pointerType: "mouse" });
-    expect(tipOpen()).toBe(false);
-    act(() => button.focus());
-    expect(tipOpen()).toBe(true);
-    fireEvent.keyDown(button, { key: "Escape" });
-    expect(tipOpen()).toBe(false);
-    fireEvent.click(button);
-    expect(tipOpen()).toBe(true);
-    act(() => button.blur());
-    expect(tipOpen()).toBe(false);
+  it.each([
+    ["en", ["Licence & mileage", "Service records"], ["Checked period clear"]],
+    ["he", ["רישיון וקילומטראז׳", "תיעוד טיפולים"], ["התקופה שנבדקה תקינה"]],
+  ] as const)("B3: %s hover opens only the badge under the pointer", (locale, sellerItems, carItems) => {
+    renderInApp(<Masthead listings={[withBadges([seller(["basics", "service"]), car("clear_period")])]} />, { locale });
+    expect(openTips()).toEqual([]);
+    for (const [name, items] of [["seller", sellerItems], ["car", carItems]] as const) {
+      fireEvent.pointerEnter(badgeButton(name).parentElement!, { pointerType: "mouse" });
+      expect(openTips()).toEqual([name]);
+      expect(screen.getByRole("tooltip")).toHaveTextContent(items.join(""));
+      fireEvent.pointerLeave(badgeButton(name).parentElement!, { pointerType: "mouse" });
+      expect(openTips()).toEqual([]);
+    }
   });
 
-  it("B3: a tap opens it, a tap outside or a second tap closes it, and the car never changes", () => {
-    renderInApp(<Masthead listings={[withBadges([seller(["basics"]), car("clear_period")]), TOYOTA]} />);
+  it.each(["en", "he"] as const)("B3: %s keyboard focus opens one tip at a time; Escape and blur close it", (locale) => {
+    renderInApp(<Masthead listings={[withBadges([seller(["basics", "service"]), car("clear_period")])]} />, { locale });
+    act(() => badgeButton("seller").focus());
+    expect(openTips()).toEqual(["seller"]);
+    act(() => badgeButton("car").focus());
+    expect(openTips()).toEqual(["car"]);
+    fireEvent.keyDown(badgeButton("car"), { key: "Escape" });
+    expect(openTips()).toEqual([]);
+    fireEvent.click(badgeButton("car"));
+    expect(openTips()).toEqual(["car"]);
+    act(() => badgeButton("car").blur());
+    expect(openTips()).toEqual([]);
+  });
+
+  it.each(["en", "he"] as const)("B3: %s a tap opens only that badge; the other badge, outside or a second tap closes it", (locale) => {
+    renderInApp(<Masthead listings={[withBadges([seller(["basics"]), car("clear_period")]), TOYOTA]} />, { locale });
     const heading = screen.getByRole("heading", { level: 1 });
+    const shown = heading.textContent;
     tap(mark("car"));
-    expect(tipOpen()).toBe(true);
+    expect(openTips()).toEqual(["car"]);
     act(() => vi.advanceTimersByTime(20000));
-    expect(heading).toHaveTextContent("Mazda 3 Sport 2019");
+    expect(heading).toHaveTextContent(shown!);
+    tap(mark("seller"));
+    expect(openTips()).toEqual(["seller"]);
     fireEvent.pointerDown(document.body, { pointerType: "touch" });
-    expect(tipOpen()).toBe(false);
+    expect(openTips()).toEqual([]);
     tap(mark("car"));
     tap(mark("car"));
-    expect(tipOpen()).toBe(false);
-    expect(badgeButton().closest("a")).toBeNull();
+    expect(openTips()).toEqual([]);
+    for (const name of ["seller", "car"] as const) expect(badgeButton(name).closest("a")).toBeNull();
   });
 });

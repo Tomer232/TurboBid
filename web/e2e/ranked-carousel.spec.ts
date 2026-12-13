@@ -176,27 +176,85 @@ test("059B B2: a click at the turn opens the car that was on show", async ({ pag
   await expect(page).toHaveURL(`/en/listings/${id}`);
 });
 
+const TIPS = {
+  en: { seller: ["Licence & mileage", "Service records"], car: ["Partial history"] },
+  he: { seller: ["רישיון וקילומטראז׳", "תיעוד טיפולים"], car: ["היסטוריה חלקית"] },
+};
+
+function badgeButton(region: Locator, name: "seller" | "car"): Locator {
+  return region.getByRole("button").filter({ has: region.page().locator(`[data-badge-mark="${name}"]`) });
+}
+
+/** The open tip says only this badge's items, never the other badge's. */
+async function expectOnlyTip(region: Locator, locale: keyof typeof TIPS, name: "seller" | "car") {
+  const tip = region.getByRole("tooltip");
+  await expect(tip).toHaveCount(1);
+  for (const item of TIPS[locale][name]) await expect(tip).toContainText(item);
+  for (const item of TIPS[locale][name === "seller" ? "car" : "seller"]) await expect(tip).not.toContainText(item);
+}
+
+/** Two separate 44px targets that do not overlap, and no sideways scroll. */
+async function expectSeparateTargets(page: Page, region: Locator, width: number) {
+  const seller = (await badgeButton(region, "seller").boundingBox())!;
+  const car = (await badgeButton(region, "car").boundingBox())!;
+  for (const box of [seller, car]) expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  const apart = seller.x + seller.width <= car.x + 0.5 || car.x + car.width <= seller.x + 0.5;
+  expect(apart).toBe(true);
+  expect(await page.locator("html").evaluate((root) => root.scrollWidth)).toBe(width);
+}
+
 test.describe("059B B3: badge tips on touch", () => {
-  test.use({ hasTouch: true, viewport: { width: 390, height: 800 } });
+  test.use({ hasTouch: true });
 
   for (const locale of ["en", "he"] as const) {
-    test(`${locale}: a tap shows the short tip without opening the car or turning the carousel`, async ({ page, request }) => {
-      await resetApi(request, { disclosure: "audi" });
-      await page.goto(`/${locale}`);
-      const region = masthead(page, locale);
-      const id = await shownId(page);
-      await region.locator('[data-badge-mark="seller"]').tap();
-      const tip = region.getByRole("tooltip");
-      await expect(tip).toBeVisible();
-      for (const item of locale === "en" ? ["Licence & mileage", "Service records", "Partial history"] : ["רישיון וקילומטראז׳", "תיעוד טיפולים", "היסטוריה חלקית"]) {
-        await expect(tip).toContainText(item);
-      }
-      await page.waitForTimeout(6000);
-      expect(await shownId(page)).toBe(id);
-      await expect(page).toHaveURL(`/${locale}`);
-      await page.locator("#all-auctions").tap();
-      await expect(tip).toBeHidden();
-    });
+    for (const width of [320, 390]) {
+      test(`${locale} at ${width}px: each tap shows only its badge's tip, without opening the car or turning the carousel`, async ({ page, request }) => {
+        await resetApi(request, { disclosure: "audi" });
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(`/${locale}`);
+        const region = masthead(page, locale);
+        await expectSeparateTargets(page, region, width);
+        const id = await shownId(page);
+        await badgeButton(region, "seller").tap();
+        await expectOnlyTip(region, locale, "seller");
+        await page.waitForTimeout(6000);
+        expect(await shownId(page)).toBe(id);
+        await badgeButton(region, "car").tap();
+        await expectOnlyTip(region, locale, "car");
+        await expect(page).toHaveURL(`/${locale}`);
+        await page.locator("#all-auctions").tap();
+        await expect(region.getByRole("tooltip")).toHaveCount(0);
+      });
+    }
+  }
+});
+
+test.describe("059B B3: badge tips by mouse and keyboard", () => {
+  for (const locale of ["en", "he"] as const) {
+    for (const width of [320, 1366]) {
+      test(`${locale} at ${width}px: hover and focus open only that badge's tip`, async ({ page, request }) => {
+        await resetApi(request, { disclosure: "audi" });
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.goto(`/${locale}`);
+        const region = masthead(page, locale);
+        await expectSeparateTargets(page, region, width);
+        for (const name of ["seller", "car"] as const) {
+          await badgeButton(region, name).hover();
+          await expectOnlyTip(region, locale, name);
+        }
+        await page.mouse.move(0, 0);
+        await expect(region.getByRole("tooltip")).toHaveCount(0);
+        await badgeButton(region, "seller").focus();
+        await expectOnlyTip(region, locale, "seller");
+        await page.keyboard.press("Tab");
+        await expect(badgeButton(region, "car")).toBeFocused();
+        await expectOnlyTip(region, locale, "car");
+        await page.keyboard.press("Escape");
+        await expect(region.getByRole("tooltip")).toHaveCount(0);
+        await expect(page).toHaveURL(`/${locale}`);
+      });
+    }
   }
 });
 

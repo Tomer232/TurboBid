@@ -138,6 +138,21 @@ describe("059B RC-1: up to seven ranked live cars", () => {
     advance(5000);
     expect(shownName()).toBe(carName(2002));
   });
+
+  it("B1: a tip open when its car ends closes with it and leaves no hold behind", () => {
+    const [leader, ...rest] = rankedCars(4);
+    renderInApp(<Masthead listings={[{ ...leader, ends_at: new Date(NOW + 3000).toISOString() }, ...rest]} />);
+    const seller = document.querySelector<HTMLElement>('[data-badge-mark="seller"]')!;
+    fireEvent.pointerDown(seller, { pointerType: "touch" });
+    fireEvent.click(seller);
+    expect(screen.getByRole("tooltip")).toBeVisible();
+    advance(3000);
+    expect(shownName()).toBe(carName(2002));
+    expect(seller.isConnected).toBe(false);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    advance(5000);
+    expect(shownName()).toBe(carName(2003));
+  });
 });
 
 describe("059B RC-2: one link over the whole feature", () => {
@@ -182,6 +197,25 @@ describe("059B RC-2: one link over the whole feature", () => {
     advance(20000);
     expect(shownName()).toBe(carName(2002));
   });
+
+  it("B2: a press on one car's link never completes on the next car after a refresh or an expiry", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Refreshing first={[{ ...first, ends_at: new Date(NOW + 3000).toISOString() }, second, third]} />);
+    const pressed = carLink();
+    fireEvent.pointerDown(pressed);
+    advance(3000);
+    // The car under the press ended: its link left the page, so the release has nothing to open.
+    expect(pressed.isConnected).toBe(false);
+    expect(carLink()).not.toBe(pressed);
+    expect(carLink()).toHaveAttribute("href", `/en/listings/${second.id}`);
+    const next = carLink();
+    fireEvent.pointerDown(next);
+    act(() => refresh([third, second]));
+    expect(carLink()).toBe(next);
+    act(() => refresh([third]));
+    expect(next.isConnected).toBe(false);
+    expect(carLink()).toHaveAttribute("href", `/en/listings/${third.id}`);
+  });
 });
 
 describe("059B RC-3: controls that fit a narrow column", () => {
@@ -199,9 +233,11 @@ describe("059B RC-3: controls that fit a narrow column", () => {
     const bars = screen.getAllByRole("button", { name: /^(Show|הצגת) / });
     expect(bars).toHaveLength(7);
     expect(bars[0].parentElement).toHaveClass("hidden", "@min-[480px]/photo:flex");
-    const badges = document.querySelector("[data-badge-mark]")!.closest("button");
+    const badges = [...document.querySelectorAll("[data-badge-mark]")].map((mark) => mark.closest("button"));
+    expect(new Set(badges).size).toBe(2);
     for (const control of screen.getAllByRole("button")) {
-      expect(control).toHaveClass(control === badges ? "min-h-11" : "size-11");
+      if (badges.some((badge) => badge === control)) expect(control).toHaveClass("min-h-11", "min-w-11");
+      else expect(control).toHaveClass("size-11");
     }
     expect(document.querySelector("[data-masthead-photo]")).toHaveClass("@container/photo");
   });

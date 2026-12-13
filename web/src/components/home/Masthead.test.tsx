@@ -129,9 +129,10 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     expect(shownName()).toBe("Toyota Corolla 2021");
     unmount();
     renderInApp(<Masthead listings={[MAZDA]} />);
-    // 059 RC-4: the pair of badge marks is a button now; one car still has no carousel controls.
-    expect(screen.getAllByRole("button")).toHaveLength(1);
-    expect(screen.getByRole("button").querySelectorAll("[data-badge-mark]")).toHaveLength(2);
+    // 059 RC-4: each badge mark is its own button now; one car still has no carousel controls.
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) expect(button.querySelectorAll("[data-badge-mark]")).toHaveLength(1);
   });
 
   it("AC-3: advances by itself after 5 seconds", () => {

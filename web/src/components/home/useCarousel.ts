@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore, type FocusEvent } from "react";
+import type { BadgeName } from "@/lib/api/types";
 
 // RV-4: how long each car stays before the next one.
 const ADVANCE_AFTER_MS = 5000;
@@ -27,7 +28,7 @@ export interface HoldHandlers {
 }
 
 /** Why a control inside the carousel holds it still: an open badge tip, or a car being opened. */
-export type HoldReason = "tip" | "opening";
+export type HoldReason = `tip:${BadgeName}` | "opening";
 
 export interface Carousel {
   index: number;
@@ -60,6 +61,10 @@ export function useCarousel(ids: string[]): Carousel {
   const tabHidden = useTabHidden();
   const count = ids.length;
   const index = positionOf(selection, ids);
+  // The selected item left (its auction ended): the item in its place becomes the selection, so a
+  // later refresh keeps that one by its ID instead of clamping again.
+  const shownId = ids[index];
+  if (shownId !== undefined && shownId !== selection.id) setSelection({ id: shownId, position: index });
   const nextIndex = (index + 1) % Math.max(count, 1);
   const nextId = ids[nextIndex];
   const held = pointedAt || focused || holds.size > 0 || tabHidden;
