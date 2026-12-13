@@ -208,6 +208,9 @@ class LiveHub:
             if loop.time() - last_prune >= self._prune_interval_seconds:
                 await self._guarded(self._prune)
                 last_prune = loop.time()
+                # stop() may have come during the prune; its wake would be cleared below.
+                if self._stopping.is_set():
+                    break
             if self._streams == 0:
                 synced = False
                 self._stream_opened.clear()
