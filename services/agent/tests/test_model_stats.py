@@ -1,18 +1,21 @@
-"""Per-model statistics chunks: G-13 (AC-13, AC-14), with spec 060's dated comparison."""
+"""Per-model statistics chunks: G-13 (AC-13, AC-14), with spec 060's published comparison."""
 
 from __future__ import annotations
 
-from datetime import date
+import uuid
 
 import pytest
+from agent.answer_sources import MODEL_STATS_TEXT_LIMIT, chunk_source
 from agent.models import Chunk, ChunkKind
 from agent.registry_client import ModelStatsRow
-from agent_testkit import STATS_DATE, stats_row
+from agent_testkit import STATS_DATE, STATS_REVISION, search, seed_document_chunks, stats_row
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 KEY = {"make_code": "413", "model_code": "1092", "year": 2019}
 OTHER_KEY = {"make_code": "481", "model_code": "0077", "year": 2021}
+# A second successful publication of the same load date (spec 060 Decided in review).
+CORRECTED = "7e57a000-0000-4000-8000-000000000002"
 
 
 def stats_chunks(engine) -> list[Chunk]:
@@ -31,7 +34,7 @@ def put_stats(client, key: dict):
 def test_ac13_stores_every_number_in_hebrew_and_english(client, engine, listing_service):
     """AC-13 / G-13.b, 060 RI-5: one chunk whose text carries every figure of the row with its
     denominator, scope and load date, in both languages, read from listing-service by the model
-    key; the chunk keeps the load date."""
+    key; the chunk keeps the publication revision."""
     listing_service.add(stats_row(**KEY))
 
     resp = put_stats(client, KEY)
@@ -44,7 +47,7 @@ def test_ac13_stores_every_number_in_hebrew_and_english(client, engine, listing_
         2019,
         None,
     )
-    assert chunk.stats_data_date == date.fromisoformat(STATS_DATE)
+    assert chunk.stats_revision == uuid.UUID(STATS_REVISION)
     english, hebrew = chunk.text.split("\n")
     assert "About the model, not this car" in english and "על הדגם, לא על הרכב הזה" in hebrew
     for line in (english, hebrew):
@@ -131,7 +134,9 @@ def test_ac14_refresh_counts_refreshed_and_removed(client, engine, listing_servi
     listing_service.add(stats_row(**OTHER_KEY))
     put_stats(client, KEY)
     put_stats(client, OTHER_KEY)
-    listing_service.add(stats_row(**KEY, recall_campaigns=4, data_date="2026-12-13"))
+    listing_service.add(
+        stats_row(**KEY, recall_campaigns=4, data_date="2026-12-13", revision=CORRECTED)
+    )
     listing_service.remove(**OTHER_KEY)
 
     resp = client.post("/internal/v1/chunks/model-stats/refresh")
@@ -140,19 +145,122 @@ def test_ac14_refresh_counts_refreshed_and_removed(client, engine, listing_servi
     assert resp.json() == {"refreshed": 1, "removed": 1}
     (chunk,) = stats_chunks(engine)
     assert chunk.model_code == "1092" and "4 distinct open campaigns" in chunk.text
-    assert chunk.stats_data_date == date(2026, 12, 13)
+    assert chunk.stats_revision == uuid.UUID(CORRECTED)
 
 
 def test_060_same_text_on_a_new_load_date_is_re_embedded(client, engine, listing_service):
     """060 RI-5: the load date is in the text, so a new publication with the same figures still
-    replaces the chunk and its date."""
+    replaces the chunk and its revision."""
     listing_service.add(stats_row(**KEY))
     put_stats(client, KEY)
-    listing_service.add(stats_row(**KEY, data_date="2026-12-13"))
+    listing_service.add(stats_row(**KEY, data_date="2026-12-13", revision=CORRECTED))
 
     assert put_stats(client, KEY).json() == {"stored": True, "embedded": True}
     (chunk,) = stats_chunks(engine)
-    assert chunk.stats_data_date == date(2026, 12, 13) and "2026-12-13" in chunk.text
+    assert chunk.stats_revision == uuid.UUID(CORRECTED) and "2026-12-13" in chunk.text
+
+
+def test_060_unchanged_same_day_retry_moves_the_revision_without_embedding(
+    client, engine, bedrock, listing_service
+):
+    """060 Decided in review: a same-day retry with the same figures is a new publication;
+    the chunk takes its revision with no new embedding call."""
+    listing_service.add(stats_row(**KEY))
+    put_stats(client, KEY)
+    calls = len(bedrock.calls)
+    listing_service.add(stats_row(**KEY, revision=CORRECTED))
+
+    assert put_stats(client, KEY).json() == {"stored": True, "embedded": False}
+    assert len(bedrock.calls) == calls
+    (chunk,) = stats_chunks(engine)
+    assert chunk.stats_revision == uuid.UUID(CORRECTED)
+
+
+def stats_kinds(client, listing_id: uuid.UUID, revision: str | None) -> list[str]:
+    """The statistics chunk texts a question for this listing may use under `revision`."""
+    body = {"query": "model statistics", "listing_id": listing_id, "model": KEY, "top_k": 20}
+    if revision is not None:
+        body["model_stats_revision"] = revision
+    return [r["text"] for r in search(client, **body) if r["kind"] == "model_stats"]
+
+
+def test_060_same_day_correction_withdrawing_mileage_before_and_after_refresh(
+    client, listing_service
+):
+    """060 Decided in review: a corrected same-day publication withdraws the median. Before
+    the refresh no question may use the old chunk, whose median is no longer served; after it
+    the chunk says the median is withheld."""
+    listing_id = uuid.uuid4()
+    seed_document_chunks(client, uuid.uuid4(), listing_id, ["Brakes replaced."])
+    listing_service.add(stats_row(**KEY))
+    put_stats(client, KEY)
+    assert "87250" in stats_kinds(client, listing_id, STATS_REVISION)[0]
+
+    corrected = stats_row(
+        **KEY,
+        revision=CORRECTED,
+        mileage_withheld_reason="insufficient_comparable_readings",
+        median_last_test_km=None,
+        median_test_age_months=None,
+    )
+    listing_service.add(corrected)
+    assert stats_kinds(client, listing_id, CORRECTED) == []
+
+    client.post("/internal/v1/chunks/model-stats/refresh")
+    (text,) = stats_kinds(client, listing_id, CORRECTED)
+    assert "87250" not in text and "too few comparable readings" in text
+    assert stats_kinds(client, listing_id, STATS_REVISION) == []
+
+
+def refresh(client, *live_keys: dict):
+    resp = client.post("/internal/v1/chunks/model-stats/refresh", json={"live_keys": live_keys})
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def test_060_live_key_absent_at_first_then_restored_without_listing_live(
+    client, engine, listing_service
+):
+    """060 RI-5: a live listing's model with no figures yet gets no chunk and counts as
+    neither; once it qualifies, the nightly refresh stores it with no new listing.live."""
+    assert refresh(client, KEY) == {"refreshed": 0, "removed": 0}
+    assert stats_chunks(engine) == []
+
+    listing_service.add(stats_row(**KEY))
+    assert refresh(client, KEY) == {"refreshed": 1, "removed": 0}
+    (chunk,) = stats_chunks(engine)
+    assert chunk.stats_revision == uuid.UUID(STATS_REVISION)
+
+
+def test_060_expired_chunk_is_removed_then_restored_when_it_qualifies_again(
+    client, engine, listing_service
+):
+    """060 RI-5: figures that expire or stop qualifying remove the chunk; the next refresh
+    with the still-live key restores it once listing-service serves figures again."""
+    listing_service.add(stats_row(**KEY))
+    put_stats(client, KEY)
+    listing_service.remove(**KEY)
+
+    assert refresh(client, KEY) == {"refreshed": 0, "removed": 1}
+    assert stats_chunks(engine) == []
+
+    listing_service.add(stats_row(**KEY, data_date="2026-12-14", revision=CORRECTED))
+    assert refresh(client, KEY) == {"refreshed": 1, "removed": 0}
+    (chunk,) = stats_chunks(engine)
+    assert chunk.stats_revision == uuid.UUID(CORRECTED)
+
+
+def test_060_duplicate_live_keys_and_stored_keys_are_refreshed_once(
+    client, engine, listing_service
+):
+    """060 RI-5: a key sent twice and also stored is read from listing-service once."""
+    listing_service.add(stats_row(**KEY))
+    put_stats(client, KEY)
+    listing_service.requests.clear()
+
+    assert refresh(client, KEY, KEY) == {"refreshed": 1, "removed": 0}
+    assert len(listing_service.requests) == 1
+    assert len(stats_chunks(engine)) == 1
 
 
 def render(**overrides) -> tuple[str, str]:
@@ -162,6 +270,67 @@ def render(**overrides) -> tuple[str, str]:
         "\n"
     )
     return english, hebrew
+
+
+def model_source_text(**overrides) -> str:
+    """The source the assistant is given for a statistics chunk rendered from this row."""
+    from agent.model_stats import render_model_stats
+
+    text = render_model_stats(ModelStatsRow.from_json(stats_row(**overrides)))
+    return chunk_source(uuid.uuid4(), ChunkKind.model_stats, text, text, None, None).text
+
+
+@pytest.mark.nodb
+def test_060_prepared_source_keeps_every_figure_in_both_languages():
+    """060 Decided in review: the source of a populated row is not cut, so the Hebrew half
+    keeps the periods, leasing, open records, colour and change with their denominators."""
+    english, hebrew = model_source_text().split("\n")
+    assert "change since 2026-12-11: -3 cars." in english
+    for figure in (
+        "חציון תקופות בעלות רשומות 2.5",
+        "1702 מתוך 4600",
+        "812 מתוך 4821",
+        "2300 מתוך 4790",
+        "שינוי מאז 2026-12-11: -3 רכבים.",
+    ):
+        assert figure in hebrew, figure
+
+
+@pytest.mark.nodb
+def test_060_largest_row_stays_within_the_source_limit():
+    """060 RI-5: the template's longest realistic text fits the model statistics limit."""
+    text = model_source_text(
+        commercial_name="X" * 40,
+        make_code="9" * 20,
+        model_code="9" * 20,
+        car_count=999999,
+        variant_car_count=999999,
+        car_count_change=-999999,
+        km_reading_count=999999,
+        no_test_count=999999,
+        median_last_test_km=9999999,
+        median_test_age_months=999.5,
+        timeline_count=999999,
+        median_owner_count=99.5,
+        mileage_row_count=999999,
+        leasing_or_rental_count=999999,
+        leasing_or_rental_share=0.333,
+        open_recall_vehicles=999999,
+        recall_campaigns=99999,
+        colour_code="yellow",
+        colour_count=999999,
+        colour_recognized=999999,
+    )
+    assert len(text) <= MODEL_STATS_TEXT_LIMIT
+    assert text.endswith("רכבים.")
+
+
+def test_060_text_over_the_limit_is_withheld_not_cut(client, engine, listing_service):
+    """060 RI-5: a text that would not fit the source limit is never stored cut."""
+    listing_service.add(stats_row(**KEY, commercial_name="X" * 2000))
+
+    assert put_stats(client, KEY).json() == {"stored": False, "embedded": False}
+    assert stats_chunks(engine) == []
 
 
 @pytest.mark.nodb

@@ -385,7 +385,7 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
     assert sent["listing"] == {
         "id": listing["id"],
         "model_key": {"make_code": "413", "model_code": "1092", "year": 2019},
-        "model_stats_date": None,
+        "model_stats_revision": None,
         "document_revisions": {},
     }
     assert {f["source"] for f in sent["facts"]} == {"registry", "seller"}
@@ -401,22 +401,36 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
     assert '"unverified"' not in flat
 
 
-def test_060_ac4_question_names_the_served_comparison_date(
-    client, add_vehicle, buyer, agent, engine, db
-):
-    """Spec 060 RI-5: agent-service may use a model statistics chunk only of the comparison
-    served now; an expired publication sends no date, so no model chunk is searched."""
-    listing = live_listing(client, add_vehicle)
-    add_published_stats(engine, today_utc())
-    agent.body = ANSWERED
-    assert ask(buyer, listing["id"]).status_code == 201
-    assert agent.requests[-1]["listing"]["model_stats_date"] == today_utc().isoformat()
+def served_revision(buyer, agent, listing_id: str, text: str) -> str | None:
+    assert ask(buyer, listing_id, text).status_code == 201
+    return agent.requests[-1]["listing"]["model_stats_revision"]
 
+
+def republish(db, engine, data_date, **overrides) -> dict:
     db.execute(delete(ModelStats))
     db.commit()
-    add_published_stats(engine, today_utc() - timedelta(days=4))
-    assert ask(buyer, listing["id"], "Any recalls?").status_code == 201
-    assert agent.requests[-1]["listing"]["model_stats_date"] is None
+    return add_published_stats(engine, data_date, **overrides)
+
+
+def test_060_ac4_question_names_the_served_publication(
+    client, add_vehicle, buyer, agent, engine, db
+):
+    """Spec 060 RI-5, Decided in review: agent-service may use a model statistics chunk only
+    of the publication served now. A same-day correction sends its own revision; an expired or
+    legacy row sends none, so no model chunk is searched."""
+    listing = live_listing(client, add_vehicle)["id"]
+    agent.body = ANSWERED
+    first = add_published_stats(engine, today_utc())
+    assert served_revision(buyer, agent, listing, "Any owners?") == str(first["run_id"])
+
+    corrected = republish(db, engine, today_utc(), median_last_test_km=None)
+    assert served_revision(buyer, agent, listing, "Any mileage?") == str(corrected["run_id"])
+
+    republish(db, engine, today_utc() - timedelta(days=4))
+    assert served_revision(buyer, agent, listing, "Any recalls?") is None
+
+    republish(db, engine, today_utc(), run_id=None)
+    assert served_revision(buyer, agent, listing, "Any colour?") is None
 
 
 def test_spec030_ac4_ac5_the_fuel_fact_is_sent_and_an_answer_citing_it_is_kept(

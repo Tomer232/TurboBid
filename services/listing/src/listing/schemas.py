@@ -969,6 +969,10 @@ class ModelStatsOut(ListingModelStatsOut):
 
     make_code: str
     model_code: str
+    revision: uuid.UUID = Field(
+        description="The load run that published these figures. A same-day retry publishes "
+        "a new revision, so text rendered from an earlier one is no longer evidence"
+    )
     fresh_until: date = Field(
         description="Last day the figures may be used; later reads answer 404 no_stats"
     )
@@ -1296,9 +1300,9 @@ class TranslationOut(BaseModel):
 class ContextListing(BaseModel):
     id: uuid.UUID
     model_key: ModelRef | None = Field(description="Null for a personal import")
-    model_stats_date: date | None = Field(
-        description="Spec 060: load date of the model comparison served for this car. Null "
-        "when none is served, so no model statistics chunk may be used"
+    model_stats_revision: uuid.UUID | None = Field(
+        description="Spec 060: revision of the model comparison served for this car now. "
+        "Null when none is served, so no model statistics chunk may be used"
     )
     document_revisions: dict[uuid.UUID, uuid.UUID | None] = Field(
         description="Accepted chunk revisions for read documents. Null selects legacy chunks."

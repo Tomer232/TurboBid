@@ -13,7 +13,6 @@ import threading
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
 from types import SimpleNamespace
 from typing import Any
 
@@ -42,7 +41,7 @@ from agent.tracing import Tracer
 from agent_testkit import (
     QUERY_TRANSLATION_MODEL_ID,
     QUERY_VECTOR,
-    STATS_DATE,
+    STATS_REVISION,
     BrokenLangfuse,
     FakeBedrockRuntime,
     FakeLangfuse,
@@ -152,14 +151,14 @@ def final(outcome: str, suggested: str | None = None) -> dict[str, Any]:
 def question_body(
     listing_id: uuid.UUID,
     model_key: dict | None = None,
-    model_stats_date: str | None = STATS_DATE,
+    model_stats_revision: str | None = STATS_REVISION,
     **overrides: Any,
 ):
-    """A question; with a model key, listing-service serves the comparison of STATS_DATE
-    unless `model_stats_date` says otherwise (spec 060)."""
+    """A question; with a model key, listing-service serves the comparison STATS_REVISION
+    unless `model_stats_revision` says otherwise (spec 060)."""
     listing: dict[str, Any] = {"id": str(listing_id), "model_key": model_key}
     if model_key is not None:
-        listing["model_stats_date"] = model_stats_date
+        listing["model_stats_revision"] = model_stats_revision
     body: dict[str, Any] = {
         "question_id": str(uuid.uuid4()),
         "text": "How many owners has the car had?",
@@ -794,10 +793,10 @@ def test_ac19_search_is_pinned_to_this_listing_and_model(
         listing: uuid.UUID,
         model: ModelKey | None,
         revisions: DocumentRevisions | None,
-        model_stats_date: date | None,
+        model_stats_revision: uuid.UUID | None,
     ) -> ColumnElement[bool]:
         searched.append((listing, model))
-        return real_candidates(listing, model, revisions, model_stats_date)
+        return real_candidates(listing, model, revisions, model_stats_revision)
 
     monkeypatch.setattr(agent.assistant, "listing_candidates", spy)
     bedrock.replies = [

@@ -4,6 +4,7 @@ reads from another service. `200` is the row, `404 no_stats` means the model has
 from __future__ import annotations
 
 import logging
+import uuid
 from dataclasses import dataclass, fields
 from datetime import date
 from typing import Any
@@ -30,6 +31,7 @@ class ModelStatsRow:
     make_code: str
     model_code: str
     year: int
+    revision: uuid.UUID
     commercial_name: str
     model_type: str
     car_count: int
@@ -60,6 +62,7 @@ class ModelStatsRow:
         for name in ("data_date", "previous_data_date"):
             if values[name] is not None:
                 values[name] = date.fromisoformat(values[name])
+        values["revision"] = uuid.UUID(values["revision"])
         return cls(**values)
 
 

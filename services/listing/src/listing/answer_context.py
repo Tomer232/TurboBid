@@ -2,7 +2,7 @@
 
 Only what a buyer may see (NF-24): registry and seller facts, the verified facts of read car
 documents with their type, quote and page (never a VIN, 043 GD-5), the badges with their
-reasons, the model key with the date of the comparison served for it (spec 060), and the
+reasons, the model key with the revision of the comparison served for it (spec 060), and the
 seller's published replies on this listing (Q-9). Never an unverified fact, a nudge, a file, a
 storage key or anything of a check-only document (spec 047 SC-2): leaving those out of
 `document_revisions` also keeps their chunks out of the search.
@@ -53,7 +53,7 @@ def answer_request(
         listing=ContextListing(
             id=listing.id,
             model_key=model_ref(listing.car),
-            model_stats_date=model_stats.data_date if model_stats else None,
+            model_stats_revision=model_stats.run_id if model_stats else None,
             document_revisions=dict(
                 db.execute(
                     select(Document.id, Document.reading_revision).where(

@@ -50,13 +50,23 @@ def current_model_stats(
     if key is None or not registered_in_manufacture_year(car):
         return None
     row = db.get(ModelStats, (key.make_code, key.model_code, key.year))
-    if row is None or row.data_date is None or is_stale(row.data_date, stale_days, today):
+    if not is_served(row, stale_days, today):
         return None
     if row.model_type != car.get("model_type"):
         return None
     if row.commercial_name != normalized_commercial_name(car.get("commercial_name")):
         return None
     return row
+
+
+def is_served(row: ModelStats | None, stale_days: int, today: date | None) -> bool:
+    """RI-4: a published, still fresh row. A legacy row has no load date or publishing run."""
+    return (
+        row is not None
+        and row.data_date is not None
+        and row.run_id is not None
+        and not is_stale(row.data_date, stale_days, today)
+    )
 
 
 def _figures(row: ModelStats) -> dict[str, Any]:
@@ -106,11 +116,12 @@ def internal_model_stats(
 ) -> ModelStatsOut | None:
     """G-13: one model key's comparison for agent-service, never past its freshness."""
     row = db.get(ModelStats, (key.make_code, key.model_code, key.year))
-    if row is None or row.data_date is None or is_stale(row.data_date, stale_days, today):
+    if not is_served(row, stale_days, today):
         return None
     return ModelStatsOut(
         **_figures(row),
         make_code=row.make_code,
         model_code=row.model_code,
+        revision=row.run_id,
         fresh_until=row.data_date + timedelta(days=stale_days),
     )

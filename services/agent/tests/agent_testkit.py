@@ -293,6 +293,8 @@ WITHOUT_WORKING_LANGFUSE = pytest.mark.parametrize(
 
 
 STATS_DATE = "2026-12-12"
+# The load run that published STATS_DATE's comparison (spec 060).
+STATS_REVISION = "7e57a000-0000-4000-8000-000000000001"
 
 
 def stats_row(make_code: str = "413", model_code: str = "1092", year: int = 2019, **overrides):
@@ -306,6 +308,7 @@ def stats_row(make_code: str = "413", model_code: str = "1092", year: int = 2019
         "car_count": 4821,
         "variant_car_count": 3100,
         "data_date": STATS_DATE,
+        "revision": STATS_REVISION,
         "built_at": "2026-12-12T03:00:00Z",
         "fresh_until": "2026-12-15",
         "previous_data_date": "2026-12-11",

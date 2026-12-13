@@ -10,7 +10,6 @@ from __future__ import annotations
 import re
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -71,7 +70,7 @@ def search_listing(body: ListingSearchIn, request: Request, db: DB) -> ListingSe
         db,
         request.app.state.bedrock,
         listing_candidates(
-            body.listing_id, body.model, body.document_revisions, body.model_stats_date
+            body.listing_id, body.model, body.document_revisions, body.model_stats_revision
         ),
         body.query,
         body.top_k,
@@ -153,13 +152,14 @@ def listing_candidates(
     listing_id: uuid.UUID,
     model: ModelKey | None,
     document_revisions: DocumentRevisions | None = None,
-    model_stats_date: date | None = None,
+    model_stats_revision: uuid.UUID | None = None,
 ) -> ColumnElement[bool]:
     """Q-7.a: the listing's document chunks, and its model's statistics chunk when given.
     043 TC-3: a document's transcript chunks only while it is one of the accepted documents
     in `document_revisions`, or any of the listing's documents when the map is not sent.
-    Spec 060: the statistics chunk only when it was rendered from the comparison dated
-    `model_stats_date`, so a chunk not yet refreshed, expired or withheld is never used."""
+    Spec 060: the statistics chunk only when it was rendered from the publication
+    `model_stats_revision`, so a chunk not yet refreshed (even after a same-day correction),
+    expired, withheld or legacy is never used."""
     revision_filter = (
         Chunk.document_revision.is_(None)
         if document_revisions is None
@@ -178,7 +178,7 @@ def listing_candidates(
         and_(Chunk.kind == ChunkKind.document, Chunk.listing_id == listing_id, revision_filter),
         and_(Chunk.kind == ChunkKind.transcript, Chunk.listing_id == listing_id, accepted_document),
     )
-    if model is None or model_stats_date is None:
+    if model is None or model_stats_revision is None:
         return candidates
     return or_(
         candidates,
@@ -187,7 +187,7 @@ def listing_candidates(
             Chunk.make_code == model.make_code,
             Chunk.model_code == model.model_code,
             Chunk.year == model.year,
-            Chunk.stats_data_date == model_stats_date,
+            Chunk.stats_revision == model_stats_revision,
         ),
     )
 

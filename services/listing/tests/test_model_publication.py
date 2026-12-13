@@ -90,11 +90,17 @@ def test_ac3_first_publication_from_an_empty_database(engine, registry_files, cl
     assert internal_stats(client, ("413", "1092", 2019)).json()["code"] == "no_stats"
 
 
-def test_ac3_same_date_retry_replaces_without_duplicates_or_phantom_change(engine, registry_files):
+def test_ac3_same_date_retry_replaces_without_duplicates_or_phantom_change(
+    engine, registry_files, client
+):
+    """RI-3, Decided in review: a same-day retry is a new publication revision, so text
+    rendered from the first one no longer counts as the served comparison."""
     fleet(registry_files, puntos=31)
-    load(engine, registry_files)
+    first_run, _ = load(engine, registry_files)
+    assert internal_stats(client).json()["revision"] == str(first_run)
     second_run, status = load(engine, registry_files)
     assert status.value == "ok"
+    assert internal_stats(client).json()["revision"] == str(second_run)
     [publication] = publications(engine)
     assert publication["run_id"] == second_run
     assert len(cohort_rows(engine, TODAY)) == 1

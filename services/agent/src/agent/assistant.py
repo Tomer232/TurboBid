@@ -338,7 +338,7 @@ class Assistant:
                     listing.id,
                     listing.model_key,
                     listing.document_revisions,
-                    listing.model_stats_date,
+                    listing.model_stats_revision,
                 ),
                 query,
                 SEARCH_TOP_K,

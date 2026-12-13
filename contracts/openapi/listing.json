@@ -4943,6 +4943,12 @@
             "title": "Recall Campaigns",
             "type": "integer"
           },
+          "revision": {
+            "description": "The load run that published these figures. A same-day retry publishes a new revision, so text rendered from an earlier one is no longer evidence",
+            "format": "uuid",
+            "title": "Revision",
+            "type": "string"
+          },
           "timeline_count": {
             "description": "Cars with an ownership timeline",
             "title": "Timeline Count",
@@ -4994,6 +5000,7 @@
           "colour_recognized",
           "make_code",
           "model_code",
+          "revision",
           "fresh_until"
         ],
         "title": "ModelStatsOut",

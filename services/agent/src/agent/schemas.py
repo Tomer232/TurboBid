@@ -87,9 +87,19 @@ class ModelStatsStored(BaseModel):
     embedded: bool
 
 
+class ModelStatsRefreshIn(RequestModel):
+    live_keys: list[ModelKey] = Field(
+        default=[],
+        max_length=1000,
+        description="Spec 060: model keys of live listings. Each is refreshed with the stored "
+        "keys, so a model whose chunk was removed gets it back once it qualifies again. "
+        "A key sent twice is refreshed once",
+    )
+
+
 class ModelStatsRefreshed(BaseModel):
     refreshed: int = Field(description="Model keys whose chunk is stored after the refresh")
-    removed: int = Field(description="Model keys whose chunk was removed (no_stats)")
+    removed: int = Field(description="Model keys whose stored chunk was removed (no_stats)")
 
 
 # ---------- retrieval ----------
@@ -99,10 +109,10 @@ class ListingSearchIn(RequestModel):
     query: QueryText
     listing_id: uuid.UUID
     model: ModelKey | None = None
-    model_stats_date: date | None = Field(
+    model_stats_revision: uuid.UUID | None = Field(
         default=None,
-        description="Spec 060: the model's statistics chunk is searched only when its load "
-        "date is this one",
+        description="Spec 060: the model's statistics chunk is searched only when it was "
+        "rendered from this publication revision",
     )
     document_revisions: DocumentRevisions | None = Field(
         default=None,
@@ -285,9 +295,9 @@ LongText = Annotated[StrictStr, Field(max_length=5000)]
 class ListingContextIn(RequestModel):
     id: uuid.UUID
     model_key: ModelKey | None
-    model_stats_date: date | None = Field(
+    model_stats_revision: uuid.UUID | None = Field(
         default=None,
-        description="Spec 060: load date of the model comparison listing-service serves now. "
+        description="Spec 060: revision of the model comparison listing-service serves now. "
         "Without it no model statistics chunk is used",
     )
     document_revisions: DocumentRevisions | None = Field(

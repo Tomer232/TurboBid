@@ -3,24 +3,29 @@ template from listing-service's published comparison, with no model call.
 
 The text names its scope (the model's Israeli registration cohort, not this car), the registry
 load date, and every figure with its denominator. A withheld figure is said to be withheld,
-never estimated. The chunk carries the load date, so a question uses it only while
-listing-service still serves that same comparison (retrieval.listing_candidates).
+never estimated. The chunk carries the publication revision, so a question uses it only while
+listing-service still serves that same publication (retrieval.listing_candidates).
 """
 
 from __future__ import annotations
+
+import logging
 
 from fastapi import APIRouter, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tb_common.openapi import errors
 
+from agent.answer_sources import MODEL_STATS_TEXT_LIMIT
 from agent.bedrock import BedrockClient
 from agent.corpus import check_corpus_model, record_corpus_model
 from agent.db import DB, lock_for_transaction
 from agent.models import Chunk, ChunkKind
 from agent.problems import EMBEDDING_ERROR_CODES
 from agent.registry_client import ModelStatsRow, RegistryClient
-from agent.schemas import ModelKey, ModelStatsRefreshed, ModelStatsStored
+from agent.schemas import ModelKey, ModelStatsRefreshed, ModelStatsRefreshIn, ModelStatsStored
+
+log = logging.getLogger("agent.model_stats")
 
 router = APIRouter(tags=["chunks"])
 
@@ -45,16 +50,23 @@ def put_model_stats(body: ModelKey, request: Request, db: DB) -> ModelStatsStore
         (503, "registry_unavailable"),
     ),
 )
-def refresh_all_model_stats(request: Request, db: DB) -> ModelStatsRefreshed:
-    """G-13.d: do the same for every model key that has a chunk."""
+def refresh_all_model_stats(
+    request: Request, db: DB, body: ModelStatsRefreshIn | None = None
+) -> ModelStatsRefreshed:
+    """G-13.d: do the same for every model key that has a chunk, and (spec 060) for every
+    live listing's model key, so a model that lost its figures and qualifies again gets its
+    chunk back without another listing going live."""
     with db.begin():
-        keys = db.execute(
-            select(Chunk.make_code, Chunk.model_code, Chunk.year)
-            .where(Chunk.kind == ChunkKind.model_stats)
-            .order_by(Chunk.make_code, Chunk.model_code, Chunk.year)
-        ).all()
+        stored = set(
+            db.execute(
+                select(Chunk.make_code, Chunk.model_code, Chunk.year).where(
+                    Chunk.kind == ChunkKind.model_stats
+                )
+            ).tuples()
+        )
+    live = {(key.make_code, key.model_code, key.year) for key in body.live_keys} if body else set()
     refreshed = removed = 0
-    for make_code, model_code, year in keys:
+    for make_code, model_code, year in sorted(stored | live):
         result = store_model_stats(
             db,
             request.app.state.bedrock,
@@ -63,7 +75,7 @@ def refresh_all_model_stats(request: Request, db: DB) -> ModelStatsRefreshed:
         )
         if result.stored:
             refreshed += 1
-        else:
+        elif (make_code, model_code, year) in stored:
             removed += 1
     return ModelStatsRefreshed(refreshed=refreshed, removed=removed)
 
@@ -73,6 +85,10 @@ def store_model_stats(
 ) -> ModelStatsStored:
     # Read before the transaction: when listing-service is down, nothing changes.
     row = registry.model_stats(key)
+    text = render_model_stats(row) if row is not None else None
+    if text is not None and len(text) > MODEL_STATS_TEXT_LIMIT:
+        log.warning("model statistics text over the source limit; withheld", extra=key.model_dump())
+        text = None
     with db.begin():
         lock_for_transaction(db, f"model_stats:{key.make_code}:{key.model_code}:{key.year}")
         check_corpus_model(db, bedrock.model)
@@ -84,13 +100,13 @@ def store_model_stats(
                 Chunk.year == key.year,
             )
         )
-        if row is None:
+        if row is None or text is None:
             if chunk is not None:
                 db.delete(chunk)
             return ModelStatsStored(stored=False, embedded=False)
-        text = render_model_stats(row)
         if chunk is not None and chunk.embedded_text == text:
-            chunk.stats_data_date = row.data_date
+            # A same-day retry with the same figures: a new revision, no new embedding.
+            chunk.stats_revision = row.revision
             return ModelStatsStored(stored=True, embedded=False)
         vector = bedrock.embed(text, key.model_dump()).vector
         if chunk is None:
@@ -102,7 +118,7 @@ def store_model_stats(
             )
             db.add(chunk)
         chunk.text = chunk.embedded_text = text
-        chunk.stats_data_date = row.data_date
+        chunk.stats_revision = row.revision
         chunk.embedding = vector
         chunk.embedding_model_id = bedrock.model.model_id
         record_corpus_model(db, bedrock.model)
