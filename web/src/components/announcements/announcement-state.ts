@@ -53,8 +53,6 @@ export interface AnnouncementState {
   holding: boolean;
   /** Counts the publications and reads applied, so a read knows what arrived after it began. */
   epoch: number;
-  /** The account whose choices these are: null for a guest, undefined until known. */
-  account?: string | null;
 }
 
 export const INITIAL_STATE: AnnouncementState = {
@@ -117,11 +115,12 @@ export type AnnouncementAction =
   | { type: "hold"; holding: boolean; now: number }
   /** Drops entries past 30 minutes or past their auction's end, by the server's clock. */
   | { type: "expire"; now: number; serverNow: number }
-  /** The first account known for these choices. */
-  | { type: "accountKnown"; account: string | null }
   /** Another person now uses this tab: nothing of the last one's choices stays. */
-  | { type: "accountChanged"; account: string | null }
-  | { type: "restored"; saved: SavedAnnouncements };
+  | { type: "accountChanged" }
+  /** The tab's public progress from before a reload or a remount. */
+  | { type: "progressRestored"; progress: SavedAnnouncements }
+  /** The choices this tab's person made before the provider remounted. */
+  | { type: "choicesRestored"; choices: PersonalChoices };
 
 export function announcementsReducer(
   state: AnnouncementState,
@@ -157,14 +156,25 @@ export function announcementsReducer(
       return action.holding ? startHolding(state) : releaseHeld(state, action.now);
     case "expire":
       return expire(state, action.now, action.serverNow);
-    case "accountKnown":
-      return { ...state, account: action.account };
     case "accountChanged":
       // Entries the last person closed come back with the next read of the recent list.
-      return { ...state, mode: "all", closed: [], banner: null, held: [], account: action.account };
-    case "restored":
-      return { ...state, ...action.saved };
+      return { ...state, mode: "all", closed: [], banner: null, held: [] };
+    case "progressRestored":
+      return {
+        ...state,
+        seen: newestOnly({ ...action.progress.seen, ...state.seen }),
+        cursor: state.cursor ?? action.progress.cursor,
+      };
+    case "choicesRestored":
+      return withChoices(state, action.choices);
   }
+}
+
+/** Applies restored choices over whatever was listed or announced meanwhile. */
+function withChoices(state: AnnouncementState, choices: PersonalChoices): AnnouncementState {
+  const closed = [...new Set([...choices.closed, ...state.closed])].slice(-MAX_REMEMBERED_LISTINGS);
+  const narrowed = keepOnly(state, state.entries.filter((entry) => !closed.includes(entry.event.listing_id)));
+  return { ...narrowed, mode: choices.mode, closed, banner: choices.mode === "mute" ? null : narrowed.banner };
 }
 
 function recovered(
@@ -312,58 +322,88 @@ function withoutListing(banner: Banner | null, listingId: string): Banner | null
   return listingIds.length > 0 ? { ...banner, listingIds } : null;
 }
 
-/** NEW-4: the only things kept for the tab: cursor, mode and listing IDs, and whose choices
- * they are, so a remount after signing in or out does not hand them to the next person. */
-export interface SavedAnnouncements {
+/** One person's choices. They never reach tab storage: they live in the page's memory (see
+ * `tab-choices.ts`), so a reload, after which no one can prove whose they were, starts afresh. */
+export interface PersonalChoices {
   mode: AnnouncementMode;
-  seen: Record<string, number>;
   closed: string[];
+}
+
+/** NEW-4: the only things kept in tab storage: the cursor and the listing IDs already seen.
+ * Public progress, not anyone's choice, so it also survives a reload. No account, user ID,
+ * hash or watch is ever stored. */
+export interface SavedAnnouncements {
   cursor: string | null;
-  account?: string | null;
+  seen: Record<string, number>;
 }
 
 export const STORAGE_KEY = "turbobid.announcements.v1";
 
-export function saveAnnouncements(storage: Storage, state: AnnouncementState): void {
-  const saved: SavedAnnouncements = {
-    mode: state.mode,
-    seen: state.seen,
-    closed: state.closed,
-    cursor: state.cursor,
-    account: state.account,
-  };
+const LISTING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The tab's storage, or null where the browser blocks it: even reading `sessionStorage` throws. */
+export function tabStorage(): Storage | null {
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    return window.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAnnouncements(storage: Storage, state: AnnouncementState): void {
+  writeSaved(storage, { cursor: state.cursor, seen: state.seen });
+}
+
+/** The tab's saved progress, or null on a first visit or for anything unreadable. Only the
+ * allowed fields are kept, and the entry is rewritten with them alone (or removed), so an older
+ * entry that held a user ID or choices loses them as soon as it is read. */
+export function takeSavedAnnouncements(storage: Storage): SavedAnnouncements | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(storage.getItem(STORAGE_KEY) ?? "null");
+  } catch {
+    value = undefined;
+  }
+  if (value === null) return null;
+  const saved = projectSaved(value);
+  if (saved === null) forgetSaved(storage);
+  else writeSaved(storage, saved);
+  return saved;
+}
+
+function projectSaved(value: unknown): SavedAnnouncements | null {
+  if (!isPlainObject(value)) return null;
+  return {
+    cursor: typeof value.cursor === "string" ? value.cursor : null,
+    seen: newestOnly(seenListings(value.seen)),
+  };
+}
+
+function seenListings(value: unknown): Record<string, number> {
+  if (!isPlainObject(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, number] => LISTING_ID.test(entry[0]) && Number.isFinite(entry[1]),
+    ),
+  );
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function writeSaved(storage: Storage, saved: SavedAnnouncements): void {
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify({ cursor: saved.cursor, seen: saved.seen }));
   } catch {
     // Storage full or blocked: the tab still works, it only forgets on reload.
   }
 }
 
-/** The tab's saved state, or null on a first visit or anything unreadable. */
-export function readSavedAnnouncements(storage: Storage): SavedAnnouncements | null {
-  let value: unknown;
+function forgetSaved(storage: Storage): void {
   try {
-    value = JSON.parse(storage.getItem(STORAGE_KEY) ?? "null");
+    storage.removeItem(STORAGE_KEY);
   } catch {
-    return null;
+    // Blocked: nothing was readable there anyway.
   }
-  if (typeof value !== "object" || value === null) return null;
-  const saved = value as Partial<SavedAnnouncements>;
-  const valid =
-    (saved.mode === "all" || saved.mode === "matches" || saved.mode === "mute") &&
-    isTimestampRecord(saved.seen) &&
-    Array.isArray(saved.closed) &&
-    saved.closed.every((id) => typeof id === "string") &&
-    (saved.cursor === null || typeof saved.cursor === "string") &&
-    (saved.account === undefined || saved.account === null || typeof saved.account === "string");
-  return valid ? (saved as SavedAnnouncements) : null;
-}
-
-function isTimestampRecord(value: unknown): value is Record<string, number> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.values(value).every((seenAt) => Number.isFinite(seenAt))
-  );
 }

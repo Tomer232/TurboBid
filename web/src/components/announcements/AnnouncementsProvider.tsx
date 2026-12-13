@@ -11,7 +11,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useSession } from "@/components/session/SessionProvider";
 import { usePathname } from "@/i18n/navigation";
 import type { ListingLiveEvent } from "@/lib/live/events";
 import { liveFeed, PUBLICATIONS, type Feed, type FeedStatus, type VisibilitySource } from "@/lib/live/feed";
@@ -20,8 +19,9 @@ import {
   INITIAL_STATE,
   nextExpiry,
   passesFilter,
-  readSavedAnnouncements,
   saveAnnouncements,
+  tabStorage,
+  takeSavedAnnouncements,
   type AnnouncementAction,
   type AnnouncementMode,
   type AnnouncementState,
@@ -29,6 +29,7 @@ import {
   type ReadAnnouncement,
 } from "./announcement-state";
 import { readPublications, type PublicationsRead } from "./recent-publications";
+import { useTabChoices, type TabChoices } from "./tab-choices";
 import { useProtectedActivity } from "./useProtectedActivity";
 
 /** NEW-3: while the stream is down, or a read of the list failed, and the tab is visible,
@@ -65,12 +66,20 @@ interface AnnouncementsProviderProps {
   /** The tab's live feed and visibility; tests pass stand-ins. */
   feed?: Feed;
   visibility?: VisibilitySource;
+  /** The page's choices and their owner; tests pass one per simulated page load. */
+  tabChoices?: TabChoices;
 }
 
 /** 056 Demo H: one subscription to new publications for the whole localized app, the tab's
  * announcement state, and the hooks other flows use to hold banners, guard unsaved work or
  * silence their own listing. Reads public data only; it writes nothing to any account. */
-export function AnnouncementsProvider({ children, watch = null, feed, visibility }: AnnouncementsProviderProps) {
+export function AnnouncementsProvider({
+  children,
+  watch = null,
+  feed,
+  visibility,
+  tabChoices,
+}: AnnouncementsProviderProps) {
   const [state, dispatch] = useReducer(announcementsReducer, INITIAL_STATE);
   const stateRef = useLatest(state);
   const [listOpen, setListOpen] = useState(false);
@@ -86,8 +95,6 @@ export function AnnouncementsProvider({ children, watch = null, feed, visibility
   const baseline = useRef(false);
   /** Each read takes the next number; only the newest may change the state. */
   const latestRead = useRef(0);
-  /** Whose choices the state holds: null for a guest, undefined until known. */
-  const owner = useRef<string | null | undefined>(undefined);
   /** The last read of the whole list failed: it is retried like a poll until one succeeds. */
   const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [feedStatus, setFeedStatus] = useState<FeedStatus>("idle");
@@ -165,12 +172,12 @@ export function AnnouncementsProvider({ children, watch = null, feed, visibility
   }, [stateRef, recoveryFailed, read, recover]);
 
   useEffect(() => {
-    // The tab's earlier state, before the feed's first read, so that read knows what was seen.
-    const saved = readSavedAnnouncements(sessionStorage);
-    if (saved === null) return;
+    // The tab's earlier progress, before the feed's first read, so that read knows what was seen.
+    const storage = tabStorage();
+    const saved = storage && takeSavedAnnouncements(storage);
+    if (!saved) return;
     baseline.current = saved.cursor !== null;
-    owner.current = saved.account;
-    dispatch({ type: "restored", saved });
+    dispatch({ type: "progressRestored", progress: saved });
   }, []);
 
   useEffect(
@@ -188,13 +195,14 @@ export function AnnouncementsProvider({ children, watch = null, feed, visibility
 
   useEffect(() => {
     // Before the first change there is nothing new, and writing would erase what the tab saved.
-    if (state !== INITIAL_STATE) saveAnnouncements(sessionStorage, state);
+    const storage = state !== INITIAL_STATE && tabStorage();
+    if (storage) saveAnnouncements(storage, state);
   }, [state]);
 
   const polling = feedStatus !== "paused" && (feedStatus === "reconnecting" || recoveryFailed);
   usePolling(polling, poll, visibility);
   useExpiry(state, clockOffset, dispatch);
-  useAccountIsolation(owner, dispatch, recover);
+  useTabChoices(tabChoices, state, dispatch, recover);
 
   const protectedActivity = useProtectedActivity();
   const holding = holds > 0 || protectedActivity;
@@ -293,30 +301,6 @@ function useExpiry(state: AnnouncementState, clockOffset: { current: number }, d
     }, Math.max(0, deadline - Date.now()));
     return () => clearTimeout(timer);
   }, [state, clockOffset, dispatch]);
-}
-
-/** ADR 015: after an account change nothing chosen by the previous person stays, also when
- * the change happened while the shell was not mounted (a sign-in through Google reloads it).
- * The first account known for the tab's choices is their owner, not a change. */
-function useAccountIsolation(
-  ownerRef: { current: string | null | undefined },
-  dispatch: Dispatch,
-  recover: (announceMissed?: boolean) => Promise<void>,
-): void {
-  const { user } = useSession();
-  const accountId = user === undefined ? undefined : (user?.id ?? null);
-  useEffect(() => {
-    if (accountId === undefined) return;
-    const previous = ownerRef.current;
-    ownerRef.current = accountId;
-    if (previous === accountId) return;
-    if (previous === undefined) {
-      dispatch({ type: "accountKnown", account: accountId });
-      return;
-    }
-    dispatch({ type: "accountChanged", account: accountId });
-    void recover(false);
-  }, [accountId, ownerRef, dispatch, recover]);
 }
 
 export function useAnnouncements(): Announcements | null {

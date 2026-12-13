@@ -6,7 +6,8 @@
 flowchart LR
   F[liveFeed PUBLICATIONS] -->|listing.live| P[AnnouncementsProvider]
   R[GET live/publications] -->|start, reset, visible, 5 s poll| P
-  P --> S[(announcement-state<br/>tab storage: cursor, mode, IDs)]
+  P --> S[(tab storage<br/>cursor, seen IDs)]
+  P --> C[(page memory<br/>mode, closed IDs, owner)]
   P --> B[NewListingBanner]
   P --> J[JustListedMenu]
   H[useHoldNewListings<br/>useUnsavedChanges<br/>useSuppressNewListing] --> P
@@ -16,6 +17,7 @@ flowchart LR
 | File | Holds |
 |---|---|
 | `announcement-state.ts` | The pure state: dedupe by listing ID, grouping, holds, modes, expiry, tab storage |
+| `tab-choices.ts` | The banner choices in the page's memory, and whose they are |
 | `recent-publications.ts` | One read of the recent list: every page up to the high-water cursor, bounded |
 | `AnnouncementsProvider.tsx` | The feed subscription, recent-list reads and polling, account isolation, and the hooks for other flows |
 | `useProtectedActivity.ts` | Detects typing and open modal dialogs |
@@ -41,7 +43,18 @@ The service answers newest first, 50 a page, with `next_page_token` for older en
 - A whole-list read removes listed cars it no longer holds (deleted or ended), except cars that arrived after it began, and never moves the cursor back past them.
 - A failed whole-list read is retried every 5 s while the tab is visible, also on a healthy stream.
 - Cars whose auction ended or that are over 30 minutes old are dropped on arrival and at the moment they expire.
-- Tab storage also records whose choices it holds, so a remount after a sign-in that left the app does not hand one person's mode or closed cars to the next.
+
+## What the tab keeps, and for whom
+
+| Kept | Where | Survives |
+|---|---|---|
+| Cursor and the IDs of cars already seen | `sessionStorage`, key `turbobid.announcements.v1`, exactly `{cursor, seen}` | Navigation, remounts and a reload: public progress, so a reload never repeats old news |
+| Mode (All, Matches only, Mute) and closed cars, and the account that chose them | Memory, one record per page `document`, never on the server | Navigation, a locale change and a sign-in that remount the provider; not a reload |
+
+- The choices follow one person (ADR 015, 056 Demo I). The same account, or a guest who signs in, keeps them. A sign-out or another account starts on All with nothing closed, and the recent list is read again without a banner.
+- Until the session check answers, or while it is unavailable, the tab shows the defaults. Choices from before a remount return only once their owner is confirmed.
+- After a reload nothing can prove who chose them, so the tab starts on All with nothing closed. No user ID, hash, watch or cookie is stored to make that provable.
+- Reading storage keeps only the allowed fields and rewrites the entry with them, so an older entry holding a user ID or choices loses them at once. An unreadable entry is removed; blocked storage, even a `sessionStorage` getter that throws, leaves the tab working without a memory of its progress.
 
 ## Hooks for other flows
 

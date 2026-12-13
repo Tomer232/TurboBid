@@ -6,10 +6,10 @@ import {
   INITIAL_STATE,
   passesFilter,
   nextExpiry,
-  readSavedAnnouncements,
   RECENT_RETENTION_MS,
   saveAnnouncements,
   STORAGE_KEY,
+  takeSavedAnnouncements,
   type AnnouncementAction,
   type AnnouncementState,
   type ListingWatch,
@@ -249,7 +249,7 @@ describe("announcements: account isolation (ADR 015)", () => {
       publish([A, D], T0),
       { type: "closeEntry", listingId: A },
     );
-    const next = run(own, { type: "accountChanged", account: "u-2" }, recover([A, D], T0 + 1, false));
+    const next = run(own, { type: "accountChanged" }, recover([A, D], T0 + 1, false));
     expect(next.mode).toBe("all");
     expect(next.closed).toEqual([]);
     expect(next.entries.map((entry) => entry.event.listing_id).sort()).toEqual([A, D].sort());
@@ -257,31 +257,80 @@ describe("announcements: account isolation (ADR 015)", () => {
   });
 });
 
+describe("announcements: restored choices (056 Demo I)", () => {
+  it("closes what the person closed before, even if a read listed it meanwhile, and applies Mute", () => {
+    const meanwhile = run(INITIAL_STATE, publish([A, D], T0));
+    expect(meanwhile.banner?.listingIds).toEqual([A, D]);
+    const restored = run(meanwhile, { type: "choicesRestored", choices: { mode: "mute", closed: [A] } });
+    expect(restored.mode).toBe("mute");
+    expect(restored.closed).toEqual([A]);
+    expect(restored.entries.map((entry) => entry.event.listing_id)).toEqual([D]);
+    expect(restored.banner).toBeNull();
+  });
+
+  it("restored progress keeps what this mount already saw", () => {
+    const state = run(INITIAL_STATE, publish([A], T0), {
+      type: "progressRestored",
+      progress: { cursor: "c-old", seen: { [B]: T0 - 1 } },
+    });
+    expect(state.seen).toEqual({ [A]: T0, [B]: T0 - 1 });
+    expect(state.cursor).toBe(`c-${A}`);
+  });
+});
+
 describe("announcements: tab storage (NEW-4)", () => {
-  it("keeps only cursor, mode and listing IDs, and reads them back", () => {
+  it("keeps only the cursor and the seen listing IDs, never choices or an account", () => {
     const state = run({ ...INITIAL_STATE, mode: "mute" }, publish([A], T0), { type: "closeEntry", listingId: A });
     saveAnnouncements(sessionStorage, state);
     const stored = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "{}");
-    expect(Object.keys(stored).sort()).toEqual(["closed", "cursor", "mode", "seen"]);
+    expect(Object.keys(stored).sort()).toEqual(["cursor", "seen"]);
     expect(JSON.stringify(stored)).not.toContain("Audi");
-    expect(readSavedAnnouncements(sessionStorage)).toEqual({
-      mode: "mute",
-      seen: { [A]: T0 },
-      closed: [A],
-      cursor: `c-${A}`,
-    });
+    expect(takeSavedAnnouncements(sessionStorage)).toEqual({ seen: { [A]: T0 }, cursor: `c-${A}` });
   });
 
-  it("keeps whose choices they are, once known", () => {
-    const state = run(INITIAL_STATE, { type: "accountKnown", account: "u-1" }, { type: "setMode", mode: "mute" });
-    saveAnnouncements(sessionStorage, state);
-    expect(readSavedAnnouncements(sessionStorage)).toMatchObject({ mode: "mute", account: "u-1" });
+  it("strips an older entry's user ID, choices and unknown fields, and rewrites it", () => {
+    sessionStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        mode: "mute",
+        closed: [A],
+        account: "u-1",
+        cursor: "c-9",
+        seen: { [A]: T0, "u-1": T0, [B]: "soon" },
+        email: "noa@example.com",
+      }),
+    );
+    expect(takeSavedAnnouncements(sessionStorage)).toEqual({ cursor: "c-9", seen: { [A]: T0 } });
+    expect(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "{}")).toEqual({ cursor: "c-9", seen: { [A]: T0 } });
   });
 
-  it("ignores anything unreadable", () => {
-    sessionStorage.setItem(STORAGE_KEY, "{not json");
-    expect(readSavedAnnouncements(sessionStorage)).toBeNull();
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ mode: "loud", seen: {}, closed: [], cursor: null }));
-    expect(readSavedAnnouncements(sessionStorage)).toBeNull();
+  it("keeps the readable fields of a damaged entry and drops the rest", () => {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ cursor: 7, seen: [A] }));
+    expect(takeSavedAnnouncements(sessionStorage)).toEqual({ cursor: null, seen: {} });
+  });
+
+  it("removes anything unreadable", () => {
+    for (const raw of ["{not json", "[]", '"u-1"', "42"]) {
+      sessionStorage.setItem(STORAGE_KEY, raw);
+      expect(takeSavedAnnouncements(sessionStorage)).toBeNull();
+      expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    }
+    expect(takeSavedAnnouncements(sessionStorage)).toBeNull();
+  });
+
+  it("keeps working when storage throws on every call", () => {
+    const blocked = {
+      getItem: () => {
+        throw new DOMException("blocked", "SecurityError");
+      },
+      setItem: () => {
+        throw new DOMException("full", "QuotaExceededError");
+      },
+      removeItem: () => {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    } as unknown as Storage;
+    expect(takeSavedAnnouncements(blocked)).toBeNull();
+    expect(() => saveAnnouncements(blocked, INITIAL_STATE)).not.toThrow();
   });
 });

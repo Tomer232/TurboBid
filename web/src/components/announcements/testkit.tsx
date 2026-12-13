@@ -1,6 +1,6 @@
 import { act, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { ReactNode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { vi } from "vitest";
 import { SessionContext } from "@/components/session/SessionProvider";
 import { TIME_ZONE } from "@/i18n/format";
@@ -13,6 +13,7 @@ import type { ListingWatch } from "./announcement-state";
 import { AnnouncementsProvider } from "./AnnouncementsProvider";
 import { JustListedMenu } from "./JustListedMenu";
 import { NewListingBanner } from "./NewListingBanner";
+import { newTabChoices, type TabChoices } from "./tab-choices";
 
 /** Test doubles for the announcements: a real LiveFeed on a scripted EventSource, a stubbed
  * recent-publications API, and the app's providers around the banner and the list. */
@@ -148,6 +149,8 @@ export interface Harness {
   sources: FakeEventSource[];
   tab: FakeTab;
   feed: LiveFeed;
+  /** The page's in-memory choices: replace it to simulate a full reload of the tab. */
+  tabChoices: TabChoices;
   /** The stream the feed opened last. */
   source(): FakeEventSource;
 }
@@ -164,23 +167,39 @@ export function createHarness(): Harness {
     },
     visibility: tab,
   });
-  return { sources, tab, feed, source: () => sources[sources.length - 1] };
+  return { sources, tab, feed, tabChoices: newTabChoices(), source: () => sources[sources.length - 1] };
 }
 
 interface AppOptions {
   locale?: Locale;
+  /** A guest by default; undefined while the session check has not answered. */
   user?: UserOut | null;
   watch?: ListingWatch | null;
   /** Another feed than the harness's LiveFeed, such as a StreamlessFeed. */
   feed?: Feed;
+  /** Renders under React's StrictMode, which mounts every effect twice. */
+  strict?: boolean;
   children?: ReactNode;
 }
 
-function App({ harness, locale = "en", user = null, watch = null, feed, children }: AppOptions & { harness: Harness }) {
-  return (
+function App({
+  harness,
+  locale = "en",
+  user,
+  watch = null,
+  feed,
+  strict = false,
+  children,
+}: AppOptions & { harness: Harness }) {
+  const app = (
     <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone={TIME_ZONE}>
       <SessionContext.Provider value={{ user, setUser: () => {} }}>
-        <AnnouncementsProvider feed={feed ?? harness.feed} visibility={harness.tab} watch={watch}>
+        <AnnouncementsProvider
+          feed={feed ?? harness.feed}
+          visibility={harness.tab}
+          watch={watch}
+          tabChoices={harness.tabChoices}
+        >
           <JustListedMenu />
           <NewListingBanner />
           {children}
@@ -188,14 +207,16 @@ function App({ harness, locale = "en", user = null, watch = null, feed, children
       </SessionContext.Provider>
     </NextIntlClientProvider>
   );
+  return strict ? <StrictMode>{app}</StrictMode> : app;
 }
 
 /** Renders the shell's announcement parts; `rerender` keeps the same tab, like a navigation. */
 export function renderAnnouncements(harness: Harness, options: AppOptions = {}) {
-  const result = render(<App harness={harness} {...options} />);
+  const props = { user: null, ...options };
+  const result = render(<App harness={harness} {...props} />);
   return {
     ...result,
-    rerender: (next: AppOptions = {}) => result.rerender(<App harness={harness} {...options} {...next} />),
+    rerender: (next: AppOptions = {}) => result.rerender(<App harness={harness} {...props} {...next} />),
   };
 }
 
