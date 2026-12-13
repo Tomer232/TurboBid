@@ -17,6 +17,10 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · 061A baseline review
+
+Accepted the [route map and capture set](audit/061a-baseline.md) from `a070bbc` for the pre-integration baseline. U0.1 verified the hash and size grid for 31 states, two locales and three sizes. U0.2 maps 17 screen boards to ten localized page files. The 12 component boards have no visual sign-off. U0.3 records the prototype failure. Product search verification stays with E16. Independently inspected both laptop home and selling views, the mobile notifications error and its stubbed recovery. G-6 and G-7 belong to 059I with 061F regression coverage. G-14 is a mock contract mismatch assigned to 061G. Re-capture affected views after integration. Started 062C evidence preparation on local sources only.
+
 ### 13 December · Demo M design accepted with corrections
 
 Reviewed the [release matrix](audit/demo-m-matrix.md) from `2602b4c` against ADR 015 and M1–10. Checked 42 unique requirements plus E16, reconciled the 27 partial and 15 unmapped baseline test areas, and recalculated both load variants. The 32-browser run uses 105 guest model requests and 30 lookups. Expect 21 and 12 notifications, with two and one deferred. The 30-browser run uses 102 requests, 29 lookups and 20 and 11 notifications. Exclude the API-only second seller from browser totals. Isolated test fixtures permitted. No load or product checks run for this design review. R0, R1 and live evidence remain pending. Assigned 062F to measure the pre-redesign listing path on local mocks.

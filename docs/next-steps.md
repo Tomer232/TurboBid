@@ -24,9 +24,9 @@ The following four work packages run together. Each has its own report. Only sco
 | Owner | Baseline work | Exit |
 |---|---|---|
 | Existing PR owners with one Architect | [062A · Integration](specs/062/A-integration.md) | X1–4. Preserve both sides of existing conflicts and record reviewed heads. |
-| Design reviewer | [061A · Canvas inventory](specs/061/A-baseline.md) | U0.1–3. Capture routes and components, map the new flows, distinguish the MX-5 prototype miss from the real parser. |
+| Design reviewer | [061A · Canvas inventory](specs/061/A-baseline.md) | [Baseline reviewed](audit/061a-baseline.md). Refresh changed captures after integration. Component sheet comparisons remain unverified. |
 | Usability reviewer | [Demo L · Inventory only](specs/056/L-interface-audit.md) | Record every rendered control, purpose, failure state and expected outcome. No copy edits yet. |
-| Test reviewer | [Demo M · Design only](specs/056/M-release-tests.md) | Define fixture, account, recipient, timing and failure matrices. Include all 42 requirements, E16 and both languages. No production load. |
+| Test reviewer | [Demo M · Design only](specs/056/M-release-tests.md) | [Matrix accepted](audit/demo-m-matrix.md). All 42 requirements plus E16 are mapped. Execution pending. |
 
 [062C · Presentation](specs/062/C-presentation.md) and [062F · Listing-open timing](specs/062/F-open-timing.md) can use any free review slot. Record actual dates, denominator and commit for evidence. The presentation owner checks the real QR slide, intro, language, room, slots and fallbacks.
 

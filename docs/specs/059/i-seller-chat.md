@@ -37,6 +37,8 @@ Requests 6 and 9. Course §§3–6, 8–9. W-3–5/10–13, L-1–9/11/13–20, 
 
 ## Acceptance
 
+Apply [baseline G-6/G-7](../../audit/061a-baseline.md) to I1, I5 and I6. In the full seller conversation neither Auctions nor Closed auctions is current. Remove the current underline and `aria-current` from both in the desktop and phone navigation, then restore the appropriate link on return. Keep the active prompt and its duration choices visible above the composer at 1440 × 824 in both locales. At narrow widths and 200% zoom, scroll and keyboard focus must expose every option without the fixed bar intercepting a tap. Test choosing a duration without losing any previous value.
+
 1. **I1** A first-time seller enters a plate, confirms, attaches photos before price, gives remaining fields in one turn, skips optional evidence, reviews and publishes without leaving the chat. No manual title, owner-page detour or duplicate input. Repeat in both locales and test a personal import.
 2. **I2** Leave after each step before and after conversion. Refresh, change language, change device, sign out/in, use Back and logo. Resume the correct values, ordered files, deferred steps and outstanding task. No cross-account leakage, double save or second draft.
 3. **I3** Try every upload control at each stage. Check purpose, count, original timestamps, cover, denial, replacement and out-of-order results. Verify buyer response and direct URLs omit all unapproved/private material. Require actual J1/J2 approval before enabling the new publication journey.

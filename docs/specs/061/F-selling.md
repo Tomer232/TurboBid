@@ -11,5 +11,6 @@ Own seller-only presentation, upload views and recovery views. Map the old form 
 - U5.1 Run I1–I6 and K1–K5 against the chat. A title needs no typing. A missing exterior allows save and blocks publish.
 - U5.2 Verify invalid low mileage, missing documents, one bad photo, permission denial, retries and privacy notices.
 - U5.3 Resume a pre-cutover draft and recover a failed check with the same ID, through one seller flow.
+- U5.4 Repeat [G-6 and G-7](../../audit/061a-baseline.md) after restyling. Check duration controls above the composer, keyboard focus, both locales and correct navigation state during selling and on exit.
 
 Keep all work within this phase. Existing APIs, data rights and product behavior are fixed. The Builder chooses file structure and local test fixtures. Any new dependency or conflicting shared change goes back to the Architect.
