@@ -11,9 +11,10 @@ const LINE = "type-body-sm flex min-w-0 flex-wrap items-center gap-x-3 px-1 text
 /** §5: show only a specific car, an active refinement or the private comparison action. */
 export function ContextLine({ onCompare }: { onCompare?: (label: string) => void }) {
   const t = useTranslations("conversation");
-  const { turns, viewedCars, subject } = useConversation();
+  const { turns, open, viewedCars, subject } = useConversation();
   const canCompare = onCompare && viewedCars.length >= 2;
-  if (!subject || (!turns.length && !canCompare)) return null;
+  // 059C CC-1: a conversation opened on a car names it before the first question.
+  if (!subject || (!turns.length && !open && !canCompare)) return null;
   const context = subject.kind === "listing"
     ? t.rich("asking_about", { title: subject.title, ...BIDI_TAGS })
     : subject.refining ? t("refining") : null;

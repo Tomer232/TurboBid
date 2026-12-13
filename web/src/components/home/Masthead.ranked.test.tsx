@@ -104,6 +104,32 @@ describe("059B RC-1: up to seven ranked live cars", () => {
     expect(indicators()).toHaveLength(2);
   });
 
+  it("B1: every car that ends while the page stays open leaves, not only the first", () => {
+    const [first, second, third] = rankedCars(3);
+    const endsIn = (ms: number) => new Date(NOW + ms).toISOString();
+    renderInApp(<Masthead listings={[{ ...first, ends_at: endsIn(10000) }, { ...second, ends_at: endsIn(20000) }, third]} />);
+    fireEvent.pointerEnter(screen.getByRole("region"));
+    advance(10000);
+    expect(shownName()).toBe(carName(2002));
+    advance(10000);
+    expect(shownName()).toBe(carName(2003));
+    expect(indicators()).toHaveLength(0);
+  });
+
+  it("B1: a held carousel tracks where the shown car moves, so a later removal takes its next car", () => {
+    const cars = rankedCars(5);
+    const [a, b, c, d, e] = cars;
+    renderInApp(<Refreshing first={cars} />);
+    fireEvent.pointerEnter(screen.getByRole("region"));
+    fireEvent.click(screen.getByRole("button", { name: `Show ${carName(2003)}` }));
+    act(() => refresh([b, c, d, e]));
+    expect(shownName()).toBe(carName(2003));
+    act(() => refresh([b, d, e]));
+    expect(shownName()).toBe(carName(2004));
+    act(() => refresh([a, b, d, e]));
+    expect(shownName()).toBe(carName(2004));
+  });
+
   it("B1: previous from the first car wraps to the seventh", () => {
     renderInApp(<Masthead listings={rankedCars(9)} />);
     fireEvent.click(screen.getByRole("button", { name: "Previous car" }));

@@ -60,3 +60,97 @@ describe("spec 049 §4: the conversation belongs to one account in one tab", () 
     expect(screen.getByRole("button")).toHaveTextContent("1");
   });
 });
+
+/** A page that asks for a listing's conversation and registers listing subjects, showing the state. */
+function ListingChatProbe() {
+  const { open, pane, composerFocusRequest, requestListingChat, setSubject, resetActiveView } = useConversation();
+  function register(listingId: string, canAsk = true) {
+    setSubject({ kind: "listing", listingId, title: listingId, canAsk });
+  }
+  return (
+    <>
+      <output data-testid="state">{`${open ? "open" : "closed"} ${pane} ${composerFocusRequest}`}</output>
+      <button type="button" onClick={() => requestListingChat("listing-a")}>ask a</button>
+      <button type="button" onClick={() => register("listing-a")}>show a</button>
+      <button type="button" onClick={() => register("listing-a", false)}>show closed a</button>
+      <button type="button" onClick={() => register("listing-b")}>show b</button>
+      <button type="button" onClick={resetActiveView}>logo</button>
+    </>
+  );
+}
+
+function probe() {
+  return (
+    <NextIntlClientProvider locale="en" messages={MESSAGES.en}>
+      <SessionContext.Provider value={{ user: BUYER, setUser: vi.fn() }}>
+        <ConversationProvider>
+          <ListingChatProbe />
+        </ConversationProvider>
+      </SessionContext.Provider>
+    </NextIntlClientProvider>
+  );
+}
+
+function click(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
+describe("059C CC-2: Ask opens the asked car's conversation once, with no turn", () => {
+  it("C1: opens on the asked car's page, chat first on a phone, and asks for the composer's focus", () => {
+    render(probe());
+    click("ask a");
+    expect(screen.getByTestId("state")).toHaveTextContent("closed page 0");
+    click("show a");
+    expect(screen.getByTestId("state")).toHaveTextContent("open chat 1");
+  });
+
+  it("C3: is used once: the same car shown again by an ordinary visit opens nothing more", () => {
+    render(probe());
+    click("ask a");
+    click("show a");
+    click("show a");
+    expect(screen.getByTestId("state")).toHaveTextContent("open chat 1");
+  });
+
+  it("C3: another car's page drops it, so it can never open that car or the next one", () => {
+    render(probe());
+    click("ask a");
+    click("show b");
+    expect(screen.getByTestId("state")).toHaveTextContent("closed page 0");
+    click("show a");
+    expect(screen.getByTestId("state")).toHaveTextContent("closed page 0");
+  });
+
+  it("C3: the logo's reset spends a request still on its way", () => {
+    render(probe());
+    click("ask a");
+    click("logo");
+    click("show a");
+    expect(screen.getByTestId("state")).toHaveTextContent("closed page 0");
+  });
+
+  it("C3: Ask after the logo's reset opens the car's conversation", () => {
+    render(probe());
+    click("logo");
+    click("ask a");
+    click("show a");
+    expect(screen.getByTestId("state")).toHaveTextContent("open chat 1");
+  });
+
+  it("C4: an old request is dropped", () => {
+    vi.useFakeTimers();
+    render(probe());
+    click("ask a");
+    vi.advanceTimersByTime(21_000);
+    click("show a");
+    expect(screen.getByTestId("state")).toHaveTextContent("closed page 0");
+    vi.useRealTimers();
+  });
+
+  it("C4: a car that takes no question opens its conversation without focusing a composer", () => {
+    render(probe());
+    click("ask a");
+    click("show closed a");
+    expect(screen.getByTestId("state")).toHaveTextContent("open chat 0");
+  });
+});

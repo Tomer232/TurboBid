@@ -22,7 +22,7 @@ interface Props {
 
 function renderBackScroll(initial: Props) {
   const column = { current: null };
-  return renderHook((props: Props) => useBackScroll(column, false, props.pathname, props.activeView, props.search), {
+  return renderHook((props: Props) => useBackScroll(column, "window", props.pathname, props.activeView, props.search), {
     initialProps: initial,
   });
 }

@@ -36,6 +36,8 @@ export interface Carousel {
   previous: () => void;
   next: () => void;
   hold: (reason: HoldReason, held: boolean) => void;
+  /** 059C CC-1: stops the rotation for good, as the page leaves for the shown car. */
+  pause: () => void;
   holdHandlers: HoldHandlers;
 }
 
@@ -51,20 +53,25 @@ function positionOf(selection: Selection, ids: string[]): number {
   return found >= 0 ? found : Math.max(0, Math.min(selection.position, ids.length - 1));
 }
 
-/** RV-4, RC-1, RC-3: which of the items in `ids` shows. It moves on every 5 seconds, except
- * while it is held, while the tab is hidden, and never under reduced motion. */
-export function useCarousel(ids: string[]): Carousel {
-  const [selection, setSelection] = useState<Selection>({ id: ids[0], position: 0 });
+/** RV-4, RC-1, RC-3: which of the items in `ids` shows, from `initialPosition`. It moves on every
+ * 5 seconds, except while it is held, while the tab is hidden, and never under reduced motion. */
+export function useCarousel(ids: string[], initialPosition: number | (() => number) = 0): Carousel {
+  const [selection, setSelection] = useState<Selection>(() => {
+    const position = typeof initialPosition === "function" ? initialPosition() : initialPosition;
+    return { id: ids[position], position };
+  });
   const [pointedAt, setPointedAt] = useState(false);
   const [focused, setFocused] = useState(false);
   const [holds, setHolds] = useState<ReadonlySet<HoldReason>>(new Set());
   const tabHidden = useTabHidden();
   const count = ids.length;
   const index = positionOf(selection, ids);
-  // The selected item left (its auction ended): the item in its place becomes the selection, so a
-  // later refresh keeps that one by its ID instead of clamping again.
+  // The stored selection follows what shows: when the selected item moved, its new place; when it
+  // left (its auction ended), the item in its place. A later change then starts from there.
   const shownId = ids[index];
-  if (shownId !== undefined && shownId !== selection.id) setSelection({ id: shownId, position: index });
+  if (shownId !== undefined && (shownId !== selection.id || index !== selection.position)) {
+    setSelection({ id: shownId, position: index });
+  }
   const nextIndex = (index + 1) % Math.max(count, 1);
   const nextId = ids[nextIndex];
   const held = pointedAt || focused || holds.size > 0 || tabHidden;
@@ -76,20 +83,22 @@ export function useCarousel(ids: string[]): Carousel {
   }, [index, count, held, nextId, nextIndex]);
 
   const show = (position: number) => setSelection({ id: ids[position], position });
+  const hold = (reason: HoldReason, on: boolean) =>
+    setHolds((current) => {
+      if (current.has(reason) === on) return current;
+      const changed = new Set(current);
+      if (on) changed.add(reason);
+      else changed.delete(reason);
+      return changed;
+    });
 
   return {
     index,
     show,
     previous: () => show((index - 1 + count) % count),
     next: () => show(nextIndex),
-    hold: (reason, on) =>
-      setHolds((current) => {
-        if (current.has(reason) === on) return current;
-        const changed = new Set(current);
-        if (on) changed.add(reason);
-        else changed.delete(reason);
-        return changed;
-      }),
+    hold,
+    pause: () => hold("opening", true),
     holdHandlers: {
       onPointerEnter: () => setPointedAt(true),
       onPointerLeave: () => setPointedAt(false),

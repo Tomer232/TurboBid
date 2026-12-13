@@ -3,13 +3,14 @@
 import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
-import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useBadgeTip, useSpokenBadge } from "@/components/badges/badge-headline";
 import { BadgeTip } from "@/components/badges/BadgeTip";
 import { CarMark } from "@/components/badges/CarMark";
 import { ShieldMark } from "@/components/badges/ShieldMark";
 import { FactsLine } from "@/components/card/CarSummary";
 import { CHAT_INPUT_ID } from "@/components/chat/chat-ids";
+import { useConversation } from "@/components/conversation/ConversationProvider";
 import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
 import { TimeLeftText } from "@/components/listing/TimeLeftText";
 import { Foreign, Ltr } from "@/components/text/Bidi";
@@ -21,6 +22,7 @@ import { BADGE_ORDER, type BadgeName, type ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 import { cn } from "@/lib/utils";
 import { carsOnSale, nextEnd } from "./cars-on-sale";
+import { forgetAskedListing, rememberAskedListing, returnIndex } from "./featured-return";
 import { LIST_ID } from "./list-id";
 import { useCarousel, type Carousel, type HoldReason } from "./useCarousel";
 
@@ -50,14 +52,44 @@ function splitYear(name: string, listing: ListingOut): [string, string] {
   return suffix && name.endsWith(suffix) ? [name.slice(0, -suffix.length), String(year)] : [name, ""];
 }
 
-function Actions() {
+function isPlainClick(event: MouseEvent): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+/** 059C CC-1: Ask opens the shown car's own page with its conversation open. The car is the
+ * one this render shows, fixed at the click; the rotation stops so the photo cannot change
+ * under the buyer. With no car on sale, Ask goes to the chat bar. */
+function AskAction({ listing, onAsk }: { listing: ListingOut | undefined; onAsk: () => void }) {
+  const t = useTranslations("masthead");
+  const { requestListingChat } = useConversation();
+  const className = `${ACTION} bg-ink text-surface-0 hover:bg-ink-soft hover:text-surface-0`;
+  const content = (
+    <>
+      <MessageSquareText size={18} strokeWidth={1.75} aria-hidden="true" />
+      {t("ask")}
+    </>
+  );
+  if (!listing) return <a href={`#${CHAT_INPUT_ID}`} className={className}>{content}</a>;
+
+  function ask(event: MouseEvent<HTMLAnchorElement>) {
+    if (!listing || !isPlainClick(event)) return;
+    onAsk();
+    rememberAskedListing(listing.id);
+    requestListingChat(listing.id);
+  }
+
+  return (
+    <Link href={`/listings/${listing.id}`} prefetch={false} className={className} data-ask-listing={listing.id} onClick={ask}>
+      {content}
+    </Link>
+  );
+}
+
+function Actions({ listing, onAsk }: { listing: ListingOut | undefined; onAsk: () => void }) {
   const t = useTranslations("masthead");
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <a href={`#${CHAT_INPUT_ID}`} className={`${ACTION} bg-ink text-surface-0 hover:bg-ink-soft hover:text-surface-0`}>
-        <MessageSquareText size={18} strokeWidth={1.75} aria-hidden="true" />
-        {t("ask")}
-      </a>
+      <AskAction listing={listing} onAsk={onAsk} />
       <a href={`#${LIST_ID}`} className={`${ACTION} px-0 text-ink hover:text-brand`}>
         {t("browse")}
         <ArrowDown size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -363,13 +395,18 @@ function useCarsOnSale(listings: ListingOut[]): ListingOut[] {
   const [checkedAt, setCheckedAt] = useState(serverNow);
   const now = Math.max(checkedAt, serverNow);
   const cars = useMemo(() => carsOnSale(listings, now), [listings, now]);
+  // The server clock's lead over this device, taken once per server snapshot, so each later
+  // end is read on the server's clock however long the page stays open.
+  const serverLead = useRef(0);
+  useEffect(() => {
+    serverLead.current = serverNow - Date.now();
+  }, [serverNow]);
 
   useEffect(() => {
     const end = nextEnd(cars, now);
     if (end === null) return;
-    const skew = serverNow - Date.now();
     const timer = setTimeout(
-      () => setCheckedAt(Date.now() + skew),
+      () => setCheckedAt(Date.now() + serverLead.current),
       Math.min(Math.max(end - now, 0), LONGEST_TIMER_MS),
     );
     return () => clearTimeout(timer);
@@ -385,8 +422,10 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
   const t = useTranslations("masthead");
   const cars = useCarsOnSale(listings);
   const ids = useMemo(() => cars.map((car) => car.id), [cars]);
-  const carousel = useCarousel(ids);
+  // CC-3: Back from a car asked about features that car again, with a full interval.
+  const carousel = useCarousel(ids, () => returnIndex(ids));
   const listing = cars[carousel.index];
+  useEffect(forgetAskedListing, []);
 
   return (
     <section
@@ -404,7 +443,7 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
             its link is a new element: a press begun on the old car opens nothing, and the old
             car's open tips close and release their hold. */}
         {listing ? <CarOnSale key={listing.id} listing={listing} hold={carousel.hold} /> : <BrandHeadline />}
-        <Actions />
+        <Actions listing={listing} onAsk={carousel.pause} />
       </div>
       {listing && <CarPhotos listings={cars} carousel={carousel} />}
     </section>
