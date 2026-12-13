@@ -27,6 +27,7 @@ import {
   type Subject,
   type Turn,
 } from "@/lib/conversation";
+import { useQuestionSource, type QuestionSource } from "./useQuestionSource";
 
 /** Which pane a phone or a narrow window shows while the conversation is open (§3). */
 export type Pane = "chat" | "page";
@@ -34,7 +35,7 @@ export type Pane = "chat" | "page";
 // §2: the chat column beside the page from this width; below it, one pane at a time.
 export const WIDE_SCREEN = "(min-width: 1200px)";
 
-export interface Conversation {
+export interface Conversation extends QuestionSource {
   searchState?: [Search | null, (search: Search | null) => void];
   turns: Turn[];
   /** Opens automatically on the second buyer turn, or sooner from the agent mark, even with no
@@ -110,6 +111,9 @@ const NO_CONVERSATION: Conversation = {
   compare: (text) => ({ turn: { kind: "comparison", id: "", text, cars: null }, inChat: false }),
   requestListingChat: doNothing,
   composerFocusRequest: 0,
+  questionSource: null,
+  showQuestionSource: doNothing,
+  questionSourceShown: doNothing,
 };
 
 const ConversationContext = createContext<Conversation>(NO_CONVERSATION);
@@ -281,6 +285,7 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
     if (!wide) setPaneOfRoute({ route: `/listings/${listingId}`, pane: "chat" });
   }, [setCollapsed, wide]);
   const { registerSubject, requestListingChat, cancelListingChat, composerFocusRequest } = useListingChatRequest(pathname, setSubject, openListingChat);
+  const { questionSource, showQuestionSource, questionSourceShown } = useQuestionSource(pathname, wide, pane, setPaneOfRoute);
   const resetActiveView = useCallback(() => {
     activeViewRef.current += 1;
     // 059C CC-2, CC-3: the logo also spends any Ask still on its way and the carousel's return.
@@ -333,8 +338,11 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
       compare,
       requestListingChat,
       composerFocusRequest,
+      questionSource,
+      showQuestionSource,
+      questionSourceShown,
     }),
-    [history, search, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, resetActiveView, activeView, claimActiveView, viewCar, restoreSearch, compare, registerSubject, requestListingChat, composerFocusRequest],
+    [history, search, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, resetActiveView, activeView, claimActiveView, viewCar, restoreSearch, compare, registerSubject, requestListingChat, composerFocusRequest, questionSource, showQuestionSource, questionSourceShown],
   );
 
   return <ConversationContext.Provider value={conversation}>{children}</ConversationContext.Provider>;

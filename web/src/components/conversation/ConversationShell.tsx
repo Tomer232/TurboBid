@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useConversation, WIDE_SCREEN, type Pane } from "./ConversationProvider";
 import { Transcript } from "./Transcript";
 import { useBackScroll, type Scroller } from "./useBackScroll";
+import { useRevealQuestionSource } from "./useQuestionSource";
 
 // §2: from 1200px, a chat column of about 30% at the inline start beside the page, each
 // scrolling on its own under the shared header (77px tall from 700px).
@@ -96,7 +97,7 @@ function usePageScroll(
  * place in the tree throughout, so nothing on it loses its state when the layout changes. */
 export function ConversationShell({ children }: { children: ReactNode }) {
   const t = useTranslations("conversation");
-  const { open, wide, pane, activeView, searchState } = useConversation();
+  const { open, wide, pane, activeView, searchState, questionSource, questionSourceShown } = useConversation();
   const search = searchState?.[0] ?? null;
   const pathname = usePathname();
   const singlePane = open && !wide;
@@ -105,6 +106,8 @@ export function ConversationShell({ children }: { children: ReactNode }) {
   // 059A HR-2: a change of page restores or resets the place; a layout change keeps it (059C CC-4).
   useBackScroll(pageColumn, scroller, pathname, activeView, search);
   usePageScroll(pageColumn, open, scroller, pathname);
+  // CV13: after the place is restored, so a sources link's question wins over it.
+  useRevealQuestionSource(questionSource, scroller !== "chat", questionSourceShown);
 
   // 059A HR-1: the logo always lands at the top, also when the home page is already showing.
   useLayoutEffect(() => {
