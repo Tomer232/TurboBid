@@ -164,6 +164,8 @@ Expected: after each, snapshot = canonical listing + bid history; no ghost bid, 
 
 ### M8 · Thirty people behind one network (L) · owners A, F, G, H, I
 
+**Current test names after Demo A.** The trace table preserves its `2f0edda` inventory. On `612d2c5` use `test_find.py::test_ac8_the_21st_request_in_an_hour_from_one_guest_is_429` and all cases in `test_guest_quota.py`, including the individual, address and global boundaries, simultaneous last slots, cookie churn and recovery. Verify expiry during idle time and queue deadlines. Check the common access log as well as quota records for raw plate paths. Repeat A1 using actual guest questions and watch parses. Direct reservations do not exercise those endpoints.
+
 **8.1 Arrival.** Variant A: HOST + 29 guests. Variant B: 30 guests + HOST + OBS. All contexts behind the one proxy upstream, distinct cookies, mixed locale. Burst: contexts open home at uniformly random offsets within 10 s. No quota overrides.
 
 **8.2 Healthy wave (60 s).** Each guest: 2 finds, 1 plate preview, 1 private question; watch setup per 4.2. Healthy stub profile.

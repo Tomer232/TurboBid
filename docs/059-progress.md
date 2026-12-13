@@ -17,6 +17,19 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Demo A first review, changes required
+
+Reviewed `612d2c5` from `342337d`. Independent checks passed 26/26 on fresh local Postgres with mocked providers in 57.29 s, covering the 21 guest tests, four AC5 plate cases and the updated 21st search test. The isolated database was stopped and removed. Listing OpenAPI matched. Alembic reported one head (`0034` after `0033`), Ruff and format passed for all 14 changed Python files. The preliminary merges with `027b4a5` and `3f367f4` are individually clean. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
+| ID | Review evidence and remaining work |
+|---|---|
+| A1 | The Builder reported 30 distinct cookies on one address, 60 searches and 30 lookups with no 429 in 1.76 s. The other 30 questions and 15 watch parses used quota reservations directly. B, D, I and M must verify actual browser and route behavior. |
+| A2 | Limit, rolling recovery, churn, last-slot and signed isolation tests pass. The cleanup test at `test_guest_quota.py:373` triggers a new reservation. Cleanup in `guest_quota.py:276` cannot expire records without traffic. Verify malformed cookie fallback and settings bounds too. |
+| A3 | Builder reported stalled bid/plate/browse p95 of 17/30/17 ms over 30 samples each and 30 successful plus 35 unavailable searches. This is a stubbed pressure test below M's sample floor. `model_gate.py` can admit a late wake before checking the deadline. Current gate covers find per process. Verify cancellation, strict deadline and the plate reader during publication. |
+| A4 | The quota logger test shows 20 accepted searches and zero downstream calls on refusal. Common request logging at `middleware.py:74` still emits the plate path. Raw inputs must stay out of that logger too. Provider capacity, token costs and live latency remain unverified. |
+
+Assigned the two disjoint [review corrections](specs/056/A-guest-capacity.md) from `612d2c5`. Listing owns retention, input validation, queue admission and the concurrency check. Common owns request log masking. Review both before the next listing writer. No live spend or production change.
+
 ### 13 December · Touch correction verified on the PR head
 
 Reviewed #298 `3f367f4` against `a27f363`. The capture handlers in `web/src/components/home/car-press.ts:25` track the car at pointer down. They prevent focus and activation when a touch lifts on another car. The keyed Ask, full-card link and no-car fallback carry the marker. No timer or route changes. A cancel clears the press and keyboard activation bypasses the pointer check.

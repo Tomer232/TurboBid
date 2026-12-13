@@ -19,7 +19,7 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-Batch 1 is underway. Demo A owns listing. Demo E is correcting the first agent review findings against `027b4a5`. Recheck [E](specs/056/E-ai-reliability.md) before starting J1 on the accepted agent revision. Web acceptance and the affected 061A screenshot refresh are running on the corrected combination. Start 061B when both pass. Continue each independent assignment when its prerequisites pass, without another start message. Review every integrated head before promotion.
+Batch 1 is underway. Demo A owns listing corrections at `612d2c5`. A separate common-library change protects plate paths in access logs. Review both together before F, which follows migration `0034`. Demo E is correcting the first agent review findings against `027b4a5`. Recheck [E](specs/056/E-ai-reliability.md) before starting J1 on the accepted agent revision. Web acceptance and the affected 061A screenshot refresh are running on the corrected combination. Start 061B when both pass. Continue each independent assignment when its prerequisites pass, without another start message. Review every integrated head before promotion.
 
 | Owner | Baseline work | Exit |
 |---|---|---|

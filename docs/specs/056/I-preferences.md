@@ -4,6 +4,8 @@ Read [the brief](README.md), [delta](requirements.md), [F](F-live-events.md) and
 
 ## Baseline and goal
 
+Use A's shared model gate and count a guest watch parse once as `Purpose.watch` against the search allowance before model work. Recheck A1 with actual watch parses and confirm the next search observes the same rolling limit. Matching an existing watch against a publication must spend no quota.
+
 Specs 048, 049, 050 and 053 already parse bilingual search and refinements. `FindOut.criteria` contains keys and localized labels. Display strings are unsuitable for matching. Reuse the typed interpretation and deterministic registry mapping. This is an optional watch for the current site visit. No new profile or mandatory onboarding.
 
 ## Behavior and interface
