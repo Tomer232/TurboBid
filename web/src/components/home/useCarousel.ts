@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type FocusEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
 import type { BadgeName } from "@/lib/api/types";
 
 // RV-4: how long each car stays before the next one.
@@ -23,7 +23,7 @@ function prefersReducedMotion(): boolean {
 export interface HoldHandlers {
   onPointerEnter: () => void;
   onPointerLeave: () => void;
-  onFocus: () => void;
+  onFocus: (event: FocusEvent<HTMLElement>) => void;
   onBlur: (event: FocusEvent<HTMLElement>) => void;
 }
 
@@ -62,6 +62,7 @@ export function useCarousel(ids: string[], initialPosition: number | (() => numb
   });
   const [pointedAt, setPointedAt] = useState(false);
   const [focused, setFocused] = useState(false);
+  const focusArea = useRef<HTMLElement | null>(null);
   const [holds, setHolds] = useState<ReadonlySet<HoldReason>>(new Set());
   const tabHidden = useTabHidden();
   const count = ids.length;
@@ -75,6 +76,12 @@ export function useCarousel(ids: string[], initialPosition: number | (() => numb
   const nextIndex = (index + 1) % Math.max(count, 1);
   const nextId = ids[nextIndex];
   const held = pointedAt || focused || holds.size > 0 || tabHidden;
+
+  // A focused control that leaves with its car (an end, a refresh) takes the focus with it, and
+  // the browser sends no blur. Once the cars change, the hold stays only while focus is still in.
+  useEffect(() => {
+    if (focused && !focusArea.current?.contains(document.activeElement)) setFocused(false);
+  }, [ids, focused]);
 
   useEffect(() => {
     if (count < 2 || held || prefersReducedMotion()) return;
@@ -102,7 +109,10 @@ export function useCarousel(ids: string[], initialPosition: number | (() => numb
     holdHandlers: {
       onPointerEnter: () => setPointedAt(true),
       onPointerLeave: () => setPointedAt(false),
-      onFocus: () => setFocused(true),
+      onFocus: (event) => {
+        focusArea.current = event.currentTarget;
+        setFocused(true);
+      },
       onBlur: (event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       },

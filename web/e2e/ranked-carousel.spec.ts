@@ -321,3 +321,278 @@ test.describe("059B B4: every width, both languages", () => {
     }
   }
 });
+
+/** The masthead at 1366px on a controlled clock, the pointer outside it, showing `car`. */
+async function openHeldTest(page: Page, locale: keyof typeof COPY, car: "live" | "endingSoon") {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.clock.install();
+  await page.goto(`/${locale}`);
+  await page.waitForLoadState("networkidle");
+  if (car === "endingSoon") await masthead(page, locale).getByRole("button", { name: COPY[locale].next }).click();
+  await expect(carLink(page)).toHaveAttribute("data-listing", LISTING_IDS[car]);
+  await page.mouse.move(1, 1);
+}
+
+/** The car on show ends 30 minutes after the fixtures load. */
+async function endTheEndingSoonCar(page: Page) {
+  await page.clock.fastForward("31:00");
+  await expect(page.locator(`[data-listing="${LISTING_IDS.endingSoon}"]`)).toHaveCount(0);
+}
+
+async function expectRotationWithin(page: Page, ms: number) {
+  const before = await shownId(page);
+  await page.clock.runFor(ms);
+  await expect.poll(() => shownId(page)).not.toBe(before);
+}
+
+function activeIsBody(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.activeElement === document.body);
+}
+
+for (const locale of ["en", "he"] as const) {
+  test.describe(`059B RC-3 ${locale}: a focused control removed with its car leaves no hold`, () => {
+    test.beforeEach(async ({ request }) => resetApi(request, { extraLive: 7 }));
+
+    for (const [control, locate] of [
+      ["Ask", (page: Page) => page.locator("[data-ask-listing]")],
+      ["the car's link", carLink],
+    ] as const) {
+      test(`${control}: rotation resumes 5 s later with no further input`, async ({ page }) => {
+        await openHeldTest(page, locale, "endingSoon");
+        await locate(page).focus();
+        await endTheEndingSoonCar(page);
+        expect(await activeIsBody(page)).toBe(true);
+        await expectRotationWithin(page, 5100);
+      });
+    }
+
+    test("a focused bar removed while the car on show stays: rotation resumes", async ({ page }) => {
+      await openHeldTest(page, locale, "live");
+      const bars = masthead(page, locale).getByRole("button", { name: COPY[locale].show });
+      await bars.nth(1).focus();
+      await endTheEndingSoonCar(page);
+      await expect(carLink(page)).toHaveAttribute("data-listing", LISTING_IDS.live);
+      expect(await activeIsBody(page)).toBe(true);
+      await expectRotationWithin(page, 5100);
+    });
+
+    test("a focused Ask whose car stays keeps its focus and its hold when another car ends", async ({ page }) => {
+      await openHeldTest(page, locale, "live");
+      const ask = page.locator("[data-ask-listing]");
+      await ask.focus();
+      await endTheEndingSoonCar(page);
+      await expect(ask).toBeFocused();
+      await page.clock.runFor(20000);
+      expect(await shownId(page)).toBe(LISTING_IDS.live);
+    });
+
+    test("after the loss, Tab lands inside the page, and leaving again lets rotation resume", async ({ page }) => {
+      await openHeldTest(page, locale, "endingSoon");
+      await page.locator("[data-ask-listing]").focus();
+      await endTheEndingSoonCar(page);
+      await page.keyboard.press("Tab");
+      expect(await activeIsBody(page)).toBe(false);
+      await page.locator("#all-auctions").evaluate((element) => {
+        element.setAttribute("tabindex", "-1");
+        (element as HTMLElement).focus();
+      });
+      await expectRotationWithin(page, 5100);
+    });
+
+    test("after the loss, a click outside leaves rotation running", async ({ page }) => {
+      await openHeldTest(page, locale, "endingSoon");
+      await page.locator("[data-ask-listing]").focus();
+      await endTheEndingSoonCar(page);
+      await page.locator("#all-auctions").click();
+      await page.mouse.move(1, 1);
+      await expectRotationWithin(page, 5100);
+    });
+  });
+}
+
+type TouchPoint = { x: number; y: number };
+
+/** Touch input sent straight to Chromium, so a lift without a move becomes a real tap with its
+ * compatibility click, aimed by the browser's own hit test at the lift. */
+async function touchScreen(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: "touchStart" | "touchEnd" | "touchCancel", point?: TouchPoint) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: point ? [point] : [] });
+  return {
+    down: (point: TouchPoint) => send("touchStart", point),
+    /** Lifts, and returns once the page has seen the click Chromium sends last for a tap. */
+    up: async () => {
+      await page.evaluate(() => {
+        const lift = window as unknown as { tapClicked: Promise<void> };
+        lift.tapClicked = new Promise((resolve) => window.addEventListener("click", () => resolve(), { capture: true, once: true }));
+      });
+      await send("touchEnd");
+      await page.evaluate(() => (window as unknown as { tapClicked: Promise<void> }).tapClicked);
+    },
+    cancel: () => send("touchCancel"),
+    tap: async (point: TouchPoint) => {
+      await send("touchStart", point);
+      await send("touchEnd");
+    },
+  };
+}
+
+/** Every history entry the page pushes or replaces, counted from before the app starts. */
+async function countHistoryWrites(page: Page) {
+  await page.addInitScript(() => {
+    const writes: string[] = [];
+    (window as unknown as { historyWrites: string[] }).historyWrites = writes;
+    for (const method of ["pushState", "replaceState"] as const) {
+      const original = history[method].bind(history);
+      history[method] = (data, unused, url) => {
+        if (url != null) writes.push(`${method} ${String(url)}`);
+        return original(data, unused, url);
+      };
+    }
+  });
+}
+
+function pushedUrls(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    (window as unknown as { historyWrites: string[] }).historyWrites.filter((write) => write.startsWith("pushState")),
+  );
+}
+
+/** Every request the page makes for a car's page or about a car's conversation. */
+function recordCarRequests(page: Page): string[] {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (/\/listings\/[0-9a-f-]{36}/.test(url.pathname) || request.method() === "POST") {
+      requests.push(`${request.method()} ${url.pathname}${url.search}`);
+    }
+  });
+  return requests;
+}
+
+/** The car-bound link the browser's hit test finds at `point`, by the car it opens. */
+function carAtPoint(page: Page, point: TouchPoint): Promise<string | null> {
+  return page.evaluate(({ x, y }) => {
+    const link = document.elementFromPoint(x, y)?.closest("a");
+    return link?.getAttribute("data-ask-listing") ?? link?.getAttribute("data-listing") ?? null;
+  }, point);
+}
+
+/** The masthead held by nothing: `openHeldTest` leaves focus on the Next button it clicked. */
+async function openForTouch(page: Page, locale: keyof typeof COPY, car: "live" | "endingSoon") {
+  await openHeldTest(page, locale, car);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
+const CAR_CONTROLS = [
+  ["Ask", (page: Page) => page.locator("[data-ask-listing]")],
+  ["the car's link", carLink],
+] as const;
+
+for (const locale of ["en", "he"] as const) {
+  test.describe(`059B RC-2 ${locale}: a touch whose car leaves before the lift opens nothing`, () => {
+    test.use({ hasTouch: true });
+    test.beforeEach(async ({ page, request }) => {
+      await resetApi(request, { extraLive: 7 });
+      await countHistoryWrites(page);
+    });
+
+    for (const [control, locate] of CAR_CONTROLS) {
+      test(`${control}: the lift on the replacement asks nothing, opens nothing and leaves no hold`, async ({ page }) => {
+        await openForTouch(page, locale, "endingSoon");
+        const touch = await touchScreen(page);
+        const requests = recordCarRequests(page);
+        const historyBefore = await page.evaluate(() => history.length);
+        const point = await centreOf(locate(page));
+        await touch.down(point);
+        await endTheEndingSoonCar(page);
+        const replacement = await shownId(page);
+        // The lift lands on the replacement car's own control, where Chromium aims its click.
+        expect(await carAtPoint(page, point)).toBe(replacement);
+        await touch.up();
+        // Rotation is still free: the lift set no hold.
+        await expectRotationWithin(page, 5100);
+        // Let any navigation the lift started finish on a running clock.
+        await page.clock.resume();
+        await page.waitForLoadState("networkidle");
+        await page.waitForTimeout(1500);
+        await expect(page).toHaveURL(`/${locale}`);
+        expect(await pushedUrls(page)).toEqual([]);
+        expect(await page.evaluate(() => history.length)).toBe(historyBefore);
+        expect(requests).toEqual([]);
+        await expect(page.getByTestId("conversation")).toHaveCount(0);
+      });
+    }
+
+    test("a fresh tap after the blocked lift opens the replacement, and Ask asks about it", async ({ page }) => {
+      await openForTouch(page, locale, "endingSoon");
+      const touch = await touchScreen(page);
+      const point = await centreOf(page.locator("[data-ask-listing]"));
+      await touch.down(point);
+      await endTheEndingSoonCar(page);
+      const replacement = await shownId(page);
+      await touch.up();
+      await touch.tap(await centreOf(page.locator("[data-ask-listing]")));
+      await expect(page).toHaveURL(`/${locale}/listings/${replacement}`);
+      await expect(page.getByTestId("conversation")).toHaveCount(1);
+    });
+
+    test("a press whose car stays while another car ends opens that car on the lift", async ({ page }) => {
+      await openForTouch(page, locale, "live");
+      const touch = await touchScreen(page);
+      await touch.down(await centreOf(carLink(page)));
+      await endTheEndingSoonCar(page);
+      await expect(carLink(page)).toHaveAttribute("data-listing", LISTING_IDS.live);
+      await touch.up();
+      await expect(page).toHaveURL(`/${locale}/listings/${LISTING_IDS.live}`);
+    });
+
+    test("an ordinary tap on the car's link opens it", async ({ page }) => {
+      await openForTouch(page, locale, "endingSoon");
+      const touch = await touchScreen(page);
+      await touch.tap(await centreOf(carLink(page)));
+      await expect(page).toHaveURL(`/${locale}/listings/${LISTING_IDS.endingSoon}`);
+    });
+
+    test("a cancelled touch opens nothing; the keyboard then opens the replacement", async ({ page }) => {
+      await openForTouch(page, locale, "endingSoon");
+      const touch = await touchScreen(page);
+      await touch.down(await centreOf(page.locator("[data-ask-listing]")));
+      await endTheEndingSoonCar(page);
+      const replacement = await shownId(page);
+      await touch.cancel();
+      await page.clock.runFor(1000);
+      await expect(page).toHaveURL(`/${locale}`);
+      await page.locator("[data-ask-listing]").focus();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(`/${locale}/listings/${replacement}`);
+      await expect(page.getByTestId("conversation")).toHaveCount(1);
+    });
+
+    test("the keyboard opens the replacement after a blocked lift", async ({ page }) => {
+      await openForTouch(page, locale, "endingSoon");
+      const touch = await touchScreen(page);
+      await touch.down(await centreOf(carLink(page)));
+      await endTheEndingSoonCar(page);
+      const replacement = await shownId(page);
+      await touch.up();
+      await carLink(page).focus();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(`/${locale}/listings/${replacement}`);
+    });
+  });
+}
+
+test("059B RC-2: a mouse press on the car's link held while its car ends opens no car on release", async ({ page }) => {
+  await countHistoryWrites(page);
+  await openHeldTest(page, "en", "endingSoon");
+  await hoverAt(page, carLink(page));
+  await page.mouse.down();
+  await endTheEndingSoonCar(page);
+  await page.mouse.up();
+  await page.clock.resume();
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1500);
+  await expect(page).toHaveURL("/en");
+  expect(await pushedUrls(page)).toEqual([]);
+});
