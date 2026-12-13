@@ -6,8 +6,11 @@ from __future__ import annotations
 import json
 import logging
 import random
+import re
 import time
 import uuid
+from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,8 +24,18 @@ from agent.vehicle_match import (
     compare_observed_families,
     compare_paint,
 )
-from agent_testkit import BUCKET, JPEG_BYTES, NOT_JSON, FakeLangfuse, FakeMessage, throttling_error
+from agent_testkit import (
+    BUCKET,
+    JPEG_BYTES,
+    NOT_JSON,
+    FakeLangfuse,
+    FakeMessage,
+    FakeObservation,
+    throttling_error,
+)
 from botocore.exceptions import EndpointConnectionError
+from tb_common.logs import JsonFormatter
+from tb_common.request_id import REQUEST_ID_HEADER
 
 ROUTE = "/internal/v1/photos/review"
 FIXTURE = Path(__file__).parent / "fixtures" / "gallery_review_v2_example.json"
@@ -1128,6 +1141,58 @@ SPACED_PLATES = [
 ]
 
 
+# A valid caller ID holding one of the plate's digit groups, as a random ID sometimes does.
+REQUEST_ID = "j1-privacy-345-check"
+
+
+def _service_log_lines(records: list[logging.LogRecord]) -> list[dict[str, Any]]:
+    """Each record as the service writes it: message and every `extra` field."""
+    formatter = JsonFormatter()
+    return [json.loads(formatter.format(record)) for record in records]
+
+
+def _without_request_metadata(
+    body: dict[str, Any], log_lines: list[dict[str, Any]]
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Drop only the fields every request carries whatever the reply said: the echoed request
+    ID, the log time and the request duration. Each must still have its expected form."""
+    body = dict(body)
+    assert body.pop("request_id") == REQUEST_ID
+    lines = []
+    for line in log_lines:
+        line = dict(line)
+        assert line.pop("request_id") in (None, REQUEST_ID)
+        datetime.fromisoformat(line.pop("time"))
+        assert isinstance(line.pop("duration_ms", 0.0), int | float)
+        lines.append(line)
+    return body, lines
+
+
+def _plate_leaks(text: str, name: str) -> list[str]:
+    """The forms of a plate-like name found in `text`: as written, its digits joined, its digit
+    groups rejoined by other separators, or one group of three or more digits on its own. A
+    digit inside a word, like the 3 of Q3, is part of the model name, not a group."""
+    groups = re.findall(r"(?<![^\W\d])\d+(?![^\W\d])", name)
+    rejoined = r"(?<!\d)" + r"\D{1,5}".join(groups) + r"(?!\d)"
+    found = []
+    if name in text:
+        found.append("name")
+    if "".join(groups) in text:
+        found.append("joined")
+    if re.search(rejoined, text):
+        found.append("rejoined")
+    if any(re.search(rf"(?<!\d){group}(?!\d)", text) for group in groups if len(group) >= 3):
+        found.append("group")
+    return found
+
+
+def _exposed_text(
+    body: dict[str, Any], log_lines: list[dict[str, Any]], trace: FakeObservation
+) -> str:
+    traced = repr((trace.started, trace.updates, [(c.started, c.updates) for c in trace.children]))
+    return "\n".join([json.dumps(body, ensure_ascii=False), json.dumps(log_lines), traced])
+
+
 @pytest.mark.parametrize("field", ["model_family", "make"])
 @pytest.mark.parametrize("name", SPACED_PLATES)
 def test_r2_digits_split_by_several_separators_void_the_reply_and_leave_no_trace(
@@ -1135,14 +1200,99 @@ def test_r2_digits_split_by_several_separators_void_the_reply_and_leave_no_trace
 ) -> None:
     langfuse = FakeLangfuse()
     install_bedrock(bedrock, Tracer(langfuse))
+    _store(s3, ["front"])
+    bedrock.replies = [_reply({"front": exterior(**{field: name})}, ["front"])]
     with caplog.at_level(logging.DEBUG):
-        body = _invalid_reply(client, bedrock, s3, {"front": exterior(**{field: name})}, ["front"])
+        response = client.post(
+            ROUTE, json=_body(["front"]), headers={REQUEST_ID_HEADER: REQUEST_ID}
+        )
+    assert response.status_code == 502, response.text
+    assert response.headers[REQUEST_ID_HEADER] == REQUEST_ID
+    body = response.json()
     assert body["code"] == "photo_review_invalid"
+    assert "photos" not in body
+    # The echoed ID alone trips a bare digit search: the false alarm this test once raised.
+    assert "345" in json.dumps(body)
     (trace,) = langfuse.observations
-    traced = repr((trace.started, trace.updates, [(c.started, c.updates) for c in trace.children]))
-    for text in (json.dumps(body), caplog.text, traced):
-        assert name not in text
-        assert "345" not in text
+    log_lines = _service_log_lines(caplog.records)
+    assert any(line["message"] == "request" and line["status"] == 502 for line in log_lines)
+    exposed_body, exposed_lines = _without_request_metadata(body, log_lines)
+    assert _plate_leaks(_exposed_text(exposed_body, exposed_lines, trace), name) == []
+
+
+def _clean_channels() -> tuple[dict[str, Any], list[dict[str, Any]], FakeObservation]:
+    """A clean 502 as the route returns it, with request metadata holding the plate's digits."""
+    body = {"code": "photo_review_invalid", "detail": "Try again.", "request_id": REQUEST_ID}
+    log_lines = [
+        {
+            "time": "2026-12-13T10:00:00.345000+00:00",
+            "request_id": REQUEST_ID,
+            "message": "request",
+            "status": 502,
+            "duration_ms": 345.0,
+        }
+    ]
+    trace = FakeObservation(name="gallery_photo_review", input={"photos": 1})
+    trace.update(level="ERROR", status_message="photo_review_invalid")
+    return body, log_lines, trace
+
+
+@pytest.mark.nodb
+def test_r2_request_metadata_with_the_plate_digits_is_not_a_leak() -> None:
+    body, log_lines, trace = _clean_channels()
+    assert "345" in _exposed_text(body, log_lines, trace)
+    exposed_body, exposed_lines = _without_request_metadata(body, log_lines)
+    assert _plate_leaks(_exposed_text(exposed_body, exposed_lines, trace), "Q3 12 - 345 - 67") == []
+
+
+def _leak_into_detail(
+    body: dict[str, Any], log_lines: list[dict[str, Any]], trace: FakeObservation, leaked: str
+) -> None:
+    body["detail"] = f"Try again. {leaked}"
+
+
+def _leak_into_log_message(
+    body: dict[str, Any], log_lines: list[dict[str, Any]], trace: FakeObservation, leaked: str
+) -> None:
+    log_lines.append({"time": "2026-12-13T10:00:00+00:00", "request_id": None, "message": leaked})
+
+
+def _leak_into_log_extra(
+    body: dict[str, Any], log_lines: list[dict[str, Any]], trace: FakeObservation, leaked: str
+) -> None:
+    log_lines[0]["model_family"] = leaked
+
+
+def _leak_into_trace(
+    body: dict[str, Any], log_lines: list[dict[str, Any]], trace: FakeObservation, leaked: str
+) -> None:
+    trace.children.append(FakeObservation(name="review gallery photos", output=leaked))
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(
+    "leak", [_leak_into_detail, _leak_into_log_message, _leak_into_log_extra, _leak_into_trace]
+)
+@pytest.mark.parametrize(
+    ("leaked", "form"),
+    [
+        ("Q3 12 - 345 - 67", "name"),
+        ("plate 1234567", "joined"),
+        ("12-345-67", "rejoined"),
+        ("12 .345. 67", "rejoined"),
+        ("group 345 seen", "group"),
+        (REQUEST_ID, "group"),
+    ],
+)
+def test_r2_a_deliberate_leak_in_any_exposed_field_is_caught(
+    leak: Callable[..., None], leaked: str, form: str
+) -> None:
+    body, log_lines, trace = _clean_channels()
+    leak(body, log_lines, trace, leaked)
+    exposed_body, exposed_lines = _without_request_metadata(body, log_lines)
+    assert form in _plate_leaks(
+        _exposed_text(exposed_body, exposed_lines, trace), "Q3 12 - 345 - 67"
+    )
 
 
 @pytest.mark.nodb
