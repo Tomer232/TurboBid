@@ -23,7 +23,7 @@ The Builder reproduced wrong-car navigation on `007002f` in Chromium and a wrong
 
 Independent review ran `npm.cmd test -- src/components/home src/components/badges` (165/165, nine files) and the rotation-boundary and held-Ask cases in `e2e/ranked-carousel.spec.ts` (Chromium 2/2, no retries, local production build and mock API on 3197/4197). The Builder reported 713 unit and 49 focused browser passes. Diff check clean. If the focused car disappears, focus can return to the document body. Check keyboard recovery and touch on the integrated build. Other browser engines and physical devices remain open.
 
-[CI run 49134528550](https://github.com/Tomer232/TurboBid/actions/runs/49134528550) began with lint and change detection passing and 11 jobs pending. No unresolved review threads. The earlier all-green run covers only `007002f`. Keep X2 open for the combined #297/#298 behavior.
+[CI run 49134528550](https://github.com/Tomer232/TurboBid/actions/runs/49134528550) at the six-required-check notification had eight passes overall. Lint, agent, worker, eval, infra and deploy files passed, along with change detection and web static. Both listing shards and all three Playwright shards were pending. The required listing and web results depend on those shards (`.github/workflows/ci.yml:123-126,344-347`). No unresolved review threads. Keep X2 open for the combined #297/#298 behavior.
 
 ### 13 December · 059D private seller guidance reviewed on the feature branch
 
