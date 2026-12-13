@@ -467,7 +467,8 @@ def test_052_manual_floor_stale_delete_and_old_original(client, add_vehicle, eng
         db.commit()
     path = f"/api/v1/listings/{listing_id}/mileage-review"
     review = owner_view(client, listing_id)["mileage_review"]
-    assert review["status"] == "undated" and review["can_check_original"]
+    # 052 amendment: dated by its upload, but a file with no submission time is not fresh.
+    assert review["status"] == "old" and review["can_check_original"]
     manual = {"token": review["token"], "source": "manual", "mileage": 29999}
     assert client.put(path, json=manual).json()["code"] == "mileage_below_registry"
     assert client.put(path, json=manual | {"mileage": 1000000}).status_code == 422
