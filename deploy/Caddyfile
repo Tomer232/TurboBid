@@ -22,6 +22,15 @@
 			reverse_proxy 127.0.0.1:8002
 		}
 
+		# 056 Demo F: the public live feed is Server-Sent Events. Every frame goes to the browser
+		# as soon as listing-service writes it, never held back to fill a buffer.
+		handle /api/listing/live/events {
+			rewrite * /api/v1/live/events
+			reverse_proxy 127.0.0.1:8001 {
+				flush_interval -1
+			}
+		}
+
 		handle_path /api/listing/* {
 			rewrite * /api/v1{path}
 			reverse_proxy 127.0.0.1:8001

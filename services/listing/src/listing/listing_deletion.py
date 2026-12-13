@@ -30,6 +30,7 @@ from listing.models import (
     Notification,
     Photo,
     Publication,
+    PublicEvent,
     Question,
 )
 
@@ -50,6 +51,8 @@ LISTING_CHILD_TABLES: tuple[type[Base], ...] = (
     Document,
     Photo,
     ListingStatusEvent,
+    # 056 Demo F: a deleted listing leaves no replayable announcement, cover or price.
+    PublicEvent,
 )
 
 
