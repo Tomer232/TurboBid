@@ -610,6 +610,7 @@
     "google_slow": "This is taking longer than usual. Try again, or sign in with email.",
     "google_retry": "Try Google again",
     "google_blocked": "Google sign-in doesn't work in this browser. Use email, or <link>open this page in your browser</link>.",
+    "google_registration_notice": "New to TurboBid? We'll send one confirmation email from AWS Notifications. Click its link once to get TurboBid emails.",
     "link_title": "Link your Google account?",
     "link_text": "Your Google email belongs to this account. Link Google to sign in with it next time.",
     "link_skip": "Not now",

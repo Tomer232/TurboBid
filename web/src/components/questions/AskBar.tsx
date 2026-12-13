@@ -139,7 +139,7 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
     (item) => item.kind === "text" || item.kind === "refused" || (item.kind === "private" && item.outcome === "failed"),
   );
 
-  useReturnedIntent("publish_question", `/listings/${listingId}`, {
+  const keepForAccount = useReturnedIntent("publish_question", `/listings/${listingId}`, {
     onReturned(redeemed) {
       if (redeemed.kind === "expired") {
         setNotice({ kind: "return_expired" });
@@ -155,8 +155,10 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
     },
   });
 
-  /** Google's window signed the visitor in on this page: the question is still in the bar. */
+  /** Google's window signed the visitor in on this page: the question is still in the bar, now
+   * the account's, so it leaves with that account. */
   function signedInWithGoogle(signedIn: UserOut) {
+    keepForAccount(signedIn.id);
     setUser(signedIn);
     setNotice({ kind: "returned" });
   }

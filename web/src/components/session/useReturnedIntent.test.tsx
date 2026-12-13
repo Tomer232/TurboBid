@@ -25,8 +25,9 @@ interface Props {
 function setup(initial: Props, { strict = false } = {}) {
   const onReturned = vi.fn();
   const onOwnerLeft = vi.fn();
+  const keptInline: { forAccount: (userId: string) => void } = { forAccount: () => {} };
   function Page({ destination }: { destination: string }) {
-    useReturnedIntent("publish_question", destination, { onReturned, onOwnerLeft });
+    keptInline.forAccount = useReturnedIntent("publish_question", destination, { onReturned, onOwnerLeft });
     return null;
   }
   function tree({ user, destination }: Props) {
@@ -38,7 +39,13 @@ function setup(initial: Props, { strict = false } = {}) {
     return strict ? <StrictMode>{page}</StrictMode> : page;
   }
   const view = render(tree(initial));
-  return { unmount: view.unmount, rerender: (next: Props) => view.rerender(tree(next)), onReturned, onOwnerLeft };
+  return {
+    unmount: view.unmount,
+    rerender: (next: Props) => view.rerender(tree(next)),
+    onReturned,
+    onOwnerLeft,
+    keptInline,
+  };
 }
 
 /** The redemption answers only when the test says. */
@@ -135,5 +142,27 @@ describe("useReturnedIntent", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(first.onReturned).not.toHaveBeenCalled();
     expect(revisit.onReturned).not.toHaveBeenCalled();
+  });
+
+  it("clears a draft kept through an inline sign-in when that account signs out, with no redemption", async () => {
+    sessionStorage.clear();
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    const { rerender, onOwnerLeft, keptInline } = setup({ user: null, destination: CAR });
+    act(() => keptInline.forAccount(NOA.id));
+    act(() => rerender({ user: NOA, destination: CAR }));
+    await act(async () => {});
+    expect(onOwnerLeft).not.toHaveBeenCalled();
+    act(() => rerender({ user: null, destination: CAR }));
+    expect(onOwnerLeft).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("clears a draft kept through an inline sign-in when another account takes over", () => {
+    sessionStorage.clear();
+    const { rerender, onOwnerLeft, keptInline } = setup({ user: null, destination: CAR });
+    act(() => keptInline.forAccount(NOA.id));
+    act(() => rerender({ user: NOA, destination: CAR }));
+    act(() => rerender({ user: DAN, destination: CAR }));
+    expect(onOwnerLeft).toHaveBeenCalledTimes(1);
   });
 });

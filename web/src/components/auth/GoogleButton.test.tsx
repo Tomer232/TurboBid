@@ -249,4 +249,32 @@ describe("GoogleButton", () => {
     await act(async () => firstCallback({ credential: "late-token" }));
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+
+  it.each([
+    ["en", "New to TurboBid? We'll send one confirmation email from AWS Notifications. Click its link once to get TurboBid emails."],
+    ["he", "חדשים בטורבוביד? נשלח אליך מייל אישור אחד מ-AWS Notifications. יש ללחוץ על הקישור שבו פעם אחת כדי לקבל מיילים מטורבוביד."],
+  ] as const)("explains the one confirmation email before a /%s sign-in that may register", async (locale, notice) => {
+    fakeGoogle();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(201, CHALLENGE));
+    renderInApp(<GoogleButton onSignedIn={vi.fn()} />, { ...GOOGLE_ON, locale });
+    const button = await screen.findByRole("button", { name: "Continue with Google" });
+    const explained = screen.getByText(notice);
+    expect(explained.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("says nothing about a confirmation email when linking to the signed-in account", async () => {
+    fakeGoogle();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(201, CHALLENGE));
+    renderInApp(<GoogleButton purpose="link" onSignedIn={vi.fn()} />, { ...GOOGLE_ON, user: USER });
+    await screen.findByRole("button", { name: "Continue with Google" });
+    expect(screen.queryByText(/confirmation email/)).toBeNull();
+  });
+
+  it("leaves the notice to the page when the page already says it", async () => {
+    fakeGoogle();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(201, CHALLENGE));
+    renderInApp(<GoogleButton onSignedIn={vi.fn()} registrationNotice={false} />, GOOGLE_ON);
+    await screen.findByRole("button", { name: "Continue with Google" });
+    expect(screen.queryByText(/confirmation email/)).toBeNull();
+  });
 });

@@ -79,6 +79,9 @@ interface GoogleButtonProps {
   onProblem?: (problem: Problem) => void;
   /** "or" under the button, before an email form; gone with the button when Google is off. */
   withDivider?: boolean;
+  /** Whether to explain the confirmation email a new account gets. Off where the page already
+   * says it; never shown for linking, which creates no account. */
+  registrationNotice?: boolean;
 }
 
 /** Whether to offer Google at all: only once the session check has answered with
@@ -95,7 +98,13 @@ function useGoogleOffered(): boolean {
  * after ten seconds, and email sign-in always stays beside it. Unless the session check said
  * Google is enabled, the button is not shown, its script is not loaded and no challenge is
  * asked for. */
-export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withDivider = false }: GoogleButtonProps) {
+export function GoogleButton({
+  purpose = "sign_in",
+  onSignedIn,
+  onProblem,
+  withDivider = false,
+  registrationNotice = true,
+}: GoogleButtonProps) {
   const t = useTranslations("auth");
   const locale = useLocale();
   const slot = useRef<HTMLDivElement>(null);
@@ -199,6 +208,9 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
   );
   return (
     <div className="flex flex-col gap-2" data-testid="google-sign-in">
+      {purpose === "sign_in" && registrationNotice && state.kind !== "blocked" && (
+        <p className="type-body-sm text-ink-muted">{t("google_registration_notice")}</p>
+      )}
       <div ref={slot} className="min-h-10" hidden={state.kind === "blocked" || state.kind === "problem"} />
       <div role="status" className="type-body-sm text-ink-muted">
         {state.kind === "sending" && t("google_sending")}
