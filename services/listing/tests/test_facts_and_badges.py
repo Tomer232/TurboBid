@@ -540,7 +540,7 @@ def test_041_wc2_ac2_mismatched_licence_is_quarantined_until_deleted(
 
     listing = db.get(Listing, uuid.UUID(listing_id))
     question = Question(id=uuid.uuid4(), text="What colour is the car?", language="en")
-    answer = answer_request(db, listing, question)
+    answer = answer_request(db, listing, question, stale_days=3)
     assert answer.listing.document_revisions == {}
     assert all(fact.document_id is None for fact in answer.facts)
     _, inputs = load_colour_evidence(db, listing.id, NOW.date())
