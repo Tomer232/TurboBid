@@ -5,7 +5,7 @@ Scope is [059A–D](specs/059-home-and-selling.md), starting at `11972d2`. Each 
 | Assignment | Builder | Independent review |
 |---|---|---|
 | [A · Logo reset](specs/059/a-home-reset.md) | [#295](https://github.com/Tomer232/TurboBid/pull/295) merged as `3f64325` | Reviewed `6159352`. All 8 required checks passed, 15 green overall, zero unresolved threads |
-| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, Ask fixed at `77bf44f` | Local review passed. Independent 165/165 home and badge tests and 2/2 Chromium checks. CI for the new head pending. |
+| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, Ask fixed at `77bf44f` | Local review passed. Independent 165/165 home and badge tests and 2/2 Chromium checks. All 15 checks passed, including 8 required. No unresolved review threads. |
 | [C · Car chat and toggle](specs/059/c-car-chat.md) | [#296](https://github.com/Tomer232/TurboBid/pull/296) merged as `a8b267d` | Reviewed `ffa2bc5`, 62/62 focused tests passed independently. All 8 required checks passed, 15 green overall. Logo cancels pending Ask and clears one-use return. Retest car seven with B |
 | [D · Buyer answers](specs/059/d-buyer-answers.md) | [#297](https://github.com/Tomer232/TurboBid/pull/297) open at `69c002f` | BA-4/D3 lookup reviewed. Independent question and conversation tests passed 169/169. One conflict with C in CarQuestions.tsx. Integration assigned. Review and CI on the combined revision remain open. |
 
@@ -29,7 +29,7 @@ The Builder reproduced wrong-car navigation on `007002f` in Chromium and a wrong
 
 Independent review ran `npm.cmd test -- src/components/home src/components/badges` (165/165, nine files) and the rotation-boundary and held-Ask cases in `e2e/ranked-carousel.spec.ts` (Chromium 2/2, no retries, local production build and mock API on 3197/4197). The Builder reported 713 unit and 49 focused browser passes. Diff check clean. If the focused car disappears, focus can return to the document body. Check keyboard recovery and touch on the integrated build. Other browser engines and physical devices remain open.
 
-[CI run 49134528550](https://github.com/Tomer232/TurboBid/actions/runs/49134528550) at the six-required-check notification had eight passes overall. Lint, agent, worker, eval, infra and deploy files passed, along with change detection and web static. Both listing shards and all three Playwright shards were pending. The required listing and web results depend on those shards (`.github/workflows/ci.yml:123-126,344-347`). No unresolved review threads. Keep X2 open for the combined #297/#298 behavior.
+[CI run 49134528550](https://github.com/Tomer232/TurboBid/actions/runs/49134528550) passed all 15 jobs on `77bf44f` against `a8b267d`. The eight required jobs were lint, agent, worker, eval, infra, deploy files, aggregate listing tests and aggregate web tests. Change detection, both Postgres shards, web static and all three mocked Playwright shards also passed. No unresolved review threads, no commits behind main and a clean diff check. X1 accepted for #298 at this head. A merge preview with #297 at `69c002f` identified only the known `CarQuestions.tsx` conflict already assigned to its owner. Run X2 on the combined revision after that correction.
 
 ### 13 December · 059D private seller guidance reviewed on the feature branch
 
