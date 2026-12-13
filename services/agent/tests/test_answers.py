@@ -1127,13 +1127,16 @@ def test_qb10_an_unknown_tool_is_never_run(client, bedrock):
     ],
     ids=["not_json", "cut_off", "unknown_outcome"],
 )
-def test_qb4_final_answer_that_does_not_fit_gives_not_provided(client, bedrock, reply):
-    """QB-4, QB-5: an answer that does not fit the schema has no sentence that passes."""
+def test_qb4_final_answer_that_does_not_fit_is_ai_unavailable(client, bedrock, reply):
+    """QB-4 as amended by ADR 015 (056E E11): a final answer that does not fit the schema is
+    a failed reply, not missing evidence, so it is a retryable 503 and never `not_provided`,
+    which listing-service may relay to the seller."""
     bedrock.replies = [reply]
 
-    result = ask(client, question_body(uuid.uuid4()))
+    resp = client.post("/internal/v1/answers", json=question_body(uuid.uuid4()))
 
-    assert result == {"outcome": "not_provided", "sentences": [], "suggested_document_type": None}
+    assert resp.status_code == 503 and resp.json()["code"] == "ai_unavailable"
+    assert int(resp.headers["Retry-After"]) > 0
 
 
 def test_qb8_language_reaches_the_model(client, bedrock):
@@ -1664,20 +1667,23 @@ def test_spec031_ac11_missing_final_document_type_comes_from_ask_seller(
     }
 
 
-def test_spec031_ac12_invalid_final_answer_uses_ask_seller_document_type(
+def test_spec031_ac12_amended_invalid_final_answer_after_ask_seller_is_ai_unavailable(
     client: TestClient, bedrock: FakeBedrockRuntime
 ) -> None:
-    """AC-12 / PA-9: there is still a seller request if the final answer is malformed."""
+    """AC-12 / PA-9, superseded by ADR 015 (056E E11). AC-12 expected `not_provided` with the
+    `ask_seller` document type. An `ask_seller` call only proposes a seller request; a
+    malformed final answer is a failed reply that authorizes no publication, seller
+    notification or document suggestion. It is now the retryable 503 instead."""
     bedrock.replies = [
         call("ask_seller", document_type="inspection_report"),
         {"outcome": "invalid"},
     ]
 
-    assert ask(client, question_body(uuid.uuid4())) == {
-        "outcome": "not_provided",
-        "sentences": [],
-        "suggested_document_type": "inspection_report",
-    }
+    resp = client.post("/internal/v1/answers", json=question_body(uuid.uuid4()))
+
+    assert resp.status_code == 503 and resp.json()["code"] == "ai_unavailable"
+    assert int(resp.headers["Retry-After"]) > 0
+    assert "inspection_report" not in resp.text
 
 
 def test_spec031_ac13_failed_quote_check_uses_ask_seller_document_type(
