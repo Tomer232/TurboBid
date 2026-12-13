@@ -17,18 +17,25 @@ import type { MyNotificationPage } from "@/lib/api/types";
 
 const RECENT_COUNT = 5;
 const BELL_CLASSES = "relative size-10.5 text-ink no-underline hover:text-ink";
+const COUNT_MARK = "type-label absolute -end-1 -top-1 min-w-4 rounded-sm px-1 text-center";
 
-function BellIcon({ count }: { count: number }) {
+/** 061D U3.4 (A8): the unread count, or "unavailable" when it could not be read. An unread
+ * count that failed must not read as zero. */
+type UnreadCount = number | "unavailable";
+
+function BellIcon({ count }: { count: UnreadCount }) {
   const t = useTranslations("notifications");
   const formats = useFormats();
   return (
     <>
       <Bell size={20} strokeWidth={1.5} aria-hidden="true" />
-      {count > 0 && (
-        <span
-          aria-hidden="true"
-          className="type-label absolute -end-1 -top-1 min-w-4 rounded-sm bg-ink px-1 text-center text-surface-0"
-        >
+      {count === "unavailable" && (
+        <span aria-hidden="true" data-unread="unavailable" className={`${COUNT_MARK} border border-ink bg-surface-0 text-ink`}>
+          –
+        </span>
+      )}
+      {typeof count === "number" && count > 0 && (
+        <span aria-hidden="true" data-unread={count} className={`${COUNT_MARK} bg-ink text-surface-0`}>
           <bdi dir="ltr">{count > 99 ? t("count_limit") : formats.number(count)}</bdi>
         </span>
       )}
@@ -36,8 +43,9 @@ function BellIcon({ count }: { count: number }) {
   );
 }
 
-function useBellLabel(count: number): string {
+function useBellLabel(count: UnreadCount): string {
   const t = useTranslations("notifications");
+  if (count === "unavailable") return t("count_unavailable");
   return count > 0 ? t("unread_count", { count }) : t("title");
 }
 
@@ -56,7 +64,7 @@ function BellLink() {
 function BellWithPopup({ userId }: { userId: string }) {
   const pathname = usePathname();
   const query = useSearchParams().toString();
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useState<UnreadCount>(0);
   const [refresh, setRefresh] = useState(0);
   const [open, setOpen] = useState(false);
   // Bumped on every read, so a count request started before it cannot overwrite it.
@@ -78,7 +86,7 @@ function BellWithPopup({ userId }: { userId: string }) {
     let current = true;
     const version = readVersion.current;
     getMyNotifications(1, 1)
-      .then((page) => page.unread_count, () => 0)
+      .then((page): UnreadCount => page.unread_count, (): UnreadCount => "unavailable")
       .then((nextCount) => {
         if (current && version === readVersion.current) setCount(nextCount);
       });
@@ -113,7 +121,7 @@ function BellWithPopup({ userId }: { userId: string }) {
         className="flex w-[min(24rem,calc(100vw-32px))] flex-col gap-3"
       >
         <RecentNotifications
-          unreadCount={count}
+          unreadCount={count === "unavailable" ? 0 : count}
           loadRecent={loadRecent}
           markAllRead={markAllRead}
           onSelect={() => setOpen(false)}

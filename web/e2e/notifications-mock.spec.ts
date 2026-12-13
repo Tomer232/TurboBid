@@ -30,6 +30,7 @@ const LOCALES = [
   {
     locale: "en",
     title: "Notifications",
+    countUnavailable: "Notifications, unread count unavailable",
     unread: (count: number) => `${count} unread notifications`,
     empty: "No notifications yet.",
     showMore: "Show more",
@@ -40,6 +41,7 @@ const LOCALES = [
   {
     locale: "he",
     title: "התראות",
+    countUnavailable: "התראות, מספר ההתראות שלא נקראו אינו זמין",
     unread: (count: number) => `${count} התראות שלא נקראו`,
     empty: "אין עדיין התראות.",
     showMore: "הצגת עוד התראות",
@@ -143,7 +145,7 @@ for (const text of LOCALES) {
       expect(await notificationReads(request)).toEqual([]);
     });
 
-    test("U6.6: a failed count leaves the page populated and recovers on the next navigation", async ({ page, request }) => {
+    test("U6.6, 061D A8: a failed count leaves the page populated, says it is unavailable and recovers on the next navigation", async ({ page, request }) => {
       await signIn(page, BUYER_ACCOUNT, locale);
       await page.waitForLoadState("networkidle");
       // Signing in asks for the count too, so the failure is armed once that has settled.
@@ -151,7 +153,7 @@ for (const text of LOCALES) {
       await page.goto(`/${locale}/me/notifications`);
       await expect(pageRows(page)).toHaveCount(2);
       const header = page.locator("header");
-      await expect(header.getByRole("button", { name: text.title, exact: true })).toHaveText("");
+      await expect(header.getByRole("button", { name: text.countUnavailable, exact: true })).toHaveText("–");
 
       await page.goto(`/${locale}/me/bids`);
       await expect(header.getByRole("button", { name: text.unread(2), exact: true })).toHaveText("2");
