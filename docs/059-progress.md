@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · X4 verified on the local candidate
+
+Verified that `08677fc` joins `99e5116` and #288 `2fb32b1` at expected tree `d9e2037fbd9da612ffafa36b4b0d956c394a6f46`. Correction `90c89aa` matches the packet's ADRs 013 and 014, both data notes and the complete 060 spec. The only change outside docs is the ADR number on line 1 of the listing model comparisons docstring. No runtime changes.
+
+Integrated the docs-only #288 head into the local planning branch at `f8fe1f1`. Kept the link to ADR 015 on line 3 of 056, the private guidance rule and the historical status entry. A merge preview with `90c89aa` now gives tree `959240a28a236b3dccbbf71af3301c9dcd5514e7` with no conflicts or changes outside docs relative to the corrected candidate. One index row each for 056 and 057. No conflict markers or stale registry references. The migration files declare 33 listing revisions with head `0033` and six agent revisions with head `0006`. X3 owns actual database execution.
+
+After the carousel correction, combine the reviewed heads, include #288 and apply `90c89aa` once if absent. Repeat the X4 checks against that revision. Keep the test-only probes and planning history out of product branches.
+
 ### 13 December · Combined web acceptance blocked on focus loss
 
 Local product candidate `99e5116` combines #297 `f6e345e`, #298 `77bf44f` and #299 `711a37c` in that order. Compare X3 against tree `9ea06e1751bbc008330949b3bf6094736bef551f`. The separate commit `f4f33c1` adds only the eleven X2 probes. The Builder reported 757 unit tests, 258 focused browser checks and all 437 existing Chromium tests passing on mocks. Static checks, build, both OpenAPI checks and the single migration heads passed. J1, J3, J4 and J5 passed the covered journeys.
