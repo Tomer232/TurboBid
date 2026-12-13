@@ -3,12 +3,13 @@
 import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
-import type { ReactNode } from "react";
+import { useEffect, type MouseEvent, type ReactNode } from "react";
 import { useSpokenBadge } from "@/components/badges/badge-headline";
 import { CarMark } from "@/components/badges/CarMark";
 import { ShieldMark } from "@/components/badges/ShieldMark";
 import { FactsLine } from "@/components/card/CarSummary";
 import { CHAT_INPUT_ID } from "@/components/chat/chat-ids";
+import { useConversation } from "@/components/conversation/ConversationProvider";
 import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
 import { TimeLeftText } from "@/components/listing/TimeLeftText";
 import { Foreign, Ltr } from "@/components/text/Bidi";
@@ -19,6 +20,7 @@ import { photoSource } from "@/lib/api/listing-browser";
 import { BADGE_ORDER, type ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 import { cn } from "@/lib/utils";
+import { forgetAskedListing, rememberAskedListing, returnIndex } from "./featured-return";
 import { LIST_ID } from "./list-id";
 import { useCarousel, type Carousel } from "./useCarousel";
 
@@ -43,14 +45,44 @@ function splitYear(name: string, listing: ListingOut): [string, string] {
   return suffix && name.endsWith(suffix) ? [name.slice(0, -suffix.length), String(year)] : [name, ""];
 }
 
-function Actions() {
+function isPlainClick(event: MouseEvent): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+/** 059C CC-1: Ask opens the shown car's own page with its conversation open. The car is the
+ * one this render shows, fixed at the click; the rotation stops so the photo cannot change
+ * under the buyer. With no car on sale, Ask goes to the chat bar. */
+function AskAction({ listing, onAsk }: { listing: ListingOut | undefined; onAsk: () => void }) {
+  const t = useTranslations("masthead");
+  const { requestListingChat } = useConversation();
+  const className = `${ACTION} bg-ink text-surface-0 hover:bg-ink-soft hover:text-surface-0`;
+  const content = (
+    <>
+      <MessageSquareText size={18} strokeWidth={1.75} aria-hidden="true" />
+      {t("ask")}
+    </>
+  );
+  if (!listing) return <a href={`#${CHAT_INPUT_ID}`} className={className}>{content}</a>;
+
+  function ask(event: MouseEvent<HTMLAnchorElement>) {
+    if (!listing || !isPlainClick(event)) return;
+    onAsk();
+    rememberAskedListing(listing.id);
+    requestListingChat(listing.id);
+  }
+
+  return (
+    <Link href={`/listings/${listing.id}`} className={className} data-ask-listing={listing.id} onClick={ask}>
+      {content}
+    </Link>
+  );
+}
+
+function Actions({ listing, onAsk }: { listing: ListingOut | undefined; onAsk: () => void }) {
   const t = useTranslations("masthead");
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <a href={`#${CHAT_INPUT_ID}`} className={`${ACTION} bg-ink text-surface-0 hover:bg-ink-soft hover:text-surface-0`}>
-        <MessageSquareText size={18} strokeWidth={1.75} aria-hidden="true" />
-        {t("ask")}
-      </a>
+      <AskAction listing={listing} onAsk={onAsk} />
       <a href={`#${LIST_ID}`} className={`${ACTION} px-0 text-ink hover:text-brand`}>
         {t("browse")}
         <ArrowDown size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -76,12 +108,13 @@ const MARK_TONES = {
   grey: "[&_svg]:fill-surface-2",
 };
 
-/** RV-3, 051e: a missing check has no level or finding, even on a partially evaluated car. */
+/** RV-3, 051e: a missing check has no level or finding, even on a partially evaluated car. Each
+ * mark and its caption together are as tall as a Figure, so the captions add no height. */
 function MastheadBadges({ badges }: Pick<ListingOut, "badges">) {
   const t = useTranslations();
   const spoken = useSpokenBadge();
   return (
-    <div className="ms-auto flex h-10 shrink-0 items-center gap-[min(3.2cqi,16px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]">
+    <div className="ms-auto flex shrink-0 items-end gap-[min(3.2cqi,16px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]">
       {BADGE_ORDER.map((name) => {
         const badge = badges.find((item) => item.badge === name);
         const colour = badge?.colour ?? "grey";
@@ -98,15 +131,28 @@ function MastheadBadges({ badges }: Pick<ListingOut, "badges">) {
             data-badge-mark={name}
             data-colour={colour}
             className={cn(
+              "flex flex-col items-center gap-0.5",
               MARK_TONES[colour],
-              name === "seller" ? "[&_svg]:h-[min(8.8cqi,44px)] [&_svg]:w-auto" : "[&_svg]:size-[min(9.6cqi,48px)]",
+              name === "seller" ? "[&_svg]:h-[min(7.6cqi,36px)] [&_svg]:w-auto" : "[&_svg]:size-[min(8.4cqi,40px)]",
             )}
           >
-            {name === "seller" ? (
-              <ShieldMark level={badge?.seller_level} groups={undefined} colour={colour} size="masthead" />
-            ) : (
-              <CarMark colour={colour} size={48} />
-            )}
+            <span className="flex h-10 items-center">
+              {name === "seller" ? (
+                <ShieldMark level={badge?.seller_level} groups={undefined} colour={colour} size="masthead" />
+              ) : (
+                <CarMark colour={colour} size={48} />
+              )}
+            </span>
+            {/* The status above is what a screen reader hears; the caption only names the mark.
+                In a narrow column the Hebrew caption drops to the English label size, leaving
+                room for a long Hebrew countdown. */}
+            <span
+              aria-hidden="true"
+              data-badge-caption
+              className="type-label whitespace-nowrap text-ink-muted @max-[340px]:rtl:text-[11px]"
+            >
+              {t(`masthead.badge_captions.${name}`)}
+            </span>
           </span>
         );
       })}
@@ -127,7 +173,7 @@ function AuctionFigures({ listing }: { listing: ListingOut }) {
           <Figure label={listing.current_price === null ? t("starting_price") : t("high_bid")}>
             <span className={cn(
               "font-mono leading-10 font-semibold tracking-[-0.03em]",
-              longPrice ? "text-[clamp(14px,4.6cqi,32px)]" : "text-[clamp(18px,6.8cqi,32px)]",
+              longPrice ? "text-[clamp(13px,4.6cqi,32px)]" : "text-[clamp(18px,6.8cqi,32px)]",
             )}>
               <Ltr>{formats.price(price)}</Ltr>
             </span>
@@ -136,7 +182,7 @@ function AuctionFigures({ listing }: { listing: ListingOut }) {
             <Figure label={t("time_left")}>
               <span className={cn(
                 "type-data rtl:font-sans",
-                longPrice ? "text-[clamp(14px,4cqi,22px)]" : "text-[clamp(14px,4.4cqi,22px)]",
+                longPrice ? "text-[clamp(13px,4cqi,22px)]" : "text-[clamp(14px,4.4cqi,22px)]",
                 "leading-10",
               )}>
                 <TimeLeftText left={timeLeft(listing.ends_at, Date.parse(listing.server_time))} />
@@ -279,8 +325,10 @@ function BrandHeadline() {
  * on sale, the headline and the two ways in alone. */
 export function Masthead({ listings }: { listings: ListingOut[] }) {
   const t = useTranslations("masthead");
-  const carousel = useCarousel(listings.length);
+  // CC-3: Back from a car asked about features that car again, with a full interval.
+  const carousel = useCarousel(listings.length, () => returnIndex(listings.map((car) => car.id)));
   const listing = listings[carousel.index];
+  useEffect(forgetAskedListing, []);
 
   return (
     <section
@@ -295,7 +343,7 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
     >
       <div className="flex min-w-0 flex-col justify-center gap-8 px-[clamp(16px,3cqi,56px)] py-[clamp(28px,4cqi,58px)]">
         {listing ? <CarOnSale listing={listing} /> : <BrandHeadline />}
-        <Actions />
+        <Actions listing={listing} onAsk={carousel.pause} />
       </div>
       {listing && <CarPhotos listings={listings} carousel={carousel} />}
     </section>

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListingOut } from "@/lib/api/types";
 import { asCard, audiDisclosureBadges, endingSoonListing, liveListing } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
+import { forgetAskedListing, rememberAskedListing } from "./featured-return";
 import { Masthead } from "./Masthead";
 
 const NOW = Date.parse("2026-12-06T10:00:00Z");
@@ -74,6 +75,29 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     expect(marks()[0].querySelector("svg")).toHaveAttribute("data-shield-level", "unknown");
     expect(marks()[1]).toHaveAccessibleName(notice);
     expect(marks()[1].querySelector("svg")).toHaveAttribute("data-car-colour", "yellow");
+  });
+
+  it.each([
+    ["en", "Seller", "Vehicle", "Seller disclosure 2 of 3"],
+    ["he", "שקיפות", "הרכב", "גילוי המוכר 2 מתוך 3"],
+  ] as const)("RV-3, AC-2: %s captions each mark on every slide, and a screen reader hears each badge once", (locale, sellerCaption, carCaption, sellerStatus) => {
+    const first = asCard({ ...endingSoonListing(NOW), badges: audiDisclosureBadges() });
+    // The second car has no checks yet: its grey marks keep the same captions.
+    renderInApp(<Masthead listings={[first, { ...MAZDA, badges: [] }]} />, { locale });
+    const region = screen.getByRole("region");
+    for (const slide of [0, 1]) {
+      const captions = [...region.querySelectorAll("[data-badge-caption]")];
+      expect(captions.map((caption) => caption.textContent)).toEqual([sellerCaption, carCaption]);
+      for (const caption of captions) {
+        expect(caption).toHaveClass("type-label", "text-ink-muted");
+        expect(caption).toHaveAttribute("aria-hidden", "true");
+      }
+      const marks = within(region).getAllByRole("img");
+      expect(marks).toHaveLength(2);
+      for (const mark of marks) expect(mark).toHaveAccessibleName(mark.getAttribute("aria-label")!);
+      if (slide === 0) expect(marks[0]).toHaveAccessibleName(sellerStatus);
+      act(() => vi.advanceTimersByTime(5000));
+    }
   });
 
   it("RV-3: missing checks stay neutral and never imply a disclosure level", () => {
@@ -189,5 +213,102 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     expect(wordmark).toHaveAttribute("lang", "en");
     expect(wordmark).toHaveAttribute("dir", "ltr");
     expect(document.body).not.toHaveTextContent(/Q3|2024/);
+  });
+});
+
+// 059C: seven ranked cars in isolation; the ranked query that supplies seven is 059B's.
+const SEVEN_CARS = Array.from({ length: 7 }, (_, index) => ({
+  ...MAZDA,
+  id: `car-${index + 1}`,
+  car: { ...MAZDA.car, year: 2015 + index },
+})) as ListingOut[];
+
+function askLink(): HTMLElement {
+  return screen.getByRole("link", { name: "Ask the agent" });
+}
+
+/** The test has no router: a click on a link stays on the page. */
+function stayOnPage(event: Event) {
+  event.preventDefault();
+}
+
+describe("059C CC-1, CC-3: Ask about the car on show", () => {
+  beforeEach(() => window.addEventListener("click", stayOnPage, true));
+  afterEach(() => window.removeEventListener("click", stayOnPage, true));
+
+  it("C1: at 4.99 s on the seventh car, Ask opens that car and the rotation stops for good", () => {
+    renderInApp(<Masthead listings={SEVEN_CARS} />);
+    for (let car = 1; car < 7; car++) act(() => vi.advanceTimersByTime(5000));
+    act(() => vi.advanceTimersByTime(4990));
+    expect(shownName()).toContain("2021");
+    expect(askLink()).toHaveAttribute("href", "/en/listings/car-7");
+    expect(askLink()).toHaveAttribute("data-ask-listing", "car-7");
+
+    fireEvent.click(askLink());
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(shownName()).toContain("2021");
+    expect(askLink()).toHaveAttribute("href", "/en/listings/car-7");
+  });
+
+  it("C1: a modified click (a new tab) leaves the carousel running", () => {
+    renderInApp(<Masthead listings={SEVEN_CARS} />);
+    fireEvent.click(askLink(), { ctrlKey: true });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(shownName()).toContain("2016");
+  });
+
+  it("C1: Back features the asked car again with a full 5 seconds; any other visit starts at the first", () => {
+    window.history.pushState({}, "", "/en");
+    rememberAskedListing("car-7");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    const { unmount } = renderInApp(<Masthead listings={SEVEN_CARS} />);
+    expect(shownName()).toContain("2021");
+    act(() => vi.advanceTimersByTime(4999));
+    expect(shownName()).toContain("2021");
+    act(() => vi.advanceTimersByTime(1));
+    expect(shownName()).toContain("2015");
+    unmount();
+
+    renderInApp(<Masthead listings={SEVEN_CARS} />);
+    expect(shownName()).toContain("2015");
+  });
+
+  it("C1: the return is used once: a second Back to the page starts at the first car", () => {
+    window.history.pushState({}, "", "/en");
+    rememberAskedListing("car-7");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    const { unmount } = renderInApp(<Masthead listings={SEVEN_CARS} />);
+    expect(shownName()).toContain("2021");
+    unmount();
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    renderInApp(<Masthead listings={SEVEN_CARS} />);
+    expect(shownName()).toContain("2015");
+  });
+
+  it("C1: after the logo's reset, a later Back no longer revives the old Ask", () => {
+    window.history.pushState({}, "", "/en");
+    rememberAskedListing("car-4");
+    forgetAskedListing();
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    renderInApp(<Masthead listings={SEVEN_CARS} />);
+    expect(shownName()).toContain("2015");
+  });
+
+  it("C1: Back to another home page than the one asked on starts at the first car", () => {
+    window.history.pushState({}, "", "/en");
+    rememberAskedListing("car-4");
+    window.history.pushState({}, "", "/en?sort=ending");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    renderInApp(<Masthead listings={SEVEN_CARS} />);
+    expect(shownName()).toContain("2015");
+    window.history.pushState({}, "", "/en");
+  });
+
+  it("C1: Back after the asked car left the top seven starts at the first car", () => {
+    window.history.pushState({}, "", "/en");
+    rememberAskedListing("car-7");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    renderInApp(<Masthead listings={SEVEN_CARS.slice(0, 6)} />);
+    expect(shownName()).toContain("2015");
   });
 });

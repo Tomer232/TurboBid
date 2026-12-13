@@ -138,7 +138,11 @@
     "browse": "Browse auctions",
     "previous": "Previous car",
     "next": "Next car",
-    "show_car": "Show {name}"
+    "show_car": "Show {name}",
+    "badge_captions": {
+      "seller": "Seller",
+      "car": "Vehicle"
+    }
   },
   "chat": {
     "close": "Close",
@@ -149,6 +153,9 @@
     "heading": "Conversation",
     "collapse": "Hide conversation",
     "reopen": "{count, plural, one {Show conversation (# message)} other {Show conversation (# messages)}}",
+    "open_conversation": "Open conversation",
+    "close_conversation": "Close conversation",
+    "show_chat": "Show chat",
     "new": "New conversation",
     "pane_label": "Show",
     "pane_chat": "Chat",
@@ -159,6 +166,9 @@
     "asking_about": "Asking about <foreign>{title}</foreign>",
     "refining": "Refining the results on screen",
     "cannot_ask": "Questions can't be asked about this car here.",
+    "manage_listing": "Manage your listing",
+    "browse_live": "Browse live auctions",
+    "empty_listing": "Ask your first question about this car.",
     "divider_search": "Search",
     "updated": "Results updated",
     "found": "{count, plural, =0 {No live car matches} one {Found # live car} other {Found # live cars}}",
@@ -183,6 +193,8 @@
     "results_heading": "{count, plural, one {# live car matches, best first} other {# live cars match, best first}}",
     "narrowed_heading": "{count, plural, one {# live car} other {# live cars}}",
     "no_results": "No live car matches this right now.",
+    "show_more": "{count, plural, one {Show # more match} other {Show # more matches}}",
+    "top_match": "Top match",
     "rate_limited_wait": "You have searched many times in the last hour. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
     "chips": {
       "max_price": "Up to <ltr>{price}</ltr>",
@@ -1109,7 +1121,14 @@
   "my_listings": {
     "title": "My listings",
     "empty": "You have no listings yet.",
-    "sell": "Sell a car"
+    "sell": "Sell a car",
+    "delete": "Delete",
+    "delete_named": "Delete {title}",
+    "delete_title": "Delete this listing?",
+    "delete_body": "The listing, its photos, documents, bids and questions will be deleted for good. This cannot be undone.",
+    "delete_confirm": "Delete listing",
+    "deleting": "Deleting",
+    "cancel": "Cancel"
   },
   "my_bids": {
     "title": "My bids",

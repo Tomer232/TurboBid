@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { listingGrid } from "@/components/card/listing-grid";
 import { ListingCard } from "@/components/card/ListingCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
@@ -17,24 +17,56 @@ import { AuctionList } from "./AuctionList";
 import { EmptyNotice } from "./EmptyNotice";
 
 /** HM-16, HM-17: the matches in the API's order, each with its "why" line, or one sentence
- * when nothing live matches. */
-function FoundCars({ answer }: { answer: FindOut }) {
+ * when nothing live matches. Spec 058: the first five show, the rest open with one button,
+ * and the best of several carries the top-match mark. The search keeps whether the rest are
+ * open, so a new search starts with five cards again (SA-8) and Back keeps them (059A HR-2). */
+function FoundCars({ answer, expanded, onShowMore }: { answer: FindOut; expanded: boolean; onShowMore: () => void }) {
   const t = useTranslations("find");
   const headingId = useId();
+  const firstAddedCard = useRef<HTMLLIElement>(null);
+  // Focus moves to the first added card after the button, not when Back shows them open.
+  const movesFocus = useRef(false);
+
+  useEffect(() => {
+    if (!expanded || !movesFocus.current) return;
+    movesFocus.current = false;
+    firstAddedCard.current?.querySelector("a")?.focus();
+  }, [expanded]);
+
+  function showMore() {
+    movesFocus.current = true;
+    onShowMore();
+  }
+
   if (answer.clarification) return null;
   if (answer.results.length === 0) return <EmptyNotice>{t("no_results")}</EmptyNotice>;
+  const total = answer.results.length + answer.more.length;
+  const shown = expanded ? [...answer.results, ...answer.more] : answer.results;
   return (
     <>
       <h1 id={headingId} className="type-h1">
-        {t("results_heading", { count: answer.results.length })}
+        {t("results_heading", { count: total })}
       </h1>
-      <ul className={listingGrid("search", answer.results.length)} aria-labelledby={headingId}>
-        {answer.results.map(({ listing, why }) => (
-          <li key={listing.id} className="flex *:flex-1">
-            <ListingCard listing={listing} why={{ text: why, language: answer.language }} />
+      <ul className={listingGrid("search", shown.length)} aria-labelledby={headingId}>
+        {shown.map(({ listing, why }, index) => (
+          <li
+            key={listing.id}
+            ref={index === answer.results.length ? firstAddedCard : undefined}
+            className="flex *:flex-1"
+          >
+            <ListingCard
+              listing={listing}
+              why={{ text: why, language: answer.language }}
+              topMatch={index === 0 && shown.length > 1}
+            />
           </li>
         ))}
       </ul>
+      {!expanded && answer.more.length > 0 && (
+        <Button type="button" variant="secondary" className="self-center" onClick={showMore}>
+          {t("show_more", { count: answer.more.length })}
+        </Button>
+      )}
     </>
   );
 }
@@ -71,10 +103,11 @@ interface SearchResultsProps {
   onChoose: (choice: FindChoice) => void;
   onRemoveFilter: (filter: string) => void;
   onBack: () => void;
+  onShowMore: () => void;
 }
 
 /** HM-14 to HM-17: what was searched for, with a way back, then the cars. */
-export function SearchResults({ search, onChoose, onRemoveFilter, onBack }: SearchResultsProps) {
+export function SearchResults({ search, onChoose, onRemoveFilter, onBack, onShowMore }: SearchResultsProps) {
   const t = useTranslations("find");
   const filters = search.kind === "found" ? search.answer.filters : search.filters;
 
@@ -89,7 +122,7 @@ export function SearchResults({ search, onChoose, onRemoveFilter, onBack }: Sear
       {search.kind === "found" ? (
         <>
           <SearchGuidance answer={search.answer} onChoose={onChoose} />
-          <FoundCars answer={search.answer} />
+          <FoundCars answer={search.answer} expanded={search.expanded === true} onShowMore={onShowMore} />
         </>
       ) : (
         <NarrowedCars key={JSON.stringify(filters)} filters={filters} />

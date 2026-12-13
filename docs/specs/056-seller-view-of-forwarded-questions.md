@@ -1,5 +1,7 @@
 # 056: the seller's view of a forwarded question
 
+**Integration rule.** Apply SV-2 and AC-3 to the buyer-safe result of 059D. Use its seller-only suggestion and render the document sentence once. No seller suggestion in guest, buyer or translated output.
+
 ## 1. Goal
 
 When the listing's seller looks at a question the assistant could not answer, the fixed status line speaks to them, in their page's language. This amends spec 010 (Q-4.a, AC-31), spec 031 (PA-6) and spec 034 (PP-10) for one viewer, the listing's seller; they stay as written for everyone else. It implements `docs/spec.md` section 8 (questions). Requirements: Q-4, Q-5, W-4, I-6. Decisions are Tomer's, 13 Dec 2026.

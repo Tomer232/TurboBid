@@ -16,6 +16,7 @@ from agent.schemas import FieldStatus, ReadField
 
 FieldValue = str | int | bool
 LATIN_RUN = re.compile(r"[A-Za-z0-9]+")
+LETTER_OR_DIGIT_RUN = re.compile(r"[A-Za-z]+|[0-9]+")
 QUOTE_LIMIT = 300
 # What a glued text layer drops or moves (042 QC-1): whitespace, `: - – ( ) ,` and the
 # left-to-right and right-to-left marks.
@@ -182,14 +183,20 @@ def field_quote_is_on_page(
 
 
 def quote_names_identifier(kind: FieldKind, identifier: str, quote: str) -> bool:
-    """A transcript can hold a VIN's two halves in swapped order, as a PDF stores Latin runs
-    (037a); the page must still hold the whole VIN (045 LQ-5)."""
+    """A quote can hold a VIN out of order, as a PDF stores Latin runs (037a); the page must
+    still hold the whole VIN (045 LQ-5)."""
     if identifier_in_text(identifier, quote):
         return True
     return kind == FieldKind.vin and any(
-        identifier_in_text(identifier[split:] + identifier[:split], quote)
-        for split in range(1, len(identifier))
+        identifier_in_text(form, quote) for form in reordered_vin_forms(identifier)
     )
+
+
+def reordered_vin_forms(vin: str) -> set[str]:
+    """The orders a VIN has been quoted in: its two halves swapped, or its letter and digit
+    runs in reverse, as when `ABCDEFG12H3456789` is stored as `3456789H12ABCDEFG`."""
+    rotations = {vin[split:] + vin[:split] for split in range(1, len(vin))}
+    return rotations | {"".join(reversed(LETTER_OR_DIGIT_RUN.findall(vin)))}
 
 
 def identifier_in_text(identifier: str, text: str) -> bool:

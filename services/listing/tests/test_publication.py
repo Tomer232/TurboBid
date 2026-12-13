@@ -17,8 +17,17 @@ from find_testkit import FakeFindAgent
 from listing.agent_client import AgentClient
 from listing.disclosure_rules import RULES
 from listing.disclosure_text import LABELS
-from listing.models import Listing, Outbox
-from listing_testkit import FakeClock, add_document, dashboard_photo, pdf_bytes, sign_up, transition
+from listing.models import Document, Listing, Mileage, Outbox
+from listing_testkit import (
+    FakeClock,
+    add_document,
+    create_listing,
+    dashboard_photo,
+    pdf_bytes,
+    sign_up,
+    transition,
+    undated_photo,
+)
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 from test_mcp_endpoint import connect, result_data
@@ -34,9 +43,7 @@ def upload(client: TestClient, key: str, seed: int, kind: str, **fields: Any) ->
     recheck(client, key, doc, fields, kind)
 
 
-def basics(client: TestClient, plate: str) -> str:
-    key, _ = submit(client, plate)
-    assert transition(client, key, "live").is_success
+def upload_licence(client: TestClient, key: str, plate: str) -> None:
     upload(
         client,
         key,
@@ -48,6 +55,12 @@ def basics(client: TestClient, plate: str) -> str:
         ownership_date="2024-07-15",
         validity_date="2026-05-09",
     )
+
+
+def basics(client: TestClient, plate: str) -> str:
+    key, _ = submit(client, plate)
+    assert transition(client, key, "live").is_success
+    upload_licence(client, key, plate)
     upload(client, key, 3, "odometer_photo", odometer=85000)
     return key
 
@@ -562,3 +575,81 @@ def test_052_dispute_by_removing_live_photo_allows_one_manual_save(
     assert saved.get("mileage_review") is None
     clock.set(NOW + timedelta(days=40))
     assert client.put(path + "/mileage-review", json=body).status_code == 409
+
+
+def live_with_licence_and_undated_photo(
+    client: TestClient, db: Session, plate: str, typed_km: int, photo_km: int
+) -> str:
+    """052 amendment: a live listing above a 20,000 km registry floor, its matched licence
+    read, then an exported gauge photo with no DateTimeOriginal checked as document.added."""
+    db.add(
+        Mileage(
+            plate=plate,
+            last_test_km=20000,
+            never_tested=False,
+            structural_change=False,
+            lpg_added=False,
+            colour_changed=False,
+            tyre_changed=False,
+        )
+    )
+    db.commit()
+    sign_up(client)
+    key = create_listing(client, plate, mileage=typed_km)["id"]
+    assert client.post(f"{API}/{key}/submit").status_code == 202
+    assert transition(client, key, "live").is_success
+    upload_licence(client, key, plate)
+    photo = add_document(client, key, undated_photo()).json()["id"]
+    recheck(client, key, photo, {"odometer": photo_km}, "odometer_photo")
+    assert db.get(Document, UUID(photo)).captured_at is None
+    return key
+
+
+def test_052_amendment_undated_live_photo_opens_the_review_and_earns_level_1(
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    make_client: Callable,
+    db: Session,
+) -> None:
+    """052 amendment, acceptance 1: 23,000 typed, 24,250 on an undated photo."""
+    add_vehicle("3333333", vin=VIN)
+    key = live_with_licence_and_undated_photo(client, db, "3333333", 23000, 24250)
+    path = f"{API}/{key}"
+    view = client.get(path).json()
+    review = view["mileage_review"]
+    assert review["status"] == "current" and review["photo_km"] == 24250
+    body = {"token": review["token"], "source": "photo"}
+    assert client.put(path + "/mileage-review", json=body).status_code == 204
+    owner = client.get(path).json()
+    assert owner.get("mileage_review") is None
+    assert "mileage" not in [a["item"] for a in owner["badge_actions"]]
+
+    buyer = make_client()
+    saved = buyer.get(path).json()
+    assert saved["mileage"] == 24250 and saved["mileage_label"] == "confirmed_by_document"
+    seller = saved["badges"][0]
+    assert (seller["seller_level"], seller["colour"]) == (1, "green")
+    assert seller["headline_code"] == "seller.level_1"
+    assert buyer.get(API).json()["items"][0]["mileage"] == 24250
+    published.constraints = {"max_mileage_km": 24250}
+    [hit] = buyer.post(API + "/find", json={"text": "up to 24250 km"}).json()["results"]
+    assert hit["listing"]["mileage"] == 24250
+
+
+def test_052_amendment_undated_photo_matching_the_typed_km_needs_no_action(
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    make_client: Callable,
+    db: Session,
+) -> None:
+    add_vehicle("3333333", vin=VIN)
+    key = live_with_licence_and_undated_photo(client, db, "3333333", 24250, 24250)
+    path = f"{API}/{key}"
+    assert client.get(path).json().get("mileage_review") is None
+    saved = make_client().get(path).json()
+    assert saved["mileage"] == 24250 and saved["mileage_label"] == "confirmed_by_document"
+    seller = saved["badges"][0]
+    assert (seller["seller_level"], seller["colour"]) == (1, "green")
+    assert seller["headline_code"] == "seller.level_1"

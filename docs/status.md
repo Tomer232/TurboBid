@@ -133,8 +133,17 @@ Listing migration head `0026`, agent `0004`. Last tag is still `v0.7.0`; `change
 
 **Builder**
 
-- [ ] **056 seller view of forwarded questions**: on the seller's screens the "sent to the seller" lines speak to the seller, in the page's language. Web only. Specified 13 Dec (PR #288); not started, waits for Tomer's go
+- [ ] **056 seller view of forwarded questions**: on the seller's screens the "sent to the seller" lines speak to the seller, in the page's language. Web only. Specified 13 Dec (PR #288). Implement after 059D and private guest answers.
 - [x] **049 language switch** keeps conversation and search results in memory across Hebrew and English navigation. Desktop and phone tests passed against the mock API. A hard reload clears the conversation.
+
+- [ ] **057 stored translations** (ADR 012): Translate switches at once from a translation made when the text is written. Listing, worker and web. Specified 13 Dec; not started, waits for Tomer's go. The backfill on the instance is a separate Bedrock batch on his yes
+
+**Hot loading: the rest of the 13 Dec scan, not yet specified** (Tomer, 13 Dec: what the user is looking at is ready before they act)
+
+- [ ] Web preloads, one brief: the photo viewer's next and previous photo, the bell's recent five with the unread count, account and sell pages without the `getMe` wait, search "restore" and "choice" reusing the result
+- [ ] Listing text generated as soon as plate and mileage are known (sell chat summary and the form's "write text")
+- [ ] Measure what opening a listing from a card waits on (no `loading.tsx`, every fetch `no-store`) before deciding on prefetch
+- [ ] After 16 Dec: resized photo variants; streaming for Ask the AI, search and the sell chat
 
 ## Sprint to 13 Dec: ADR 008, spec 037 (9 Dec, evening)
 

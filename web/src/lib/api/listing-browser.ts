@@ -105,6 +105,10 @@ export function getSellerListing(listingId: string, signal?: AbortSignal): Promi
   return apiRequest(listingPath(listingId), { cache: "no-store", signal });
 }
 
+export function deleteListing(listingId: string): Promise<void> {
+  return apiRequest(listingPath(listingId), { method: "DELETE" });
+}
+
 export function submitListing(listingId: string): Promise<SellerListingOut> {
   return apiRequest(`${listingPath(listingId)}/submit`, { method: "POST" });
 }

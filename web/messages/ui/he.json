@@ -138,7 +138,11 @@
     "browse": "לכל המכירות",
     "previous": "הרכב הקודם",
     "next": "הרכב הבא",
-    "show_car": "הצגת {name}"
+    "show_car": "הצגת {name}",
+    "badge_captions": {
+      "seller": "שקיפות",
+      "car": "הרכב"
+    }
   },
   "chat": {
     "close": "סגירה",
@@ -149,6 +153,9 @@
     "heading": "שיחה",
     "collapse": "הסתרת השיחה",
     "reopen": "{count, plural, one {הצגת השיחה (הודעה אחת)} other {הצגת השיחה (# הודעות)}}",
+    "open_conversation": "פתיחת השיחה",
+    "close_conversation": "סגירת השיחה",
+    "show_chat": "הצגת הצ׳אט",
     "new": "שיחה חדשה",
     "pane_label": "תצוגה",
     "pane_chat": "צ׳אט",
@@ -159,6 +166,9 @@
     "asking_about": "שואלים על <foreign>{title}</foreign>",
     "refining": "מצמצמים את התוצאות שעל המסך",
     "cannot_ask": "אי אפשר לשאול כאן על הרכב הזה.",
+    "manage_listing": "ניהול המודעה שלך",
+    "browse_live": "למכרזים הפעילים",
+    "empty_listing": "שאלו את השאלה הראשונה על הרכב הזה.",
     "divider_search": "חיפוש",
     "updated": "התוצאות עודכנו",
     "found": "{count, plural, =0 {אין רכב פעיל שמתאים} one {נמצא רכב פעיל אחד} other {נמצאו # רכבים פעילים}}",
@@ -183,6 +193,8 @@
     "results_heading": "{count, plural, one {רכב אחד במכירה מתאים, הטוב ביותר ראשון} other {# רכבים במכירה מתאימים, הטובים ביותר ראשונים}}",
     "narrowed_heading": "{count, plural, one {רכב אחד במכירה} other {# רכבים במכירה}}",
     "no_results": "כרגע אין רכב במכירה שמתאים לזה.",
+    "show_more": "{count, plural, one {הצגת רכב מתאים נוסף} other {הצגת # רכבים מתאימים נוספים}}",
+    "top_match": "ההתאמה הטובה ביותר",
     "rate_limited_wait": "היו הרבה חיפושים בשעה האחרונה. אפשר לחפש שוב בעוד {minutes, plural, one {דקה} other {# דקות}}.",
     "chips": {
       "max_price": "עד <ltr>{price}</ltr>",
@@ -1109,7 +1121,14 @@
   "my_listings": {
     "title": "המודעות שלי",
     "empty": "עדיין אין לך מודעות.",
-    "sell": "מכירת רכב"
+    "sell": "מכירת רכב",
+    "delete": "מחיקה",
+    "delete_named": "מחיקה: {title}",
+    "delete_title": "למחוק את המודעה?",
+    "delete_body": "המודעה, התמונות, המסמכים, ההצעות והשאלות שלה יימחקו לצמיתות. אי אפשר לבטל את הפעולה.",
+    "delete_confirm": "מחיקת המודעה",
+    "deleting": "מוחקים",
+    "cancel": "ביטול"
   },
   "my_bids": {
     "title": "ההצעות שלי",

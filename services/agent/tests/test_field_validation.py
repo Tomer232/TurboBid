@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 from agent import field_validation, personal_details
-from agent.field_validation import ExtractedField, FieldValue, validate_fields
+from agent.document_fields import FieldKind
+from agent.field_validation import ExtractedField, FieldValue, normalise, validate_fields
 from agent.schemas import ReadField
 
 pytestmark = pytest.mark.nodb
@@ -445,6 +446,82 @@ def test_045_ac12_lq5_vin_quoted_in_swapped_halves(
         [ExtractedField(name, value, quote, 1)], {1: page_text}, TODAY, allow_reordered=True
     )
     assert checked.status == status
+
+
+# Made up, in the shape of a real licence VIN: letter, digit, letter and digit runs.
+FOUR_RUN_VIN = "ABCDEFG12H3456789"
+REVERSED_FOUR_RUN_VIN = "3456789H12ABCDEFG"
+
+
+@pytest.mark.parametrize(
+    ("value", "quote", "page_text", "status"),
+    [
+        pytest.param(
+            "abcdefg-12h 3456789",
+            f"{ROAD_DATE} {REVERSED_FOUR_RUN_VIN}",
+            f"4202/7/42\n{FOUR_RUN_VIN}",
+            "verified",
+            id="four-runs-reversed",
+        ),
+        pytest.param(
+            "TESTABC1234567890",
+            "מספר שלדה 1234567890TESTABC",
+            "TESTABC1234567890",
+            "verified",
+            id="two-runs-reversed",
+        ),
+        pytest.param(
+            "ABCDEFG1234567XYZ",
+            "מספר שלדה XYZ1234567ABCDEFG",
+            "ABCDEFG1234567XYZ",
+            "verified",
+            id="three-runs-reversed",
+        ),
+        pytest.param(
+            FOUR_RUN_VIN,
+            f"{ROAD_DATE} 12ABCDEFG3456789H",
+            FOUR_RUN_VIN,
+            "unverified",
+            id="runs-in-another-order",
+        ),
+        pytest.param(
+            FOUR_RUN_VIN,
+            f"{ROAD_DATE} X{REVERSED_FOUR_RUN_VIN}",
+            FOUR_RUN_VIN,
+            "unverified",
+            id="inside-a-longer-token",
+        ),
+        pytest.param(
+            FOUR_RUN_VIN,
+            f"{ROAD_DATE} {REVERSED_FOUR_RUN_VIN}",
+            f"4202/7/42\n{FOUR_RUN_VIN[:-1]}",
+            "unverified",
+            id="page-without-the-whole-vin",
+        ),
+        pytest.param(FOUR_RUN_VIN, ROAD_DATE, FOUR_RUN_VIN, "unverified", id="label-alone"),
+    ],
+)
+def test_045_lq5_vin_quoted_with_its_runs_reversed(
+    value: str, quote: str, page_text: str, status: str
+) -> None:
+    """045 LQ-2, LQ-5: a text layer can store a VIN's letter and digit runs in reverse order,
+    and the quote copies that order. The page must still hold the whole VIN in order."""
+    checked = check_in_text_layer("vin", value, quote, page_text)
+    stored_value = normalise(FieldKind.vin, value) if status == "verified" else value
+    assert (checked.status, checked.value) == (status, stored_value)
+
+
+@pytest.mark.parametrize("text_layer", [False, True])
+def test_045_lq5_reversed_vin_only_on_the_page_stays_unverified(text_layer: bool) -> None:
+    """A transcript or a text layer that holds only the reversed runs does not hold the VIN."""
+    quote = f"{ROAD_DATE} {REVERSED_FOUR_RUN_VIN}"
+    (checked,) = validate_fields(
+        [ExtractedField("vin", FOUR_RUN_VIN, quote, 1)],
+        {1: f"4202/7/42\n{REVERSED_FOUR_RUN_VIN}"},
+        TODAY,
+        allow_reordered=text_layer,
+    )
+    assert checked.status == "unverified"
 
 
 @pytest.mark.parametrize(

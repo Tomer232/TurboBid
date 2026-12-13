@@ -6,6 +6,7 @@
 - `POST /internal/v1/listing-texts`: write a listing's title and description (spec 021).
 - `POST /internal/v1/sell/fields` and `/sell/plate-photo`: the sell chat (spec 024).
 - `POST /internal/v1/translations`: translate a question or a reply (spec 040b).
+- `DELETE /internal/v1/listings/{listing_id}`: forget a deleted listing's chunks and text.
 
 No retries: a failed question is stored as such and the buyer can send it again (QA-11),
 a failed find is the visitor's to retry (FB-8), a seller without generated text types
@@ -49,6 +50,7 @@ LISTING_TEXTS_PATH = "/internal/v1/listing-texts"
 SELL_FIELDS_PATH = "/internal/v1/sell/fields"
 SELL_PLATE_PHOTO_PATH = "/internal/v1/sell/plate-photo"
 TRANSLATIONS_PATH = "/internal/v1/translations"
+LISTING_DATA_PATH = "/internal/v1/listings/{listing_id}"
 # Spec 024 NFR: a turn answers within 4 s and a photo within 6 s at p95; past this, the
 # seller is better served by "try again".
 SELL_TIMEOUT_SECONDS = 15
@@ -152,6 +154,17 @@ class AgentClient:
         return self._post(
             "/internal/v1/photos/review", evidence, ColourReviewOut, REVIEW_TIMEOUT_SECONDS
         )
+
+    def delete_listing_data(self, listing_id: uuid.UUID) -> None:
+        """Remove every chunk and document text agent-service holds for a deleted listing."""
+        path = LISTING_DATA_PATH.format(listing_id=listing_id)
+        headers = {REQUEST_ID_HEADER: get_request_id() or new_request_id()}
+        try:
+            response = self._client.delete(path, headers=headers, timeout=self._timeout_seconds)
+        except httpx.HTTPError as exc:
+            raise AgentUnavailable(type(exc).__name__) from exc
+        if response.status_code != 204:
+            raise AgentUnavailable(f"HTTP {response.status_code}")
 
     def _post[Result: BaseModel](
         self,

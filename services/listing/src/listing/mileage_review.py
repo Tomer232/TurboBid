@@ -54,11 +54,6 @@ def review_for(db: Session, listing: Listing, now: datetime) -> MileageReview | 
         review.status = "current" if current else "old"
         review.capture_date = photo.on
         review.photo_km = photo.km
-    elif evidence.photos:
-        # An undated reading is only a shortcut for manual entry.
-        review.status = "undated"
-        recent = max(evidence.photos, key=lambda p: p.document.uploaded_at)
-        review.photo_km = recent.value("odometer")
     return review
 
 

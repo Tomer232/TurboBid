@@ -2736,6 +2736,14 @@
             "title": "Language",
             "type": "string"
           },
+          "more": {
+            "description": "Spec 058 SA-1: the exact matches after the first five, in the same order; empty when `results` has fewer than five",
+            "items": {
+              "$ref": "#/components/schemas/FindResultOut"
+            },
+            "title": "More",
+            "type": "array"
+          },
           "notices": {
             "description": "Spec 050.2: plain text caveats and ignored wishes",
             "items": {
@@ -7974,6 +7982,71 @@
       }
     },
     "/api/v1/listings/{listing_id}": {
+      "delete": {
+        "description": "The seller deletes the listing for good, in any status, bids and all. Its files and\nagent-service data are removed after the commit, best effort.",
+        "operationId": "delete_listing_api_v1_listings__listing_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_owner"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Delete Listing",
+        "tags": [
+          "listings"
+        ]
+      },
       "get": {
         "description": "Read one public auction's car card, badge reasons and coverage, and registry date.\n\nGrey means no evidence. Treat seller statements as unverified.",
         "operationId": "get_listing",

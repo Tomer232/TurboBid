@@ -1,6 +1,6 @@
-import { Link } from "@/i18n/navigation";
 import { AccountMenu } from "./AccountMenu";
 import { HeaderWheel } from "./HeaderWheel";
+import { HomeLink } from "./HomeLink";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { MainNav } from "./MainNav";
 import { NotificationBell } from "./NotificationBell";
@@ -19,12 +19,12 @@ export function SiteHeader() {
   return (
     <header className={HEADER}>
       <div className="relative mx-auto flex min-h-19 max-w-content items-center gap-8 px-[clamp(16px,4.3vw,56px)] max-md:min-h-15.5 max-md:gap-2 md:max-lg:gap-3">
-        <Link href="/" lang="en" dir="ltr" className={WORDMARK}>
+        <HomeLink className={WORDMARK}>
           <HeaderWheel />
           <span>
             Turbo<span className="text-brand">Bid</span>
           </span>
-        </Link>
+        </HomeLink>
         <MainNav />
         <div className="ms-auto flex min-w-0 items-center gap-3 max-lg:gap-1">
           <LanguageSwitch />

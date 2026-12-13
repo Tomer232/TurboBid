@@ -1602,6 +1602,11 @@ class FindOut(BaseModel):
     language: Locale = Field(description="The language the request is written in")
     ranking: Literal["blended", "trust_only"]
     results: list[FindResultOut] = Field(description="At most 5, best first, exact matches only")
+    more: list[FindResultOut] = Field(
+        default_factory=list,
+        description="Spec 058 SA-1: the exact matches after the first five, in the same order; "
+        "empty when `results` has fewer than five",
+    )
     criteria: list[FindCriterion] = Field(
         default_factory=list,
         description="Spec 050.2: conditions beyond `filters` that were applied, preferences "

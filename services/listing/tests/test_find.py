@@ -253,6 +253,7 @@ def test_fb4_no_candidates_returns_no_results_and_no_card_call(client, agent, db
         "language": "he",
         "ranking": "trust_only",
         "results": [],
+        "more": [],
     }
     assert agent.card_requests == []
     [stored] = stored_requests(db)
@@ -280,6 +281,7 @@ def test_024_ac8_a_sell_intent_searches_nothing_and_is_stored(
         "language": "en",
         "ranking": "trust_only",
         "results": [],
+        "more": [],
     }
     assert agent.card_requests == []
     [stored] = stored_requests(db)
@@ -327,6 +329,89 @@ def test_fb5_fb7_blended_top_five_with_browse_cards(
     assert stored.filters == {"fuel": ["petrol"]}
     assert (stored.language, stored.ranking, stored.status) == ("en", "blended", "ok")
     assert stored.text == "family car, automatic"
+
+
+# ---------- spec 058: every match after the first five ----------
+
+
+def eight_cars_in_trust_order(client, engine, add_vehicle) -> list[str]:
+    """Eight live cars whose trust rank follows the order they were made in."""
+    sign_up(client)
+    ids = [live_car(client, engine, add_vehicle, f"100000{i}") for i in range(1, 9)]
+    with engine.begin() as conn:
+        for rank_key, listing_id in zip(range(8, 0, -1), ids, strict=True):
+            conn.exec_driver_sql(
+                "UPDATE listing.listings SET rank_key = %(rank)s WHERE id = %(id)s",
+                {"rank": rank_key, "id": listing_id},
+            )
+    return ids
+
+
+def shown_ids(found: list[dict]) -> list[str]:
+    return [result["listing"]["id"] for result in found]
+
+
+def test_058_ac1_more_continues_the_blended_order_after_five(
+    client, engine, add_vehicle, agent, clock, no_listing_limit
+):
+    """AC-1 / SA-1: the eighth by trust rank is first by card similarity, so the blend puts
+    it fourth; `results` holds ranks 1 to 5, `more` ranks 6 to 8, each with its "why" line."""
+    ids = eight_cars_in_trust_order(client, engine, add_vehicle)
+    agent.query = "quiet"
+    agent.filters = {"fuel": ["petrol"]}
+    agent.card_order = [ids[7], *ids[:7]]
+
+    body = find_cars(client).json()
+
+    assert body["ranking"] == "blended"
+    blended = [ids[0], ids[1], ids[2], ids[7], ids[3], ids[4], ids[5], ids[6]]
+    assert shown_ids(body["results"]) == blended[:5]
+    assert shown_ids(body["more"]) == blended[5:]
+    assert all(result["why"] for result in body["results"] + body["more"])
+    browse = {item["id"]: item for item in client.get("/api/v1/listings").json()["items"]}
+    assert all(result["listing"] == browse[result["listing"]["id"]] for result in body["more"])
+
+
+def test_058_ac1_more_follows_trust_order_when_card_ranking_fails(
+    client, engine, add_vehicle, agent, no_listing_limit
+):
+    """AC-1 / SA-3: with card ranking failing, `results` and `more` are one trust order."""
+    ids = eight_cars_in_trust_order(client, engine, add_vehicle)
+    agent.query = "quiet"
+    agent.cards_status = 503
+
+    body = find_cars(client).json()
+
+    assert body["ranking"] == "trust_only"
+    assert shown_ids(body["results"]) == ids[:5]
+    assert shown_ids(body["more"]) == ids[5:]
+
+
+def test_058_ac2_fewer_than_five_matches_have_no_more(
+    client, engine, add_vehicle, agent, no_listing_limit
+):
+    """AC-2 / SA-2: four matches are all in `results`; `more` is empty."""
+    sign_up(client)
+    for plate in ("1000001", "1000002", "1000003", "1000004"):
+        live_car(client, engine, add_vehicle, plate)
+
+    body = find_cars(client).json()
+
+    assert len(body["results"]) == 4
+    assert body["more"] == []
+
+
+def test_058_ac3_stored_result_ids_are_the_five_results_only(
+    client, engine, add_vehicle, agent, db, no_listing_limit
+):
+    """AC-3 / SA-4: `result_ids` keeps only the ids shown in `results`."""
+    eight_cars_in_trust_order(client, engine, add_vehicle)
+
+    body = find_cars(client).json()
+
+    assert len(body["more"]) == 3
+    [stored] = stored_requests(db)
+    assert stored.result_ids == shown_ids(body["results"])
 
 
 # ---------- failures: AC-7 ----------

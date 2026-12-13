@@ -32,8 +32,8 @@ test.describe("Photo Finish: one paper theme", () => {
 
 test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first ranked car", () => {
   const copy = {
-    en: { region: "On sale now", bid: "High bid", left: "Time left", name: "Mazda 3 Sport 2019" },
-    he: { region: "במכירה עכשיו", bid: "ההצעה הגבוהה", left: "זמן שנותר", name: "Mazda 3 Sport 2019" },
+    en: { region: "On sale now", bid: "High bid", left: "Time left", name: "Mazda 3 Sport 2019", captions: ["Seller", "Vehicle"] },
+    he: { region: "במכירה עכשיו", bid: "ההצעה הגבוהה", left: "זמן שנותר", name: "Mazda 3 Sport 2019", captions: ["שקיפות", "הרכב"] },
   };
 
   for (const [locale, text] of Object.entries(copy)) {
@@ -55,6 +55,7 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
       const pair = masthead.locator("[data-badge-mark]").first().locator("..");
       await expect(pair).toHaveCSS("border-inline-start-width", "1px");
       expect(await pair.evaluate((group) => parseFloat(getComputedStyle(group).paddingInlineStart))).toBeGreaterThanOrEqual(16);
+      await expect(masthead.locator("[data-badge-caption]")).toHaveText(text.captions);
     });
 
     test(`RV-3, 051e: ${locale} keeps both marks beside long figures on phone, desktop and beside chat`, async ({ page, request }) => {
@@ -81,29 +82,43 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
           await page.getByRole("button", { name: locale === "he" ? "חזרה לכל המכירות" : "Back to all auctions" }).click();
           await expect(page.getByTestId("conversation")).toBeVisible();
         }
-        const boxes = await masthead.locator("dd > span, [data-badge-mark] svg").evaluateAll((elements) =>
-          elements.map((element) => {
-            const { left, right, top, height } = element.getBoundingClientRect();
-            return { left, right, center: top + height / 2, height };
-          }),
-        );
-        expect(boxes).toHaveLength(4);
-        const column = await masthead.locator("dl").locator("..").boundingBox();
-        const inset = locale === "he" ? boxes[3].left - column!.x : column!.x + column!.width - boxes[3].right;
+        const measure = (selector: string) =>
+          masthead.locator(selector).evaluateAll((elements) =>
+            elements.map((element) => {
+              const { left, right, top, bottom, height } = element.getBoundingClientRect();
+              return { left, right, top, bottom, height, clipped: element.scrollWidth > element.clientWidth };
+            }),
+          );
+        // The price, the countdown, then each mark with its caption, in reading order.
+        const items = await measure("dd > span, [data-badge-mark]");
+        const marks = await measure("[data-badge-mark] svg");
+        const captions = await measure("[data-badge-caption]");
+        expect(items).toHaveLength(4);
+        const row = (await masthead.locator("dl").locator("..").boundingBox())!;
+        const figures = (await masthead.locator("dl").boundingBox())!;
+        // AC-2: the captions do not make the row taller than the price and time figures.
+        expect(row.height).toBeLessThanOrEqual(figures.height + 0.5);
+        const inset = locale === "he" ? items[3].left - row.x : row.x + row.width - items[3].right;
         expect(Math.abs(inset)).toBeLessThan(1);
-        const gap = locale === "he" ? boxes[2].left - boxes[3].right : boxes[3].left - boxes[2].right;
+        const gap = locale === "he" ? items[2].left - items[3].right : items[3].left - items[2].right;
         expect(gap).toBeGreaterThanOrEqual(width === 1900 ? 15 : 8);
         if (width === 1900) {
-          expect(boxes[2].height).toBeGreaterThanOrEqual(43);
-          expect(boxes[3].height).toBeGreaterThanOrEqual(47);
+          expect(marks[0].height).toBeGreaterThanOrEqual(35);
+          expect(marks[1].height).toBeGreaterThanOrEqual(39);
         }
-        for (const [index, box] of boxes.entries()) {
-          expect(box.height).toBeLessThanOrEqual(index < 2 ? 40 : 48);
-          expect(Math.abs(box.center - boxes[0].center)).toBeLessThan(2);
+        for (const [index, item] of items.entries()) {
+          expect(item.clipped).toBe(false);
+          // The price and the countdown each stay on one 40px line.
+          if (index < 2) expect(item.height).toBeLessThanOrEqual(40);
           if (index > 0) {
-            const previous = boxes[index - 1];
-            expect(locale === "he" ? previous.left - box.right : box.left - previous.right).toBeGreaterThan(0);
+            const previous = items[index - 1];
+            expect(locale === "he" ? previous.left - item.right : item.left - previous.right).toBeGreaterThan(0);
           }
+        }
+        for (const [index, caption] of captions.entries()) {
+          expect(caption.clipped).toBe(false);
+          expect(caption.top).toBeGreaterThanOrEqual(marks[index].bottom);
+          expect(caption.bottom).toBeLessThanOrEqual(figures.y + figures.height + 0.5);
         }
       }
       await masthead.getByRole("button", { name: locale === "he" ? "הרכב הבא" : "Next car" }).click();
