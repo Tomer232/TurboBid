@@ -10,7 +10,7 @@ import { getMyBids } from "@/lib/api/listing-browser";
 import type { MyBidOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
 import { EmptyItems, ItemRow } from "./ItemRow";
-import { useMyItems } from "./useMyItems";
+import { useLiveMyItems } from "./useLiveMyItems";
 
 export type Standing = "winning" | "outbid" | "won" | "lost";
 
@@ -56,10 +56,20 @@ function MyBidRow({ bid }: { bid: MyBidOut }) {
   );
 }
 
-/** W-6: the listings I bid on, most recent first, each winning, outbid, won or lost. */
+function listingOfBid(bid: MyBidOut) {
+  return bid.listing;
+}
+
+/** W-6: the listings I bid on, most recent first, each winning, outbid, won or lost. A bid
+ * or closure on one of them reads the list again: who leads is private, never inferred from
+ * the public feed's display names. */
 export function MyBids() {
   const t = useTranslations("my_bids");
-  const loaded = useMyItems(getMyBids);
+  const loaded = useLiveMyItems({
+    load: getMyBids,
+    listingOf: listingOfBid,
+    follows: ["bid.accepted", "auction.closed"],
+  });
   if (loaded === null) return null;
   if ("problem" in loaded) return <ProblemMessage problem={loaded.problem} />;
   if (loaded.items.length === 0) return <EmptyItems>{t("empty")}</EmptyItems>;

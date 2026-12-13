@@ -1,0 +1,371 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QuestionLanguageProvider } from "@/components/questions/QuestionLanguage";
+import { SellerListingView } from "@/components/seller/SellerListingView";
+import { SessionContext } from "@/components/session/SessionProvider";
+import { TIME_ZONE } from "@/i18n/format";
+import { MESSAGES, QUESTION_LANGUAGE_MESSAGES } from "@/i18n/messages";
+import type { Locale } from "@/i18n/routing";
+import type { MyBidPage, SellerListingDetailOut, UserOut } from "@/lib/api/types";
+import { LiveFeed } from "@/lib/live/feed";
+import { FakeEventSource, FakeTab, bidEvent, closedEvent, control } from "@/lib/live/testkit";
+import {
+  asCard,
+  draftListing,
+  LISTING_IDS,
+  liveListing,
+  myBid,
+  SELLER,
+  sellerLiveListing,
+  soldListing,
+} from "../../../test/fixtures.mjs";
+import { jsonResponse } from "../../../test/render";
+import { MyBids } from "./MyBids";
+import { MyListings } from "./MyListings";
+
+/** 056 Demo G: My bids, My listings and the seller view kept current from the tab's one
+ * live feed (a real LiveFeed on a fake EventSource) through the authorized reads only, against
+ * a fake listing-service whose answers the test can hold back and release late. */
+
+const feedHarness = vi.hoisted(() => ({ feed: null as unknown }));
+vi.mock("@/lib/live/feed", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/live/feed")>();
+  return { ...actual, liveFeed: () => feedHarness.feed };
+});
+
+const NOW = Date.parse("2026-12-05T10:00:00Z");
+// Same public name as the bidder in every feed event: leadership must never follow from it.
+const BUYER: UserOut = { id: "7d1c3f3e-0000-4000-8000-000000000002", display_name: "Dana", locale: "en" };
+const OTHER_BUYER: UserOut = { id: "7d1c3f3e-0000-4000-8000-000000000003", display_name: "Noa", locale: "en" };
+const SELLER_USER: UserOut = { ...SELLER, locale: "en" };
+const LIVE_ID = LISTING_IDS.live;
+const live = liveListing(NOW);
+
+interface Service {
+  myBids: MyBidPage;
+  /** Rows as `GET /users/me/listings` sends them. */
+  myListings: object[];
+  seller: SellerListingDetailOut;
+  down: boolean;
+  /** Reads wait in `held`, each with the answer as of its arrival, until released. */
+  hold: boolean;
+}
+
+let service: Service;
+let held: (() => void)[];
+let requests: { url: string; method: string }[];
+let sources: FakeEventSource[];
+let tab: FakeTab;
+
+function bidsPage(standing: "winning" | "outbid" | "won" | "lost"): MyBidPage {
+  const closed = standing === "won" || standing === "lost";
+  const listing = closed ? { ...live, status: "closed" as const, bid_count: 3, outcome: "sold" as const } : { ...live, bid_count: standing === "winning" ? 2 : 3 };
+  const bid = myBid(listing, {
+    isHighestBidder: standing === "winning" || standing === "won",
+    isWinner: closed ? standing === "won" : null,
+    amount: 72500,
+  });
+  return { items: [bid], total: 1 };
+}
+
+function serveListingService() {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    requests.push({ url, method });
+    if (service.down) throw new TypeError("Failed to fetch");
+    if (method === "DELETE") return jsonResponse(204);
+    let body: unknown = service.seller;
+    if (url.includes("/users/me/bids")) body = service.myBids;
+    else if (url.includes("/users/me/listings")) body = { items: service.myListings, page: 1, page_size: 100, total: service.myListings.length };
+    const response = jsonResponse(200, body);
+    if (service.hold) return new Promise<Response>((resolve) => held.push(() => resolve(response)));
+    return response;
+  });
+}
+
+const reads = (path: string) => requests.filter(({ url, method }) => method === "GET" && url.includes(path)).length;
+const privateReads = () => requests.filter(({ url }) => url.includes("/users/me/")).length;
+const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
+
+async function releaseHeld() {
+  const waiting = held;
+  held = [];
+  for (const release of waiting) release();
+  await settle();
+}
+
+function App({ user, locale = "en", children }: { user: UserOut | null; locale?: Locale; children: ReactNode }) {
+  return (
+    <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone={TIME_ZONE}>
+      <SessionContext.Provider value={{ user, setUser: () => {} }}>
+        <QuestionLanguageProvider catalogues={QUESTION_LANGUAGE_MESSAGES}>{children}</QuestionLanguageProvider>
+      </SessionContext.Provider>
+    </NextIntlClientProvider>
+  );
+}
+
+async function sendLive(type: string, data: object) {
+  act(() => sources.at(-1)!.send(type, data));
+  await settle();
+}
+
+const standingText = () => document.querySelector("[data-standing]")?.textContent;
+const ui = (locale: Locale) => MESSAGES[locale] as unknown as {
+  my_bids: { standing: Record<string, string> };
+  listing_status: Record<string, string>;
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  service = {
+    myBids: bidsPage("winning"),
+    myListings: [asCard(sellerLiveListing(NOW)), asCard(draftListing(NOW))],
+    seller: sellerLiveListing(NOW),
+    down: false,
+    hold: false,
+  };
+  held = [];
+  requests = [];
+  sources = [];
+  tab = new FakeTab();
+  feedHarness.feed = new LiveFeed({
+    url: "/api/listing/live/events",
+    openSource: (url) => {
+      const source = new FakeEventSource(url);
+      sources.push(source);
+      return source;
+    },
+    visibility: tab,
+  });
+  serveListingService();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("my bids follow the live feed (056 G1, W-6)", () => {
+  for (const locale of ["en", "he"] as const) {
+    it(`${locale}: another bid and then the closure change the standing through the private read only`, async () => {
+      render(<App user={BUYER} locale={locale}><MyBids /></App>);
+      await settle();
+      await sendLive("ready", control("40"));
+      const startReads = reads("/users/me/bids");
+      expect(standingText()).toBe(ui(locale).my_bids.standing.winning);
+
+      service.myBids = bidsPage("outbid");
+      await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+      expect(standingText()).toBe(ui(locale).my_bids.standing.outbid);
+      expect(reads("/users/me/bids")).toBe(startReads + 1);
+
+      service.myBids = bidsPage("lost");
+      await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "42" }));
+      expect(standingText()).toBe(ui(locale).my_bids.standing.lost);
+      // No public read per row, one connection for the tab.
+      expect(requests.every(({ url }) => url.includes("/users/me/bids"))).toBe(true);
+      expect(sources).toHaveLength(1);
+    });
+  }
+
+  it("a replay or a bid the last read already holds asks for nothing; a closed row is not followed", async () => {
+    service.myBids = { items: [...bidsPage("winning").items, ...bidsPage("won").items.map((bid) => ({ ...bid, listing: asCard(soldListing(NOW)) }))], total: 2 };
+    render(<App user={BUYER}><MyBids /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+    const before = reads("/users/me/bids");
+
+    await sendLive("bid.accepted", bidEvent(2, { listing_id: LIVE_ID, cursor: "41" }));
+    await sendLive("bid.accepted", bidEvent(5, { listing_id: LISTING_IDS.sold, cursor: "42" }));
+    expect(reads("/users/me/bids")).toBe(before);
+  });
+
+  it("a burst during a read in flight makes one more read, and answers land in order", async () => {
+    render(<App user={BUYER}><MyBids /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+    const before = reads("/users/me/bids");
+
+    service.hold = true;
+    service.myBids = bidsPage("outbid");
+    await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+    service.myBids = bidsPage("winning");
+    await sendLive("bid.accepted", bidEvent(4, { listing_id: LIVE_ID, cursor: "42" }));
+    await sendLive("bid.accepted", bidEvent(5, { listing_id: LIVE_ID, cursor: "43" }));
+    expect(reads("/users/me/bids")).toBe(before + 1);
+
+    service.myBids = { items: [myBid({ ...live, bid_count: 5 }, { isHighestBidder: false, isWinner: null, amount: 74000 })], total: 1 };
+    await releaseHeld(); // the older answer (outbid) first, then the queued read starts
+    expect(standingText()).toBe("Outbid");
+    expect(reads("/users/me/bids")).toBe(before + 2);
+    await releaseHeld();
+    expect(standingText()).toBe("Outbid");
+    expect(document.body).toHaveTextContent("Your highest bid ₪74,000");
+  });
+
+  it("drops a late answer after sign-out and reads nothing private afterwards", async () => {
+    const { rerender } = render(<App user={BUYER}><MyBids /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+
+    service.hold = true;
+    await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+    rerender(<App user={null}><MyBids /></App>);
+    await releaseHeld();
+    expect(screen.queryByRole("listitem")).toBeNull();
+
+    const before = privateReads();
+    act(() => tab.show("hidden"));
+    act(() => tab.show("visible"));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(privateReads()).toBe(before);
+  });
+
+  it("never shows one account's answer to the next", async () => {
+    const { rerender } = render(<App user={BUYER}><MyBids /></App>);
+    await settle();
+    service.hold = true;
+    await sendLive("ready", control("40"));
+    service.myBids = { items: [], total: 0 };
+    rerender(<App user={OTHER_BUYER}><MyBids /></App>);
+    await releaseHeld(); // BUYER's held answers, then OTHER_BUYER's own
+    await releaseHeld();
+    expect(screen.queryByRole("listitem")).toBeNull();
+    expect(screen.getByText("You have not bid on a car yet.")).toBeInTheDocument();
+  });
+
+  it("recovers on reset and on the tab's return, and polls every 5 s only while the stream is down", async () => {
+    render(<App user={BUYER}><MyBids /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+    let before = reads("/users/me/bids");
+
+    await sendLive("reset", control("41"));
+    expect(reads("/users/me/bids")).toBe(before + 1);
+
+    act(() => tab.show("hidden"));
+    before = reads("/users/me/bids");
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(reads("/users/me/bids")).toBe(before);
+    act(() => tab.show("visible"));
+    await settle();
+    expect(reads("/users/me/bids")).toBe(before + 1);
+
+    await sendLive("ready", control("42"));
+    before = reads("/users/me/bids");
+    service.myBids = bidsPage("outbid");
+    act(() => sources.at(-1)!.fail(0));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(reads("/users/me/bids")).toBe(before + 1);
+    expect(standingText()).toBe("Outbid");
+    await sendLive("ready", control("43"));
+    before = reads("/users/me/bids");
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(reads("/users/me/bids")).toBe(before);
+  });
+
+  it("keeps the last list when a later read fails, and still shows a failed first read", async () => {
+    render(<App user={BUYER}><MyBids /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+    service.down = true;
+    await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+    expect(standingText()).toBe("Winning");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    service.down = false;
+    service.myBids = bidsPage("outbid");
+    await act(() => vi.advanceTimersByTimeAsync(5_000)); // the failed read is retried
+    expect(standingText()).toBe("Outbid");
+  });
+
+  it("shows the problem when the first read fails", async () => {
+    service.down = true;
+    render(<App user={BUYER}><MyBids /></App>);
+    await settle();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+});
+
+describe("my listings follow closures (056 G1, W-4)", () => {
+  const closedRow = () => ({ ...asCard(sellerLiveListing(NOW)), status: "closed" as const, outcome: "sold" as const });
+
+  for (const locale of ["en", "he"] as const) {
+    it(`${locale}: a closing auction changes its status in place; a bid asks for nothing`, async () => {
+      render(<App user={SELLER_USER} locale={locale}><MyListings /></App>);
+      await settle();
+      await sendLive("ready", control("40"));
+      const before = reads("/users/me/listings");
+      const status = () => screen.getAllByRole("listitem")[0].querySelector("[data-status]")?.textContent;
+      expect(status()).toBe(ui(locale).listing_status.live);
+
+      await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+      expect(reads("/users/me/listings")).toBe(before);
+
+      service.myListings = [closedRow(), asCard(draftListing(NOW))];
+      await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "42" }));
+      expect(status()).toBe(ui(locale).listing_status.closed);
+      expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    });
+  }
+
+  it("keeps an open delete dialog and its focus through a refresh", async () => {
+    render(<App user={SELLER_USER}><MyListings /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+    const draftRow = screen.getAllByRole("listitem")[1];
+    fireEvent.click(within(draftRow).getByRole("button", { name: /Delete/ }));
+    await settle();
+    const dialog = screen.getByRole("dialog");
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    act(() => cancel.focus());
+
+    service.myListings = [closedRow(), asCard(draftListing(NOW))];
+    await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(document.activeElement).toBe(cancel);
+  });
+
+  it("a read that started before a delete cannot bring the listing back", async () => {
+    render(<App user={SELLER_USER}><MyListings /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+
+    service.hold = true;
+    await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+    service.hold = false;
+    fireEvent.click(within(screen.getAllByRole("listitem")[0]).getByRole("button", { name: /Delete/ }));
+    await settle();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete listing" }));
+    await settle();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+
+    await releaseHeld(); // the pre-delete answer still lists it
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("listitem")).toHaveTextContent(draftListing(NOW).title.en);
+  });
+});
+
+describe("the seller view follows its auction's closure (056 G1, W-3)", () => {
+  it("re-reads the owner view when the auction closes, not on a bid", async () => {
+    render(<App user={SELLER_USER}><SellerListingView listingId={LIVE_ID} /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+    const before = reads(`/listings/${LIVE_ID}`);
+    expect(screen.getByRole("heading", { level: 1 }).parentElement?.querySelector("[data-status]")).toHaveTextContent("Live");
+
+    await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+    expect(reads(`/listings/${LIVE_ID}`)).toBe(before);
+
+    service.seller = { ...sellerLiveListing(NOW), status: "closed", outcome: "sold" };
+    await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "42" }));
+    expect(reads(`/listings/${LIVE_ID}`)).toBe(before + 1);
+    expect(screen.getByRole("heading", { level: 1 }).parentElement?.querySelector("[data-status]")).toHaveTextContent("Closed");
+    // Closed: nothing left to follow.
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(reads(`/listings/${LIVE_ID}`)).toBe(before + 1);
+  });
+});
