@@ -321,3 +321,91 @@ test.describe("059B B4: every width, both languages", () => {
     }
   }
 });
+
+/** The masthead at 1366px on a controlled clock, the pointer outside it, showing `car`. */
+async function openHeldTest(page: Page, locale: keyof typeof COPY, car: "live" | "endingSoon") {
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.clock.install();
+  await page.goto(`/${locale}`);
+  await page.waitForLoadState("networkidle");
+  if (car === "endingSoon") await masthead(page, locale).getByRole("button", { name: COPY[locale].next }).click();
+  await expect(carLink(page)).toHaveAttribute("data-listing", LISTING_IDS[car]);
+  await page.mouse.move(1, 1);
+}
+
+/** The car on show ends 30 minutes after the fixtures load. */
+async function endTheEndingSoonCar(page: Page) {
+  await page.clock.fastForward("31:00");
+  await expect(page.locator(`[data-listing="${LISTING_IDS.endingSoon}"]`)).toHaveCount(0);
+}
+
+async function expectRotationWithin(page: Page, ms: number) {
+  const before = await shownId(page);
+  await page.clock.runFor(ms);
+  await expect.poll(() => shownId(page)).not.toBe(before);
+}
+
+function activeIsBody(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.activeElement === document.body);
+}
+
+for (const locale of ["en", "he"] as const) {
+  test.describe(`059B RC-3 ${locale}: a focused control removed with its car leaves no hold`, () => {
+    test.beforeEach(async ({ request }) => resetApi(request, { extraLive: 7 }));
+
+    for (const [control, locate] of [
+      ["Ask", (page: Page) => page.locator("[data-ask-listing]")],
+      ["the car's link", carLink],
+    ] as const) {
+      test(`${control}: rotation resumes 5 s later with no further input`, async ({ page }) => {
+        await openHeldTest(page, locale, "endingSoon");
+        await locate(page).focus();
+        await endTheEndingSoonCar(page);
+        expect(await activeIsBody(page)).toBe(true);
+        await expectRotationWithin(page, 5100);
+      });
+    }
+
+    test("a focused bar removed while the car on show stays: rotation resumes", async ({ page }) => {
+      await openHeldTest(page, locale, "live");
+      const bars = masthead(page, locale).getByRole("button", { name: COPY[locale].show });
+      await bars.nth(1).focus();
+      await endTheEndingSoonCar(page);
+      await expect(carLink(page)).toHaveAttribute("data-listing", LISTING_IDS.live);
+      expect(await activeIsBody(page)).toBe(true);
+      await expectRotationWithin(page, 5100);
+    });
+
+    test("a focused Ask whose car stays keeps its focus and its hold when another car ends", async ({ page }) => {
+      await openHeldTest(page, locale, "live");
+      const ask = page.locator("[data-ask-listing]");
+      await ask.focus();
+      await endTheEndingSoonCar(page);
+      await expect(ask).toBeFocused();
+      await page.clock.runFor(20000);
+      expect(await shownId(page)).toBe(LISTING_IDS.live);
+    });
+
+    test("after the loss, Tab lands inside the page, and leaving again lets rotation resume", async ({ page }) => {
+      await openHeldTest(page, locale, "endingSoon");
+      await page.locator("[data-ask-listing]").focus();
+      await endTheEndingSoonCar(page);
+      await page.keyboard.press("Tab");
+      expect(await activeIsBody(page)).toBe(false);
+      await page.locator("#all-auctions").evaluate((element) => {
+        element.setAttribute("tabindex", "-1");
+        (element as HTMLElement).focus();
+      });
+      await expectRotationWithin(page, 5100);
+    });
+
+    test("after the loss, a click outside leaves rotation running", async ({ page }) => {
+      await openHeldTest(page, locale, "endingSoon");
+      await page.locator("[data-ask-listing]").focus();
+      await endTheEndingSoonCar(page);
+      await page.locator("#all-auctions").click();
+      await page.mouse.move(1, 1);
+      await expectRotationWithin(page, 5100);
+    });
+  });
+}

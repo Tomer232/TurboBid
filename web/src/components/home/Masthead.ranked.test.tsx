@@ -205,6 +205,41 @@ describe("059B RC-1: up to seven ranked live cars", () => {
   });
 });
 
+describe("059B RC-3: focus holds the carousel only while it is inside", () => {
+  it("a focused Ask that leaves with its car releases the hold, though no blur arrives", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Masthead listings={[{ ...first, ends_at: new Date(NOW + 3000).toISOString() }, second, third]} />);
+    act(() => askLink().focus());
+    advance(3000);
+    expect(shownName()).toBe(carName(2002));
+    expect(document.activeElement).toBe(document.body);
+    advance(5000);
+    expect(shownName()).toBe(carName(2003));
+  });
+
+  it("a focused bar removed by a refresh releases the hold while the shown car stays", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Refreshing first={[first, second, third]} />);
+    act(() => screen.getByRole("button", { name: `Show ${carName(2003)}` }).focus());
+    act(() => refresh([first, second]));
+    expect(shownName()).toBe(carName(2001));
+    expect(document.activeElement).toBe(document.body);
+    advance(5000);
+    expect(shownName()).toBe(carName(2002));
+  });
+
+  it("focus that survives a refresh keeps holding", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Refreshing first={[first, second, third]} />);
+    const ask = askLink();
+    act(() => ask.focus());
+    act(() => refresh([first, second]));
+    expect(ask).toHaveFocus();
+    advance(20000);
+    expect(shownName()).toBe(carName(2001));
+  });
+});
+
 describe("059B RC-2: one link over the whole feature", () => {
   it("B2: the name is the car's only link, stretched over the masthead; every control is separate", () => {
     renderInApp(<Masthead listings={rankedCars(3)} />);
