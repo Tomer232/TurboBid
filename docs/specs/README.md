@@ -4,6 +4,8 @@ How `docs/requirements.md` is cut into buildable specs, in what order, and the c
 
 ## Specs and order
 
+[060 · Israeli model comparisons](060-registry-insights.md) is ready. Extends 014 and 016 across listing, agent and web.
+
 [051 · Seller disclosure and vehicle history](051-disclosure-and-vehicle-history.md) is specified in five build packages. Start with [051a](051/a-evaluation.md) and follow the dependency table. Product decisions are recorded in [ADR 011](../adr/011-disclosure-and-vehicle-history.md).
 
 ```mermaid
