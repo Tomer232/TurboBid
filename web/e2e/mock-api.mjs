@@ -7,7 +7,9 @@
 // GET of a listing path with its query (spec 059 B3, no fan-out). POST /__evaluate stands in for a
 // later 051 evaluation of a listing (spec 051e browser tests). POST /__notifications sets a
 // user's notifications and arms failures of the list; GET /__notification_reads lists every
-// mark-read request (spec 061 U6.4).
+// mark-read request (spec 061 U6.4). The public live feed and its /__live/* controls are in
+// mock-live-feed.mjs (056 Demo F, G and H); a reset with `liveFeed: { enabled: true }` turns it on.
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
   asCard,
@@ -43,6 +45,7 @@ import {
   soldListing,
   USERS,
 } from "../test/fixtures.mjs";
+import { MockLiveFeed } from "./mock-live-feed.mjs";
 
 const PORT = Number(process.env.MOCK_API_PORT ?? 4010);
 const PREFIX = "/api/v1";
@@ -61,6 +64,11 @@ const PHOTO = Buffer.from(
 );
 
 let state;
+const liveFeed = new MockLiveFeed({
+  findListing: (id) => state.listings.find((listing) => listing.id === id),
+  addLiveListing: addPublishedListing,
+  highestBidder: (id) => state.bids[id]?.[0]?.bidder,
+});
 
 /** `count` photos of a listing, the first one its cover. */
 function photosOf(listingId, count) {
@@ -83,6 +91,25 @@ function extraLiveListings(now, count) {
       photos: photosOf(id, 1),
     };
   });
+}
+
+/** A new live car with one photo for `POST /__live/publish`, ending in two days. */
+function addPublishedListing({ title, car, starting_price: startingPrice } = {}) {
+  const now = Date.now();
+  const id = randomUUID();
+  const base = asSellerView(endingSoonListing(now));
+  const listing = {
+    ...base,
+    id,
+    title: title ?? { he: "רכב שעלה עכשיו", en: "Just published car" },
+    car: { ...base.car, ...car },
+    starting_price: startingPrice ?? base.starting_price,
+    minimum_bid: startingPrice ?? base.minimum_bid,
+    ends_at: new Date(now + 2 * DAY_MS).toISOString(),
+    photos: photosOf(id, 1),
+  };
+  state.listings.push(listing);
+  return listing;
 }
 
 /** Restores the fixtures. `extraLive` adds that many live cars after them, `noLive` leaves the
@@ -361,7 +388,7 @@ async function placeBid(request, response, listing) {
   state.bidCalls.push({ listing_id: listing.id, amount });
   if (amount > MAXIMUM_BID) return problem(response, 422, "bid_too_high", { maximum_bid: MAXIMUM_BID });
   if (amount < listing.minimum_bid) return problem(response, 409, "bid_too_low", { minimum_bid: listing.minimum_bid });
-  const bid = { id: `bid-${Date.now()}`, amount, created_at: new Date().toISOString(), bidder: { display_name: user.display_name } };
+  const bid = { id: randomUUID(), amount, created_at: new Date().toISOString(), bidder: { display_name: user.display_name } };
   state.bids[listing.id] = [bid, ...(state.bids[listing.id] ?? [])];
   Object.assign(listing, {
     current_price: amount,
@@ -369,6 +396,7 @@ async function placeBid(request, response, listing) {
     bid_count: listing.bid_count + 1,
     reserve_met: listing.has_reserve ? true : undefined,
   });
+  liveFeed.bidAccepted(listing, bid);
   send(response, 201, { id: bid.id, listing_id: listing.id, amount, created_at: bid.created_at, current_price: amount, minimum_bid: listing.minimum_bid, bid_count: listing.bid_count });
 }
 
@@ -1171,7 +1199,9 @@ async function route(request, response) {
   const method = request.method;
 
   if (path === "/__reset" && method === "POST") {
-    reset(await readJson(request));
+    const options = await readJson(request);
+    reset(options);
+    liveFeed.reset(options.liveFeed);
     return send(response, 204);
   }
   if (path === "/__evaluate" && method === "POST") {
@@ -1186,8 +1216,10 @@ async function route(request, response) {
     return send(response, 204);
   }
   if (path === "/__notification_reads") return send(response, 200, state.notificationReads);
+  if (path.startsWith("/__live/")) return liveFeed.control(request, response, path);
   if (!path.startsWith(PREFIX)) return problem(response, 404, "not_found");
   const apiPath = path.slice(PREFIX.length);
+  if (liveFeed.handle(request, response, apiPath, url)) return;
   const user = sessionUser(request);
   if (method === "GET" && apiPath.startsWith("/listings")) state.listingReads.push(`${apiPath}${url.search}`);
 
