@@ -8,6 +8,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from starlette.routing import BaseRoute, Match
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tb_common.errors import problem_response
@@ -21,6 +22,56 @@ from tb_common.request_id import (
 log = logging.getLogger("tb_common.access")
 
 DEFAULT_MAX_BODY = 64 * 1024
+UNMATCHED_ROUTE = "unmatched"
+
+
+# Path parameters whose values are private (ADR 015). A failure on a route that takes
+# one may quote the value, in its message or in the SQL parameters of a chained cause.
+PRIVATE_PATH_PARAMS = frozenset({"plate"})
+
+
+def matched_route(scope: Scope) -> BaseRoute | None:
+    """The route a request belongs to, matched against the app's routes when the request
+    was refused before routing, by the body limit for example."""
+    route = scope.get("route")
+    if route is not None:
+        return route
+    router = getattr(scope.get("app"), "router", None)
+    partial = None
+    for candidate in getattr(router, "routes", []):
+        match, _ = candidate.matches(scope)
+        if match is Match.FULL:
+            return candidate
+        if match is Match.PARTIAL and partial is None:
+            partial = candidate
+    return partial
+
+
+def route_label(scope: Scope) -> str:
+    """The route template a request belongs to, such as /registry/plates/{plate}.
+
+    The access log records this instead of the request path, so path values such as a
+    typed plate never reach the logs (ADR 015).
+    """
+    return getattr(matched_route(scope), "path", None) or UNMATCHED_ROUTE
+
+
+def takes_private_value(scope: Scope) -> bool:
+    """Whether the request's route has a private path parameter, such as a plate."""
+    convertors = getattr(matched_route(scope), "param_convertors", {})
+    return not PRIVATE_PATH_PARAMS.isdisjoint(convertors)
+
+
+def log_unhandled_error(scope: Scope, error: Exception) -> None:
+    """Log an unhandled error with its traceback, except on routes with a private path
+    parameter, where only the error type and route are kept."""
+    if takes_private_value(scope):
+        log.error(
+            "unhandled error",
+            extra={"exc_type": type(error).__name__, "route": route_label(scope)},
+        )
+    else:
+        log.error("unhandled error", exc_info=error)
 
 
 class RequestIdMiddleware:
@@ -58,8 +109,8 @@ class RequestIdMiddleware:
 
         try:
             await self.app(scope, receive, send_wrapper)
-        except Exception:
-            log.exception("unhandled error")
+        except Exception as error:
+            log_unhandled_error(scope, error)
             if status_holder["started"]:
                 raise
             response = problem_response(
@@ -71,7 +122,7 @@ class RequestIdMiddleware:
                 "request",
                 extra={
                     "method": scope.get("method"),
-                    "path": scope.get("path"),
+                    "route": route_label(scope),
                     "status": status_holder["status"],
                     "duration_ms": round((time.perf_counter() - started) * 1000, 1),
                 },
