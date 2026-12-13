@@ -31,7 +31,7 @@ export function ListingCard({ listing, why, topMatch = false }: ListingCardProps
 
   const content = (
     <>
-      <div className="relative grid aspect-4/3 place-items-center overflow-hidden rounded-[2px] bg-surface-3 text-ink-muted">
+      <div className="relative grid aspect-4/3 place-items-center overflow-hidden rounded-photo bg-surface-3 text-ink-muted">
         {cover ? (
           <Image
             src={photoSource(cover.url)}

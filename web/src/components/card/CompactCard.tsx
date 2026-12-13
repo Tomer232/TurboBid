@@ -11,7 +11,7 @@ import { CardName } from "./CarSummary";
 
 // CD-6: the photo, 96x72, at the inline start.
 const PHOTO =
-  "relative grid h-18 w-24 flex-none place-items-center overflow-hidden rounded-[2px] bg-surface-3 text-center text-ink-muted";
+  "relative grid h-18 w-24 flex-none place-items-center overflow-hidden rounded-photo bg-surface-3 text-center text-ink-muted";
 
 /** CD-6: a live listing in a sidebar: the photo at the inline start, its name, the time left
  * as of the server's answer and the current bid, or the starting price, stacked beside it.

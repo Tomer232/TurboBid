@@ -6,7 +6,7 @@ import type { ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 
 const PILL =
-  "type-data flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-[2px] bg-ink px-2 py-1 text-surface-0";
+  "type-data flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-photo bg-ink px-2 py-1 text-surface-0";
 
 /** CD-1: below the photo, the time left as of the server's answer and the current bid, or the
  * starting price when there are no bids; a closed listing's outcome instead. */
