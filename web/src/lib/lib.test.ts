@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { browseQuery, countPanelFilters, findFiltersQuery, pageQuery } from "./browse-query";
+import { browseQuery, countPanelFilters, findFiltersQuery, navigationQuery, pageQuery } from "./browse-query";
 import { joinMakeAndModel, registryColour } from "./car";
 import { safeNextPath } from "./next-path";
 import { timeLeft } from "./time-left";
@@ -7,7 +7,6 @@ import { timeLeft } from "./time-left";
 describe("safeNextPath (W-5)", () => {
   it.each([
     ["/listings/abc", "/listings/abc"],
-    ["/listings/abc?y=1", "/listings/abc?y=1"],
     ["/he/listings/abc", "/listings/abc"],
     ["/en", "/"],
     ["//evil.example/path", "/"],
@@ -15,8 +14,25 @@ describe("safeNextPath (W-5)", () => {
     ["/\\evil.example", "/"],
     [undefined, "/"],
     [["/a", "/b"], "/"],
+    // 056 Demo B: the path is checked again once the language is gone.
+    ["/he//evil.example/path", "/"],
+    ["/en/\\evil.example", "/"],
+    ["/en/\t/evil.example", "/"],
+    ["/he\t//evil.example", "/"],
+    // Demo L F7: the list's own query travels; private values never do.
+    ["/he?status=closed", "/?status=closed"],
+    ["/en/?status=closed&sort=rank&green=seller", "/?status=closed&sort=rank&green=seller"],
+    ["/listings/abc?y=1", "/listings/abc"],
+    ["/listings/abc?plate=12345678&text=secret&handle=h&status=closed", "/listings/abc?status=closed"],
   ])("%s goes to %s", (raw, expected) => {
     expect(safeNextPath(raw)).toBe(expected);
+  });
+});
+
+describe("navigationQuery (Demo L F7, 056 Demo B)", () => {
+  it("keeps the list's filters, page and badges and drops anything private", () => {
+    const query = navigationQuery(new URLSearchParams("status=closed&page=2&green=seller&plate=1234567&text=hi&handle=x&open=n-1"));
+    expect(query.toString()).toBe("status=closed&page=2&green=seller");
   });
 });
 

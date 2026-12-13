@@ -1,4 +1,4 @@
-import { apiRequest, jsonBody } from "./request";
+import { apiExchange, apiRequest, jsonBody } from "./request";
 import type {
   AuctionAnswer,
   AwaitingReplyList,
@@ -27,6 +27,7 @@ import type {
   ReturnIntentCreatedOut,
   ReturnIntentIn,
   ReturnIntentOut,
+  SessionCheck,
   SellerListingDetailOut,
   SellerListingOut,
   SellerListingPage,
@@ -63,9 +64,13 @@ export function placeBid(listingId: string, amount: number): Promise<BidPlacedOu
   return apiRequest(`${listingPath(listingId)}/bids`, { method: "POST", ...jsonBody({ amount }) });
 }
 
-/** ADR 015: the page's one session check. A guest gets `{ user: null }`, never a 401. */
-export function getCurrentSession(): Promise<CurrentSessionOut> {
-  return apiRequest(`${BASE}/sessions/current`, { cache: "no-store" });
+/** ADR 015: the page's one session check. A guest gets `{ user: null }`, never a 401. 056 Demo
+ * B: its `X-Google-Sign-In` header says whether Google sign-in is configured; an old server
+ * without the header leaves the button to find out from its challenge. */
+export async function getCurrentSession(): Promise<SessionCheck> {
+  const { body, headers } = await apiExchange<CurrentSessionOut>(`${BASE}/sessions/current`, { cache: "no-store" });
+  const google = headers.get("X-Google-Sign-In");
+  return { user: body.user, googleSignIn: google === "enabled" || google === "disabled" ? google : "unknown" };
 }
 
 export function saveLanguage(locale: UserOut["locale"]): Promise<UserOut> {

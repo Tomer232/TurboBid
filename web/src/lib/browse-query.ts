@@ -26,6 +26,20 @@ export function browseQuery(
   return query;
 }
 
+/** Demo L F7, 056 Demo B: the part of a page's query that may travel in a sign-in's way back:
+ * the list's filters, its page and the badges, never typed text, a plate or a handle. */
+export function navigationQuery(params: URLSearchParams): URLSearchParams {
+  const query = new URLSearchParams();
+  for (const name of [...BROWSE_FILTERS, "page"]) {
+    const value = params.get(name);
+    if (value !== null && value.trim() !== "") query.set(name, value.trim());
+  }
+  for (const badge of BADGE_ORDER) {
+    if (params.getAll("green").includes(badge)) query.append("green", badge);
+  }
+  return query;
+}
+
 /** HM-8: how many panel filters the query sets. */
 export function countPanelFilters(query: URLSearchParams): number {
   return PANEL_FILTERS.filter((name) => query.has(name)).length;

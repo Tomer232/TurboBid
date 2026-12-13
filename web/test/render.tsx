@@ -3,7 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactElement } from "react";
 import { vi } from "vitest";
 import { QuestionLanguageProvider } from "@/components/questions/QuestionLanguage";
-import { SessionContext } from "@/components/session/SessionProvider";
+import { SessionContext, type Session } from "@/components/session/SessionProvider";
 import { TIME_ZONE } from "@/i18n/format";
 import { MESSAGES, QUESTION_LANGUAGE_MESSAGES } from "@/i18n/messages";
 import type { Locale } from "@/i18n/routing";
@@ -13,10 +13,17 @@ interface RenderOptions {
   locale?: Locale;
   /** Signed out by default. */
   user?: UserOut | null;
+  /** The session check has not answered yet: no user, signed in or out. */
+  sessionPending?: boolean;
+  /** The session check's Google header; left out, as from a server without it. */
+  googleSignIn?: Session["googleSignIn"];
+  unavailable?: boolean;
 }
 
 /** Renders a component the way the app does: with a locale's catalogue and a session. */
-export function renderInApp(ui: ReactElement, { locale = "en", user = null }: RenderOptions = {}) {
+export function renderInApp(ui: ReactElement, options: RenderOptions = {}) {
+  const { locale = "en", googleSignIn, unavailable, sessionPending = false } = options;
+  const user = sessionPending ? undefined : (options.user ?? null);
   const setUser = vi.fn();
   const result = render(
     <NextIntlClientProvider
@@ -24,7 +31,7 @@ export function renderInApp(ui: ReactElement, { locale = "en", user = null }: Re
       messages={MESSAGES[locale]}
       timeZone={TIME_ZONE}
     >
-      <SessionContext.Provider value={{ user, setUser }}>
+      <SessionContext.Provider value={{ user, unavailable, googleSignIn, setUser }}>
         <QuestionLanguageProvider catalogues={QUESTION_LANGUAGE_MESSAGES}>{ui}</QuestionLanguageProvider>
       </SessionContext.Provider>
     </NextIntlClientProvider>,
