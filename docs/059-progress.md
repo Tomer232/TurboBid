@@ -5,7 +5,7 @@ Scope is [059A–D](specs/059-home-and-selling.md), starting at `11972d2`. Each 
 | Assignment | Builder | Independent review |
 |---|---|---|
 | [A · Logo reset](specs/059/a-home-reset.md) | [#295](https://github.com/Tomer232/TurboBid/pull/295) merged as `3f64325` | Reviewed `6159352`. All 8 required checks passed, 15 green overall, zero unresolved threads |
-| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, Ask fixed at `77bf44f` | Local review passed. Independent 165/165 home and badge tests and 2/2 Chromium checks. All 15 checks passed, including 8 required. No unresolved review threads. |
+| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, held Ask fixed at `77bf44f` | X2 blocked by a rotation freeze on focus loss. Correction assigned. Earlier checks on `77bf44f` passed 165/165 home and badge tests, 2/2 Chromium checks and 15/15 CI jobs including 8 required. |
 | [C · Car chat and toggle](specs/059/c-car-chat.md) | [#296](https://github.com/Tomer232/TurboBid/pull/296) merged as `a8b267d` | Reviewed `ffa2bc5`, 62/62 focused tests passed independently. All 8 required checks passed, 15 green overall. Logo cancels pending Ask and clears one-use return. Retest car seven with B |
 | [D · Buyer answers](specs/059/d-buyer-answers.md) | [#297](https://github.com/Tomer232/TurboBid/pull/297) integrated main at `f6e345e` | Conflict resolved. Independent 176/176 unit and 6/6 Chromium checks. Seller privacy finding resolved. All 8 required checks passed, 15 green overall. Joint acceptance pending. |
 
@@ -16,6 +16,16 @@ Five Opus 5.5 medium assignments launched on separate branches. 059B owns only t
 Tomer authorized parallel work on A–D. Review each head separately, then check the integrated behavior of logo reset, Back scroll, the seventh vehicle's Ask control, chat toggling and buyer answers. Retest any affected behavior after resolving overlapping edits.
 
 ## Reports
+
+### 13 December · Combined web acceptance blocked on focus loss
+
+Local product candidate `99e5116` combines #297 `f6e345e`, #298 `77bf44f` and #299 `711a37c` in that order. Compare X3 against tree `9ea06e1751bbc008330949b3bf6094736bef551f`. The separate commit `f4f33c1` adds only the eleven X2 probes. The Builder reported 757 unit tests, 258 focused browser checks and all 437 existing Chromium tests passing on mocks. Static checks, build, both OpenAPI checks and the single migration heads passed. J1, J3, J4 and J5 passed the covered journeys.
+
+Independently reran all eleven probes on the production build with the local mock at 3871/4871 and no retries. Confirmed five passes and six failures. In HE and EN, focus Ask or the card link on the ending car, move the pointer away, advance 31 minutes, then wait 5.1 seconds. Focus moves to the body but rotation stays paused. Clicking outside also fails. Tabbing back in and out restores rotation. Held touch cancellation and the language-switch probe pass.
+
+The removed keyed child can miss the blur that resets the focus flag. The #298 owner has the correction. Keep the keys that prevent a held press switching cars. Verify the full [X2 rerun](specs/062/A-integration.md) on the corrected combination. Existing checks split the seven-car question and ranking scenarios, so J2 still needs one service question with a changed rank. Desktop mocks leave device behavior, 200% zoom, tooltip behavior after switching languages, offline recovery and restart unverified.
+
+X4 preview of #288 `2fb32b1` on the candidate merges cleanly to tree `d9e2037fbd9da612ffafa36b4b0d956c394a6f46`. Previewing the planning packet directly on the product candidate finds one conflict in 060. The registry decision and spec differ only in the ADR number. Assigned a local correction to keep 013 for selling and use 014 for registry throughout, including the module reference. Reapply and verify on the corrected product candidate.
 
 ### 13 December · Demo L state checks verified
 
