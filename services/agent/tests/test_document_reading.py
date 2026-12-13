@@ -1285,6 +1285,63 @@ def test_045_ac12_vin_transcribed_in_swapped_halves_verifies_on_the_text_layer(
     assert len(bedrock.message_calls) == 2
 
 
+# Made up, in the shape of a real licence VIN, and as its text layer reverses its four runs.
+FOUR_RUN_VIN = "ABCDEFG12H3456789"
+REVERSED_FOUR_RUN_VIN = "3456789H12ABCDEFG"
+FOUR_RUN_LICENCE_TEXT_LAYER = LICENCE_TEXT_LAYER.replace(VIN, FOUR_RUN_VIN)
+
+
+def test_045_lq5_vin_quoted_with_four_runs_reversed_needs_no_second_call(
+    client, s3, bedrock, monkeypatch
+) -> None:
+    """045 LQ-2, LQ-5: the VIN quoted with its runs reversed beside a label and a date is
+    confirmed by the text layer, so the licence is not read again."""
+    key = text_layer_file(s3, monkeypatch, {1: FOUR_RUN_LICENCE_TEXT_LAYER})
+    values_only = [
+        field("plate", PLATE, f"מספר רכב {PLATE}"),
+        field("vin", FOUR_RUN_VIN, f"מועד עליה לכביש 07/2024 {REVERSED_FOUR_RUN_VIN}"),
+        field("model", MODEL, MODEL),
+        field("validity_date", "2027-07-27", "27/07/2027"),
+    ]
+    bedrock.replies = [extracted("vehicle_licence", values_only)]
+
+    result = read(client, key)
+
+    assert [(f["name"], f["value"], f["status"]) for f in result["fields"]] == [
+        (fact["name"], fact["value"], "verified") for fact in values_only
+    ]
+    assert len(bedrock.message_calls) == 1
+
+
+def test_045_ac12_vin_transcribed_with_four_runs_reversed_verifies_on_the_text_layer(
+    client, s3, bedrock, monkeypatch
+) -> None:
+    """045 LQ-4, LQ-5: the transcript reverses all four runs of the VIN, not only its halves."""
+    first = [
+        field(fact["name"], FOUR_RUN_VIN, f"מספר שלדה {FOUR_RUN_VIN}")
+        if fact["name"] == "vin"
+        else fact
+        for fact in LICENCE_FIELDS
+    ]
+    transcript = LICENCE_TRANSCRIPT.replace(f"מספר שלדה {VIN} ", "").replace(
+        "07/2024", f"07/2024 {REVERSED_FOUR_RUN_VIN}"
+    )
+    vin = field("vin", FOUR_RUN_VIN, f"מועד עליה לכביש 07/2024 {REVERSED_FOUR_RUN_VIN}")
+    reread = [vin if fact["name"] == "vin" else fact for fact in LICENCE_FIELDS]
+    key = text_layer_file(s3, monkeypatch, {1: FOUR_RUN_LICENCE_TEXT_LAYER})
+    bedrock.replies = [
+        extracted("vehicle_licence", first),
+        extracted("vehicle_licence", reread, transcript=[transcript]),
+    ]
+
+    result = read(client, key)
+
+    assert {f["name"]: f["status"] for f in result["fields"]} == {
+        fact["name"]: "verified" for fact in LICENCE_FIELDS
+    }
+    assert len(bedrock.message_calls) == 2
+
+
 def test_045_lq6_prompt_takes_year_only_from_a_printed_model_or_manufacture_year(
     client, s3, bedrock, monkeypatch
 ) -> None:
