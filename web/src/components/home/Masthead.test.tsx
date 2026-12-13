@@ -19,6 +19,11 @@ function carousel(): HTMLElement {
   return screen.getByRole("region", { name: "On sale now" });
 }
 
+/** 059 RC-2: the photo box is no longer a link of its own; the car's one link spans it. */
+function photoBox(): HTMLElement {
+  return document.querySelector<HTMLElement>("[data-masthead-photo]")!;
+}
+
 function preferReducedMotion(reduce: boolean) {
   // jsdom has no matchMedia.
   vi.stubGlobal("matchMedia", () => ({ matches: reduce }));
@@ -37,15 +42,14 @@ afterEach(() => {
 describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
   it("AC-1: the first ranked car's real cover, never the concept artwork, with no green badges asked for", () => {
     renderInApp(<Masthead listings={TWO_CARS} />);
-    const photo = screen.getByRole("link", { name: "Mazda 3 Sport 2019" });
-    const cover = photo.querySelector("img")!;
+    const cover = photoBox().querySelector("img")!;
     expect(cover.getAttribute("src")).toContain(MAZDA.photos[0].id);
     expect(cover).toHaveClass("object-cover", "opacity-100");
     expect(document.querySelector('img[src*="model-study"]')).toBeNull();
     expect(screen.queryByText(/Concept artwork/)).toBeNull();
   });
 
-  it("AC-2: On sale now, the name and year, the facts, the high bid and the time left; the photo links to the car", () => {
+  it("AC-2: On sale now, the name and year, the facts, the high bid and the time left; the name links to the car", () => {
     renderInApp(<Masthead listings={TWO_CARS} />);
     const region = carousel();
     expect(region).toHaveTextContent("On sale now");
@@ -109,7 +113,8 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
   it("AC-2: a car with no bid shows its starting price, and a car with no photo says so", () => {
     renderInApp(<Masthead listings={[TOYOTA]} />);
     expect(carousel()).toHaveTextContent("Starting price₪95,000");
-    expect(screen.getByRole("link", { name: "Toyota Corolla 2021" })).toHaveTextContent("No photo");
+    expect(screen.getByRole("link", { name: "Toyota Corolla 2021" })).toBeInTheDocument();
+    expect(photoBox()).toHaveTextContent("No photo");
   });
 
   it("AC-3: next and previous change the car; the bars show which one; one car has no controls", () => {
@@ -124,7 +129,9 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     expect(shownName()).toBe("Toyota Corolla 2021");
     unmount();
     renderInApp(<Masthead listings={[MAZDA]} />);
-    expect(screen.queryByRole("button")).toBeNull();
+    // 059 RC-4: the pair of badge marks is a button now; one car still has no carousel controls.
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByRole("button").querySelectorAll("[data-badge-mark]")).toHaveLength(2);
   });
 
   it("AC-3: advances by itself after 5 seconds", () => {
@@ -155,7 +162,7 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
 
   it("RV-4: the cross-fade is off under reduced motion", () => {
     renderInApp(<Masthead listings={TWO_CARS} />);
-    expect(screen.getByRole("link", { name: "Mazda 3 Sport 2019" }).querySelector("img")).toHaveClass(
+    expect(photoBox().querySelector("img")).toHaveClass(
       "transition-opacity",
       "motion-reduce:transition-none",
     );
@@ -171,7 +178,7 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
 
   it("RV-3: the cover keeps its top right corner, where the demo photos print their DEMO label", () => {
     renderInApp(<Masthead listings={TWO_CARS} />);
-    const covers = screen.getByRole("link", { name: "Mazda 3 Sport 2019" }).querySelectorAll("img");
+    const covers = photoBox().querySelectorAll("img");
     expect(covers).toHaveLength(1);
     expect(covers[0]).toHaveClass("object-cover", "object-right-top");
   });

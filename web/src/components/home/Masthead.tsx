@@ -3,8 +3,9 @@
 import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
-import type { ReactNode } from "react";
-import { useSpokenBadge } from "@/components/badges/badge-headline";
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useBadgeTip, useSpokenBadge } from "@/components/badges/badge-headline";
+import { BadgeTip } from "@/components/badges/BadgeTip";
 import { CarMark } from "@/components/badges/CarMark";
 import { ShieldMark } from "@/components/badges/ShieldMark";
 import { FactsLine } from "@/components/card/CarSummary";
@@ -19,10 +20,16 @@ import { photoSource } from "@/lib/api/listing-browser";
 import { BADGE_ORDER, type ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 import { cn } from "@/lib/utils";
+import { carsOnSale, nextEnd } from "./cars-on-sale";
 import { LIST_ID } from "./list-id";
-import { useCarousel, type Carousel } from "./useCarousel";
+import { useCarousel, type Carousel, type HoldReason } from "./useCarousel";
 
-const ACTION = "inline-flex min-h-12 items-center gap-2 rounded-sm px-5 font-semibold whitespace-nowrap no-underline";
+// RC-2: the actions sit above the car's stretched link, so each stays its own control.
+const ACTION =
+  "relative z-2 inline-flex min-h-12 items-center gap-2 rounded-sm px-5 font-semibold whitespace-nowrap no-underline";
+
+// The setTimeout limit, about 24 days.
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 // The page can share the viewport with chat. Size the name against the spread itself.
 const HEADLINE = "type-display text-[clamp(38px,4.8cqi,80px)] leading-[0.95] wrap-anywhere";
@@ -76,26 +83,48 @@ const MARK_TONES = {
   grey: "[&_svg]:fill-surface-2",
 };
 
+interface MastheadBadgesProps extends Pick<ListingOut, "badges"> {
+  onTipOpenChange: (open: boolean) => void;
+}
+
 /** RV-3, 051e: a missing check has no level or finding, even on a partially evaluated car. Each
- * mark and its caption together are as tall as a Figure, so the captions add no height. */
-function MastheadBadges({ badges }: Pick<ListingOut, "badges">) {
+ * mark and its caption together are as tall as a Figure, so the captions add no height.
+ * RC-4: the two marks are one button, wide enough for a finger at every width without moving
+ * the figures. Its tip lists, under each caption, only what the car actually earned or showed. */
+function MastheadBadges({ badges, onTipOpenChange }: MastheadBadgesProps) {
   const t = useTranslations();
   const spoken = useSpokenBadge();
+  const tip = useBadgeTip();
+  const marks = BADGE_ORDER.map((name) => {
+    const badge = badges.find((item) => item.badge === name);
+    const status = badge ? spoken(badge) : t("card.badge_colour", {
+      badge: t(`badges.${name}`), colour: t("card.not_checked"),
+    });
+    return { name, badge, label: badge?.has_notice ? `${status}. ${t("badges.notice_heading")}` : status };
+  });
   return (
-    <div className="ms-auto flex shrink-0 items-end gap-[min(3.2cqi,16px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]">
-      {BADGE_ORDER.map((name) => {
-        const badge = badges.find((item) => item.badge === name);
+    <BadgeTip
+      onOpenChange={onTipOpenChange}
+      className="ms-auto shrink-0"
+      buttonClassName="flex min-h-11 items-end gap-[min(3.2cqi,16px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]"
+      tip={marks.map(({ name, badge }) => (
+        <span key={name} data-badge-tip={name} className="block not-first:mt-1">
+          <span className="type-label block text-ink-muted">{t(`masthead.badge_captions.${name}`)}</span>
+          {tip(badge).map((item) => (
+            <span key={item} className="block">
+              {item}
+            </span>
+          ))}
+        </span>
+      ))}
+    >
+      {marks.map(({ name, badge, label }) => {
         const colour = badge?.colour ?? "grey";
-        const status = badge ? spoken(badge) : t("card.badge_colour", {
-          badge: t(`badges.${name}`), colour: t("card.not_checked"),
-        });
-        const label = badge?.has_notice ? `${status}. ${t("badges.notice_heading")}` : status;
         return (
           <span
             key={name}
             role="img"
             aria-label={label}
-            title={label}
             data-badge-mark={name}
             data-colour={colour}
             className={cn(
@@ -124,18 +153,24 @@ function MastheadBadges({ badges }: Pick<ListingOut, "badges">) {
           </span>
         );
       })}
-    </div>
+    </BadgeTip>
   );
 }
 
-/** Size the figures against the text column, which can be narrower beside chat than on a phone. */
-function AuctionFigures({ listing }: { listing: ListingOut }) {
+interface AuctionFiguresProps {
+  listing: ListingOut;
+  onTipOpenChange: (open: boolean) => void;
+}
+
+/** Size the figures against the text column, which can be narrower beside chat than on a phone.
+ * RC-2: the figures lie above the car's link but let a click through; only the marks take it. */
+function AuctionFigures({ listing, onTipOpenChange }: AuctionFiguresProps) {
   const t = useTranslations("auction");
   const formats = useFormats();
   const price = listing.current_price ?? listing.starting_price;
   const longPrice = price >= 1_000_000;
   return (
-    <div className="@container">
+    <div className="pointer-events-none relative z-2 @container">
       <div className="flex items-end gap-1.5">
         <dl className="flex min-w-0 items-end gap-[clamp(6px,6cqi_-_11px,28px)]">
           <Figure label={listing.current_price === null ? t("starting_price") : t("high_bid")}>
@@ -158,14 +193,25 @@ function AuctionFigures({ listing }: { listing: ListingOut }) {
             </Figure>
           )}
         </dl>
-        <MastheadBadges badges={listing.badges} />
+        <MastheadBadges badges={listing.badges} onTipOpenChange={onTipOpenChange} />
       </div>
     </div>
   );
 }
 
-/** RV-3: the current car's name and year (the page's h1), its facts, its price and time left. */
-function CarOnSale({ listing }: { listing: ListingOut }) {
+interface CarOnSaleProps {
+  listing: ListingOut;
+  hold: (reason: HoldReason, held: boolean) => void;
+}
+
+/** A plain click opens the car in this tab: from then on the masthead keeps that car (RC-2). */
+function opensHere(event: MouseEvent): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+/** RV-3: the current car's name and year (the page's h1), its facts, its price and time left.
+ * RC-2: the name is the car's one link, stretched over the whole masthead, photo included. */
+function CarOnSale({ listing, hold }: CarOnSaleProps) {
   const t = useTranslations();
   const [name, year] = splitYear(useBuyerListingTitle(listing), listing);
 
@@ -176,12 +222,21 @@ function CarOnSale({ listing }: { listing: ListingOut }) {
         {t("masthead.on_sale")}
       </p>
       <h1 className={HEADLINE}>
-        <Foreign>{name}</Foreign>
-        {/* The space keeps the name and year apart when read aloud; the line break hides it. */}
-        {year && <> <span className="year block text-[0.82em]">{year}</span></>}
+        <Link
+          href={`/listings/${listing.id}`}
+          data-listing={listing.id}
+          // RC-1: turning through seven cars must not fetch seven car pages.
+          prefetch={false}
+          className="text-ink no-underline after:absolute after:inset-0 after:z-1"
+          onClick={(event) => opensHere(event) && hold("opening", true)}
+        >
+          <Foreign>{name}</Foreign>
+          {/* The space keeps the name and year apart when read aloud; the line break hides it. */}
+          {year && <> <span className="year block text-[0.82em]">{year}</span></>}
+        </Link>
       </h1>
       <FactsLine listing={listing} className="text-[18px] text-ink-soft" />
-      <AuctionFigures listing={listing} />
+      <AuctionFigures listing={listing} onTipOpenChange={(open) => hold("tip", open)} />
     </div>
   );
 }
@@ -228,21 +283,32 @@ function CarArrow({ label, Icon, onClick }: CarArrowProps) {
   );
 }
 
-/** RV-3, RV-4: every car's cover stacked in one fixed box, the current one shown and linking
- * to its page; the bars and arrows at the bottom. */
+/** RC-3: where the shown car is among them, for a column too narrow for a bar per car. */
+function CarPosition({ current, total }: { current: number; total: number }) {
+  const t = useTranslations("masthead");
+  return (
+    <p data-car-position className="type-data flex h-11 items-center @min-[480px]/photo:hidden">
+      <span aria-hidden="true" className="rounded-full bg-ink/45 px-2.5 py-1 text-surface-0 backdrop-blur-sm">
+        <Ltr>{`${current} / ${total}`}</Ltr>
+      </span>
+      <span className="sr-only">{t("position", { current, total })}</span>
+    </p>
+  );
+}
+
+/** RV-3, RV-4: every car's cover stacked in one fixed box, the current one shown; the bars, or
+ * on a narrow column the position, and the arrows at the bottom. RC-2: the box lies above the
+ * car's link and lets a click through to it; only the controls take one. */
 function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: Carousel }) {
   const t = useTranslations();
   const listing = listings[carousel.index];
-  const name = useBuyerListingTitle(listing);
 
   return (
-    <div className="relative aspect-5/3 min-w-0 overflow-hidden bg-surface-2 max-lg:order-first">
-      <Link
-        href={`/listings/${listing.id}`}
-        aria-label={name}
-        className="absolute inset-0 grid place-items-center text-ink no-underline"
-        data-listing={listing.id}
-      >
+    <div
+      data-masthead-photo
+      className="pointer-events-none relative z-2 aspect-5/3 min-w-0 overflow-hidden bg-surface-2 @container/photo max-lg:order-first"
+    >
+      <div className="absolute inset-0 grid place-items-center text-ink">
         {listings.map((car, index) =>
           car.photos[0] ? (
             <Image
@@ -258,10 +324,11 @@ function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: C
           ) : null,
         )}
         {listing.photos.length === 0 && <span className="type-body-sm">{t("card.no_photo")}</span>}
-      </Link>
+      </div>
       {listings.length > 1 && (
-        <div className="pointer-events-none absolute inset-x-2 bottom-1 flex items-center justify-between gap-2">
-          <div className="pointer-events-auto flex">
+        <div className="absolute inset-x-2 bottom-1 flex items-center justify-between gap-2">
+          <CarPosition current={carousel.index + 1} total={listings.length} />
+          <div className="pointer-events-auto hidden @min-[480px]/photo:flex">
             {listings.map((car, index) => (
               <CarIndicator key={car.id} listing={car} current={index === carousel.index} onShow={() => carousel.show(index)} />
             ))}
@@ -288,13 +355,37 @@ function BrandHeadline() {
   );
 }
 
-/** RV-1 to RV-5: the home page's opening spread. A carousel of the first ranked live cars: the
- * current car's cover beside its name, price and time left, then the two ways in. With no car
- * on sale, the headline and the two ways in alone. */
+/** RC-1: the ranked cars still on sale, by the server's clock. A car leaves the moment its
+ * auction ends, even while its close is still waiting to be processed. */
+function useCarsOnSale(listings: ListingOut[]): ListingOut[] {
+  const serverNow = listings.length > 0 ? Date.parse(listings[0].server_time) : 0;
+  const [checkedAt, setCheckedAt] = useState(serverNow);
+  const now = Math.max(checkedAt, serverNow);
+  const cars = useMemo(() => carsOnSale(listings, now), [listings, now]);
+
+  useEffect(() => {
+    const end = nextEnd(cars, now);
+    if (end === null) return;
+    const skew = serverNow - Date.now();
+    const timer = setTimeout(
+      () => setCheckedAt(Date.now() + skew),
+      Math.min(Math.max(end - now, 0), LONGEST_TIMER_MS),
+    );
+    return () => clearTimeout(timer);
+  }, [cars, now, serverNow]);
+
+  return cars;
+}
+
+/** RV-1 to RV-5, 059 RC-1 to RC-4: the home page's opening spread. A carousel of up to seven
+ * ranked live cars: the current car's cover beside its name, price and time left, then the two
+ * ways in. With no car on sale, the headline and the two ways in alone. */
 export function Masthead({ listings }: { listings: ListingOut[] }) {
   const t = useTranslations("masthead");
-  const carousel = useCarousel(listings.length);
-  const listing = listings[carousel.index];
+  const cars = useCarsOnSale(listings);
+  const ids = useMemo(() => cars.map((car) => car.id), [cars]);
+  const carousel = useCarousel(ids);
+  const listing = cars[carousel.index];
 
   return (
     <section
@@ -303,15 +394,15 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
       aria-labelledby={listing ? undefined : "masthead-title"}
       {...carousel.holdHandlers}
       className={cn(
-        "@container -mx-4 -mt-6 grid border-b border-ink md:-mx-[clamp(16px,4.3vw,56px)]",
+        "@container relative -mx-4 -mt-6 grid border-b border-ink md:-mx-[clamp(16px,4.3vw,56px)]",
         listing && "grid-cols-[0.82fr_1.18fr] max-lg:grid-cols-1",
       )}
     >
       <div className="flex min-w-0 flex-col justify-center gap-8 px-[clamp(16px,3cqi,56px)] py-[clamp(28px,4cqi,58px)]">
-        {listing ? <CarOnSale listing={listing} /> : <BrandHeadline />}
+        {listing ? <CarOnSale listing={listing} hold={carousel.hold} /> : <BrandHeadline />}
         <Actions />
       </div>
-      {listing && <CarPhotos listings={listings} carousel={carousel} />}
+      {listing && <CarPhotos listings={cars} carousel={carousel} />}
     </section>
   );
 }

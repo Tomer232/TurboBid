@@ -1,0 +1,208 @@
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { useEffect, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ListingOut } from "@/lib/api/types";
+import { asCard, liveListing } from "../../../test/fixtures.mjs";
+import { renderInApp } from "../../../test/render";
+import { Masthead } from "./Masthead";
+
+// Spec 059B, RC-1 to RC-3: seven ranked cars, one link over the whole feature, narrow controls.
+// The badge tips (RC-4) are in MastheadBadges.test.tsx.
+
+const NOW = Date.parse("2026-12-06T10:00:00Z");
+const MAZDA = asCard(liveListing(NOW)) as ListingOut;
+
+/** `count` ranked cars, told apart by model year: 2001, 2002, and so on. */
+function rankedCars(count: number): ListingOut[] {
+  return Array.from({ length: count }, (_, index) => ({
+    ...MAZDA,
+    id: `0b5e7a10-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+    car: { ...MAZDA.car, year: 2001 + index } as ListingOut["car"],
+  }));
+}
+
+function carName(year: number): string {
+  return `Mazda 3 Sport ${year}`;
+}
+
+function shownName(): string {
+  return screen.getByRole("heading", { level: 1 }).textContent ?? "";
+}
+
+function carLink(): HTMLElement {
+  return within(screen.getByRole("heading", { level: 1 })).getByRole("link");
+}
+
+function indicators(): HTMLElement[] {
+  return screen.queryAllByRole("button", { name: /^Show / });
+}
+
+function advance(ms: number) {
+  act(() => vi.advanceTimersByTime(ms));
+}
+
+let refresh: (listings: ListingOut[]) => void = () => {};
+
+/** The masthead with the page's server props swapped, as a sign-in refresh does. */
+function Refreshing({ first }: { first: ListingOut[] }) {
+  const [listings, setListings] = useState(first);
+  useEffect(() => {
+    refresh = setListings;
+  }, []);
+  return <Masthead listings={listings} />;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("059B RC-1: up to seven ranked live cars", () => {
+  it.each([0, 1, 3, 5, 7, 9])("B1: with %i candidates it shows them in rank order, then wraps", (count) => {
+    renderInApp(<Masthead listings={rankedCars(count)} />);
+    const shown = Math.min(count, 7);
+    if (shown === 0) {
+      expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+      expect(screen.getByRole("heading", { level: 2, name: "TurboBid" })).toBeInTheDocument();
+      return;
+    }
+    expect(indicators()).toHaveLength(shown > 1 ? shown : 0);
+    for (let step = 0; step <= shown; step += 1) {
+      expect(shownName()).toBe(carName(2001 + (step % shown)));
+      advance(5000);
+    }
+  });
+
+  it("B1: tied cars keep the server's order; the masthead never re-sorts", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Masthead listings={[third, first, second]} />);
+    expect(indicators().map((button) => button.getAttribute("aria-label"))).toEqual(
+      [2003, 2001, 2002].map((year) => `Show ${carName(year)}`),
+    );
+  });
+
+  it("B1: an expired leader whose close is still pending is never shown", () => {
+    const [leader, ...rest] = rankedCars(3);
+    renderInApp(<Masthead listings={[{ ...leader, ends_at: new Date(NOW).toISOString() }, ...rest]} />);
+    expect(shownName()).toBe(carName(2002));
+    expect(indicators()).toHaveLength(2);
+  });
+
+  it("B1: a car leaves the rotation the moment its auction ends", () => {
+    const [leader, ...rest] = rankedCars(3);
+    renderInApp(<Masthead listings={[{ ...leader, ends_at: new Date(NOW + 3000).toISOString() }, ...rest]} />);
+    fireEvent.pointerEnter(screen.getByRole("region"));
+    expect(shownName()).toBe(carName(2001));
+    advance(3000);
+    expect(shownName()).toBe(carName(2002));
+    expect(indicators()).toHaveLength(2);
+  });
+
+  it("B1: previous from the first car wraps to the seventh", () => {
+    renderInApp(<Masthead listings={rankedCars(9)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Previous car" }));
+    expect(shownName()).toBe(carName(2007));
+    fireEvent.click(screen.getByRole("button", { name: "Next car" }));
+    expect(shownName()).toBe(carName(2001));
+  });
+
+  it("B1: a refresh keeps the shown car by its ID, clamps a deleted one and drops repeats", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Refreshing first={[first, second, third]} />);
+    fireEvent.click(screen.getByRole("button", { name: `Show ${carName(2002)}` }));
+    act(() => refresh([third, first, second]));
+    expect(shownName()).toBe(carName(2002));
+    expect(screen.getByRole("button", { name: `Show ${carName(2002)}` })).toHaveAttribute("aria-current", "true");
+    // The shown car is deleted: the car now in its place shows.
+    act(() => refresh([third, first]));
+    expect(shownName()).toBe(carName(2001));
+    act(() => refresh([third, third]));
+    expect(shownName()).toBe(carName(2003));
+    expect(indicators()).toHaveLength(0);
+  });
+
+  it("B1: held while a badge tip is open, then moves on again", () => {
+    renderInApp(<Masthead listings={rankedCars(3)} />);
+    const seller = document.querySelector<HTMLElement>('[data-badge-mark="seller"]')!;
+    fireEvent.pointerDown(seller, { pointerType: "touch" });
+    fireEvent.click(seller);
+    advance(20000);
+    expect(shownName()).toBe(carName(2001));
+    fireEvent.pointerDown(document.body, { pointerType: "touch" });
+    advance(5000);
+    expect(shownName()).toBe(carName(2002));
+  });
+});
+
+describe("059B RC-2: one link over the whole feature", () => {
+  it("B2: the name is the car's only link, stretched over the masthead; every control is separate", () => {
+    renderInApp(<Masthead listings={rankedCars(3)} />);
+    const region = screen.getByRole("region");
+    expect(within(region).getAllByRole("link").map((link) => link.textContent)).toEqual([
+      carName(2001),
+      "Ask the agent",
+      "Browse auctions",
+    ]);
+    const link = carLink();
+    expect(link).toHaveAccessibleName(carName(2001));
+    expect(link).toHaveAttribute("href", `/en/listings/${rankedCars(1)[0].id}`);
+    expect(link).toHaveClass("after:absolute", "after:inset-0", "after:z-1");
+    expect(region).toHaveClass("relative");
+    expect(link.querySelector("a, button")).toBeNull();
+    for (const button of within(region).getAllByRole("button")) expect(button.closest("a")).toBeNull();
+    // The photo box and the figures lie above the link but let a click through to it.
+    for (const layer of [document.querySelector("[data-masthead-photo]"), region.querySelector(".\\@container")]) {
+      expect(layer).toHaveClass("pointer-events-none", "z-2");
+    }
+    for (const action of within(region).getAllByRole("link").slice(1)) expect(action).toHaveClass("relative", "z-2");
+  });
+
+  it("B2: the link always opens the car on show, after a click or a turn", () => {
+    const cars = rankedCars(3);
+    renderInApp(<Masthead listings={cars} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next car" }));
+    expect(carLink()).toHaveAttribute("href", `/en/listings/${cars[1].id}`);
+    advance(5000);
+    expect(carLink()).toHaveAttribute("href", `/en/listings/${cars[2].id}`);
+    expect(carLink()).toHaveAttribute("data-listing", cars[2].id);
+  });
+
+  it("B2: a plain click keeps that car through the navigation; a new-tab click does not", () => {
+    renderInApp(<Masthead listings={rankedCars(3)} />);
+    fireEvent.click(carLink(), { ctrlKey: true });
+    advance(5000);
+    expect(shownName()).toBe(carName(2002));
+    fireEvent.click(carLink());
+    advance(20000);
+    expect(shownName()).toBe(carName(2002));
+  });
+});
+
+describe("059B RC-3: controls that fit a narrow column", () => {
+  it.each([
+    ["en", "Car 3 of 7"],
+    ["he", "רכב 3 מתוך 7"],
+  ] as const)("B4: %s shows the position as 3 / 7 for a narrow column and every bar for a wide one", (locale, spoken) => {
+    renderInApp(<Masthead listings={rankedCars(7)} />, { locale });
+    advance(5000);
+    advance(5000);
+    const position = document.querySelector<HTMLElement>("[data-car-position]")!;
+    expect(position).toHaveClass("@min-[480px]/photo:hidden");
+    expect(position.querySelector('[aria-hidden="true"]')).toHaveTextContent("3 / 7");
+    expect(position).toHaveTextContent(spoken);
+    const bars = screen.getAllByRole("button", { name: /^(Show|הצגת) / });
+    expect(bars).toHaveLength(7);
+    expect(bars[0].parentElement).toHaveClass("hidden", "@min-[480px]/photo:flex");
+    const badges = document.querySelector("[data-badge-mark]")!.closest("button");
+    for (const control of screen.getAllByRole("button")) {
+      expect(control).toHaveClass(control === badges ? "min-h-11" : "size-11");
+    }
+    expect(document.querySelector("[data-masthead-photo]")).toHaveClass("@container/photo");
+  });
+});

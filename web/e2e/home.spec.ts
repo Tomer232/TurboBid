@@ -130,9 +130,10 @@ test.describe("Spec 046 AC-1, AC-2 (RV-1 to RV-3): the masthead shows the first 
     test(`${locale}: its real cover, linking to the car, without two green badges and without the artwork`, async ({ page }) => {
       await page.goto(`/${locale}`);
       const masthead = page.getByRole("region", { name: text.region });
-      const photo = masthead.getByRole("link", { name: text.name });
-      await expect(photo).toHaveAttribute("href", `/${locale}/listings/${LISTING_IDS.live}`);
-      await expect(photo.locator("img").first()).toHaveAttribute("src", new RegExp(`${LISTING_IDS.live}/photos/`));
+      // 059 RC-2: the car's one link is its name, stretched over the photo.
+      const link = masthead.getByRole("link", { name: text.name });
+      await expect(link).toHaveAttribute("href", `/${locale}/listings/${LISTING_IDS.live}`);
+      await expect(masthead.locator("[data-masthead-photo] img").first()).toHaveAttribute("src", new RegExp(`${LISTING_IDS.live}/photos/`));
       await expect(page.locator('img[src*="model-study"]')).toHaveCount(0);
       await expect(page.locator("figure figcaption")).toHaveCount(0);
 
@@ -236,7 +237,7 @@ test("spec 046 AC-3 (RV-4): next and previous change the car; held while pointed
   await masthead.hover();
   await masthead.getByRole("button", { name: "הרכב הבא" }).click();
   await expect(heading).toHaveText("Toyota Corolla 2021");
-  await expect(masthead.getByRole("link", { name: "Toyota Corolla 2021" })).toContainText("אין תמונה");
+  await expect(masthead.locator("[data-masthead-photo]")).toContainText("אין תמונה");
   await page.waitForTimeout(6000);
   await expect(heading).toHaveText("Toyota Corolla 2021");
   await masthead.getByRole("button", { name: "הרכב הקודם" }).click();
@@ -272,10 +273,11 @@ test("spec 046 NFR: at 390px the masthead fits, its buttons are 44px, and switch
     const box = (await button.boundingBox())!;
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
   }
-  const photo = masthead.getByRole("link", { name: "Mazda 3 Sport 2019" });
+  const photo = masthead.locator("[data-masthead-photo]");
   const before = await photo.boundingBox();
   await masthead.getByRole("button", { name: "הרכב הבא" }).click();
-  expect(await masthead.getByRole("link", { name: "Toyota Corolla 2021" }).boundingBox()).toEqual(before);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Toyota Corolla 2021");
+  expect(await photo.boundingBox()).toEqual(before);
 });
 
 test("AC-10 (HM-6): each row shows 3 cards from its own sort; See all sorts the list and focuses it", async ({ page, request }) => {

@@ -26,33 +26,65 @@ export interface HoldHandlers {
   onBlur: (event: FocusEvent<HTMLElement>) => void;
 }
 
+/** Why a control inside the carousel holds it still: an open badge tip, or a car being opened. */
+export type HoldReason = "tip" | "opening";
+
 export interface Carousel {
   index: number;
   show: (index: number) => void;
   previous: () => void;
   next: () => void;
+  hold: (reason: HoldReason, held: boolean) => void;
   holdHandlers: HoldHandlers;
 }
 
-/** RV-4: which of `count` items shows. It moves on every 5 seconds, except while it is held,
- * while the tab is hidden, and never under reduced motion. */
-export function useCarousel(count: number): Carousel {
-  const [index, setIndex] = useState(0);
+interface Selection {
+  id: string | undefined;
+  position: number;
+}
+
+/** RC-1: where the shown item is in `ids`. A new list keeps the same item by its ID; when that
+ * item has left, the item now in its place shows, or the last one. */
+function positionOf(selection: Selection, ids: string[]): number {
+  const found = selection.id === undefined ? -1 : ids.indexOf(selection.id);
+  return found >= 0 ? found : Math.max(0, Math.min(selection.position, ids.length - 1));
+}
+
+/** RV-4, RC-1, RC-3: which of the items in `ids` shows. It moves on every 5 seconds, except
+ * while it is held, while the tab is hidden, and never under reduced motion. */
+export function useCarousel(ids: string[]): Carousel {
+  const [selection, setSelection] = useState<Selection>({ id: ids[0], position: 0 });
   const [pointedAt, setPointedAt] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [holds, setHolds] = useState<ReadonlySet<HoldReason>>(new Set());
   const tabHidden = useTabHidden();
+  const count = ids.length;
+  const index = positionOf(selection, ids);
+  const nextIndex = (index + 1) % Math.max(count, 1);
+  const nextId = ids[nextIndex];
+  const held = pointedAt || focused || holds.size > 0 || tabHidden;
 
   useEffect(() => {
-    if (count < 2 || pointedAt || focused || tabHidden || prefersReducedMotion()) return;
-    const timer = setTimeout(() => setIndex((shown) => (shown + 1) % count), ADVANCE_AFTER_MS);
+    if (count < 2 || held || prefersReducedMotion()) return;
+    const timer = setTimeout(() => setSelection({ id: nextId, position: nextIndex }), ADVANCE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [index, count, pointedAt, focused, tabHidden]);
+  }, [index, count, held, nextId, nextIndex]);
+
+  const show = (position: number) => setSelection({ id: ids[position], position });
 
   return {
     index,
-    show: setIndex,
-    previous: () => setIndex((index - 1 + count) % count),
-    next: () => setIndex((index + 1) % count),
+    show,
+    previous: () => show((index - 1 + count) % count),
+    next: () => show(nextIndex),
+    hold: (reason, on) =>
+      setHolds((current) => {
+        if (current.has(reason) === on) return current;
+        const changed = new Set(current);
+        if (on) changed.add(reason);
+        else changed.delete(reason);
+        return changed;
+      }),
     holdHandlers: {
       onPointerEnter: () => setPointedAt(true),
       onPointerLeave: () => setPointedAt(false),
