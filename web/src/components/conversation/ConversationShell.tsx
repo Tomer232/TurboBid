@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { useConversation, type Pane } from "./ConversationProvider";
 import { Transcript } from "./Transcript";
@@ -48,17 +48,45 @@ function PaneSwitch() {
   );
 }
 
-/** §3: each pane keeps its own place in the window while the other shows. */
-function usePaneScroll(active: boolean, pane: Pane): void {
-  const scrollOfPane = useRef<Record<Pane, number>>({ chat: 0, page: 0 });
-  const shown = useRef(pane);
+/** Which scroller shows what: the window shows the page or, on a narrow screen, the chat pane;
+ * on a wide one the page scrolls in its own column. */
+type Scroller = "window" | "chat" | "column";
+
+/** §3, 059C CC-4: the page and the chat pane each keep their place when the conversation opens,
+ * closes or switches panes, so a toggle never jumps to the top. A new page starts at the top. */
+function usePageScroll(scroller: Scroller, pathname: string): RefObject<HTMLDivElement | null> {
+  const pageColumn = useRef<HTMLDivElement>(null);
+  const place = useRef({ page: 0, chat: 0 });
+  const shown = useRef({ scroller, pathname });
+
+  // A layout effect, so a scroll the browser clamps during the change is never recorded.
+  useLayoutEffect(() => {
+    const column = pageColumn.current;
+    const record = () => {
+      if (scroller === "column") place.current.page = column?.scrollTop ?? 0;
+      else place.current[scroller === "chat" ? "chat" : "page"] = window.scrollY;
+    };
+    const target = scroller === "column" ? column : window;
+    target?.addEventListener("scroll", record, { passive: true });
+    return () => target?.removeEventListener("scroll", record);
+  }, [scroller]);
 
   useLayoutEffect(() => {
-    if (!active || shown.current === pane) return;
-    scrollOfPane.current[shown.current] = window.scrollY;
-    shown.current = pane;
-    window.scrollTo({ top: scrollOfPane.current[pane] });
-  }, [active, pane]);
+    const before = shown.current;
+    shown.current = { scroller, pathname };
+    const column = pageColumn.current;
+    if (before.pathname !== pathname) {
+      // Next manages the window, but this layout's page scroller survives route changes.
+      place.current.page = 0;
+      if (scroller === "column" && column && !window.location.hash) column.scrollTop = 0;
+      return;
+    }
+    if (before.scroller === scroller) return;
+    if (scroller === "column" && column) column.scrollTop = place.current.page;
+    else window.scrollTo({ top: place.current[scroller === "chat" ? "chat" : "page"] });
+  }, [scroller, pathname]);
+
+  return pageColumn;
 }
 
 /** §1 to §3: the page as it always was until the conversation opens; then the chat column beside
@@ -68,14 +96,8 @@ export function ConversationShell({ children }: { children: ReactNode }) {
   const t = useTranslations("conversation");
   const { open, wide, pane } = useConversation();
   const pathname = usePathname();
-  const pageColumn = useRef<HTMLDivElement>(null);
   const singlePane = open && !wide;
-  usePaneScroll(singlePane, pane);
-
-  // Next manages the window, but this layout's page scroller survives route changes.
-  useLayoutEffect(() => {
-    if (open && wide && !window.location.hash && pageColumn.current) pageColumn.current.scrollTop = 0;
-  }, [open, wide, pathname]);
+  const pageColumn = usePageScroll(open && wide ? "column" : singlePane && pane === "chat" ? "chat" : "window", pathname);
 
   return (
     <div className={open ? SPLIT : "contents"} data-conversation={open ? "open" : undefined}>

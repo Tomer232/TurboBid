@@ -3,8 +3,8 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { useRouter } from "@/i18n/navigation";
-import { subjectChangesAt, type SearchAction, type Turn } from "@/lib/conversation";
+import { Link, useRouter } from "@/i18n/navigation";
+import { subjectChangesAt, type SearchAction, type Subject, type Turn } from "@/lib/conversation";
 import { useConversation } from "./ConversationProvider";
 import { TurnReply } from "./TurnReply";
 
@@ -60,12 +60,31 @@ function TurnList({ onRestore }: { onRestore: (turn: SearchAction) => void }) {
   );
 }
 
+// The line in place of the bar on a car that takes no question here.
+const NO_BAR_LINE = "type-body-sm flex flex-wrap gap-x-3 gap-y-1 border-t border-line px-4 py-3 text-ink-muted";
+
+/** 059C CC-5: the seller manages their own car, and a closed car sends the buyer back to the
+ * live auctions; neither offers a question box. */
+function NoQuestionsHere({ subject }: { subject: Extract<Subject, { kind: "listing" }> }) {
+  const t = useTranslations("conversation");
+  return (
+    <p className={NO_BAR_LINE} data-testid="no-questions">
+      <span>{t("cannot_ask")}</span>
+      {subject.own ? (
+        <Link href={`/sell/${subject.listingId}`}>{t("manage_listing")}</Link>
+      ) : (
+        <Link href="/">{t("browse_live")}</Link>
+      )}
+    </p>
+  );
+}
+
 /** §1, §2, §3: the chat column or pane: the history with its collapse and new-conversation
  * controls, then the place the chat bar moves into. On a car that takes no questions there is
  * no bar, and a line says so. */
 export function Transcript() {
   const t = useTranslations("conversation");
-  const { subject, setCollapsed, reset, restoreSearch, setComposerElement } = useConversation();
+  const { turns, subject, setCollapsed, reset, restoreSearch, setComposerElement } = useConversation();
   const router = useRouter();
 
   function restore(turn: SearchAction) {
@@ -84,11 +103,13 @@ export function Transcript() {
         </Button>
       </div>
       <div className="flex-1 px-4 py-4 xl:overflow-y-auto">
+        {/* CC-4: opened before its first turn, ready for the first question. */}
+        {turns.length === 0 && subject?.kind === "listing" && subject.canAsk && (
+          <p className="type-body-sm text-ink-muted">{t("empty_listing")}</p>
+        )}
         <TurnList onRestore={restore} />
       </div>
-      {subject?.kind === "listing" && !subject.canAsk && (
-        <p className="type-body-sm border-t border-line px-4 py-3 text-ink-muted">{t("cannot_ask")}</p>
-      )}
+      {subject?.kind === "listing" && !subject.canAsk && <NoQuestionsHere subject={subject} />}
       <div ref={setComposerElement} className="sticky bottom-0 flex-none" />
     </>
   );

@@ -3,12 +3,13 @@
 import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
-import type { ReactNode } from "react";
+import { useEffect, type MouseEvent, type ReactNode } from "react";
 import { useSpokenBadge } from "@/components/badges/badge-headline";
 import { CarMark } from "@/components/badges/CarMark";
 import { ShieldMark } from "@/components/badges/ShieldMark";
 import { FactsLine } from "@/components/card/CarSummary";
 import { CHAT_INPUT_ID } from "@/components/chat/chat-ids";
+import { useConversation } from "@/components/conversation/ConversationProvider";
 import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
 import { TimeLeftText } from "@/components/listing/TimeLeftText";
 import { Foreign, Ltr } from "@/components/text/Bidi";
@@ -19,6 +20,7 @@ import { photoSource } from "@/lib/api/listing-browser";
 import { BADGE_ORDER, type ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 import { cn } from "@/lib/utils";
+import { forgetReturn, rememberAskedListing, returnIndex } from "./featured-return";
 import { LIST_ID } from "./list-id";
 import { useCarousel, type Carousel } from "./useCarousel";
 
@@ -43,14 +45,44 @@ function splitYear(name: string, listing: ListingOut): [string, string] {
   return suffix && name.endsWith(suffix) ? [name.slice(0, -suffix.length), String(year)] : [name, ""];
 }
 
-function Actions() {
+function isPlainClick(event: MouseEvent): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+/** 059C CC-1: Ask opens the shown car's own page with its conversation open. The car is the
+ * one this render shows, fixed at the click; the rotation stops so the photo cannot change
+ * under the buyer. With no car on sale, Ask goes to the chat bar. */
+function AskAction({ listing, onAsk }: { listing: ListingOut | undefined; onAsk: () => void }) {
+  const t = useTranslations("masthead");
+  const { requestListingChat } = useConversation();
+  const className = `${ACTION} bg-ink text-surface-0 hover:bg-ink-soft hover:text-surface-0`;
+  const content = (
+    <>
+      <MessageSquareText size={18} strokeWidth={1.75} aria-hidden="true" />
+      {t("ask")}
+    </>
+  );
+  if (!listing) return <a href={`#${CHAT_INPUT_ID}`} className={className}>{content}</a>;
+
+  function ask(event: MouseEvent<HTMLAnchorElement>) {
+    if (!listing || !isPlainClick(event)) return;
+    onAsk();
+    rememberAskedListing(listing.id);
+    requestListingChat(listing.id);
+  }
+
+  return (
+    <Link href={`/listings/${listing.id}`} className={className} data-ask-listing={listing.id} onClick={ask}>
+      {content}
+    </Link>
+  );
+}
+
+function Actions({ listing, onAsk }: { listing: ListingOut | undefined; onAsk: () => void }) {
   const t = useTranslations("masthead");
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <a href={`#${CHAT_INPUT_ID}`} className={`${ACTION} bg-ink text-surface-0 hover:bg-ink-soft hover:text-surface-0`}>
-        <MessageSquareText size={18} strokeWidth={1.75} aria-hidden="true" />
-        {t("ask")}
-      </a>
+      <AskAction listing={listing} onAsk={onAsk} />
       <a href={`#${LIST_ID}`} className={`${ACTION} px-0 text-ink hover:text-brand`}>
         {t("browse")}
         <ArrowDown size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -293,8 +325,10 @@ function BrandHeadline() {
  * on sale, the headline and the two ways in alone. */
 export function Masthead({ listings }: { listings: ListingOut[] }) {
   const t = useTranslations("masthead");
-  const carousel = useCarousel(listings.length);
+  // CC-3: Back from a car asked about features that car again, with a full interval.
+  const carousel = useCarousel(listings.length, () => returnIndex(listings.map((car) => car.id)));
   const listing = listings[carousel.index];
+  useEffect(forgetReturn, []);
 
   return (
     <section
@@ -309,7 +343,7 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
     >
       <div className="flex min-w-0 flex-col justify-center gap-8 px-[clamp(16px,3cqi,56px)] py-[clamp(28px,4cqi,58px)]">
         {listing ? <CarOnSale listing={listing} /> : <BrandHeadline />}
-        <Actions />
+        <Actions listing={listing} onAsk={carousel.pause} />
       </div>
       {listing && <CarPhotos listings={listings} carousel={carousel} />}
     </section>
