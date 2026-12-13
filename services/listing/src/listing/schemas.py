@@ -1680,8 +1680,16 @@ class FindClarification(BaseModel):
     choices: list[FindChoice] = Field(description="Explicit answers; may be empty")
 
 
+FindPurpose = Literal["search", "watch"]
+
+
 class FindIn(RequestModel):
     text: Annotated[StrictStr, Field(description="1 to 500 characters after trimming")]
+    purpose: FindPurpose = Field(
+        default="search",
+        description="056I: `watch` reads the words as a new-listing watch: the same parse "
+        "and allowance as a search, but nothing is searched or sold and `results` is empty",
+    )
 
     @field_validator("text")
     @classmethod
@@ -1696,8 +1704,78 @@ class FindResultOut(BaseModel):
 
 FindIntent = Literal["find", "sell"]
 
+WatchRefusal = Literal["ambiguous", "unsupported", "unknown_make", "contradictory", "empty"]
+WholeShekels = Annotated[int, Field(ge=1, description="Whole NIS, inclusive")]
+ModelYear = Annotated[int, Field(ge=1900, le=2100, description="Inclusive")]
 
-FIND_GUIDANCE_FIELDS = {"criteria", "clarification", "alternatives", "notices"}
+
+class WatchCriteria(_OmitUnset):
+    """056I: a new-listing watch, version 1, over `listing.live`'s `opening_price` and
+    `match` facts only. Unset fields are left out. Dimensions are ANDed; a list means "any
+    of", an `exclude_` list "none of". A fact the event leaves null never satisfies a set
+    field, an exclusion included. The browser keeps this object, never the words."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1]
+    body_type: list[BodyType] | None = None
+    exclude_body_type: list[BodyType] | None = None
+    make_code: list[Annotated[str, Field(pattern=r"^[0-9a-z_]+$")]] | None = Field(
+        default=None, description="Equal to `match.make_code`"
+    )
+    exclude_make_code: list[Annotated[str, Field(pattern=r"^[0-9a-z_]+$")]] | None = None
+    model_family_code: list[Annotated[str, Field(pattern=r"^[0-9A-Z]+$")]] | None = Field(
+        default=None,
+        description="`match.model_family_code` starts with one of these and no digit follows",
+    )
+    min_year: ModelYear | None = None
+    max_year: ModelYear | None = None
+    fuel: list[Fuel] | None = Field(
+        default=None, description="`match.fuel` or `match.also_matches_fuel` is one of these"
+    )
+    exclude_fuel: list[Fuel] | None = Field(
+        default=None,
+        description="Already widened as find widens it: excluding petrol lists "
+        "`hybrid_petrol` too. Neither `match.fuel` nor `match.also_matches_fuel` is listed",
+    )
+    gearbox: Gearbox | None = None
+    min_seats: Annotated[int, Field(ge=2, le=9)] | None = None
+    min_price: WholeShekels | None = Field(default=None, description="Of `opening_price`")
+    max_price: WholeShekels | None = Field(
+        default=None, description='Of `opening_price`; "under ₪150,000" is 149999'
+    )
+
+
+class WatchChip(BaseModel):
+    key: str = Field(description="The `WatchCriteria` field it shows")
+    label: str
+
+
+class WatchChips(BaseModel):
+    he: list[WatchChip]
+    en: list[WatchChip]
+
+
+class FindWatch(BaseModel):
+    """056I: whether the words make a watch. `ready` carries the criteria and the chips to
+    preview in both languages; `refused` carries why, and the previous watch stays."""
+
+    status: Literal["ready", "refused"]
+    criteria: WatchCriteria | None = None
+    chips: WatchChips | None = None
+    reason: WatchRefusal | None = None
+    unsupported: list[str] = Field(
+        default_factory=list,
+        description="With `unsupported` or `unknown_make`: each condition key a watch cannot "
+        "hold, such as `max_mileage_km`, `prefer.fuel`, `topic.reliability`, `query` or "
+        "`intent.sell`",
+    )
+    message: str | None = Field(
+        default=None, description="Why it was refused, in the request's language"
+    )
+
+
+FIND_GUIDANCE_FIELDS = {"criteria", "clarification", "alternatives", "notices", "watch"}
 
 
 class FindOut(BaseModel):
@@ -1729,11 +1807,16 @@ class FindOut(BaseModel):
     notices: list[str] = Field(
         default_factory=list, description="Spec 050.2: plain text caveats and ignored wishes"
     )
+    watch: FindWatch | None = Field(
+        default=None,
+        description="056I: always set for `purpose=watch`; on a search, set only when the "
+        "search can become a watch as it stands (`status` is `ready`)",
+    )
 
     @model_serializer(mode="wrap")
     def _omit_empty_guidance(self, handler: SerializerFunctionWrapHandler):
-        """Spec 050.2's fields are left out when they say nothing, so a plain search reads
-        exactly as it did before them."""
+        """Spec 050.2's and 056I's fields are left out when they say nothing, so a plain
+        search reads exactly as it did before them."""
         return {
             name: value
             for name, value in handler(self).items()

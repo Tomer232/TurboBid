@@ -2706,6 +2706,16 @@
       "FindIn": {
         "additionalProperties": false,
         "properties": {
+          "purpose": {
+            "default": "search",
+            "description": "056I: `watch` reads the words as a new-listing watch: the same parse and allowance as a search, but nothing is searched or sold and `results` is empty",
+            "enum": [
+              "search",
+              "watch"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
           "text": {
             "description": "1 to 500 characters after trimming",
             "title": "Text",
@@ -2800,6 +2810,17 @@
             },
             "title": "Results",
             "type": "array"
+          },
+          "watch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindWatch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "056I: always set for `purpose=watch`; on a search, set only when the search can become a watch as it stands (`status` is `ready`)"
           }
         },
         "required": [
@@ -2829,6 +2850,82 @@
           "why"
         ],
         "title": "FindResultOut",
+        "type": "object"
+      },
+      "FindWatch": {
+        "description": "056I: whether the words make a watch. `ready` carries the criteria and the chips to\npreview in both languages; `refused` carries why, and the previous watch stays.",
+        "properties": {
+          "chips": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WatchChips"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "criteria": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WatchCriteria"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was refused, in the request's language",
+            "title": "Message"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ambiguous",
+                  "unsupported",
+                  "unknown_make",
+                  "contradictory",
+                  "empty"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "refused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unsupported": {
+            "description": "With `unsupported` or `unknown_make`: each condition key a watch cannot hold, such as `max_mileage_km`, `prefer.fuel`, `topic.reliability`, `query` or `intent.sell`",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unsupported",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "FindWatch",
         "type": "object"
       },
       "Fuel": {
@@ -8182,6 +8279,249 @@
           "locale"
         ],
         "title": "UserPatchIn",
+        "type": "object"
+      },
+      "WatchChip": {
+        "properties": {
+          "key": {
+            "description": "The `WatchCriteria` field it shows",
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "WatchChip",
+        "type": "object"
+      },
+      "WatchChips": {
+        "properties": {
+          "en": {
+            "items": {
+              "$ref": "#/components/schemas/WatchChip"
+            },
+            "title": "En",
+            "type": "array"
+          },
+          "he": {
+            "items": {
+              "$ref": "#/components/schemas/WatchChip"
+            },
+            "title": "He",
+            "type": "array"
+          }
+        },
+        "required": [
+          "he",
+          "en"
+        ],
+        "title": "WatchChips",
+        "type": "object"
+      },
+      "WatchCriteria": {
+        "additionalProperties": false,
+        "description": "056I: a new-listing watch, version 1, over `listing.live`'s `opening_price` and\n`match` facts only. Unset fields are left out. Dimensions are ANDed; a list means \"any\nof\", an `exclude_` list \"none of\". A fact the event leaves null never satisfies a set\nfield, an exclusion included. The browser keeps this object, never the words.",
+        "properties": {
+          "body_type": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyType"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Type"
+          },
+          "exclude_body_type": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyType"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Body Type"
+          },
+          "exclude_fuel": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Fuel"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Already widened as find widens it: excluding petrol lists `hybrid_petrol` too. Neither `match.fuel` nor `match.also_matches_fuel` is listed",
+            "title": "Exclude Fuel"
+          },
+          "exclude_make_code": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[0-9a-z_]+$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Make Code"
+          },
+          "fuel": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Fuel"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`match.fuel` or `match.also_matches_fuel` is one of these",
+            "title": "Fuel"
+          },
+          "gearbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gearbox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "make_code": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[0-9a-z_]+$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Equal to `match.make_code`",
+            "title": "Make Code"
+          },
+          "max_price": {
+            "anyOf": [
+              {
+                "description": "Whole NIS, inclusive",
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of `opening_price`; \"under ₪150,000\" is 149999",
+            "title": "Max Price"
+          },
+          "max_year": {
+            "anyOf": [
+              {
+                "description": "Inclusive",
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Year"
+          },
+          "min_price": {
+            "anyOf": [
+              {
+                "description": "Whole NIS, inclusive",
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of `opening_price`",
+            "title": "Min Price"
+          },
+          "min_seats": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Seats"
+          },
+          "min_year": {
+            "anyOf": [
+              {
+                "description": "Inclusive",
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Year"
+          },
+          "model_family_code": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[0-9A-Z]+$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`match.model_family_code` starts with one of these and no digit follows",
+            "title": "Model Family Code"
+          },
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "WatchCriteria",
         "type": "object"
       },
       "WinnerRef": {
