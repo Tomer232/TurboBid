@@ -113,7 +113,7 @@ const NO_CONVERSATION: Conversation = {
   composerFocusRequest: 0,
   questionSource: null,
   showQuestionSource: doNothing,
-  questionSourceShown: doNothing,
+  endQuestionSource: doNothing,
 };
 
 const ConversationContext = createContext<Conversation>(NO_CONVERSATION);
@@ -285,7 +285,7 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
     if (!wide) setPaneOfRoute({ route: `/listings/${listingId}`, pane: "chat" });
   }, [setCollapsed, wide]);
   const { registerSubject, requestListingChat, cancelListingChat, composerFocusRequest } = useListingChatRequest(pathname, setSubject, openListingChat);
-  const { questionSource, showQuestionSource, questionSourceShown } = useQuestionSource(pathname, wide, pane, setPaneOfRoute);
+  const { questionSource, showQuestionSource, endQuestionSource } = useQuestionSource(pathname, wide, pane, setPaneOfRoute);
   const resetActiveView = useCallback(() => {
     activeViewRef.current += 1;
     // 059C CC-2, CC-3: the logo also spends any Ask still on its way and the carousel's return.
@@ -340,9 +340,9 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
       composerFocusRequest,
       questionSource,
       showQuestionSource,
-      questionSourceShown,
+      endQuestionSource,
     }),
-    [history, search, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, resetActiveView, activeView, claimActiveView, viewCar, restoreSearch, compare, registerSubject, requestListingChat, composerFocusRequest, questionSource, showQuestionSource, questionSourceShown],
+    [history, search, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, resetActiveView, activeView, claimActiveView, viewCar, restoreSearch, compare, registerSubject, requestListingChat, composerFocusRequest, questionSource, showQuestionSource, endQuestionSource],
   );
 
   return <ConversationContext.Provider value={conversation}>{children}</ConversationContext.Provider>;

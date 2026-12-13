@@ -68,7 +68,7 @@ function QuestionReply({ turn }: { turn: QuestionTurn }) {
         <Link
           href={`${carPath}#${questionAnchor(question.id)}`}
           onClick={(event) => {
-            if (followsInThisTab(event)) showQuestionSource(turn.listingId, question.id);
+            if (followsInThisTab(event)) showQuestionSource(turn.listingId, question.id, event.currentTarget.href);
           }}
         >
           {t("questions.see_in_list")}
