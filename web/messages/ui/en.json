@@ -580,7 +580,11 @@
     "history_amount": "Amount",
     "history_time": "Time",
     "return_review": "Your bid is back for you to check. Nothing has been sent.",
-    "return_minimum_changed": "The minimum bid changed while you were signing in. Check the amount before you bid."
+    "return_minimum_changed": "The minimum bid is now <ltr>{minimum}</ltr>. You chose <ltr>{amount}</ltr> before signing in. Check the amount before you bid.",
+    "return_closed": "This auction closed while you were signing in. Nothing was sent.",
+    "return_missing": "This car is no longer available. Nothing was sent.",
+    "return_check_failed": "We couldn't check this car's latest bid. Nothing was sent.",
+    "return_check_retry": "Check again"
   },
   "outcome": {
     "sold": "Sold for <ltr>{price}</ltr> to <foreign>{name}</foreign>.",

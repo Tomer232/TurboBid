@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getBids, getListing } from "@/lib/api/listing-browser";
+import { problemOf } from "@/lib/api/request";
 import type { BidOut, BidPlacedOut, ListingDetailOut } from "@/lib/api/types";
+
+/** What a refresh found: the current listing, a car that is gone, or no answer. */
+export type Refreshed = { kind: "listing"; listing: ListingDetailOut } | { kind: "missing" } | { kind: "failed" };
 
 const POLL_INTERVAL_MS = 5_000;
 const TICK_MS = 1_000;
@@ -18,15 +22,17 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
   const serverMinusDeviceMs = useRef(0);
   const listingId = initialListing.id;
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<Refreshed> => {
     try {
       const [fresh, history] = await Promise.all([getListing(listingId), getBids(listingId)]);
       serverMinusDeviceMs.current = Date.parse(fresh.server_time) - Date.now();
       setListing(fresh);
       setBids(history.items);
       setNowMs(Date.parse(fresh.server_time));
-    } catch {
+      return { kind: "listing", listing: fresh };
+    } catch (error) {
       // A missed refresh keeps what is on screen; the next one tries again.
+      return problemOf(error).status === 404 ? { kind: "missing" } : { kind: "failed" };
     }
   }, [listingId]);
 

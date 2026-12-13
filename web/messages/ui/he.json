@@ -580,7 +580,11 @@
     "history_amount": "סכום",
     "history_time": "זמן",
     "return_review": "ההצעה שלך חזרה לבדיקה. שום דבר לא נשלח.",
-    "return_minimum_changed": "ההצעה המינימלית השתנתה בזמן הכניסה. כדאי לבדוק את הסכום לפני שמציעים."
+    "return_minimum_changed": "ההצעה המינימלית עכשיו <ltr>{minimum}</ltr>. לפני הכניסה בחרת <ltr>{amount}</ltr>. כדאי לבדוק את הסכום לפני שמציעים.",
+    "return_closed": "המכרז נסגר בזמן הכניסה. שום דבר לא נשלח.",
+    "return_missing": "הרכב הזה כבר לא זמין. שום דבר לא נשלח.",
+    "return_check_failed": "לא הצלחנו לבדוק את ההצעה האחרונה על הרכב. שום דבר לא נשלח.",
+    "return_check_retry": "לבדוק שוב"
   },
   "outcome": {
     "sold": "נמכר ב-<ltr>{price}</ltr> ל<foreign>{name}</foreign>.",

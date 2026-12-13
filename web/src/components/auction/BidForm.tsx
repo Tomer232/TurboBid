@@ -124,7 +124,13 @@ export function BidForm({ listingId, minimumBid, returnedAmount = null, onBidPla
     <form className="flex max-w-105 flex-col gap-2" onSubmit={onSubmit} noValidate>
       {showReturned && returnedAmount !== null && (
         <p role="status" className="type-body-sm" data-testid="returned-bid">
-          {returnedAmount < minimumBid ? t("return_minimum_changed") : t("return_review")}
+          {returnedAmount < minimumBid
+            ? t.rich("return_minimum_changed", {
+                amount: formats.price(returnedAmount),
+                minimum: formats.price(minimumBid),
+                ...BIDI_TAGS,
+              })
+            : t("return_review")}
         </p>
       )}
       <Label htmlFor={inputId}>{t("amount_label")}</Label>
