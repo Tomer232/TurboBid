@@ -30,4 +30,6 @@ Apply [F7, F8 and F12](../../audit/demo-l-controls.md). Test both language misma
 
 ## Bounds and ownership
 
+The listing service may declare the already locked `PyJWT[crypto]` as a direct dependency for provider credential verification. At `95f9cea` the workspace lock includes PyJWT 2.15.1 and cryptography 51.0.0 through MCP. Keep those resolutions and use the existing HTTP client. Check the listing install in isolation. Exercise B1–B2 with a local signing fixture and mocked provider keys, including key rotation, an unknown key and a provider outage. Make no live Google requests. Real client registration and B4 remain separate.
+
 p95 ≤1 s internal processing excluding provider and human time, visible recovery after 10 s of backend wait. Zero model calls. Builder chooses supported library and callback plumbing within approved dependencies. Provider setup, account credentials, paid resources and account recovery are outside the PR. Report any missing client registration as an external dependency.
