@@ -7,10 +7,10 @@
 // GET of a listing path with its query (spec 059 B3, no fan-out). POST /__evaluate stands in for a
 // later 051 evaluation of a listing (spec 051e browser tests). 056 Demo B: GET /__auth lists
 // the session checks, Google sign-ins and return intents seen since the last reset; POST
-// /__expire_returns ages every kept return past its ten minutes. A Google credential here is
-// `mock-google:<nonce>:<email>`, as the fake Google script in e2e/google.ts makes it. The
-// session check says in its `X-Google-Sign-In` header whether Google is on, as listing-service
-// does.
+// /__expire_returns ages every kept return past its ten minutes; POST /__close_listing closes a
+// live car as if its auction ended. A Google credential here is `mock-google:<nonce>:<email>`,
+// as the fake Google script in e2e/google.ts makes it. The session check says in its
+// `X-Google-Sign-In` header whether Google is on, as listing-service does.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
@@ -1205,6 +1205,11 @@ async function route(request, response) {
   if (path === "/__auth") return send(response, 200, state.auth);
   if (path === "/__expire_returns" && method === "POST") {
     for (const kept of state.returns.values()) kept.expiresAt = 0;
+    return send(response, 204);
+  }
+  if (path === "/__close_listing" && method === "POST") {
+    const { id } = await readJson(request);
+    Object.assign(state.listings.find((listing) => listing.id === id), { status: "closed", ends_at: new Date().toISOString() });
     return send(response, 204);
   }
   if (!path.startsWith(PREFIX)) return problem(response, 404, "not_found");
