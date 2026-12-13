@@ -26,7 +26,7 @@ from listing.guest_quota import keep_guest_cookie
 from listing.handoff import browser_key
 from listing.listings import add_event, utcnow
 from listing.models import User
-from listing.return_intents import forget_return_intents
+from listing.return_intents import claim_return_intent, forget_return_intents
 from listing.schemas import (
     CurrentSessionOut,
     SignInIn,
@@ -69,6 +69,8 @@ def sign_up(body: SignUpIn, request: Request, response: Response, db: DB) -> Use
     # Spec 009 NA-1: the worker subscribes the new address to email notifications.
     add_event(db, USER_CREATED, {"user_id": str(user.id), "request_id": get_request_id()}, utcnow())
     try:
+        db.flush()  # the address may have been taken since the check above
+        claim_return_intent(db, request, user.id)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -88,6 +90,8 @@ def sign_in(body: SignInIn, request: Request, response: Response, db: DB) -> Use
     user = db.scalar(select(User).where(User.email == email))
     if not verify_password(user.password_hash if user else None, body.password) or user is None:
         raise ProblemError(401, "invalid_credentials", "Email or password is wrong.")
+    claim_return_intent(db, request, user.id)
+    db.commit()
     set_session_cookie(request, response, user.id)
     return user_out(user)
 

@@ -39,6 +39,7 @@ from listing.handoff import (
 )
 from listing.listings import add_event, utcnow
 from listing.models import SignInChallenge, User, UserIdentity
+from listing.return_intents import claim_return_intent
 from listing.schemas import GoogleChallengeIn, GoogleChallengeOut, GoogleCredentialIn, UserOut
 from listing.users import USER_CREATED, user_out
 
@@ -120,6 +121,8 @@ def sign_in_with_google(
     nonce_hash = _redeem_challenge(db, request, body, purpose="sign_in", user_id=None)
     identity = _verified_identity(request, body.credential, client_id, nonce_hash)
     user = _account_for(db, identity, body.locale)
+    claim_return_intent(db, request, user.id)
+    db.commit()
     set_session_cookie(request, response, user.id)
     return user_out(user)
 
