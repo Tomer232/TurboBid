@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { MyBidOut, UserOut } from "@/lib/api/types";
 import {
@@ -40,6 +40,42 @@ describe("my listings (W-4, AC-26)", () => {
     expect(rows[0]).toHaveTextContent("Notices");
     expect(colours.every((pill) => pill.querySelector("svg[data-icon]"))).toBe(true);
     expect(rows[1]).toHaveTextContent("Checks not ready");
+  });
+
+  it("deletes a listing after a confirmation and drops it from the list without a reload", async () => {
+    const items = [sellerLiveListing(NOW), draftListing(NOW)].map(asCard);
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(200, { items, page: 1, page_size: 100, total: 2 }))
+      .mockResolvedValueOnce(jsonResponse(204));
+    renderInApp(<MyListings />, { user: SELLER_USER });
+
+    const rows = await screen.findAllByRole("listitem");
+    fireEvent.click(within(rows[0]).getByRole("button", { name: `Delete ${items[0].title.en}` }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete this listing?" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete listing" }));
+
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(String(url)).toBe(`/api/listing/listings/${LISTING_IDS.live}`);
+    expect(init?.method).toBe("DELETE");
+    expect(screen.getByRole("listitem")).toHaveTextContent(items[1].title.en);
+  });
+
+  it("keeps the listing and shows the refusal when the delete fails", async () => {
+    const items = [sellerLiveListing(NOW)].map(asCard);
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(200, { items, page: 1, page_size: 100, total: 1 }))
+      .mockResolvedValueOnce(jsonResponse(403, { code: "not_owner", title: "Forbidden", status: 403 }));
+    renderInApp(<MyListings />, { user: SELLER_USER });
+
+    fireEvent.click(await screen.findByRole("button", { name: `Delete ${items[0].title.en}` }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete listing" }));
+
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem", { hidden: true })).toHaveLength(1);
   });
 
   it("says so when there is nothing yet, with a way to sell", async () => {

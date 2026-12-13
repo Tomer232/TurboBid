@@ -1099,7 +1099,14 @@
   "my_listings": {
     "title": "My listings",
     "empty": "You have no listings yet.",
-    "sell": "Sell a car"
+    "sell": "Sell a car",
+    "delete": "Delete",
+    "delete_named": "Delete {title}",
+    "delete_title": "Delete this listing?",
+    "delete_body": "The listing, its photos, documents, bids and questions will be deleted for good. This cannot be undone.",
+    "delete_confirm": "Delete listing",
+    "deleting": "Deleting",
+    "cancel": "Cancel"
   },
   "my_bids": {
     "title": "My bids",

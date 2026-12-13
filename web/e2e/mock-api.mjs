@@ -606,6 +606,14 @@ function removeFile(response, listing, kind, fileId) {
   response.end();
 }
 
+/** `/listings/{id}`, DELETE: the listing and its bids go for good. */
+function deleteListing(response, listing) {
+  state.listings = state.listings.filter((candidate) => candidate.id !== listing.id);
+  delete state.bids[listing.id];
+  response.writeHead(204);
+  response.end();
+}
+
 function myListings(response, user) {
   const items = state.listings.filter((listing) => listing.seller.id === user.id).map((listing) => asCard(withServerTime(listing)));
   send(response, 200, { items, page: 1, page_size: 100, total: items.length });
@@ -1034,6 +1042,10 @@ async function listingRoute(request, response, apiPath) {
   if (method === "PATCH") {
     if (!user) return problem(response, 401, "not_authenticated");
     return isSeller ? updateListing(request, response, listing) : problem(response, 403, "not_owner");
+  }
+  if (method === "DELETE") {
+    if (!user) return problem(response, 401, "not_authenticated");
+    return isSeller ? deleteListing(response, listing) : problem(response, 403, "not_owner");
   }
   if (isSeller && listing.status === "live") advanceLiveDocuments(listing);
   if (isSeller && listing.status === "checking") advanceCheck(listing);
