@@ -1,6 +1,6 @@
 # TurboBid · 13 December build queue
 
-**Target** · Tuesday 15 December staff review with a verified working revision. Wednesday 16 December live demo with the full Photo Finish redesign, tested end to end after the final design changes. **Planning complete. No new implementation dispatched.** Current constraint is local mocks only.
+**Target** · Tuesday 15 December staff review with a verified working revision. Wednesday 16 December live demo with the full Photo Finish redesign, tested end to end after the final design changes. **Started 13 December.** See the [dispatch log](059-progress.md) for current owners and blockers. Local mocks only.
 
 Tomer confirmed **chat-first selling, no Sell tab, design for styling, full redesign before Wednesday, release tests repeated afterwards**. Use this page for assignments. Follow [the demo contracts](adr/015-demo-contracts.md), [selling decision](adr/013-chat-first-selling.md), [registry decision](adr/014-registry-comparisons.md), [42 demo requirements](specs/056/requirements.md), [059 journeys](specs/059-home-and-selling.md) and [061 visual overrides](specs/061/README.md). Earlier scheduling notes and the supplied canvas instructions yield to these decisions.
 
@@ -17,9 +17,9 @@ Israel time, 13 December. Synced through `a8b267d` on main. Course `9c2c6ec` unc
 | Research delivered | [Registry baseline](data/registry-insights-2026-12-13.md), [national results](data/israel-fleet-findings-2026-12-13.md), standalone interactive explorer | [062H](specs/062/H-registry-visual.md) checks the existing visualization. 060 uses stricter cohorts, medians, coverage and successive successful load dates. Withhold biased mileage, never infer an individual car’s history. |
 | Unverified | [Last successful deployment](https://github.com/Tomer232/TurboBid/actions/runs/49101147397) `11972d2`. #295 and #296 deploys failed. [Latest failure](https://github.com/Tomer232/TurboBid/actions/runs/49124627352) timed out connecting over SSH. | Do not assume a running revision or cause. [062B](specs/062/B-release.md) owns recovery and Audi proof after live work resumes. No mock-demo outcome was supplied. Record actual findings separately. |
 
-## First assignments when work resumes
+## First assignments in progress
 
-The following four work packages can start together on the same recorded revision. Each has its own report. No code writes while integration is pending.
+The following four work packages run together. Each has its own report. Only scoped integration corrections may change code during this phase. The planning-time conflicts on #288 and #298 have been resolved on their branches. Independent review of the final heads remains required.
 
 | Owner | Baseline work | Exit |
 |---|---|---|
