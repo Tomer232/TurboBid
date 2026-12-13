@@ -7,14 +7,21 @@
 //   LISTING_API_URL=http://127.0.0.1:4622 npm run build && LISTING_API_URL=http://127.0.0.1:4622 npx next start --port 3622
 // Then, from the repository root:
 //   node docs/audit/demo-l/collect-controls.mjs > docs/audit/demo-l/rendered-controls.json
+//
+// `--supplement` records only SUPPLEMENT_STATES: the states a plain page load cannot reach (an
+// open conversation on the owner's car or a closed car, a failed bell request and its Retry).
+// APP_PORT and MOCK_API_PORT point it at an isolated build, for example:
+//   APP_PORT=3633 MOCK_API_PORT=4633 node docs/audit/demo-l/collect-controls.mjs --supplement > supplement.json
+// Keep both outputs outside Git; compare-controls.mjs takes the baseline and then any supplements.
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 const require = createRequire(resolve("web/package.json"));
 const { chromium } = require("@playwright/test");
 
-const APP = "http://127.0.0.1:3622";
-const MOCK = "http://127.0.0.1:4622";
+const APP = `http://127.0.0.1:${process.env.APP_PORT ?? 3622}`;
+const MOCK = `http://127.0.0.1:${process.env.MOCK_API_PORT ?? 4622}`;
+const SUPPLEMENT = process.argv.includes("--supplement");
 const IDS = {
   live: "0b5e7a10-0000-4000-8000-00000000000a",
   endingSoon: "0b5e7a10-0000-4000-8000-00000000000b",
@@ -78,6 +85,82 @@ const STATES = [
   ["listing-live", `/listings/${IDS.live}`, "chat-open", (page) => page.locator("[data-agent-toggle]").click()],
 ];
 
+const ASK_LINK = "[data-ask-listing]";
+const CONVERSATION = '[data-testid="conversation"]';
+const BELL = "header button[aria-haspopup=dialog]";
+const CATALOGUE = Object.fromEntries(LOCALES.map((locale) => [locale, require(`./messages/ui/${locale}.json`)]));
+
+/** Records whether the conversation is open on a car page with no chat bar, which is when the
+ * transcript shows CV15. On a narrow screen the conversation shows one pane at a time; when the
+ * car pane is in front, the Chat switch (CV14) brings the transcript forward, as a user would. */
+async function probeOpenConversation(page, locale, probe) {
+  const chatSwitch = page.getByRole("button", { name: CATALOGUE[locale].conversation.pane_chat, exact: true });
+  if (!(await page.locator(CONVERSATION).isVisible()) && (await chatSwitch.isVisible())) {
+    await chatSwitch.click();
+    probe.chatPaneOpenedBySwitch = true;
+  }
+  await page.locator(CONVERSATION).waitFor({ state: "visible", timeout: 10000 });
+  probe.conversationVisible = await page.locator(CONVERSATION).isVisible();
+  probe.chatBarCount = await page.locator("#chat-bar").count();
+}
+
+/** The bell popover's recent list (page_size 5) only. The unread count (page_size 1) and the
+ * /me/notifications page (page_size 20) still reach the shared mock, so F13 stays visible. */
+const isRecentNotifications = (url) => url.pathname.endsWith("/api/listing/users/me/notifications")
+  && url.searchParams.get("page_size") === "5";
+
+/** Stub, clearly labelled in every record: the first recent-notifications request fails with a
+ * 503 problem, every later one returns an empty page. */
+async function stubRecentNotificationsFailingOnce(page, probe) {
+  probe.stub = "bell recent list (GET /users/me/notifications?page=1&page_size=5): first request 503 problem, then 200 empty page";
+  probe.stubCalls = [];
+  await page.route(isRecentNotifications, async (route) => {
+    const failing = probe.stubCalls.length === 0;
+    probe.stubCalls.push(failing ? 503 : 200);
+    if (failing) {
+      await route.fulfill({ status: 503, json: { type: "about:blank", title: "service_unavailable", status: 503, code: "service_unavailable", request_id: "demo-l-stub" } });
+    } else {
+      await route.fulfill({ json: { items: [], page: 1, page_size: 5, total: 0, unread_count: 0 } });
+    }
+  });
+}
+
+async function openBellUntilRetry(page, locale) {
+  await page.locator(BELL).first().click();
+  await page.getByRole("button", { name: CATALOGUE[locale].notifications.retry, exact: true }).waitFor({ state: "visible", timeout: 10000 });
+}
+
+/** States a plain load cannot reach. Each is [route, path, state, roles, prepare, act]:
+ * `prepare` runs before navigation (route stubs), `act` after it; both may fill `probe`. */
+const SUPPLEMENT_STATES = [
+  ["home", "/", "owner-ask-open", ["seller"], null, async (page, { locale, probe }) => {
+    probe.askTarget = await page.locator(ASK_LINK).getAttribute("data-ask-listing");
+    await page.locator(ASK_LINK).click();
+    await page.waitForURL(`**/listings/${probe.askTarget}`, { timeout: 10000 });
+    await probeOpenConversation(page, locale, probe);
+  }],
+  ["home", "/", "closed-car-open-chat", ["guest", "buyer"], null, async (page, { locale, probe }) => {
+    await page.locator("#chat-bar [data-agent-toggle]").click();
+    await page.locator(CONVERSATION).waitFor({ state: "visible", timeout: 10000 });
+    // The header Closed link sits in the collapsed menu below 700 px.
+    const menu = page.locator('button[aria-controls="main-nav"]');
+    if (await menu.isVisible()) await menu.click();
+    await page.locator("header").getByRole("link", { name: CATALOGUE[locale].header.closed, exact: true }).click();
+    await page.locator(`main a[href$="/listings/${IDS.sold}"]`).first().click();
+    await page.waitForURL(`**/listings/${IDS.sold}`, { timeout: 10000 });
+    await probeOpenConversation(page, locale, probe);
+  }],
+  ["home", "/", "bell-failed", ["buyer", "seller"], stubRecentNotificationsFailingOnce, async (page, { locale }) => {
+    await openBellUntilRetry(page, locale);
+  }],
+  ["home", "/", "bell-retried", ["buyer", "seller"], stubRecentNotificationsFailingOnce, async (page, { locale, probe }) => {
+    await openBellUntilRetry(page, locale);
+    await page.getByRole("button", { name: CATALOGUE[locale].notifications.retry, exact: true }).click();
+    await page.getByRole("dialog").getByText(CATALOGUE[locale].notifications.empty).waitFor({ state: "visible", timeout: 10000 });
+    probe.emptyShown = true;
+  }],
+];
+
 const CONTROL_SELECTOR = [
   "a[href]", "button", "input:not([type=hidden])", "select", "textarea", "summary",
   "[role=button]", "[role=link]", "[role=tab]", "[role=menuitem]", "[role=switch]",
@@ -135,11 +218,13 @@ async function signIn(context, account) {
   if (!response.ok()) throw new Error(`sign-in failed: ${response.status()}`);
 }
 
-async function record(browser, { role, locale, width, path, route, state, act }) {
+async function record(browser, { role, locale, width, path, route, state, prepare, act }) {
   await (await fetch(`${MOCK}/__reset`, { method: "POST", body: "{}" })).arrayBuffer();
   const context = await browser.newContext({ viewport: { width, height: HEIGHT_OF[width] }, locale, reducedMotion: "reduce" });
   await signIn(context, ACCOUNTS[role]);
   const page = await context.newPage();
+  const probe = {};
+  if (prepare) await prepare(page, probe);
   const consoleErrors = [];
   page.on("console", (message) => message.type() === "error" && consoleErrors.push(message.text().slice(0, 200)));
   page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message.slice(0, 200)}`));
@@ -152,7 +237,7 @@ async function record(browser, { role, locale, width, path, route, state, act })
     await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => undefined);
     if (act) {
       try {
-        await act(page);
+        await act(page, { locale, probe });
         await page.waitForTimeout(400);
       } catch (error) {
         actError = error.message.split("\n")[0].slice(0, 200);
@@ -168,11 +253,10 @@ async function record(browser, { role, locale, width, path, route, state, act })
   await context.close();
   process.stderr.write(`${role} ${locale} ${width} ${route} ${state ?? "initial"} ${Date.now() - started}ms\n`);
   return { route, state: state ?? "initial", role, locale, width, status, finalPath, actError, ms: Date.now() - started,
-    sidewaysOverflowPx: sideways, h1, consoleErrors, controls };
+    sidewaysOverflowPx: sideways, h1, consoleErrors, controls, ...(SUPPLEMENT ? { set: "supplement", probe } : {}) };
 }
 
-const browser = await chromium.launch();
-const results = [];
+async function collectBaseline(browser, results) {
 for (const role of Object.keys(ACCOUNTS)) {
   for (const locale of LOCALES) {
     for (const width of WIDTHS) {
@@ -186,5 +270,22 @@ for (const role of Object.keys(ACCOUNTS)) {
   }
   process.stderr.write(`${role} done\n`);
 }
+}
+
+async function collectSupplement(browser, results) {
+  for (const [route, path, state, roles, prepare, act] of SUPPLEMENT_STATES) {
+    for (const role of roles) {
+      for (const locale of LOCALES) {
+        for (const width of [390, 1366]) {
+          results.push(await record(browser, { role, locale, width, path, route, state, prepare, act }));
+        }
+      }
+    }
+  }
+}
+
+const browser = await chromium.launch();
+const results = [];
+await (SUPPLEMENT ? collectSupplement : collectBaseline)(browser, results);
 await browser.close();
 process.stdout.write(JSON.stringify(results));
