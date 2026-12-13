@@ -34,6 +34,15 @@ Proposed transport is one same-origin Server-Sent Events connection per visible 
 
 4. **Close the soak coverage gap.** The 100-bid burst compares every reader with every accepted bid. The soak currently accepts an empty list or any contiguous slice of the accepted IDs, so losing the beginning or end can pass. Establish an initial cursor for all 30 readers before bidding, then stop writes and let each reader drain through the final commit with a bounded wait. Require a nonempty run, all 30 readers, exact per-reader equality to committed IDs in order, no resets, no duplicates, no background exceptions or leftover threads and no checked-out connection after cleanup. Prove a missing first, last or entire reader history fails. Keep the short local/CI duration and the 1,800-second option. Repeat the long soak on the corrected build before release.
 
+### F3 harness correction · 14 December
+
+On `1a34927` the soak stores every reader until shutdown to check for leftover threads. Each closed reader still owns its frames and thread object. The long attempts timed out and a short diagnostic found 1,550 retained readers with 30 server streams. Keep the delivery and timing requirements unchanged.
+
+- Limit the harness to one current reader per tab. On every exit, including an aborted barrier, timeout or exception, close and join that reader. Fail on a surviving thread before forgetting it. Keep only the cursor, ordered bid IDs and small diagnostic counters between connections. Keep the final worker, pool and stream checks.
+- A recorded reader error can wake the wait. Require an actual ready frame before joining the start barrier. Fail on any reader error or reset. Keep partial counts on failure, with a sanitized reason per affected tab, so an abort can be distinguished from a gap. No raw payloads in evidence.
+- Prove completed readers and their frames are collectible after reconnects. Include deterministic failure controls for a thread that cannot join and a failed start. Preserve the 3 s read timeout, 10 s drain, normal garbage collection, 30 readers, existing load and exact comparison of every history with the ordered accepted IDs. No read retries that mask failures.
+- Run the short suite, 100-bid burst and full 1,800 s soak on the corrected commit. Record actual elapsed time, complete histories, reconnects, latency and resource samples. Check that retained reader counts stay bounded. A failed or shortened run leaves F3 open. Diagnose any further stalls before proposing a server change.
+
 ## Pass tests
 
 1. **F1** With two independent database transactions committing in reverse start order, every subscribed client observes both committed changes. Force rollback and duplicate worker delivery. Zero phantom changes or duplicate logical events. Verify payload allowlists and public retrieval at publication.
