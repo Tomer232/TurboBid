@@ -5,6 +5,7 @@ import {
   announcementsReducer,
   INITIAL_STATE,
   passesFilter,
+  nextExpiry,
   readSavedAnnouncements,
   RECENT_RETENTION_MS,
   saveAnnouncements,
@@ -33,11 +34,27 @@ function run(state: AnnouncementState, ...actions: AnnouncementAction[]): Announ
 }
 
 function publish(ids: string[], now: number, wanted = everyone): AnnouncementAction {
-  return { type: "published", events: ids.map((id) => live(id)), now, wanted };
+  return { type: "published", events: ids.map((id) => live(id)), now, serverNow: now, wanted };
 }
 
-function recover(ids: string[], now: number, catchUp: boolean, wanted = everyone): AnnouncementAction {
-  return { type: "recovered", items: ids.map((id) => live(id)), cursor: "c-recent", now, catchUp, wanted };
+function recover(
+  ids: string[],
+  now: number,
+  catchUp: boolean,
+  wanted = everyone,
+  read: { complete?: boolean; issuedEpoch?: number; cursor?: string } = {},
+): AnnouncementAction {
+  return {
+    type: "recovered",
+    items: ids.map((id) => live(id)),
+    cursor: read.cursor ?? "c-recent",
+    now,
+    serverNow: now,
+    announce: catchUp ? "summary" : "none",
+    complete: read.complete ?? false,
+    issuedEpoch: read.issuedEpoch ?? Number.MAX_SAFE_INTEGER,
+    wanted,
+  };
 }
 
 describe("announcements: first publication only (NEW-1, H2)", () => {
@@ -151,6 +168,7 @@ describe("announcements: retention (NEW-2, NEW-3)", () => {
       type: "published",
       events: [ending],
       now: T0,
+      serverNow: T0,
       wanted: everyone,
     });
     const afterEnd = run(state, { type: "expire", now: T0 + 11 * 60_000, serverNow: T0 + 11 * 60_000 });
@@ -178,6 +196,52 @@ describe("announcements: retention (NEW-2, NEW-3)", () => {
   });
 });
 
+describe("announcements: reads of the whole list (NEW-3, ADR 015 deletion)", () => {
+  it("a complete read drops cars listed before it began that it no longer holds", () => {
+    const listed = run(INITIAL_STATE, publish([A, B], T0));
+    const state = run(listed, recover([B], T0 + 1, true, everyone, { complete: true, issuedEpoch: listed.epoch }));
+    expect(state.entries.map((entry) => entry.event.listing_id)).toEqual([B]);
+    expect(state.banner?.listingIds).toEqual([B]);
+  });
+
+  it("keeps a car that arrived after the read began, and the newer cursor", () => {
+    const listed = run(INITIAL_STATE, publish([A], T0));
+    const issuedEpoch = listed.epoch;
+    const later = run(listed, { type: "published", events: [live(B)], now: T0 + 1, serverNow: T0 + 1, wanted: everyone });
+    const state = run(later, recover([A], T0 + 2, true, everyone, { complete: true, issuedEpoch, cursor: "old" }));
+    expect(state.entries.map((entry) => entry.event.listing_id).sort()).toEqual([A, B].sort());
+    expect(state.cursor).toBe(`c-${B}`);
+  });
+
+  it("an incomplete or incremental read removes nothing", () => {
+    const listed = run(INITIAL_STATE, publish([A, B], T0));
+    const state = run(listed, recover([B], T0 + 1, true, everyone, { issuedEpoch: listed.epoch }));
+    expect(state.entries).toHaveLength(2);
+  });
+
+  it("a car whose auction ended or that is past 30 minutes is neither listed nor announced", () => {
+    const ended = live(A, { ends_at: "2026-12-16T09:29:59+00:00" });
+    const old = live(B, { committed_at: "2026-12-16T08:59:00+00:00" });
+    const state = run(INITIAL_STATE, { type: "published", events: [ended, old], now: T0, serverNow: T0, wanted: everyone });
+    expect(state.entries).toEqual([]);
+    expect(state.banner).toBeNull();
+  });
+
+  it("the next expiry is the earliest of 30 minutes after seeing and the auction's end", () => {
+    const ending = live(B, { ends_at: "2026-12-16T09:40:00+00:00" });
+    const state = run(INITIAL_STATE, publish([A], T0), {
+      type: "published",
+      events: [ending],
+      now: T0,
+      serverNow: T0,
+      wanted: everyone,
+    });
+    expect(nextExpiry(state, 0)).toBe(T0 + 10 * 60_000);
+    expect(nextExpiry(state, 60_000)).toBe(T0 + 9 * 60_000);
+    expect(nextExpiry(INITIAL_STATE, 0)).toBeNull();
+  });
+});
+
 describe("announcements: account isolation (ADR 015)", () => {
   it("another person starts on All with nothing closed; closed cars return on the next read", () => {
     const own = run(
@@ -185,7 +249,7 @@ describe("announcements: account isolation (ADR 015)", () => {
       publish([A, D], T0),
       { type: "closeEntry", listingId: A },
     );
-    const next = run(own, { type: "accountChanged" }, recover([A, D], T0 + 1, false));
+    const next = run(own, { type: "accountChanged", account: "u-2" }, recover([A, D], T0 + 1, false));
     expect(next.mode).toBe("all");
     expect(next.closed).toEqual([]);
     expect(next.entries.map((entry) => entry.event.listing_id).sort()).toEqual([A, D].sort());
@@ -206,6 +270,12 @@ describe("announcements: tab storage (NEW-4)", () => {
       closed: [A],
       cursor: `c-${A}`,
     });
+  });
+
+  it("keeps whose choices they are, once known", () => {
+    const state = run(INITIAL_STATE, { type: "accountKnown", account: "u-1" }, { type: "setMode", mode: "mute" });
+    saveAnnouncements(sessionStorage, state);
+    expect(readSavedAnnouncements(sessionStorage)).toMatchObject({ mode: "mute", account: "u-1" });
   });
 
   it("ignores anything unreadable", () => {

@@ -23,6 +23,8 @@ export interface RecentEntry {
   event: ListingLiveEvent;
   /** When this tab first learned of it, by the tab's clock. */
   seenAt: number;
+  /** The state's `epoch` when it was listed: a read issued before then cannot remove it. */
+  epoch: number;
 }
 
 export interface Banner {
@@ -49,6 +51,10 @@ export interface AnnouncementState {
   /** Announcements waiting while a protected action runs, released as one summary. */
   held: string[];
   holding: boolean;
+  /** Counts the publications and reads applied, so a read knows what arrived after it began. */
+  epoch: number;
+  /** The account whose choices these are: null for a guest, undefined until known. */
+  account?: string | null;
 }
 
 export const INITIAL_STATE: AnnouncementState = {
@@ -60,6 +66,7 @@ export const INITIAL_STATE: AnnouncementState = {
   banner: null,
   held: [],
   holding: false,
+  epoch: 0,
 };
 
 /** Whether a new publication may raise a banner in this mode. Matches only without a watch
@@ -77,16 +84,29 @@ export function passesFilter(
 /** Whether a new publication may raise a banner in the tab's current mode. */
 export type Wanted = (event: ListingLiveEvent, mode: AnnouncementMode) => boolean;
 
+/**
+ * What a read of the recent list does with unseen cars:
+ * - `none`: they are history (a new tab's first read, another account's first read).
+ * - `summary`: they were missed (a reset, a return to the tab): one summary banner.
+ * - `banner`: they are new since the cursor (a poll while the stream is down).
+ */
+export type ReadAnnouncement = "none" | "summary" | "banner";
+
 export type AnnouncementAction =
-  /** Publications newer than the tab's cursor: the stream, or a poll since the cursor. */
-  | { type: "published"; events: ListingLiveEvent[]; now: number; wanted: Wanted }
-  /** A read of the recent list. `catchUp` summarises unseen entries; otherwise they are old. */
+  /** Publications from the stream, in commit order. `serverNow` is the service's clock. */
+  | { type: "published"; events: ListingLiveEvent[]; now: number; serverNow: number; wanted: Wanted }
+  /** A read of the recent list, newest first, up to its high-water `cursor`. */
   | {
       type: "recovered";
       items: ListingLiveEvent[];
       cursor: string;
       now: number;
-      catchUp: boolean;
+      serverNow: number;
+      announce: ReadAnnouncement;
+      /** Every still-live recent publication: listed cars missing from it were deleted or ended. */
+      complete: boolean;
+      /** The state's `epoch` when the read began. */
+      issuedEpoch: number;
       wanted: Wanted;
     }
   | { type: "dismissBanner" }
@@ -97,8 +117,10 @@ export type AnnouncementAction =
   | { type: "hold"; holding: boolean; now: number }
   /** Drops entries past 30 minutes or past their auction's end, by the server's clock. */
   | { type: "expire"; now: number; serverNow: number }
+  /** The first account known for these choices. */
+  | { type: "accountKnown"; account: string | null }
   /** Another person now uses this tab: nothing of the last one's choices stays. */
-  | { type: "accountChanged" }
+  | { type: "accountChanged"; account: string | null }
   | { type: "restored"; saved: SavedAnnouncements };
 
 export function announcementsReducer(
@@ -107,16 +129,13 @@ export function announcementsReducer(
 ): AnnouncementState {
   switch (action.type) {
     case "published": {
-      const fresh = unseen(state, action.events);
-      const next = remember(state, action.events, action.now, action.events.at(-1)?.cursor ?? state.cursor);
+      const events = action.events.filter((event) => isCurrent(event, action.serverNow));
+      const fresh = unseen(state, events);
+      const next = remember(state, events, action.now, action.events.at(-1)?.cursor ?? state.cursor);
       return announce(next, wantedIds(fresh, action.wanted, state.mode), action.now, false);
     }
-    case "recovered": {
-      const fresh = unseen(state, action.items);
-      const next = remember(state, action.items, action.now, action.cursor);
-      if (!action.catchUp) return next;
-      return announce(next, wantedIds(fresh, action.wanted, state.mode), action.now, true);
-    }
+    case "recovered":
+      return recovered(state, action);
     case "dismissBanner":
       return { ...state, banner: null };
     case "closeEntry":
@@ -138,12 +157,44 @@ export function announcementsReducer(
       return action.holding ? startHolding(state) : releaseHeld(state, action.now);
     case "expire":
       return expire(state, action.now, action.serverNow);
+    case "accountKnown":
+      return { ...state, account: action.account };
     case "accountChanged":
       // Entries the last person closed come back with the next read of the recent list.
-      return { ...state, mode: "all", closed: [], banner: null, held: [] };
+      return { ...state, mode: "all", closed: [], banner: null, held: [], account: action.account };
     case "restored":
       return { ...state, ...action.saved };
   }
+}
+
+function recovered(
+  state: AnnouncementState,
+  action: Extract<AnnouncementAction, { type: "recovered" }>,
+): AnnouncementState {
+  const items = action.items.filter((event) => isCurrent(event, action.serverNow));
+  // Something arrived after this read began: its cursor may be older than the tab's.
+  const overtaken = action.issuedEpoch < state.epoch && state.cursor !== null;
+  const base = action.complete ? withoutGone(state, items, action.issuedEpoch) : state;
+  const fresh = unseen(base, items);
+  const next = remember(base, items, action.now, overtaken ? state.cursor : action.cursor);
+  if (action.announce === "none") return next;
+  return announce(next, wantedIds(fresh, action.wanted, state.mode), action.now, action.announce === "summary");
+}
+
+/** Still worth listing by the service's clock: the auction runs and it is under 30 minutes
+ * old. A replay or a slow read can carry a car that is neither any more. */
+function isCurrent(event: ListingLiveEvent, serverNow: number): boolean {
+  return (
+    Date.parse(event.ends_at) > serverNow && serverNow - Date.parse(event.committed_at) < RECENT_RETENTION_MS
+  );
+}
+
+/** ADR 015: a car the whole recent list no longer holds was deleted or has ended. Only cars
+ * listed before the read began are judged by it; a later one is newer than its answer. */
+function withoutGone(state: AnnouncementState, items: ListingLiveEvent[], issuedEpoch: number): AnnouncementState {
+  const present = new Set(items.map((event) => event.listing_id));
+  const entries = state.entries.filter((entry) => present.has(entry.event.listing_id) || entry.epoch > issuedEpoch);
+  return entries.length === state.entries.length ? state : keepOnly(state, entries);
 }
 
 function unseen(state: AnnouncementState, events: ListingLiveEvent[]): ListingLiveEvent[] {
@@ -173,7 +224,7 @@ function remember(
     seen[id] ??= now;
     const recent = now - seen[id] < RECENT_RETENTION_MS;
     if (recent && !listed.has(id) && !state.closed.includes(id)) {
-      added.push({ event, seenAt: seen[id] });
+      added.push({ event, seenAt: seen[id], epoch: state.epoch + 1 });
       listed.add(id);
     }
   }
@@ -182,6 +233,7 @@ function remember(
     seen: newestOnly(seen),
     entries: [...added, ...state.entries].sort(newestFirst).slice(0, MAX_REMEMBERED_LISTINGS),
     cursor,
+    epoch: state.epoch + 1,
   };
 }
 
@@ -231,7 +283,19 @@ function expire(state: AnnouncementState, now: number, serverNow: number): Annou
   const entries = state.entries.filter(
     (entry) => now - entry.seenAt < RECENT_RETENTION_MS && Date.parse(entry.event.ends_at) > serverNow,
   );
-  if (entries.length === state.entries.length) return state;
+  return entries.length === state.entries.length ? state : keepOnly(state, entries);
+}
+
+/** When the next entry expires, by the tab's clock; null with nothing listed. */
+export function nextExpiry(state: AnnouncementState, clockOffset: number): number | null {
+  const deadlines = state.entries.map((entry) =>
+    Math.min(entry.seenAt + RECENT_RETENTION_MS, Date.parse(entry.event.ends_at) - clockOffset),
+  );
+  return deadlines.length > 0 ? Math.min(...deadlines) : null;
+}
+
+/** Narrows the list, and the banner and held queue with it. */
+function keepOnly(state: AnnouncementState, entries: RecentEntry[]): AnnouncementState {
   const listed = new Set(entries.map((entry) => entry.event.listing_id));
   const banner = state.banner && { ...state.banner, listingIds: state.banner.listingIds.filter((id) => listed.has(id)) };
   return {
@@ -248,12 +312,14 @@ function withoutListing(banner: Banner | null, listingId: string): Banner | null
   return listingIds.length > 0 ? { ...banner, listingIds } : null;
 }
 
-/** NEW-4: the only things kept for the tab: cursor, mode and listing IDs. */
+/** NEW-4: the only things kept for the tab: cursor, mode and listing IDs, and whose choices
+ * they are, so a remount after signing in or out does not hand them to the next person. */
 export interface SavedAnnouncements {
   mode: AnnouncementMode;
   seen: Record<string, number>;
   closed: string[];
   cursor: string | null;
+  account?: string | null;
 }
 
 export const STORAGE_KEY = "turbobid.announcements.v1";
@@ -264,6 +330,7 @@ export function saveAnnouncements(storage: Storage, state: AnnouncementState): v
     seen: state.seen,
     closed: state.closed,
     cursor: state.cursor,
+    account: state.account,
   };
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(saved));
@@ -287,7 +354,8 @@ export function readSavedAnnouncements(storage: Storage): SavedAnnouncements | n
     isTimestampRecord(saved.seen) &&
     Array.isArray(saved.closed) &&
     saved.closed.every((id) => typeof id === "string") &&
-    (saved.cursor === null || typeof saved.cursor === "string");
+    (saved.cursor === null || typeof saved.cursor === "string") &&
+    (saved.account === undefined || saved.account === null || typeof saved.account === "string");
   return valid ? (saved as SavedAnnouncements) : null;
 }
 

@@ -14,11 +14,11 @@ import {
 import { useSession } from "@/components/session/SessionProvider";
 import { usePathname } from "@/i18n/navigation";
 import type { ListingLiveEvent } from "@/lib/live/events";
-import { liveFeed, PUBLICATIONS, type FeedStatus, type LiveFeed, type RecoveryReason, type VisibilitySource } from "@/lib/live/feed";
-import { getRecentPublications } from "@/lib/live/publications";
+import { liveFeed, PUBLICATIONS, type Feed, type FeedStatus, type VisibilitySource } from "@/lib/live/feed";
 import {
   announcementsReducer,
   INITIAL_STATE,
+  nextExpiry,
   passesFilter,
   readSavedAnnouncements,
   saveAnnouncements,
@@ -26,14 +26,14 @@ import {
   type AnnouncementMode,
   type AnnouncementState,
   type ListingWatch,
-  type Wanted,
+  type ReadAnnouncement,
 } from "./announcement-state";
+import { readPublications, type PublicationsRead } from "./recent-publications";
 import { useProtectedActivity } from "./useProtectedActivity";
 
-/** NEW-3: while the stream is down and the tab visible, the recent list is read this often. */
+/** NEW-3: while the stream is down, or a read of the list failed, and the tab is visible,
+ * the recent list is read this often. */
 export const POLL_INTERVAL_MS = 5_000;
-const POLL_LIMIT = 20;
-const EXPIRY_CHECK_MS = 15_000;
 
 interface Announcements {
   state: AnnouncementState;
@@ -63,7 +63,7 @@ interface AnnouncementsProviderProps {
   /** I's one-question watch for this tab, or null for none. */
   watch?: ListingWatch | null;
   /** The tab's live feed and visibility; tests pass stand-ins. */
-  feed?: Pick<LiveFeed, "subscribe">;
+  feed?: Feed;
   visibility?: VisibilitySource;
 }
 
@@ -82,8 +82,14 @@ export function AnnouncementsProvider({ children, watch = null, feed, visibility
   const watchRef = useLatest(watch);
   /** Server time minus tab time, from the last recent-list read: auctions end by the server. */
   const clockOffset = useRef(0);
-  /** Whether this tab had announcements before this page load: unseen ones are then missed. */
-  const returning = useRef(false);
+  /** The tab has read the whole list once, here or before a reload: unseen cars are then missed. */
+  const baseline = useRef(false);
+  /** Each read takes the next number; only the newest may change the state. */
+  const latestRead = useRef(0);
+  /** Whose choices the state holds: null for a guest, undefined until known. */
+  const owner = useRef<string | null | undefined>(undefined);
+  /** The last read of the whole list failed: it is retried like a poll until one succeeds. */
+  const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [feedStatus, setFeedStatus] = useState<FeedStatus>("idle");
 
   const wanted = useCallback(
@@ -96,41 +102,99 @@ export function AnnouncementsProvider({ children, watch = null, feed, visibility
     [pathnameRef, watchRef],
   );
 
-  const readRecent = useCallback(
-    async (catchUp: boolean): Promise<void> => {
-      const recent = await getRecentPublications();
-      clockOffset.current = Date.parse(recent.server_time) - Date.now();
-      dispatch({ type: "recovered", items: recent.items, cursor: recent.cursor, now: Date.now(), catchUp, wanted });
+  /** Reads every page newer than `since`, or the whole list, and applies it unless a newer
+   * read began meanwhile: an older answer may still hold a car deleted since. Resolves false
+   * for such an older read, and rejects only when the newest read failed. */
+  const read = useCallback(
+    async (since: string | null, announce: (result: PublicationsRead) => ReadAnnouncement): Promise<boolean> => {
+      const readNumber = ++latestRead.current;
+      const isNewest = () => readNumber === latestRead.current;
+      const issuedEpoch = stateRef.current.epoch;
+      let result: PublicationsRead;
+      try {
+        result = await readPublications(since);
+      } catch (error) {
+        if (isNewest()) throw error;
+        return false;
+      }
+      if (!isNewest()) return false;
+      clockOffset.current = Date.parse(result.serverTime) - Date.now();
+      const now = Date.now();
+      dispatch({
+        type: "recovered",
+        items: result.items,
+        cursor: result.cursor,
+        now,
+        serverNow: now + clockOffset.current,
+        announce: announce(result),
+        complete: (since === null || result.reset) && result.complete,
+        issuedEpoch,
+        wanted,
+      });
+      return true;
     },
-    [wanted],
+    [stateRef, wanted],
   );
 
+  /** The whole list: the first read, a reset, a return to the tab, a retry. A tab that never
+   * read it before has no idea what it missed, so its first answer is history, not news. */
+  const recover = useCallback(
+    async (announceMissed = true): Promise<void> => {
+      try {
+        const missed = announceMissed && baseline.current;
+        if (!(await read(null, () => (missed ? "summary" : "none")))) return;
+        baseline.current = true;
+        setRecoveryFailed(false);
+      } catch {
+        setRecoveryFailed(true);
+      }
+    },
+    [read],
+  );
+
+  /** One poll: what is newer than the cursor, or the whole list when there is no usable cursor. */
+  const poll = useCallback(async (): Promise<void> => {
+    const since = stateRef.current.cursor;
+    if (since === null || recoveryFailed) return recover();
+    try {
+      // A refused cursor answers with the whole list: unseen cars in it were missed.
+      await read(since, (result) => (result.reset ? "summary" : "banner"));
+    } catch {
+      // The next tick tries again; the stream may also come back first.
+    }
+  }, [stateRef, recoveryFailed, read, recover]);
+
   useEffect(() => {
-    // The tab's earlier state first, so the feed's first read knows what this tab has seen.
+    // The tab's earlier state, before the feed's first read, so that read knows what was seen.
     const saved = readSavedAnnouncements(sessionStorage);
-    returning.current ||= saved !== null;
-    if (saved !== null) dispatch({ type: "restored", saved });
-    const onRecover = (reason: RecoveryReason) => {
-      // NEW-3: the first read of a new tab is history, never a banner.
-      const catchUp = reason !== "start" || returning.current;
-      returning.current = true;
-      void readRecent(catchUp).catch(() => undefined);
-    };
-    return (feed ?? liveFeed()).subscribe(PUBLICATIONS, {
-      onEvents: (events) => dispatch({ type: "published", events, now: Date.now(), wanted }),
-      onRecover,
-      onStatus: setFeedStatus,
-    });
-  }, [feed, readRecent, wanted]);
+    if (saved === null) return;
+    baseline.current = saved.cursor !== null;
+    owner.current = saved.account;
+    dispatch({ type: "restored", saved });
+  }, []);
+
+  useEffect(
+    () =>
+      (feed ?? liveFeed()).subscribe(PUBLICATIONS, {
+        onEvents: (events) => {
+          const now = Date.now();
+          dispatch({ type: "published", events, now, serverNow: now + clockOffset.current, wanted });
+        },
+        onRecover: () => void recover(),
+        onStatus: setFeedStatus,
+      }),
+    [feed, recover, wanted],
+  );
 
   useEffect(() => {
     // Before the first change there is nothing new, and writing would erase what the tab saved.
     if (state !== INITIAL_STATE) saveAnnouncements(sessionStorage, state);
   }, [state]);
 
-  usePollingWhileReconnecting(feedStatus, stateRef, wanted, dispatch, readRecent, visibility);
-  useExpiry(state.entries.length > 0, clockOffset, dispatch);
-  useAccountIsolation(dispatch, readRecent);
+  const polling = feedStatus !== "paused" && (feedStatus === "reconnecting" || recoveryFailed);
+  usePolling(polling, poll, visibility);
+  useExpiry(state, clockOffset, dispatch);
+  useAccountIsolation(owner, dispatch, recover);
 
   const protectedActivity = useProtectedActivity();
   const holding = holds > 0 || protectedActivity;
@@ -200,69 +264,59 @@ function counter(setCount: (update: (count: number) => number) => void): () => (
 
 type Dispatch = (action: AnnouncementAction) => void;
 
-/** NEW-3: incremental reads from the newest cursor, every 5 s, only while the stream is down
- * and the tab is visible. A cursor the service no longer accepts falls back to one summary. */
-function usePollingWhileReconnecting(
-  status: FeedStatus,
-  stateRef: { readonly current: AnnouncementState },
-  wanted: Wanted,
-  dispatch: Dispatch,
-  readRecent: (catchUp: boolean) => Promise<void>,
-  visibility: VisibilitySource | undefined,
-): void {
+/** NEW-3: one read every 5 s while `active` and the tab is visible, never two at once. */
+function usePolling(active: boolean, poll: () => Promise<void>, visibility: VisibilitySource | undefined): void {
   useEffect(() => {
-    if (status !== "reconnecting") return;
+    if (!active) return;
     const tab = visibility ?? document;
     let inFlight = false;
-    const poll = async () => {
-      const since = stateRef.current.cursor;
+    const timer = setInterval(() => {
       if (inFlight || tab.visibilityState !== "visible") return;
       inFlight = true;
-      try {
-        if (since === null) return await readRecent(true);
-        const recent = await getRecentPublications({ since, limit: POLL_LIMIT });
-        if (recent.reset) return await readRecent(true);
-        // Newest first from the service; announce in publication order.
-        const events = [...recent.items].reverse();
-        dispatch({ type: "published", events, now: Date.now(), wanted });
-      } catch {
-        // The next tick tries again; the stream may also come back first.
-      } finally {
+      void poll().finally(() => {
         inFlight = false;
-      }
-    };
-    const timer = setInterval(() => void poll(), POLL_INTERVAL_MS);
+      });
+    }, POLL_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [status, stateRef, wanted, dispatch, readRecent, visibility]);
+  }, [active, poll, visibility]);
 }
 
-function useExpiry(hasEntries: boolean, clockOffset: { current: number }, dispatch: Dispatch): void {
+/** Drops each entry when it turns 30 minutes old or its auction ends, at that moment, so a
+ * banner held open never offers a car that can no longer be bid on. */
+function useExpiry(state: AnnouncementState, clockOffset: { current: number }, dispatch: Dispatch): void {
   useEffect(() => {
-    if (!hasEntries) return;
-    const check = () => {
+    const deadline = nextExpiry(state, clockOffset.current);
+    if (deadline === null) return;
+    const timer = setTimeout(() => {
       const now = Date.now();
       dispatch({ type: "expire", now, serverNow: now + clockOffset.current });
-    };
-    check();
-    const timer = setInterval(check, EXPIRY_CHECK_MS);
-    return () => clearInterval(timer);
-  }, [hasEntries, clockOffset, dispatch]);
+    }, Math.max(0, deadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [state, clockOffset, dispatch]);
 }
 
-/** ADR 015: after an account change nothing chosen by the previous person stays. The first
- * known session is the baseline, not a change. */
-function useAccountIsolation(dispatch: Dispatch, readRecent: (catchUp: boolean) => Promise<void>): void {
+/** ADR 015: after an account change nothing chosen by the previous person stays, also when
+ * the change happened while the shell was not mounted (a sign-in through Google reloads it).
+ * The first account known for the tab's choices is their owner, not a change. */
+function useAccountIsolation(
+  ownerRef: { current: string | null | undefined },
+  dispatch: Dispatch,
+  recover: (announceMissed?: boolean) => Promise<void>,
+): void {
   const { user } = useSession();
   const accountId = user === undefined ? undefined : (user?.id ?? null);
-  const previous = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (accountId === undefined) return;
-    const changed = previous.current !== undefined && previous.current !== accountId;
-    previous.current = accountId;
-    if (!changed) return;
-    dispatch({ type: "accountChanged" });
-    void readRecent(false).catch(() => undefined);
-  }, [accountId, dispatch, readRecent]);
+    const previous = ownerRef.current;
+    ownerRef.current = accountId;
+    if (previous === accountId) return;
+    if (previous === undefined) {
+      dispatch({ type: "accountKnown", account: accountId });
+      return;
+    }
+    dispatch({ type: "accountChanged", account: accountId });
+    void recover(false);
+  }, [accountId, ownerRef, dispatch, recover]);
 }
 
 export function useAnnouncements(): Announcements | null {
