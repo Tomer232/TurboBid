@@ -42,6 +42,8 @@ class Response(Record):
     intent: Literal["find", "sell"]
     filters: dict[str, str | int | bool | list[str]]
     results: list[Result]
+    # Spec 058: the matches after the first five; scoring reads `results` only.
+    more: list[Result] = []
     ranking: Literal["blended", "trust_only"]
     criteria: list[Criterion] = []
     clarification: Question | None = None
