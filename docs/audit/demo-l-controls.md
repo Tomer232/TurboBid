@@ -63,7 +63,7 @@ The following observations describe the baseline. The disposition distinguishes 
 |---|---|---|
 | A1 | The masthead carousel auto-advances every 5 s with no visible pause control. It holds only on hover or focus and stops under reduced motion (WCAG 2.2.2) | `useCarousel.ts`, `Masthead.tsx` |
 | A2 | Chat-bar error notices **disappear after 5 s** (`useComposerNotice`). A slow reader or a screen reader user can lose the refusal, such as a rate limit, along with its minutes | `useComposerNotice.ts` |
-| A3 | 20 checklist rows render targets below 40 CSS px at 390 px, and 12 more are 40–43 px (see [targets](#targets-below-44-px)). The worst: bid-count history button 14 px wide (AU1), close-notifications 18×18 (H11), filter-chip remove 28×28 (HM15), attach and camera 36×36 (CV4, CV5), Translate 41×25 (LS11), Clear 32×25 (HM10). Not triggered in the run but read from code: the chat-notice close (28 px) and the seller “Delete file” | `PriceBar.tsx`, `NotificationsPanel`, `FilterChips.tsx`, `ChatBar.tsx`, `TranslatableText.tsx`, `UploadRowFrame.tsx` |
+| A3 | 22 checklist rows render targets below 40 CSS px at 390 px, and 12 more are 40–43 px (see [targets](#targets-below-44-px)). The worst: bid-count history button 14 px wide (AU1), close-notifications 18×18 (H11), filter-chip remove 28×28 (HM15), attach and camera 36×36 (CV4, CV5), Translate 41×25 (LS11), Clear 32×25 (HM10). Not triggered in the run but read from code: the chat-notice close (28 px) and the seller “Delete file” | `PriceBar.tsx`, `NotificationsPanel`, `FilterChips.tsx`, `ChatBar.tsx`, `TranslatableText.tsx`, `UploadRowFrame.tsx` |
 | A4 | In Hebrew the bid panel shows **two buttons with the same name**, “הגשת הצעה”: the Place bid toggle and the form's submit. In English they are “Place bid” and “Bid” | `auction.place_bid`, `auction.submit` |
 | A5 | “New conversation” clears the whole history at once, with no confirmation and no undo. The history is in memory only, so a reload also drops it silently | `Transcript.tsx`, `ConversationProvider.tsx` |
 | A6 | The answer card shows two links to the same anchor: “more” and “See the answer's sources” | `AnswerCard.tsx` |
@@ -113,8 +113,8 @@ Endpoints are web paths under `/api/listing/…`, rewritten to listing-service `
 | H11 | bell open | B S | Close notifications / סגירת ההתראות | Close popover | — | Works | keep | rendered |
 | H12 | bell open | B S | Mark all as read / סימון הכול כנקרא | `POST /users/me/notifications/read` | Disabled while marking | Not reachable in mock (no data) | keep | `notifications.spec` |
 | H13 | bell open | B S | Notification row (link) | `/me/notifications?open=<id>`, expands and marks that row read | — | Not reachable in mock | keep | `notifications.spec` |
-| H14 | bell open | B S | View all notifications / לכל ההתראות | `/me/notifications` | — | Works | keep | rendered |
-| H15 | bell open, error | B S | Retry / ניסיון חוזר | Reload the popover list | — | Renders on mock error | keep | rendered |
+| H14 | bell open | B S | View all notifications / לכל ההתראות | `/me/notifications` | — | Link present. Shared mock destination fails under F13 | keep and retest with 061G | rendered |
+| H15 | bell open, request fails | B S | Retry / ניסיון חוזר | Retry the recent notifications request | A rejected load shows a problem and Retry | Not exercised. The baseline mock returned a 200 profile payload | verify with injected failure and successful retry | `RecentNotifications.tsx:84–90` |
 | H16 | all, signed in | B S | Account button, display name (icon only under 375 px, name stays accessible) | Radix menu | — | Works | keep | `pages.spec › sign up` |
 | H17 | account menu | B S | My listings / המודעות שלי · My bids / ההצעות שלי · Notifications / התראות | `/me/listings`, `/me/bids`, `/me/notifications` | — | Works | keep | rendered |
 | H18 | account menu | B S | Sign out / יציאה | `DELETE /sessions/current`. Forgets the saved sell form, clears the user, refreshes. The history provider remounts | Any failure other than “already signed out” keeps the session **with no message** | Works | keep, show failure (polish) | `pages.spec`, `conversation.spec › signing out clears the history` |
@@ -155,7 +155,7 @@ Endpoints are web paths under `/api/listing/…`, rewritten to listing-service `
 | CV3 | car page, live, not own | G B S | Ask / שליחה (submit) | `POST /listings/{id}/questions` (signed in). Guest gets the sign-in line (F1) | Disabled while asking. Status “Asking…” | Works for buyer. Guest is blocked | fix via Demo D | `questions.spec`, `car-chat.spec` |
 | CV4 | home | G B S | Attach a photo of the plate or the vehicle licence / צירוף תמונה… (with own draft: Attach a document / צירוף מסמך) | Hidden file input. Plate photo → `POST /sell/plate-photos` then a turn. Document → draft's documents | Disabled while pending. Guest gets the sign-in line. A wrong type or size is refused locally with a sentence | Works | keep | `sell-chat.spec › 12 MB or GIF`, `AC-26` |
 | CV5 | home | G B S | Take a photo / צילום תמונה | Camera dialog (`getUserMedia`, environment camera) | Denied or unavailable states offer the native camera or attach. Cancel closes it | Opens. No camera in headless run, so the dialog shows “unavailable” with fallbacks | keep, test on devices | `sell-chat.spec › AC-18`, rendered `camera-open` |
-| CV6 | camera dialog | B S | Take photo / צילום · Use photo / שימוש בתמונה · Retake / צילום מחדש · Open device camera / פתיחת מצלמת המכשיר · Attach a file / צירוף קובץ · Cancel / ביטול | Capture, review, then use (same path as CV4) | Take photo disabled until the video plays. Use photo disabled while pending | Only the fallback branch is reachable headless | keep, device check | `sell-chat.spec › AC-18` |
+| CV6 | camera dialog | G B S | Take photo / צילום · Use photo / שימוש בתמונה · Retake / צילום מחדש · Open device camera / פתיחת מצלמת המכשיר · Attach a file / צירוף קובץ · Cancel / ביטול | Capture, review, then use (same path as CV4) | Take photo disabled until the video plays. Use photo disabled while pending | Only the fallback branch is reachable headless | keep, device check | `sell-chat.spec › AC-18` |
 | CV7 | notice card | G B S | Close / סגירה (×) | Dismiss the thin card | Errors also auto-dismiss after 5 s (A2) | Works. 28 px (A3) | keep, fix size and timing | rendered |
 | CV8 | subject present | G B S | Agent mark: Open conversation / Close conversation / Show chat / Show conversation (N messages) | Toggles the history column (≥1200 px) or the chat pane (<1200 px). Never submits. Draft kept | — | Works | keep | `car-chat.spec C2`, `conversation.spec` |
 | CV9 | context line | G B S | Compare last two cars privately / השוואה פרטית של שני הרכבים האחרונים | Local comparison from the last two cars opened. No request | Hidden while pending | Works | keep | `private-comparison.spec`, `conversation.spec › §7` |
@@ -164,7 +164,7 @@ Endpoints are web paths under `/api/listing/…`, rewritten to listing-service `
 | CV12 | search turn | G B S | Show these results / הצגת התוצאות האלה | Re-runs that search against today's cars, from any page (goes home first) | — | Works | keep | `conversation.spec › §1` |
 | CV13 | question turn | B | See the answer's sources / למקורות של התשובה (link) | `/listings/{id}#question-{qid}` | — | Works | keep | `car-chat.spec` |
 | CV14 | <1200 px, open | G B S | Chat / Car or Results pane switch (`aria-pressed`) | One pane at a time, each keeps its scroll | — | Works | keep | `conversation.spec › §3` |
-| CV15 | own or closed car | B S | Manage your listing / ניהול המודעה שלך · Browse live auctions / למכרזים הפעילים | `/sell/{id}` or `/` instead of a question box | — | Works | keep (C8) | `car-chat.spec C4` |
+| CV15 | open conversation on own or closed car | G B S | Manage your listing / ניהול המודעה שלך · Browse live auctions / למכרזים הפעילים | Owner goes to `/sell/{id}`. Non-owner on a closed car goes to `/` | No question box | Absent on direct entry with chat closed. Both destinations verified in open chat, HE and EN | keep (C8) | `car-chat.spec.ts:351–377`, `Transcript.tsx:71–76` |
 | CV16 | failed question | B | — | The turn shows the refusal. Retry means typing again (text kept) | — | Works | keep | `car-chat.spec › offline question` |
 | CV17 | change car | G B S | — | Opening another car changes the subject and divider. Pending answers stay with their car | — | Works | keep | `car-chat.spec C3`, `conversation.spec › §5` |
 
@@ -177,12 +177,12 @@ Endpoints are web paths under `/api/listing/…`, rewritten to listing-service `
 | LS3 | viewer | G B S | Previous photo / Next photo (arrows mirrored in HE), counter `aria-live` | Cycle | — | Works | keep | `car-page.spec › AC-19` |
 | LS4 | viewer | G B S | Close the photos / סגירת התמונות. Escape | Close, focus to opener | — | Works | keep | `car-page.spec › AC-19` |
 | LS5 | viewer | G B S | Zoom | Not present (F9) | — | — | none needed (“where present”) | code |
-| LS6 | badges | G B S | Seller shield, Car finding (buttons, `aria-expanded`) | Expand the reasons panel below. Both can be open | Pending badge renders as text, not a button | Works | keep | `two-badges.spec`, `disclosure.spec` |
+| LS6 | listing badges and seller detail badges | G B S | Seller shield, Car finding (buttons, `aria-expanded`) | Expand the reasons panel below. Both can be open | Pending badge renders as text, not a button | Works | keep | `two-badges.spec`, `disclosure.spec` |
 | LS7 | badge panel | G B S | Reason source lines, document page, evidence | Information. Any links inside are document references, not navigation | — | Works | keep | `two-badges.spec`, `disclosure.spec` |
 | LS8 | documents | G B S | Documents bar (one button for the whole list), then one button per document row (accordion, one open at a time) | Show the list, then that document's verified facts | — | Works | keep | `car-page.spec › AC-7` |
 | LS9 | Q&A | G B S | Show N more questions / עוד N שאלות | 3 → 6 → 11 → all | — | Works | keep | `questions.spec` |
 | LS10 | Q&A answer | G B S | N more sources / Fewer sources | Show all citations | — | Works | keep | `questions.spec` |
-| LS11 | Q&A | B S | Translate / תרגום · Show original / הצגת המקור | `POST /questions/{id}/translation` | “Translating…” while pending. Failure shows an alert | Works. **Signed-in only** (A7). Inline target (A3) | 057 ST-9 and ST-AC-6–8 for public questions and replies | `questions.spec` |
+| LS11 | Q&A and awaiting replies on My listings | B S | Translate / תרגום · Show original / הצגת המקור | `POST /questions/{id}/translation` | “Translating…” while pending. Failure shows an alert | Works. **Signed-in only** (A7). Inline target (A3) | 057 ST-9 and ST-AC-6–8 for public questions and replies | `questions.spec` |
 | LS12 | Q&A | — | Seller statement label | Text | — | — | keep | — |
 | LS13 | ending soon sidebar | G B S | Card links to other live cars | `/listings/{id}` | Failure shows ProblemMessage | Works | keep | `car-page.spec › AC-25` |
 | LS14 | live car | G B S | Share | Browser’s normal public URL | No dedicated control | No app Share button (F9) | Verify a clean public URL in a new guest session | L1 |
@@ -242,7 +242,7 @@ Endpoints are web paths under `/api/listing/…`, rewritten to listing-service `
 | SR11 | nudges (live) | S | Upload {document type} (file picker) | Adds a document | — | Works | keep | `selling.spec › AC-24, 037c` |
 | SR12 | evaluated | S | See the public page / לדף המודעה כפי שהקונים רואים אותו | `/listings/{id}` | — | Works | keep | rendered |
 | SR13 | edit language | S | — | Seller page has no title or description editing after creation. The chat Save changes covers numeric values only | — | — | gap if 059I requires it | code |
-| SR14 | Q&A replies | S | Reply field · Publish reply / פרסום התשובה · Publish as is / פרסום כפי שהיא · Edit reply / Save reply / Cancel · Remove / Remove question / Cancel | `POST/PATCH /questions/{id}/reply`, `POST …/accept`, `DELETE /questions/{id}` | Disabled while pending. Field errors. Remove confirms in a dialog | Works | keep | `questions.spec › AC-36` |
+| SR14 | Q&A reply and removal | B S | Reply field · Publish reply / פרסום התשובה · Publish as is / פרסום כפי שהיא · Edit reply / Save reply / Cancel · Remove / Remove question / Cancel | `POST/PATCH /questions/{id}/reply`, `POST …/accept`, `DELETE /questions/{id}` | Seller replies only. Asker may remove their own question. Confirm removal in a dialog | Disabled while pending. Field errors | keep | `questions.spec › AC-36` |
 | SR15 | `/sell/{id}` as a signed-in non-owner | B | Problem text only | Generic localized unavailable heading and a safe return link | Distinguish retryable service failure without revealing ownership | No main recovery action (F14) | fix in 061F | collector, buyer on seller-* routes |
 | ER1 | any route after a client exception | G B S | Reload · Back (Next default, English only) | Recovery from a crash | — | Unlocalized default page (F13) | replace with a localized `error.tsx` | collector, `/me/notifications` on the mock |
 
@@ -250,12 +250,12 @@ Endpoints are web paths under `/api/listing/…`, rewritten to listing-service `
 
 | ID | Route / state | Roles | Name EN / HE | Purpose → result | Pending / disabled / error | Actual | Decision | Evidence |
 |---|---|---|---|---|---|---|---|---|
-| AC1 | `/sign-in` | G | Email, Password, Sign in / כניסה | `POST /sessions`, then `next` in the account locale (F8) | “Signing in…”. Field and form errors | Works | keep; Demo B adds Google | `pages.spec` |
-| AC2 | `/sign-in` | G | Create an account / יצירת חשבון (link, keeps `next`) | `/sign-up` | — | Works | keep | rendered |
-| AC3 | `/sign-up` | G | Email, Display name, Password, Create account | `POST /users` | 422 per field | Works (C2) | keep | `pages.spec › 422` |
+| AC1 | `/sign-in` | G B S | Email, Password, Sign in / כניסה | `POST /sessions`, then `next` in the account locale (F8) | “Signing in…”. Field and form errors | Works | keep; Demo B adds Google | `pages.spec` |
+| AC2 | `/sign-in` and `/sign-up` | G B S | Create an account / יצירת חשבון or Sign in / כניסה | Links to the other auth form, keeping the return target | — | Both links rendered | keep | rendered |
+| AC3 | `/sign-up` | G B S | Email, Display name, Password, Create account | `POST /users` | 422 per field | Works (C2) | keep | `pages.spec › 422` |
 | AC4 | `/me/*` signed out | G | — | Redirect to `/sign-in?next=` | — | Works | keep | `selling.spec › AC-26` |
 | AC5 | `/me/listings` | S | Listing title link · Delete / מחיקה → dialog Delete listing / Cancel | `/sell/{id}`. `DELETE /listings/{id}` | Dialog disables while pending | Works | keep | `MyPages.test`, #287 tests |
-| AC6 | `/me/listings` | S | Awaiting replies: question items with reply and remove controls (SR14) and the listing link | Reply from the account | — | Works | keep | `questions.spec › AC-36` |
+| AC6 | `/me/listings` | S | Awaiting replies with Translate (LS11), reply and remove controls (SR14) and the listing link | Reply from the account | — | Works | keep | `questions.spec › AC-36` |
 | AC7 | `/me/listings` empty | B | Sell a car / מכירת רכב | `/sell` | — | Works | point at chat after F10 | rendered |
 | AC8 | `/me/bids` | B | Listing link, standing pill (winning, outbid, won, lost) | `/listings/{id}` | — | Works. The only place a bidder sees “outbid” | keep | `selling.spec › AC-27` |
 | AC9 | `/me/notifications` | B S | Row toggle, action link, Load more, Retry | `POST …/notifications/{id}/read` | A failed read must leave it unread | Shared mock crashed (F13). Dedicated tests intercept the response | fix and verify in 061G | `notifications.spec`, `MyNotifications.test` |
@@ -274,9 +274,10 @@ Endpoints are web paths under `/api/listing/…`, rewritten to listing-service `
 
 The collector ([collect-controls.mjs](demo-l/collect-controls.mjs)) loaded 17 routes × 3 roles × 2 locales × 5 widths (320, 390, 768, 1280, 1366) on the local build, plus 12 clicked states (menu, filter, sort, account, bell, find results, camera, bid panel, bid confirm, badges, photos, car chat) at 390 and 1366. The mock was reset before every page. [compare-controls.mjs](demo-l/compare-controls.mjs) maps every rendered control to a row above; the result is [comparison.md](demo-l/comparison.md).
 
-- **654 records and 10,478 visible control occurrences.** The first comparator assigned 67 of 129 distinct checklist IDs. Its expected-row checks covered selected initial states on nine routes. The broad HM8 rule also captured the featured photo (HM3) and My bids links (AC8). Treat the first report as a baseline pending corrected classification. A name match cannot establish a working action.
-- Initial records contained 2–31 visible controls. Including interaction attempts the range was 2–38. Of 654 records, 510 were initial loads and 144 were action attempts. Of the attempts, 118 completed without a recorded action error and 26 did not reach the requested state.
-- Clicked states that did not open were all expected: account and bell for a guest (absent), bid confirm for a guest or the owner (no form), the menu at 1366 (hidden on desktop), car chat for the owner (no ask bar on their own car).
+- **654 captured records** contained 10,478 visible control occurrences. Excluding 716 repeated observations after 26 unavailable actions leaves 9,762 occurrences across 628 records. The corrected comparison at `b357fae` matched 70 of 129 rows. It marked 55 occurrences for manual review. The AC2, LS6 and LS11 entries now document those placements. For the original records, HM3 still relies on DOM order because the collector did not record attribute names.
+- Initial records contained 2–31 visible controls. Including interaction attempts the range was 2–38. There were 510 initial loads and 144 action attempts. Of the attempts, 118 completed without a recorded action error and 26 did not reach the requested state.
+- **Presence checks at `b357fae`** passed 117/124. Five misses reflect the shared notifications mock crash (F13). The remaining two incorrectly expect CV15 on initial entry. A separate Chromium run of `car-chat.spec.ts` C4 passed 4/4 with the conversation open. H15 was unobserved and was never one of those seven failures. It needs a failed bell request, independently of the full notifications page.
+- The 26 unavailable attempts covered guest account and bell actions, bid confirmation by a guest or owner, the desktop mobile menu and owner chat through the absent Ask bar. Eight other attempts opened history instead of a bid form. Do not credit those as bid-form checks.
 - The only measured horizontal overflow was 6 px in 32 signed-in Hebrew records at 320 px, across 16 routes. The notifications crash prevented checking the real page there.
 - See F12–F14 for console and exception counts. Reproduce the isolated 500 on the buyer’s Hebrew draft route at 768 px and capture the actual failing request before attributing its cause.
 - The archived local `rendered-controls.json` has SHA-256 `70dfb61a601583b8afadd8640ae87c44dd15ae7d2fc72adae474f3e24e8eb885`. The coordinator reproduced the report with Node. Keep raw records outside Git. Run the two scripts against the mock servers on 3622/4622 to regenerate.
@@ -293,11 +294,11 @@ The passing suite checks baseline behavior. Update the guest prompt tests under 
 
 ## Targets below 44 px
 
-Measured at 390 px in both locales; the smallest box per row. Full table in [comparison.md](demo-l/comparison.md#visible-targets-under-4444-css-px-at-390-px-by-checklist-row). A card title link that covers its card (HM8, LS13, AC5) is measured as the text box; its real target is the card, so it is not a defect.
+Measured at 390 px in both locales. The [generated comparison](demo-l/comparison.md) lists the smallest box for each row. A title link may stretch over its card, so verify actual hit areas before treating a short text box as a defect.
 
 | Size band | Rows (smallest box) |
 |---|---|
-| Under 40 px | AU1 bid-count history 14×44 · H11 close notifications 18×18 · AC2, AC7, SR12 inline links about 20 high · H14 View all 87×21 · HM7 See all 89×25 · HM10 Clear 32×25 · LS11 Translate 41×25 · H17, H18 account-menu items 166×25 · HM15 chip remove 28×28 · H3 logo 136×29 · ER1 Reload 67×32 · CV4 attach, CV5 camera 36×36 · LS2 All photos 128×36 |
+| Under 40 px | AC5, AC6, AC8, HM8 and LS13 link boxes 25–29 high · AU1 bid-count history 14×44 · H11 close notifications 18×18 · AC2, AC7, SR12 inline links about 20 high · H14 View all 87×21 · HM7 See all 89×25 · HM10 Clear 32×25 · LS11 Translate 41×25 · H17, H18 account-menu items 166×25 · HM15 chip remove 28×28 · H3 logo 136×29 · ER1 Reload 67×32 · CV4 attach, CV5 camera 36×36 · LS2 All photos 128×36 |
 | 40–43 px | H4 Menu 40×40 · HM9 Filter 84×40 · HM11 Sort 79×40 · H1, H2 skip links 41 high · LS16 registry summary 41 high · H9 Sign in 75×42 · H10 bell, H16 account 42×42 · H5–H7 menu links 43 high |
 
 Use 44×44 CSS px as the project target. Verify the effective hit area, adjacent spacing and inline context before classifying a small bounding box. The measurements alone cannot determine accessibility conformance.

@@ -17,6 +17,12 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Demo L comparison and state review
+
+Integrated the audit scripts from `b357fae` and reproduced the generated comparison against the archived capture. Excluding 26 invalid attempts leaves 628 records and 9,762 control occurrences. Reviewed the 55 uncertain placements and corrected role coverage for camera, authenticated visits to account forms and buyer removal of their own question. Regenerated the [report](audit/demo-l/comparison.md) with zero role discrepancies. The baseline matches 70 of 129 rows. The other 59 need different states, devices, or later builds.
+
+Five of the seven failed presence checks come from F13. The other two looked for CV15 on direct navigation with chat closed. Independently ran the four HE/EN Chromium C4 owner and closed-car cases on the baseline web build with mock providers. All passed in open conversation. H15 is a separate unobserved branch. A 200 profile payload from the mock does not exercise Retry. Verify rejected load and successful recovery separately from the F13 check.
+
 ### 13 December · Demo L inventory review
 
 Verified identical web trees at `a8b267d` and `e26ef0f`. Archived the raw local capture and reproduced the [comparison](audit/demo-l/comparison.md) from 654 unique records and 10,478 visible occurrences. The first comparator returned 67 IDs from 129 checklist rows. HM8 absorbed HM3 and AC8. Assigned a separate correction to the audit tooling. The Builder reported 662 Vitest and 411 mock Playwright passes on the baseline. Neither suite establishes final L1–4 acceptance.

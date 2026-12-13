@@ -118,6 +118,8 @@ function readControls(selector) {
       controls: element.getAttribute("aria-controls"),
       expanded: element.getAttribute("aria-expanded"),
       disabled: element.disabled === true || element.getAttribute("aria-disabled") === "true",
+      // Stable hooks such as data-listing (masthead cover) tell look-alike links apart.
+      dataAttributes: element.getAttributeNames().filter((name) => name.startsWith("data-")),
       visible,
       width: Math.round(box.width),
       height: Math.round(box.height),
