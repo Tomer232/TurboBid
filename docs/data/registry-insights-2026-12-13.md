@@ -16,6 +16,21 @@ The [resource IDs and field map](israel-vehicle-data.md) match listing-service's
 
 History covers active private cars from 2017. Dividing those file sizes by the active count would misstate coverage. The loader also ingests model specifications, original list prices, status lists and licensed garages. None establishes current value, repair history, test defects or current mileage.
 
+## National cross-check of the cohort rule
+
+A separate sequential pass over the active resource took 253 seconds locally. The exact total and modification time were unchanged at the end. All 4,205,485 rows had distinct eligible plate keys. This pass models lookup eligibility with the source columns, before mileage, ownership and recall joins. It does not measure deployed coverage or loader performance.
+
+| Eligibility on the same 13 December file | Groups reaching 30 | Cars addressable |
+|---|---:|---:|
+| Current make code, model code and year | 14,745 of 68,359 | 3,934,453 (93.56%) |
+| Spec 060 commercial name, type, make code and aligned year | 5,674 of 14,318 | 3,887,924 (92.45%) |
+
+The family rule reaches 180,016 cars previously below threshold, including 74 standard 2024 Q3s. It also withholds 226,545 previously covered cars, a net reduction of 46,529. This is the cost of requiring a known registration cohort and unambiguous mapping. Of all rows, 90 lacked a name or type and a further 231,787 lacked a usable registration month. Among valid months, none differed from manufacture year. A check of the first 1,000 results per year showed blank months for all 1,000 in each of 1999, 2005 and 2007, and 561/1,000 in 2008. Those ordered samples cannot estimate national rates. Older cars are particularly exposed to missing history.
+
+The 5,674 families contain 3,919,006 vehicles before resolving variant keys. Across all eligible groups, 275 keys covering 31,972 cars map to multiple names or types. Suppression removes 31,082 of those cars from groups of 30 or more. Both standard Q3 and Sportback mapped cleanly in 2024. The source had 100 distinct colour strings, zero blanks but 23,628 explicit unknowns. Blank checks alone overstate colour support.
+
+To reproduce, page the active file with the ADR 003 ordering and columns for plate, make/model codes, type, commercial name, year, registration month and colour. Check key uniqueness in memory, count variant/year groups, then apply RI-1, counting the set of family keys for each variant/year. Count vehicles in families of at least 30 whose variant maps to exactly one family. Intersect with the old below-30 keys for gains. Never export the plate keys.
+
 ## What a 2024 Q3 means
 
 The Q3 text search returned 8,428 distinct vehicles across years and 647 for 2024. All 647 were type P, registered in 2024. The standard Q3 accounted for 239, Q3 SPORTBACK for 387, Q3 SPORTBACK E for 12, Q3 SBACK ETRON for eight and Q3 E-TRON for one. Exact-name filters confirmed 239 and 387 respectively. Standard Q3 spans 14 model codes under make 990. Only three reach 30 cars, covering 165/239. A 29-car version disappears from the existing panel. Registration ages spanned 24–35 calendar months in December.
@@ -39,4 +54,4 @@ Only 8/239 standard 2024 Q3s had positive mileage. Seven of those eight carried 
 1. Read resource_show and datastore_search with limit 0 and total_estimation_threshold 100000000 for the five resources. Reject estimated totals. Use the honest client and sequential pages in ADR 003.
 2. On vehicles use q=Q3, limit 32000. Verify returned count, uniqueness and the commercial-name distribution. Check exact kinuy_mishari and shnat_yitzur filters separately. Use year of manufacture and compare the year part of moed_aliya_lakvish. A text search can miss aliases and match unrelated fields.
 3. In memory, query history 1, history 2 and open records by arrays of up to 300 exact plate keys per year via filters. Use uppercase MISPAR_RECHEV for open records. Verify totals and exact membership. Assert at most one history 1 row per car. Group ownership by car and month before joining. Count open vehicles and campaign IDs separately, checking against the complete open file in four pages ordered by _id. Discard keys. Keep aggregate results only.
-4. Compare with a successful local loader publication using spec 060. The deployed code at the time of exploration grouped by variant and manufacture year, applied 30 only to total cars and rebuilt even after partial runs. Its statistics cannot be equated to the filtered source results. The public API changes daily. Exact replay of a past day requires retained dated aggregates or a private snapshot. There is no measured day-over-day change in this one observation.
+4. Compare with a successful local loader publication using spec 060. The code at main commit 11972d2 grouped by variant and manufacture year, applied 30 only to total cars and rebuilt even after partial runs. Its statistics cannot be equated to the filtered source results. The public API changes daily. Exact replay of a past day requires retained dated aggregates or a private snapshot. There is no measured day-over-day change in this one observation.
