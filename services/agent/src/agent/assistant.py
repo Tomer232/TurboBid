@@ -335,7 +335,12 @@ class Assistant:
             return rank_chunks(
                 self._db,
                 self._bedrock,
-                listing_candidates(listing.id, listing.model_key, listing.document_revisions),
+                listing_candidates(
+                    listing.id,
+                    listing.model_key,
+                    listing.document_revisions,
+                    listing.model_stats_revision,
+                ),
                 query,
                 SEARCH_TOP_K,
                 SearchMode.fused,

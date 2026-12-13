@@ -32,14 +32,16 @@ test.describe("016 AC-8 (CP-4): each document's place in the check, while checki
   }
 });
 
-test.describe("016 AC-9 (MS-4): the model's statistics beside the badges", () => {
-  test("the panel sits after the badges, apart from them, with its figures and date", async ({ page }) => {
+test.describe("016 AC-9, 060 RI-5: the model's dated comparison beside the badges", () => {
+  test("the panel sits after the badges, apart from them, with its figures, denominators and date", async ({ page }) => {
     await page.goto(`/en/listings/${LISTING_IDS.live}`);
     const panel = page.getByRole("region", { name: "About the 2019 Mazda 3 in Israel" });
-    await expect(panel).toContainText("4,821");
-    await expect(panel).toContainText("87,250 km");
-    await expect(panel).toContainText("37%");
+    await expect(panel).toContainText("Model only: every active MAZDA 3 made and first registered in 2019");
+    await expect(panel).toContainText("Median 87,250 km");
+    await expect(panel).toContainText("From 4,402 of 4,821 cars with a valid reading");
     await expect(panel).toContainText("01/12/2026");
+    await panel.getByText("More registry figures").click();
+    await expect(panel.getByText("1,634 of 4,415 cars with a mileage record (37%)")).toBeVisible();
 
     const badges = page.getByRole("region", { name: "Checks" });
     await expect(badges.getByRole("region", { name: /About the/ })).toHaveCount(0);
@@ -53,7 +55,7 @@ test.describe("016 AC-9 (MS-4): the model's statistics beside the badges", () =>
     const panel = page.getByRole("region", { name: "על Mazda 3 מודל 2019 בישראל" });
     await expect(panel).toBeVisible();
     expect(await panel.evaluate((element) => getComputedStyle(element).direction)).toBe("rtl");
-    await expect(panel.locator('[dir="ltr"]').filter({ hasText: "4,821" })).toHaveCount(1);
+    await expect(panel.locator('[dir="ltr"]').filter({ hasText: "4,821" }).first()).toBeVisible();
     await expect(panel).toContainText("1.12.2026");
   });
 

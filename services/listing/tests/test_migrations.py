@@ -233,6 +233,8 @@ def test_ac22_migrations_from_empty_to_head_and_back(database_url):
         "history",
         "load_runs",
         "model_stats",
+        "model_stats_publications",  # spec 060 RI-3
+        "model_cohort_history",
     }  # spec 014 G-1.a; no staging tables (NF-32)
     # 054 QA-2: the private rate ledger stores no message or answer.
     assert {c["name"] for c in insp.get_columns("auction_requests", schema="listing")} == {

@@ -30,6 +30,7 @@ from listing.listings import (
     load_seller_view,
     reserve_below_start,
 )
+from listing.model_stats import listing_model_stats
 from listing.models import (
     PLATE_LOCKING_STATUSES,
     Duration,
@@ -317,6 +318,7 @@ def new_car_turn(
         missing=missing,
         problems=problems,
         ready=not missing and not problems,
+        model_stats=listing_model_stats(db, car, settings.registry_stale_days),
     )
 
 

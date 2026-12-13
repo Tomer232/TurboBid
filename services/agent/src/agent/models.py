@@ -68,6 +68,10 @@ class Chunk(Base):
     make_code: Mapped[str | None] = mapped_column(String(20))
     model_code: Mapped[str | None] = mapped_column(String(20))
     year: Mapped[int | None] = mapped_column(SmallInteger)
+    # Spec 060: the publication a model statistics chunk was rendered from. A question may
+    # use the chunk only when listing-service serves that same revision; a pre-060 chunk has
+    # none.
+    stats_revision: Mapped[uuid.UUID | None] = mapped_column(UUID)
     text: Mapped[str] = mapped_column(Text)
     embedded_text: Mapped[str] = mapped_column(Text)
     # No vector index on purpose: every search ranks one listing's chunks or at most 200

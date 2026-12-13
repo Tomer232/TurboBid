@@ -1,5 +1,8 @@
 """The registry load: download, stage, check, history, swap (G-3 to G-6, G-11, G-13, NF-39).
 
+After the datasets, the run publishes the dated model comparisons (spec 060,
+`model_comparisons`), under the same lock.
+
 Per dataset, on one connection and in one transaction:
 
     fetch through the API into a local CSV (ADR 003) -> COPY normalised rows into a temp
@@ -40,6 +43,11 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
+from listing.model_comparisons import (
+    PublicationResult,
+    PublicationStatus,
+    publish_model_comparisons,
+)
 from listing.models import DatasetStatus, RunStatus
 from listing.registry_download import download_resource
 from listing.registry_sources import (
@@ -86,10 +94,12 @@ def free_disk_bytes(path: Path) -> int:
 @dataclass
 class Hooks:
     """Test seams. `before_swap(name)` runs after the check and history, before the swap;
-    `before_commit(name)` runs after the swap, before its transaction commits."""
+    `before_commit(name)` runs after the swap, before its transaction commits;
+    `before_model_stats_commit()` runs after the comparisons are built, before they commit."""
 
     before_swap: Callable[[str], None] | None = None
     before_commit: Callable[[str], None] | None = None
+    before_model_stats_commit: Callable[[], None] | None = None
 
 
 @dataclass
@@ -350,69 +360,15 @@ def load_dataset(engine: Engine, cfg: LoaderConfig, source: Source) -> dict[str,
     return result
 
 
-# ---------- model statistics (G-13) ----------
-
-MODEL_STATS_MIN_CARS = 30
-
-MODEL_STATS_SQL = """
-INSERT INTO registry.model_stats (
-    make_code, model_code, year, car_count, recall_campaigns, median_last_test_km,
-    leasing_or_rental_share, median_owner_count, built_at)
-WITH cars AS (
-    SELECT v.plate, v.make_code, v.model_code, v.year
-    FROM registry.vehicles v
-    WHERE v.make_code IS NOT NULL AND v.model_code IS NOT NULL AND v.year IS NOT NULL
-),
-owners AS (
-    SELECT plate, count(*) AS n FROM registry.ownership GROUP BY plate
-),
-campaigns AS (
-    SELECT c.make_code, c.model_code, c.year, count(DISTINCT r.recall_id) AS n
-    FROM registry.recalls r
-    JOIN cars c ON c.plate = r.plate
-    GROUP BY c.make_code, c.model_code, c.year
-),
-grouped AS (
-    SELECT
-        c.make_code, c.model_code, c.year,
-        count(*) AS car_count,
-        percentile_cont(0.5) WITHIN GROUP (ORDER BY m.last_test_km)
-            FILTER (WHERE m.last_test_km IS NOT NULL) AS median_last_test_km,
-        avg(CASE WHEN m.original_use IN ('leasing', 'rental') THEN 1.0 ELSE 0.0 END)
-            FILTER (WHERE m.plate IS NOT NULL) AS leasing_or_rental_share,
-        percentile_cont(0.5) WITHIN GROUP (ORDER BY o.n)
-            FILTER (WHERE o.n IS NOT NULL) AS median_owner_count
-    FROM cars c
-    LEFT JOIN registry.mileage m ON m.plate = c.plate
-    LEFT JOIN owners o ON o.plate = c.plate
-    GROUP BY c.make_code, c.model_code, c.year
-    HAVING count(*) >= :min_cars
-)
-SELECT
-    g.make_code, g.model_code, g.year, g.car_count,
-    coalesce(k.n, 0) AS recall_campaigns,
-    g.median_last_test_km, g.leasing_or_rental_share, g.median_owner_count,
-    :now
-FROM grouped g
-LEFT JOIN campaigns k
-    ON k.make_code = g.make_code AND k.model_code = g.model_code AND k.year = g.year
-"""
-
-
-def rebuild_model_stats(engine: Engine) -> int:
-    with engine.begin() as conn:
-        conn.execute(text("DELETE FROM registry.model_stats"))
-        return conn.execute(
-            text(MODEL_STATS_SQL), {"now": utcnow(), "min_cars": MODEL_STATS_MIN_CARS}
-        ).rowcount
-
-
 # ---------- runs ----------
 
 
 def _set_run(engine: Engine, run_id: uuid.UUID, **values: Any) -> None:
     sets = ", ".join(f"{k} = :{k}" for k in values)
-    params = {k: json.dumps(v) if k in {"results", "datasets"} else v for k, v in values.items()}
+    json_columns = {"results", "datasets", "model_stats"}
+    params = {
+        k: json.dumps(v) if k in json_columns and v is not None else v for k, v in values.items()
+    }
     with engine.begin() as conn:
         conn.execute(
             text(f"UPDATE registry.load_runs SET {sets} WHERE id = :id"),  # noqa: S608
@@ -436,6 +392,7 @@ def execute_run(
     results: dict[str, dict[str, Any]] = {}
     status = RunStatus.failed
     error: str | None = None
+    publication: PublicationResult | None = None
     try:
         needed = cfg.min_free_gb * GB
         if free_disk_bytes(cfg.download_dir) < needed:  # NF-39.b, before any download
@@ -444,19 +401,30 @@ def execute_run(
             results[name] = load_dataset(engine, cfg, SOURCES_BY_NAME[name])
             _set_run(engine, run_id, results=results)
         status = run_status(results)
-        if status is not RunStatus.failed:
-            try:
-                stats_rows = rebuild_model_stats(engine)
-                log.info("registry model stats rebuilt", extra={"rows": stats_rows})
-            except Exception:
-                log.exception("registry model stats rebuild failed")
+        publication = publish_model_comparisons(
+            engine,
+            run_id,
+            {name: result["status"] for name, result in results.items()},
+            run_ok=status is RunStatus.ok,
+            before_commit=cfg.hooks.before_model_stats_commit,
+        )
+        if publication.status is PublicationStatus.failed:
+            # RI-3: the datasets stay committed; the comparisons are what failed.
+            status = RunStatus.partial
+            error = "model_stats_failed"
     except InsufficientDisk:
         error = "insufficient_disk"
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"[:2000]
         log.exception("registry load run failed")
     _set_run(
-        engine, run_id, status=status.value, results=results, error=error, finished_at=utcnow()
+        engine,
+        run_id,
+        status=status.value,
+        results=results,
+        error=error,
+        finished_at=utcnow(),
+        model_stats=publication.as_json() if publication else None,
     )
     log.info(
         "registry load run finished",

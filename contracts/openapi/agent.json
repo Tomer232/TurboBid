@@ -1707,6 +1707,19 @@
                 "type": "null"
               }
             ]
+          },
+          "model_stats_revision": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spec 060: revision of the model comparison listing-service serves now. Without it no model statistics chunk is used",
+            "title": "Model Stats Revision"
           }
         },
         "required": [
@@ -1845,6 +1858,19 @@
                 "type": "null"
               }
             ]
+          },
+          "model_stats_revision": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spec 060: the model's statistics chunk is searched only when it was rendered from this publication revision",
+            "title": "Model Stats Revision"
           },
           "query": {
             "maxLength": 2000,
@@ -2244,6 +2270,23 @@
         "title": "ModelKey",
         "type": "object"
       },
+      "ModelStatsRefreshIn": {
+        "additionalProperties": false,
+        "properties": {
+          "live_keys": {
+            "default": [],
+            "description": "Spec 060: model keys of live listings. Each is refreshed with the stored keys, so a model whose chunk was removed gets it back once it qualifies again. A key sent twice is refreshed once",
+            "items": {
+              "$ref": "#/components/schemas/ModelKey"
+            },
+            "maxItems": 1000,
+            "title": "Live Keys",
+            "type": "array"
+          }
+        },
+        "title": "ModelStatsRefreshIn",
+        "type": "object"
+      },
       "ModelStatsRefreshed": {
         "properties": {
           "refreshed": {
@@ -2252,7 +2295,7 @@
             "type": "integer"
           },
           "removed": {
-            "description": "Model keys whose chunk was removed (no_stats)",
+            "description": "Model keys whose stored chunk was removed (no_stats)",
             "title": "Removed",
             "type": "integer"
           }
@@ -3449,8 +3492,25 @@
     },
     "/internal/v1/chunks/model-stats/refresh": {
       "post": {
-        "description": "G-13.d: do the same for every model key that has a chunk.",
+        "description": "G-13.d: do the same for every model key that has a chunk, and (spec 060) for every\nlive listing's model key, so a model that lost its figures and qualifies again gets its\nchunk back without another listing going live.",
         "operationId": "refresh_all_model_stats_internal_v1_chunks_model_stats_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ModelStatsRefreshIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -3471,6 +3531,16 @@
               }
             },
             "description": "embedding_model_mismatch"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
           },
           "503": {
             "content": {

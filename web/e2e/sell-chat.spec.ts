@@ -98,7 +98,10 @@ async function reachSummary(page: Page, mileage = "86400") {
   await openHome(page);
   await say(page, PLATES.ok);
   await expect(log(page).getByRole("region", { name: "From the registry" })).toBeVisible();
+  // Spec 060 RI-5: the model's comparison follows the car, once.
+  await expect(log(page).getByRole("region", { name: "About the 2019 Mazda 3 in Israel" })).toContainText("Median 87,250 km");
   await say(page, `${mileage} km, start 60000, reserve 70000, a week`);
+  await expect(log(page).getByTestId("model-stats")).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Your listing" })).toBeVisible();
 }
 
@@ -131,7 +134,7 @@ for (const locale of ["he", "en"] as const) {
     await signIn(page, BUYER_ACCOUNT, locale);
     await openHome(page, locale);
     await say(page, PLATES.ok);
-    await expect(log(page).getByRole("region")).toBeVisible();
+    await expect(log(page).getByRole("region", { name: /From the registry|ממאגר משרד התחבורה/ })).toBeVisible();
     await say(page, locale === "he" ? "להפעיל ל-5 ימים" : "run it for 5 days");
 
     const choices = locale === "he" ? ["10 דקות", "שעה", "24 שעות", "7 ימים", "30 ימים"] :

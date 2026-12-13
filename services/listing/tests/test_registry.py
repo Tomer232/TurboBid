@@ -78,7 +78,12 @@ def test_ac7_plate_route_not_found_and_invalid(client):
     """AC-7: unknown valid plate -> outcome plate_not_found; malformed -> 422 invalid_plate."""
     resp = client.get("/api/v1/registry/plates/7654321")
     assert resp.status_code == 200
-    assert resp.json() == {"outcome": "plate_not_found", "plate": "7654321", "car": None}
+    assert resp.json() == {
+        "outcome": "plate_not_found",
+        "plate": "7654321",
+        "car": None,
+        "model_stats": None,  # spec 060 RI-4: a lookup with no car has no comparison
+    }
     for bad in ("123456", "123456789", "12345X7"):
         r = client.get(f"/api/v1/registry/plates/{bad}")
         assert r.status_code == 422

@@ -186,7 +186,10 @@ def test_b1_ac7_c21_three_owners_no_private_evidence(
         ListingDetailOut.model_validate(detail.json()), "en", "https://example.test"
     )
     prompt = answer_request(
-        db, db.get(Listing, UUID(c)), Question(id=uuid4(), text="Any incidents?", language="en")
+        db,
+        db.get(Listing, UUID(c)),
+        Question(id=uuid4(), text="Any incidents?", language="en"),
+        stale_days=3,
     )
     card = clients[2].post(f"/internal/v1/listings/{c}/evaluate").json()["card_text"]
     trace = traced_answer(prompt, aws.s3)
