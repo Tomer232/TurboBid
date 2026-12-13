@@ -66,7 +66,7 @@ function usePaneScroll(active: boolean, pane: Pane): void {
  * place in the tree throughout, so nothing on it loses its state when the layout changes. */
 export function ConversationShell({ children }: { children: ReactNode }) {
   const t = useTranslations("conversation");
-  const { open, wide, pane } = useConversation();
+  const { open, wide, pane, activeView } = useConversation();
   const pathname = usePathname();
   const pageColumn = useRef<HTMLDivElement>(null);
   const singlePane = open && !wide;
@@ -76,6 +76,13 @@ export function ConversationShell({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (open && wide && !window.location.hash && pageColumn.current) pageColumn.current.scrollTop = 0;
   }, [open, wide, pathname]);
+
+  // 059A HR-1: the logo always lands at the top, also when the home page is already showing.
+  useLayoutEffect(() => {
+    if (activeView === 0) return;
+    window.scrollTo({ top: 0 });
+    if (pageColumn.current) pageColumn.current.scrollTop = 0;
+  }, [activeView]);
 
   return (
     <div className={open ? SPLIT : "contents"} data-conversation={open ? "open" : undefined}>

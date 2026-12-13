@@ -44,13 +44,20 @@ type Notice =
   | { kind: "sign_in" }
   | { kind: "comparison"; turn: ComparisonTurn };
 
+/** 059A HR-1: the logo starts the home page again from nothing: a new key drops its search, its
+ * sell view, its notices and the browsing view's own state (an open panel, a later page). */
+export function HomeSearch({ children }: { children: ReactNode }) {
+  const { activeView } = useConversation();
+  return <HomeView key={activeView}>{children}</HomeView>;
+}
+
 /** HM-13 to HM-18: the home page's chat bar. Find sends the text to "find me a car"; the answer
  * replaces the browsing view (`children`), and the bar clears on submission. Spec 024: words about
  * selling one's own car, or a photo from the bar's icons, open the sell chat in its place, and
  * the bar then talks to it. Both live in the page only, so a reload brings the browsing view
  * back. Spec 049: each search is a turn of the buyer's conversation; a short message refines
  * the search on screen, and a search brought back from the history shows against today's cars. */
-export function HomeSearch({ children }: { children: ReactNode }) {
+function HomeView({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const { user } = useSession();
   const sessionLoading = user === undefined;
@@ -124,13 +131,16 @@ export function HomeSearch({ children }: { children: ReactNode }) {
     const submitted = mode === "typed" || mode === "choice";
     if (submitted) conversation.addTurn(turn);
     activeSearch.current = turn.id;
+    // HR-3: after the logo, a late reply settles its turn and changes nothing else.
+    const viewIsCurrent = conversation.claimActiveView();
+    const stillActive = () => activeSearch.current === turn.id && viewIsCurrent();
     setFinding(true);
     let answer: FindOut;
     try {
       answer = await findCars(searchText);
     } catch (error) {
       if (submitted) conversation.updateTurn(turn.id, () => ({ ...turn, status: "failed" }));
-      if (activeSearch.current !== turn.id) return;
+      if (!stillActive()) return;
       if (mode === "typed") setText((draft) => draft || text);
       setNotice({ kind: "problem", problem: problemOf(error), namespace: "find" });
       return;
@@ -145,7 +155,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
         }));
       }
       // Back to all auctions leaves the turn in history but ends this search.
-      if (activeSearch.current !== turn.id) return;
+      if (!stillActive()) return;
       const matchingText = answer.results.length && !clarification ? searchText : previousMatch;
       setSearch({ kind: "found", answer, matchingText });
       conversation.setPane("page");
@@ -153,7 +163,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
     }
     // Spec 049 §7: the sell chat keeps its own messages, apart from the buyer's.
     conversation.removeTurn(turn.id);
-    if (mode !== "typed" || activeSearch.current !== turn.id) return;
+    if (mode !== "typed" || !stillActive()) return;
     // SW-4: the same words are the sell chat's first message.
     if (!canSell()) {
       setText((draft) => draft || text);
