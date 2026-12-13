@@ -4,6 +4,7 @@ import { expectOnlyItsOwnLanguage, LOCALES, resetApi } from "./helpers";
 
 // The mock API answers `POST /listings/find` from the words: "nothing" finds no live car,
 // "limit" is a 429 with a 25-minute wait, "down" is a 503, "two filters" applies two filters;
+// "every match" finds every live car, five in `results` and the rest in `more`;
 // anything else finds the two live cars.
 
 test.beforeEach(async ({ request }) => {
@@ -90,6 +91,78 @@ test("FC-4, spec 026: English why lines and commercial titles in Hebrew search r
   await expect(results.getByRole("heading", { level: 3 }).first()).toHaveText("Mazda 3 Sport 2019");
   await expect(results.getByRole("heading", { level: 3 }).last()).toHaveText("Toyota Corolla 2021");
   expect(await results.evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
+});
+
+// ---------- spec 058: every match, and the top one marked ----------
+
+const EVERY_MATCH = { en: "every match", he: "כל ההתאמות" };
+const TOP_MATCH = { en: "Top match", he: "ההתאמה הטובה ביותר" };
+const SHOW_MORE = { en: "Show 3 more matches", he: "הצגת 3 רכבים מתאימים נוספים" };
+
+/** The results list: the one the h1 names. */
+function resultCards(page: Page) {
+  return page.locator("main ul[aria-labelledby] > li article");
+}
+
+test.describe("spec 058: every match, five first", () => {
+  test.beforeEach(async ({ request }) => {
+    await resetApi(request, { extraLive: 6 });
+  });
+
+  test("AC-4 to AC-6: 8 counted, 5 shown, the button adds 3 with no request, and a new search folds them", async ({ page }) => {
+    await find(page, "en", EVERY_MATCH.en);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("8 live cars match, best first");
+    await expect(resultCards(page)).toHaveCount(5);
+
+    const requests: string[] = [];
+    page.on("request", (sent) => {
+      if (sent.url().includes("/api/")) requests.push(sent.url());
+    });
+    await page.getByRole("button", { name: SHOW_MORE.en }).click();
+
+    await expect(resultCards(page)).toHaveCount(8);
+    await expect(page.locator("main ul[aria-labelledby] p[lang]")).toHaveText([
+      "Mazda 3, test valid until May",
+      "Toyota Corolla hybrid, one owner",
+      ...Array.from({ length: 6 }, (_, index) => `Extra car ${index + 1}`),
+    ]);
+    await expect(page.getByRole("button", { name: SHOW_MORE.en })).toHaveCount(0);
+    await expect(resultCards(page).nth(5).getByRole("link")).toBeFocused();
+    expect(requests).toEqual([]);
+
+    await chatBar(page).fill(EVERY_MATCH.en);
+    await chatBar(page).press("Enter");
+    await expect(resultCards(page)).toHaveCount(5);
+    await expect(page.getByRole("button", { name: SHOW_MORE.en })).toBeVisible();
+  });
+
+  for (const locale of LOCALES) {
+    test(`AC-7, AC-8: only the first card is the top match, framed in top-pick, on /${locale}`, async ({ page }) => {
+      await find(page, locale, EVERY_MATCH[locale]);
+      const marked = resultCards(page).filter({ hasText: TOP_MATCH[locale] });
+      await expect(marked).toHaveCount(1);
+      await expect(resultCards(page).first()).toContainText(TOP_MATCH[locale]);
+
+      const frame = await resultCards(page).first().locator('[data-slot="card"]').evaluate((card) => {
+        const probe = document.createElement("div");
+        probe.style.color = "var(--top-pick)";
+        document.body.append(probe);
+        const topPick = getComputedStyle(probe).color;
+        probe.remove();
+        const style = getComputedStyle(card);
+        return { topPick, border: style.borderTopColor, shadow: style.boxShadow };
+      });
+      expect(frame.border).toBe(frame.topPick);
+      expect(frame.shadow).not.toBe("none");
+
+      await page.getByRole("button", { name: SHOW_MORE[locale] }).click();
+      await expect(resultCards(page)).toHaveCount(8);
+      await expect(marked).toHaveCount(1);
+      await expect(resultCards(page).first()).toContainText(TOP_MATCH[locale]);
+      await expect(page.locator("html")).toHaveAttribute("dir", locale === "he" ? "rtl" : "ltr");
+      await expectOnlyItsOwnLanguage(page, locale);
+    });
+  }
 });
 
 /** Each state after Find: the words that bring it about, and what shows once it is there. */

@@ -948,6 +948,21 @@ const HEBREW_LETTER = /[֐-׿]/;
 // The filters of "two filters": two chips to take off one at a time (spec 020 AC-15).
 const TWO_FILTERS = { max_price: 100000, gearbox: "automatic" };
 
+// Spec 058: words that find every live car, the first five in `results` and the rest in `more`.
+const EVERY_MATCH = /every match|כל ההתאמות/i;
+const MAX_RESULTS = 5;
+
+/** Every live car as a find result, in the fixtures' order, with its title as the why line. */
+function everyMatch(answer) {
+  const found = state.listings
+    .filter((listing) => listing.status === "live")
+    .map((listing) => ({
+      listing: asCard(asPublicView(withServerTime({ ...listing, photos: listing.photos.slice(0, 1) }))),
+      why: listing.title[answer.language],
+    }));
+  return { ...answer, results: found.slice(0, MAX_RESULTS), more: found.slice(MAX_RESULTS) };
+}
+
 // Spec 024 SA-1: words about selling one's own car, or a plate number alone.
 const SELL_WORDS = /\bsell\b|\bmy car\b|למכור|מוכר/i;
 const PLATE_ALONE = /^\s*\d[\d\s-]{5,9}\d\s*$/;
@@ -956,6 +971,7 @@ const PLATE_ALONE = /^\s*\d[\d\s-]{5,9}\d\s*$/;
  * the rate limit, "down" is agent-service failing, "two filters" applies two filters only;
  * the refinements of spec 049 apply theirs, a later line winning;
  * selling words or a plate alone are the `sell` intent, with no filters and no cars (SL-3);
+ * "every match" finds every live car, five in `results` and the rest in `more` (spec 058);
  * anything else finds the two live cars. */
 async function find(request, response) {
   const text = String((await readJson(request)).text ?? "");
@@ -967,6 +983,7 @@ async function find(request, response) {
     return send(response, 200, { ...answer, intent: "sell", filters: {}, results: [] });
   }
   if (text.includes("nothing")) return send(response, 200, { ...answer, results: [] });
+  if (EVERY_MATCH.test(text)) return send(response, 200, everyMatch(answer));
   const refined = refinedFilters(text);
   if (refined) {
     const results = answer.results.filter(({ listing }) => !refined.max_price || (listing.current_price ?? listing.starting_price) <= refined.max_price);
