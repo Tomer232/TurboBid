@@ -151,6 +151,7 @@ Listing migration head `0026`, agent `0004`. Last tag is still `v0.7.0`; `change
 
 **Builder**
 
+- [ ] **056 seller view of forwarded questions**: on the seller's screens the "sent to the seller" lines speak to the seller, in the page's language. Web only. Specified 13 Dec (PR #288). Implement after 059D and private guest answers.
 - [x] **049 language switch** keeps conversation and search results in memory across Hebrew and English navigation. Desktop and phone tests passed against the mock API. A hard reload clears the conversation.
 
 - [ ] **057 stored translations** (ADR 012): Translate switches at once from a translation made when the text is written. Listing, worker and web. Specified 13 Dec; not started, waits for Tomer's go. The backfill on the instance is a separate Bedrock batch on his yes
