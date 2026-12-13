@@ -1,9 +1,10 @@
 """Review a whole gallery in one structured vision generation (056 J1, version 2).
 
 The model describes every photo and reads the aggregate paint as in spec 029. Code then
-checks the reply is complete, compares it with the registry and decides per photo. An
-incomplete, duplicated or malformed reply, a timeout or an unavailable model gives a
-retryable error and never a partial verdict. Traces carry counts only.
+checks the reply is complete, compares it with the registry, decides per photo and keeps the
+aggregate paint only when accepted exteriors support it. An incomplete, duplicated or
+malformed reply, a timeout, an unavailable model or unreachable storage gives a retryable
+error and never a partial verdict. Traces carry counts only.
 """
 
 from __future__ import annotations
@@ -27,12 +28,13 @@ from agent.colour_review import (
     parse_paint_review,
     scaled_image,
 )
-from agent.file_store import FileStore
+from agent.file_store import FileStore, StorageUnavailable
 from agent.gallery_decisions import (
     PhotoObservation,
     ReviewedPhoto,
     decide_gallery,
     gallery_limitations,
+    supported_paint_evidence,
 )
 from agent.photo_evidence import GALLERY_REVIEW_VERSION, GalleryReviewIn, GalleryReviewOut
 from agent.problems import RETRY_AFTER_SECONDS
@@ -56,18 +58,22 @@ For EACH numbered photo return exactly one record with that photo number:
   far in the background do not count.
 - quality: good, dark, blurred or partial_crop.
 - make, model_family: what the main vehicle visibly is, from its shape and badges, in plain
-  words ("Audi", "Q3"); null when you cannot tell. Never copy text from a sign or screen.
+  words ("Audi", "Q3"), without engine size or year; null when you cannot tell. Never copy
+  text from a sign, screen or plate.
 - make_check, model_check, paint_check: compare with the expected vehicle: match, conflict,
   unknown or not_visible. Trim, importer suffixes and badges such as "S line" do not change a
   model family; a different family (Q5 or A3 for a Q3) is a conflict. Judge paint on the
   painted body only: never wheels, trim, glass, shadows, reflections or upholstery. Poor
-  light makes paint unknown, not a conflict.
+  light makes paint unknown, not a conflict. Compare paint with the expected paint; a
+  recorded colour change does not make a different paint a match.
 - paint: the main vehicle's body paint using only the allowed paint labels, or null.
-- plate: readable only when every character of the MAIN vehicle's own plate is legible;
-  partial when some are; not_visible otherwise. plate_digits: its digits only when readable,
+- plate: readable only when the photo is an exterior or vehicle_detail with exactly one
+  main vehicle and every character of that vehicle's own plate is legible; partial when
+  some are; not_visible otherwise. plate_digits: its digits only when readable,
   else null. Ignore every other plate. Never guess a character.
 - connects_to: numbers of other photos that visibly show the same vehicle (matching paint,
-  wheels, trim, interior colour or surroundings). Empty when nothing connects it.
+  wheels, trim, interior colour or surroundings). Empty when nothing connects it; a common
+  colour alone is not a connection.
 - contradiction: true when the photo shows cues that clearly contradict the other photos or
   the expected vehicle (a different car's interior, a different body colour on a detail).
 
@@ -157,6 +163,11 @@ def parse_observations(output: Any, indices: set[int]) -> list[PhotoObservation]
     for observation in observations:
         if (observation.plate == "readable") != (observation.plate_digits is not None):
             raise InvalidReview("plate reading is incomplete")
+        if observation.plate == "readable" and (
+            observation.shot_type not in ("exterior", "vehicle_detail")
+            or observation.vehicles != "one"
+        ):
+            raise InvalidReview("plate reading without one main vehicle")
         links = observation.connects_to
         if len(links) != len(set(links)) or not set(links) <= indices - {observation.photo}:
             raise InvalidReview("invalid photo link")
@@ -200,8 +211,13 @@ def review_gallery(
     body: GalleryReviewIn, store: FileStore, bedrock: BedrockClient, model_id: str
 ) -> GalleryReviewOut:
     started = monotonic()
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        images = list(pool.map(lambda photo: scaled_image(store, body.bucket, photo), body.photos))
+    try:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            images = list(
+                pool.map(lambda photo: scaled_image(store, body.bucket, photo), body.photos)
+            )
+    except StorageUnavailable as exc:
+        raise _unavailable() from exc
     indices = {index for index, image in enumerate(images, 1) if image is not None}
     observations: dict[int, PhotoObservation] = {}
     paint_evidence = UNREADABLE_PAINT
@@ -220,7 +236,7 @@ def review_gallery(
         reference_ids=references,
         photos=photos,
         limitations=gallery_limitations(body.vehicle),
-        paint_evidence=paint_evidence,
+        paint_evidence=supported_paint_evidence(paint_evidence, reviewed, photos),
     )
 
 

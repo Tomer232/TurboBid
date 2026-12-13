@@ -42,10 +42,14 @@ PaintLabel = Annotated[
 CanonicalName = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9 \-]{0,39}$")]
 
 
-# What the model saw, in its own words but bounded: a letter is required and no run of five
-# digits is accepted, so plate digits cannot travel in these fields.
+# Digit groups joined by spaces, dots or hyphens, as a plate is written ("12-345-67").
+DIGIT_RUN = re.compile(r"\d+(?:[ .\-]\d+)*")
+
+
+# What the model saw, in its own words but bounded: no run of five or more digits, however
+# it is split, so plate digits cannot travel in these fields.
 def _bounded_name(name: str) -> str:
-    if not re.search(r"[A-Za-z]", name) or re.search(r"\d{5}", name):
+    if any(sum(char.isdigit() for char in run) >= 5 for run in DIGIT_RUN.findall(name)):
         raise ValueError("not a vehicle name")
     return name
 
@@ -103,6 +107,8 @@ class ExpectedVehicle(ReviewModel):
     year: Annotated[StrictInt, Field(ge=1900, le=2100)] | None
     paint: PaintLabel | None
     official_colour_change: bool | None
+    # The verified licence colour, the only colour that can explain a recorded change.
+    licence_paint: PaintLabel | None = None
 
 
 class GalleryReviewIn(ReviewModel):
@@ -152,9 +158,11 @@ class PhotoReview(ReviewModel):
     observed: ObservedVehicle
     fields: FieldChecks
     plate: PlateReading
-    # True when this reference stands only on a matching plate (make and model missing).
+    # True when this photo stands on a legible plate (registry make or model family missing)
+    # that listing-service must confirm before accepting it.
     plate_required: bool
-    # The reference photos this decision depends on; empty for a reference or a refusal.
+    # The reference photos this photo is explicitly linked to; empty for a reference or a
+    # refusal.
     supported_by: list[uuid.UUID]
     reasons: Annotated[list[Reason], Field(max_length=4)]
     action: Action

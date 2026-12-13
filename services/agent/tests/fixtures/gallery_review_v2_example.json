@@ -30,7 +30,8 @@
       "model_family": "q3",
       "year": 2021,
       "paint": "white",
-      "official_colour_change": false
+      "official_colour_change": false,
+      "licence_paint": "white"
     },
     "licence": "white",
     "registry": "לבן"

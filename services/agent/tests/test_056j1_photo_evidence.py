@@ -13,10 +13,11 @@ from typing import Any
 
 import pytest
 from agent import gallery_review
-from agent.photo_evidence import GalleryReviewIn, GalleryReviewOut
+from agent.photo_evidence import GalleryReviewIn, GalleryReviewOut, ObservedVehicle
 from agent.tracing import Tracer
 from agent.vehicle_match import compare_make, compare_model_family, compare_paint
 from agent_testkit import BUCKET, JPEG_BYTES, NOT_JSON, FakeLangfuse, FakeMessage, throttling_error
+from botocore.exceptions import EndpointConnectionError
 
 ROUTE = "/internal/v1/photos/review"
 FIXTURE = Path(__file__).parent / "fixtures" / "gallery_review_v2_example.json"
@@ -100,8 +101,14 @@ def not_a_car(shot_type: str) -> dict[str, Any]:
     )
 
 
-def _reply(gallery: dict[str, dict[str, Any]], names: list[str], **paint: Any) -> dict[str, Any]:
-    """The model's reply for `names` in this order; `connects` names become photo numbers."""
+def _reply(
+    gallery: dict[str, dict[str, Any]],
+    names: list[str],
+    paint_from: list[str] | None = None,
+    **paint: Any,
+) -> dict[str, Any]:
+    """The model's reply for `names` in this order; `connects` and `paint_from` names become
+    photo numbers. The paint review cites the first photo unless `paint_from` says otherwise."""
     number = {name: index for index, name in enumerate(names, 1)}
     records = []
     for name in names:
@@ -111,7 +118,7 @@ def _reply(gallery: dict[str, dict[str, Any]], names: list[str], **paint: Any) -
     paint_review = {
         "outcome": "usable",
         "paint": "white",
-        "photo_indices": [number[names[0]]],
+        "photo_indices": [number[name] for name in paint_from or names[:1]],
         "pairs": PAIRS,
     } | paint
     return {"photos": records, "paint_review": paint_review}
@@ -254,7 +261,9 @@ def test_j1_2_the_expected_plate_cannot_be_sent(client, bedrock) -> None:
 def test_j1_3_white_or_ivory_q3_with_trim_alias_is_a_reference(
     client, bedrock, s3, expected_paint, seen_paint, seen_model
 ) -> None:
-    gallery = {"front": exterior(paint=seen_paint, model_family=seen_model, model_check="unknown")}
+    # The model reports a match; the alias rule must agree before it counts (a reported
+    # unknown would stay unknown, see test_c2_matching_names_with_unknown_checks...).
+    gallery = {"front": exterior(paint=seen_paint, model_family=seen_model, model_check="match")}
     result = _review(
         client, bedrock, s3, gallery, ["front"], AUDI_Q3_WHITE | {"paint": expected_paint}
     )
@@ -307,19 +316,6 @@ def test_j1_3_without_make_and_model_only_a_readable_plate_makes_a_reference(
     assert photo["decision"] == "needs_reference"
 
 
-def test_j1_3_a_recorded_colour_change_is_flagged_for_review_not_rejected(
-    client, bedrock, s3
-) -> None:
-    vehicle = AUDI_Q3_WHITE | {"official_colour_change": True}
-    gallery = {"front": exterior(paint="black", paint_check="conflict")}
-    result = _review(client, bedrock, s3, gallery, ["front"], vehicle)
-    (photo,) = result["photos"]
-    assert photo["fields"]["paint"] == "unknown"
-    assert photo["decision"] == "accepted"
-    assert photo["reasons"] == ["colour_change_review"]
-    assert result["limitations"] == ["colour_change_recorded"]
-
-
 # ---------- J1.4 one bad photo among eight, in any order ----------
 
 
@@ -349,6 +345,7 @@ def test_j1_4_exactly_the_offending_photo_is_blocked_in_every_order(client, bedr
         # "side" cannot show paint, so it is a supported exterior and not a reference.
         assert photos["seats"]["supported_by"] == [photo_id("front")]
         assert photos["side"]["role"] == "exterior"
+        assert photos["side"]["supported_by"] == [photo_id("front")]
     assert len(bedrock.message_calls) == 8
 
 
@@ -386,9 +383,18 @@ def test_j1_6_doubtful_photos_ask_for_a_better_one(client, bedrock, s3) -> None:
         "dark": exterior(quality="dark", paint="black", paint_check="conflict"),
         "group": exterior(vehicles="several"),
         "crop": detail(),
-        "shadowed": exterior(quality="partial_crop", paint="dark grey", paint_check="conflict"),
+        "shadowed": exterior(
+            quality="partial_crop", paint="dark grey", paint_check="conflict", connects=["front"]
+        ),
         "import": exterior(
             model_family=None, model_check="unknown", paint=None, paint_check="unknown"
+        ),
+        "linked_import": exterior(
+            model_family=None,
+            model_check="unknown",
+            paint=None,
+            paint_check="unknown",
+            connects=["front"],
         ),
     }
     names = list(gallery)
@@ -400,12 +406,25 @@ def test_j1_6_doubtful_photos_ask_for_a_better_one(client, bedrock, s3) -> None:
         "unclear",
         ["no_connecting_evidence"],
     )
-    # Doubtful light never turns a different shade into an accusation.
+    # Doubtful light never turns a different shade into an accusation, nor into support:
+    # even linked, the photo asks for a better one instead of being accepted.
     assert photos["shadowed"]["fields"]["paint"] == "unknown"
-    assert photos["shadowed"]["decision"] == "accepted"
+    assert (photos["shadowed"]["decision"], photos["shadowed"]["reasons"]) == (
+        "unclear",
+        ["poor_image"],
+    )
+    # An unknown import with only its make showing needs an explicit link to the reference.
     assert photos["import"]["fields"]["model"] == "unknown"
-    assert photos["import"]["role"] == "exterior"
-    assert all(photos[n]["action"] == "retake" for n in ("dark", "group", "crop"))
+    assert (photos["import"]["decision"], photos["import"]["reasons"]) == (
+        "unclear",
+        ["no_connecting_evidence"],
+    )
+    assert (photos["linked_import"]["decision"], photos["linked_import"]["role"]) == (
+        "accepted",
+        "exterior",
+    )
+    assert photos["linked_import"]["supported_by"] == [photo_id("front")]
+    assert all(photos[n]["action"] == "retake" for n in ("dark", "group", "crop", "shadowed"))
 
 
 def test_j1_6_an_unidentified_import_is_not_a_reference(client, bedrock, s3) -> None:
@@ -414,15 +433,6 @@ def test_j1_6_an_unidentified_import_is_not_a_reference(client, bedrock, s3) -> 
     # The model claimed a match it could not name: not evidence.
     assert photo["fields"]["model"] == "unknown"
     assert photo["decision"] == "needs_reference"
-
-
-def test_j1_6_a_model_claim_that_disagrees_with_its_own_reading_is_unknown(
-    client, bedrock, s3
-) -> None:
-    gallery = {"front": exterior(model_family="Q5", model_check="match"), "rear": exterior()}
-    photos = _by_name(_review(client, bedrock, s3, gallery, ["front", "rear"]), ["front", "rear"])
-    assert photos["front"]["fields"]["model"] == "unknown"
-    assert photos["front"]["role"] == "exterior"
 
 
 def test_j1_6_text_copied_from_a_photo_cannot_become_a_reading(client, bedrock, s3) -> None:
@@ -674,3 +684,300 @@ def test_j1_make_and_paint_rules() -> None:
     assert compare_paint("blue", "dark blue") == "compatible"
     assert compare_paint("light blue", "dark blue") == "conflict"
     assert compare_paint("white", "silver") == "conflict"
+
+
+# ---------- acceptance clarifications after review of 0140fd5 ----------
+
+
+def _invalid_reply(client, bedrock, s3, gallery, names) -> dict[str, Any]:
+    _store(s3, names)
+    bedrock.replies = [_reply(gallery, names)]
+    response = client.post(ROUTE, json=_body(names))
+    assert response.status_code == 502, response.text
+    return response.json()
+
+
+PAINT_ONLY = {"make": None, "make_check": "unknown", "model_family": None, "model_check": "unknown"}
+MAKE_ONLY = {
+    "model_family": None,
+    "model_check": "unknown",
+    "paint": None,
+    "paint_check": "unknown",
+}
+
+
+def test_c1_unlinked_paint_or_make_only_exteriors_inherit_no_reference(client, bedrock, s3) -> None:
+    gallery = {
+        "front": exterior(),
+        "paint_only": exterior(**PAINT_ONLY),
+        "make_only": exterior(**MAKE_ONLY),
+        "linked_paint_only": exterior(**PAINT_ONLY, connects=["front"]),
+        "linked_make_only": exterior(**MAKE_ONLY, connects=["front"]),
+        "linked_side": exterior(paint=None, paint_check="not_visible", connects=["front"]),
+    }
+    names = list(gallery)
+    result = _review(client, bedrock, s3, gallery, names)
+    photos = _by_name(result, names)
+    assert result["reference_ids"] == [photo_id("front")]
+    for name in ("paint_only", "make_only", "linked_paint_only"):
+        assert photos[name]["decision"] == "unclear", name
+        assert photos[name]["supported_by"] == [], name
+    # A shared paint colour identifies nothing, linked or not.
+    assert photos["linked_paint_only"]["reasons"] == ["insufficient_support"]
+    assert photos["make_only"]["reasons"] == ["no_connecting_evidence"]
+    for name in ("linked_make_only", "linked_side"):
+        assert (photos[name]["decision"], photos[name]["role"]) == ("accepted", "exterior"), name
+        assert photos[name]["supported_by"] == [photo_id("front")], name
+
+
+def test_c1_support_names_only_real_links_in_any_order(client, bedrock, s3) -> None:
+    gallery = {
+        "front": exterior(),
+        "rear": exterior(),
+        "side": exterior(paint=None, paint_check="not_visible", connects=["front"]),
+        "wheel": detail(connects=["rear"]),
+        # The link may be reported from the reference's side only.
+        "quarter": exterior(paint=None, paint_check="not_visible"),
+    }
+    gallery["rear"] = exterior(connects=["quarter"])
+    names = list(gallery)
+    _store(s3, names)
+    rng = random.Random(561)
+    for _ in range(6):
+        rng.shuffle(names)
+        bedrock.replies = [_reply(gallery, names)]
+        photos = _by_name(client.post(ROUTE, json=_body(names)).json(), names)
+        assert photos["side"]["supported_by"] == [photo_id("front")], names
+        assert photos["wheel"]["supported_by"] == [photo_id("rear")], names
+        assert photos["quarter"]["supported_by"] == [photo_id("rear")], names
+
+    # Without its only supporting reference, another reference elsewhere cannot rescue it.
+    remaining = ["rear", "side", "wheel"]
+    gallery["rear"] = exterior()
+    gallery["side"] = exterior(paint=None, paint_check="not_visible")
+    photos = _by_name(_review(client, bedrock, s3, gallery, remaining), remaining)
+    assert photos["side"]["decision"] == "unclear"
+    assert photos["side"]["reasons"] == ["no_connecting_evidence"]
+    assert photos["side"]["supported_by"] == []
+    assert photos["wheel"]["decision"] == "accepted"
+
+
+def test_c2_a_check_that_contradicts_the_observed_name_is_kept_out(client, bedrock, s3) -> None:
+    gallery = {
+        "front": exterior(),
+        # Both directions of disagreement, each with matching make, paint and a link.
+        "q5_called_match": exterior(model_family="Q5", model_check="match", connects=["front"]),
+        "q3_called_conflict": exterior(model_check="conflict", connects=["front"]),
+        "q5_corroborated": exterior(model_family="Q5", model_check="conflict"),
+        "black_called_match": exterior(paint="black", paint_check="match", connects=["front"]),
+    }
+    names = list(gallery)
+    photos = _by_name(_review(client, bedrock, s3, gallery, names), names)
+    for name in ("q5_called_match", "q3_called_conflict", "black_called_match"):
+        assert photos[name]["decision"] == "unclear", name
+        assert photos[name]["reasons"] == ["contradictory_cues"], name
+        assert photos[name]["supported_by"] == [], name
+    assert photos["q5_called_match"]["fields"]["model"] == "unknown"
+    assert photos["black_called_match"]["fields"]["paint"] == "unknown"
+    assert (photos["q5_corroborated"]["decision"], photos["q5_corroborated"]["reasons"]) == (
+        "rejected",
+        ["model_conflict"],
+    )
+
+
+def test_c2_matching_names_with_unknown_checks_are_not_evidence(client, bedrock, s3) -> None:
+    unsure = {"make_check": "unknown", "model_check": "not_visible", "paint_check": "unknown"}
+    gallery = {"front": exterior(**unsure)}
+    result = _review(client, bedrock, s3, gallery, ["front"])
+    (photo,) = result["photos"]
+    assert photo["fields"] == {"make": "unknown", "model": "unknown", "paint": "unknown"}
+    assert (photo["decision"], result["reference_ids"]) == ("needs_reference", [])
+
+    gallery = {"front": exterior(), "unsure": exterior(**unsure, connects=["front"])}
+    photos = _by_name(
+        _review(client, bedrock, s3, gallery, ["front", "unsure"]), ["front", "unsure"]
+    )
+    assert (photos["unsure"]["decision"], photos["unsure"]["reasons"]) == (
+        "unclear",
+        ["insufficient_support"],
+    )
+
+
+def test_c2_a_less_specific_family_stays_uncertain_not_contradictory(client, bedrock, s3) -> None:
+    evoque = {"make": "land rover", "model_family": "range rover evoque", "year": 2019}
+    vehicle = AUDI_Q3_WHITE | evoque
+    gallery = {
+        "front": exterior(make="Land Rover", model_family="Range Rover Evoque"),
+        "side": exterior(make="Land Rover", model_family="Range Rover", connects=["front"]),
+    }
+    photos = _by_name(
+        _review(client, bedrock, s3, gallery, ["front", "side"], vehicle), ["front", "side"]
+    )
+    assert photos["front"]["role"] == "reference"
+    assert photos["side"]["fields"]["model"] == "unknown"
+    assert (photos["side"]["decision"], photos["side"]["role"]) == ("accepted", "exterior")
+
+
+REPAINTED = AUDI_Q3_WHITE | {"official_colour_change": True, "licence_paint": "black"}
+
+
+@pytest.mark.parametrize(
+    ("vehicle", "seen", "check", "decision", "paint", "reasons"),
+    [
+        (REPAINTED, "white", "match", "accepted", "match", []),
+        (REPAINTED, "black", "conflict", "accepted", "match", ["colour_change_review"]),
+        (REPAINTED, "red", "conflict", "unclear", "unknown", ["colour_change_review"]),
+        (
+            REPAINTED | {"licence_paint": None},
+            "black",
+            "conflict",
+            "unclear",
+            "unknown",
+            ["colour_change_review"],
+        ),
+        (REPAINTED, None, "not_visible", "needs_reference", "not_visible", ["reference_required"]),
+        (AUDI_Q3_WHITE, "black", "conflict", "rejected", "conflict", ["paint_conflict"]),
+    ],
+    ids=["registry", "licence", "third-colour", "no-licence", "hidden", "unflagged"],
+)
+def test_c3_a_colour_change_accepts_only_the_verified_licence_colour(
+    client, bedrock, s3, vehicle, seen, check, decision, paint, reasons
+) -> None:
+    gallery = {"front": exterior(paint=seen, paint_check=check)}
+    result = _review(client, bedrock, s3, gallery, ["front"], vehicle)
+    (photo,) = result["photos"]
+    assert (photo["decision"], photo["fields"]["paint"], photo["reasons"]) == (
+        decision,
+        paint,
+        reasons,
+    )
+    assert result["reference_ids"] == ([photo_id("front")] if decision == "accepted" else [])
+    flagged = ["colour_change_recorded"] if vehicle["official_colour_change"] else []
+    assert result["limitations"] == flagged
+
+
+@pytest.mark.parametrize("missing", ["make", "model_family"])
+def test_c4_a_single_missing_registry_name_requires_the_plate(client, bedrock, s3, missing) -> None:
+    vehicle = AUDI_Q3_WHITE | {missing: None}
+    (photo,) = _review(client, bedrock, s3, {"front": exterior()}, ["front"], vehicle)["photos"]
+    assert photo["decision"] == "needs_reference"
+
+    readable = {"front": exterior(plate="readable", plate_digits=PLATE)}
+    result = _review(client, bedrock, s3, readable, ["front"], vehicle)
+    (photo,) = result["photos"]
+    assert (photo["decision"], photo["role"], photo["plate_required"]) == (
+        "accepted",
+        "reference",
+        True,
+    )
+    assert photo["reasons"] == ["plate_check_required"]
+    assert listing_plate_veto(result, OTHER_PLATE) == {photo_id("front"): "rejected"}
+
+
+def test_c4_without_make_and_model_a_secondary_exterior_needs_its_own_plate(
+    client, bedrock, s3
+) -> None:
+    vehicle = AUDI_Q3_WHITE | {"make": None, "model_family": None}
+    readable = {"plate": "readable", "plate_digits": PLATE}
+    gallery = {
+        "front": exterior(**readable),
+        "rear": exterior(**readable, quality="partial_crop", connects=["front"]),
+        "side": exterior(quality="partial_crop", connects=["front"]),
+    }
+    names = list(gallery)
+    result = _review(client, bedrock, s3, gallery, names, vehicle)
+    photos = _by_name(result, names)
+    assert (photos["rear"]["decision"], photos["rear"]["plate_required"]) == ("accepted", True)
+    assert photos["rear"]["supported_by"] == [photo_id("front")]
+    assert (photos["side"]["decision"], photos["side"]["reasons"]) == (
+        "unclear",
+        ["insufficient_support"],
+    )
+    assert listing_plate_veto(result, OTHER_PLATE)[photo_id("rear")] == "rejected"
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        detail(vehicles="none", plate="readable", plate_digits=PLATE),
+        exterior(vehicles="several", plate="readable", plate_digits=PLATE),
+        interior(plate="readable", plate_digits=PLATE),
+        not_a_car("document_or_screenshot") | {"plate": "readable", "plate_digits": PLATE},
+    ],
+    ids=["zero-subjects", "several", "interior", "document"],
+)
+def test_c4_a_readable_plate_needs_one_main_vehicle(client, bedrock, s3, record) -> None:
+    gallery = {"front": exterior(), "other": record}
+    body = _invalid_reply(client, bedrock, s3, gallery, list(gallery))
+    assert body["code"] == "photo_review_invalid"
+    assert PLATE not in json.dumps(body)
+
+
+@pytest.mark.parametrize(
+    "name", ["Q3 12-345-67", "Q3 12 345 67", "Q3 123.45.678", "Audi 1234567", "Q3 12345"]
+)
+def test_c4_plate_like_digits_in_a_name_void_the_reply(client, bedrock, s3, name) -> None:
+    body = _invalid_reply(client, bedrock, s3, {"front": exterior(model_family=name)}, ["front"])
+    assert body["code"] == "photo_review_invalid"
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(
+    "name", ["Q3 Sportback 45 TFSI", "320i", "3 Series", "Golf 7 1.4 TSI", "3008", "Audi 80"]
+)
+def test_c4_model_and_trim_names_stay_valid(name: str) -> None:
+    assert ObservedVehicle(make=None, model_family=name, paint=None).model_family == name
+
+
+def test_c5_paint_evidence_must_cite_an_accepted_clear_exterior(client, bedrock, s3) -> None:
+    gallery = {
+        "front": exterior(),
+        "seats": interior(connects=["front"]),
+        "wrong": exterior(paint="black", paint_check="conflict"),
+    }
+    names = list(gallery)
+    _store(s3, names)
+    rng = random.Random(5)
+    for cited, usable in ((["front"], True), (["seats"], False), (["front", "wrong"], False)):
+        for _ in range(3):
+            rng.shuffle(names)
+            bedrock.replies = [_reply(gallery, names, paint_from=cited)]
+            result = client.post(ROUTE, json=_body(names)).json()
+            evidence = result["paint_evidence"]
+            decisions = {n: p["decision"] for n, p in _by_name(result, names).items()}
+            assert decisions == {"front": "accepted", "seats": "accepted", "wrong": "rejected"}
+            if usable:
+                assert evidence["photo_indices"] == [names.index("front") + 1]
+            else:
+                assert (evidence["outcome"], evidence["paint"], evidence["photo_indices"]) == (
+                    "uncertain",
+                    None,
+                    [],
+                ), cited
+
+
+def test_c5_an_all_interior_gallery_establishes_no_paint(client, bedrock, s3) -> None:
+    gallery = {"seats": interior(), "dashboard": interior()}
+    names = list(gallery)
+    _store(s3, names)
+    bedrock.replies = [_reply(gallery, names, paint_from=names)]
+    result = client.post(ROUTE, json=_body(names)).json()
+    assert [p["decision"] for p in result["photos"]] == ["needs_reference", "needs_reference"]
+    assert result["paint_evidence"]["outcome"] == "uncertain"
+    assert result["paint_evidence"]["pairs"]["photos_registry"] == "uncertain"
+
+
+def test_c5_a_storage_outage_is_retryable_and_leaks_nothing(client, app, bedrock, s3) -> None:
+    class UnreachableS3:
+        def get_object(self, **_: Any) -> Any:
+            raise EndpointConnectionError(endpoint_url="https://s3.private-endpoint")
+
+    app.state.file_store.s3 = UnreachableS3()
+    response = client.post(ROUTE, json=_body(["front", "rear"]))
+    assert response.status_code == 503
+    assert response.json()["code"] == "photo_review_unavailable"
+    assert int(response.headers["Retry-After"]) > 0
+    assert "photos" not in response.json()
+    for private in ("private-endpoint", "EndpointConnectionError", "front.jpg", BUCKET):
+        assert private not in response.text
+    assert bedrock.message_calls == []

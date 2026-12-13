@@ -762,6 +762,68 @@
         "additionalProperties": false,
         "description": "Registry facts, normalised by listing-service. A missing fact is null, never guessed.",
         "properties": {
+          "licence_paint": {
+            "anyOf": [
+              {
+                "enum": [
+                  "beige",
+                  "black",
+                  "blue",
+                  "bronze",
+                  "brown",
+                  "dark beige",
+                  "dark black",
+                  "dark blue",
+                  "dark bronze",
+                  "dark brown",
+                  "dark gold",
+                  "dark green",
+                  "dark grey",
+                  "dark orange",
+                  "dark pink",
+                  "dark purple",
+                  "dark red",
+                  "dark silver",
+                  "dark turquoise",
+                  "dark white",
+                  "dark yellow",
+                  "gold",
+                  "green",
+                  "grey",
+                  "ivory white",
+                  "light beige",
+                  "light black",
+                  "light blue",
+                  "light bronze",
+                  "light brown",
+                  "light gold",
+                  "light green",
+                  "light grey",
+                  "light orange",
+                  "light pink",
+                  "light purple",
+                  "light red",
+                  "light silver",
+                  "light turquoise",
+                  "light white",
+                  "light yellow",
+                  "orange",
+                  "pink",
+                  "purple",
+                  "red",
+                  "silver",
+                  "turquoise",
+                  "white",
+                  "yellow"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence Paint"
+          },
           "make": {
             "anyOf": [
               {
