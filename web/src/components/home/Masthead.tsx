@@ -20,7 +20,7 @@ import { photoSource } from "@/lib/api/listing-browser";
 import { BADGE_ORDER, type ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 import { cn } from "@/lib/utils";
-import { forgetReturn, rememberAskedListing, returnIndex } from "./featured-return";
+import { forgetAskedListing, rememberAskedListing, returnIndex } from "./featured-return";
 import { LIST_ID } from "./list-id";
 import { useCarousel, type Carousel } from "./useCarousel";
 
@@ -328,7 +328,7 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
   // CC-3: Back from a car asked about features that car again, with a full interval.
   const carousel = useCarousel(listings.length, () => returnIndex(listings.map((car) => car.id)));
   const listing = listings[carousel.index];
-  useEffect(forgetReturn, []);
+  useEffect(forgetAskedListing, []);
 
   return (
     <section

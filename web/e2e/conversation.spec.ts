@@ -257,7 +257,7 @@ for (const locale of LOCALES) {
   }
 
   test.describe(`${locale}, desktop`, () => {
-    test("049 §2, §4, CB-7: failed refinement keeps the last results through logo and Back", async ({ page }) => {
+    test("049 §2, §4, CB-7, 059A A2: Back keeps a failed refinement's results; the logo clears them and keeps the history", async ({ page }) => {
       await page.setViewportSize({ width: 1900, height: 900 });
       await openHome(page, locale);
       const finds = recordPosts(page, (path) => path.endsWith("/listings/find"));
@@ -273,20 +273,18 @@ for (const locale of LOCALES) {
       await expect(results).toHaveCount(1);
       const car = page.locator(`main a[href$="${CAR_A}"]`).first();
       const column = page.locator("[data-conversation] > div").last();
-      for (const via of ["logo", "back"]) {
-        await car.click();
-        await expect(page).toHaveURL(new RegExp(`${CAR_A}$`));
-        await expect(conversation(page).getByRole("alert")).toHaveCount(0);
-        await column.evaluate((element) => element.scrollTo(0, 500));
-        if (via === "logo") await page.getByRole("link", { name: "TurboBid" }).click();
-        else await page.goBack();
-        await expect(page).toHaveURL(new RegExp(`/${locale}$`));
-        await expect(failed).toBeVisible();
-        await expect(conversation(page).getByRole("alert")).toHaveCount(0);
-        await expect(results).toHaveCount(1);
-        await expect(car).toBeInViewport();
-        await expect(column).toHaveJSProperty("scrollTop", 0);
-      }
+      // 059A A2, journey one: Back from a car brings the same results back without a search.
+      await car.click();
+      await expect(page).toHaveURL(new RegExp(`${CAR_A}$`));
+      await expect(conversation(page).getByRole("alert")).toHaveCount(0);
+      await column.evaluate((element) => element.scrollTo(0, 500));
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`/${locale}$`));
+      await expect(failed).toBeVisible();
+      await expect(conversation(page).getByRole("alert")).toHaveCount(0);
+      await expect(results).toHaveCount(1);
+      await expect(car).toBeInViewport();
+      await expect(column).toHaveJSProperty("scrollTop", 0);
       expect(finds).toHaveLength(2);
       await page.getByRole("button", { name: (CATALOGUE[locale].find as Record<string, string>).back }).click();
       await expect(page.locator("main h1")).toBeInViewport();
@@ -311,6 +309,26 @@ for (const locale of LOCALES) {
         expect(pane!.y + pane!.height).toBe(695);
         await expect(conversation(page).locator("#chat-bar")).toBeInViewport({ ratio: 1 });
       }
+
+      // 059A A2, journey two: the logo clears the search and the filters but keeps the history.
+      await page.unroute("**/api/listing/listings/find");
+      await send(page, "sports car");
+      await expect(results).toHaveCount(1);
+      await car.click();
+      await expect(page).toHaveURL(new RegExp(`${CAR_A}$`));
+      await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
+      await expect(page).toHaveURL(new RegExp(`/${locale}$`));
+      await expect(page.locator("#all-auctions")).toBeVisible();
+      await expect(results).toHaveCount(0);
+      await expect(conversation(page)).toHaveCount(0);
+      await historyButton(page).click();
+      await expect(conversation(page).locator("[data-turn]")).toHaveCount(3);
+      await expect(failed).toBeVisible();
+      expect(finds).toHaveLength(3);
+      // An unrelated follow-up starts afresh: no earlier match is sent with it.
+      await send(page, "under 80k");
+      expect(finds).toHaveLength(4);
+      expect(finds[3].body).toEqual({ text: "under 80k" });
     });
 
     test("049 §2: a long transcript scrolls inside the chat column at 125% zoom", async ({ page }) => {

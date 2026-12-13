@@ -1,7 +1,15 @@
-/** 059C CC-3: the car the buyer asked about from the home page's carousel, so that Back to the
- * home page features it again. Only a return through the browser's history restores it: the
- * logo or any link home starts again from the first car. */
-let askedListingId: string | null = null;
+/** 059C CC-3: the car the buyer asked about from the home page's carousel, so that Back to that
+ * home page features it again. It is used once: the next time the carousel shows, whether the
+ * buyer came back through the browser's history or not. Only a return to the very page the Ask
+ * was made on restores it; the logo forgets it at once (059A), and any other way home starts
+ * again from the first car. */
+interface AskedCar {
+  listingId: string;
+  /** The home page the Ask was made on, with its query. */
+  from: string;
+}
+
+let asked: AskedCar | null = null;
 let returnedTo: string | null = null;
 
 function currentPlace(): string {
@@ -16,18 +24,22 @@ if (typeof window !== "undefined") {
 }
 
 export function rememberAskedListing(listingId: string): void {
-  askedListingId = listingId;
+  asked = { listingId, from: currentPlace() };
   returnedTo = null;
 }
 
-/** Where the asked car is among `listingIds` after a return to this page, or 0 when the buyer
- * came another way or the car is no longer featured. */
+/** Where the asked car is among `listingIds` on a return to the page it was asked on, or 0 when
+ * the buyer came another way or the car is no longer featured. */
 export function returnIndex(listingIds: string[]): number {
-  if (askedListingId === null || returnedTo !== currentPlace()) return 0;
-  return Math.max(listingIds.indexOf(askedListingId), 0);
+  // The server has no history to return through, and never an Ask.
+  if (asked === null || returnedTo === null) return 0;
+  const place = currentPlace();
+  if (returnedTo !== place || asked.from !== place) return 0;
+  return Math.max(listingIds.indexOf(asked.listingId), 0);
 }
 
-/** Once the carousel has used it, a later visit is not a return. */
-export function forgetReturn(): void {
+/** The carousel has shown, or the logo reset the home page: a later visit is not a return. */
+export function forgetAskedListing(): void {
+  asked = null;
   returnedTo = null;
 }

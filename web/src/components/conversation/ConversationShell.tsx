@@ -4,8 +4,9 @@ import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
-import { useConversation, type Pane } from "./ConversationProvider";
+import { useConversation, WIDE_SCREEN, type Pane } from "./ConversationProvider";
 import { Transcript } from "./Transcript";
+import { useBackScroll, type Scroller } from "./useBackScroll";
 
 // §2: from 1200px, a chat column of about 30% at the inline start beside the page, each
 // scrolling on its own under the shared header (77px tall from 700px).
@@ -48,14 +49,15 @@ function PaneSwitch() {
   );
 }
 
-/** Which scroller shows what: the window shows the page or, on a narrow screen, the chat pane;
- * on a wide one the page scrolls in its own column. */
-type Scroller = "window" | "chat" | "column";
-
 /** §3, 059C CC-4: the page and the chat pane each keep their place when the conversation opens,
- * closes or switches panes, so a toggle never jumps to the top. A new page starts at the top. */
-function usePageScroll(scroller: Scroller, pathname: string): RefObject<HTMLDivElement | null> {
-  const pageColumn = useRef<HTMLDivElement>(null);
+ * closes or switches panes on the same page, so a toggle never jumps to the top. A change of
+ * page is useBackScroll's: this only takes up the place it leaves. */
+function usePageScroll(
+  pageColumn: RefObject<HTMLDivElement | null>,
+  open: boolean,
+  scroller: Scroller,
+  pathname: string,
+): void {
   const place = useRef({ page: 0, chat: 0 });
   const shown = useRef({ scroller, pathname });
 
@@ -63,30 +65,30 @@ function usePageScroll(scroller: Scroller, pathname: string): RefObject<HTMLDivE
   useLayoutEffect(() => {
     const column = pageColumn.current;
     const record = () => {
+      // Across 1200px the CSS layout changes before React does, and the scroll the browser
+      // clamps meanwhile belongs to neither layout.
+      if (open && window.matchMedia(WIDE_SCREEN).matches !== (scroller === "column")) return;
       if (scroller === "column") place.current.page = column?.scrollTop ?? 0;
       else place.current[scroller === "chat" ? "chat" : "page"] = window.scrollY;
     };
     const target = scroller === "column" ? column : window;
     target?.addEventListener("scroll", record, { passive: true });
     return () => target?.removeEventListener("scroll", record);
-  }, [scroller]);
+  }, [pageColumn, open, scroller]);
 
   useLayoutEffect(() => {
     const before = shown.current;
     shown.current = { scroller, pathname };
     const column = pageColumn.current;
     if (before.pathname !== pathname) {
-      // Next manages the window, but this layout's page scroller survives route changes.
-      place.current.page = 0;
-      if (scroller === "column" && column && !window.location.hash) column.scrollTop = 0;
+      if (scroller === "column") place.current.page = column?.scrollTop ?? 0;
+      else if (scroller === "window") place.current.page = window.scrollY;
       return;
     }
     if (before.scroller === scroller) return;
-    if (scroller === "column" && column) column.scrollTop = place.current.page;
+    if (scroller === "column") column?.scrollTo({ top: place.current.page });
     else window.scrollTo({ top: place.current[scroller === "chat" ? "chat" : "page"] });
-  }, [scroller, pathname]);
-
-  return pageColumn;
+  }, [pageColumn, scroller, pathname]);
 }
 
 /** §1 to §3: the page as it always was until the conversation opens; then the chat column beside
@@ -94,10 +96,22 @@ function usePageScroll(scroller: Scroller, pathname: string): RefObject<HTMLDivE
  * place in the tree throughout, so nothing on it loses its state when the layout changes. */
 export function ConversationShell({ children }: { children: ReactNode }) {
   const t = useTranslations("conversation");
-  const { open, wide, pane } = useConversation();
+  const { open, wide, pane, activeView, searchState } = useConversation();
+  const search = searchState?.[0] ?? null;
   const pathname = usePathname();
   const singlePane = open && !wide;
-  const pageColumn = usePageScroll(open && wide ? "column" : singlePane && pane === "chat" ? "chat" : "window", pathname);
+  const scroller: Scroller = open && wide ? "column" : singlePane && pane === "chat" ? "chat" : "window";
+  const pageColumn = useRef<HTMLDivElement>(null);
+  // 059A HR-2: a change of page restores or resets the place; a layout change keeps it (059C CC-4).
+  useBackScroll(pageColumn, scroller, pathname, activeView, search);
+  usePageScroll(pageColumn, open, scroller, pathname);
+
+  // 059A HR-1: the logo always lands at the top, also when the home page is already showing.
+  useLayoutEffect(() => {
+    if (activeView === 0) return;
+    window.scrollTo({ top: 0 });
+    if (pageColumn.current) pageColumn.current.scrollTop = 0;
+  }, [activeView]);
 
   return (
     <div className={open ? SPLIT : "contents"} data-conversation={open ? "open" : undefined}>

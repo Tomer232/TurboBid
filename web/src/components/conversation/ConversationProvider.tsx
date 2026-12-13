@@ -13,6 +13,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { forgetAskedListing } from "@/components/home/featured-return";
 import { useSession } from "@/components/session/SessionProvider";
 import { usePathname } from "next/navigation";
 import {
@@ -31,7 +32,7 @@ import {
 export type Pane = "chat" | "page";
 
 // §2: the chat column beside the page from this width; below it, one pane at a time.
-const WIDE_SCREEN = "(min-width: 1200px)";
+export const WIDE_SCREEN = "(min-width: 1200px)";
 
 export interface Conversation {
   searchState?: [Search | null, (search: Search | null) => void];
@@ -53,6 +54,14 @@ export interface Conversation {
   removeTurn: (id: string) => void;
   /** §1: a deliberate new conversation. */
   reset: () => void;
+  /** 059A HR-3: the logo's reset of the active view only. The turns stay; the visible search,
+   * any search waiting to be restored and the open chat do not. */
+  resetActiveView: () => void;
+  /** Changes on every active-view reset, so the home page can start again from nothing. */
+  activeView: number;
+  /** HR-3: called when a search or restore starts. The returned check is false once the active
+   * view has been reset since, so a late reply can settle its turn and nothing else. */
+  claimActiveView: () => () => boolean;
   viewedCars: ComparedCar[];
   setSubject: (subject: Subject | null) => void;
   viewCar: (car: ComparedCar) => void;
@@ -89,6 +98,9 @@ const NO_CONVERSATION: Conversation = {
   updateTurn: doNothing,
   removeTurn: doNothing,
   reset: doNothing,
+  resetActiveView: doNothing,
+  activeView: 0,
+  claimActiveView: () => () => true,
   viewedCars: [],
   setSubject: doNothing,
   viewCar: doNothing,
@@ -133,6 +145,8 @@ interface History {
   viewedCars: ComparedCar[];
   /** Undefined until the buyer explicitly opens or collapses the history. */
   collapsed?: boolean;
+  /** 059A HR-1: the logo collapsed it, until the buyer's next turn. */
+  collapsedByLogo?: boolean;
 }
 
 const EMPTY_HISTORY: History = { turns: [], viewedCars: [] };
@@ -182,7 +196,10 @@ function useListingChatRequest(
   const requestListingChat = useCallback((listingId: string) => {
     request.current = { listingId, requestedAt: Date.now(), from: pathname };
   }, [pathname]);
-  return { registerSubject, requestListingChat, composerFocusRequest };
+  const cancelListingChat = useCallback(() => {
+    request.current = null;
+  }, []);
+  return { registerSubject, requestListingChat, cancelListingChat, composerFocusRequest };
 }
 
 /** The account the history belongs to: undefined while unknown, null when signed out. */
@@ -215,6 +232,8 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
   const [composerSlot, setComposerElement] = useState<HTMLElement | null>(null);
   const pendingRestoreRef = useRef<SearchAction | null>(null);
   const searchRestorerRef = useRef<((turn: SearchAction) => void) | null>(null);
+  const [activeView, setActiveView] = useState(0);
+  const activeViewRef = useRef(0);
 
   // §3: a newly visited page opens on its own pane.
   const pane = paneOfRoute.route === pathname ? paneOfRoute.pane : "page";
@@ -224,7 +243,11 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
   const setPane = useCallback((next: Pane) => setPaneOfRoute({ route: pathname, pane: next }), [pathname]);
 
   const addTurn = useCallback((turn: Turn) => {
-    setHistory((current) => ({ ...current, turns: [...current.turns, turn] }));
+    setHistory((current) => ({
+      ...current,
+      turns: [...current.turns, turn],
+      ...(current.collapsedByLogo && { collapsed: undefined, collapsedByLogo: false }),
+    }));
   }, []);
   const updateTurn = useCallback((id: string, change: (turn: Turn) => Turn) => {
     setHistory((current) => ({ ...current, turns: current.turns.map((turn) => (turn.id === id ? change(turn) : turn)) }));
@@ -232,15 +255,20 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
   const removeTurn = useCallback((id: string) => {
     setHistory((current) => ({ ...current, turns: current.turns.filter((turn) => turn.id !== id) }));
   }, []);
-  const setCollapsed = useCallback((collapsed: boolean) => setHistory((current) => ({ ...current, collapsed })), []);
+  const setCollapsed = useCallback(
+    (collapsed: boolean) => setHistory((current) => ({ ...current, collapsed, collapsedByLogo: false })),
+    [],
+  );
   const viewCar = useCallback((car: ComparedCar) => {
     setHistory((current) => ({ ...current, viewedCars: withViewedCar(current.viewedCars, car) }));
   }, []);
   const compare = useCallback(
     (text: string) => {
       const turn: ComparisonTurn = { kind: "comparison", id: newTurnId(), text, cars: lastTwoCars(history.viewedCars) };
+      // CC-4 with 059A HR-1: an explicit open shows the comparison in chat; a logo collapse does not hide it.
+      const collapsedByBuyer = history.collapsed === true && !history.collapsedByLogo;
       const inChat = history.collapsed === false
-        || (history.collapsed === undefined && history.turns.length + 1 >= TURNS_BEFORE_CONVERSATION);
+        || (history.turns.length + 1 >= TURNS_BEFORE_CONVERSATION && !collapsedByBuyer);
       addTurn(turn);
       if (inChat && !wide) setPane("chat");
       return { turn, inChat };
@@ -252,7 +280,22 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
     setCollapsed(false);
     if (!wide) setPaneOfRoute({ route: `/listings/${listingId}`, pane: "chat" });
   }, [setCollapsed, wide]);
-  const { registerSubject, requestListingChat, composerFocusRequest } = useListingChatRequest(pathname, setSubject, openListingChat);
+  const { registerSubject, requestListingChat, cancelListingChat, composerFocusRequest } = useListingChatRequest(pathname, setSubject, openListingChat);
+  const resetActiveView = useCallback(() => {
+    activeViewRef.current += 1;
+    // 059C CC-2, CC-3: the logo also spends any Ask still on its way and the carousel's return.
+    cancelListingChat();
+    forgetAskedListing();
+    pendingRestoreRef.current = null;
+    setSearch(null);
+    setHistory((current) => ({ ...current, collapsed: true, collapsedByLogo: true }));
+    setPaneOfRoute({ route: pathname, pane: "page" });
+    setActiveView(activeViewRef.current);
+  }, [pathname, cancelListingChat]);
+  const claimActiveView = useCallback(() => {
+    const claimed = activeViewRef.current;
+    return () => activeViewRef.current === claimed;
+  }, []);
   const restoreSearch = useCallback((turn: SearchAction) => {
     if (searchRestorerRef.current) {
       searchRestorerRef.current(turn);
@@ -278,6 +321,9 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
       updateTurn,
       removeTurn,
       reset,
+      resetActiveView,
+      activeView,
+      claimActiveView,
       viewedCars: history.viewedCars,
       setSubject: registerSubject,
       viewCar,
@@ -288,7 +334,7 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
       requestListingChat,
       composerFocusRequest,
     }),
-    [history, search, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, viewCar, restoreSearch, compare, registerSubject, requestListingChat, composerFocusRequest],
+    [history, search, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, resetActiveView, activeView, claimActiveView, viewCar, restoreSearch, compare, registerSubject, requestListingChat, composerFocusRequest],
   );
 
   return <ConversationContext.Provider value={conversation}>{children}</ConversationContext.Provider>;
