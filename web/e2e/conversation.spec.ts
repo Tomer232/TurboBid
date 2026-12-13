@@ -397,7 +397,10 @@ for (const locale of LOCALES) {
       await expect(historyButton(page)).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(conversation(page).locator("li[data-turn]")).toHaveCount(4);
-      await expect(historyButton(page)).toHaveCount(0);
+      // 059C CC-4: the mark stays, now closing the conversation it opened, and keeps the focus.
+      await expect(historyButton(page)).toHaveAccessibleName(words(locale).close_conversation);
+      await expect(historyButton(page)).toHaveAttribute("aria-expanded", "true");
+      await expect(historyButton(page)).toBeFocused();
       await expect(chatInput(page)).toHaveValue("draft");
       expect(finds).toHaveLength(5);
 
@@ -570,9 +573,10 @@ for (const locale of LOCALES) {
   test.describe(`${locale}, 360px phone`, () => {
     test.use({ viewport: PHONE, isMobile: true, hasTouch: true });
 
-    test("049 §1, §3: tap the lilac mark to show one turn or reopen without submitting", async ({ page }) => {
+    test("049 §1, §3, 059C C2: tap the lilac mark to show one turn or reopen without submitting", async ({ page }) => {
       await openHome(page, locale);
-      await expect(historyButton(page)).toHaveCount(0);
+      // 059C CC-4: the mark is a toggle before any turn too.
+      await expect(historyButton(page)).toHaveAccessibleName(words(locale).open_conversation);
       const finds = recordPosts(page, (path) => path.endsWith("/listings/find"));
       await send(page, SEARCHES[locale][0]);
       await chatInput(page).fill("draft");
@@ -585,10 +589,15 @@ for (const locale of LOCALES) {
         await historyButton(page).tap();
         await expect(conversation(page).locator("li[data-turn]")).toHaveCount(1);
         await expect(conversation(page)).toBeVisible();
-        await expect(historyButton(page)).toHaveCount(0);
+        await expect(historyButton(page)).toHaveAccessibleName(words(locale).close_conversation);
         await expect(chatInput(page)).toHaveValue("draft");
         await expectNoSidewaysScroll(page);
       }
+      // 059C CC-4: in the chat, the mark closes it back to the page, the draft still there.
+      await historyButton(page).tap();
+      await expect(conversation(page)).toHaveCount(0);
+      await expect(historyButton(page)).toHaveAccessibleName(label);
+      await expect(chatInput(page)).toHaveValue("draft");
       expect(finds).toHaveLength(1);
     });
 

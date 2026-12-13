@@ -52,8 +52,9 @@ export function CarQuestions({ listingId, sellerId, live, initialQuestions, car,
   const { user } = useSession();
   const [questions, setQuestions] = useState(initialQuestions);
   const sellerSuggestions = useSellerSuggestions(listingId, sellerId);
-  const showsBar = live && user?.id !== sellerId;
-  useConversationSubject({ kind: "listing", listingId, title: car.title, canAsk: showsBar }, car);
+  const own = user?.id === sellerId;
+  const showsBar = live && !own;
+  useConversationSubject({ kind: "listing", listingId, title: car.title, canAsk: showsBar, own }, car);
 
   function addQuestion(question: QuestionOut) {
     setQuestions((current) => [question, ...current]);

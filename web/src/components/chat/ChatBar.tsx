@@ -2,7 +2,15 @@
 
 import { CircleAlert, MessagesSquare, ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useLayoutEffect, useRef, useSyncExternalStore, type FormEvent, type ReactNode, type Ref } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 import { ContextLine } from "@/components/conversation/ContextLine";
 import { useConversation } from "@/components/conversation/ConversationProvider";
@@ -38,34 +46,80 @@ const BAR =
 // Lilac is the agent's colour: its mark at the bar's start.
 const AGENT_MARK = "grid size-10 flex-none place-items-center rounded-md bg-agent text-ink max-md:size-8.5";
 
-function AgentMark() {
+interface AgentMarkProps {
+  buttonRef: Ref<HTMLButtonElement>;
+  /** Called before the toggle changes the layout, which moves the bar. */
+  onToggle: () => void;
+}
+
+/** 059C CC-4: wherever the bar has a subject, its mark opens the conversation, even before the
+ * first turn, and closes it again; on a phone showing the page it brings the chat to the front.
+ * It never submits, and the draft stays in the input. */
+function AgentMark({ buttonRef, onToggle }: AgentMarkProps) {
   const t = useTranslations("conversation");
-  const { turns, open, subject, setCollapsed, setPane, wide } = useConversation();
-  if (!subject || !turns.length || open) {
+  const { turns, open, subject, setCollapsed, setPane, wide, pane } = useConversation();
+  if (!subject) {
     return <span className={AGENT_MARK} aria-hidden="true"><ScanText size={20} strokeWidth={1.75} /></span>;
   }
 
-  const label = t("reopen", { count: turns.length });
-  function showHistory() {
+  const shown = open && (wide || pane === "chat");
+  let label = t("close_conversation");
+  if (!shown) label = open ? t("show_chat") : turns.length ? t("reopen", { count: turns.length }) : t("open_conversation");
+  const Icon = turns.length ? MessagesSquare : ScanText;
+
+  function toggle() {
+    onToggle();
+    if (shown) {
+      setCollapsed(true);
+      return;
+    }
     setCollapsed(false);
     if (!wide) setPane("chat");
   }
 
   return (
     <Button
+      ref={buttonRef}
       type="button"
       variant="quiet"
       size="icon"
       className="-mx-0.5 rounded-md max-md:-mx-[5px]"
       aria-label={label}
+      aria-expanded={shown}
       title={label}
-      onClick={showHistory}
+      data-agent-toggle
+      onClick={toggle}
     >
-      <span className={`${AGENT_MARK} group-hover/button:bg-agent-ink group-hover/button:text-surface-0`}>
-        <MessagesSquare size={20} strokeWidth={1.75} aria-hidden="true" />
+      <span className={cn(AGENT_MARK, "group-hover/button:bg-agent-ink group-hover/button:text-surface-0")}>
+        <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
       </span>
     </Button>
   );
+}
+
+/** CC-2, CC-4: the bar moves between the window's foot and the chat column when the conversation
+ * opens or closes, which drops the browser's focus. Put it back on the toggle that moved it, or
+ * on the input when a car's conversation was opened for its first question. */
+function useComposerFocus(form: RefObject<HTMLFormElement | null>, toggle: RefObject<HTMLButtonElement | null>) {
+  const { composerSlot, composerFocusRequest } = useConversation();
+  const refocusToggle = useRef(false);
+  const focusHandled = useRef(composerFocusRequest);
+
+  useLayoutEffect(() => {
+    if (refocusToggle.current) {
+      refocusToggle.current = false;
+      toggle.current?.focus();
+      return;
+    }
+    if (composerSlot === null || focusHandled.current === composerFocusRequest) return;
+    focusHandled.current = composerFocusRequest;
+    const input = form.current?.elements.namedItem("text");
+    if (input instanceof HTMLInputElement) input.focus();
+  }, [composerSlot, composerFocusRequest, form, toggle]);
+
+  return () => {
+    refocusToggle.current = true;
+  };
 }
 
 // CB-7: the thin card. DR-3: the bar and this card are the only surfaces with a shadow.
@@ -131,6 +185,8 @@ export function ChatBar({
   const hydrated = useHydrated();
   const { composerSlot } = useConversation();
   const form = useRef<HTMLFormElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const keepToggleFocus = useComposerFocus(form, toggle);
 
   // The browser can accept typing before React attaches the input's change handler.
   useLayoutEffect(() => {
@@ -173,7 +229,7 @@ export function ChatBar({
         noValidate
         aria-busy={pending}
       >
-        <AgentMark />
+        <AgentMark buttonRef={toggle} onToggle={keepToggleFocus} />
         <label htmlFor={CHAT_INPUT_ID} className="sr-only">
           {label}
         </label>

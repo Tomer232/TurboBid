@@ -5,10 +5,11 @@ import { isPersonalImport } from "./car";
 export const TURNS_BEFORE_CONVERSATION = 2;
 
 /** What the chat bar on the current page talks about (§5). A search refines the results on
- * screen, if any; a car takes questions unless it is closed or the buyer's own (§6). */
+ * screen, if any; a car takes questions unless it is closed or the buyer's own (§6), and `own`
+ * tells the two apart (059C CC-5). */
 export type Subject =
   | { kind: "search"; refining: boolean }
-  | { kind: "listing"; listingId: string; title: string; canAsk: boolean };
+  | { kind: "listing"; listingId: string; title: string; canAsk: boolean; own?: boolean };
 
 /** The public facts of a car the buyer opened, kept for a private comparison (§7). A null value
  * is one the listing does not state. */

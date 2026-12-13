@@ -3,6 +3,10 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from "react";
 import type { Search } from "@/lib/conversation";
 
+/** Which scroller shows what: the window shows the page or, on a narrow screen with the
+ * conversation open, the chat pane; on a wide one the page scrolls in its own column. */
+export type Scroller = "window" | "chat" | "column";
+
 /** Where a page's scroller was, and what it showed then. */
 interface Place {
   top: number;
@@ -23,12 +27,13 @@ function currentAddress(): string {
 /** 059A HR-2: Back returns a page to where its scroller was, when it shows the same results
  * and the logo has not cleared the view since; otherwise it starts at the top, and so does any
  * other visit. The scroller is the open conversation's page column on a wide screen, otherwise
- * the window. The browser's own restoring is off, since it would bring back a place the logo,
+ * the window. While a narrow screen shows the chat pane, the window's place is the chat's, not
+ * the page's, so it is not remembered for the page (059C). The browser's own restoring is off, since it would bring back a place the logo,
  * a new search or another account has replaced; an account change remounts the conversation,
  * and with it this memory. */
 export function useBackScroll(
   pageColumn: RefObject<HTMLDivElement | null>,
-  inColumn: boolean,
+  scroller: Scroller,
   pathname: string,
   activeView: number,
   search: Search | null,
@@ -36,6 +41,8 @@ export function useBackScroll(
   const places = useRef(new Map<string, Place>());
   const backTo = useRef<string | null>(null);
   const results = resultsOf(search);
+  const inColumn = scroller === "column";
+  const showsPage = scroller !== "chat";
 
   useEffect(() => {
     const onBackOrForward = () => {
@@ -52,15 +59,15 @@ export function useBackScroll(
 
   useEffect(() => {
     const column = pageColumn.current;
-    const scroller = inColumn ? column : window;
-    if (!scroller) return;
+    const target = inColumn ? column : window;
+    if (!target || !showsPage) return;
     const remember = () => {
       const top = inColumn && column ? column.scrollTop : window.scrollY;
       places.current.set(currentAddress(), { top, activeView, results });
     };
-    scroller.addEventListener("scroll", remember, { passive: true });
-    return () => scroller.removeEventListener("scroll", remember);
-  }, [pageColumn, inColumn, activeView, results]);
+    target.addEventListener("scroll", remember, { passive: true });
+    return () => target.removeEventListener("scroll", remember);
+  }, [pageColumn, inColumn, showsPage, activeView, results]);
 
   const restoreOrReset = useEffectEvent(() => {
     const address = currentAddress();
@@ -68,7 +75,7 @@ export function useBackScroll(
     backTo.current = null;
     const place = wentBack ? places.current.get(address) : undefined;
     const top = place && place.activeView === activeView && place.results === results ? place.top : 0;
-    if (window.location.hash) return;
+    if (window.location.hash || !showsPage) return;
     if (inColumn) pageColumn.current?.scrollTo({ top });
     // Next scrolls the window to the top of a new page itself.
     else if (wentBack) window.scrollTo({ top });
