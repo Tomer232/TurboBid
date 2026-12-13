@@ -17,6 +17,16 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · F3 accepted locally, F2 shutdown assigned
+
+Advanced `integrate/demo-batch-2` to `849b218` from `1a34927`. The only change is `services/listing/tests/test_live_load.py`. Each connection must receive a real ready frame, close and join its reader, then transfer the cursor and bid IDs. Errors, resets, incomplete histories and leftover threads fail the run. The 3-second read timeout and 10-second drain remain unchanged. All seven database-free controls passed independently, with three database cases deselected and one Pydantic deprecation warning.
+
+Verified the local 1,801.1-second run on tree `8ef1d832307e40b9320fc76a6b0fb2f4e2f44b78`. Each of 30 distinct readers reported 3,373 unique accepted bids, exact ordered equality and the same digest as the committed history. That gives 101,190 deliveries across 25,635 connections. No failures, open streams or outstanding pool connections remained. Across 358 samples, reader count stayed at 30, thread count peaked at 74, the pool peaked at nine and the buffer held at most 1,024 events. The separate burst delivered all 3,000 receipts with p95 96 ms and maximum 129 ms. Soak bid API p95 was 57 ms. Its slowest request took 2.003 s. The largest sampling gap was 6.8 s. Their cause remains unconfirmed.
+
+Evidence lives under `~/.t3/scratch/turbobid-f3fix-20261214-0020`. All 15 static files matched the manifest. The original 5,089 bytes of the PostgreSQL log matched its digest. Seven shutdown lines were appended afterward. Final log SHA-256 is `0660d128a63376dee9330bb182a2f2171734e160a61675586c35f5f79a0a77ff`. The test timer supplies the soak duration. The wrapper waited for the host sampler after pytest. Discard process memory and handle samples because they tracked the launcher. The history comparison and reader counts stand independently. These are local loopback results with mocked providers. Browser paint, deployed F4 and integrated M8 remain open.
+
+F2 shutdown is now assigned to Opus 5.5 medium on `849b218`. Previewing a merge with the B candidate `e3830b2` changes only the F3 test relative to B. Both B corrections continue from their original parent. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
 ### 14 December · B candidate review and independent F2 finding
 
 Reviewed the eight local commits from `1a34927` through `e3830b2`. Independent runs with a private PG16 cluster and fake Google keys passed 107 tests across Google, returns, users and migrations in 439 s, including a long pause. A separate overlapping selection with only migration 0036 passed 83 in 76 s. Each run reported one warning. Both clusters stopped. Listing OpenAPI and 75 changelog fragments passed. The local production web build passed 42 Chromium tests without retries across Google returns, locales and the seventh-car journey. These used a fake Google script and the web mock. B4, real origin registration and real device proof remain open.
