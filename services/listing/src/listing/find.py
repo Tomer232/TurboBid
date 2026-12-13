@@ -34,6 +34,7 @@ from listing.find_guidance import (
     notices,
     relaxable_keys,
 )
+from listing.find_watch import selling_watch, watch_of
 from listing.find_why import ListingFacts, why_line
 from listing.guest_quota import (
     GuestLimits,
@@ -69,6 +70,7 @@ from listing.schemas import (
     FindOut,
     FindPreferences,
     FindResultOut,
+    FindWatch,
     UnsupportedRequest,
 )
 from listing.sports_cars import (
@@ -99,11 +101,17 @@ REQUIRED_FAMILY = UnsupportedRequest(topic="family", required=True)
 
 
 def open_find_request(
-    db: Session, visitor: User | None, request: Request, text: str, now: datetime
+    db: Session,
+    visitor: User | None,
+    request: Request,
+    text: str,
+    now: datetime,
+    purpose: Purpose,
 ) -> FindRequest:
     """FB-1, as QA-2: check the limit and store the request, in one transaction. A signed-in
-    user is counted by account; a guest by the guest quotas (056 Demo A). The request stays
-    `failed` until results are stored, so a request that dies midway reads as one."""
+    user is counted by account; a guest by the guest quotas (056 Demo A), where a watch parse
+    draws on the search allowance (056I). The request stays `failed` until results are
+    stored, so a request that dies midway reads as one."""
     settings = request.app.state.settings
     hashed = None
     if visitor is not None:
@@ -120,7 +128,7 @@ def open_find_request(
     else:
         keys = guest_keys(request)
         hashed = keys.address_key
-        reserve(db, keys, Purpose.search, now, GuestLimits.from_settings(settings))
+        reserve(db, keys, purpose, now, GuestLimits.from_settings(settings))
     find_request = FindRequest(
         id=uuid.uuid4(),
         user_id=visitor.id if visitor is not None else None,
@@ -326,6 +334,17 @@ def read_family_car(wanted: FindFiltersResult) -> tuple[FindFiltersResult, bool]
     return wanted.model_copy(update={"unsupported": unsupported, "filters": filters}), True
 
 
+def prepared_search(
+    text: str, wanted: FindFiltersResult, sports: SportsRequest | None
+) -> tuple[FindFiltersResult, Search, bool]:
+    """The request after the local rules, as a search, and whether the family car's 5 seats
+    were added."""
+    if sports is not None and not names_body_type(text):
+        wanted = without_guessed_body_type(wanted)
+    wanted, family_seats_added = read_family_car(wanted)
+    return wanted, search_of(wanted, sports), family_seats_added
+
+
 def search_of(wanted: FindFiltersResult, sports_in_words: SportsRequest | None) -> Search:
     """The visitor's own sports words win; otherwise the filter model's category, which
     names the same reviewed rules."""
@@ -371,7 +390,7 @@ async def find_cars(
     thread or a database connection."""
     started = time.monotonic()
     find_request = await run_in_threadpool(
-        open_find_request, db, visitor, request, body.text, clock()
+        open_find_request, db, visitor, request, body.text, clock(), Purpose(body.purpose)
     )
     gate: ModelGate = request.app.state.model_gate
     try:
@@ -393,26 +412,9 @@ def answer_find_request(
 ) -> FindOut:
     """Everything after the limit: the filters, the candidates, the ranking, the results."""
     agent: AgentClient = request.app.state.agent_client
-    registry = find_registry.extract(body.text)
-    remaining = registry.remaining
-    sports = sports_request_of(remaining)
-    if not remaining or (sports is not None and is_standalone_sports_request(remaining)):
-        # Local rules cover the whole request, leaving no free words to rank.
-        wanted = FindFiltersResult(
-            filters=FindFilters(), query="", language=request_language(body.text)
-        )
-    else:
-        wanted = filters_from_agent(agent, remaining)
-    if registry.mixed_alternatives:
-        wanted.unsupported.append(UnsupportedRequest(topic="combined_alternatives", required=True))
-    if registry.required:
-        wanted.constraints = FindConstraints.model_validate(
-            {**wanted.constraints.model_dump(), **registry.required}
-        )
-    if registry.preferred:
-        wanted.preferences = FindPreferences.model_validate(
-            {**wanted.preferences.model_dump(), **registry.preferred}
-        )
+    wanted, sports = interpret(agent, body.text)
+    if body.purpose == "watch":
+        return answer_watch_request(body.text, wanted, sports, db, find_request)
 
     selling = wanted.intent == SELL_INTENT
     if selling:
@@ -423,10 +425,7 @@ def answer_find_request(
             filters=FindFilters(), query="", language=wanted.language, intent=SELL_INTENT
         )
         sports = None
-    elif sports is not None and not names_body_type(body.text):
-        wanted = without_guessed_body_type(wanted)
-    wanted, family_seats_added = read_family_car(wanted)
-    search = search_of(wanted, sports)
+    wanted, search, family_seats_added = prepared_search(body.text, wanted, sports)
     question = None if selling else clarification(search, wanted)
     searched = not selling and question is None
     candidates = candidates_in_trust_order(db, search, clock()) if searched else []
@@ -468,4 +467,63 @@ def answer_find_request(
         )
         if searched
         else [],
+        watch=eligible_watch(search, wanted) if searched else None,
+    )
+
+
+def interpret(agent: AgentClient, text: str) -> tuple[FindFiltersResult, SportsRequest | None]:
+    """The one parse of the words: the local registry rules first, then the filter model
+    for whatever words they leave, unless the sports rules cover them all."""
+    registry = find_registry.extract(text)
+    remaining = registry.remaining
+    sports = sports_request_of(remaining)
+    if not remaining or (sports is not None and is_standalone_sports_request(remaining)):
+        # Local rules cover the whole request, leaving no free words to rank.
+        wanted = FindFiltersResult(filters=FindFilters(), query="", language=request_language(text))
+    else:
+        wanted = filters_from_agent(agent, remaining)
+    if registry.mixed_alternatives:
+        wanted.unsupported.append(UnsupportedRequest(topic="combined_alternatives", required=True))
+    if registry.required:
+        wanted.constraints = FindConstraints.model_validate(
+            {**wanted.constraints.model_dump(), **registry.required}
+        )
+    if registry.preferred:
+        wanted.preferences = FindPreferences.model_validate(
+            {**wanted.preferences.model_dump(), **registry.preferred}
+        )
+    return wanted, sports
+
+
+def eligible_watch(search: Search, wanted: FindFiltersResult) -> FindWatch | None:
+    """056I: the search offered as a watch only when it can be one exactly as it stands, so
+    Watch this search needs no second parse."""
+    watch = watch_of(search, wanted, None)
+    return watch if watch.status == "ready" else None
+
+
+def answer_watch_request(
+    text: str,
+    wanted: FindFiltersResult,
+    sports: SportsRequest | None,
+    db: Session,
+    find_request: FindRequest,
+) -> FindOut:
+    """056I: the words as a new-listing watch. Nothing is searched, ranked or sold, and no
+    current match is needed; the request is stored and counted like a search."""
+    if wanted.intent == SELL_INTENT:
+        watch = selling_watch(wanted.language)
+        wanted = FindFiltersResult(filters=FindFilters(), query="", language=wanted.language)
+    else:
+        wanted, search, _family_seats_added = prepared_search(text, wanted, sports)
+        watch = watch_of(search, wanted, clarification(search, wanted))
+    store_results(db, find_request, wanted, [], FindRanking.trust_only)
+    log.info("find watch", extra={"status": watch.status, "reason": watch.reason})
+    return FindOut(
+        intent="find",
+        filters=wanted.filters,
+        language=wanted.language,
+        ranking=FindRanking.trust_only.value,
+        results=[],
+        watch=watch,
     )
