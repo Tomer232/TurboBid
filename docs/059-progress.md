@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · B candidate review and independent F2 finding
+
+Reviewed the eight local commits from `1a34927` through `e3830b2`. Independent runs with a private PG16 cluster and fake Google keys passed 107 tests across Google, returns, users and migrations in 439 s, including a long pause. A separate overlapping selection with only migration 0036 passed 83 in 76 s. Each run reported one warning. Both clusters stopped. Listing OpenAPI and 75 changelog fragments passed. The local production web build passed 42 Chromium tests without retries across Google returns, locales and the seventh-car journey. These used a fake Google script and the web mock. B4, real origin registration and real device proof remain open.
+
+**B needs corrections.** The server checked the browser and handle on redemption without checking which account signed in first. Registration flushed the new Google user outside the collision handler. Cleanup of expired private returns depended on another save. In the client, the redemption cache lived beyond unmount and sign-out. Local expiry could silently lose the return, a disabled provider still received a challenge request, and the bid panel could open using a cached minimum. Two independent Opus 5.5 medium assignments now own [the server and web fixes](specs/056/B-google.md) from the same product parent. Review their combined behavior before 059E. The current guest flow carries the displayed minimum. G2 owns guest-entered amounts, D owns the seller-contact action and 059H owns plate revalidation.
+
+**F2 shutdown** · The longer backend run paused for about one prune interval and resumed. Independently reproduced a lost wake in `LiveHub` by stopping it during a 50 ms simulated prune. A 200 ms interval took 260 ms to stop, 800 ms took 866 ms and 1,500 ms took 1,578 ms. The original pause had no stack capture, so its precise cause is unconfirmed. The [F2 brief](specs/056/F-live-events.md) is queued for the next free Builder. It is separate from F3's reader-retention work. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
 ### 14 December · F3 long run failed, test correction dispatched
 
 Verified all 31 file hashes in the local archive `~/.t3/scratch/turbobid-f3-1a34927`. On `1a34927`, 30 loopback clients received all 100 accepted bids in order in the burst. Receipt p95 was 97 ms, slowest receipt 113 ms and bid API p95 31 ms. The negative delivery controls passed.
