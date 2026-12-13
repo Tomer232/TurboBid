@@ -99,6 +99,37 @@
       }
     }
   },
+  "announcements": {
+    "just_listed": "Just listed",
+    "summary_label": "New since you last looked",
+    "banner_label": "New listing",
+    "new_listings": "{count, plural, one {# new listing} other {# new listings}}",
+    "show_all": "Show all",
+    "dismiss": "Dismiss",
+    "view": "View",
+    "view_listing": "View {name}",
+    "opening_price": "Opening price",
+    "no_photo": "No photo",
+    "spoken_single": "Just listed: {name}",
+    "spoken_count": "{count, plural, one {# new listing} other {# new listings}}. Open Just listed to see them.",
+    "list_trigger": "Just listed, {count, plural, =0 {no cars} one {# car} other {# cars}}",
+    "list_label": "Cars first published in the last 30 minutes that are still live",
+    "list_empty": "No new listings in the last 30 minutes.",
+    "close_list": "Close Just listed",
+    "close_entry": "Remove {name} from this list",
+    "mode_label": "New-listing banners",
+    "modes": {
+      "all": "All new listings",
+      "matches": "Matches only",
+      "mute": "Mute"
+    },
+    "matches_unavailable": "Matches only needs a watch for this visit.",
+    "unreadable_warning": "Some new listings can't be checked against your watch, so this list shows every new listing.",
+    "leave_title": "Leave this page?",
+    "leave_body": "What you typed here hasn't been saved.",
+    "stay": "Stay here",
+    "leave": "Open the car"
+  },
   "language": {
     "other": "עברית"
   },
