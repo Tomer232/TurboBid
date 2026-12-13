@@ -1,4 +1,4 @@
-"""Dated model comparisons, published at the end of a registry load (spec 060, G-13, ADR 013).
+"""Dated model comparisons, published at the end of a registry load (spec 060, G-13, ADR 014).
 
     OK run with vehicles, mileage, ownership and recalls on one data date?
         no  -> skip: the previous publication and its timestamps stay as they are

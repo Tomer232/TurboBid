@@ -1,4 +1,4 @@
-# ADR 013 · Dated comparisons for Israeli vehicles
+# ADR 014 · Dated comparisons for Israeli vehicles
 
 Accepted for spec 060 on 13 December 2026. Tomer requested a baseline refreshed daily, visible after plate lookup and on the buyer listing.
 

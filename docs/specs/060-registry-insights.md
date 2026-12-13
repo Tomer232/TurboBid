@@ -1,6 +1,6 @@
 # 060 · Israeli model comparisons
 
-Ready for Builder, 13 December 2026. Implements course view §§3, 5, 6 and 8. Amends 014 G-13.a and 016 MS-1/4. See [measured cases](../data/registry-insights-2026-12-13.md) and ADR 013. Tomer chose seller lookup and the buyer listing.
+Ready for Builder, 13 December 2026. Implements course view §§3, 5, 6 and 8. Amends 014 G-13.a and 016 MS-1/4. See [measured cases](../data/registry-insights-2026-12-13.md) and ADR 014. Tomer chose seller lookup and the buyer listing.
 
 ## Goal
 
