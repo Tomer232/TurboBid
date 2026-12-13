@@ -8,7 +8,7 @@ import { EmptyNotice } from "@/components/home/EmptyNotice";
 import { FilterPanel } from "@/components/home/FilterPanel";
 import { HomeSearch } from "@/components/home/HomeSearch";
 import { LIST_ID } from "@/components/home/list-id";
-import { ListingRow } from "@/components/home/ListingRow";
+import { LiveInventory } from "@/components/home/LiveInventory";
 import { Masthead } from "@/components/home/Masthead";
 import { SectionHeading } from "@/components/home/SectionHeading";
 import { SortMenu } from "@/components/home/SortMenu";
@@ -16,7 +16,7 @@ import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import { fetchListings } from "@/lib/api/listing-server";
 import { problemOf } from "@/lib/api/request";
-import type { ListingOut, ListingPage, Problem } from "@/lib/api/types";
+import type { ListingPage, Problem } from "@/lib/api/types";
 import { browseQuery, countPanelFilters, pageQuery } from "@/lib/browse-query";
 import { cn } from "@/lib/utils";
 
@@ -48,10 +48,6 @@ async function loadPage(query: URLSearchParams): Promise<ListingPage | Problem> 
   } catch (error) {
     return problemOf(error);
   }
-}
-
-function itemsOrProblem(result: ListingPage | Problem): ListingOut[] | Problem {
-  return "code" in result ? result : result.items;
 }
 
 interface AllAuctionsProps {
@@ -119,13 +115,14 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
 
   return (
     <HomeSearch>
-      <Masthead listings={rankedCars} />
-      {pageHeading}
-      {"code" in ranked && <ProblemMessage problem={ranked} />}
-      <div className="grid grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-6">
-        <ListingRow title={t("ending_title")} sort="ending" listings={itemsOrProblem(ending)} listQuery={query.toString()} />
-        <ListingRow title={t("ranked_title")} sort="rank" listings={itemsOrProblem(ranked)} listQuery={query.toString()} />
-      </div>
+      <LiveInventory
+        rankedQuery={ROW_QUERIES.ranked.toString()}
+        ranked={ranked}
+        endingQuery={ROW_QUERIES.ending.toString()}
+        ending={ending}
+        listQuery={query.toString()}
+        heading={pageHeading}
+      />
       <AllAuctions query={query} firstPage={firstPage} heading="h2" />
     </HomeSearch>
   );

@@ -7,9 +7,10 @@ import { ListingCard } from "@/components/card/ListingCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { getListings } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
-import type { ListingPage, Problem } from "@/lib/api/types";
+import type { ListingOut, ListingPage, Problem } from "@/lib/api/types";
 import { LIST_PAGE_SIZE, pageQuery } from "@/lib/browse-query";
 import { EmptyNotice } from "./EmptyNotice";
+import { useCurrentPage } from "./home-inventory";
 
 // HM-7: the next page loads when the end of the list is this close to the window.
 const LOAD_AHEAD = "0px 0px 400px 0px";
@@ -21,10 +22,19 @@ interface AuctionListProps {
   emptyMessage: string;
 }
 
+/** The first page's cards, then the later pages' cards it does not already hold. */
+function withFirstPage(first: ListingOut[], later: ListingOut[]): ListingOut[] {
+  const onFirstPage = new Set(first.map((listing) => listing.id));
+  return [...first, ...later.filter((listing) => !onFirstPage.has(listing.id))];
+}
+
 /** HM-7: the cards, 12 a page; the next page loads as the end of the list comes near, with a
  * status line while it loads and an end line after the last page. */
-export function AuctionList({ firstPage, query, emptyMessage }: AuctionListProps) {
+export function AuctionList({ firstPage: serverFirstPage, query, emptyMessage }: AuctionListProps) {
   const t = useTranslations("browse");
+  const currentFirstPage = useCurrentPage(pageQuery(new URLSearchParams(query), 1).toString(), serverFirstPage);
+  const firstPage = "code" in currentFirstPage ? serverFirstPage : currentFirstPage;
+  const [shownFirstPage, setShownFirstPage] = useState(firstPage);
   const [listings, setListings] = useState(firstPage.items);
   const [total, setTotal] = useState(firstPage.total);
   const [page, setPage] = useState(1);
@@ -32,6 +42,12 @@ export function AuctionList({ firstPage, query, emptyMessage }: AuctionListProps
   const [problem, setProblem] = useState<Problem | null>(null);
   const endRef = useRef<HTMLParagraphElement>(null);
   const hasMore = page * LIST_PAGE_SIZE < total && problem === null;
+  // 056G G3a: a newer read of the first page replaces its cards; later pages keep theirs.
+  if (firstPage !== shownFirstPage) {
+    setShownFirstPage(firstPage);
+    setListings((shown) => withFirstPage(firstPage.items, shown.slice(shownFirstPage.items.length)));
+    setTotal(firstPage.total);
+  }
 
   useEffect(() => {
     if (!hasMore || loading || !endRef.current) return;

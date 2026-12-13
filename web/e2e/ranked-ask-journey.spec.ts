@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page, type Request, type Route } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page, type Request, type Route } from "@playwright/test";
 import { readCatalogue } from "../scripts/check-catalogues.mjs";
 import { BUYER_ACCOUNT, LOCALES, MOCK_API_PORT, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
 
@@ -6,6 +6,8 @@ import { BUYER_ACCOUNT, LOCALES, MOCK_API_PORT, resetApi, SELLER_ACCOUNT, signIn
 // seventh car on show. The mock API ranks its live cars in fixture order; its extra cars share
 // one badge set, so they tie on trust and stand in end order (RC-1). Removing a car above the
 // seventh, through the seller's own DELETE, moves it up one rank on the server.
+// 056G G3a: Back restores the home page the Ask left, and that page then catches up with the
+// server's public lists: the removed car leaves, the next car fills the gap, car seven stays.
 
 type Locale = (typeof LOCALES)[number];
 
@@ -19,6 +21,18 @@ const askLink = (page: Page) => page.locator("[data-ask-listing]");
 
 function onSale(page: Page, locale: Locale) {
   return page.getByRole("region", { name: (readCatalogue(locale).masthead as Record<string, string>).on_sale });
+}
+
+function rankRow(page: Page, locale: Locale) {
+  return page.getByRole("region", { name: (readCatalogue(locale).browse as Record<string, string>).ranked_title });
+}
+
+/** The listings a part of the page links to, in order. */
+async function linkedListings(part: Locator, locale: Locale): Promise<string[]> {
+  const hrefs = await part.locator(`a[href^="/${locale}/listings/"]`).evaluateAll((links) =>
+    links.map((link) => link.getAttribute("href") ?? ""),
+  );
+  return hrefs.map((href) => href.split("/").pop() ?? "");
 }
 
 interface RankedCar {
@@ -45,6 +59,18 @@ function recordPosts(page: Page, matches: (path: string) => boolean): { path: st
     if (request.method() === "POST" && matches(path)) posts.push({ path, body: request.postDataJSON() });
   });
   return posts;
+}
+
+/** Every call the page's own code makes about listings, as its method, path and query. */
+function recordApiCalls(page: Page): string[] {
+  const calls: string[] = [];
+  page.on("request", (request: Request) => {
+    const url = new URL(request.url());
+    if (request.resourceType() === "fetch" && url.pathname.startsWith("/api/listing/listings")) {
+      calls.push(`${request.method()} ${url.pathname}${url.search}`);
+    }
+  });
+  return calls;
 }
 
 /** The mock assistant has no service answer, so the asked question goes to the mock API as
@@ -158,15 +184,35 @@ for (const locale of LOCALES) {
     }
 
     // Back features car seven again, on a fresh 5 seconds, from the one entry the Ask added.
+    // G3a: the restored page drops the removed car everywhere and shows car seven sixth.
+    const removedCar = featured[2].id;
+    const apiCalls = recordApiCalls(page);
     await page.goBack();
     await expect(page).toHaveURL(`/${locale}`);
+    await expect(page.locator(`main a[href="/${locale}/listings/${removedCar}"]`)).toHaveCount(0);
+    await expect(indicators).toHaveCount(7);
+    await expect(indicators.nth(5)).toHaveAttribute("aria-current", "true");
     await expect(askLink(page)).toHaveAttribute("data-ask-listing", carSeven.id);
+    expect(await linkedListings(rankRow(page, locale), locale)).toEqual(reranked.slice(0, 3).map(({ id }) => id));
     expect(await page.evaluate(() => history.length)).toBe(historyBefore + 1);
     await page.mouse.move(1, 1);
     await page.clock.runFor(4999);
     await expect(askLink(page)).toHaveAttribute("data-ask-listing", carSeven.id);
     await page.clock.runFor(1);
-    await expect(askLink(page)).not.toHaveAttribute("data-ask-listing", carSeven.id);
+    // The car after it is the one the removal brought into the seven.
+    await expect(askLink(page)).toHaveAttribute("data-ask-listing", reranked[6].id);
+    const returned = [carSeven.id, reranked[6].id];
+    for (let car = 0; car < 5; car++) {
+      await page.clock.runFor(5000);
+      returned.push(await shownCar(page));
+    }
+    expect(returned.toSorted()).toEqual(reranked.map(({ id }) => id).toSorted());
+    // The return read the page's three public lists once, in one round: no car's detail, no search.
+    expect(apiCalls.toSorted()).toEqual([
+      "GET /api/listing/listings?page=1&page_size=12",
+      "GET /api/listing/listings?sort=ending&page_size=3",
+      "GET /api/listing/listings?sort=rank&page_size=7",
+    ]);
     expect(finds).toEqual([]);
     expect(questions).toHaveLength(1);
   });
