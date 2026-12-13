@@ -91,6 +91,7 @@
   --color-agent: var(--agent);
   --color-agent-tint: var(--agent-tint);
   --color-agent-ink: var(--agent-ink);
+  --color-top-pick: var(--top-pick);
   --color-focus: var(--focus);
 
   --color-background: var(--background);
@@ -132,8 +133,10 @@
   --container-content: var(--content-width);
   --container-reading: var(--reading-width);
 
-  /* DR-3: the chat bar, the card above it and open popovers are the only surfaces with a shadow. */
+  /* DR-3: the chat bar, the card above it and open popovers are the only surfaces with a shadow,
+     besides the top search match's gold glow (spec 058 SA-10). */
   --shadow-float: 0 12px 32px color-mix(in srgb, var(--ink) 22%, transparent);
+  --shadow-top-pick: 0 0 14px 2px color-mix(in srgb, var(--top-pick) 55%, transparent);
 }
 
 /* TW-2: shadcn's variables, each one of our tokens. */

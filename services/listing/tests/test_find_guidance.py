@@ -231,6 +231,7 @@ def test_a_bare_number_asks_first_and_searches_nothing(
     body = find_cars(client, text)
 
     assert body["results"] == [] and agent.card_requests == []
+    assert body["more"] == []  # spec 058 AC-2
     clarification = body["clarification"]
     assert clarification["question"] == question
     suv = "SUV" if language == "en" else "רכב פנאי-שטח"
@@ -562,7 +563,8 @@ def test_selling_carries_no_question_alternative_or_notice(client, agent, invent
     agent.intent = "sell"
     body = find_cars(client, "אני רוצה למכור את הרכב שלי")
     assert body["intent"] == "sell" and body["results"] == []
-    assert set(body) == {"intent", "filters", "language", "ranking", "results"}
+    assert set(body) == {"intent", "filters", "language", "ranking", "results", "more"}
+    assert body["more"] == []  # spec 058 AC-2
 
 
 def test_why_line_and_labels_name_the_mileage(client, agent, inventory):

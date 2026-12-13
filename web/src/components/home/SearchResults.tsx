@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { listingGrid } from "@/components/card/listing-grid";
 import { ListingCard } from "@/components/card/ListingCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
@@ -17,24 +17,49 @@ import { AuctionList } from "./AuctionList";
 import { EmptyNotice } from "./EmptyNotice";
 
 /** HM-16, HM-17: the matches in the API's order, each with its "why" line, or one sentence
- * when nothing live matches. */
+ * when nothing live matches. Spec 058: the first five show, the rest open with one button,
+ * and the best of several carries the top-match mark. */
 function FoundCars({ answer }: { answer: FindOut }) {
   const t = useTranslations("find");
   const headingId = useId();
+  // Kept per answer, so a new search starts with five cards again (SA-8).
+  const [expandedAnswer, setExpandedAnswer] = useState<FindOut | null>(null);
+  const expanded = expandedAnswer === answer;
+  const firstAddedCard = useRef<HTMLLIElement>(null);
+
+  useEffect(() => {
+    if (expanded) firstAddedCard.current?.querySelector("a")?.focus();
+  }, [expanded]);
+
   if (answer.clarification) return null;
   if (answer.results.length === 0) return <EmptyNotice>{t("no_results")}</EmptyNotice>;
+  const total = answer.results.length + answer.more.length;
+  const shown = expanded ? [...answer.results, ...answer.more] : answer.results;
   return (
     <>
       <h1 id={headingId} className="type-h1">
-        {t("results_heading", { count: answer.results.length })}
+        {t("results_heading", { count: total })}
       </h1>
-      <ul className={listingGrid("search", answer.results.length)} aria-labelledby={headingId}>
-        {answer.results.map(({ listing, why }) => (
-          <li key={listing.id} className="flex *:flex-1">
-            <ListingCard listing={listing} why={{ text: why, language: answer.language }} />
+      <ul className={listingGrid("search", shown.length)} aria-labelledby={headingId}>
+        {shown.map(({ listing, why }, index) => (
+          <li
+            key={listing.id}
+            ref={index === answer.results.length ? firstAddedCard : undefined}
+            className="flex *:flex-1"
+          >
+            <ListingCard
+              listing={listing}
+              why={{ text: why, language: answer.language }}
+              topMatch={index === 0 && shown.length > 1}
+            />
           </li>
         ))}
       </ul>
+      {!expanded && answer.more.length > 0 && (
+        <Button type="button" variant="secondary" className="self-center" onClick={() => setExpandedAnswer(answer)}>
+          {t("show_more", { count: answer.more.length })}
+        </Button>
+      )}
     </>
   );
 }

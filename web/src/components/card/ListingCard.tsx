@@ -18,12 +18,15 @@ interface ListingCardProps {
   listing: ListingOut;
   /** CD-5: a search result, framed, with its "why" line at the bottom. */
   why?: MatchReason;
+  /** Spec 058 SA-9: the best of several search results, in a gold frame with a label. */
+  topMatch?: boolean;
 }
 
 /** CD-1 to CD-5: one listing in a row, a list or the search results. The whole card is the
  * link to the car page. */
-export function ListingCard({ listing, why }: ListingCardProps) {
+export function ListingCard({ listing, why, topMatch = false }: ListingCardProps) {
   const t = useTranslations("card");
+  const tFind = useTranslations("find");
   const cover = listing.photos[0];
 
   const content = (
@@ -41,6 +44,12 @@ export function ListingCard({ listing, why }: ListingCardProps) {
         ) : (
           <span className="type-body-sm">{t("no_photo")}</span>
         )}
+        {/* On the photo, so the label adds no height to the card or its grid row. */}
+        {topMatch && (
+          <span className="type-label absolute start-2 top-2 rounded-sm border border-top-pick bg-surface-0 px-1.5 py-0.5 text-ink uppercase">
+            {tFind("top_match")}
+          </span>
+        )}
       </div>
       <PricePill listing={listing} />
       <CardName listing={listing} />
@@ -55,7 +64,7 @@ export function ListingCard({ listing, why }: ListingCardProps) {
   // CD-5: a search result is framed, with its "why" line under a hairline.
   return (
     <article className="group relative flex min-w-0">
-      <Card className="min-w-0 flex-1 gap-2 border-ink p-2.5">
+      <Card className={`min-w-0 flex-1 gap-2 p-2.5 ${topMatch ? "border-top-pick shadow-top-pick" : "border-ink"}`}>
         {content}
         <p
           lang={why.language}

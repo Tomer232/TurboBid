@@ -411,7 +411,8 @@ def find_cars(
         fresh = candidates_in_trust_order(db, search, clock())
         if fresh != candidates:
             ordered_ids, ranking = [row.id for row in fresh], FindRanking.trust_only
-    found = results(db, ordered_ids[:MAX_RESULTS], search, wanted.language, clock())
+    matches = results(db, ordered_ids, search, wanted.language, clock())
+    found, more = matches[:MAX_RESULTS], matches[MAX_RESULTS:]
     offered = alternatives(db, search, wanted, clock()) if searched and not found else []
     store_results(db, find_request, wanted, found, ranking)
     log.info(
@@ -420,6 +421,7 @@ def find_cars(
             "duration_ms": round((time.monotonic() - started) * 1000),
             "candidates": len(candidates),
             "results": len(found),
+            "more": len(more),
             "ranking": ranking.value,
             "clarification": question is not None,
             "alternatives": len(offered),
@@ -432,6 +434,7 @@ def find_cars(
         language=wanted.language,
         ranking=ranking.value,
         results=found,
+        more=more,
         criteria=[] if selling else additional_criteria(search, wanted.language),
         clarification=question,
         alternatives=offered,

@@ -653,6 +653,8 @@ export interface FindOut extends FindGuidance {
   language: "he" | "en";
   ranking: "blended" | "trust_only";
   results: FindResultOut[];
+  /** Spec 058 SA-1: the matches after the first five, in the same order; empty below five. */
+  more: FindResultOut[];
   /** Q-16 (spec 024 SL-3): `sell` when the words were about selling a car of one's own; then
    * nothing was searched. */
   intent: "find" | "sell";

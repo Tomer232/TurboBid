@@ -70,4 +70,10 @@ describe("the theme (spec 023 TW-2)", () => {
       expect(declared.get(`color-${token.name}`)).toBe(`var(--${token.name})`);
     }
   });
+
+  it("spec 058 AC-8: the top-match glow is the top-pick token, and nothing else", () => {
+    const glow = declarations(GLOBALS_CSS).get("shadow-top-pick");
+    expect(glow).toContain("var(--top-pick)");
+    expect(glow?.replace("var(--top-pick)", "")).not.toMatch(/var\(--/);
+  });
 });
