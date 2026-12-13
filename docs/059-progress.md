@@ -5,7 +5,7 @@ Scope is [059A–D](specs/059-home-and-selling.md), starting at `11972d2`. Each 
 | Assignment | Builder | Independent review |
 |---|---|---|
 | [A · Logo reset](specs/059/a-home-reset.md) | [#295](https://github.com/Tomer232/TurboBid/pull/295) merged as `3f64325` | Reviewed `6159352`. All 8 required checks passed, 15 green overall, zero unresolved threads |
-| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed` | CI shard 2 failed B3 in test_publication.py:174. A new client created the first listing, then a different session uploaded the invoice. Correction assigned. Retest car seven and badge tips on the resulting head. |
+| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f` | B3 fixture accepted. Independent web tests 162/162. Verify Ask through expiry and removal before sign-off. |
 | [C · Car chat and toggle](specs/059/c-car-chat.md) | [#296](https://github.com/Tomer232/TurboBid/pull/296) merged as `a8b267d` | Reviewed `ffa2bc5`, 62/62 focused tests passed independently. All 8 required checks passed, 15 green overall. Logo cancels pending Ask and clears one-use return. Retest car seven with B |
 | [D · Buyer answers](specs/059/d-buyer-answers.md) | [#297](https://github.com/Tomer232/TurboBid/pull/297) open at `7926f22` | CI passed, BA-4/D3 incomplete. Public questions have no suggestion and the listing reply UI uses only that response. Owner-only lookup and a realistic composition test assigned. |
 
@@ -16,6 +16,14 @@ Five Opus 5.5 medium assignments launched on separate branches. 059B owns only t
 Tomer authorized parallel work on A–D. Review each head separately, then check the integrated behavior of logo reset, Back scroll, the seventh vehicle's Ask control, chat toggling and buyer answers. Retest any affected behavior after resolving overlapping edits.
 
 ## Reports
+
+### 13 December · B3 fixture accepted, Ask regression check assigned
+
+At `007002f` against `a8b267d`, the 25-file PR includes public badge groups, OpenAPI, the carousel and its tests, types, messages, spec, requirements and changelog. The corrective commit changes only `services/listing/tests/test_publication.py`. Each seller creates and uploads through the same cookie jar. The third client browses and searches anonymously. Both level-2 group sets, the allowed fields and the legacy fallback remain asserted. The Builder reproduced the error at `df97bed`, then reported 14/14 publication tests and 605/605 listing shard 2 tests passing on isolated Postgres 16 with pgvector. Lint and format passed.
+
+Independent review found identical web trees at both revisions (`50af3c5`). Ran `npm.cmd test -- src/components/home src/components/badges`, 162/162 across nine files including Ask at 4.99 s on car seven, one-use Back, badge tips and full-card press across expiry. jsdom logged two unsupported navigations. Browser coverage stays separate. Diff check clean. At review, changes, lint, agent, worker, eval, infra, deploy files and web static passed. Listing shards 1–2 and web e2e shards 1–3 were pending. No unresolved review threads.
+
+RC-2/CC-1 risk at `Masthead.tsx:62-95,393-418,445-446`. The card remounts by ID. The separate Ask link can be reused when expiry or refresh removes a listing during a press. Assigned a focused reproduction and conditional correction on #298. An interrupted press may cancel, but must never request another car, change its conversation or leave a stale Back target. Preserve focus when the same listing moves. Recheck the final head before X2.
 
 ### 13 December · 062C offline review
 
