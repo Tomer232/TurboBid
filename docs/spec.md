@@ -17,11 +17,11 @@
 
 | # | User | System |
 |---|---|---|
-| 1 | Seller signs up (email, display name, password) and types the plate, or photographs the plate or licence in the chat | Shows the car from its copy of the registry (model, year, owners, last test mileage). Off the road, scrapped, out-of-scope class or unknown: rejected with the reason |
-| 2 | Seller adds photos (required), mileage (prefilled from the registry), prices, optional reserve, duration and documents; edits the title and description the model wrote in Hebrew and English | Saves the listing, stores files in S3, emits `listing.created` |
+| 1 | Visitor enters a plate in chat or photographs the plate or licence. To sell, sign in with email or Google and confirm the car | Shows the registry preview and explains any rejection. Rechecks the car after sign-in before asking for confirmation |
+| 2 | Seller adds photos, mileage, price, optional reserve, duration and documents in chat. Reviews the automatic title and can edit either language | Saves progress privately. On submission stores the listing and emits `listing.created`. Files use S3 |
 | 3 | | Status `checking`. The worker reads each document, cross-checks it with the registry and sets the badges, then `live`, or `check_failed` with a reason (a licence VIN that differs from the registry blocks). The seller sees missing dates and can correct conflicting uploads |
 | 4 | Buyer browses, or describes the car they need | Ranks by trust. Featured cars show both badges beside price and time. Chat filters results. The logo returns to live auctions with filters cleared. Back preserves the buyer's exploration. |
-| 5 | Buyer opens a listing and asks a question | Shows the auction panel, badges with reasons and chat. Ask opens a conversation pinned to that car. The chat control toggles views without losing input. Answers with quotes, or says "not provided" and forwards the question; the seller's reply is published as their statement |
+| 5 | Buyer asks about a live car | Chat stays on that car. A guest gets a private answer with sources or an explanation of what is missing. Publishing or contacting the seller requires sign-in and confirmation. The seller’s reply is labelled as their statement |
 | 6 | Buyer bids | Saves the bid, emits `bid.placed`, emails the outbid bidder and the seller |
 | 7 | | At the end time, closes the auction: sold if the highest bid meets the reserve; emails the winner and the seller |
 
@@ -73,7 +73,7 @@ The web UI uses the Photo Finish design in Hebrew and English: cream paper, ink 
 
 | FR | |
 |---|---|
-| Accounts | Listing, bidding and asking need an account; browsing does not. No email verification or password reset. A seller has at most 3 cars in checking or live, one open listing per car |
+| Accounts | Guests browse, preview a car and ask privately. Selling, bidding, publishing a question or contacting a seller requires sign-in. Return once within ten minutes in the original language for review. No automatic submission. At most 3 cars per seller in checking or live, one open listing per car |
 | Plate lookup | Only active private and light-commercial cars; every other outcome has its own error code |
 | Extraction | Each field is stored with its source text; a field failing validation (plate, VIN, date, odometer) is stored unverified, never corrected |
 | Badges | Set by fixed rules in code; no model output can make a badge green or red, and no rule gives red from missing data. Each is stored with at least one reason: source, value and date |
@@ -96,6 +96,7 @@ The web UI uses the Photo Finish design in Hebrew and English: cream paper, ink 
 | Table | Key fields |
 |---|---|
 | `users`, `listings` | email, display_name; seller_id, plate, vin, status, mileage, starting_price, reserve_price, ends_at, rank_key, winner_id |
+| `user_identities`, `sign_in_challenges`, `return_intents` | Provider subject linked to one account, browser-bound nonce and one-use action with expiry |
 | `registry_*` | Nightly copy of the vehicle, mileage, ownership, recall, model-spec and list-price datasets; changed rows are appended as history |
 | `documents` | id, listing_id, type, s3_key, issued_at |
 | `facts` | listing_id, source (registry, document or seller), field, value, source text, status. Registry facts copied at submission include owners, test mileage, fuel, drive technology, gearbox, engine, seats, airbags, safety systems and list price |
@@ -140,13 +141,14 @@ flowchart TB
 | 4 | Sell in chat | Sonnet (vision) | words or plate photo → draft fields | Typed values only, each validated in code; the form's own route creates the draft on the seller's click |
 | 5 | Evaluation judge | Sonnet, Nova backup | answer, sources → faithful? | 20 verdicts checked by hand; each records its model |
 
-- **Listing text.** One Sonnet call writes title and description in both languages from registry facts; code checks every number.
+- **Listing text.** Code builds both titles from registry facts. The model can draft descriptions independently. Code checks the numbers.
 - **Documents, all in Hebrew:** any file is read and labelled (licence, claims report, policy, inspection, garage invoice, odometer photo, other); the label does not limit which facts it yields.
 - **RAG, built by us.** Per listing: chunks of document facts and guarded page text from the car's own documents (licence, garage invoices, inspection report), and one card for cross-listing search; per-model registry statistics as context only. Insurance papers feed only the badges. One listing's documents are never retrievable from another. Vector similarity fused with Postgres full-text by reciprocal rank, in SQL; Titan Embed v2 or Cohere Embed v4, chosen by recall@5 on our Hebrew questions.
 - **Evaluation.** 25 real documents, field exact match; 40 Hebrew retrieval questions, recall@5 ≥ 0.80, reported for vector, full-text and fused; 40 answerable and 20 unanswerable questions (3 injected): pass rate ≥ 0.85, 18 of 20 refused.
 
 ## 9. Test plan
 
+- **Sign-in** · Test Google with local signing keys and email against Postgres. Check concurrent registration, explicit linking, expiry, account switches and a changed bid minimum in both languages. Verify real Google return on iOS and Android separately.
 - **Unit:** badge rules (every lookup outcome and colour rule, "missing data is never red"), bid and reserve rules, field validation, mileage timeline.
 - **Service API and worker:** happy paths, error codes, authorisation, concurrent bids, duplicate messages, dependency failures; AWS, Bedrock and data.gov.il mocked, Postgres real. **Contract:** responses match `contracts/openapi/<service>.json`.
 - CI runs all of these on every PR; CD deploys on merge. The RAG evaluation runs by hand on real Bedrock.

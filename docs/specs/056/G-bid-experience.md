@@ -8,6 +8,8 @@ Read [the brief](README.md), [delta](requirements.md) and [F](F-live-events.md).
 
 ## Change
 
+- **B3 handoff** · The initial sign-in return stores the minimum shown to a guest. When a guest edits the amount, keep that exact amount through the shared return mechanism instead. Exercise both providers in both languages with the minimum changing while signed out. Show the latest minimum, require fresh confirmation and never transfer a bid to another account.
+
 - Own the shared web subscription consumed by H. One connection across navigation per visible tab. Fan out by listing ID. Reconcile initial snapshot, own 201, replay, history reads, delayed polls and close events by bid ID, count and terminal status. Never allow an older response to move a price backwards, reopen an auction or erase a newer bid. No optimistic price before acceptance.
 - Update current price, opening-versus-bid label, bid count, history, minimum, countdown and relevant leading/outbid state. Reflect changes on visible cards, featured listing, My bids, seller view and detail without reordering under a finger. Refresh private state through existing authorized API only. Never derive leadership from a nonunique display name. Keep price answers in chat as time-stamped snapshots.
 - Each newly accepted price briefly uses a legible green accent and scales to about 106% then returns to normal in **500 ms**. Use a transform, no layout shift. Pulse on the first bid even when equal to opening. During a burst retarget the latest price, preserve every history row and prevent flashing. No pulse on load, unchanged poll, duplicate, rejected bid, stale replay or history restoration. For reduced motion use a static highlight. Announce the latest amount politely with a concise text change cue.

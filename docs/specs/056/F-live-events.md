@@ -43,6 +43,12 @@ On `1a34927` the soak stores every reader until shutdown to check for leftover t
 - Prove completed readers and their frames are collectible after reconnects. Include deterministic failure controls for a thread that cannot join and a failed start. Preserve the 3 s read timeout, 10 s drain, normal garbage collection, 30 readers, existing load and exact comparison of every history with the ordered accepted IDs. No read retries that mask failures.
 - Run the short suite, 100-bid burst and full 1,800 s soak on the corrected commit. Record actual elapsed time, complete histories, reconnects, latency and resource samples. Check that retained reader counts stay bounded. A failed or shortened run leaves F3 open. Diagnose any further stalls before proposing a server change.
 
+### F2 shutdown during pruning · 14 December
+
+Separate from the reader retention fix. In `live_feed.py`, `LiveHub.stop()` sets the stop flag and wakes the idle poller. If the first or periodic prune is still running, the idle branch of `_run()` then clears that wake and waits a full prune interval. On `e3830b2`, stopping during 50 ms of simulated prune work took 0.26, 0.87 and 1.58 seconds with intervals of 0.2, 0.8 and 1.5 seconds. The normal interval is five minutes.
+
+Limit the fix to the hub and its focused tests. Finish any in-flight database work, recheck the stop condition before the idle wait, and never start another poll or prune after shutdown. Preserve normal idle pruning, open-stream wakeups, bounded buffering and replay. Test stop during a held prune with a deterministic barrier, including when the prune fails, plus ordinary idle stop and shutdown while a stream is closing. Require completion promptly after the held operation finishes, independent of the configured interval. Leave all production intervals unchanged. Recheck the live event, replay and session lifespan tests. The long F3 test owns `test_live_load.py` separately.
+
 ## Pass tests
 
 1. **F1** With two independent database transactions committing in reverse start order, every subscribed client observes both committed changes. Force rollback and duplicate worker delivery. Zero phantom changes or duplicate logical events. Verify payload allowlists and public retrieval at publication.

@@ -2,6 +2,8 @@
 
 The full requirement set for the December build. `docs/spec.md` is the 4-page course view of this file; each `docs/specs/NNN-*.md` implements a slice of it and cites these IDs.
 
+**14 December target** · The access and selling changes below follow [ADR 013](adr/013-chat-first-selling.md) and [ADR 015](adr/015-demo-contracts.md). For implementation, verification and rollout status see the [build queue](next-steps.md).
+
 **Status:** version 3, 2 Dec 2026; sell in chat and the two seller rules added 8 Dec (ADR 006, spec 024); two badges 9 Dec (ADR 008, spec 037); registry answer facts (specs 030, 032, 036), owner-count filter (spec 038) and find-flow wording aligned with the build on 10 Dec. Matches the spec the course staff approved on 2 Dec 2026. Section 17 records the decisions; section 18 maps every ID from the 29 Nov version to this one. [ADR 011](adr/011-disclosure-and-vehicle-history.md) records the 12 Dec badge revision awaiting implementation.
 
 **What this build is for:** a demo that gets Tomer hired by the companies watching it. Requirements are judged by what an engineer reviewing the system will see and probe: architecture, correctness, failure handling, AI grounding, tests. Hardening for real customers (legal, consent, account recovery, abuse at scale) is out unless it is nearly free.
@@ -41,8 +43,8 @@ Accounts are deliberately lean: this is a proof of concept.
 | ID | Requirement | P |
 |---|---|---|
 | U-1 | A visitor can browse live and closed listings, open badges and their reasons, and read published Q&A without signing in | M |
-| U-2 | Creating a listing, bidding and asking a question require a signed-in user | M |
-| U-7 | Sign-up with email, display name and password; the account also keeps the user's language (I-2). The password is stored only as a salted hash. Sign-in sets a signed session cookie. No email verification, no password reset, no profile page | M |
+| U-2 | Creating a listing, bidding, publishing a question and contacting the seller require a signed-in user and explicit confirmation. A guest may preview a plate and receive a private answer under [ADR 015](adr/015-demo-contracts.md). | M |
+| U-7 | One account supports email with a salted password hash and optional Google sign-in. Use the verified Google subject as identity. A matching email requires password authentication and explicit linking. Google-only users have no usable password. Sign-in sets a signed session cookie. Keep the account language (I-2). No email verification step for password registration, password reset or profile page. | M |
 | U-3 | A user has an id, an email and a display name. One account can both sell and buy | M |
 | U-4 | Only the listing's seller can edit it, add documents to it, or answer its forwarded questions | M |
 | U-5 | A seller cannot bid on their own listing | M |
@@ -73,7 +75,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 
 | ID | Requirement | P |
 |---|---|---|
-| L-1 | A seller creates a draft with: plate number, current mileage, title, description, starting price, optional reserve price, auction duration. Make, model, year and the other car details come from the registry (G-9) and are not typed. The mileage is prefilled from the registry when it holds one (L-16); the title and description are written by the model and the seller can edit them (L-15) (spec 021) | M |
+| L-1 | A signed-in seller confirms the car in chat and saves a private draft as details arrive. The registry provides vehicle facts, the default title and any known mileage. Before submission the seller supplies current mileage, starting price, duration and photos. Reserve price is optional. See [ADR 013](adr/013-chat-first-selling.md). | M |
 | L-2 | The plate is validated on input: 7 or 8 digits after dashes and spaces are removed. A bad plate is rejected with `invalid_plate` before anything is saved | M |
 | L-3 | A draft can be created only when the lookup outcome is `ok` or `ok_personal_import`. Every other outcome is rejected with its code (G-8) and a message the seller can act on | M |
 | L-4 | Duration is picked from a fixed set (10 min, 1 h, 24 h, 7 days, 30 days) or is a custom end time between 10 minutes and 30 days ahead. For a fixed duration the clock starts when the listing goes live, not at submission (spec 021) | M |
@@ -86,8 +88,8 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 | L-11 | A listing needs at least 1 photo to be submitted and can have up to 8. Photos are displayed and reviewed when the colour evidence changes (C-20). The odometer photo is a document (D-4), not one of these | M |
 | L-12 | A seller can withdraw a listing that has no bids | C |
 | L-13 | A plate that already has a listing in `checking` or `live` cannot be submitted again (`plate_already_listed`). Enforced by the database, so two simultaneous submits cannot both succeed | M |
-| L-14 | The create form explains when registry mileage is unavailable. The listing can go live without an odometer photo. The photo is required for the Seller basics group even if a registry reading exists (051) | M |
-| L-15 | The title and description are written by the model from registry facts and the typed mileage, in Hebrew and English in one call, under one fixed set of style rules. The seller can edit either language or regenerate. Nothing the facts do not support may appear (spec 021) | M |
+| L-14 | Explain in chat when registry mileage is unavailable. The listing can go live without an odometer photo. The Seller basics group still requires that photo even if a registry reading exists (051). | M |
+| L-15 | Derive the bilingual title locally from registry make, commercial model and year, with a neutral fallback for sparse data. The seller can override or reset either language in preview. Preserve legacy display. Description generation is independent and cannot block a draft. See [059E](specs/059/e-automatic-title.md). | M |
 | L-16 | When the registry holds a last-test mileage for the car, a listing's mileage cannot be lower than it (`mileage_below_registry`) (spec 021) | M |
 | L-17 | A listing stores its title and description in both languages; each reader sees their own (spec 021) | M |
 | L-18 | A seller has at most 3 listings in `checking` or `live` at once. Creating a draft or submitting past the limit is refused (`listing_limit_reached`). Counted under a per-seller lock, so two simultaneous requests cannot both pass (spec 024) | M |
@@ -195,14 +197,14 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 
 | ID | Requirement | P |
 |---|---|---|
-| Q-1 | A signed-in user asks a question on a live listing, in a chat input at the bottom of the listing page. Each question is answered on its own | M |
+| Q-1 | Ask about the selected live car in its chat. Each question is answered on its own. Guest answers stay private. Publishing a question or contacting the seller requires signed-in review and confirmation under [ADR 015](adr/015-demo-contracts.md). | M |
 | Q-2 | An answer uses only: the listing's facts and badge reasons, its document chunks (car documents only, ADR 010), published seller statements, per-model statistics and the price range. The model returns each factual sentence with a citation: a source id and a quote | M |
 | Q-3 | **Quote check, in code.** Each quote must appear word for word in its cited source after whitespace is normalised. A sentence whose quote fails is dropped. If no factual sentence is left, the answer is "not provided" | M |
-| Q-4 | On "not provided" the assistant says which document would answer the question, and forwards the question to the seller. A question about the car's insurance is forwarded the same way and never answered from a document (ADR 010) | M |
-| Q-5 | The seller's reply is published on the listing, labelled as the seller's statement and not verified. Questions and answers are public on the listing | M |
+| Q-4 | Offer a signed-in review before forwarding an eligible unanswered question. Confirm delivery only after the server acknowledges the relay. Document suggestions are private to the seller. Insurance questions can be sent to the seller but never answered from a document (ADR 010). | M |
+| Q-5 | Only confirmed, published Q&A is public. Label a seller reply as their unverified statement. Never expose a guest preview to another visitor or the seller. | M |
 | Q-6 | The assistant declines anything that is not about this listing, its model, finding a car or listing the user's own car (Q-16), and gives no buy, sell or bid advice | M |
 | Q-7 | Retrieval for a listing reads only that listing's facts, chunks and seller statements, plus statistics for its model. Another listing's documents can never be retrieved | M |
-| Q-8 | Rate limit: 30 questions per user per listing per hour, and 100 per user per hour across all listings, else `429`. At $0.03 a question at most, one user can spend at most $3 an hour | S |
+| Q-8 | Allow 30 signed-in questions per listing and 100 total per user per rolling hour. A guest has 10 private questions per rolling hour subject to the shared limits in [ADR 015](adr/015-demo-contracts.md). Return 429 with Retry-After on exhaustion. | S |
 | Q-9 | Published seller replies become retrievable for later questions, at the "seller's statement" level | S |
 | Q-10 | Follow-up questions that use the earlier turns of the same chat | C |
 | Q-11 | **Find me a car.** A visitor describes a car in plain words. At most one model call fills the typed filters. Repeated searches may reuse the interpretation and query embedding. Each request searches current live listings and shows the best 5 with a factual reason for each match, the best one marked, and the rest on request | M |
@@ -211,8 +213,8 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 | Q-13 | Statements from per-model statistics are worded as about the model, never about this car | M |
 | Q-14 | The assistant answers in the language of the question, Hebrew or English, whatever the page's locale (I-10) | M |
 | Q-15 | The question agent's tools: `get_facts`, `search_chunks`, `ask_seller`, and `get_price_range` once the price range is resumed. No others. `search_listings` is the MCP tool and the find route, not an agent tool | M |
-| Q-16 | **Sell in chat.** In the home chat bar a signed-in user says they want to sell a car and gives its plate. The same model call that fills the find filters (Q-11) also says whether the message is about finding a car or about the user's own car. The chat shows the registry car and collects mileage, starting price, optional reserve and duration over as many messages as it takes (spec 024) | S |
-| Q-17 | In the sell chat the model only returns typed values: plate, mileage, prices, duration, and which of the seller's own cars is meant. Code validates each with the sell form's rules and decides what is still missing. The draft is created, or an existing draft changed, by the form's own routes and only when the seller presses the button on the summary. The model has no tool that writes | S |
+| Q-16 | A visitor can preview a car from a plate in home chat. Recognize natural selling requests alongside search. Collect mileage, starting price, optional reserve and duration in conversation. The public preview creates no draft. | S |
+| Q-17 | The model proposes typed values. The service validates inputs and decides what is missing. After the signed-in seller confirms the car, save each accepted change privately. Submission requires a separate confirmation. The model has no write tool. | S |
 | Q-18 | The plate can be given as a photo of the car's plate or of the vehicle licence (JPEG or PNG, up to 10 MB). One model call reads the plate or says it cannot; it never guesses a digit. The photo is not stored | S |
 | Q-19 | A car the seller already has open (L-19) is recognised in the chat by its plate or by words naming it. The chat then continues with that listing: a draft can be changed from the chat, a listing in `checking` or `live` is shown with its links and cannot be changed (L-8). No second listing is created | S |
 | Q-20 | Once the chat is about the seller's draft, the photos and documents are added and the listing is submitted in the chat, through the draft page's own routes. A file sent from the chat bar is then a document for that draft (spec 024) | S |
@@ -254,7 +256,7 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 
 | ID | Requirement | P |
 |---|---|---|
-| N-6 | Every notification is sent by email through SNS. At sign-up the user's email is subscribed to the topic with a filter on their user id; they confirm once by clicking the SNS link. The sign-up form says so under the email field, in the page language, before the account is created | M |
+| N-6 | Subscribe the email once per new account through SNS with a user ID filter. Explain the notification and confirmation email before registration in either language, including Google. The user confirms via the SNS link. Returning users and identity linking create no subscription. | M |
 | N-7 | Notifications are also stored and shown in an in-app list with an unread count | S |
 | N-8 | A notification is sent once per event, even if its message is delivered twice | M |
 
@@ -307,15 +309,15 @@ Not a separate service: listing-service mounts the endpoint on its own app (ADR 
 | W-1 | Browse: live listings by trust rank, each card showing its Seller level and Car finding, and a chat input for "describe the car you need" (Q-11) | M |
 | W-1.a | The logo opens the live home page in the current language with no query or hash, on the first page and at the top. It clears the visible search and its refinements, filters, sort, open panels, errors and the open sell view, and collapses the chat. It keeps the conversation history, session, language, notifications and saved drafts, and sends no request of its own. Back from a car keeps the buyer's filters, results, opened "show more" and scroll place without a new search; after the logo, a new search or another account it starts at the top. A reply that arrives after the logo settles its own turn only (spec 059A, ADR 013) | M |
 | W-2 | Listing: photos, the auction panel on top (price, time left, bid box, history), the two badges, each opening to its reasons, sources and coverage, the price range, published Q&A, and a plain chat input at the bottom | M |
-| W-2.a | Ask on the home carousel opens the shown car's own page with its conversation open, keyed to that listing ID from the click: the rotation stops, no question or search is sent, the composer takes the focus, and a phone shows Chat first while an ordinary visit shows the car. The request is used once and dropped for another car, a page that fails or after 20 seconds. Back features the asked car again with a full 5-second interval; the logo starts from the first car. The lilac mark in the chat input is a toggle wherever the input has a subject: it opens the conversation even with no turn, closes it again, and on a phone showing the page brings the chat to the front, keeping the draft, focus, scroll place, subject and history, never submitting. An own car shows a management link and a closed one a way back to the live auctions, never a question box. Anonymous questions keep the sign-in boundary, with the sign-in returning to the same car (spec 059C, ADR 013) | M |
+| W-2.a | Ask on the home carousel opens the shown car's own page with its conversation open, keyed to that listing ID from the click: the rotation stops, no question or search is sent, the composer takes the focus, and a phone shows Chat first while an ordinary visit shows the car. The request is used once and dropped for another car, a page that fails or after 20 seconds. Back features the asked car again with a full 5-second interval; the logo starts from the first car. The lilac mark in the chat input is a toggle wherever the input has a subject: it opens the conversation even with no turn, closes it again, and on a phone showing the page brings the chat to the front, keeping the draft, focus, scroll place, subject and history, never submitting. An own car shows a management link and a closed one a way back to the live auctions, never a question box. A guest can ask privately. Signing in to publish or contact the seller returns to the same car for review (spec 059C, ADR 015) | M |
 | W-3 | Create listing: type the plate, see the car card from the registry, then mileage, prices, photos and documents, then check progress, the badges and the nudges | M |
 | W-4 | Seller dashboard: my listings with status and badges, questions waiting for a reply, nudges | M |
-| W-5 | Sign up and sign in | M |
+| W-5 | Offer email and, when enabled, Google. On protected return restore only the selected action for review in its initiating tab, browser and language. Redeem once within ten minutes. Discard on expiry, logout or account change. Show recovery if unavailable. Sign-in alone never creates a listing or sends a bid or message. See [AUTH-1–3](specs/056/B-google.md). | M |
 | W-8 | Notifications list (N-7) | S |
 | W-6 | My bids: listings I bid on, and whether I am winning | S |
 | W-9 | Show the three-segment Seller shield with one outline and a number or dash, and a separate Car symbol and finding. Pair colour with accessible words. Compact cards and expandable listing details work in both languages on phone and desktop | M |
 | W-10 | Every page exists in Hebrew and English with a language switch, and follows section 14 (I-1 to I-13) | M |
-| W-11 | Switching language on the sell form keeps the plate, the looked-up car and every typed field (spec 021) | M |
+| W-11 | Switching language during selling keeps the same car, entered values and private progress. Preserve typed fields on legacy recovery pages. | M |
 | W-12 | A draft's page says it is a draft that buyers cannot see, and lists what is missing before it can be submitted (spec 021) | M |
 | W-13 | The home chat bar has an attach button and, on phones and tablets, a camera button, for the plate photo (Q-18). The sell chat replaces the browsing view the way search results do (spec 024) | S |
 
@@ -326,7 +328,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 | ID | Requirement | P |
 |---|---|---|
 | I-1 | Two locales, `he` and `en`. Every interface string comes from a message catalogue; no text is hard-coded in a component. A CI test fails when the two catalogues do not have the same keys | M |
-| I-2 | The locale is in the URL (`/he/...`, `/en/...`). A switch on every page changes it and keeps the user on the same page. First visit: the browser's language, else Hebrew. The choice is kept in a cookie and, for a signed-in user, on the account | M |
+| I-2 | The locale is in the URL (`/he/...`, `/en/...`). Switching keeps the current page and saves the choice in a cookie and on the signed-in account. First visit uses the browser language or Hebrew. Plain sign-in uses the account language. Protected return uses the initiating language. Neither changes the saved preference. | M |
 | I-3 | Direction follows the locale: `dir="rtl"` and `lang="he"` on the page for Hebrew, `ltr` and `en` for English. Layout uses logical CSS properties only (inline-start and inline-end, never left and right). Icons that point in a direction are mirrored in Hebrew | M |
 | I-4 | Text whose language is not known in advance (seller titles and descriptions, document quotes, chat messages, seller replies) is rendered with automatic direction and isolated from the text around it. Plates, VINs, prices, dates and other numbers always read left to right, also inside Hebrew text | M |
 | I-5 | Dates, numbers and currency are formatted for the locale with the platform's internationalisation library, never by hand. Prices are in NIS. Times are stored in UTC (NF-11) and shown in Israel time | M |
@@ -429,7 +431,7 @@ First every should and could item above. Then: 1. the photo check (C-20), then s
 
 | Question | Decision |
 |---|---|
-| How real is sign-in? | Email, display name and password (U-7). Confirmed lean on 2 Dec: a proof of concept, no verification or reset |
+| How real is sign-in? | Email, display name and password were approved on 2 Dec. [ADR 015](adr/015-demo-contracts.md) adds Google alongside email and a one-use return to the selected action. No password reset. |
 | Email or in-app notifications? | Email is a must, and the one-time SNS confirmation click is accepted (N-6). In-app is a should (N-7) |
 | Can buyers open the seller's original files? | No (D-12) |
 | Reserve price and anti-sniping? | Reserve price is in (B-12). Anti-sniping stays a could (B-11) |
