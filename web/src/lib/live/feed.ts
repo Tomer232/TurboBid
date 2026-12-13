@@ -324,14 +324,41 @@ export class LiveFeed {
   }
 }
 
-let sharedFeed: LiveFeed | undefined;
+/** What a subscriber uses of a feed. */
+export type Feed = Pick<LiveFeed, "subscribe">;
+
+/**
+ * The feed where there is no EventSource (an old browser, a test without one): no events
+ * ever, so it says `reconnecting` while the tab is visible, and subscribers poll. It says
+ * `paused` while hidden and `visible` when the tab comes back. There is no `start`: the
+ * page's own first read stands, and the first poll follows it.
+ */
+export class StreamlessFeed implements Feed {
+  constructor(private readonly visibility: VisibilitySource) {}
+
+  subscribe<Topic extends string>(_topic: Topic, listener: FeedListener<Topic>): () => void {
+    const isVisible = () => this.visibility.visibilityState === "visible";
+    const onVisibilityChange = () => {
+      listener.onStatus?.(isVisible() ? "reconnecting" : "paused");
+      if (isVisible()) listener.onRecover?.("visible");
+    };
+    this.visibility.addEventListener("visibilitychange", onVisibilityChange);
+    listener.onStatus?.(isVisible() ? "reconnecting" : "paused");
+    return () => this.visibility.removeEventListener("visibilitychange", onVisibilityChange);
+  }
+}
+
+let sharedFeed: Feed | undefined;
 
 /** The tab's feed. Call it in the browser only, from an effect or an event handler. */
-export function liveFeed(): LiveFeed {
-  sharedFeed ??= new LiveFeed({
-    url: LIVE_EVENTS_URL,
-    openSource: (url) => new EventSource(url),
-    visibility: document,
-  });
+export function liveFeed(): Feed {
+  sharedFeed ??=
+    typeof EventSource === "undefined"
+      ? new StreamlessFeed(document)
+      : new LiveFeed({
+          url: LIVE_EVENTS_URL,
+          openSource: (url) => new EventSource(url),
+          visibility: document,
+        });
   return sharedFeed;
 }

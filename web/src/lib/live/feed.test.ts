@@ -5,6 +5,7 @@ import {
   LiveFeed,
   MAX_BUFFERED_EVENTS,
   PUBLICATIONS,
+  StreamlessFeed,
   type FeedListener,
   type FeedStatus,
   type RecoveryReason,
@@ -287,5 +288,25 @@ describe("replay and recovery (ADR 015 Replay, Recovery)", () => {
     latestSource().send("auction.closed", closedEvent(1));
     expect(healthy.batches).toHaveLength(1);
     expect(thrown).toEqual([new Error("render failed")]);
+  });
+});
+
+describe("without EventSource", () => {
+  it("reports reconnecting while visible so subscribers poll, paused while hidden, visible on return", () => {
+    const tab = new FakeTab();
+    const statuses: FeedStatus[] = [];
+    const recoveries: RecoveryReason[] = [];
+    const unsubscribe = new StreamlessFeed(tab).subscribe(LISTING_A, {
+      onEvents: () => {},
+      onStatus: (status) => statuses.push(status),
+      onRecover: (reason) => recoveries.push(reason),
+    });
+    tab.show("hidden");
+    tab.show("visible");
+    expect(statuses).toEqual(["reconnecting", "paused", "reconnecting"]);
+    expect(recoveries).toEqual(["visible"]);
+
+    unsubscribe();
+    expect(tab.listeners.size).toBe(0);
   });
 });
