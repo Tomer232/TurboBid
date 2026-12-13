@@ -134,13 +134,14 @@ def _field(
     if observed is None:
         # A match or conflict the model cannot name is not evidence either way.
         return FieldReading("not_visible" if model_check == "not_visible" else "unknown")
-    if model_check not in ("match", "conflict"):
-        # A reported unknown never turns into a match because the name happens to agree.
-        return FieldReading("unknown")
     comparison = compare(expected, observed)
     if comparison == "uncertain":
         # A less specific family ("Range Rover" for an Evoque) is neither match nor conflict.
         return FieldReading("unknown")
+    if model_check not in ("match", "conflict"):
+        # A reported unknown never turns into a match because the name happens to agree, and a
+        # name that differs from the registry (a Q5 for a Q3) still contradicts it.
+        return FieldReading("unknown", inconsistent=comparison == "conflict")
     if (comparison == "compatible") != (model_check == "match"):
         return FieldReading("unknown", inconsistent=True)
     return FieldReading(model_check)
@@ -157,14 +158,16 @@ def _paint_reading(
         vehicle.official_colour_change
         and vehicle.paint
         and observed
-        and observation.paint_check in ("match", "conflict")
         and compare_paint(vehicle.paint, observed) == "conflict"
     ):
-        # A flag alone proves no colour: only the verified licence colour explains a change.
+        # A flag alone proves no colour: only the verified licence colour explains a change,
+        # and it counts only when the model also reports a definite reading.
         licence = vehicle.licence_paint
-        if licence and compare_paint(licence, observed) == "compatible":
+        if not licence or compare_paint(licence, observed) != "compatible":
+            return FieldReading("unknown"), "colour_review"
+        if observation.paint_check in ("match", "conflict"):
             return FieldReading("match"), "licence_colour"
-        return FieldReading("unknown"), "colour_review"
+        return FieldReading("unknown"), "none"
     reading = _field(vehicle.paint, observed, observation.paint_check, compare_paint)
     if reading.result == "conflict" and observation.quality != "good":
         # Doubtful light explains a different shade; it is not a contradiction.

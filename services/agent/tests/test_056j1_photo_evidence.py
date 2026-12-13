@@ -981,3 +981,173 @@ def test_c5_a_storage_outage_is_retryable_and_leaks_nothing(client, app, bedrock
     for private in ("private-endpoint", "EndpointConnectionError", "front.jpg", BUCKET):
         assert private not in response.text
     assert bedrock.message_calls == []
+
+
+# ---------- Remaining cases from 1bc8485 ----------
+
+
+def _linked(record: dict[str, Any], direction: str) -> dict[str, dict[str, Any]]:
+    """A valid white Q3 reference and `record`, linked from the record's side or the
+    reference's side."""
+    if direction == "from_photo":
+        return {"front": exterior(), "other": record | {"connects": ["front"]}}
+    return {"front": exterior(connects=["other"]), "other": record}
+
+
+NAMED_CONTRADICTIONS = {
+    "q5-unknown": {"model_family": "Q5", "model_check": "unknown"},
+    "q5-not-visible": {"model_family": "Q5", "model_check": "not_visible"},
+    "bmw-unknown": {"make": "BMW", "make_check": "unknown"},
+    "bmw-not-visible": {"make": "BMW", "make_check": "not_visible"},
+    "black-unknown": {"paint": "black", "paint_check": "unknown"},
+    "black-not-visible": {"paint": "black", "paint_check": "not_visible"},
+}
+FIELD_OF = {"model_family": "model", "make": "make", "paint": "paint"}
+
+
+@pytest.mark.parametrize("direction", ["from_photo", "from_reference"])
+@pytest.mark.parametrize("changes", NAMED_CONTRADICTIONS.values(), ids=NAMED_CONTRADICTIONS)
+def test_r1_a_named_contradiction_counts_even_when_the_check_is_uncertain(
+    client, bedrock, s3, changes, direction
+) -> None:
+    gallery = _linked(exterior(**changes), direction)
+    result = _review(client, bedrock, s3, gallery, ["front", "other"])
+    photos = _by_name(result, ["front", "other"])
+    other = photos["other"]
+    assert result["reference_ids"] == [photo_id("front")]
+    # Kept out and left for review: an uncertain check never becomes a confirmed conflict.
+    assert (other["decision"], other["reasons"], other["supported_by"]) == (
+        "unclear",
+        ["contradictory_cues"],
+        [],
+    )
+    (named,) = (key for key in changes if not key.endswith("_check"))
+    assert other["fields"][FIELD_OF[named]] == "unknown"
+
+
+@pytest.mark.parametrize("check", ["unknown", "not_visible"])
+def test_r1_a_named_contradiction_cannot_be_a_reference(client, bedrock, s3, check) -> None:
+    (photo,) = _review(
+        client, bedrock, s3, {"front": exterior(model_family="Q5", model_check=check)}, ["front"]
+    )["photos"]
+    assert (photo["decision"], photo["role"], photo["reasons"]) == (
+        "unclear",
+        "none",
+        ["contradictory_cues"],
+    )
+
+
+@pytest.mark.parametrize("direction", ["from_photo", "from_reference"])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"model_family": None, "model_check": "unknown"},
+        {"model_family": None, "model_check": "not_visible", "paint_check": "unknown"},
+        {"model_check": "unknown"},
+        {"make_check": "not_visible", "paint": None, "paint_check": "unknown"},
+    ],
+    ids=["absent-model", "absent-model-unsure-paint", "same-model-unsure", "same-make-unsure"],
+)
+def test_r1_an_absent_or_agreeing_reading_still_lets_a_linked_angle_pass(
+    client, bedrock, s3, changes, direction
+) -> None:
+    gallery = _linked(exterior(**changes), direction)
+    photos = _by_name(_review(client, bedrock, s3, gallery, ["front", "other"]), ["front", "other"])
+    assert (photos["other"]["decision"], photos["other"]["role"]) == ("accepted", "exterior")
+    assert photos["other"]["supported_by"] == [photo_id("front")]
+
+
+@pytest.mark.parametrize("check", ["unknown", "not_visible"])
+def test_r1_a_less_specific_family_with_an_uncertain_check_is_not_a_contradiction(
+    client, bedrock, s3, check
+) -> None:
+    vehicle = AUDI_Q3_WHITE | {"make": "land rover", "model_family": "range rover evoque"}
+    gallery = _linked(
+        exterior(make="Land Rover", model_family="Range Rover", model_check=check), "from_photo"
+    )
+    gallery["front"] = exterior(make="Land Rover", model_family="Range Rover Evoque")
+    photos = _by_name(
+        _review(client, bedrock, s3, gallery, ["front", "other"], vehicle), ["front", "other"]
+    )
+    assert (photos["other"]["decision"], photos["other"]["fields"]["model"]) == (
+        "accepted",
+        "unknown",
+    )
+
+
+@pytest.mark.parametrize("direction", ["from_photo", "from_reference"])
+@pytest.mark.parametrize("check", ["unknown", "not_visible"])
+def test_r1_a_colour_change_cannot_excuse_an_unsupported_colour(
+    client, bedrock, s3, check, direction
+) -> None:
+    gallery = _linked(exterior(paint="red", paint_check=check), direction)
+    names = ["front", "other"]
+    _store(s3, names)
+    bedrock.replies = [_reply(gallery, names, paint_from=names)]
+    result = client.post(ROUTE, json=_body(names, REPAINTED)).json()
+    other = _by_name(result, names)["other"]
+    assert (other["decision"], other["reasons"], other["supported_by"]) == (
+        "unclear",
+        ["colour_change_review"],
+        [],
+    )
+    assert other["fields"]["paint"] == "unknown"
+    assert result["reference_ids"] == [photo_id("front")]
+    # Aggregate paint citing the unsupported photo is withheld.
+    assert (result["paint_evidence"]["outcome"], result["paint_evidence"]["photo_indices"]) == (
+        "uncertain",
+        [],
+    )
+
+
+@pytest.mark.parametrize("check", ["unknown", "not_visible"])
+def test_r1_the_verified_licence_colour_with_an_uncertain_check_still_links(
+    client, bedrock, s3, check
+) -> None:
+    gallery = _linked(exterior(paint="black", paint_check=check), "from_photo")
+    names = ["front", "other"]
+    photos = _by_name(_review(client, bedrock, s3, gallery, names, REPAINTED), names)
+    assert (photos["other"]["decision"], photos["other"]["fields"]["paint"]) == (
+        "accepted",
+        "unknown",
+    )
+
+
+SPACED_PLATES = [
+    "Q3 12 - 345 - 67",
+    "Q3 12 -- 345 -- 67",
+    "Q3 12 .- 345 -. 67",
+    "Q3 12  345  67",
+    "Q3 12..345..67",
+    "12 - 345 - 67",
+]
+
+
+@pytest.mark.parametrize("field", ["model_family", "make"])
+@pytest.mark.parametrize("name", SPACED_PLATES)
+def test_r2_digits_split_by_several_separators_void_the_reply_and_leave_no_trace(
+    client, bedrock, install_bedrock, s3, caplog, name, field
+) -> None:
+    langfuse = FakeLangfuse()
+    install_bedrock(bedrock, Tracer(langfuse))
+    with caplog.at_level(logging.DEBUG):
+        body = _invalid_reply(client, bedrock, s3, {"front": exterior(**{field: name})}, ["front"])
+    assert body["code"] == "photo_review_invalid"
+    (trace,) = langfuse.observations
+    traced = repr((trace.started, trace.updates, [(c.started, c.updates) for c in trace.children]))
+    for text in (json.dumps(body), caplog.text, traced):
+        assert name not in text
+        assert "345" not in text
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize("name", ["Q3 S line - 2.0", "A4 - 2.0 TDI", "Golf 7 - 1.4 TSI", "Audi 80"])
+def test_r2_short_numbers_with_separators_stay_valid(name: str) -> None:
+    assert ObservedVehicle(make=name, model_family=name, paint=None).model_family == name
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize("name", ["Q3 35 - 2.0", "Q3 35 2.0"])
+def test_r2_an_engine_suffix_indistinguishable_from_digits_is_refused(name: str) -> None:
+    with pytest.raises(ValueError, match="not a vehicle name"):
+        ObservedVehicle(make=None, model_family=name, paint=None)

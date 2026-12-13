@@ -42,8 +42,9 @@ PaintLabel = Annotated[
 CanonicalName = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9 \-]{0,39}$")]
 
 
-# Digit groups joined by spaces, dots or hyphens, as a plate is written ("12-345-67").
-DIGIT_RUN = re.compile(r"\d+(?:[ .\-]\d+)*")
+# Digit groups joined by any mix of spaces, dots and hyphens, as a plate is written
+# ("12-345-67", "12 - 345 - 67").
+DIGIT_RUN = re.compile(r"\d+(?:[ .\-]+\d+)*")
 
 
 # What the model saw, in its own words but bounded: no run of five or more digits, however
