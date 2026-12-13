@@ -12,7 +12,7 @@ import logging
 from collections.abc import Iterator
 
 import pytest
-from fastapi import FastAPI, Path
+from fastapi import APIRouter, FastAPI, Path
 from fastapi.testclient import TestClient
 from tb_common.errors import ProblemError, install_error_handlers
 from tb_common.logs import make_handler
@@ -25,6 +25,8 @@ FAILING_DIGITS = "7778889"
 SYNTHETIC_DIGITS = (PLATE_DIGITS, MISSING_DIGITS, LIMITED_DIGITS, FAILING_DIGITS)
 PLATE_ROUTE = "/registry/{plate}"
 CHECK_ROUTE = "/registry/{plate}/check"
+LOOKUP_ROUTE = "/registry/plates/{plate}"
+FAILING_FORMATTED = f"{FAILING_DIGITS[:2]}-{FAILING_DIGITS[2:5]}-{FAILING_DIGITS[5:]}"
 
 
 def build_app() -> FastAPI:
@@ -171,3 +173,102 @@ def test_requests_stopped_before_the_endpoint_log_the_route(
     assert access["method"] == method
     assert access["status"] == status
     assert_no_plate(stream, records)
+
+
+class FakeDatabaseError(Exception):
+    """Shaped like a SQLAlchemy error: the statement and its bound parameters ride along."""
+
+    def __init__(self, statement: str, params: dict) -> None:
+        super().__init__(f"{statement}\n[parameters: {params}]")
+        self.statement = statement
+        self.params = params
+
+
+def build_failing_plate_app() -> FastAPI:
+    """The plate route under two prefixes, failing the ways a registry read can, beside
+    an unrelated route whose failure must keep its full diagnostics."""
+    app = FastAPI()
+    install_error_handlers(app)
+    app.add_middleware(RequestIdMiddleware)
+    router = APIRouter()
+
+    @router.get(LOOKUP_ROUTE)
+    def look_up(plate: str) -> dict:
+        digits = plate.replace("-", "")
+        if plate.startswith("formatted"):
+            raise ValueError(f"no registry row for {FAILING_FORMATTED}")
+        try:
+            raise FakeDatabaseError(
+                "SELECT * FROM vehicles WHERE plate = %(plate_1)s", {"plate_1": digits}
+            )
+        except FakeDatabaseError as database_error:
+            if plate.startswith("context"):
+                raise RuntimeError("registry read failed")  # noqa: B904 - implicit context is the case under test
+            raise RuntimeError("registry read failed") from database_error
+
+    @router.get("/reports/{report_id}")
+    def report(report_id: str) -> dict:
+        raise RuntimeError(f"report {report_id} broke")
+
+    app.include_router(router, prefix="/api/v1")
+    app.include_router(router, prefix="/internal")
+    return app
+
+
+@pytest.mark.parametrize(
+    ("url", "route", "exc_type"),
+    [
+        ("/api/v1/registry/plates/formatted-77-788-89", LOOKUP_ROUTE, "ValueError"),
+        (f"/api/v1/registry/plates/{FAILING_FORMATTED}", LOOKUP_ROUTE, "RuntimeError"),
+        ("/internal/registry/plates/77%2D788%2D89", LOOKUP_ROUTE, "RuntimeError"),
+        (f"/api/v1/registry/plates/context-{FAILING_DIGITS}", LOOKUP_ROUTE, "RuntimeError"),
+    ],
+)
+def test_failed_plate_lookup_logs_no_exception_details(
+    emitted, url: str, route: str, exc_type: str
+):
+    """PLATE-1, spec 056 A4 follow-up: a plate lookup that fails with the plate in its
+    message, or in the SQL parameters of a chained cause or context, logs only the error
+    type, route and request id, and still answers with the 500 problem. The route label
+    has no prefix, as in the listing app, so scoping cannot rely on one."""
+    stream, records = emitted
+    with TestClient(build_failing_plate_app(), raise_server_exceptions=False) as client:
+        response = client.get(url, headers={"X-Request-Id": "rid-db"})
+    assert response.status_code == 500
+    assert response.json()["code"] == "internal_error"
+    assert response.headers["x-request-id"] == "rid-db"
+    assert_no_plate(stream, records)
+    assert "SELECT" not in stream.getvalue()
+    assert "Traceback" not in stream.getvalue()
+    [failure_record] = [r for r in records if r.getMessage() == "unhandled error"]
+    assert failure_record.exc_info is None
+    assert failure_record.exc_text is None
+    assert failure_record.args == ()
+    [failure, access] = access_lines(stream)
+    assert failure["message"] == "unhandled error"
+    assert failure["level"] == "error"
+    assert "exc" not in failure
+    assert failure["exc_type"] == exc_type
+    assert failure["route"] == route
+    assert failure["request_id"] == "rid-db"
+    assert access["route"] == route
+    assert access["status"] == 500
+    assert access["request_id"] == "rid-db"
+
+
+def test_unrelated_failure_keeps_its_traceback(emitted):
+    """Routes that carry no plate keep the full exception in the unhandled error record."""
+    stream, records = emitted
+    with TestClient(build_failing_plate_app(), raise_server_exceptions=False) as client:
+        response = client.get("/api/v1/reports/r-17", headers={"X-Request-Id": "rid-report"})
+    assert response.status_code == 500
+    assert response.json()["code"] == "internal_error"
+    [failure, access] = access_lines(stream)
+    assert failure["message"] == "unhandled error"
+    assert failure["exc_type"] == "RuntimeError"
+    assert "Traceback" in failure["exc"]
+    assert "report r-17 broke" in failure["exc"]
+    assert failure["request_id"] == "rid-report"
+    assert access["route"] == "/reports/{report_id}"
+    [failure_record] = [r for r in records if r.getMessage() == "unhandled error"]
+    assert failure_record.exc_info is not None
