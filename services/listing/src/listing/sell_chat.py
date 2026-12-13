@@ -40,7 +40,7 @@ from listing.models import (
     Vehicle,
 )
 from listing.rate_limit import check_hourly_limit, lock_requester
-from listing.registry import LISTABLE_OUTCOMES, lookup_plate
+from listing.registry import LISTABLE_OUTCOMES, lookup_plate, normalize_plate
 from listing.schemas import (
     MyCar,
     PlatePhotoOut,
@@ -71,6 +71,7 @@ MAX_MY_CARS = 10  # SA-2
 SELL_RETRY_AFTER_SECONDS = 10
 DRAFT_FIELDS = ("plate", "mileage", "starting_price", "reserve_price", "duration")
 REQUIRED_FIELDS = ("plate", "mileage", "starting_price", "duration")  # SL-5.9, in this order
+VALUE_FIELDS = ("mileage", "starting_price", "reserve_price", "duration")
 
 
 # ---------- shared by both routes (SL-7, SL-8) ----------
@@ -141,6 +142,21 @@ def current_car_details(
     )
 
 
+def plate_typed_alone(body: SellTurnIn) -> str | None:
+    """PF-1: a new car's plate, typed as the whole message, is read here and not by the
+    model."""
+    if body.listing_id is not None or body.draft.plate is not None:
+        return None
+    return normalize_plate(body.text)
+
+
+def asked_fields(body: SellTurnIn) -> list[str]:
+    """PF-7: until a new car has a plate, the plate is the only thing the chat asks for."""
+    if body.listing_id is None and body.draft.plate is None:
+        return ["plate"]
+    return list(body.asked)
+
+
 def typed_values(
     agent: AgentClient,
     body: SellTurnIn,
@@ -157,7 +173,7 @@ def typed_values(
         for ref, listing in by_ref.items()
     ]
     try:
-        reply = agent.sell_fields(body.text, body.asked, my_cars, current_car)
+        reply = agent.sell_fields(body.text, asked_fields(body), my_cars, current_car)
     except AgentUnavailable as exc:
         raise sell_unavailable() from exc
     return reply, by_ref.get(reply.my_car or "")
@@ -250,29 +266,48 @@ def plate_listed_by_another_seller(db: Session, plate: str, user: User) -> bool:
     )
 
 
-def registry_car(
-    db: Session, user: User, draft: SellDraft, stale_days: int
-) -> tuple[SellDraft, dict[str, Any] | None, list[SellProblem]]:
-    """The registry card for the draft's plate. A plate that cannot be listed leaves the
-    draft with the lookup's outcome as its problem."""
-    if draft.plate is None:
-        return draft, None, []
-    result = lookup_plate(db, draft.plate, stale_days)
+def valid_plate_car(
+    db: Session, user: User, plate: str | None, stale_days: int
+) -> tuple[dict[str, Any] | None, list[SellProblem]]:
+    """PF-2: the registry card of a plate that can be listed and is not live under another
+    seller. Any other plate gets no card, and its problem."""
+    if plate is None:
+        return None, []
+    result = lookup_plate(db, plate, stale_days)
     if result.outcome not in LISTABLE_OUTCOMES:
-        problem = SellProblem(field="plate", code=result.outcome.value)
-        return draft.model_copy(update={"plate": None}), None, [problem]
-    if plate_listed_by_another_seller(db, draft.plate, user):
-        return draft, result.car, [SellProblem(field="plate", code="plate_already_listed")]
-    return draft, result.car, []
+        return None, [SellProblem(field="plate", code=result.outcome.value)]
+    if plate_listed_by_another_seller(db, plate, user):
+        return None, [SellProblem(field="plate", code="plate_already_listed")]
+    return result.car, []
 
 
-def new_car_turn(db: Session, user: User, draft: SellDraft, settings: Settings) -> SellTurnOut:
+def plate_only_turn(
+    draft: SellDraft, problems: list[SellProblem], unsupported_duration: bool
+) -> SellTurnOut:
+    """PF-2 to PF-4: without a valid plate every other value is dropped unchecked, and the
+    answer asks for the plate alone. The seller is told why when a value was dropped and the
+    plate has no problem of its own."""
+    dropped = unsupported_duration or any(getattr(draft, name) is not None for name in VALUE_FIELDS)
+    if dropped and not any(problem.field == "plate" for problem in problems):
+        problems.append(SellProblem(field="plate", code="plate_required_first"))
+    return SellTurnOut(
+        draft=SellDraft(), car=None, listing=None, missing=["plate"], problems=problems, ready=False
+    )
+
+
+def new_car_turn(
+    db: Session, user: User, draft: SellDraft, unsupported_duration: bool, settings: Settings
+) -> SellTurnOut:
     problems = []
     if at_listing_limit(db, user.id, settings.seller_listing_limit):
         problems.append(SellProblem(field=None, code="listing_limit_reached"))
-    draft, car, plate_problems = registry_car(db, user, draft, settings.registry_stale_days)
+    car, plate_problems = valid_plate_car(db, user, draft.plate, settings.registry_stale_days)
+    if car is None:
+        return plate_only_turn(draft, problems + plate_problems, unsupported_duration)
     draft, value_problems = apply_value_rules(draft, car)
-    problems += plate_problems + value_problems
+    problems += value_problems
+    if unsupported_duration:  # SC-2: the last valid duration, if any, is still in the draft.
+        problems.append(SellProblem(field="duration", code="duration_not_offered"))
     missing = missing_fields(draft)
     return SellTurnOut(
         draft=draft,
@@ -359,21 +394,26 @@ def take_sell_turn(
     own_listings = own_open_listings(db, user.id)
     current_car = current_car_details(db, body, own_listings)
     db.commit()
-    reply, named = typed_values(request.app.state.agent_client, body, own_listings, current_car)
+    plate_alone = plate_typed_alone(body)
+    if plate_alone is not None:
+        reply, named = SellFieldsResult(plate=plate_alone), None
+    else:
+        reply, named = typed_values(request.app.state.agent_client, body, own_listings, current_car)
     draft = merged_draft(body.draft, reply)
     listing = turn_listing(db, user, body, draft, reply, named)
+    unsupported_duration = bool(reply.unsupported_duration)
     if listing is None:
-        answer = new_car_turn(db, user, draft, settings)
+        answer = new_car_turn(db, user, draft, unsupported_duration, settings)
     else:
         answer = own_listing_turn(db, user, listing, draft, clock())
-    if reply.unsupported_duration:  # SC-2: the last valid duration, if any, is still in the draft.
-        answer.problems.append(SellProblem(field="duration", code="duration_not_offered"))
-        answer.ready = False
+        if unsupported_duration:  # SC-2: the last valid duration, if any, is still in the draft.
+            answer.problems.append(SellProblem(field="duration", code="duration_not_offered"))
+            answer.ready = False
     log.info(
         "sell turn",
         extra={
             "duration_ms": elapsed_ms(started),
-            "model_called": bool(body.text),
+            "model_called": bool(body.text) and plate_alone is None,
             "own_listing": listing is not None,
             "ready": answer.ready,
         },
