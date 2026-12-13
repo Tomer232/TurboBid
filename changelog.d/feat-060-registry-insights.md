@@ -9,4 +9,6 @@
 ### Changed
 
 - The model statistics a plate lookup, a sell-chat turn, listing detail and the internal route return now come from the published comparison. They are withheld once older than `REGISTRY_STALE_DAYS`. Legacy unpublished rows are never served (spec 060 RI-4).
-- The assistant uses a model statistics chunk only when its load date matches the comparison listing-service serves for the question. Expired, withheld and not-yet-refreshed figures are never treated as fresh evidence (spec 060 RI-5).
+- The assistant uses a model statistics chunk only when it was rendered from the exact publication listing-service serves for the question, the load run that published it. A same-day correction, expired, withheld, legacy or not-yet-refreshed figures are never treated as fresh evidence. An unchanged same-day retry moves the revision without a new embedding (spec 060 RI-5).
+- The nightly model statistics refresh also takes the live listings' model keys, each once, so a model whose figures were withheld for a while gets its chunk back once it qualifies again, without another listing going live (spec 060 RI-5).
+- A model statistics source is given to the assistant whole, in both languages, instead of being cut at 1,200 characters; a text that would exceed its 2,400-character limit is withheld, never cut (spec 060 RI-5).

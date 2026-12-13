@@ -48,6 +48,13 @@ The run loads all datasets and then publishes the first date. That date has no c
 - **Build failure.** History and current comparisons roll back together. The run is
   marked partial, so the next normal load tries again.
 
+Each publication has a revision: the id of the load run that published it, returned as
+`revision` by the internal model-stats route. agent-service stores it with the model
+statistics chunk and uses the chunk only while listing-service serves that same revision, so
+a same-day correction makes the old text unusable until the nightly refresh re-renders it.
+The refresh also takes the live listings' model keys, so a model that stops qualifying loses
+its chunk and gets it back on the first refresh after it qualifies again.
+
 Readers are never locked out. The current table is replaced with `DELETE` and `INSERT` inside
 the publishing transaction, never with `TRUNCATE`, so a concurrent read sees either the old
 comparison or the new one. Every read also applies `REGISTRY_STALE_DAYS` (default 3) to the
