@@ -38,12 +38,17 @@ from listing.guest_quota import (
 )
 from listing.guest_quota_cleanup import forget_all_expired
 from listing.models import Bid, FindRequest, GuestQuotaEvent
+from listing.registry_load import Hooks
+from listing.settings import Settings
 from listing_testkit import TEST_ADDRESS_HASH_SALT, make_live, sign_up
+from registry_testkit import load
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 from tb_common.errors import ProblemError
 from tb_common.session import SESSION_COOKIE
+from tb_common.settings import SettingsError
+from test_model_publication import TODAY, fleet
 
 VENUE = "203.0.113.50"  # the venue's one public address, as the proxy appends it
 OTHER_VENUE = "198.51.100.20"
@@ -213,6 +218,103 @@ def test_adr015_guest_tokens_refuse_tampered_expired_and_foreign_values(settings
     assert GuestTokens("another-secret-" + "x" * 40).guest_id(token, now=1_001) is None
     assert tokens.guest_id("v1.e30.abc", now=1_001) is None
     assert tokens.guest_id("g1." + "a" * 300, now=1_001) is None
+
+
+NON_ASCII_COOKIES = ("g1.שלום.9999999999.abc", "g1.AAAA.9999999999.é", "ש", "g1.\u00ff.1.x")
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize("value", NON_ASCII_COOKIES)
+def test_a2_non_ascii_guest_tokens_are_malformed_not_errors(settings_without_db, value):
+    tokens = GuestTokens(settings_without_db.session_secret)
+    assert tokens.guest_id(value) is None
+
+
+def raw_cookie_headers(value: str) -> dict[str, bytes]:
+    """The Cookie header exactly as a client could send it: UTF-8 bytes on the wire."""
+    return {"X-Forwarded-For": VENUE, "Cookie": f"{GUEST_COOKIE}={value}".encode()}
+
+
+def test_a2_non_ascii_guest_cookies_take_the_address_fallback(make_client, agent, add_vehicle):
+    """A malformed cookie never fails a request: the session check issues a fresh guest
+    cookie, and searches and plate lookups count under the address fallback."""
+    add_vehicle(PLATE)
+    for _ in range(20):
+        assert search(make_client()).status_code == 200  # the fallback allowance, used up
+    for value in NON_ASCII_COOKIES:
+        headers = raw_cookie_headers(value)
+        client = make_client()
+        session = client.get(SESSION_PATH, headers=headers)
+        assert session.status_code == 200 and session.json() == {"user": None}
+        assert session.headers["set-cookie"].startswith(f"{GUEST_COOKIE}=")
+        refused = client.post("/api/v1/listings/find", json={"text": "x"}, headers=headers)
+        assert refused.status_code == 429 and refused.json()["code"] == "rate_limited"
+        assert client.get(f"/api/v1/registry/plates/{PLATE}", headers=headers).status_code == 200
+    assert len(agent.filter_requests) == 20
+
+
+def test_a2_an_account_session_in_the_guest_cookie_is_not_a_guest(client, make_client, agent):
+    """The two cookies stay separate both ways: an account session presented as the guest
+    cookie counts under the address fallback and signs nobody in."""
+    sign_up(client)
+    account_token = client.cookies[SESSION_COOKIE]
+    for _ in range(20):
+        assert search(make_client()).status_code == 200
+    impostor = make_client()
+    impostor.cookies.set(GUEST_COOKIE, account_token)
+    assert search(impostor).status_code == 429
+    session = bootstrap(impostor)
+    assert session.json() == {"user": None}
+    assert session.headers["set-cookie"].startswith(f"{GUEST_COOKIE}=")
+
+
+# ---------- startup settings ----------
+
+
+@pytest.fixture(scope="session")
+def settings_without_db() -> Settings:
+    return Settings(database_url="postgresql+psycopg://unused/unused", session_secret="s" * 64)
+
+
+GUEST_CAPACITY_MINIMUMS = [
+    ("guest_searches_per_hour", 1),
+    ("guest_questions_per_hour", 1),
+    ("guest_plate_lookups_per_hour", 1),
+    ("address_guest_model_requests_per_hour", 1),
+    ("address_plate_lookups_per_hour", 1),
+    ("all_guest_model_requests_per_hour", 1),
+    ("model_concurrency", 1),
+    ("model_queue_limit", 0),
+]
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(("name", "minimum"), GUEST_CAPACITY_MINIMUMS)
+def test_a2_guest_capacity_settings_below_their_minimum_refuse_to_start(
+    settings_without_db, name, minimum
+):
+    assert getattr(replace(settings_without_db, **{name: minimum}), name) == minimum
+    with pytest.raises(SettingsError, match=name.upper()):
+        replace(settings_without_db, **{name: minimum - 1})
+
+
+@pytest.mark.nodb
+def test_a3_zero_waiting_slots_needs_no_wait_and_a_line_needs_one(settings_without_db):
+    no_line = replace(settings_without_db, model_queue_limit=0, model_queue_wait_seconds=0)
+    assert (no_line.model_queue_limit, no_line.model_queue_wait_seconds) == (0, 0)
+    for line, wait in ((30, 0), (30, -1), (0, -1), (30, float("nan")), (30, float("inf"))):
+        with pytest.raises(SettingsError, match="MODEL_QUEUE_WAIT_SECONDS"):
+            replace(settings_without_db, model_queue_limit=line, model_queue_wait_seconds=wait)
+
+
+@pytest.mark.nodb
+def test_a2_guest_capacity_from_the_environment_is_checked_at_startup(monkeypatch):
+    monkeypatch.setenv("SESSION_SECRET", "s" * 64)
+    monkeypatch.setenv("MODEL_QUEUE_LIMIT", "0")
+    assert Settings.from_env().model_queue_limit == 0
+    monkeypatch.setenv("GUEST_SEARCHES_PER_HOUR", "0")
+    with pytest.raises(SettingsError, match="GUEST_SEARCHES_PER_HOUR"):
+        Settings.from_env()
 
 
 # ---------- A2: limits, the rolling boundary, cookies and churn ----------
@@ -595,6 +697,61 @@ def test_a3_model_stalled_bid_and_browse_within_budget(
     with Session(engine) as db:
         assert db.scalar(select(func.count()).select_from(Bid)) == placed["count"] == 60
     print(f"\nA3 stalled: {stalled}\nA3 recovered: {recovered}\nA3 searches: {dict(outcomes)}")
+
+
+PUNTO_PLATE = "1000004"  # the fixture Punto, which has a published comparison
+READ_BOUND_SECONDS = 10
+
+
+def test_a3_guest_plate_reads_the_previous_comparison_until_the_new_one_commits(
+    engine, registry_files, make_client
+):
+    """062A on the 056 plate path, which now commits a quota row before reading the
+    registry: while a replacement with changed counts is open, a guest lookup from another
+    connection returns the complete previous comparison, then the new one after commit. The
+    read is bounded, so a lock wait fails the test promptly instead of hanging it."""
+    fleet(registry_files, puntos=31)
+    load(engine, registry_files, today=TODAY - timedelta(days=1))
+    fleet(registry_files, puntos=34)
+    guest = make_client()
+    bootstrap(guest)
+    before = guest.get(f"/api/v1/registry/plates/{PUNTO_PLATE}")
+    reader = ThreadPoolExecutor(1)
+    during: dict[str, Any] = {}
+
+    def read_while_the_replacement_is_open() -> None:
+        started = time.perf_counter()
+        future = reader.submit(guest.get, f"/api/v1/registry/plates/{PUNTO_PLATE}")
+        try:
+            during["response"] = future.result(timeout=READ_BOUND_SECONDS)
+        except TimeoutError:
+            during["blocked"] = True
+            raise  # rolls the replacement back, which frees the reader
+        finally:
+            during["seconds"] = time.perf_counter() - started
+
+    try:
+        _run_id, status = load(
+            engine,
+            registry_files,
+            hooks=Hooks(before_model_stats_commit=read_while_the_replacement_is_open),
+        )
+    finally:
+        reader.shutdown(wait=True)
+    after = guest.get(f"/api/v1/registry/plates/{PUNTO_PLATE}")
+
+    assert "blocked" not in during, f"the guest read waited over {READ_BOUND_SECONDS} s"
+    assert status.value == "ok"
+    assert before.status_code == during["response"].status_code == after.status_code == 200
+    previous = before.json()["model_stats"]
+    assert previous["car_count"] == 31
+    assert during["response"].json()["model_stats"] == previous  # complete, not mixed
+    assert after.json()["model_stats"]["car_count"] == 34
+    assert after.json()["model_stats"]["car_count_change"] == 3
+    with Session(engine) as db:
+        purposes = db.scalars(select(GuestQuotaEvent.purpose)).all()
+    assert purposes == ["plate"] * 3  # the in-flight lookup committed its quota row
+    print(f"\nA3 plate read during replacement: {during['seconds'] * 1000:.0f} ms")
 
 
 # ---------- A4: settings, masked metrics and downstream calls ----------

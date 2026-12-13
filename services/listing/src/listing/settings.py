@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,6 +14,14 @@ DEFAULT_REGISTRY_BASE_URL = "https://data.gov.il"
 DEFAULT_REGISTRY_DOWNLOAD_DIR = str(Path(tempfile.gettempdir()) / "turbobid-registry")
 DEFAULT_AGENT_SERVICE_URL = "http://127.0.0.1:8002"
 DEFAULT_SITE_BASE_URL = "http://localhost:3000"
+GUEST_HOURLY_LIMITS = (
+    "guest_searches_per_hour",
+    "guest_questions_per_hour",
+    "guest_plate_lookups_per_hour",
+    "address_guest_model_requests_per_hour",
+    "address_plate_lookups_per_hour",
+    "all_guest_model_requests_per_hour",
+)
 
 
 @dataclass(frozen=True)
@@ -83,6 +92,22 @@ class Settings:
         if not self.session_secret or len(self.session_secret) < MIN_SECRET_LENGTH:
             raise SettingsError(
                 f"SESSION_SECRET is required and must be at least {MIN_SECRET_LENGTH} characters"
+            )
+        self._check_guest_capacity()
+
+    def _check_guest_capacity(self) -> None:
+        """056 Demo A: refuse to start with a limit that would block every guest, or a
+        waiting line that could never admit anyone."""
+        for name in (*GUEST_HOURLY_LIMITS, "model_concurrency"):
+            if getattr(self, name) < 1:
+                raise SettingsError(f"{name.upper()} must be at least 1")
+        if self.model_queue_limit < 0:
+            raise SettingsError("MODEL_QUEUE_LIMIT must be 0 (nobody waits) or more")
+        wait = self.model_queue_wait_seconds
+        if not math.isfinite(wait) or wait < 0 or (self.model_queue_limit > 0 and wait == 0):
+            raise SettingsError(
+                "MODEL_QUEUE_WAIT_SECONDS must be a finite number of seconds, above 0 "
+                "when MODEL_QUEUE_LIMIT lets searches wait"
             )
 
     @classmethod
