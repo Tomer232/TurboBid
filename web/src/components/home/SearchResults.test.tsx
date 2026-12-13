@@ -111,6 +111,18 @@ describe("spec 058: every match, and the top one marked", () => {
     },
   );
 
+  it.each([
+    ["en", "Show 1 more match"],
+    ["he", "הצגת רכב מתאים נוסף"],
+  ] as const)("SA-6: with exactly one extra car the button is singular, in %s", async (locale, name) => {
+    stubAnswers(answerOf(5, 1, locale));
+    renderInApp(<HomeSearch>browse</HomeSearch>, { locale });
+    await find(locale === "en" ? "family car" : "רכב משפחתי");
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+    expect(cards()).toHaveLength(6);
+  });
+
   it.each(["en", "he"] as const)("AC-7 (SA-9): one result carries no top-match mark, in %s", async (locale) => {
     stubAnswers(answerOf(1, 0, locale));
     renderInApp(<HomeSearch>browse</HomeSearch>, { locale });

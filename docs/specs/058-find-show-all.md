@@ -26,7 +26,7 @@ flowchart LR
 ### web
 
 - **SA-5** The results heading (HM-16) counts `results` plus `more`.
-- **SA-6** When `more` is not empty, one button sits under the five cards, centred: "Show {count} more matches" / "הצגת {count} רכבים מתאימים נוספים", `count` being the length of `more`. It uses the existing `Button` component.
+- **SA-6** When `more` is not empty, one button sits under the five cards, centred, its text an ICU plural on `count`, the length of `more`: en one "Show # more match", other "Show # more matches"; he one "הצגת רכב מתאים נוסף", other "הצגת # רכבים מתאימים נוספים". It uses the existing `Button` component.
 - **SA-7** Pressing it appends the cards of `more` to the same grid, in API order, each with its "why" line, and removes the button. Keyboard focus moves to the first appended card's link. No request is made.
 - **SA-8** A new search, a removed chip or "Back to all auctions" starts collapsed again.
 - **SA-9** Top match: when there are at least two cards, the first card carries a gold glow around its frame and the label "Top match" / "ההתאמה הטובה ביותר". The label is text, so the mark does not depend on colour. With one result there is no mark. The mark stays on the first card after SA-7.

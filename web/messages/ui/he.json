@@ -187,7 +187,7 @@
     "results_heading": "{count, plural, one {רכב אחד במכירה מתאים, הטוב ביותר ראשון} other {# רכבים במכירה מתאימים, הטובים ביותר ראשונים}}",
     "narrowed_heading": "{count, plural, one {רכב אחד במכירה} other {# רכבים במכירה}}",
     "no_results": "כרגע אין רכב במכירה שמתאים לזה.",
-    "show_more": "הצגת {count} רכבים מתאימים נוספים",
+    "show_more": "{count, plural, one {הצגת רכב מתאים נוסף} other {הצגת # רכבים מתאימים נוספים}}",
     "top_match": "ההתאמה הטובה ביותר",
     "rate_limited_wait": "היו הרבה חיפושים בשעה האחרונה. אפשר לחפש שוב בעוד {minutes, plural, one {דקה} other {# דקות}}.",
     "chips": {
