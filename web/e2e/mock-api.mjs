@@ -8,7 +8,9 @@
 // later 051 evaluation of a listing (spec 051e browser tests). 056 Demo B: GET /__auth lists
 // the session checks, Google sign-ins and return intents seen since the last reset; POST
 // /__expire_returns ages every kept return past its ten minutes. A Google credential here is
-// `mock-google:<nonce>:<email>`, as the fake Google script in e2e/google.ts makes it.
+// `mock-google:<nonce>:<email>`, as the fake Google script in e2e/google.ts makes it. The
+// session check says in its `X-Google-Sign-In` header whether Google is on, as listing-service
+// does.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
@@ -314,7 +316,7 @@ function handoffKey(request, headers) {
 function currentSession(request, response, user) {
   if (state.sessionDown) return problem(response, 503, "service_unavailable");
   state.auth.sessionChecks += 1;
-  const headers = { "Cache-Control": "private, no-store" };
+  const headers = { "Cache-Control": "private, no-store", "X-Google-Sign-In": state.google ? "enabled" : "disabled" };
   if (!user && !cookieValue(request, "tb_guest")) {
     headers["Set-Cookie"] = `tb_guest=guest-${randomUUID()}; Path=/; HttpOnly; SameSite=Lax`;
   }
