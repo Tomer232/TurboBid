@@ -129,6 +129,7 @@
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
+  --radius-photo: var(--radius-photo);
 
   --container-content: var(--content-width);
   --container-reading: var(--reading-width);
@@ -207,7 +208,6 @@
 
   /* Labels are mono capitals in English; Hebrew has no capitals, so it reads in Heebo. */
   .type-label {
-    font-family: var(--face-mono);
     text-transform: uppercase;
   }
 
@@ -293,6 +293,19 @@
   font-style: italic;
   font-weight: 800;
   color: var(--ink-soft);
+}
+
+/* U2.3: a control drawn smaller than 44px still takes a 44 x 44 tap. The pseudo-element grows
+   the target evenly on every side and is a no-op once the control is 44px or more. Text sizes
+   leave fractional boxes, so the growth rounds out to whole pixels and never falls short of 44.
+   The control must be positioned; Button adds `relative` (or keeps a consumer's `absolute`). */
+@utility touch-target {
+  &::before {
+    content: "";
+    position: absolute;
+    inset-block: min(0px, round(down, (100% - 44px) / 2, 1px));
+    inset-inline: min(0px, round(down, (100% - 44px) / 2, 1px));
+  }
 }
 
 /* I-4.a: text in an unknown language keeps its own direction. */

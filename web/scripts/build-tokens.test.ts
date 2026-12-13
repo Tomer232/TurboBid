@@ -35,4 +35,24 @@ describe("design tokens as CSS (UI-2)", () => {
     expect(css).toContain(".type-price {\n  font-family: var(--face-mono);\n  font-size: 30px;");
     expect(css).toContain(".type-display {\n  font-family: var(--face-display);");
   });
+
+  it("061C: pills are mono labels and field labels are Barlow 600 14/20", () => {
+    expect(css).toContain(
+      ".type-label {\n  font-family: var(--face-mono);\n  font-size: 11px;\n  line-height: 16px;\n  font-weight: 500;\n  letter-spacing: 0.08em;\n}",
+    );
+    expect(css).toContain(
+      ".type-form-label {\n  font-family: var(--face-sans);\n  font-size: 14px;\n  line-height: 20px;\n  font-weight: 600;\n}",
+    );
+  });
+
+  it("061C: radii are 3px controls, 5px cards and menus, 8px dialogs and 2px photos", () => {
+    for (const [name, value] of [
+      ["radius-sm", "3px"],
+      ["radius-md", "5px"],
+      ["radius-lg", "8px"],
+      ["radius-photo", "2px"],
+    ]) {
+      expect(css).toContain(`--${name}: ${value};`);
+    }
+  });
 });
