@@ -142,7 +142,8 @@
     "badge_captions": {
       "seller": "Seller",
       "car": "Vehicle"
-    }
+    },
+    "position": "Car {current} of {total}"
   },
   "chat": {
     "close": "Close",
@@ -413,7 +414,44 @@
         "station_not_licensed": "Inspection station licence unverified"
       }
     },
-    "source_verified": "Verified evidence"
+    "source_verified": "Verified evidence",
+    "tip": {
+      "groups": {
+        "basics": "Licence & mileage",
+        "service": "Service records",
+        "claims": "Claims history"
+      },
+      "conflict": "Evidence conflict",
+      "unverified": "Unverified",
+      "level": "Disclosure level {level}",
+      "pending": "Checks pending",
+      "notices": "Notices",
+      "car": {
+        "no_history": "Insufficient evidence",
+        "partial_history": "Partial history",
+        "clear_period": "Checked period clear",
+        "collision_documented": "Collision documented",
+        "claim_extent_unknown": "Claim recorded",
+        "service_gap": "No recent service",
+        "missed_service": "Missed service",
+        "safety_repair": "Safety damage repaired",
+        "mileage_reversal": "Mileage reversal",
+        "serious_damage": "Serious damage",
+        "total_loss_or_theft": "Loss or theft",
+        "safety_fault": "Safety fault",
+        "safety_recall_open": "Open safety recall",
+        "significant_damage": "Significant damage",
+        "body_repair_unresolved": "Body repair recorded",
+        "minor_findings": "Minor findings",
+        "cosmetic_repair": "Cosmetic repair",
+        "registry_modification": "Registry modification",
+        "personal_import": "Personal import",
+        "commercial_origin": "Originally commercial",
+        "service_recall_open": "Open service campaign",
+        "inspection_expired": "No current inspection",
+        "station_not_licensed": "Station licence unverified"
+      }
+    }
   },
   "document_types": {
     "registry": "Ministry of Transport registry",

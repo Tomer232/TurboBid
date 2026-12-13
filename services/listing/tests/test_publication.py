@@ -157,6 +157,43 @@ def test_ac2_ac3_level_only_replay_and_daily_roll(
     assert changes(db) == count
 
 
+# 059 RC-4: what a browse or find card may say about a badge, and nothing private.
+CARD_BADGE_FIELDS = {"badge", "colour", "has_notice", "seller_level", "headline_code"}
+
+
+def test_059b_b3_card_summary_names_the_groups_of_its_level(
+    published: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    make_client: Callable,
+    app: FastAPI,
+) -> None:
+    """B3: two level-2 cards differ in their earned groups; no private field reaches a card."""
+    service_seller = make_client()
+    add_vehicle("1111111", vin=VIN)
+    serviced = basics(service_seller, "1111111")
+    service(service_seller, serviced, 2)
+    claims_seller = make_client()
+    add_vehicle("2222222", vin=VIN)
+    claimed = basics(claims_seller, "2222222")
+    claims(claims_seller, claimed, "2024-07-15")
+
+    cards = {item["id"]: item for item in client.get(API).json()["items"]}
+    groups = {key: cards[key]["badges"][0]["completed_groups"] for key in (serviced, claimed)}
+    assert groups == {serviced: ["basics", "service"], claimed: ["basics", "claims"]}
+    assert {cards[key]["badges"][0]["seller_level"] for key in groups} == {2}
+    published.query = "documented"
+    found = client.post(API + "/find", json={"text": "documented"}).json()["results"]
+    assert {result["listing"]["id"] for result in found} == set(groups)
+    for card in [*cards.values(), *(result["listing"] for result in found)]:
+        seller, car = card["badges"]
+        assert set(seller) == CARD_BADGE_FIELDS | {"completed_groups"}
+        assert set(car) == CARD_BADGE_FIELDS
+    app.state.settings = replace(app.state.settings, disclosure_publication="legacy")
+    legacy = client.get(API).json()["items"]
+    assert all("completed_groups" not in badge for item in legacy for badge in item["badges"])
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize("anyio_backend", ["asyncio"])
 async def test_ac15_browse_find_and_rollback(

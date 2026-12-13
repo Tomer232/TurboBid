@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { AuctionList } from "@/components/home/AuctionList";
+import { carsOnSale, MASTHEAD_CARS } from "@/components/home/cars-on-sale";
 import { EmptyNotice } from "@/components/home/EmptyNotice";
 import { FilterPanel } from "@/components/home/FilterPanel";
 import { HomeSearch } from "@/components/home/HomeSearch";
@@ -29,9 +30,9 @@ interface HomePageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-// RV-2: the masthead takes turns among the first 5 ranked cars; the rank row shows 3 of them.
+// 059 RC-1: the masthead takes turns among the first 7 ranked cars; the rank row shows 3 of them.
 const ROW_QUERIES = {
-  ranked: new URLSearchParams({ sort: "rank", page_size: "5" }),
+  ranked: new URLSearchParams({ sort: "rank", page_size: String(MASTHEAD_CARS) }),
   ending: new URLSearchParams({ sort: "ending", page_size: "3" }),
 };
 
@@ -96,10 +97,11 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
     loadPage(ROW_QUERIES.ending),
     loadPage(pageQuery(query, 1)),
   ]);
-  const carsOnSale = "code" in ranked ? [] : ranked.items;
+  const rankedCars = "code" in ranked ? [] : ranked.items;
+  const serverNow = rankedCars.length > 0 ? Date.parse(rankedCars[0].server_time) : 0;
 
   // RV-5: the masthead's current car holds the page's h1, so without one the page names itself in a hidden one.
-  const pageHeading = carsOnSale.length === 0 && <h1 className="sr-only">{t("home_title")}</h1>;
+  const pageHeading = carsOnSale(rankedCars, serverNow).length === 0 && <h1 className="sr-only">{t("home_title")}</h1>;
 
   if (!("code" in ranked) && ranked.total === 0) {
     return (
@@ -117,7 +119,7 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
 
   return (
     <HomeSearch>
-      <Masthead listings={carsOnSale} />
+      <Masthead listings={rankedCars} />
       {pageHeading}
       {"code" in ranked && <ProblemMessage problem={ranked} />}
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-2 lg:gap-6">
