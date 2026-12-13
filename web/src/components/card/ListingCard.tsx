@@ -1,11 +1,16 @@
+"use client";
+
 import { useTranslations } from "next-intl";
+import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
 import { Card } from "@/components/ui/card";
 import { DIRECTIONS, type Locale } from "@/i18n/routing";
 import type { ListingOut } from "@/lib/api/types";
 import { CardBadges } from "./CardBadges";
 import { CardName, FactsLine } from "./CarSummary";
 import { CoverPhoto } from "./CoverPhoto";
+import { PriceAnnouncement } from "./PriceAnnouncement";
 import { PricePill } from "./PricePill";
+import { useLiveCard } from "./useLiveCard";
 
 /** HM-16: why a search result matches, in the request's language. */
 export interface MatchReason {
@@ -22,9 +27,11 @@ interface ListingCardProps {
 }
 
 /** CD-1 to CD-5: one listing in a row, a list or the search results. The whole card is the
- * link to the car page. */
-export function ListingCard({ listing, why, topMatch = false }: ListingCardProps) {
+ * link to the car page. 056 Demo G: its price, outcome and time left follow the live feed. */
+export function ListingCard({ listing: snapshot, why, topMatch = false }: ListingCardProps) {
   const tFind = useTranslations("find");
+  const { listing, pulse, announcedPrice, announces } = useLiveCard(snapshot);
+  const name = useBuyerListingTitle(listing);
 
   const content = (
     <>
@@ -42,10 +49,11 @@ export function ListingCard({ listing, why, topMatch = false }: ListingCardProps
           </span>
         )}
       </div>
-      <PricePill listing={listing} />
+      <PricePill listing={listing} pulseKey={pulse?.key ?? null} />
       <CardName listing={listing} />
       <FactsLine listing={listing} className="font-mono text-[12px] leading-4 text-ink-muted" />
       <CardBadges badges={listing.badges} />
+      {announces && <PriceAnnouncement name={name} price={announcedPrice} />}
     </>
   );
 
