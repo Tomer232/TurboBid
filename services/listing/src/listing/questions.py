@@ -267,7 +267,7 @@ def open_question(
         created_at=now,
     )
     db.add(question)
-    request = answer_request(db, listing, question)
+    request = answer_request(db, listing, question, settings.registry_stale_days)
     db.commit()
     return question, request
 

@@ -228,6 +228,9 @@ class PlateLookupOut(BaseModel):
     outcome: LookupOutcome
     plate: str
     car: CarCard | PersonalImportCard | None
+    model_stats: ListingModelStatsOut | None = Field(
+        default=None, description="Spec 060: about the car's model, not this car"
+    )
 
 
 class DatasetStatusOut(BaseModel):
@@ -284,6 +287,26 @@ class DatasetResultOut(BaseModel):
     duration_s: float | None = None
 
 
+class ModelStatsPublicationOut(BaseModel):
+    """Spec 060 RI-3: whether a run published model comparisons."""
+
+    status: Literal["published", "skipped", "refused", "failed"]
+    reason: (
+        Literal[
+            "run_not_ok",
+            "inputs_not_loaded",
+            "mixed_data_dates",
+            "older_than_published",
+            "build_failed",
+        ]
+        | None
+    )
+    data_date: date | None
+    cohorts: int
+    variant_keys: int
+    duration_s: float
+
+
 class LoadRunOut(BaseModel):
     run_id: uuid.UUID
     status: Literal["running", "ok", "partial", "failed"]
@@ -292,17 +315,9 @@ class LoadRunOut(BaseModel):
     error: str | None
     started_at: datetime
     finished_at: datetime | None
-
-
-class ModelStatsOut(BaseModel):
-    make_code: str
-    model_code: str
-    year: int
-    car_count: int
-    recall_campaigns: int
-    median_last_test_km: int | None
-    leasing_or_rental_share: float | None
-    median_owner_count: float | None
+    model_stats: ModelStatsPublicationOut | None = Field(
+        default=None, description="Null while running or for a run before spec 060"
+    )
 
 
 # ---------- badges (spec 006a) ----------
@@ -879,15 +894,84 @@ class ListingFactOut(BaseModel):
     as_of: date
 
 
-class ListingModelStatsOut(BaseModel):
-    """C-19: statistics about the listing's model in Israel, not about this car."""
+ColourFamilyCode = Literal[
+    "white",
+    "black",
+    "grey",
+    "silver",
+    "blue",
+    "red",
+    "green",
+    "brown",
+    "beige",
+    "yellow",
+    "orange",
+    "gold",
+    "purple",
+]
 
-    car_count: int
-    recall_campaigns: int
-    median_last_test_km: int | None
+
+class ListingModelStatsOut(BaseModel):
+    """C-19, spec 060: the car's Israeli registration cohort in the registry: cars of one make,
+    model type, commercial name and manufacture year, first registered that year. About the
+    model, never this car. A withheld figure is null; its denominator is always given."""
+
+    commercial_name: str = Field(description="The cohort's commercial name, upper case")
+    model_type: str
+    year: int = Field(description="Manufacture year, which is also the first-registration year")
+    car_count: int = Field(description="Active cars in the cohort (at least 30)")
+    variant_car_count: int | None = Field(
+        description="Cars of this exact model code in the cohort; null under 30"
+    )
+    data_date: date = Field(description="Registry load date of the figures")
+    built_at: datetime = Field(description="When the figures were published")
+    previous_data_date: date | None = Field(
+        description="The preceding published load date; null on the first publication or "
+        "when the cohort was not published on it"
+    )
+    car_count_change: int | None = Field(description="Signed change since previous_data_date")
+    km_reading_count: int = Field(description="Cars with a valid last-test reading")
+    no_test_count: int = Field(description="Cars whose source mileage is zero (no test yet)")
+    km_unavailable_count: int = Field(description="Cars with no usable reading otherwise")
+    mileage_withheld_reason: (
+        Literal["too_few_readings", "insufficient_comparable_readings"] | None
+    ) = Field(
+        description="Why both mileage medians are null: too few valid readings, or readings "
+        "whose lease/rental share is 20+ points from the matched rows' share"
+    )
+    median_last_test_km: int | None = Field(description="Median valid reading, when not withheld")
+    median_test_age_months: float | None = Field(
+        description="Median calendar months from registration to that test, when not withheld"
+    )
+    timeline_count: int = Field(description="Cars with an ownership timeline")
+    median_owner_count: float | None = Field(
+        description="Median recorded ownership periods (start months, dealers included). "
+        "Not distinct owners or the current hand"
+    )
+    mileage_row_count: int = Field(description="Cars with a mileage row: the leasing base")
+    leasing_or_rental_count: int | None = Field(
+        description="Of those, rows marked as originally leasing or rental"
+    )
     leasing_or_rental_share: float | None
-    median_owner_count: float | None
-    built_at: datetime = Field(description="When the statistics were built from the registry")
+    open_recall_vehicles: int = Field(description="Cars with an open record on the load date")
+    recall_campaigns: int = Field(
+        description="Distinct open campaign ids, service campaigns included"
+    )
+    colour_code: ColourFamilyCode | None = Field(
+        description="Most common registered colour family; null if sparse or tied"
+    )
+    colour_count: int | None
+    colour_recognized: int = Field(description="Cars whose colour maps to a known family")
+
+
+class ModelStatsOut(ListingModelStatsOut):
+    """G-13, spec 060: one model key's published comparison, for agent-service."""
+
+    make_code: str
+    model_code: str
+    fresh_until: date = Field(
+        description="Last day the figures may be used; later reads answer 404 no_stats"
+    )
 
 
 class ListingDetailOut(ListingOut):
@@ -1212,6 +1296,10 @@ class TranslationOut(BaseModel):
 class ContextListing(BaseModel):
     id: uuid.UUID
     model_key: ModelRef | None = Field(description="Null for a personal import")
+    model_stats_date: date | None = Field(
+        description="Spec 060: load date of the model comparison served for this car. Null "
+        "when none is served, so no model statistics chunk may be used"
+    )
     document_revisions: dict[uuid.UUID, uuid.UUID | None] = Field(
         description="Accepted chunk revisions for read documents. Null selects legacy chunks."
     )
@@ -1779,6 +1867,9 @@ class SellTurnOut(BaseModel):
     missing: list[RequiredSellField] = Field(description="The fields still needed, in this order")
     problems: list[SellProblem]
     ready: bool
+    model_stats: ListingModelStatsOut | None = Field(
+        default=None, description="Spec 060: for a new car only; about the model, not this car"
+    )
 
 
 class PlatePhotoOut(BaseModel):
