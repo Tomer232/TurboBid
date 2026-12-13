@@ -21,3 +21,5 @@ For the focus regression, remove a focused Ask or full-card link through expiry 
 X1 Record base, head, changed files, review disposition and every CI job. X2 Run 059J J1–J5 with both locales, car seven, nonzero Back scroll, badge tips and private guidance. X3 Run RI AC1–5, including stale data and migrated databases, once on the integrated candidate. X4 One 056, one registry ADR, one migration head per service and zero conflict markers. New regression goes to its current owner. No rollout or new feature.
 
 The owner chooses evidence format and fixture organization. Escalate any change to scope, cost or service contracts.
+
+For 060 AC5, keep the plate and detail query checks on the integrated listing revision. Test comparison readers separately from the raw mileage swap. Use the existing `before_model_stats_commit` hook during a successful replacement with changed counts. From another connection, read the public comparison before the writer commits. Bound the read so a lock fails promptly. It must return the complete previous figures while the transaction is open, then the new figures after commit. Keep the rollback test and report instance timing separately.

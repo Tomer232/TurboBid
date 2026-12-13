@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Plate query budget verified at 342337d
+
+The sole difference from `90c89aa` is `services/listing/tests/test_plate_stats_budget.py`. Independent verification on fresh local Postgres passed all seven checks in 11.26 s. The four plate cases, detail lookup budget, reader during mileage swap and rollback after a failed comparison publication all passed. Ruff, format and diff checks passed. One Pydantic deprecation warning. Stopped and removed the isolated test database.
+
+Each eligible request issued one comparison read using equality on make code, model code and year, even for missing and stale rows. Six ineligible cases issued zero. No comparison history, publication table, grouped or percentile query, Python socket connect or AWS client operation was observed during those requests. This checks the query shape without assuming a physical plan. The Builder also verified that a duplicate read failed the test. Its full listing run passed 1,275 tests including the new cases. Keep that count separate from the earlier common/listing run.
+
+The Builder measured 0.303 s for one 100-vehicle fixture load and publication. Three fresh client lookups took 60.2, 118.3 and 14.2 ms. These samples establish neither a p95 nor the 60-minute instance load target. `test_registry_load.py:335` covers a mileage swap. `test_model_publication.py:193` checks rollback. Neither directly observes the public comparison during its own uncommitted replacement. Include that check in the next integrated listing verification after Demo A. No second listing writer while A runs.
+
 ### 13 December · Batch 1 and carousel touch correction
 
 Tomer authorized continuation across batches without another start message. Assign each free service after reviewing its prerequisites. Keep local branches isolated and validate the combination before release. Main `a8b267d` and course `9c2c6ec` are unchanged.
