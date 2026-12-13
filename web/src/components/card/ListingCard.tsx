@@ -1,11 +1,10 @@
 import { useTranslations } from "next-intl";
-import Image from "next/image";
 import { Card } from "@/components/ui/card";
 import { DIRECTIONS, type Locale } from "@/i18n/routing";
-import { photoSource } from "@/lib/api/listing-browser";
 import type { ListingOut } from "@/lib/api/types";
 import { CardBadges } from "./CardBadges";
 import { CardName, FactsLine } from "./CarSummary";
+import { CoverPhoto } from "./CoverPhoto";
 import { PricePill } from "./PricePill";
 
 /** HM-16: why a search result matches, in the request's language. */
@@ -25,25 +24,17 @@ interface ListingCardProps {
 /** CD-1 to CD-5: one listing in a row, a list or the search results. The whole card is the
  * link to the car page. */
 export function ListingCard({ listing, why, topMatch = false }: ListingCardProps) {
-  const t = useTranslations("card");
   const tFind = useTranslations("find");
-  const cover = listing.photos[0];
 
   const content = (
     <>
-      <div className="relative grid aspect-4/3 place-items-center overflow-hidden rounded-[2px] bg-surface-3 text-ink-muted">
-        {cover ? (
-          <Image
-            src={photoSource(cover.url)}
-            alt=""
-            fill
-            sizes="(max-width: 480px) 100vw, 480px"
-            unoptimized
-            className="object-cover transition-transform duration-500 group-hover:scale-[1.035] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-          />
-        ) : (
-          <span className="type-body-sm">{t("no_photo")}</span>
-        )}
+      <div className="relative grid aspect-4/3 place-items-center overflow-hidden rounded-photo bg-surface-3 text-ink-muted">
+        <CoverPhoto
+          path={listing.photos[0]?.url}
+          sizes="(max-width: 480px) 100vw, 480px"
+          className="object-cover transition-transform duration-500 group-hover:scale-[1.035] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+          fallbackClassName="type-body-sm"
+        />
         {/* On the photo, so the label adds no height to the card or its grid row. */}
         {topMatch && (
           <span className="type-label absolute start-2 top-2 rounded-sm border border-top-pick bg-surface-0 px-1.5 py-0.5 text-ink uppercase">

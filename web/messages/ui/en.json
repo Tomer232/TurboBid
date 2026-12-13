@@ -28,6 +28,7 @@
     "title": "Notifications",
     "unread_count": "{count, plural, one {# unread notification} other {# unread notifications}}",
     "count_limit": "99+",
+    "count_unavailable": "Notifications, unread count unavailable",
     "unread": "Unread",
     "show_more": "Show more",
     "retry": "Retry",

@@ -196,13 +196,17 @@
   /* Photo Finish headlines: condensed capitals in English, heavy Heebo in Hebrew. */
   .type-display,
   .type-h1,
-  .type-h2 {
+  .type-h2,
+  .type-card-title {
     text-transform: uppercase;
   }
 
-  :lang(he) :is(.type-display, .type-h1, .type-h2) {
+  :lang(he) :is(.type-display, .type-h1, .type-h2, .type-card-title) {
     font-weight: 850;
     letter-spacing: -0.01em;
+  }
+
+  :lang(he) :is(.type-display, .type-h1, .type-h2) {
     line-height: 1.08;
   }
 

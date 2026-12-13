@@ -28,6 +28,7 @@
     "title": "התראות",
     "unread_count": "{count, plural, one {התראה אחת שלא נקראה} other {# התראות שלא נקראו}}",
     "count_limit": "99+",
+    "count_unavailable": "התראות, מספר ההתראות שלא נקראו אינו זמין",
     "unread": "לא נקראה",
     "show_more": "הצגת עוד התראות",
     "retry": "ניסיון חוזר",
