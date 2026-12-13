@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { AuthPage } from "@/components/auth/AuthPage";
-import { SignUpForm } from "@/components/auth/SignUpForm";
+import { SignUpPanel } from "@/components/auth/SignUpPanel";
 import { Link } from "@/i18n/navigation";
 import { safeNextPath } from "@/lib/next-path";
 
@@ -20,7 +20,7 @@ export default async function SignUpPage({ searchParams }: SignUpPageProps) {
   return (
     <AuthPage>
       <h1 className="type-h1">{t("sign_up_title")}</h1>
-      <SignUpForm nextPath={nextPath} />
+      <SignUpPanel nextPath={nextPath} />
       <p>
         {t.rich("have_account", {
           link: (chunks) => <Link href={{ pathname: "/sign-in", query: { next: nextPath } }}>{chunks}</Link>,

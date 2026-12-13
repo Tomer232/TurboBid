@@ -578,7 +578,9 @@
     "history_empty": "No bids yet.",
     "history_bidder": "Bidder",
     "history_amount": "Amount",
-    "history_time": "Time"
+    "history_time": "Time",
+    "return_review": "Your bid is back for you to check. Nothing has been sent.",
+    "return_minimum_changed": "The minimum bid changed while you were signing in. Check the amount before you bid."
   },
   "outcome": {
     "sold": "Sold for <ltr>{price}</ltr> to <foreign>{name}</foreign>.",
@@ -598,7 +600,16 @@
     "sign_up_submit": "Create account",
     "submitting": "Sending",
     "no_account": "New here? <link>Create an account</link>",
-    "have_account": "Already have an account? <link>Sign in</link>"
+    "have_account": "Already have an account? <link>Sign in</link>",
+    "or": "or",
+    "google_sending": "Signing in with Google…",
+    "google_slow": "This is taking longer than usual. Try again, or sign in with email.",
+    "google_retry": "Try Google again",
+    "google_blocked": "Google sign-in doesn't work in this browser. Use email, or <link>open this page in your browser</link>.",
+    "link_title": "Link your Google account?",
+    "link_text": "Your Google email belongs to this account. Link Google to sign in with it next time.",
+    "link_skip": "Not now",
+    "return_expired": "Your earlier action couldn't be brought back. Nothing was sent."
   },
   "errors": {
     "unknown": "Something went wrong.",
@@ -661,7 +672,13 @@
     "my_listings_link": "See my listings",
     "unsupported_image": "Only a JPG or PNG photo can be read.",
     "unreadable_image": "This photo could not be opened. Try another one, or type the plate.",
-    "payload_too_large": "This file is too large."
+    "payload_too_large": "This file is too large.",
+    "google_sign_in_failed": "Google sign-in didn't work. Try again, or sign in with email.",
+    "account_link_required": "An account with this email already exists. Sign in with its password below, then you can link Google.",
+    "provider_unavailable": "Google sign-in isn't available right now. Sign in with email.",
+    "identity_taken": "This Google account is already linked to another TurboBid account.",
+    "identity_already_linked": "This account is already linked to a different Google account.",
+    "origin_rejected": "This request didn't come from TurboBid. Reload the page and try again."
   },
   "field_errors": {
     "invalid": "This value is not valid.",
@@ -1015,7 +1032,8 @@
     "save_changes": "Save changes",
     "saving": "Saving",
     "saved": "The changes are saved.",
-    "rate_limited_wait": "You have sent many messages in the last hour. Try again in {minutes, plural, one {# minute} other {# minutes}}."
+    "rate_limited_wait": "You have sent many messages in the last hour. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+    "return_review": "Your message is back in the box. Send it to continue selling."
   },
   "seller": {
     "page_title": "Your listing",
@@ -1269,7 +1287,8 @@
     "shown_count": "{shown} of {total, plural, one {# question} other {# questions}}",
     "show_more": "{count, plural, one {Show # more question} other {Show # more questions}}",
     "more_sources": "{count, plural, one {# more source} other {# more sources}}",
-    "fewer_sources": "Fewer sources"
+    "fewer_sources": "Fewer sources",
+    "return_review": "Your question is back in the box. Check it, then send it when you're ready."
   },
   "question_language": {
     "not_provided": "This listing doesn't say.",
