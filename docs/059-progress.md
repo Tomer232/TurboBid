@@ -17,6 +17,16 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Batch 2 integration and batch 3 start
+
+Reviewed `734d596` on `3707524`. Replay now advances through holes at the end of a drained page sequence. A fresh read of the retention boundary detects pruning during replay. Stream cursors that fail validation trigger reset. The recent list still rejects malformed page tokens. The 18-car, 36-watch fixture distinguishes a declared hybrid from a base fuel paired with a hybrid drive. Demo I must use both fuel fields and treat a missing fuel as ineligible for a fuel exclusion, per ADR 015. The corrected soak checks every accepted bid against every reader, including the first and last bid.
+
+Combined `9f496f0` and `734d596` locally as `1a34927`, tree `f361d07d366cedead93ca06a30b3ef0fffb866f8`. The listing and deployment paths match F. The web, common, agent and evaluation paths match the other parent. On a clean export with PG16 and mocked providers, 77 checks passed, 342 were deselected and one warning was reported. This included live event, replay, match and load tests with the short soak, session and guest bootstrap checks, contracts and selected gallery privacy cases. Both OpenAPI checks passed, Alembic heads are listing `0035` and agent `0006`, and 74 fragments validated. The temporary database stopped.
+
+All 24 proxy tests passed locally with Caddy 2.10.0 on F. On the identical web tree at `bde2d8b`, 20 Chromium tests passed across locales and the seventh-car Ask journey with the local mock. These checks do not establish deployed performance or live model quality.
+
+Started B1–3 and the 1,800-second F3 rerun on `1a34927` in separate worktrees with Opus 5.5 medium. Long delivery, resource use and timing remain open. B4, F4 and real provider registration remain deferred. Added the 056F title handoff to 059E, which follows B. Main `6eb15dd` and course `9c2c6ec` remain unchanged.
+
 ### 13 December · J1 local acceptance with access log verification
 
 Reviewed `c79da2b` on `f697402`. Only the J1 test file changed. The new checks validate the request ID, log timestamp and duration as metadata. They still inspect the error detail, messages, log extras and traces. The 24 controls inject synthetic leaks into each of those four channels.

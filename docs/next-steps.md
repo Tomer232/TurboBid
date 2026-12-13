@@ -19,15 +19,15 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-Use `integrate/demo-batch-1` at `55b35db` for the reviewed first-batch changes. Local `test/demo-batch-2-preflight` at `b6d92f5` includes the committed work from [F](specs/056/F-live-events.md) at `3707524`, [J1](specs/056/J1-photo-evidence.md) at `f697402` and [061C](specs/061/C-primitives.md) at `aee9dad`. It is a test base. Local `integrate/demo-batch-2-gallery` at `9f496f0` includes the accepted 061C and J1 corrections on batch 1. Integrate the corrected F head here once it passes review.
+**Current base** · Local `integrate/demo-batch-2` at `1a34927` combines `9f496f0` (batch 1, 061C and J1) with the corrected F at `734d596`. This replaces the earlier preflight candidate. See [verification](059-progress.md). Batch 3 is underway on that revision. [B](specs/056/B-google.md) owns the listing and web changes. An independent tester owns the corrected 30-minute F3 soak.
 
 | Owner | Remaining acceptance |
 |---|---|
-| F | Resume through a missing final position, enforce complete soak delivery and preserve search parity for both hybrid encodings. Use `3636b3f` and [ADR 015](adr/015-demo-contracts.md). |
+| F | Replay, fuel matching and short F3 checks passed locally. Require all 30 complete reader histories on the long run. F4 needs the deployed proxy and separate devices when live work resumes. |
 | J1 | Accepted locally at `c79da2b`. The real service handler preserved all 12 request IDs without exposing the digit group elsewhere. J2 still owns the publication gate. |
 | 061C | Accepted locally at `bde2d8b`. Both locales passed the real edge and neighbor checks. Repeat after 057 and in 061H. |
 
-Combine the corrections without importing planning history. Verify listing migration `0035`, agent `0006`, both contracts, session bootstrap, proxy framing and both locale journeys before B. J1 is independent of B and must pass before J2. [G3a](specs/056/G-bid-experience.md) must remove stale deleted cars on Back before R0. Advance each independent assignment as its prerequisites pass.
+The batch 2 checks passed for listing migration `0035`, agent `0006`, both contracts, guest bootstrap, local proxy framing and both locale journeys. After B passes, carry its session changes into [059E](specs/059/e-automatic-title.md) and check publication titles against the F event payload. [G3a](specs/056/G-bid-experience.md) must remove stale deleted cars on Back before R0. Advance each independent assignment as its prerequisites pass.
 
 | Owner | Baseline work | Exit |
 |---|---|---|

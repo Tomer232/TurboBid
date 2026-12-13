@@ -22,6 +22,10 @@ Request 8. Course §§3, 5, 6, 8, 9. L-1/15/17, W-1–4/11, I-1–13, NF-1/24/26
 3. **E3** Manual HE-only, EN-only and both, Cancel, clear one override, reset, refresh, locale switch and reopen. Verify preview equals persisted buyer display. Reject invalid length and unauthorized edits. Old fixture titles and old client create/update behavior remain compatible.
 4. **E4** Run existing `buyer-listing.test.ts`, `test_listings_create.py`, `test_sell_form_listing.py`, `test_listing_text.py`, `selling.spec.ts` and `sell-chat.spec.ts`. Include upgrade from populated rows and compatibility rollback. Remove old assertions requiring human input. Keep validation coverage for deliberate edits.
 
+### 056F integration for E3 and E4
+
+The publication payload in `services/listing/src/listing/public_events.py` reads both stored titles. Compare the title on the published detail with the two language values in `listing.live`, replay and the recent publications list for the same revision. Exercise an automatic title, a single-language override, restoration before publication and a legacy title. Keep the event snapshot stable on replay. Verify that the match fields still come from registry facts when the seller changes the title. Run the affected live event and match tests alongside E4.
+
 ## Bounds and decisions
 
 Local derivation ≤20 ms per title in fixture tests. No new network call or live history rewrite. Preserve the existing edit policy after publication. Builder owns migration representation and reusable normalization. The seller can always decline editing and continue.
