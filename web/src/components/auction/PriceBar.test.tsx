@@ -287,3 +287,116 @@ describe("closed auction outcome (CP-8, B-6.c)", () => {
     expect(screen.queryByTestId("time-left")).toBeNull();
   });
 });
+
+describe("056 Demo B: a bid kept through sign-in (AUTH-2, B3)", () => {
+  const CAR = `/listings/${LISTING.id}`;
+  const KEPT = { handle: "h".repeat(43), action: "bid", destination: CAR, locale: "en", expiresAt: "2026-12-04T10:10:00Z" };
+  const RETURNED = { action: "bid", locale: "en", destination: CAR, listing_id: LISTING.id, amount: LISTING.minimum_bid, text: null };
+
+  /** The redemption answers the kept bid; the listing answers from `listingAnswers` in turn. */
+  function stubReturn(...listingAnswers: (() => Response)[]) {
+    const calls: string[] = [];
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/return-intents/redeem")) {
+        calls.push("redeem");
+        return jsonResponse(200, RETURNED);
+      }
+      if (url.endsWith("/bids") && init?.method === "POST") {
+        calls.push("bid");
+        return jsonResponse(201, {});
+      }
+      if (url.endsWith("/bids")) return jsonResponse(200, { items: [], total: 0 });
+      calls.push("listing");
+      return (listingAnswers.length > 1 ? listingAnswers.shift()! : listingAnswers[0])();
+    });
+    return { calls, fetchMock };
+  }
+
+  beforeEach(() => {
+    sessionStorage.setItem("turbobid.return", JSON.stringify(KEPT));
+  });
+
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("checks the car before review, even from an old copy, and keeps the amount below a new minimum", async () => {
+    const raised = { ...LISTING, current_price: LISTING.minimum_bid + 500, minimum_bid: LISTING.minimum_bid + 1000 };
+    const { calls } = stubReturn(() => jsonResponse(200, raised));
+    renderBar(LISTING);
+    await settle();
+    await settle();
+    expect(calls.slice(0, 2)).toEqual(["redeem", "listing"]);
+    expect(amountInput()).toHaveValue(LISTING.minimum_bid);
+    expect(screen.getByTestId("returned-bid")).toHaveTextContent(
+      `The minimum bid is now ₪${raised.minimum_bid.toLocaleString("en")}. You chose ₪${LISTING.minimum_bid.toLocaleString("en")} before signing in.`,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(calls).not.toContain("bid");
+  });
+
+  it("opens review with the plain sentence when the minimum has not moved", async () => {
+    stubReturn(() => jsonResponse(200, LISTING));
+    renderBar(LISTING);
+    await settle();
+    await settle();
+    expect(screen.getByTestId("returned-bid")).toHaveTextContent("Your bid is back for you to check. Nothing has been sent.");
+  });
+
+  it("shows that the sale closed during sign-in, with no bid form", async () => {
+    stubReturn(() => jsonResponse(200, { ...soldListing(NOW), id: LISTING.id }));
+    renderBar(LISTING);
+    await settle();
+    await settle();
+    expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("This auction closed while you were signing in. Nothing was sent.");
+    expect(screen.queryByLabelText("Your bid (NIS)")).toBeNull();
+  });
+
+  it("says the car is gone when it no longer exists", async () => {
+    stubReturn(() => jsonResponse(404, { status: 404, code: "listing_not_found" }));
+    renderBar(LISTING);
+    await settle();
+    await settle();
+    expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("This car is no longer available. Nothing was sent.");
+    expect(screen.queryByLabelText("Your bid (NIS)")).toBeNull();
+  });
+
+  it("offers to check again when the car cannot be checked, then opens review", async () => {
+    const { calls } = stubReturn(
+      () => jsonResponse(503, { status: 503, code: "service_unavailable" }),
+      () => jsonResponse(200, LISTING),
+    );
+    renderBar(LISTING);
+    await settle();
+    await settle();
+    expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("We couldn't check this car's latest bid. Nothing was sent.");
+    expect(screen.queryByLabelText("Your bid (NIS)")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await settle();
+    await settle();
+    expect(amountInput()).toHaveValue(LISTING.minimum_bid);
+    expect(screen.queryByTestId("bid-return-notice")).toBeNull();
+    expect(calls).not.toContain("bid");
+  });
+
+  it("brings nothing back to the seller of the car", async () => {
+    stubReturn(() => jsonResponse(200, LISTING));
+    renderBar(LISTING, SELLER_USER);
+    await settle();
+    await settle();
+    expect(screen.queryByLabelText("Your bid (NIS)")).toBeNull();
+    expect(screen.queryByTestId("bid-return-notice")).toBeNull();
+    expect(screen.getByText("This is your listing.")).toBeInTheDocument();
+  });
+
+  it("says a kept bid past its ten minutes could not come back, without asking the server", async () => {
+    vi.setSystemTime(Date.parse(KEPT.expiresAt) + 1);
+    const { calls } = stubReturn(() => jsonResponse(200, LISTING));
+    renderBar(LISTING);
+    await settle();
+    expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("Your earlier action couldn't be brought back. Nothing was sent.");
+    expect(calls).not.toContain("redeem");
+  });
+});

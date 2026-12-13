@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useSession } from "@/components/session/SessionProvider";
 import { getBids, getListing, getMyBids } from "@/lib/api/listing-browser";
+import { problemOf } from "@/lib/api/request";
 import type { BidOut, BidPlacedOut, ListingDetailOut, MyBidPage } from "@/lib/api/types";
 import { coalesced } from "@/lib/live/coalesced";
 import { liveFeed, type FeedStatus } from "@/lib/live/feed";
@@ -16,6 +17,9 @@ import {
   type BidStanding,
 } from "./bid-standing";
 import { bidsUpToPrice, liveListingReducer, openLiveListing, type PricePulse } from "./live-listing-state";
+
+/** What a fresh read found: the current listing, a car that is gone, or no answer. */
+export type Refreshed = { kind: "listing"; listing: ListingDetailOut } | { kind: "missing" } | { kind: "failed" };
 
 /** ADR 015: while the stream is down, poll canonical data at the existing interval. */
 export const POLL_INTERVAL_MS = 5_000;
@@ -40,6 +44,9 @@ export interface LiveListing {
   hasEnded: boolean;
   /** Reads the listing, its bids and the viewer's standing again; coalesced. */
   refresh: () => Promise<void>;
+  /** 056 Demo B: reads the listing and its bids in requests of its own, never joining a read
+   * already in flight, applies them, and says whether the car is still there. */
+  readFresh: () => Promise<Refreshed>;
   /** This browser's accepted bid (201), in whichever order it and its feed event arrive. */
   applyBid: (placed: BidPlacedOut) => void;
   /** `idle` once the auction has closed. Poll-backed while `reconnecting`. */
@@ -171,11 +178,28 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
       const movedOn = shown.bid_count > fresh.bid_count || (shown.status === "closed" && fresh.status !== "closed");
       return movedOn && recovery.status !== "closed" ? unverified("moved") : recovery;
     }
+    // Its own requests too: a read started before the sign-in cannot stand for the car now.
+    async function readFresh(): Promise<Refreshed> {
+      try {
+        const [fresh, history] = await Promise.all([getListing(listingId), getBids(listingId)]);
+        if (active) {
+          clock.observe(fresh.server_time);
+          dispatch({ type: "read", listing: fresh, bids: history.items });
+          setFailedRefreshes(0);
+        }
+        return { kind: "listing", listing: fresh };
+      } catch (error) {
+        if (problemOf(error).status === 404) return { kind: "missing" };
+        if (active) setFailedRefreshes((failures) => failures + 1);
+        return { kind: "failed" };
+      }
+    }
     let recovering: Promise<BidRecovery> | null = null;
     reads.current = {
       refresh: async () => {
         await Promise.all([readPublic(), readStanding()]);
       },
+      readFresh,
       checkStanding: readStanding,
       refreshFacts: readFacts,
       recoverBid: () => {
@@ -197,6 +221,10 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
   const checkStanding = useCallback(async () => {
     await reads.current?.checkStanding();
   }, []);
+  const readFresh = useCallback(
+    (): Promise<Refreshed> => reads.current?.readFresh() ?? Promise.resolve({ kind: "failed" }),
+    [],
+  );
   const recoverBid = useCallback(
     (): Promise<BidRecovery> => reads.current?.recoverBid() ?? Promise.resolve(unverified("superseded")),
     [],
@@ -271,6 +299,7 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
     nowMs,
     hasEnded,
     refresh,
+    readFresh,
     applyBid,
     connection,
     stale: failedRefreshes >= STALE_AFTER_FAILURES,
@@ -283,6 +312,7 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
 
 interface Reads {
   refresh: () => Promise<void>;
+  readFresh: () => Promise<Refreshed>;
   checkStanding: () => Promise<void>;
   refreshFacts: () => Promise<void>;
   recoverBid: () => Promise<BidRecovery>;

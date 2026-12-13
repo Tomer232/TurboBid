@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ReturnLink } from "@/components/auth/ReturnLink";
 import { TimeLeftText } from "@/components/listing/TimeLeftText";
 import { useSession } from "@/components/session/SessionProvider";
@@ -42,6 +42,15 @@ function Stat({ label, className, children }: { label: string; className: string
       {children}
     </div>
   );
+}
+
+/** 056 Demo B: why a bid kept through sign-in did not open for review. */
+type ReturnNotice = "return_expired" | "return_closed" | "return_missing" | "return_check_failed";
+
+/** Closed, or past its deadline by the server's clock with the close still to come. */
+function hasClosed(listing: ListingDetailOut): boolean {
+  if (listing.status !== "live") return true;
+  return listing.ends_at !== null && Date.parse(listing.server_time) >= Date.parse(listing.ends_at);
 }
 
 /** What the panel under the bar holds: the bid form with the history, or the history alone. */
@@ -155,28 +164,57 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
   const authText = useTranslations("auth");
   const formats = useFormats();
   const live = useLiveListing(initialListing, initialBids);
-  const { listing, bids, nowMs, hasEnded, refresh, applyBid, pulse, standing } = live;
+  const { listing, bids, nowMs, hasEnded, refresh, readFresh, applyBid, pulse, standing } = live;
   const announced = useAnnouncedPrice(pulse);
   const { user } = useSession();
   const [panel, setPanel] = useState<Panel>(null);
   // 056 Demo B: the bid a visitor chose before signing in, back for review, never placed.
   const [returnedBid, setReturnedBid] = useState<number | null>(null);
-  const [returnExpired, setReturnExpired] = useState(false);
+  const [returnNotice, setReturnNotice] = useState<ReturnNotice | null>(null);
+  const [uncheckedBid, setUncheckedBid] = useState<{ amount: number; ownerId: string } | null>(null);
+  // Each check of the car for a returned bid; a later one, or the owner leaving, outdates it.
+  const returnCheck = useRef(0);
   const isLive = listing.status === "live";
   const left = isLive && listing.ends_at ? timeLeft(listing.ends_at, nowMs) : null;
   const block = isLive ? bidBlock(hasEnded, listing.minimum_bid, standing) : null;
   // Kept mounted while the panel is closed, so a typed amount and an unsettled bid survive.
   const canHoldBidForm = isLive && user !== undefined && user !== null && user.id !== listing.seller.id;
 
-  useReturnedIntent("bid", `/listings/${listing.id}`, (redeemed) => {
-    if (redeemed.kind === "expired") {
-      setReturnExpired(true);
-      return;
+  /** The page may be an old copy: the bid opens for review only once the car, as it is now,
+   * still takes bids from this account. The amount stays as chosen, even below a new minimum. */
+  async function reviewReturnedBid(amount: number, ownerId: string) {
+    const check = ++returnCheck.current;
+    setReturnNotice(null);
+    setUncheckedBid(null);
+    const refreshed = await readFresh();
+    if (check !== returnCheck.current) return;
+    if (refreshed.kind === "failed") {
+      setUncheckedBid({ amount, ownerId });
+      setReturnNotice("return_check_failed");
+    } else if (refreshed.kind === "missing") {
+      setReturnNotice("return_missing");
+    } else if (refreshed.listing.seller.id === ownerId) {
+      // A seller never bids on their own car; the bar already says it is theirs.
+    } else if (hasClosed(refreshed.listing)) {
+      setReturnNotice("return_closed");
+    } else {
+      setReturnedBid(amount);
+      setPanel("bid");
     }
-    // A closed auction shows its outcome, and a seller never bids on their own car.
-    if (redeemed.intent.amount === null || !isLive || user?.id === listing.seller.id) return;
-    setReturnedBid(redeemed.intent.amount);
-    setPanel("bid");
+  }
+
+  useReturnedIntent("bid", `/listings/${listing.id}`, {
+    onReturned(redeemed, ownerId) {
+      if (redeemed.kind === "expired") setReturnNotice("return_expired");
+      else if (redeemed.intent.amount !== null) void reviewReturnedBid(redeemed.intent.amount, ownerId);
+    },
+    onOwnerLeft() {
+      returnCheck.current += 1;
+      setReturnedBid(null);
+      setUncheckedBid(null);
+      setReturnNotice(null);
+      setPanel((open) => (open === "bid" ? null : open));
+    },
   });
 
   function toggle(wanted: Panel) {
@@ -245,16 +283,23 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
         {announced !== null && t("price_announcement", { amount: formats.price(announced.price) })}
       </p>
       {isLive && <AuctionNotices live={live} block={block} standing={standing} />}
-      {returnExpired && (
-        <p role="status" className="type-body-sm text-ink-muted">
-          {authText("return_expired")}
-        </p>
+      {returnNotice && (
+        <div role="status" className="type-body-sm flex flex-wrap items-center gap-3 text-ink-muted" data-testid="bid-return-notice">
+          <p>{returnNotice === "return_expired" ? authText("return_expired") : t(returnNotice)}</p>
+          {uncheckedBid && (
+            <Button type="button" variant="secondary" onClick={() => void reviewReturnedBid(uncheckedBid.amount, uncheckedBid.ownerId)}>
+              {t("check_again")}
+            </Button>
+          )}
+        </div>
       )}
       {/* CP-8: the bid form and the history, under the bar. */}
       <Card id={PANEL_ID} className="gap-6 border-ink px-6 py-4 max-md:px-4" hidden={panel === null}>
         {canHoldBidForm && (
           <div hidden={panel !== "bid"}>
+            {/* A new account starts a new form: no amount or unsettled bid carries across. */}
             <BidForm
+              key={user?.id}
               listingId={listing.id}
               minimumBid={listing.minimum_bid}
               bidCount={listing.bid_count}

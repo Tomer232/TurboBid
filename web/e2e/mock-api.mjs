@@ -9,11 +9,11 @@
 // user's notifications and arms failures of the list; GET /__notification_reads lists every
 // mark-read request (spec 061 U6.4). 056 Demo B: GET /__auth lists the session checks, Google
 // sign-ins and return intents seen since the last reset; POST /__expire_returns ages every kept
-// return past its ten minutes. A Google credential here is `mock-google:<nonce>:<email>`, as the
-// fake Google script in e2e/google.ts makes it. The session check says in its `X-Google-Sign-In`
-// header whether Google is on, as listing-service does. The public live feed and its /__live/*
-// controls are in mock-live-feed.mjs (056 Demo F, G and H); a reset with `liveFeed: { enabled: true }`
-// turns it on.
+// return past its ten minutes; POST /__close_listing closes a live car as if its auction ended.
+// A Google credential here is `mock-google:<nonce>:<email>`, as the fake Google script in
+// e2e/google.ts makes it. The session check says in its `X-Google-Sign-In` header whether Google
+// is on, as listing-service does. The public live feed and its /__live/* controls are in
+// mock-live-feed.mjs (056 Demo F, G and H); a reset with `liveFeed: { enabled: true }` turns it on.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
@@ -1329,6 +1329,11 @@ async function route(request, response) {
     return send(response, 204);
   }
   if (path.startsWith("/__live/")) return liveFeed.control(request, response, path);
+  if (path === "/__close_listing" && method === "POST") {
+    const { id } = await readJson(request);
+    Object.assign(state.listings.find((listing) => listing.id === id), { status: "closed", ends_at: new Date().toISOString() });
+    return send(response, 204);
+  }
   if (!path.startsWith(PREFIX)) return problem(response, 404, "not_found");
   const apiPath = path.slice(PREFIX.length);
   if (liveFeed.handle(request, response, apiPath, url)) return;

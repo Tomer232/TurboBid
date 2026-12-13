@@ -31,6 +31,12 @@ const TEXT = {
     linkTitle: "Link your Google account?",
     linkRequired: "An account with this email already exists.",
     blocked: "Google sign-in doesn't work in this browser.",
+    minimumChanged: "The minimum bid is now",
+    closed: "This auction closed while you were signing in. Nothing was sent.",
+    yourListing: "This is your listing.",
+    saveFailed: "We couldn't keep this for after you sign in. What you entered is still here.",
+    saveSkip: "Sign in without it",
+    signOut: "Sign out",
   },
   he: {
     signInToBid: "כניסה כדי להציע",
@@ -46,6 +52,12 @@ const TEXT = {
     linkTitle: "לקשר את חשבון ה-Google?",
     linkRequired: "כבר יש חשבון עם האימייל הזה.",
     blocked: "הכניסה עם Google לא עובדת בדפדפן הזה.",
+    minimumChanged: "ההצעה המינימלית עכשיו",
+    closed: "המכרז נסגר בזמן הכניסה. שום דבר לא נשלח.",
+    yourListing: "זו המודעה שלך.",
+    saveFailed: "לא הצלחנו לשמור את זה לאחרי הכניסה. מה שהזנת עדיין כאן.",
+    saveSkip: "להיכנס בלי זה",
+    signOut: "יציאה",
   },
 } as const;
 
@@ -81,6 +93,19 @@ function notice(page: Page) {
 async function open(page: Page, path: string) {
   await page.goto(path);
   await page.waitForLoadState("networkidle");
+}
+
+/** Another buyer bids on the car through the API, as if from their own browser. */
+async function bidElsewhere(request: APIRequestContext, amount: number) {
+  await request.post(`${MOCK_API}/api/v1/sessions`, { data: { email: HEBREW_BUYER.email, password: HEBREW_BUYER.password } });
+  const placed = await request.post(`${MOCK_API}/api/v1/listings/${LISTING_IDS.live}/bids`, { data: { amount } });
+  expect(placed.status()).toBe(201);
+}
+
+async function signOutFromHeader(page: Page, account: { display_name: string }, signOut: string) {
+  await page.locator("header").getByRole("button", { name: account.display_name }).click();
+  await page.getByRole("menuitem", { name: signOut }).click();
+  await expect(page.locator("header").getByRole("button", { name: account.display_name })).toHaveCount(0);
 }
 
 test.beforeEach(async ({ request }) => {
@@ -225,6 +250,111 @@ for (const locale of LOCALES) {
     await expect(page.locator("header").getByRole("button", { name: SELLER_ACCOUNT.display_name })).toBeVisible();
     expect((await authCounts(request)).googleSignIns).toBe(2);
   });
+
+  test(`B3 bid: /${locale} a minimum raised during sign-in shows beside the kept amount, never raised`, async ({ page, request }) => {
+    const writes = recordWrites(page);
+    await open(page, `/${locale}${CAR}`);
+    await page.getByRole("link", { name: text.signInToBid }).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in`));
+    await bidElsewhere(request, 73000);
+    await submitSignIn(page, BUYER_ACCOUNT);
+    await expect(page).toHaveURL(`/${locale}${CAR}`);
+    await expect(page.getByTestId("returned-bid")).toContainText(text.minimumChanged);
+    await expect(page.locator("#bid-panel").getByLabel(text.amount)).toHaveValue("73000");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(writes).toEqual([]);
+    expect(await bidCalls(request)).toEqual([{ listing_id: LISTING_IDS.live, amount: 73000 }]); // only the other buyer's
+  });
+
+  test(`B3 bid: /${locale} a sale that closed during sign-in shows its outcome and opens no bid`, async ({ page, request }) => {
+    const writes = recordWrites(page);
+    await open(page, `/${locale}${CAR}`);
+    await page.getByRole("link", { name: text.signInToBid }).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in`));
+    await request.post(`${MOCK_API}/__close_listing`, { data: { id: LISTING_IDS.live } });
+    await submitSignIn(page, MISMATCHED[locale]);
+    await expect(page).toHaveURL(`/${locale}${CAR}`);
+    await expect(page.getByTestId("bid-return-notice")).toHaveText(text.closed);
+    await expect(page.getByTestId("returned-bid")).toHaveCount(0);
+    expect(writes).toEqual([]);
+  });
+
+  test(`B3 bid: /${locale} the car's seller signing in gets no bid back`, async ({ page, request }) => {
+    await open(page, `/${locale}${CAR}`);
+    await page.getByRole("link", { name: text.signInToBid }).click();
+    await submitSignIn(page, SELLER_ACCOUNT);
+    await expect(page).toHaveURL(`/${locale}${CAR}`);
+    await expect(page.getByText(text.yourListing)).toBeVisible();
+    await expect(page.getByTestId("returned-bid")).toHaveCount(0);
+    expect(await bidCalls(request)).toEqual([]);
+  });
+
+  test(`AUTH-3: /${locale} a pointer past its ten minutes in this tab says so without asking the server`, async ({ page, request }) => {
+    await open(page, `/${locale}${CAR}`);
+    await page.getByRole("link", { name: text.signInToBid }).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in`));
+    await page.evaluate(() => {
+      const pointer = JSON.parse(sessionStorage.getItem("turbobid.return")!);
+      sessionStorage.setItem("turbobid.return", JSON.stringify({ ...pointer, expiresAt: "2000-01-01T00:00:00Z" }));
+    });
+    await submitSignIn(page, MISMATCHED[locale]);
+    await expect(page).toHaveURL(`/${locale}${CAR}`);
+    await expect(page.getByText(text.expired)).toBeVisible();
+    expect((await authCounts(request)).returnsRedeemed).toBe(0);
+  });
+
+  test(`AUTH-3: /${locale} a stalled save keeps the question in the bar and offers a way on`, async ({ page, request }) => {
+    await page.route("**/api/listing/sessions/return-intents", () => {}); // never answers
+    await open(page, `/${locale}${CAR}`);
+    await chatBar(page).locator('input[type="text"]').fill(text.question);
+    await chatBar(page).locator('input[type="text"]').press("Enter");
+    await notice(page).getByRole("link", { name: text.signInToAsk }).click();
+    await expect(page.getByTestId("return-save-failed")).toContainText(text.saveFailed, { timeout: 15_000 });
+    await expect(page).toHaveURL(`/${locale}${CAR}`);
+    await expect(chatBar(page).locator('input[type="text"]')).toHaveValue(text.question);
+    await page.getByRole("link", { name: text.saveSkip }).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in`));
+    await submitSignIn(page, MISMATCHED[locale]);
+    await expect(page.locator("header").getByRole("button", { name: MISMATCHED[locale].display_name })).toBeVisible();
+    expect((await authCounts(request)).returnsRedeemed).toBe(0);
+  });
+
+  test(`AUTH-2: /${locale} a returned question leaves with its account and never reaches the next one`, async ({ page, request }) => {
+    const writes = recordWrites(page);
+    await open(page, `/${locale}${CAR}`);
+    await chatBar(page).locator('input[type="text"]').fill(text.question);
+    await chatBar(page).locator('input[type="text"]').press("Enter");
+    await notice(page).getByRole("link", { name: text.signInToAsk }).click();
+    await submitSignIn(page, BUYER_ACCOUNT);
+    await expect(page).toHaveURL(`/${locale}${CAR}`);
+    await expect(chatBar(page).locator('input[type="text"]')).toHaveValue(text.question);
+    await signOutFromHeader(page, BUYER_ACCOUNT, text.signOut);
+    await expect(chatBar(page).locator('input[type="text"]')).toHaveValue("");
+    await page.locator("header").getByRole("link", { name: text.signIn }).click();
+    await submitSignIn(page, HEBREW_BUYER);
+    await expect(page.locator("header").getByRole("button", { name: HEBREW_BUYER.display_name })).toBeVisible();
+    await expect(page.getByText(text.question)).toHaveCount(0);
+    expect((await authCounts(request)).returnsRedeemed).toBe(1);
+    expect(writes).toEqual([]);
+  });
+
+  test(`B3 bid, Google: /${locale} a Google account saved in the other language returns here`, async ({ page, request }) => {
+    await useFakeGoogle(page);
+    // The Google account is made in the other language, then signed out.
+    await open(page, `/${OTHER[locale]}/sign-up`);
+    await googleButton(page).click();
+    await expect(page.locator("header").getByRole("button", { name: "Noa Google" })).toBeVisible();
+    await signOutFromHeader(page, { display_name: "Noa Google" }, TEXT[OTHER[locale]].signOut);
+    const writes = recordWrites(page);
+    await open(page, `/${locale}${CAR}`);
+    await page.getByRole("link", { name: text.signInToBid }).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in`));
+    await googleButton(page).click();
+    await expect(page).toHaveURL(`/${locale}${CAR}`);
+    await expect(page.getByTestId("returned-bid")).toHaveText(text.bidReturned);
+    expect(writes).toEqual([]);
+    expect(await authCounts(request)).toMatchObject({ googleSignIns: 2, returnsRedeemed: 1 });
+  });
 }
 
 test("B1: a new Google user signs up in the page's language and can sign out", async ({ page }) => {
@@ -260,16 +390,34 @@ test("F12: one session check per page load, no 401, no readable cookie, none on 
   expect(consoleErrors.filter((error) => error.includes("401"))).toEqual([]);
 });
 
+test("F7: the header's way back keeps the list's query and drops anything private", async ({ page }) => {
+  await open(page, "/en?status=closed&text=secret&plate=12345678");
+  await expect(page.locator("header").getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    `/en/sign-in?next=${encodeURIComponent("/?status=closed")}`,
+  );
+});
+
 test("ADR 015: a failed session check is not shown as a guest, and sign-in stays reachable", async ({ page, request }) => {
   await resetApi(request, { sessionDown: true });
   await open(page, "/en");
   await expect(page.locator("header").getByRole("link", { name: "Sign in" })).toBeVisible();
 });
 
-test("Google off: the sign-in page shows only email", async ({ page, request }) => {
+test("Google off: the sign-in page shows only email, with no Google request and no 503", async ({ page, request }) => {
   await resetApi(request);
   await useFakeGoogle(page);
+  const googleRequests: string[] = [];
+  page.on("request", (sent) => {
+    if (/accounts\.google\.com|\/sessions\/google/.test(sent.url())) googleRequests.push(sent.url());
+  });
+  const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
   await open(page, "/en/sign-in");
+  expect(googleRequests).toEqual([]);
+  expect(consoleErrors).toEqual([]);
   await expect(googleButton(page)).toHaveCount(0);
   await expect(page.getByText("or", { exact: true })).toHaveCount(0);
   await submitSignIn(page, BUYER_ACCOUNT);

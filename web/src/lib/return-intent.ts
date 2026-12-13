@@ -7,9 +7,17 @@ import type { ReturnAction, ReturnIntentIn, ReturnIntentOut, UserOut } from "@/l
  * a pointer: the opaque handle, the action, where it returns to and in which language. The
  * pointer lives in sessionStorage, so it belongs to this tab, survives a reload and goes when
  * the tab closes; it never holds the details and never enters a URL. Redeeming it works once,
- * within ten minutes, in this browser, and only puts the action back for review. */
+ * within ten minutes, in this browser, for the account that signed in, and only puts the
+ * action back for review. */
 
 const STORAGE_KEY = "turbobid.return";
+// 056 Demo B NFR: a save that has not answered by now is given up, and the guest can choose.
+export const RETURN_SAVE_TIMEOUT_MS = 10_000;
+
+const ACTIONS: readonly ReturnAction[] = ["sell", "bid", "publish_question", "contact_seller"];
+const LOCALES: readonly UserOut["locale"][] = ["he", "en"];
+const HANDLE = /^[A-Za-z0-9_-]{16,256}$/;
+const LISTING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ReturnPointer {
   handle: string;
@@ -19,8 +27,29 @@ export interface ReturnPointer {
   expiresAt: string;
 }
 
-function destinationOf(intent: ReturnIntentIn): string {
-  return intent.action === "sell" ? "/" : `/listings/${intent.listing_id}`;
+/** The only places an action returns to: home for Sell, the car's own page otherwise. */
+export function returnDestination(action: ReturnAction, listingId: string | null | undefined): string | null {
+  if (action === "sell") return "/";
+  return typeof listingId === "string" && LISTING_ID.test(listingId) ? `/listings/${listingId}` : null;
+}
+
+function listingIdOf(destination: string): string | null {
+  return destination.startsWith("/listings/") ? destination.slice("/listings/".length) : null;
+}
+
+function isPointer(value: unknown): value is ReturnPointer {
+  if (typeof value !== "object" || value === null) return false;
+  const pointer = value as Partial<ReturnPointer>;
+  return (
+    typeof pointer.handle === "string" &&
+    HANDLE.test(pointer.handle) &&
+    ACTIONS.includes(pointer.action as ReturnAction) &&
+    LOCALES.includes(pointer.locale as UserOut["locale"]) &&
+    typeof pointer.expiresAt === "string" &&
+    !Number.isNaN(Date.parse(pointer.expiresAt)) &&
+    typeof pointer.destination === "string" &&
+    pointer.destination === returnDestination(pointer.action as ReturnAction, listingIdOf(pointer.destination))
+  );
 }
 
 function storage(): Storage | null {
@@ -31,68 +60,163 @@ function storage(): Storage | null {
   }
 }
 
-export function pendingReturn(now: number = Date.now()): ReturnPointer | null {
-  const raw = storage()?.getItem(STORAGE_KEY);
-  if (!raw) return null;
-  try {
-    const pointer = JSON.parse(raw) as ReturnPointer;
-    if (typeof pointer.handle === "string" && Date.parse(pointer.expiresAt) > now) return pointer;
-  } catch {
-    // Not ours or damaged: drop it below.
-  }
-  forgetReturn();
-  return null;
-}
-
-export function forgetReturn(): void {
+function clearPointer(): void {
   storage()?.removeItem(STORAGE_KEY);
 }
 
-/** Keeps the guest's chosen action before they leave for the sign-in page. A failure keeps
- * nothing: signing in still works, the action just does not come back. */
-export async function rememberReturn(intent: ReturnIntentIn): Promise<void> {
-  forgetReturn();
+/** The kept pointer, whether or not its ten minutes are over, so the page it returns to can
+ * say so. Anything damaged or not ours is dropped. */
+export function waitingReturn(): ReturnPointer | null {
+  const raw = storage()?.getItem(STORAGE_KEY);
+  if (!raw) return null;
   try {
-    const kept = await keepReturnIntent(intent);
-    const pointer: ReturnPointer = {
-      handle: kept.handle,
-      action: intent.action,
-      destination: destinationOf(intent),
-      locale: intent.locale,
-      expiresAt: kept.expires_at,
-    };
-    storage()?.setItem(STORAGE_KEY, JSON.stringify(pointer));
+    const pointer: unknown = JSON.parse(raw);
+    if (isPointer(pointer)) return pointer;
   } catch {
-    forgetReturn();
+    // Not ours or damaged: drop it below.
   }
+  clearPointer();
+  return null;
+}
+
+/** The kept pointer while its ten minutes last. */
+export function pendingReturn(now: number = Date.now()): ReturnPointer | null {
+  const pointer = waitingReturn();
+  if (pointer && Date.parse(pointer.expiresAt) > now) return pointer;
+  if (pointer) clearPointer();
+  return null;
 }
 
 export type Redeemed = { kind: "intent"; intent: ReturnIntentOut } | { kind: "expired" };
 
-// A redemption until the page has put it back, so an effect React runs twice sees one result.
-const redemptions = new Map<string, Promise<Redeemed>>();
-
-function redemptionKey(action: ReturnAction, destination: string): string {
-  return `${action} ${destination}`;
+/** One redemption not yet claimed by its page. Only one exists at a time, for one handle and
+ * one account. It outlives a remount of its page, never the page itself. */
+interface Attempt {
+  action: ReturnAction;
+  destination: string;
+  userId: string;
+  expiresAt: number;
+  result: Promise<Redeemed>;
+  abort: AbortController;
 }
 
-/** The waiting action for this page, redeemed once. `null` when none waits here. */
-export function redeemReturn(action: ReturnAction, destination: string): Promise<Redeemed> | null {
-  const key = redemptionKey(action, destination);
-  const started = redemptions.get(key);
-  if (started) return started;
-  const pointer = pendingReturn();
-  if (!pointer || pointer.action !== action || pointer.destination !== destination) return null;
+let attempt: Attempt | null = null;
+// Bumped whenever a save in flight stops being wanted, so its late answer keeps nothing.
+let saveGeneration = 0;
+
+function abandonAttempt(): void {
+  attempt?.abort.abort();
+  attempt = null;
+}
+
+/** Drops the kept action and everything on its way: the pointer, a save not yet answered and
+ * a redemption not yet put back. Sign-out, a change of account, Back from the sign-in page and
+ * a newer action all end here. */
+export function forgetReturn(): void {
+  saveGeneration += 1;
+  abandonAttempt();
+  clearPointer();
+}
+
+/** A save still on its way is no longer wanted (the guest signed in meanwhile). */
+export function cancelReturnSave(): void {
+  saveGeneration += 1;
+}
+
+function pointerFrom(intent: ReturnIntentIn, handle: unknown, expiresAt: unknown): ReturnPointer | null {
+  const pointer = {
+    handle,
+    action: intent.action,
+    destination: returnDestination(intent.action, "listing_id" in intent ? intent.listing_id : null),
+    locale: intent.locale,
+    expiresAt,
+  };
+  return isPointer(pointer) ? pointer : null;
+}
+
+export type KeepOutcome = "kept" | "failed" | "superseded";
+
+/** Keeps the guest's chosen action before they leave for the sign-in page. `failed` keeps
+ * nothing, after a refusal or {@link RETURN_SAVE_TIMEOUT_MS} without an answer, so the page can
+ * leave the draft where it is; `superseded` means something newer took over meanwhile. */
+export async function rememberReturn(intent: ReturnIntentIn): Promise<KeepOutcome> {
   forgetReturn();
-  const redemption = redeemReturnIntent(pointer.handle).then(
-    (intent): Redeemed => ({ kind: "intent", intent }),
-    (): Redeemed => ({ kind: "expired" }),
-  );
-  redemptions.set(key, redemption);
-  return redemption;
+  const generation = saveGeneration;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), RETURN_SAVE_TIMEOUT_MS);
+  try {
+    const kept = await keepReturnIntent(intent, abort.signal);
+    if (generation !== saveGeneration) return "superseded";
+    const pointer = pointerFrom(intent, kept.handle, kept.expires_at);
+    if (!pointer) return "failed";
+    storage()?.setItem(STORAGE_KEY, JSON.stringify(pointer));
+    return "kept";
+  } catch {
+    return generation === saveGeneration ? "failed" : "superseded";
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-/** The page has put the action back: a later visit starts clean. */
-export function settleReturn(action: ReturnAction, destination: string): void {
-  redemptions.delete(redemptionKey(action, destination));
+/** The server's answer belongs to the pointer it was redeemed with. */
+function matchesPointer(intent: ReturnIntentOut, pointer: ReturnPointer): boolean {
+  return (
+    intent.action === pointer.action &&
+    intent.locale === pointer.locale &&
+    intent.destination === pointer.destination &&
+    returnDestination(intent.action, intent.listing_id) === pointer.destination
+  );
+}
+
+function redeem(pointer: ReturnPointer, abort: AbortController): Promise<Redeemed> {
+  const expired: Redeemed = { kind: "expired" };
+  if (Date.parse(pointer.expiresAt) <= Date.now()) return Promise.resolve(expired);
+  return redeemReturnIntent(pointer.handle, abort.signal).then(
+    (intent): Redeemed =>
+      matchesPointer(intent, pointer) && Date.parse(pointer.expiresAt) > Date.now() ? { kind: "intent", intent } : expired,
+    () => expired,
+  );
+}
+
+export interface Redemption {
+  result: Promise<Redeemed>;
+  /** Claims the result for the page, once. False when it was claimed or dropped meanwhile. */
+  settle(): boolean;
+}
+
+/** The waiting action for this page and this account, redeemed once. `null` when none waits
+ * here. A pointer whose ten minutes are over is reported as expired without asking. Asking
+ * again before the result is claimed (React's strict-mode repeat, or the page mounting again)
+ * shares the same redemption. */
+export function redeemReturn(action: ReturnAction, destination: string, userId: string): Redemption | null {
+  // Another account never receives it; another action on the page simply is not the one kept.
+  if (attempt && attempt.userId !== userId) abandonAttempt();
+  if (attempt && (attempt.action !== action || attempt.destination !== destination)) return null;
+  if (attempt && attempt.expiresAt <= Date.now()) {
+    abandonAttempt();
+    attempt = { action, destination, userId, expiresAt: 0, result: Promise.resolve({ kind: "expired" }), abort: new AbortController() };
+  }
+  if (!attempt) {
+    const pointer = waitingReturn();
+    if (!pointer || pointer.action !== action || pointer.destination !== destination) return null;
+    clearPointer();
+    const abort = new AbortController();
+    const expiresAt = Date.parse(pointer.expiresAt);
+    attempt = { action, destination, userId, expiresAt, result: redeem(pointer, abort), abort };
+  }
+  const mine = attempt;
+  return {
+    result: mine.result,
+    settle() {
+      if (attempt !== mine) return false;
+      attempt = null;
+      return true;
+    },
+  };
+}
+
+/** The tab is now on `path` (without its language): a redemption for any other page has been
+ * abandoned, and its answer, whenever it comes, is never shown. */
+export function leaveReturnPage(path: string): void {
+  if (attempt && attempt.destination !== path) abandonAttempt();
 }

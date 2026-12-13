@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { getCurrentSession } from "@/lib/api/listing-browser";
 import type { GoogleSignInState, UserOut } from "@/lib/api/types";
-import { forgetReturn } from "@/lib/return-intent";
+import { cancelReturnSave, forgetReturn } from "@/lib/return-intent";
 
 export interface Session {
   /** `undefined` until the session check answers, `null` for a guest. */
@@ -41,8 +41,10 @@ function createSessionStore() {
       return () => listeners.delete(listener);
     },
     setUser(next: UserOut | null) {
-      // 056 Demo B: a kept action never outlives the person who chose it.
+      // 056 Demo B: a kept action never outlives the person who chose it, and a save still
+      // on its way belongs to the guest who started it.
       if (snapshot.user && snapshot.user.id !== next?.id) forgetReturn();
+      else if (snapshot.user?.id !== next?.id) cancelReturnSave();
       publish({ ...snapshot, user: next, unavailable: false });
     },
     answer(user: UserOut | null, googleSignIn: GoogleSignInState) {
