@@ -8,8 +8,11 @@ import logging
 import statistics
 import threading
 import time
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import timedelta
+from typing import Any
 
 import jwt
 import pytest
@@ -24,7 +27,8 @@ from google_testkit import (
 )
 from listing.models import Outbox, SignInChallenge, User, UserIdentity
 from listing_testkit import sign_up
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
+from sqlalchemy.orm import Session
 from tb_common.session import SESSION_COOKIE
 
 USER_CREATED = "user.created"
@@ -144,6 +148,12 @@ def test_b1_email_sign_up_and_sign_in_still_work_with_google_on(client, google, 
         (None, None, "TurboBid member"),
         ("x" * 60, None, "x" * 40),
         ("D", "D", "TurboBid member"),
+        # Email-shaped before truncation: the address must not survive as its first 40.
+        ("a" * 45 + "@example.com", "Dana", "Dana"),
+        ("dana.levi @ example.com", None, "TurboBid member"),
+        # Unprintable text is not a name, and Postgres cannot store a NUL.
+        ("Dana\x00Levi", "Dana", "Dana"),
+        ("Dana\u200bLevi", None, "TurboBid member"),
     ],
 )
 def test_b1_display_name_follows_sign_up_rules_and_never_shows_the_email(
@@ -157,6 +167,98 @@ def test_b1_display_name_follows_sign_up_rules_and_never_shows_the_email(
 def test_b1_display_name_fallback_is_localized(client, google):
     resp = sign_in_with_google(client, google, locale="he", name=None, given_name=None)
     assert resp.json()["display_name"] == "משתמש TurboBid"
+
+
+@contextmanager
+def competing_registration_at_flush(compete: Callable[[], Any]) -> Iterator[list[Any]]:
+    """Runs `compete` to completion just before the Google registration flushes its new
+    user: the moment between the free-address check and the insert."""
+    fired = threading.Event()
+    results: list[Any] = []
+
+    def before_flush(session, flush_context, instances) -> None:
+        registering = any(
+            isinstance(row, User) and row.email == "dana.google@example.com" for row in session.new
+        )
+        if registering and not fired.is_set():
+            fired.set()
+            with ThreadPoolExecutor(1) as pool:
+                results.append(pool.submit(compete).result(30))
+
+    event.listen(Session, "before_flush", before_flush)
+    try:
+        yield results
+    finally:
+        event.remove(Session, "before_flush", before_flush)
+    assert fired.is_set()
+
+
+def _identity_subjects(db) -> list[str]:
+    db.expire_all()
+    return list(db.scalars(select(UserIdentity.subject)))
+
+
+@pytest.mark.parametrize("winner", ["email sign-up", "another Google account"])
+def test_b1_a_registration_race_at_the_insert_leaves_one_account(
+    client, google, db, make_client, caplog, winner
+):
+    caplog.set_level(logging.DEBUG)
+    rival = make_client()  # made here: a test client is entered and left on one thread
+    rival_challenge = start_challenge(rival)
+    competitors = {
+        "email sign-up": lambda: rival.post(
+            "/api/v1/users",
+            json={
+                "email": "dana.google@example.com",
+                "display_name": "Winner",
+                "password": "password123",
+            },
+        ),
+        "another Google account": lambda: post_credential(
+            rival,
+            rival_challenge,
+            google.credential(rival_challenge["nonce"], subject="another-subject"),
+        ),
+    }
+    challenge = start_challenge(client)
+    credential = google.credential(challenge["nonce"])
+    with competing_registration_at_flush(competitors[winner]) as results:
+        loser = post_credential(client, challenge, credential)
+    assert results[0].status_code in (200, 201), results[0].text
+    _assert_failed(loser, "account_link_required")
+    assert loser.status_code == 409
+    for private in ("dana.google", "duplicate", "constraint", "users_email"):
+        assert private not in loser.text.lower()
+    assert client.get("/api/v1/users/me").status_code == 401
+    expected_subjects = [] if winner == "email sign-up" else ["another-subject"]
+    assert _identity_subjects(db) == expected_subjects
+    assert _counts(db) == (1, len(expected_subjects), 1)  # one account, one subscription
+    for record in caplog.records:
+        rendered = f"{record.getMessage()} {record.__dict__}"
+        assert credential not in rendered
+        assert "dana.google@example.com" not in rendered
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "",
+        "   ",
+        "not-an-address",
+        "two@@example.com",
+        "dana@example",
+        "dana smith@example.com",
+        "d" * 243 + "@example.com",  # 255 characters, over the sign-up limit of 254
+    ],
+)
+def test_b2_an_unusable_verified_address_is_refused_before_storing(client, google, db, email):
+    _assert_failed(sign_in_with_google(client, google, email=email))
+    assert _counts(db) == (0, 0, 0)
+
+
+def test_b1_a_google_address_is_stored_like_a_sign_up_address(client, google):
+    sign_in_with_google(client, google, email="  Dana.Google@Example.COM ")
+    assert client.get("/api/v1/users/me").json()["email"] == "dana.google@example.com"
 
 
 # ---------- B2: every failed check ----------

@@ -258,17 +258,22 @@ def _account_for(db: Session, identity: GoogleIdentity, locale: str) -> User:
     )
     now = utcnow()
     db.add(user)
-    db.flush()
-    db.add(
-        UserIdentity(provider=PROVIDER, subject=identity.subject, user_id=user.id, created_at=now)
-    )
-    # Spec 009 NA-1: the worker subscribes the new address, once, as for an email sign-up.
-    add_event(db, USER_CREATED, {"user_id": str(user.id), "request_id": get_request_id()}, now)
     try:
+        # Another sign-up, by email or another Google account, may have taken the address
+        # since the check above: the insert fails and nothing of this attempt is kept.
+        db.flush()
+        db.add(
+            UserIdentity(
+                provider=PROVIDER, subject=identity.subject, user_id=user.id, created_at=now
+            )
+        )
+        # Spec 009 NA-1: the worker subscribes the new address, once, as for an email sign-up.
+        add_event(db, USER_CREATED, {"user_id": str(user.id), "request_id": get_request_id()}, now)
         db.commit()
-    except IntegrityError as exc:  # an email sign-up took the address meanwhile
+    except IntegrityError:
         db.rollback()
-        raise _link_required() from exc
+        # Not chained: the database error quotes the address.
+        raise _link_required() from None
     db.refresh(user)
     return user
 
@@ -282,9 +287,13 @@ def _link_required() -> ProblemError:
 
 
 def display_name_for(identity: GoogleIdentity, locale: str) -> str:
-    """Google's name under the sign-up rules (U-7.a), never the email address."""
+    """Google's name under the sign-up rules (U-7.a), never the email address. A name is
+    judged whole, before it is cut to length, so no part of an address can survive."""
     for candidate in (identity.name, identity.given_name):
-        name = " ".join((candidate or "").split())[:DISPLAY_NAME_MAX].strip()
-        if len(name) >= DISPLAY_NAME_MIN and "@" not in name:
+        name = " ".join((candidate or "").split())
+        if "@" in name or not name.isprintable():
+            continue
+        name = name[:DISPLAY_NAME_MAX].strip()
+        if len(name) >= DISPLAY_NAME_MIN:
             return name
     return FALLBACK_DISPLAY_NAME[locale]
