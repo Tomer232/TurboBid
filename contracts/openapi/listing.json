@@ -3694,17 +3694,106 @@
         "type": "object"
       },
       "ListingModelStatsOut": {
-        "description": "C-19: statistics about the listing's model in Israel, not about this car.",
+        "description": "C-19, spec 060: the car's Israeli registration cohort in the registry: cars of one make,\nmodel type, commercial name and manufacture year, first registered that year. About the\nmodel, never this car. A withheld figure is null; its denominator is always given.",
         "properties": {
           "built_at": {
-            "description": "When the statistics were built from the registry",
+            "description": "When the figures were published",
             "format": "date-time",
             "title": "Built At",
             "type": "string"
           },
           "car_count": {
+            "description": "Active cars in the cohort (at least 30)",
             "title": "Car Count",
             "type": "integer"
+          },
+          "car_count_change": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Signed change since previous_data_date",
+            "title": "Car Count Change"
+          },
+          "colour_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "white",
+                  "black",
+                  "grey",
+                  "silver",
+                  "blue",
+                  "red",
+                  "green",
+                  "brown",
+                  "beige",
+                  "yellow",
+                  "orange",
+                  "gold",
+                  "purple"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Most common registered colour family; null if sparse or tied",
+            "title": "Colour Code"
+          },
+          "colour_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour Count"
+          },
+          "colour_recognized": {
+            "description": "Cars whose colour maps to a known family",
+            "title": "Colour Recognized",
+            "type": "integer"
+          },
+          "commercial_name": {
+            "description": "The cohort's commercial name, upper case",
+            "title": "Commercial Name",
+            "type": "string"
+          },
+          "data_date": {
+            "description": "Registry load date of the figures",
+            "format": "date",
+            "title": "Data Date",
+            "type": "string"
+          },
+          "km_reading_count": {
+            "description": "Cars with a valid last-test reading",
+            "title": "Km Reading Count",
+            "type": "integer"
+          },
+          "km_unavailable_count": {
+            "description": "Cars with no usable reading otherwise",
+            "title": "Km Unavailable Count",
+            "type": "integer"
+          },
+          "leasing_or_rental_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of those, rows marked as originally leasing or rental",
+            "title": "Leasing Or Rental Count"
           },
           "leasing_or_rental_share": {
             "anyOf": [
@@ -3726,6 +3815,7 @@
                 "type": "null"
               }
             ],
+            "description": "Median valid reading, when not withheld",
             "title": "Median Last Test Km"
           },
           "median_owner_count": {
@@ -3737,20 +3827,123 @@
                 "type": "null"
               }
             ],
+            "description": "Median recorded ownership periods (start months, dealers included). Not distinct owners or the current hand",
             "title": "Median Owner Count"
           },
+          "median_test_age_months": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median calendar months from registration to that test, when not withheld",
+            "title": "Median Test Age Months"
+          },
+          "mileage_row_count": {
+            "description": "Cars with a mileage row: the leasing base",
+            "title": "Mileage Row Count",
+            "type": "integer"
+          },
+          "mileage_withheld_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_few_readings",
+                  "insufficient_comparable_readings"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why both mileage medians are null: too few valid readings, or readings whose lease/rental share is 20+ points from the matched rows' share",
+            "title": "Mileage Withheld Reason"
+          },
+          "model_type": {
+            "title": "Model Type",
+            "type": "string"
+          },
+          "no_test_count": {
+            "description": "Cars whose source mileage is zero (no test yet)",
+            "title": "No Test Count",
+            "type": "integer"
+          },
+          "open_recall_vehicles": {
+            "description": "Cars with an open record on the load date",
+            "title": "Open Recall Vehicles",
+            "type": "integer"
+          },
+          "previous_data_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The preceding published load date; null on the first publication or when the cohort was not published on it",
+            "title": "Previous Data Date"
+          },
           "recall_campaigns": {
+            "description": "Distinct open campaign ids, service campaigns included",
             "title": "Recall Campaigns",
+            "type": "integer"
+          },
+          "timeline_count": {
+            "description": "Cars with an ownership timeline",
+            "title": "Timeline Count",
+            "type": "integer"
+          },
+          "variant_car_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cars of this exact model code in the cohort; null under 30",
+            "title": "Variant Car Count"
+          },
+          "year": {
+            "description": "Manufacture year, which is also the first-registration year",
+            "title": "Year",
             "type": "integer"
           }
         },
         "required": [
+          "commercial_name",
+          "model_type",
+          "year",
           "car_count",
-          "recall_campaigns",
+          "variant_car_count",
+          "data_date",
+          "built_at",
+          "previous_data_date",
+          "car_count_change",
+          "km_reading_count",
+          "no_test_count",
+          "km_unavailable_count",
+          "mileage_withheld_reason",
           "median_last_test_km",
-          "leasing_or_rental_share",
+          "median_test_age_months",
+          "timeline_count",
           "median_owner_count",
-          "built_at"
+          "mileage_row_count",
+          "leasing_or_rental_count",
+          "leasing_or_rental_share",
+          "open_recall_vehicles",
+          "recall_campaigns",
+          "colour_code",
+          "colour_count",
+          "colour_recognized"
         ],
         "title": "ListingModelStatsOut",
         "type": "object"
@@ -4273,6 +4466,17 @@
             ],
             "title": "Finished At"
           },
+          "model_stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelStatsPublicationOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while running or for a run before spec 060"
+          },
           "results": {
             "additionalProperties": {
               "$ref": "#/components/schemas/DatasetResultOut"
@@ -4524,10 +4728,112 @@
         "type": "object"
       },
       "ModelStatsOut": {
+        "description": "G-13, spec 060: one model key's published comparison, for agent-service.",
         "properties": {
+          "built_at": {
+            "description": "When the figures were published",
+            "format": "date-time",
+            "title": "Built At",
+            "type": "string"
+          },
           "car_count": {
+            "description": "Active cars in the cohort (at least 30)",
             "title": "Car Count",
             "type": "integer"
+          },
+          "car_count_change": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Signed change since previous_data_date",
+            "title": "Car Count Change"
+          },
+          "colour_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "white",
+                  "black",
+                  "grey",
+                  "silver",
+                  "blue",
+                  "red",
+                  "green",
+                  "brown",
+                  "beige",
+                  "yellow",
+                  "orange",
+                  "gold",
+                  "purple"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Most common registered colour family; null if sparse or tied",
+            "title": "Colour Code"
+          },
+          "colour_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour Count"
+          },
+          "colour_recognized": {
+            "description": "Cars whose colour maps to a known family",
+            "title": "Colour Recognized",
+            "type": "integer"
+          },
+          "commercial_name": {
+            "description": "The cohort's commercial name, upper case",
+            "title": "Commercial Name",
+            "type": "string"
+          },
+          "data_date": {
+            "description": "Registry load date of the figures",
+            "format": "date",
+            "title": "Data Date",
+            "type": "string"
+          },
+          "fresh_until": {
+            "description": "Last day the figures may be used; later reads answer 404 no_stats",
+            "format": "date",
+            "title": "Fresh Until",
+            "type": "string"
+          },
+          "km_reading_count": {
+            "description": "Cars with a valid last-test reading",
+            "title": "Km Reading Count",
+            "type": "integer"
+          },
+          "km_unavailable_count": {
+            "description": "Cars with no usable reading otherwise",
+            "title": "Km Unavailable Count",
+            "type": "integer"
+          },
+          "leasing_or_rental_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of those, rows marked as originally leasing or rental",
+            "title": "Leasing Or Rental Count"
           },
           "leasing_or_rental_share": {
             "anyOf": [
@@ -4553,6 +4859,7 @@
                 "type": "null"
               }
             ],
+            "description": "Median valid reading, when not withheld",
             "title": "Median Last Test Km"
           },
           "median_owner_count": {
@@ -4564,32 +4871,199 @@
                 "type": "null"
               }
             ],
+            "description": "Median recorded ownership periods (start months, dealers included). Not distinct owners or the current hand",
             "title": "Median Owner Count"
+          },
+          "median_test_age_months": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median calendar months from registration to that test, when not withheld",
+            "title": "Median Test Age Months"
+          },
+          "mileage_row_count": {
+            "description": "Cars with a mileage row: the leasing base",
+            "title": "Mileage Row Count",
+            "type": "integer"
+          },
+          "mileage_withheld_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_few_readings",
+                  "insufficient_comparable_readings"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why both mileage medians are null: too few valid readings, or readings whose lease/rental share is 20+ points from the matched rows' share",
+            "title": "Mileage Withheld Reason"
           },
           "model_code": {
             "title": "Model Code",
             "type": "string"
           },
+          "model_type": {
+            "title": "Model Type",
+            "type": "string"
+          },
+          "no_test_count": {
+            "description": "Cars whose source mileage is zero (no test yet)",
+            "title": "No Test Count",
+            "type": "integer"
+          },
+          "open_recall_vehicles": {
+            "description": "Cars with an open record on the load date",
+            "title": "Open Recall Vehicles",
+            "type": "integer"
+          },
+          "previous_data_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The preceding published load date; null on the first publication or when the cohort was not published on it",
+            "title": "Previous Data Date"
+          },
           "recall_campaigns": {
+            "description": "Distinct open campaign ids, service campaigns included",
             "title": "Recall Campaigns",
             "type": "integer"
           },
+          "timeline_count": {
+            "description": "Cars with an ownership timeline",
+            "title": "Timeline Count",
+            "type": "integer"
+          },
+          "variant_car_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cars of this exact model code in the cohort; null under 30",
+            "title": "Variant Car Count"
+          },
           "year": {
+            "description": "Manufacture year, which is also the first-registration year",
             "title": "Year",
             "type": "integer"
           }
         },
         "required": [
-          "make_code",
-          "model_code",
+          "commercial_name",
+          "model_type",
           "year",
           "car_count",
-          "recall_campaigns",
+          "variant_car_count",
+          "data_date",
+          "built_at",
+          "previous_data_date",
+          "car_count_change",
+          "km_reading_count",
+          "no_test_count",
+          "km_unavailable_count",
+          "mileage_withheld_reason",
           "median_last_test_km",
+          "median_test_age_months",
+          "timeline_count",
+          "median_owner_count",
+          "mileage_row_count",
+          "leasing_or_rental_count",
           "leasing_or_rental_share",
-          "median_owner_count"
+          "open_recall_vehicles",
+          "recall_campaigns",
+          "colour_code",
+          "colour_count",
+          "colour_recognized",
+          "make_code",
+          "model_code",
+          "fresh_until"
         ],
         "title": "ModelStatsOut",
+        "type": "object"
+      },
+      "ModelStatsPublicationOut": {
+        "description": "Spec 060 RI-3: whether a run published model comparisons.",
+        "properties": {
+          "cohorts": {
+            "title": "Cohorts",
+            "type": "integer"
+          },
+          "data_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Date"
+          },
+          "duration_s": {
+            "title": "Duration S",
+            "type": "number"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "run_not_ok",
+                  "inputs_not_loaded",
+                  "mixed_data_dates",
+                  "older_than_published",
+                  "build_failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "published",
+              "skipped",
+              "refused",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "variant_keys": {
+            "title": "Variant Keys",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "data_date",
+          "cohorts",
+          "variant_keys",
+          "duration_s"
+        ],
+        "title": "ModelStatsPublicationOut",
         "type": "object"
       },
       "MyBidOut": {
@@ -5091,6 +5565,17 @@
               }
             ],
             "title": "Car"
+          },
+          "model_stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListingModelStatsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spec 060: about the car's model, not this car"
           },
           "outcome": {
             "$ref": "#/components/schemas/LookupOutcome"
@@ -5928,6 +6413,17 @@
             },
             "title": "Missing",
             "type": "array"
+          },
+          "model_stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListingModelStatsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spec 060: for a new car only; about the model, not this car"
           },
           "problems": {
             "items": {
@@ -11828,7 +12324,7 @@
     },
     "/internal/v1/registry/model-stats": {
       "get": {
-        "description": "G-13: one model's statistics, for agent-service. Models under 30 cars have none.",
+        "description": "G-13, spec 060: one model key's published comparison, for agent-service. A key with no\npublishable cohort, an ambiguous key, a pre-060 row and an expired one all have none.",
         "operationId": "model_stats_internal_v1_registry_model_stats_get",
         "parameters": [
           {

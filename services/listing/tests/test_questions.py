@@ -17,6 +17,7 @@ from typing import Any
 
 import httpx
 import pytest
+from comparison_testkit import add_published_stats
 from listing.agent_client import AgentClient
 from listing.auction_answers import auction_intent
 from listing.documents import MAX_DOCUMENTS
@@ -29,11 +30,13 @@ from listing.models import (
     ListingStatusEvent,
     ListPrice,
     ModelSpec,
+    ModelStats,
     Outbox,
     Question,
     Recall,
 )
 from listing.questions import NEXT_STATUSES, can_move, store_answer
+from listing.registry import today_utc
 from listing.schemas import MAX_CATALOGUE_FIELDS, AnswerResult
 from listing_testkit import (
     add_document,
@@ -43,7 +46,7 @@ from listing_testkit import (
     sign_up,
     transition,
 )
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 AGENT_CONTRACT = Path(__file__).resolve().parents[3] / "contracts" / "openapi" / "agent.json"
@@ -382,6 +385,7 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
     assert sent["listing"] == {
         "id": listing["id"],
         "model_key": {"make_code": "413", "model_code": "1092", "year": 2019},
+        "model_stats_date": None,
         "document_revisions": {},
     }
     assert {f["source"] for f in sent["facts"]} == {"registry", "seller"}
@@ -395,6 +399,24 @@ def test_ac2_request_holds_only_what_a_buyer_may_see(client, add_vehicle, buyer,
     assert "nudges" not in flat
     # A fact's status as a JSON value; the rule id `seller.mileage_unverified` may be sent.
     assert '"unverified"' not in flat
+
+
+def test_060_ac4_question_names_the_served_comparison_date(
+    client, add_vehicle, buyer, agent, engine, db
+):
+    """Spec 060 RI-5: agent-service may use a model statistics chunk only of the comparison
+    served now; an expired publication sends no date, so no model chunk is searched."""
+    listing = live_listing(client, add_vehicle)
+    add_published_stats(engine, today_utc())
+    agent.body = ANSWERED
+    assert ask(buyer, listing["id"]).status_code == 201
+    assert agent.requests[-1]["listing"]["model_stats_date"] == today_utc().isoformat()
+
+    db.execute(delete(ModelStats))
+    db.commit()
+    add_published_stats(engine, today_utc() - timedelta(days=4))
+    assert ask(buyer, listing["id"], "Any recalls?").status_code == 201
+    assert agent.requests[-1]["listing"]["model_stats_date"] is None
 
 
 def test_spec030_ac4_ac5_the_fuel_fact_is_sent_and_an_answer_citing_it_is_kept(

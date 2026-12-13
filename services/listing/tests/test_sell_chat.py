@@ -14,9 +14,11 @@ from typing import Any
 
 import httpx
 import pytest
+from comparison_testkit import add_published_stats
 from listing import sell_chat
 from listing.agent_client import AgentClient
 from listing.models import Mileage, PlateStatusRow, SellRequest
+from listing.registry import today_utc
 from listing_testkit import (
     close_now,
     create_listing,
@@ -139,6 +141,27 @@ def test_ac10_empty_text_makes_no_agent_call(client, agent, add_vehicle):
     body = answer(turn(client, "   ", draft={"plate": PLATE}))
     assert agent.field_requests == []
     assert body["draft"] == {"plate": PLATE}
+
+
+def test_060_ac4_a_new_car_turn_carries_the_comparison(client, agent, add_vehicle, engine):
+    """Spec 060 RI-4: a valid new-car turn carries the model comparison beside the card; a
+    turn about the seller's own listing does not, and nothing goes into the draft."""
+    add_vehicle(PLATE)
+    sign_up(client)
+    body = answer(turn(client, "", draft={"plate": PLATE}))
+    assert body["model_stats"] is None
+
+    add_published_stats(engine, today_utc())
+    body = answer(turn(client, "", draft={"plate": PLATE}))
+    assert (body["model_stats"]["commercial_name"], body["model_stats"]["car_count"]) == (
+        "COROLLA",
+        1234,
+    )
+    assert "model_stats" not in json.dumps(body["draft"])
+
+    listing_id = create_listing(client, PLATE)["id"]
+    own = answer(turn(client, "", listing_id=listing_id))
+    assert own["listing"]["id"] == listing_id and own["model_stats"] is None
 
 
 def test_ac10_model_values_replace_the_same_fields_of_the_draft(client, agent, add_vehicle):
