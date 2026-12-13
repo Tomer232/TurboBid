@@ -85,7 +85,8 @@ TOOLS: list[dict[str, Any]] = [
         "name": "ask_seller",
         "description": (
             "Report that the sources leave something unanswered. Name the document type "
-            "that would answer it, if one would. Give your final answer after this call."
+            "that would answer it, if one would; only the seller sees it. Give your final "
+            "answer after this call."
         ),
         "input_schema": {
             "type": "object",
