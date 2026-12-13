@@ -1,49 +1,74 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { getMe } from "@/lib/api/listing-browser";
+import { getCurrentSession } from "@/lib/api/listing-browser";
 import type { UserOut } from "@/lib/api/types";
+import { forgetReturn } from "@/lib/return-intent";
 
 export interface Session {
-  /** `undefined` until the first answer from `/users/me`, `null` when signed out. */
+  /** `undefined` until the session check answers, `null` for a guest. */
   user: UserOut | null | undefined;
+  /** The session check failed: the service is unreachable, not a guest (ADR 015). */
+  unavailable?: boolean;
   setUser: (user: UserOut | null) => void;
 }
 
-export const SessionContext = createContext<Session>({ user: undefined, setUser: () => {} });
+export const SessionContext = createContext<Session>({ user: undefined, unavailable: false, setUser: () => {} });
+
+interface SessionSnapshot {
+  user: Session["user"];
+  unavailable: boolean;
+}
+
+const UNKNOWN: SessionSnapshot = { user: undefined, unavailable: false };
 
 // A route transition can replay an older React state update. Keep one snapshot per
 // provider so React rechecks the session before committing a protected destination.
 function createSessionStore() {
-  let user: Session["user"];
+  let snapshot = UNKNOWN;
   const listeners = new Set<() => void>();
+  function publish(next: SessionSnapshot) {
+    snapshot = next;
+    listeners.forEach((notify) => notify());
+  }
   return {
-    getSnapshot: () => user,
+    getSnapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     setUser(next: UserOut | null) {
-      user = next;
-      listeners.forEach((notify) => notify());
+      // 056 Demo B: a kept action never outlives the person who chose it.
+      if (snapshot.user && snapshot.user.id !== next?.id) forgetReturn();
+      publish({ user: next, unavailable: false });
+    },
+    markUnavailable() {
+      publish({ user: undefined, unavailable: true });
     },
   };
 }
 
-/** Who is signed in, asked once per page load. The session cookie itself is never read
- * here (UI-4): `/users/me` answers 401 when there is none. */
+/** Who is signed in, asked once per page load with ADR 015's session check, which answers a
+ * guest with `null` instead of a 401. The cookies themselves are never read here (UI-4). */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [store] = useState(createSessionStore);
-  const user = useSyncExternalStore(store.subscribe, store.getSnapshot, () => undefined);
+  const { user, unavailable } = useSyncExternalStore(store.subscribe, store.getSnapshot, () => UNKNOWN);
 
   useEffect(() => {
     // A sign-in or sign-out while this request is in flight takes precedence.
-    void getMe().catch(() => null).then((initial) => {
-      if (store.getSnapshot() === undefined) store.setUser(initial);
-    });
+    void getCurrentSession().then(
+      (session) => {
+        if (store.getSnapshot().user === undefined) store.setUser(session.user);
+      },
+      () => {
+        if (store.getSnapshot().user === undefined) store.markUnavailable();
+      },
+    );
   }, [store]);
 
-  return <SessionContext.Provider value={{ user, setUser: store.setUser }}>{children}</SessionContext.Provider>;
+  return (
+    <SessionContext.Provider value={{ user, unavailable, setUser: store.setUser }}>{children}</SessionContext.Provider>
+  );
 }
 
 export function useSession(): Session {

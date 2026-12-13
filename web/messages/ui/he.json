@@ -610,7 +610,9 @@
     "history_empty": "עדיין אין הצעות.",
     "history_bidder": "מציע",
     "history_amount": "סכום",
-    "history_time": "זמן"
+    "history_time": "זמן",
+    "return_review": "ההצעה שלך חזרה לבדיקה. שום דבר לא נשלח.",
+    "return_minimum_changed": "ההצעה המינימלית השתנתה בזמן הכניסה. כדאי לבדוק את הסכום לפני שמציעים."
   },
   "outcome": {
     "sold": "נמכר ב-<ltr>{price}</ltr> ל<foreign>{name}</foreign>.",
@@ -630,7 +632,16 @@
     "sign_up_submit": "יצירת חשבון",
     "submitting": "שולח",
     "no_account": "חדשים כאן? <link>יצירת חשבון</link>",
-    "have_account": "כבר יש לך חשבון? <link>כניסה</link>"
+    "have_account": "כבר יש לך חשבון? <link>כניסה</link>",
+    "or": "או",
+    "google_sending": "מתחברים עם Google…",
+    "google_slow": "זה לוקח יותר זמן מהרגיל. אפשר לנסות שוב או להיכנס עם אימייל.",
+    "google_retry": "לנסות שוב עם Google",
+    "google_blocked": "הכניסה עם Google לא עובדת בדפדפן הזה. אפשר להיכנס עם אימייל, או <link>לפתוח את הדף בדפדפן</link>.",
+    "link_title": "לקשר את חשבון ה-Google?",
+    "link_text": "כתובת ה-Google שלך שייכת לחשבון הזה. אפשר לקשר את Google כדי להיכנס איתו בפעם הבאה.",
+    "link_skip": "לא עכשיו",
+    "return_expired": "לא הצלחנו להחזיר את הפעולה הקודמת. שום דבר לא נשלח."
   },
   "errors": {
     "unknown": "משהו השתבש.",
@@ -693,7 +704,13 @@
     "my_listings_link": "למודעות שלי",
     "unsupported_image": "אפשר לקרוא רק תמונה בפורמט JPG או PNG.",
     "unreadable_image": "לא הצלחנו לפתוח את התמונה. אפשר לנסות תמונה אחרת, או להקליד את מספר הרכב.",
-    "payload_too_large": "הקובץ גדול מדי."
+    "payload_too_large": "הקובץ גדול מדי.",
+    "google_sign_in_failed": "הכניסה עם Google לא הצליחה. אפשר לנסות שוב או להיכנס עם אימייל.",
+    "account_link_required": "כבר יש חשבון עם האימייל הזה. יש להיכנס עם הסיסמה שלו למטה, ואז אפשר לקשר את Google.",
+    "provider_unavailable": "הכניסה עם Google לא זמינה כרגע. אפשר להיכנס עם אימייל.",
+    "identity_taken": "חשבון ה-Google הזה כבר מקושר לחשבון TurboBid אחר.",
+    "identity_already_linked": "החשבון הזה כבר מקושר לחשבון Google אחר.",
+    "origin_rejected": "הבקשה לא הגיעה מ-TurboBid. יש לטעון מחדש את הדף ולנסות שוב."
   },
   "field_errors": {
     "invalid": "הערך לא תקין.",
@@ -1053,7 +1070,8 @@
     "save_changes": "שמירת השינויים",
     "saving": "שומרים",
     "saved": "השינויים נשמרו.",
-    "rate_limited_wait": "שלחת הרבה הודעות בשעה האחרונה. אפשר לנסות שוב בעוד {minutes, plural, one {דקה} other {# דקות}}."
+    "rate_limited_wait": "שלחת הרבה הודעות בשעה האחרונה. אפשר לנסות שוב בעוד {minutes, plural, one {דקה} other {# דקות}}.",
+    "return_review": "ההודעה שלך חזרה לתיבה. אפשר לשלוח אותה כדי להמשיך במכירה."
   },
   "seller": {
     "page_title": "המודעה שלך",
@@ -1307,7 +1325,8 @@
     "shown_count": "{shown} מתוך {total, plural, one {שאלה אחת} other {# שאלות}}",
     "show_more": "{count, plural, one {עוד שאלה אחת} other {עוד # שאלות}}",
     "more_sources": "{count, plural, one {עוד מקור אחד} other {עוד # מקורות}}",
-    "fewer_sources": "פחות מקורות"
+    "fewer_sources": "פחות מקורות",
+    "return_review": "השאלה שלך חזרה לתיבה. אפשר לבדוק אותה ולשלוח כשמוכנים."
   },
   "question_language": {
     "not_provided": "אין מידע במודעה.",

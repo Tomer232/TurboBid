@@ -1,15 +1,16 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
+import { ReturnLink } from "@/components/auth/ReturnLink";
 import { TimeLeftText } from "@/components/listing/TimeLeftText";
 import { useSession } from "@/components/session/SessionProvider";
+import { useReturnedIntent } from "@/components/session/useReturnedIntent";
 import { Ltr } from "@/components/text/Bidi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
-import { Link } from "@/i18n/navigation";
 import type { BidOut, BidPlacedOut, ListingDetailOut } from "@/lib/api/types";
 import { isLastHour, timeLeft } from "@/lib/time-left";
 import { cn } from "@/lib/utils";
@@ -49,15 +50,20 @@ interface PlaceBidProps {
 }
 
 /** CP-8, B-6.a: "Place bid" for a signed-in buyer; a way back here for a visitor; nothing to
- * bid with for the seller. */
+ * bid with for the seller. 056 Demo B: the visitor's way back keeps the bid it saw (the minimum)
+ * and reopens it here for review after sign-in. */
 function PlaceBid({ listing, expanded, onToggle }: PlaceBidProps) {
   const t = useTranslations("auction");
+  const locale = useLocale();
   const { user } = useSession();
   if (user === undefined) return null;
   if (user === null) {
+    const intent = { action: "bid", locale, listing_id: listing.id, amount: listing.minimum_bid } as const;
     return (
       <Button asChild className={PLACE_BID}>
-        <Link href={{ pathname: "/sign-in", query: { next: `/listings/${listing.id}` } }}>{t("sign_in_to_bid")}</Link>
+        <ReturnLink intent={intent} next={`/listings/${listing.id}`}>
+          {t("sign_in_to_bid")}
+        </ReturnLink>
       </Button>
     );
   }
@@ -86,11 +92,27 @@ interface PriceBarProps {
  * every visitor and after the auction closed too. */
 export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
   const t = useTranslations("auction");
+  const authText = useTranslations("auth");
   const formats = useFormats();
   const { listing, bids, nowMs, refresh, applyBid } = useLiveListing(initialListing, initialBids);
+  const { user } = useSession();
   const [panel, setPanel] = useState<Panel>(null);
+  // 056 Demo B: the bid a visitor chose before signing in, back for review, never placed.
+  const [returnedBid, setReturnedBid] = useState<number | null>(null);
+  const [returnExpired, setReturnExpired] = useState(false);
   const live = listing.status === "live";
   const left = live && listing.ends_at ? timeLeft(listing.ends_at, nowMs) : null;
+
+  useReturnedIntent("bid", `/listings/${listing.id}`, (redeemed) => {
+    if (redeemed.kind === "expired") {
+      setReturnExpired(true);
+      return;
+    }
+    // A closed auction shows its outcome, and a seller never bids on their own car.
+    if (redeemed.intent.amount === null || !live || user?.id === listing.seller.id) return;
+    setReturnedBid(redeemed.intent.amount);
+    setPanel("bid");
+  });
 
   function toggle(wanted: Panel) {
     setPanel((open) => (open === wanted ? null : wanted));
@@ -152,10 +174,20 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
           )}
         </div>
       </Card>
+      {returnExpired && (
+        <p role="status" className="type-body-sm text-ink-muted">
+          {authText("return_expired")}
+        </p>
+      )}
       {/* CP-8: the bid form and the history, under the bar. */}
       <Card id={PANEL_ID} className="gap-6 border-ink px-6 py-4 max-md:px-4" hidden={panel === null}>
         {panel === "bid" && live && (
-          <BidForm listingId={listing.id} minimumBid={listing.minimum_bid} onBidPlaced={onBidPlaced} />
+          <BidForm
+            listingId={listing.id}
+            minimumBid={listing.minimum_bid}
+            returnedAmount={returnedBid}
+            onBidPlaced={onBidPlaced}
+          />
         )}
         <BidHistory bids={bids} />
       </Card>

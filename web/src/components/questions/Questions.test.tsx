@@ -360,7 +360,8 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
       `/en/sign-in?next=${encodeURIComponent(`/listings/${LISTING_IDS.live}`)}`,
     );
     expect(screen.getByLabelText("Ask about this car")).toHaveValue("Were there claims?");
-    expect(fetchMock).not.toHaveBeenCalled();
+    // 056 Demo B: the only request is the inline Google button's sign-in challenge.
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(["/api/listing/sessions/google/challenges"]);
   });
 
   it.each([
