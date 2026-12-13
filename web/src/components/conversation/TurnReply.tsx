@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { MouseEvent } from "react";
 import { SearchGuidance } from "@/components/find/SearchGuidance";
 import { AuctionReply } from "@/components/questions/AuctionReply";
 import { NotProvided } from "@/components/questions/NotProvided";
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import type { ComparisonTurn, QuestionTurn, SearchAction, SearchTurn, Turn } from "@/lib/conversation";
 import { ComparisonTable } from "./ComparisonTable";
+import { useConversation } from "./ConversationProvider";
 
 // The quiet inline links under a reply.
 const REPLY_ACTIONS = "type-body-sm flex flex-wrap gap-x-4 gap-y-1";
@@ -35,9 +37,15 @@ function SearchReply({ turn, onRestore }: { turn: SearchTurn; onRestore: (turn: 
   );
 }
 
+/** A click that follows the link in this tab; a modified or middle click opens it elsewhere. */
+function followsInThisTab(event: MouseEvent): boolean {
+  return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
 /** §6: the reply to a question about one car, with its links to that car, whatever page shows. */
 function QuestionReply({ turn }: { turn: QuestionTurn }) {
   const t = useTranslations();
+  const { showQuestionSource } = useConversation();
   const carPath = `/listings/${turn.listingId}`;
   if (turn.status === "pending") return <p className="text-ink-muted">{t("questions.asking")}</p>;
   if (turn.status === "refused" && turn.problem) return <QuestionProblem problem={turn.problem} />;
@@ -57,7 +65,14 @@ function QuestionReply({ turn }: { turn: QuestionTurn }) {
         <NotProvided language={question.language} answeredInPart={question.status === "partly_answered"} />
       )}
       <p className={REPLY_ACTIONS}>
-        <Link href={`${carPath}#${questionAnchor(question.id)}`}>{t("questions.see_in_list")}</Link>
+        <Link
+          href={`${carPath}#${questionAnchor(question.id)}`}
+          onClick={(event) => {
+            if (followsInThisTab(event)) showQuestionSource(turn.listingId, question.id, event.currentTarget.href);
+          }}
+        >
+          {t("questions.see_in_list")}
+        </Link>
       </p>
     </div>
   );
