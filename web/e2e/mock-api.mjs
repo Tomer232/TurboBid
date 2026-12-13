@@ -3,7 +3,8 @@
 // and the seller's listings in memory. Listings are kept in their seller's shape: the seller gets
 // that view, anyone else the public one. POST /__reset restores the fixtures, with `extraLive`
 // more live cars when asked; GET /__calls lists the PATCH /users/me calls; GET /__bid_calls
-// lists the amount of every bid request, accepted or not. POST /__evaluate stands in for a
+// lists the amount of every bid request, accepted or not; GET /__listing_reads lists each
+// GET of a listing path with its query (spec 059 B3, no fan-out). POST /__evaluate stands in for a
 // later 051 evaluation of a listing (spec 051e browser tests).
 import { createServer } from "node:http";
 import {
@@ -144,6 +145,7 @@ function reset({
     questions: liveListingQuestions(now),
     users: USERS.map((user) => ({ ...user })),
     languageCalls: [],
+    listingReads: [],
     bidCalls: [],
     checkingReads: {},
     documentReads: new Map(),
@@ -1084,9 +1086,11 @@ async function route(request, response) {
   }
   if (path === "/__calls") return send(response, 200, state.languageCalls);
   if (path === "/__bid_calls") return send(response, 200, state.bidCalls);
+  if (path === "/__listing_reads") return send(response, 200, state.listingReads);
   if (!path.startsWith(PREFIX)) return problem(response, 404, "not_found");
   const apiPath = path.slice(PREFIX.length);
   const user = sessionUser(request);
+  if (method === "GET" && apiPath.startsWith("/listings")) state.listingReads.push(`${apiPath}${url.search}`);
 
   if (apiPath === "/listings" && method === "GET") return browse(url, response);
   if (apiPath === "/listings/find" && method === "POST") return find(request, response);

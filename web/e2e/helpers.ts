@@ -74,6 +74,11 @@ export async function languageCalls(request: APIRequestContext): Promise<{ local
 }
 
 /** Every bid request the mock API received since the last reset, accepted or not. */
+/** Spec 059 B3: every listing GET the mock API answered since the last reset, with its query. */
+export async function listingReads(request: APIRequestContext): Promise<string[]> {
+  return (await request.get(`${MOCK_API_URL}/__listing_reads`)).json();
+}
+
 export async function bidCalls(request: APIRequestContext): Promise<{ listing_id: string; amount: number }[]> {
   return (await request.get(`${MOCK_API_URL}/__bid_calls`)).json();
 }
