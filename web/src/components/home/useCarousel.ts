@@ -31,28 +31,32 @@ export interface Carousel {
   show: (index: number) => void;
   previous: () => void;
   next: () => void;
+  /** 059C CC-1: stops the rotation for good, as the page leaves for the shown car. */
+  pause: () => void;
   holdHandlers: HoldHandlers;
 }
 
-/** RV-4: which of `count` items shows. It moves on every 5 seconds, except while it is held,
- * while the tab is hidden, and never under reduced motion. */
-export function useCarousel(count: number): Carousel {
-  const [index, setIndex] = useState(0);
+/** RV-4: which of `count` items shows, from `initialIndex`. It moves on every 5 seconds, except
+ * while it is held, while the tab is hidden, after a pause, and never under reduced motion. */
+export function useCarousel(count: number, initialIndex: number | (() => number) = 0): Carousel {
+  const [index, setIndex] = useState(initialIndex);
+  const [paused, setPaused] = useState(false);
   const [pointedAt, setPointedAt] = useState(false);
   const [focused, setFocused] = useState(false);
   const tabHidden = useTabHidden();
 
   useEffect(() => {
-    if (count < 2 || pointedAt || focused || tabHidden || prefersReducedMotion()) return;
+    if (count < 2 || paused || pointedAt || focused || tabHidden || prefersReducedMotion()) return;
     const timer = setTimeout(() => setIndex((shown) => (shown + 1) % count), ADVANCE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [index, count, pointedAt, focused, tabHidden]);
+  }, [index, count, paused, pointedAt, focused, tabHidden]);
 
   return {
     index,
     show: setIndex,
     previous: () => setIndex((index - 1 + count) % count),
     next: () => setIndex((index + 1) % count),
+    pause: () => setPaused(true),
     holdHandlers: {
       onPointerEnter: () => setPointedAt(true),
       onPointerLeave: () => setPointedAt(false),
