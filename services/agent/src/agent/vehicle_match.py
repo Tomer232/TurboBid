@@ -56,6 +56,22 @@ def compare_model_family(expected: str, observed: str, make: str | None) -> Comp
     return "conflict"
 
 
+def compare_observed_families(
+    first: str, first_make: str | None, second: str, second_make: str | None
+) -> Comparison:
+    """Two photos' readings of the family when the registry has none. Either may carry trim
+    words the other lacks ("Q3 Sportback", "Q3 S Line"), so they conflict only when the
+    family's first word differs ("Q3", "Q5")."""
+    first_words = _family_words(first, first_make)
+    second_words = _family_words(second, second_make)
+    if not first_words or not second_words:
+        return "uncertain"
+    if first_words[0] != second_words[0]:
+        return "conflict"
+    shorter = min(len(first_words), len(second_words))
+    return "compatible" if first_words[:shorter] == second_words[:shorter] else "uncertain"
+
+
 def _paint(label: str) -> tuple[str, str | None]:
     shade, _, base = label.partition(" ")
     if base and shade in PAINT_SHADES:

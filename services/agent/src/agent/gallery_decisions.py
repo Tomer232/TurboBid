@@ -3,7 +3,9 @@
 The model only describes each photo. These rules decide, in the order J1 sets: is it a car
 or a genuine vehicle detail, do make, model family and paint agree with the registry, does a
 reference exterior qualify on its own, and is every other photo explicitly linked to one.
-A field counts only when the model's check and the deterministic comparison agree.
+A field counts only when the model's check and the deterministic comparison agree. Where the
+registry lacks a field, photos are compared with the references instead: a clearly different
+reading is held for review, never treated as a registry match or conflict.
 Uncertainty asks for a better photo or a review; it never becomes a conflict.
 """
 
@@ -35,7 +37,13 @@ from agent.photo_evidence import (
     Role,
     ShotType,
 )
-from agent.vehicle_match import Comparison, compare_make, compare_model_family, compare_paint
+from agent.vehicle_match import (
+    Comparison,
+    compare_make,
+    compare_model_family,
+    compare_observed_families,
+    compare_paint,
+)
 
 ModelCheck = Literal["match", "conflict", "unknown", "not_visible"]
 # Why a paint reading did not become a plain match or conflict.
@@ -253,6 +261,59 @@ def _first_pass(draft: _Draft, vehicle: ExpectedVehicle) -> None:
         draft.settle("accepted", ["plate_check_required"] if draft.plate_required else [], "none")
 
 
+def _body_paint(observation: PhotoObservation) -> PaintLabel | None:
+    return None if observation.shot_type == "interior" else observation.paint
+
+
+def _disagrees(first: PhotoObservation, second: PhotoObservation, vehicle: ExpectedVehicle) -> bool:
+    """Whether two photos name clearly different values for a field the registry lacks. An
+    absent reading, a less specific family or a trim suffix is no disagreement; known fields
+    are compared with the registry instead."""
+    makes = (
+        vehicle.make is None
+        and first.make is not None
+        and second.make is not None
+        and compare_make(first.make, second.make) == "conflict"
+    )
+    families = (
+        vehicle.model_family is None
+        and first.model_family is not None
+        and second.model_family is not None
+        and compare_observed_families(
+            first.model_family,
+            vehicle.make or first.make,
+            second.model_family,
+            vehicle.make or second.make,
+        )
+        == "conflict"
+    )
+    first_paint, second_paint = _body_paint(first), _body_paint(second)
+    paints = (
+        vehicle.paint is None
+        and first_paint is not None
+        and second_paint is not None
+        and compare_paint(first_paint, second_paint) == "conflict"
+    )
+    return makes or families or paints
+
+
+def _hold_contradictory_references(drafts: Sequence[_Draft], vehicle: ExpectedVehicle) -> None:
+    """Reference candidates that contradict each other where the registry is silent leave no
+    authority to pick one: hold each for review, whatever the order, majority or plate."""
+    candidates = [draft for draft in drafts if draft.role == "reference"]
+    held = [
+        draft
+        for draft in candidates
+        if any(
+            other is not draft and _disagrees(draft.observation, other.observation, vehicle)
+            for other in candidates
+        )
+    ]
+    for draft in held:
+        draft.role, draft.plate_required = "none", False
+        draft.settle("unclear", ["contradictory_cues"], "retake")
+
+
 def _identifies_secondary_exterior(draft: _Draft, vehicle: ExpectedVehicle) -> bool:
     """A shared paint colour identifies nothing: a secondary exterior needs a matching make
     or model family, or a legible plate when the registry names neither."""
@@ -265,15 +326,19 @@ def _identifies_secondary_exterior(draft: _Draft, vehicle: ExpectedVehicle) -> b
 
 def _second_pass(
     draft: _Draft,
-    references: dict[uuid.UUID, int],
+    references: dict[uuid.UUID, PhotoObservation],
     links: set[frozenset[int]],
     vehicle: ExpectedVehicle,
 ) -> None:
-    """Every photo still open needs a direct link to a reference exterior in the same gallery."""
+    """Every photo still open needs a direct link to a reference exterior in the same gallery
+    and no reading that contradicts the references where the registry is silent."""
     observation = draft.observation
     assert observation is not None
     if not references:
         draft.settle("needs_reference", ["reference_required"], "add_reference")
+        return
+    if any(_disagrees(observation, reference, vehicle) for reference in references.values()):
+        draft.settle("unclear", ["contradictory_cues"], "retake")
         return
     is_exterior = observation.shot_type == "exterior"
     if is_exterior and not _identifies_secondary_exterior(draft, vehicle):
@@ -281,8 +346,8 @@ def _second_pass(
         return
     linked = tuple(
         reference
-        for reference, index in references.items()
-        if frozenset((index, observation.photo)) in links
+        for reference, seen in references.items()
+        if frozenset((seen.photo, observation.photo)) in links
     )
     if not linked:
         draft.settle("unclear", ["no_connecting_evidence"], "retake")
@@ -358,8 +423,9 @@ def decide_gallery(
     ]
     for draft in drafts:
         _first_pass(draft, vehicle)
+    _hold_contradictory_references(drafts, vehicle)
     references = {
-        draft.photo_id: draft.observation.photo
+        draft.photo_id: draft.observation
         for draft in drafts
         if draft.role == "reference" and draft.observation is not None
     }

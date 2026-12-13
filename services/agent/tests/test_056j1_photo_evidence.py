@@ -15,7 +15,12 @@ import pytest
 from agent import gallery_review
 from agent.photo_evidence import GalleryReviewIn, GalleryReviewOut, ObservedVehicle
 from agent.tracing import Tracer
-from agent.vehicle_match import compare_make, compare_model_family, compare_paint
+from agent.vehicle_match import (
+    compare_make,
+    compare_model_family,
+    compare_observed_families,
+    compare_paint,
+)
 from agent_testkit import BUCKET, JPEG_BYTES, NOT_JSON, FakeLangfuse, FakeMessage, throttling_error
 from botocore.exceptions import EndpointConnectionError
 
@@ -1151,3 +1156,239 @@ def test_r2_short_numbers_with_separators_stay_valid(name: str) -> None:
 def test_r2_an_engine_suffix_indistinguishable_from_digits_is_refused(name: str) -> None:
     with pytest.raises(ValueError, match="not a vehicle name"):
         ObservedVehicle(make=None, model_family=name, paint=None)
+
+
+# ---------- Reference compatibility when registry fields are missing ----------
+
+READABLE = {"plate": "readable", "plate_digits": PLATE}
+# Each registry gap, the photo naming a clearly different value, and the field it reads.
+MISSING_FIELD_CONTRADICTIONS = {
+    "no-model-q5": ("model_family", {"model_family": "Q5"}, "model_check"),
+    "no-make-bmw": ("make", {"make": "BMW"}, "make_check"),
+    "no-paint-red-crop": ("paint", {"paint": "red", "quality": "partial_crop"}, "paint_check"),
+}
+
+
+def _gap_reference(missing: str) -> dict[str, Any]:
+    """The valid white Q3 reference for a registry without `missing`: a legible plate when
+    the registry lacks make or model family."""
+    return exterior(**READABLE) if missing in ("make", "model_family") else exterior()
+
+
+def _gap_shot(shot: str, **changes: Any) -> dict[str, Any]:
+    if shot == "exterior":
+        return exterior(**changes)
+    # A detail that reads the same name; the photo that names nothing is not the case here.
+    return detail(make="Audi", make_check="match", model_family="Q3", model_check="match") | changes
+
+
+@pytest.mark.parametrize("order", [["front", "other"], ["other", "front"]])
+@pytest.mark.parametrize("direction", ["from_photo", "from_reference"])
+@pytest.mark.parametrize("shot", ["exterior", "detail"])
+@pytest.mark.parametrize("check", ["unknown", "not_visible"])
+@pytest.mark.parametrize("case", MISSING_FIELD_CONTRADICTIONS)
+def test_g1_a_named_value_that_contradicts_the_reference_is_held(
+    client, bedrock, s3, case, check, shot, direction, order
+) -> None:
+    missing, named, check_field = MISSING_FIELD_CONTRADICTIONS[case]
+    vehicle = AUDI_Q3_WHITE | {missing: None}
+    gallery = _linked(_gap_shot(shot, **named, **{check_field: check}), direction)
+    gallery["front"] = _gap_reference(missing) | {"connects": gallery["front"]["connects"]}
+    result = _review(client, bedrock, s3, gallery, order, vehicle)
+    photos = _by_name(result, order)
+    # The valid reference stays; the contradiction is held for review, never a conflict.
+    assert result["reference_ids"] == [photo_id("front")]
+    assert (photos["front"]["decision"], photos["front"]["role"]) == ("accepted", "reference")
+    other = photos["other"]
+    assert (other["decision"], other["role"], other["reasons"], other["supported_by"]) == (
+        "unclear",
+        "none",
+        ["contradictory_cues"],
+        [],
+    )
+    assert other["fields"][FIELD_OF[missing]] == "unknown"
+
+
+@pytest.mark.parametrize("check", ["match", "conflict"])
+@pytest.mark.parametrize("case", MISSING_FIELD_CONTRADICTIONS)
+def test_g1_a_definite_check_on_a_missing_field_is_no_authority_either(
+    client, bedrock, s3, case, check
+) -> None:
+    missing, named, check_field = MISSING_FIELD_CONTRADICTIONS[case]
+    gallery = {
+        "front": _gap_reference(missing),
+        "other": exterior(**named, **{check_field: check}, connects=["front"]),
+    }
+    photos = _by_name(
+        _review(client, bedrock, s3, gallery, ["front", "other"], AUDI_Q3_WHITE | {missing: None}),
+        ["front", "other"],
+    )
+    assert (photos["other"]["decision"], photos["other"]["reasons"]) == (
+        "unclear",
+        ["contradictory_cues"],
+    )
+
+
+@pytest.mark.parametrize("direction", ["from_photo", "from_reference"])
+@pytest.mark.parametrize(
+    ("missing", "reference", "changes"),
+    [
+        ("model_family", {}, {"model_family": "Q3 S Line", "model_check": "unknown"}),
+        ("model_family", {"model_family": "Q3 Sportback"}, {"model_family": "Q3 S Line"}),
+        ("model_family", {}, {"model_family": None, "model_check": "not_visible"}),
+        ("make", {}, {"make": None, "make_check": "not_visible"}),
+        # A crop, so it cannot be an independent reference while the registry lacks paint.
+        (
+            "paint",
+            {},
+            {"paint": "ivory white", "paint_check": "unknown", "quality": "partial_crop"},
+        ),
+        ("paint", {}, {"paint": None, "paint_check": "not_visible", "quality": "partial_crop"}),
+    ],
+    ids=["trim-alias", "two-trims", "absent-model", "absent-make", "ivory-white", "absent-paint"],
+)
+def test_g1_an_absent_reading_or_a_trim_suffix_is_no_disagreement(
+    client, bedrock, s3, missing, reference, changes, direction
+) -> None:
+    gallery = _linked(exterior(**changes), direction)
+    gallery["front"] = (
+        _gap_reference(missing) | reference | {"connects": gallery["front"]["connects"]}
+    )
+    names = ["front", "other"]
+    result = _review(client, bedrock, s3, gallery, names, AUDI_Q3_WHITE | {missing: None})
+    photos = _by_name(result, names)
+    assert (photos["other"]["decision"], photos["other"]["role"]) == ("accepted", "exterior")
+    assert photos["other"]["supported_by"] == [photo_id("front")]
+    # Agreement between photos never becomes a registry match.
+    assert photos["other"]["fields"][FIELD_OF[missing]] in ("unknown", "not_visible")
+
+
+def test_g1_make_aliases_and_a_less_specific_family_agree_across_photos(
+    client, bedrock, s3
+) -> None:
+    golf = {"make": None, "model_family": "golf", "year": 2019}
+    gallery = {
+        "front": exterior(make="Volkswagen", model_family="Golf", **READABLE),
+        "other": exterior(
+            make="VW", make_check="unknown", model_family="Golf 7", connects=["front"]
+        ),
+    }
+    names = list(gallery)
+    photos = _by_name(_review(client, bedrock, s3, gallery, names, AUDI_Q3_WHITE | golf), names)
+    assert photos["other"]["decision"] == "accepted"
+
+    evoque = {"make": "land rover", "model_family": None, "year": 2019}
+    gallery = {
+        "front": exterior(make="Land Rover", model_family="Range Rover Evoque", **READABLE),
+        "other": exterior(make="Land Rover", model_family="Range Rover", connects=["front"]),
+    }
+    photos = _by_name(_review(client, bedrock, s3, gallery, names, AUDI_Q3_WHITE | evoque), names)
+    assert photos["other"]["decision"] == "accepted"
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(
+    ("first", "second", "result"),
+    [
+        ("Q3", "Q3 S Line", "compatible"),
+        ("Q3 Sportback", "Q3 S Line", "uncertain"),
+        ("Audi Q3", "Q3", "compatible"),
+        ("Range Rover Evoque", "Range Rover", "compatible"),
+        ("Q3", "Q5", "conflict"),
+        ("Audi Q3", "A3", "conflict"),
+    ],
+)
+def test_g1_family_readings_disagree_only_on_a_different_family(
+    first: str, second: str, result: str
+) -> None:
+    assert compare_observed_families(first, "Audi", second, None) == result
+    assert compare_observed_families(second, None, first, "Audi") == result
+
+
+NO_PAINT = AUDI_Q3_WHITE | {"paint": None}
+
+
+def test_g2_two_contradictory_references_are_both_held_in_every_order(client, bedrock, s3) -> None:
+    gallery = {
+        "white": exterior(),
+        "red": exterior(paint="red"),
+        # A compatible candidate with no paint reading stays eligible.
+        "side": exterior(paint=None, paint_check="not_visible"),
+        "wheel": detail(connects=["white"]),
+        "mirror": detail(connects=["side"]),
+    }
+    names = list(gallery)
+    _store(s3, names)
+    rng = random.Random(5612)
+    for _ in range(6):
+        rng.shuffle(names)
+        bedrock.replies = [_reply(gallery, names, paint_from=["white", "red"], paint="white")]
+        result = client.post(ROUTE, json=_body(names, NO_PAINT)).json()
+        photos = _by_name(result, names)
+        for name in ("white", "red"):
+            assert (photos[name]["decision"], photos[name]["role"]) == ("unclear", "none"), names
+            assert photos[name]["reasons"] == ["contradictory_cues"], names
+        assert result["reference_ids"] == [photo_id("side")], names
+        # Support from a held candidate does not count; support from the survivor does.
+        assert (photos["wheel"]["decision"], photos["wheel"]["supported_by"]) == ("unclear", [])
+        assert photos["mirror"]["supported_by"] == [photo_id("side")]
+        assert (result["paint_evidence"]["outcome"], result["paint_evidence"]["photo_indices"]) == (
+            "uncertain",
+            [],
+        )
+
+    # A new review without the conflicting photo restores the white reference.
+    remaining = ["white", "wheel"]
+    bedrock.replies = [_reply(gallery, remaining)]
+    result = client.post(ROUTE, json=_body(remaining, NO_PAINT)).json()
+    photos = _by_name(result, remaining)
+    assert result["reference_ids"] == [photo_id("white")]
+    assert photos["wheel"]["supported_by"] == [photo_id("white")]
+    assert result["paint_evidence"]["outcome"] == "usable"
+
+
+@pytest.mark.parametrize(
+    ("vehicle", "gallery"),
+    [
+        (
+            NO_PAINT,
+            {"white": exterior(**READABLE), "red": exterior(paint="red", connects=["white"])},
+        ),
+        (NO_PAINT, {"white": exterior(), "white_too": exterior(), "red": exterior(paint="red")}),
+        (
+            AUDI_Q3_WHITE | {"model_family": None},
+            {"q3": exterior(**READABLE), "q5": exterior(model_family="Q5", **READABLE)},
+        ),
+        (
+            AUDI_Q3_WHITE | {"make": None},
+            {"audi": exterior(**READABLE), "bmw": exterior(make="BMW", **READABLE)},
+        ),
+    ],
+    ids=["plate-and-link-on-one-side", "majority", "two-plated-families", "two-plated-makes"],
+)
+def test_g2_no_winner_by_majority_link_or_plate(client, bedrock, s3, vehicle, gallery) -> None:
+    names = list(gallery)
+    photos = _by_name(_review(client, bedrock, s3, gallery, names, vehicle), names)
+    for name, photo in photos.items():
+        assert (photo["decision"], photo["role"]) == ("unclear", "none"), name
+        assert photo["reasons"] == ["contradictory_cues"], name
+
+
+def test_g2_known_registry_fields_keep_the_repaint_exception_and_conflicts(
+    client, bedrock, s3
+) -> None:
+    gallery = {
+        "white": exterior(),
+        "black": exterior(paint="black", paint_check="conflict"),
+        "red": exterior(paint="red", paint_check="conflict"),
+    }
+    names = list(gallery)
+    result = _review(client, bedrock, s3, gallery, names, REPAINTED)
+    photos = _by_name(result, names)
+    assert result["reference_ids"] == [photo_id("white"), photo_id("black")]
+    assert photos["red"]["reasons"] == ["colour_change_review"]
+
+    result = _review(client, bedrock, s3, gallery, names)
+    photos = _by_name(result, names)
+    assert result["reference_ids"] == [photo_id("white")]
+    assert photos["black"]["reasons"] == photos["red"]["reasons"] == ["paint_conflict"]
