@@ -15,6 +15,8 @@ Guests can investigate a live car without creating public content. Currently `qu
 
 ## Acceptance
 
+Exercise [ADR 015's failure rules](../../adr/015-demo-contracts.md) using E's corpus on both signed and guest paths. Inject empty and malformed replies after a seller-tool proposal, off-topic questions, uncited prose and ordinary evidence gaps. Check public list, seller queue, events, history, translation and indexing. A failed or declined attempt produces no public entry, relay or retry side effect. Preserve the eligible insurance and genuine missing-fact paths. Test deliberate retry with the input retained and verify repeated Enter cannot duplicate a submission.
+
 1. **D1** Guest asks a documented question, sees an exact opening citation, switches cars mid-response and returns. Verify no appearance under the other car. A second browser, public Q&A, seller inbox and notification tables see no change.
 2. **D2** Missing, partial, off-topic and insurance questions have distinct honest outcomes. Confirm no relay before Send. Test cancel, duplicate return, own car, expiry, new evidence and closure while signing in. One explicit eligible Send yields at most one public question and one corresponding relay.
 3. **D3** Current price before and after another bid uses auction data, not original list price. Blank, instructions to bid, cross-car requests and hidden evidence never make a mutation. Run E's paired cases.
