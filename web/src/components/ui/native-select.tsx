@@ -14,7 +14,7 @@ function NativeSelect({
   return (
     <div
       className={cn(
-        "group/native-select relative w-full has-[select:disabled]:opacity-50",
+        "group/native-select relative w-full",
         className
       )}
       data-slot="native-select-wrapper"
@@ -23,10 +23,10 @@ function NativeSelect({
       <select
         data-slot="native-select"
         data-size={size}
-        className="min-h-11 w-full min-w-0 rounded-sm border border-input bg-surface-1 p-2 aria-invalid:border-flag appearance-none pe-8 disabled:cursor-not-allowed"
+        className="min-h-11 w-full min-w-0 cursor-pointer appearance-none rounded-sm border border-input bg-surface-1 p-2 pe-8 hover:border-ink focus-visible:border-ink focus-visible:outline-offset-0 aria-invalid:border-flag aria-invalid:shadow-[inset_0_0_0_1px_var(--flag)] disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-2 disabled:text-ink-muted"
         {...props}
       />
-      <ChevronDownIcon className="pointer-events-none absolute top-1/2 end-2 size-4 -translate-y-1/2 select-none" aria-hidden="true" data-slot="native-select-icon" />
+      <ChevronDownIcon className="pointer-events-none absolute top-1/2 end-2 size-4 -translate-y-1/2 select-none group-has-[select:disabled]/native-select:text-ink-muted" aria-hidden="true" data-slot="native-select-icon" />
     </div>
   )
 }

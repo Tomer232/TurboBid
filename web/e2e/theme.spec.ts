@@ -45,6 +45,7 @@ const ENGLISH_TYPE: Record<string, TypeStyle> = {
   "type-h2": { fontSize: "34px", lineHeight: "34px", fontWeight: "800", letterSpacing: "-0.68px", textTransform: "uppercase", face: "display" },
   "type-body": { fontSize: "17px", lineHeight: "25px", fontWeight: "400", letterSpacing: "normal", textTransform: "none", face: "sans" },
   "type-body-sm": { fontSize: "15px", lineHeight: "21px", fontWeight: "400", letterSpacing: "normal", textTransform: "none", face: "sans" },
+  "type-form-label": { fontSize: "14px", lineHeight: "20px", fontWeight: "600", letterSpacing: "normal", textTransform: "none", face: "sans" },
   "type-label": { fontSize: "11px", lineHeight: "16px", fontWeight: "500", letterSpacing: "0.88px", textTransform: "uppercase", face: "mono" },
   "type-price": { fontSize: "30px", lineHeight: "34px", fontWeight: "500", letterSpacing: "-0.9px", textTransform: "none", face: "mono" },
   "type-data": { fontSize: "14px", lineHeight: "20px", fontWeight: "500", letterSpacing: "normal", textTransform: "none", face: "mono" },
