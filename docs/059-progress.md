@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · J1 local acceptance with access log verification
+
+Reviewed `c79da2b` on `f697402`. Only the J1 test file changed. The new checks validate the request ID, log timestamp and duration as metadata. They still inspect the error detail, messages, log extras and traces. The 24 controls inject synthetic leaks into each of those four channels.
+
+Combined `d01c0a5` and `c79da2b` locally as `9f496f0`, tree `53b178c5e31f0496047168e46e237a2220bfed5f`. On an export of that tree with PG16 and mocked providers, 86 selected tests passed, 305 were deselected and one warning was reported. Agent OpenAPI and 73 changelog fragments passed. Repeated the 12 mixed-separator cases with the service's `make_handler` writing JSON in memory. All 12 emitted the chosen request ID and status 502. No other non-timing field contained the digit group. Both scratch databases stopped. The original F head merges cleanly in preview. Its replay and parity corrections are still required before B.
+
+The agent decision and privacy checks meet local J1 acceptance. [J2](specs/056/J2-gallery-gate.md) owns the actual plate comparison, gallery revision and promotion. Keep blocking disabled until the approved image study measures real quality, false retakes, latency and cost. Unrecognized trim suffixes may still require review. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
 ### 13 December · 061C accepted locally
 
 Verified the web changes in `215544f` byte for byte against the preserved patch. The remaining change at `bde2d8b` gives Translate and Show original a 44 px minimum width inside the question card. The Hebrew label had extended the clickable area beyond the clipping edge. The fix keeps the text at the logical start and retains the real hit and neighbor assertions.
