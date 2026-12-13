@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Live hub shutdown and the first sign-in corrections
+
+**F2** · Reviewed `114f598` on `849b218`. The hub now observes a stop requested during pruning before it clears its wake or starts another sync. With a 50 ms held prune, an independent probe completed shutdown in 62–63 ms at intervals of 0.2, 0.8, 1.5 and 300 seconds. Before the fix the first three took 260, 866 and 1,578 ms. The Builder saw 12 failures before the patch and four clean runs of 32 lifecycle cases afterwards. One guest cleanup timing assertion failed after load, then passed in isolation and in three reruns of its file. The independent Postgres run passed all 62 cases across lifecycle, load, guest cleanup immediately after load and replay. That includes the 100-bid burst and 20-second soak. All 75 changelog fragments passed. Advanced local `integrate/demo-batch-2` to `114f598`. The 30-minute result below belongs to `849b218`. Repeat on the integrated builds in M8.
+
+**B browser** · Reviewed `31abefd` on `e3830b2`. Verified account and page changes, the return path after language removal, review of the original amount against the current minimum and recovery from delayed sign-in. Independent runs passed 135 focused unit tests and 57 local Chromium cases for Google returns, language changes and the seventh-car journey. The 4.99-second Ask case passed six further attempts with retries disabled. The mock proxy logged a connection reset during those repeats. Keep the timing case in the integrated run.
+
+**Open B work** · With a successful mock API response, denying the tab storage getter produced a successful save with no readable pointer. Reads and removals could also throw. A browser follow-up owns failed-save recovery, explicit Google availability, the pre-registration notice and clearing inline drafts on account changes. The server owner handles account binding, concurrent registration, expiration and the availability header. Verify both together before moving to 059E. Real Google and device checks remain deferred.
+
 ### 14 December · F3 accepted locally, F2 shutdown assigned
 
 Advanced `integrate/demo-batch-2` to `849b218` from `1a34927`. The only change is `services/listing/tests/test_live_load.py`. Each connection must receive a real ready frame, close and join its reader, then transfer the cursor and bid IDs. Errors, resets, incomplete histories and leftover threads fail the run. The 3-second read timeout and 10-second drain remain unchanged. All seven database-free controls passed independently, with three database cases deselected and one Pydantic deprecation warning.

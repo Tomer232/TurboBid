@@ -19,13 +19,13 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-**Current base** · Local `integrate/demo-batch-2` advanced from `1a34927` to `849b218` with the reviewed F3 test change. Both [B](specs/056/B-google.md) corrections retain their existing parent `e3830b2`. Combine those fixes with the accepted F branch at review. [Evidence](059-progress.md).
+**Current base** · Local `integrate/demo-batch-2` is at `114f598` with F2 and F3. Both [B](specs/056/B-google.md) corrections build on `e3830b2`. Combine them with the accepted F branch at review. [Evidence](059-progress.md).
 
 | Owner | Remaining acceptance |
 |---|---|
 | B server | Bind the one-use action to the first authenticated account, invalidate on switch, handle racing registrations, clean up expired text and advertise Google availability in the session header. Listing service only. |
-| B browser | Discard stale or mismatched returns, recheck bid eligibility, recover delayed sign-in and avoid disabled-provider requests. Web and mock only. Check the registration notice on every Google entry before acceptance. |
-| F2 | In progress on `849b218`. Fix the reproduced shutdown delay during pruning under [F2](specs/056/F-live-events.md). Limit edits to the hub and focused lifecycle tests. Recheck the short F3 test. |
+| B browser | First corrections at `31abefd` passed the focused review suites. Handle unavailable tab storage, require explicit provider availability, show the notification notice and clear inline drafts on account changes. Verify with the server changes in both languages. |
+| F2 | Accepted locally at `114f598`. All 62 independent lifecycle, load, cleanup and replay checks passed. Preserve prompt shutdown during pruning. |
 | F3 and F4 | Strict 30-minute local F3 passed at `849b218`. Repeat delivery and resource checks in M8 on the integrated and redesigned builds. F4 needs the deployed proxy and separate devices when live work resumes. |
 | J1 | Accepted locally at `c79da2b`. The real service handler preserved all 12 request IDs without exposing the digit group elsewhere. J2 still owns the publication gate. |
 | 061C | Accepted locally at `bde2d8b`. Both locales passed the real edge and neighbor checks. Repeat after 057 and in 061H. |
