@@ -63,7 +63,7 @@ describe("spec 049 §4: the conversation belongs to one account in one tab", () 
 
 /** A page that asks for a listing's conversation and registers listing subjects, showing the state. */
 function ListingChatProbe() {
-  const { open, pane, composerFocusRequest, requestListingChat, setSubject } = useConversation();
+  const { open, pane, composerFocusRequest, requestListingChat, setSubject, resetActiveView } = useConversation();
   function register(listingId: string, canAsk = true) {
     setSubject({ kind: "listing", listingId, title: listingId, canAsk });
   }
@@ -74,6 +74,7 @@ function ListingChatProbe() {
       <button type="button" onClick={() => register("listing-a")}>show a</button>
       <button type="button" onClick={() => register("listing-a", false)}>show closed a</button>
       <button type="button" onClick={() => register("listing-b")}>show b</button>
+      <button type="button" onClick={resetActiveView}>logo</button>
     </>
   );
 }
@@ -118,6 +119,22 @@ describe("059C CC-2: Ask opens the asked car's conversation once, with no turn",
     expect(screen.getByTestId("state")).toHaveTextContent("closed page 0");
     click("show a");
     expect(screen.getByTestId("state")).toHaveTextContent("closed page 0");
+  });
+
+  it("C3: the logo's reset spends a request still on its way", () => {
+    render(probe());
+    click("ask a");
+    click("logo");
+    click("show a");
+    expect(screen.getByTestId("state")).toHaveTextContent("closed page 0");
+  });
+
+  it("C3: Ask after the logo's reset opens the car's conversation", () => {
+    render(probe());
+    click("logo");
+    click("ask a");
+    click("show a");
+    expect(screen.getByTestId("state")).toHaveTextContent("open chat 1");
   });
 
   it("C4: an old request is dropped", () => {

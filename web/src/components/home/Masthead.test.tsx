@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListingOut } from "@/lib/api/types";
 import { asCard, audiDisclosureBadges, endingSoonListing, liveListing } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
-import { rememberAskedListing } from "./featured-return";
+import { forgetAskedListing, rememberAskedListing } from "./featured-return";
 import { Masthead } from "./Masthead";
 
 const NOW = Date.parse("2026-12-06T10:00:00Z");
@@ -271,6 +271,37 @@ describe("059C CC-1, CC-3: Ask about the car on show", () => {
 
     renderInApp(<Masthead listings={SEVEN_CARS} />);
     expect(shownName()).toContain("2015");
+  });
+
+  it("C1: the return is used once: a second Back to the page starts at the first car", () => {
+    window.history.pushState({}, "", "/en");
+    rememberAskedListing("car-7");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    const { unmount } = renderInApp(<Masthead listings={SEVEN_CARS} />);
+    expect(shownName()).toContain("2021");
+    unmount();
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    renderInApp(<Masthead listings={SEVEN_CARS} />);
+    expect(shownName()).toContain("2015");
+  });
+
+  it("C1: after the logo's reset, a later Back no longer revives the old Ask", () => {
+    window.history.pushState({}, "", "/en");
+    rememberAskedListing("car-4");
+    forgetAskedListing();
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    renderInApp(<Masthead listings={SEVEN_CARS} />);
+    expect(shownName()).toContain("2015");
+  });
+
+  it("C1: Back to another home page than the one asked on starts at the first car", () => {
+    window.history.pushState({}, "", "/en");
+    rememberAskedListing("car-4");
+    window.history.pushState({}, "", "/en?sort=ending");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    renderInApp(<Masthead listings={SEVEN_CARS} />);
+    expect(shownName()).toContain("2015");
+    window.history.pushState({}, "", "/en");
   });
 
   it("C1: Back after the asked car left the top seven starts at the first car", () => {

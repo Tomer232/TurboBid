@@ -29,6 +29,7 @@ const chatInput = (page: Page) => page.locator("#chat-bar-input");
 const conversation = (page: Page) => page.getByTestId("conversation");
 const toggle = (page: Page) => page.locator("#chat-bar [data-agent-toggle]");
 const askLink = (page: Page) => page.locator("[data-ask-listing]");
+const logo = (page: Page) => page.locator("header").getByRole("link", { name: "TurboBid" });
 
 /** The path and body of every matching POST from now on, in order. */
 function recordPosts(page: Page, matches: (path: string) => boolean): { path: string; body: unknown }[] {
@@ -130,6 +131,82 @@ for (const locale of LOCALES) {
       expect(finds).toEqual([]);
     });
 
+    test("059C C1 with 059A: Ask on a later car, the logo, an ordinary car, then Back starts at the first car", async ({ page }) => {
+      await page.goto(`/${locale}`);
+      await page.waitForLoadState("networkidle");
+      const first = (await askLink(page).getAttribute("data-ask-listing")) ?? "";
+      await page.getByRole("button", { name: masthead(locale).next }).click();
+      const later = (await askLink(page).getAttribute("data-ask-listing")) ?? "";
+      expect(later).not.toBe(first);
+      await askLink(page).click();
+      await expect(page).toHaveURL(`/${locale}/listings/${later}`);
+      await expect(conversation(page)).toBeVisible();
+
+      await logo(page).click();
+      await expect(page).toHaveURL(`/${locale}`);
+      await expect(conversation(page)).toHaveCount(0);
+      await expect(askLink(page)).toHaveAttribute("data-ask-listing", first);
+      await page.locator(`main a[href$="/listings/${CAR_B}"]`).first().click();
+      await expect(page).toHaveURL(new RegExp(`${CAR_B}$`));
+      await expect(conversation(page)).toHaveCount(0);
+      await page.goBack();
+      await expect(page).toHaveURL(`/${locale}`);
+      await expect(askLink(page)).toHaveAttribute("data-ask-listing", first);
+    });
+
+    test("059C C1 with 059A: Ask after the logo opens that car's conversation", async ({ page }) => {
+      await page.goto(`/${locale}/listings/${CAR_A}`);
+      await page.waitForLoadState("networkidle");
+      await logo(page).click();
+      await expect(page).toHaveURL(`/${locale}`);
+      const target = (await askLink(page).getAttribute("data-ask-listing")) ?? "";
+      await askLink(page).click();
+      await expect(page).toHaveURL(`/${locale}/listings/${target}`);
+      await expect(conversation(page)).toBeVisible();
+      await expect(chatInput(page)).toBeFocused();
+    });
+
+    test("059C C2 with 059A: after Back restores the place, the mark keeps it, across 1199 and 1200px", async ({ page }) => {
+      await page.goto(`/${locale}`);
+      await page.waitForLoadState("networkidle");
+      const car = page.locator(`#all-auctions a[href$="/listings/${CAR_B}"]`).first();
+      await car.scrollIntoViewIfNeeded();
+      await page.evaluate(() => window.scrollBy(0, 200));
+      const place = await page.evaluate(() => Math.round(window.scrollY));
+      expect(place).toBeGreaterThan(300);
+      await car.click();
+      await expect(page).toHaveURL(new RegExp(`${CAR_B}$`));
+      await page.goBack();
+      await expect(page).toHaveURL(`/${locale}`);
+      const near = (value: number) => Math.abs(value - place) <= 4;
+      const windowPlace = () => page.evaluate(() => Math.round(window.scrollY));
+      const column = page.locator("[data-conversation] > div").last();
+      const columnPlace = () => column.evaluate((element) => Math.round(element.scrollTop));
+      await expect.poll(async () => near(await windowPlace())).toBe(true);
+
+      await toggle(page).click();
+      await expect(conversation(page)).toBeVisible();
+      await expect.poll(async () => near(await columnPlace())).toBe(true);
+      await toggle(page).click();
+      await expect(conversation(page)).toHaveCount(0);
+      await expect.poll(async () => near(await windowPlace())).toBe(true);
+
+      // 1199px: one pane at a time. The chat comes first, and the results come back in place.
+      await page.setViewportSize({ width: 1199, height: 900 });
+      await toggle(page).click();
+      await expect(conversation(page)).toBeVisible();
+      const switcher = page.getByRole("group", { name: words(locale).pane_label });
+      await switcher.getByRole("button", { name: words(locale).pane_results }).click();
+      await expect(conversation(page)).toBeHidden();
+      await expect.poll(async () => near(await windowPlace())).toBe(true);
+      // 1200px: the column beside the chat keeps the same place.
+      await page.setViewportSize({ width: 1200, height: 900 });
+      await expect(conversation(page)).toBeVisible();
+      await expect.poll(async () => near(await columnPlace())).toBe(true);
+      await toggle(page).click();
+      await expect.poll(async () => near(await windowPlace())).toBe(true);
+    });
+
     test("059C C2: the mark opens and closes at 0, 1 and 2 turns, keeps the draft and the place", async ({ page }) => {
       await signIn(page, BUYER_ACCOUNT, locale);
       const questions = recordPosts(page, isQuestion);
@@ -183,7 +260,7 @@ for (const locale of LOCALES) {
 
       // Across 1200px the mark still toggles the same input.
       await chatInput(page).fill("third draft");
-      await page.setViewportSize({ width: 1100, height: 900 });
+      await page.setViewportSize({ width: 1199, height: 900 });
       await expect(toggle(page)).toHaveAccessibleName(words(locale).show_chat);
       await toggle(page).click();
       await expect(conversation(page)).toBeVisible();
