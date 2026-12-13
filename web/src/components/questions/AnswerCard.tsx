@@ -34,11 +34,7 @@ export function AnswerCard({ question }: { question: QuestionOut }) {
         </p>
       )}
       {(question.status === "not_provided" || question.status === "partly_answered") && (
-        <NotProvided
-          language={question.language}
-          suggestedDocumentType={question.suggested_document_type}
-          answeredInPart={question.status === "partly_answered"}
-        />
+        <NotProvided language={question.language} answeredInPart={question.status === "partly_answered"} />
       )}
       <p className="flex flex-wrap gap-4">
         {cutShort && <a href={anchor}>{t("more")}</a>}

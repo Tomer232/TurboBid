@@ -1154,6 +1154,7 @@
     "asked_by": "שאלה מאת <foreign>{name}</foreign>, <ltr>{date}</ltr>",
     "answered_from_sources": "התשובה מבוססת על המקורות של המודעה",
     "assistant_note": "הערת העוזר",
+    "seller_suggestion": "מוצג רק לך. מסמך שיענה על השאלה: {type}.",
     "seller_statement": "הצהרת המוכר, לא מאומתת",
     "source_document_unknown": "מסמך של המוכר",
     "source_badge": "הבדיקות של TurboBid",
@@ -1196,10 +1197,10 @@
     "fewer_sources": "פחות מקורות"
   },
   "question_language": {
-    "not_provided": "המסמכים של המודעה לא עונים על זה. השאלה נשלחה למוכר.",
+    "not_provided": "אין מידע במודעה.",
     "rest_sent_to_seller": "החלק שלא נענה נשלח למוכר.",
     "seller_added_nothing": "המוכר לא הוסיף תשובה לחלק הזה.",
-    "would_answer": "מסמך שיענה על השאלה: {type}."
+    "sent_to_seller": "נשלח למוכר."
   },
   "document_facts": {
     "groups": {

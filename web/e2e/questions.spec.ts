@@ -42,7 +42,9 @@ test("AC-36: a buyer asks, the seller replies from my listings, the buyer sees t
   await ask(page, "Is there a lien on the car?");
   const notProvided = questionItem(page, "Is there a lien on the car?");
   await expect(notProvided).toHaveAttribute("data-question-status", "not_provided");
-  await expect(notProvided).toContainText("The question was sent to the seller. A document that would answer it: Insurance claims report.");
+  // 059D BA-2, BA-3: the buyer sees the plain line, never the document that would answer.
+  await expect(notProvided).toContainText("This listing doesn't say. Sent to the seller.");
+  await expect(notProvided).not.toContainText("would answer");
 
   await page.context().clearCookies();
   await signIn(page, SELLER_ACCOUNT, "en", "/me/listings");
@@ -50,6 +52,8 @@ test("AC-36: a buyer asks, the seller replies from my listings, the buyer sees t
   const waiting = page.getByRole("region", { name: "שאלות שמחכות לתשובה שלך" });
   await expect(waiting.locator("li[data-question-status]")).toHaveCount(2);
   const buyerQuestion = questionItem(page, "Is there a lien on the car?");
+  // 059D BA-4: the seller alone keeps the document that would answer, in the seller's language.
+  await expect(buyerQuestion.getByTestId("seller-suggestion")).toHaveText("מוצג רק לך. מסמך שיענה על השאלה: דוח תביעות ביטוח.");
   await buyerQuestion.getByLabel("התשובה שלך").fill("אין שעבוד על הרכב.");
   await buyerQuestion.getByRole("button", { name: "פרסום התשובה" }).click();
   await expect(buyerQuestion.getByTestId("seller-reply")).toContainText("אין שעבוד על הרכב.");
