@@ -7,7 +7,7 @@ import { TIME_ZONE } from "@/i18n/format";
 import { MESSAGES } from "@/i18n/messages";
 import type { Locale } from "@/i18n/routing";
 import type { UserOut } from "@/lib/api/types";
-import { LiveFeed } from "@/lib/live/feed";
+import { LiveFeed, type Feed } from "@/lib/live/feed";
 import { FakeEventSource, FakeTab, control, listingLiveEvent } from "@/lib/live/testkit";
 import type { ListingWatch } from "./announcement-state";
 import { AnnouncementsProvider } from "./AnnouncementsProvider";
@@ -37,7 +37,7 @@ export function published(listingId: string, overrides: Record<string, unknown> 
   return listingLiveEvent({
     cursor: String(cursor),
     listing_id: listingId,
-    title: TITLES[listingId],
+    title: TITLES[listingId] ?? { he: "רכב", en: "Car" },
     committed_at: new Date(Date.now()).toISOString(),
     ends_at: "2027-01-20T09:30:00+00:00",
     ...overrides,
@@ -72,6 +72,78 @@ export function stubRecentPublications(...bodies: object[]) {
   });
 }
 
+/** The recent-publications route as the listing service answers it (`live_routes.py`):
+ * newest first, `since` exclusive, `page_token` exclusive from above, `limit` at most 50,
+ * `cursor` always the high-water mark, and `reset` for a cursor it no longer replays. */
+export interface PublicationsServer {
+  /** Publications still live and under 30 minutes old, in any order. */
+  live: ReturnType<typeof published>[];
+  /** Cursors at or below this were pruned: `since` below it resets. */
+  prunedThrough: number;
+  /** Each request in turn, as its query. */
+  requests: URLSearchParams[];
+  /** The next answers wait for this; resolve it to let them through. */
+  gate: Promise<void> | null;
+  /** The next this many requests fail with a 503. */
+  failures: number;
+}
+
+export function servePublications(live: ReturnType<typeof published>[] = []): PublicationsServer {
+  const server: PublicationsServer = { live, prunedThrough: 0, requests: [], gate: null, failures: 0 };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname !== "/api/listing/live/publications" || (init?.method ?? "GET") !== "GET") {
+      throw new Error(`unexpected request ${init?.method ?? "GET"} ${url}`);
+    }
+    server.requests.push(url.searchParams);
+    const highWater = cursor;
+    const live = [...server.live];
+    if (server.gate) await server.gate;
+    if (server.failures > 0) {
+      server.failures -= 1;
+      return new Response(JSON.stringify({ code: "unavailable", request_id: null }), { status: 503 });
+    }
+    return Response.json(publicationsPage(url.searchParams, live, highWater, server.prunedThrough));
+  });
+  return server;
+}
+
+function publicationsPage(
+  query: URLSearchParams,
+  live: ReturnType<typeof published>[],
+  highWater: number,
+  prunedThrough: number,
+) {
+  const since = query.has("since") ? Number(query.get("since")) : null;
+  const before = query.has("page_token") ? Number(query.get("page_token")) : null;
+  const limit = Number(query.get("limit") ?? "20");
+  const reset = since !== null && !(prunedThrough <= since && since <= highWater);
+  const rows = live
+    .filter((item) => Number(item.cursor) <= highWater)
+    .filter((item) => since === null || reset || Number(item.cursor) > since)
+    .filter((item) => before === null || Number(item.cursor) < before)
+    .sort((a, b) => Number(b.cursor) - Number(a.cursor))
+    .slice(0, limit + 1);
+  const page = rows.slice(0, limit);
+  return {
+    items: page,
+    cursor: String(highWater),
+    next_page_token: rows.length > limit ? page[page.length - 1].cursor : null,
+    reset,
+    server_time: new Date(Date.now()).toISOString().replace(".000Z", "+00:00"),
+  };
+}
+
+/** A UUID per number, for tests that publish many cars. */
+export function carId(n: number): string {
+  return `55555555-5555-4555-8555-${String(n).padStart(12, "0")}`;
+}
+
+/** A car with a title of its own, as `published` makes for the named ones. */
+export function publishedCar(n: number, overrides: Record<string, unknown> = {}) {
+  return published(carId(n), { title: { he: `רכב ${n}`, en: `Car ${n}` }, ...overrides });
+}
+
 export interface Harness {
   sources: FakeEventSource[];
   tab: FakeTab;
@@ -99,14 +171,16 @@ interface AppOptions {
   locale?: Locale;
   user?: UserOut | null;
   watch?: ListingWatch | null;
+  /** Another feed than the harness's LiveFeed, such as a StreamlessFeed. */
+  feed?: Feed;
   children?: ReactNode;
 }
 
-function App({ harness, locale = "en", user = null, watch = null, children }: AppOptions & { harness: Harness }) {
+function App({ harness, locale = "en", user = null, watch = null, feed, children }: AppOptions & { harness: Harness }) {
   return (
     <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone={TIME_ZONE}>
       <SessionContext.Provider value={{ user, setUser: () => {} }}>
-        <AnnouncementsProvider feed={harness.feed} visibility={harness.tab} watch={watch}>
+        <AnnouncementsProvider feed={feed ?? harness.feed} visibility={harness.tab} watch={watch}>
           <JustListedMenu />
           <NewListingBanner />
           {children}

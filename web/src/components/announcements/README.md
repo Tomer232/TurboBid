@@ -16,6 +16,7 @@ flowchart LR
 | File | Holds |
 |---|---|
 | `announcement-state.ts` | The pure state: dedupe by listing ID, grouping, holds, modes, expiry, tab storage |
+| `recent-publications.ts` | One read of the recent list: every page up to the high-water cursor, bounded |
 | `AnnouncementsProvider.tsx` | The feed subscription, recent-list reads and polling, account isolation, and the hooks for other flows |
 | `useProtectedActivity.ts` | Detects typing and open modal dialogs |
 | `NewListingBanner.tsx` | The banner and its polite live region |
@@ -25,6 +26,22 @@ flowchart LR
 ## Mounting
 
 Wrap the localized shell in `AnnouncementsProvider` (inside the session and intl providers), render `NewListingBanner` once anywhere inside it, and put `JustListedMenu` in the header. Strings come from the `announcements` catalogue namespace.
+
+## Reading the recent list
+
+The service answers newest first, 50 a page, with `next_page_token` for older entries and `cursor` always its high-water mark. A read follows the tokens, keeping `since`, to the end and only then takes the first page's cursor, so no older page is skipped. At most four pages: the 200 cars a tab remembers.
+
+| When | Read | Unseen cars |
+|---|---|---|
+| Feed `start`, `reset` or `visible`; a retry after a failed read | The whole list | History on a tab that never read it, otherwise one summary |
+| Every 5 s while the feed is `reconnecting` | Newer than the cursor | A banner; a refused cursor reads the whole list and summarises |
+| Another account | The whole list | History |
+
+- Only the newest read applies. An older answer that arrives later is dropped: it may hold a car deleted since.
+- A whole-list read removes listed cars it no longer holds (deleted or ended), except cars that arrived after it began, and never moves the cursor back past them.
+- A failed whole-list read is retried every 5 s while the tab is visible, also on a healthy stream.
+- Cars whose auction ended or that are over 30 minutes old are dropped on arrival and at the moment they expire.
+- Tab storage also records whose choices it holds, so a remount after a sign-in that left the app does not hand one person's mode or closed cars to the next.
 
 ## Hooks for other flows
 

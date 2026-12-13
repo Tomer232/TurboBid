@@ -242,7 +242,7 @@ describe("recovery (NEW-3)", () => {
     await advance(5_000);
     const [pollUrl] = fetchMock.mock.calls[1];
     expect(String(pollUrl)).toMatch(/since=/);
-    expect(String(pollUrl)).toContain("limit=20");
+    expect(String(pollUrl)).toContain("limit=50");
     expect(within(banner()!).getByText("Audi Q3 · 2024")).toBeInTheDocument();
     fireEvent.click(within(banner()!).getByRole("button", { name: "Dismiss" }));
 
