@@ -10,6 +10,8 @@ The current build generates the ignored `web/src/styles/tokens.css` from the Pap
 
 ## Acceptance
 
+Use the [integrated baseline](../../audit/061a-baseline.md#integrated-refresh--13-december) for changed states. Record any change to the 390 px tip and 1440 × 824 composer overlap separately from the pre-existing issue. 061D and 061F own component layout.
+
 - U1.1 Computed root tokens match Foundations and all listed type styles in both locales.
 - U1.2 Keyboard focus remains visible. Reduced motion stops decorative animation.
 - U1.3 No unintended font swap overflow at 320 px or 200% zoom. Leave component literal replacement to each owner and enforce the final scan in H.

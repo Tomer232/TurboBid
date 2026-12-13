@@ -9,6 +9,7 @@ Own cross-screen corrections after route owners finish. Cover every mapped surfa
 ## Acceptance
 
 - U7.1 All reference and boundary widths pass without clipping or unintended horizontal scrolling.
+- U7.1a Repeat U3.2a and U5.4a at 320 and 390 px in both directions and at 200% zoom. Check that long tip text and a raised keyboard leave a usable way to reach and dismiss each control.
 - U7.2 Zero serious or critical axe findings, keyboard traps or invisible controls. Verify contrast, names, direction and live announcements manually.
 - U7.3 Scan shipped components for hard-coded hex and font families, duplicate shared patterns and example data. Resolve every violation or return it to its owner.
 

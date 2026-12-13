@@ -10,6 +10,7 @@ Own route presentation for home, closed, find, live and closed detail including 
 
 - U4.1 Cover idle, pending, refinement, valid zero, refusal with previous results retained, Show more, filter removal, top match and Back. Exercise both [E16](../056/E-ai-reliability.md) refinements. The “fun manual car” suggestion uses the same meaning as typing it. Only explicit sports wording requests a sports filter. Check both languages.
 - U4.2 Exercise lightbox, badge panels, keyboard source popovers, show more Q&A, guest preview, confirmed bid, price pulse and closed state.
+- U4.2a Preserve 060 RI-5. Show no panel or placeholder when model figures are unavailable or the car is a personal import. Keep dated population data visually distinct from badge evidence. Test both reasons for withholding mileage.
 - U4.3 Keep the selected car stable through rank and stream changes. The hero and composer fit 1440 × 824.
 - U4.4 Recheck [A1, F9 and HM3](../../audit/demo-l-controls.md). Verify accessible pause and resume of automatic rotation, reduced motion, the enlarged photo viewer and a clean public listing URL that opens as a guest. Preserve separate controls, car identity and keyboard access.
 

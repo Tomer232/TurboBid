@@ -10,6 +10,7 @@ Own shared header, navigation, wordmark, eyebrow, card variants, badge pair, Sou
 
 - U3.1 Verify both auth states, logo reset, locale, account and unread count.
 - U3.2 Exercise all card, evidence and warning variants, missing image and both independent badge targets.
+- U3.2a At 390 px in HE and EN, keep the open tip clear of mileage, gearbox and interactive controls. Exercise keyboard, hover and touch, including Escape and outside dismissal. For pre-051 colour-only data preserve the localized colour. A numbered seller level without groups uses its level label. Never infer groups, findings or levels from colour. Verify no accidental navigation.
 - U3.3 Demonstrate one composer across all modes with no lost text on toggle or resize. Recheck 059A–D, including car seven and Back.
 - U3.4 Reproduce [F11 and A8](../../audit/demo-l-controls.md) with signed buyer and seller at 320 px in Hebrew. Identify the overflowing element, preserve readable labels and usable targets, and verify page scroll width equals client width in both locales. Check unread count unavailable separately from zero. Repeat across the route matrix under 061H.
 

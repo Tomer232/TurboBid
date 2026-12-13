@@ -5,7 +5,7 @@ Scope is [059A–D](specs/059-home-and-selling.md), starting at `11972d2`. Each 
 | Assignment | Builder | Independent review |
 |---|---|---|
 | [A · Logo reset](specs/059/a-home-reset.md) | [#295](https://github.com/Tomer232/TurboBid/pull/295) merged as `3f64325` | Reviewed `6159352`. All 8 required checks passed, 15 green overall, zero unresolved threads |
-| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, held Ask fixed at `77bf44f` | Focus recovery passed at `a27f363`. Touch correction `3f367f4` passed 62 independent unit and 15 Chromium cases. Combined X2 pending. Earlier checks on `77bf44f` passed 165/165 home and badge tests, 2/2 Chromium checks and 15/15 CI jobs including 8 required. |
+| [B · Ranked carousel](specs/059/b-ranked-carousel.md) | [#298](https://github.com/Tomer232/TurboBid/pull/298) integrated A/C at `df97bed`, B3 corrected at `007002f`, held Ask fixed at `77bf44f` | Focus recovery passed at `a27f363`. Touch correction `3f367f4` passed 62 independent unit and 15 Chromium cases plus 15/15 CI checks. Combined X2 pending. Earlier checks on `77bf44f` passed 165/165 home and badge tests, 2/2 Chromium checks and 15/15 CI jobs including 8 required. |
 | [C · Car chat and toggle](specs/059/c-car-chat.md) | [#296](https://github.com/Tomer232/TurboBid/pull/296) merged as `a8b267d` | Reviewed `ffa2bc5`, 62/62 focused tests passed independently. All 8 required checks passed, 15 green overall. Logo cancels pending Ask and clears one-use return. Retest car seven with B |
 | [D · Buyer answers](specs/059/d-buyer-answers.md) | [#297](https://github.com/Tomer232/TurboBid/pull/297) integrated main at `f6e345e` | Conflict resolved. Independent 176/176 unit and 6/6 Chromium checks. Seller privacy finding resolved. All 8 required checks passed, 15 green overall. Joint acceptance pending. |
 
@@ -16,6 +16,12 @@ Five Opus 5.5 medium assignments launched on separate branches. 059B owns only t
 Tomer authorized parallel work on A–D. Review each head separately, then check the integrated behavior of logo reset, Back scroll, the seventh vehicle's Ask control, chat toggling and buyer answers. Retest any affected behavior after resolving overlapping edits.
 
 ## Reports
+
+### 13 December · 061A refresh verified and #298 green
+
+Verified the two parents of `f04391a`. The first merge yields the expected `e2990ad` tree, and main adds one CLAUDE.md line. Compare X2 to product tree `2670c5a74971f18fdad8114b2d6a6812905692df`. No product or test edits from the capture run. X4 decisions, seller brief and migration files match `90c89aa`. The planning merge preview is clean. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
+Reviewed #298 at `3f367f4`. All 15 CI jobs passed with no unresolved review threads. Verified both screenshot manifests, the complete locale and size grid, the seventh car ID, owner-only guidance, partial answers, badge tips, sparse model figures and panel suppression. See the [refresh record](audit/061a-baseline.md#integrated-refresh--13-december) for remaining gaps. Keep the integrated service-citation test separate from the captured missing-answer state. The refresh leaves no design prerequisite open for 061B beyond the shared web handoff.
 
 ### 13 December · Demo A first review, changes required
 

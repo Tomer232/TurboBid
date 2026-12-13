@@ -160,7 +160,20 @@ Why the prototype misses, all in the prototype itself:
 | U0.2 | **Met for screens; component sheets unverified** | Tables above; canvas `1797170213-00af`; D-1…D-10 |
 | U0.3 | **Met** | Section above; hand-off to Demo E (E16) |
 
-Repeat the affected captures after 062A integration and 059B/D land (carousel, answers and listing schemas change).
+## Integrated refresh · 13 December
+
+Use `f04391a`, tree `2670c5a74971f18fdad8114b2d6a6812905692df`, for the affected views before Photo Finish. This is `342337d` plus #298 at `3f367f4` and main at `6eb15dd`. Local archive `~/.t3/scratch/turbobid-061a-3f367f4/` contains the report, harness, PNGs, checks and manifest. All captures use controlled mock data.
+
+Verified all 161 manifest entries, all 156 PNG widths and heights, and one matching check per state, language and size. The manifest SHA-256 is `0c6083a6dbdfb3f2cbc94fd0c613eb36f8fb3d13649c841110d3fbb7e91cf21f`. Hashing the concatenated lowercase hex PNG digests in filename order gives `19e2c0bdcd242a417eb55458348cd23d7894f576e3974e710ef01d5a44eebbbb`. The original 186 files still match their manifest and original hash, which used concatenated file bytes.
+
+For comparison take 72 replacement views and 84 new ones from the refresh, then 114 unaffected views from the original. That gives 270 views across 45 states at the three sizes in both languages. Keep the 19 older states tagged with their source revision. This is a visual baseline, not evidence of the complete J2 service-answer journey. The seventh car's recorded test answer lacks evidence. On phones the conversation is visible and the background car pane is hidden. The Hebrew seller fixtures start with one English input. Component sheets, real devices, the second mileage-withholding reason, private guest answers, banners, viewer and offline view still need separate evidence.
+
+| Finding | Decision and owner |
+|---|---|
+| Badge tip over vehicle details at 390 px | 061D positions the tip and 061H checks the result. `home-tip-seller-groups-he-390.png` shows the overlap. Keep the colour-only legacy state distinct from a numbered seller level. |
+| Comparison panel under the fixed composer | 061F checks the panel, quick replies and focus at the laptop fold and on phone. See `sell-chat-plate-en-1440x824.png`. Keep G-1 and G-7 with 059I. |
+| Comparison absent for missing data or personal imports | Preserve RI-5 in 061E/F. Omit the panel and keep the result neutral. |
+| Guidance in buyer and owner views | All six locale/size combinations show the suggestion once on each owner surface and none on the recorded buyer and visitor surfaces. Keep the redaction tests for older responses. |
 
 ## Appendix · capture harness
 
