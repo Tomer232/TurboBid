@@ -12,6 +12,7 @@ type Locale = (typeof LOCALES)[number];
 const FILTER_BUTTON = { en: "Filter", he: "סינון" };
 const SHOW_MORE = { en: /^Show \d+ more match/, he: /^הצגת .*נוספ/ };
 const SEARCHES = { en: ["sports car", "under 80k"], he: ["מכונית ספורט", "עד 80 אלף"] };
+const EVERY_MATCH = { en: "every match", he: "כל ההתאמות" };
 
 function logo(page: Page) {
   return page.locator("header").getByRole("link", { name: "TurboBid" });
@@ -161,4 +162,65 @@ for (const locale of LOCALES) {
       await expect(page.locator(`main a[href*="${LISTING_IDS.draft}"]`)).toHaveCount(drafts);
     });
   });
+}
+
+// HR-2: Back from a car returns to the same results at the same place, with "show more" still
+// open and no new search; a car opened fresh starts at its top, and after the logo nothing of
+// the old place comes back. On a desktop the open conversation's page column scrolls; on a
+// phone the window does.
+for (const locale of LOCALES) {
+  for (const { name, viewport } of [
+    { name: "desktop", viewport: { width: 1366, height: 800 } },
+    { name: "phone", viewport: { width: 390, height: 844 } },
+  ]) {
+    test(`059A HR-2 ${locale} ${name}: Back restores the results' place; a car and the logo start at the top`, async ({ page, request }) => {
+      await resetApi(request, { extraLive: 20 });
+      await page.setViewportSize(viewport);
+      await openHome(page, locale);
+      const finds: unknown[] = [];
+      page.on("request", (sent) => {
+        if (sent.method() === "POST" && sent.url().endsWith("/listings/find")) finds.push(sent.postDataJSON());
+      });
+      await send(page, SEARCHES[locale][0]);
+      await send(page, EVERY_MATCH[locale]);
+      await page.locator("main").getByRole("button", { name: SHOW_MORE[locale] }).click();
+      const cards = page.locator("main ul article");
+      await expect(cards).toHaveCount(22);
+
+      const column = page.locator("[data-conversation] > div").last();
+      const scrollTop = () =>
+        name === "desktop" ? column.evaluate((element) => element.scrollTop) : page.evaluate(() => window.scrollY);
+      const lowerCard = cards.nth(14);
+      await lowerCard.scrollIntoViewIfNeeded();
+      const offset = await scrollTop();
+      expect(offset).toBeGreaterThan(300);
+      const href = await lowerCard.locator("a").first().getAttribute("href");
+
+      await lowerCard.locator("a").first().click();
+      await expect(page).toHaveURL(new RegExp(`${href}$`));
+      await expect(page.locator("main h1")).toBeVisible();
+      await expect.poll(scrollTop).toBe(0);
+
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`/${locale}$`));
+      await expect(cards).toHaveCount(22);
+      await expect.poll(scrollTop).toBeGreaterThan(offset - 2);
+      expect(Math.abs((await scrollTop()) - offset)).toBeLessThanOrEqual(2);
+      await expect(lowerCard).toBeInViewport();
+      expect(finds).toHaveLength(2);
+
+      // After the logo, Back to the old address finds no search and no old place.
+      await lowerCard.locator("a").first().click();
+      await expect(page).toHaveURL(new RegExp(`${href}$`));
+      await logo(page).click();
+      await expectCleanHome(page, locale, 12);
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${href}$`));
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`/${locale}$`));
+      await expect(page.locator("main [data-filter]")).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+      expect(finds).toHaveLength(2);
+    });
+  }
 }

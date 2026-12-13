@@ -263,6 +263,7 @@ function HomeView({ children }: { children: ReactNode }) {
           onChoose={(choice) => restore({ ...choice, previousMatch: search.matchingText })}
           onRemoveFilter={removeFilter}
           onBack={backToAllAuctions}
+          onShowMore={() => search.kind === "found" && setSearch({ ...search, expanded: true })}
         />
       ) : (
         children

@@ -27,7 +27,8 @@ export interface ComparedCar {
 export type SearchAction = SearchTurn | (FindChoice & { previousMatch: string | null });
 
 export type Search =
-  | { kind: "found"; answer: FindOut; matchingText: string | null }
+  /** `expanded`: the buyer opened the rest of the matches, which Back to these results keeps (059A HR-2). */
+  | { kind: "found"; answer: FindOut; matchingText: string | null; expanded?: boolean }
   | { kind: "narrowed"; filters: FindFilters; matchingText: string };
 
 export interface SearchTurn extends FindGuidance {

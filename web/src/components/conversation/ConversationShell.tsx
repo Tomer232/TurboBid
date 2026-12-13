@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useConversation, type Pane } from "./ConversationProvider";
 import { Transcript } from "./Transcript";
+import { useBackScroll } from "./useBackScroll";
 
 // §2: from 1200px, a chat column of about 30% at the inline start beside the page, each
 // scrolling on its own under the shared header (77px tall from 700px).
@@ -66,16 +67,19 @@ function usePaneScroll(active: boolean, pane: Pane): void {
  * place in the tree throughout, so nothing on it loses its state when the layout changes. */
 export function ConversationShell({ children }: { children: ReactNode }) {
   const t = useTranslations("conversation");
-  const { open, wide, pane, activeView } = useConversation();
+  const { open, wide, pane, activeView, searchState } = useConversation();
+  const search = searchState?.[0] ?? null;
   const pathname = usePathname();
   const pageColumn = useRef<HTMLDivElement>(null);
   const singlePane = open && !wide;
   usePaneScroll(singlePane, pane);
 
-  // Next manages the window, but this layout's page scroller survives route changes.
+  // The page column starts at the top when the conversation opens beside it.
   useLayoutEffect(() => {
     if (open && wide && !window.location.hash && pageColumn.current) pageColumn.current.scrollTop = 0;
-  }, [open, wide, pathname]);
+  }, [open, wide]);
+  // Next manages the window, but this layout's page scroller survives route changes.
+  useBackScroll(pageColumn, open && wide, pathname, activeView, search);
 
   // 059A HR-1: the logo always lands at the top, also when the home page is already showing.
   useLayoutEffect(() => {
