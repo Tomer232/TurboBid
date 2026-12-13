@@ -121,6 +121,42 @@ for (const locale of LOCALES) {
       });
     }
 
+    test("CV13: a second link followed after switching back to Chat keeps Back to the first link's chat", async ({ page }) => {
+      const first = await askOnCarA(page, locale);
+      await send(page, LATER_QUESTIONS[locale][0]);
+      const second = sourcesLink(page, locale).nth(1);
+      const firstHref = (await first.getAttribute("href")) ?? "";
+      const secondHref = (await second.getAttribute("href")) ?? "";
+      const chatTop = await page.evaluate(() => window.scrollY);
+      const entries = await historyLength(page);
+
+      await first.tap();
+      await expectQuestionShown(page, firstHref);
+      // The pane button changes the pane, not the address, which stays on the first question.
+      await paneButton(page, locale, "pane_chat").click();
+      await expect(conversation(page)).toBeVisible();
+      await second.tap();
+      await expect(paneButton(page, locale, "pane_car")).toHaveAttribute("aria-pressed", "true");
+      await expectQuestionShown(page, secondHref);
+      expect(await historyLength(page)).toBe(entries + 2);
+
+      await page.goBack();
+      await expect(paneButton(page, locale, "pane_car")).toHaveAttribute("aria-pressed", "true");
+      await expectQuestionShown(page, firstHref);
+      await page.goBack();
+      await expect(page).toHaveURL((url) => url.pathname === `/${locale}/listings/${CAR_A}` && url.hash === "");
+      await expect(paneButton(page, locale, "pane_chat")).toHaveAttribute("aria-pressed", "true");
+      await expect(first).toBeInViewport();
+      expect(await page.evaluate(() => window.scrollY)).toBe(chatTop);
+
+      await page.goForward();
+      await expect(paneButton(page, locale, "pane_car")).toHaveAttribute("aria-pressed", "true");
+      await expectQuestionShown(page, firstHref);
+      await page.goForward();
+      await expectQuestionShown(page, secondHref);
+      expect(await historyLength(page)).toBe(entries + 2);
+    });
+
     test("CV13: from another car the link opens the asked car on its question; Back returns to Chat there", async ({ page }) => {
       const link = await askOnCarA(page, locale);
       const href = (await link.getAttribute("href")) ?? "";

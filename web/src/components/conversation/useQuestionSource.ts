@@ -86,10 +86,13 @@ export function useQuestionSource(
       setRequest({ route, anchor: visit.anchor, from: pathname });
       if (wide || route !== pathname) return;
       const address = currentAddress();
-      if (pane === "chat" && address !== visit.address) setChatReturn({ route, address });
+      // Back to an earlier link's address shows its question, not the chat, so the chat that
+      // link left keeps its place as the one to come back to.
+      const leftEarlierLink = visits.some((known) => known.address === address);
+      if (pane === "chat" && address !== visit.address && !leftEarlierLink) setChatReturn({ route, address });
       setPaneOfRoute({ route, pane: "page" });
     },
-    [pathname, wide, pane, setPaneOfRoute],
+    [pathname, wide, pane, visits, setPaneOfRoute],
   );
   const endQuestionSource = useCallback(() => setRequest(null), []);
 

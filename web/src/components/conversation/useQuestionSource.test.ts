@@ -64,6 +64,25 @@ describe("CV13: the sources link brings the car forward on a narrow screen", () 
     expect(setPaneOfRoute).toHaveBeenLastCalledWith({ route: CAR_A, pane: "chat" });
   });
 
+  it("keeps Back to the first link's chat after a second link is followed from a question's address", () => {
+    const hrefQ2 = `/en${CAR_A}#question-q2`;
+    window.history.replaceState(null, "", `/en${CAR_A}`);
+    const { result, rerender, setPaneOfRoute } = renderSource({ pathname: CAR_A, wide: false, pane: "chat" });
+    act(() => result.current.showQuestionSource("listing-a", "q1", HREF_Q1));
+    act(() => result.current.endQuestionSource());
+    // The link's address is in place, and the pane button brings the chat back.
+    window.history.replaceState(null, "", HREF_Q1);
+    rerender({ pathname: CAR_A, wide: false, pane: "chat" });
+    act(() => result.current.showQuestionSource("listing-a", "q2", hrefQ2));
+    act(() => result.current.endQuestionSource());
+
+    act(() => goBackTo(HREF_Q1));
+    expect(setPaneOfRoute).toHaveBeenLastCalledWith({ route: CAR_A, pane: "page" });
+    expect(result.current.questionSource).toBe("question-q1");
+    act(() => goBackTo(`/en${CAR_A}`));
+    expect(setPaneOfRoute).toHaveBeenLastCalledWith({ route: CAR_A, pane: "chat" });
+  });
+
   it("shows another car's question again on Forward to its address", () => {
     window.history.replaceState(null, "", `/en${CAR_B}`);
     const { result, rerender } = renderSource({ pathname: CAR_B, wide: false, pane: "chat" });
