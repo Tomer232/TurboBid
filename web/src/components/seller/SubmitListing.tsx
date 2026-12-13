@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { useHoldNewListings } from "@/components/announcements/AnnouncementsProvider";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { Button } from "@/components/ui/button";
 import { submitListing } from "@/lib/api/listing-browser";
@@ -23,6 +24,8 @@ export function SubmitListing({ listingId, again, hasPhoto, uploading, onSubmitt
   const t = useTranslations("seller");
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // NEW-2: no banner moves the page while the seller waits for the submission's answer.
+  useHoldNewListings(pending);
 
   async function onSubmit() {
     setPending(true);

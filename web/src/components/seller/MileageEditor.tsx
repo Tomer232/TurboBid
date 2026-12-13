@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { useUnsavedChanges } from "@/components/announcements/AnnouncementsProvider";
 import { Ltr } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,8 @@ export function MileageEditor({ listingId, mileage, review, reload, onFiles, upl
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<"floor" | "failed" | "stale" | null>(null);
   const disabled = busy || uploading;
+  // NEW-2: a typed mileage that was not saved yet makes View ask before leaving.
+  useUnsavedChanges(value !== String(mileage));
 
   async function save(choice: MileageCorrection) {
     setBusy(true);

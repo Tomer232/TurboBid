@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useId, useState, type ReactNode } from "react";
+import { useUnsavedChanges } from "@/components/announcements/AnnouncementsProvider";
 import { usePreciseDate } from "@/components/badges/HistoryCoverage";
 import { Foreign, Ltr } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
@@ -113,6 +114,7 @@ function ServiceGapChoices({ action, busy, choose }: Omit<ActionProps, "onFiles"
   const t = useTranslations("seller.actions");
   const name = useId();
   const [picked, setPicked] = useState<BadgeActionChoice | null>(null);
+  useUnsavedChanges(picked !== null);
   const offered = SERVICE_CHOICES.filter((choice) => action.allowed_choices.includes(choice));
   if (offered.length === 0) return null;
   return (
