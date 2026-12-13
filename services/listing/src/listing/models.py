@@ -198,9 +198,75 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True)
     display_name: Mapped[str] = mapped_column(String(40))
-    password_hash: Mapped[str] = mapped_column(Text)
+    # 056 Demo B: None for an account that signs in only with Google.
+    password_hash: Mapped[str | None] = mapped_column(Text)
     locale: Mapped[str] = mapped_column(String(2), server_default=text("'he'"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserIdentity(Base):
+    """056 Demo B: an external sign-in identity, by the provider's stable subject. One per
+    provider per user, and one user per subject."""
+
+    __tablename__ = "user_identities"
+    __table_args__ = (
+        CheckConstraint("provider IN ('google')", name="provider"),
+        UniqueConstraint("user_id", "provider"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    provider: Mapped[str] = mapped_column(String(16), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id", ondelete="CASCADE")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SignInChallenge(Base):
+    """056 Demo B: one Google sign-in attempt. The nonce goes to Google and must come back
+    inside the credential; only its hash is kept. Used once, by the browser that holds the
+    handoff cookie, in the language it started in."""
+
+    __tablename__ = "sign_in_challenges"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('sign_in', 'link')", name="purpose"),
+        CheckConstraint("locale IN ('he', 'en')", name="locale"),
+        Index("ix_sign_in_challenges_expires_at", "expires_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(8))
+    browser_key: Mapped[str] = mapped_column(String(64))
+    nonce_hash: Mapped[str] = mapped_column(String(64))
+    locale: Mapped[str] = mapped_column(String(2))
+    # The signed-in account a `link` challenge belongs to.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id", ondelete="CASCADE")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ReturnIntent(Base):
+    """056 Demo B: the one protected action a guest chose before signing in, kept for ten
+    minutes and returned once to the same browser. Only the handle's hash is stored."""
+
+    __tablename__ = "return_intents"
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('sell', 'bid', 'publish_question', 'contact_seller')", name="action"
+        ),
+        Index("ix_return_intents_browser_key", "browser_key"),
+        Index("ix_return_intents_expires_at", "expires_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    handle_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    browser_key: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(24))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Listing(Base):

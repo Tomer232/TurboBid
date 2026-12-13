@@ -1,5 +1,6 @@
 """Users and sessions: sign-up, sign-in, the current session (ADR 015), sign-out, me
-(U-1 to U-7, I-2), and a user's contact details for the worker (spec 009 NA-4)."""
+(U-1 to U-7, I-2), and a user's contact details for the worker (spec 009 NA-4). Google
+sign-in is in google_sign_in, the return to a protected action in return_intents."""
 
 from __future__ import annotations
 
@@ -22,8 +23,10 @@ from listing.auth import (
     verify_password,
 )
 from listing.guest_quota import keep_guest_cookie
+from listing.handoff import browser_key
 from listing.listings import add_event, utcnow
 from listing.models import User
+from listing.return_intents import forget_return_intents
 from listing.schemas import (
     CurrentSessionOut,
     SignInIn,
@@ -40,7 +43,7 @@ internal_router = APIRouter(tags=["internal"])
 USER_CREATED = "user.created"
 
 
-def _out(user: User) -> UserOut:
+def user_out(user: User) -> UserOut:
     return UserOut(
         id=user.id, display_name=user.display_name, locale=user.locale, created_at=user.created_at
     )
@@ -72,7 +75,7 @@ def sign_up(body: SignUpIn, request: Request, response: Response, db: DB) -> Use
         raise ProblemError(409, "email_taken", "An account with this email exists.") from exc
     db.refresh(user)
     set_session_cookie(request, response, user.id)
-    return _out(user)
+    return user_out(user)
 
 
 @router.post(
@@ -86,7 +89,7 @@ def sign_in(body: SignInIn, request: Request, response: Response, db: DB) -> Use
     if not verify_password(user.password_hash if user else None, body.password) or user is None:
         raise ProblemError(401, "invalid_credentials", "Email or password is wrong.")
     set_session_cookie(request, response, user.id)
-    return _out(user)
+    return user_out(user)
 
 
 @router.get("/sessions/current", response_model=CurrentSessionOut)
@@ -97,13 +100,18 @@ def current_session(
     otherwise null and a guest cookie that only names a quota bucket (056 Demo A)."""
     response.headers["Cache-Control"] = "private, no-store"
     if visitor is not None:
-        return CurrentSessionOut(user=_out(visitor))
+        return CurrentSessionOut(user=user_out(visitor))
     keep_guest_cookie(request, response)
     return CurrentSessionOut(user=None)
 
 
 @router.delete("/sessions/current", status_code=204, responses=errors((401, "not_authenticated")))
-def sign_out(user: CurrentUser, request: Request) -> Response:
+def sign_out(user: CurrentUser, request: Request, db: DB) -> Response:
+    """056 Demo B: an action kept for after sign-in never outlives the session."""
+    key = browser_key(request)
+    if key is not None:
+        forget_return_intents(db, key)
+        db.commit()
     response = Response(status_code=204)
     clear_session_cookie(request, response)
     return response
@@ -111,7 +119,7 @@ def sign_out(user: CurrentUser, request: Request) -> Response:
 
 @router.get("/users/me", response_model=UserMeOut, responses=errors((401, "not_authenticated")))
 def me(user: CurrentUser) -> UserMeOut:
-    return UserMeOut(**_out(user).model_dump(), email=user.email)
+    return UserMeOut(**user_out(user).model_dump(), email=user.email)
 
 
 @router.patch(
@@ -122,7 +130,7 @@ def me(user: CurrentUser) -> UserMeOut:
 def patch_me(body: UserPatchIn, user: CurrentUser, db: DB) -> UserOut:
     user.locale = body.locale
     db.commit()
-    return _out(user)
+    return user_out(user)
 
 
 @internal_router.get(

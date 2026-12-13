@@ -7,14 +7,14 @@ import { TextField } from "@/components/form/TextField";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { signUp } from "@/lib/api/listing-browser";
-import { useAuthSubmit } from "./useAuthSubmit";
+import { useAuthSubmit, useFinishSignIn } from "./useAuthSubmit";
 
 /** W-5: email, display name and password; the page's locale becomes the account's language.
  * The limits mirror the server's (NF-28), which still has the last word. */
 export function SignUpForm({ nextPath }: { nextPath: string }) {
   const t = useTranslations("auth");
   const locale = useLocale();
-  const { submit, pending, problem, fieldError } = useAuthSubmit(nextPath);
+  const { submit, pending, problem, fieldError } = useAuthSubmit(useFinishSignIn(nextPath));
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -7,8 +7,10 @@ import type {
   BadgeActionsOut,
   BidPage,
   BidPlacedOut,
+  CurrentSessionOut,
   DocumentOut,
   FindOut,
+  GoogleChallengeOut,
   ListingCreateIn,
   ListingDetailOut,
   ListingPage,
@@ -22,6 +24,9 @@ import type {
   PlatePhotoOut,
   QuestionLanguage,
   QuestionOut,
+  ReturnIntentCreatedOut,
+  ReturnIntentIn,
+  ReturnIntentOut,
   SellerListingDetailOut,
   SellerListingOut,
   SellerListingPage,
@@ -58,8 +63,9 @@ export function placeBid(listingId: string, amount: number): Promise<BidPlacedOu
   return apiRequest(`${listingPath(listingId)}/bids`, { method: "POST", ...jsonBody({ amount }) });
 }
 
-export function getMe(): Promise<UserOut> {
-  return apiRequest(`${BASE}/users/me`, { cache: "no-store" });
+/** ADR 015: the page's one session check. A guest gets `{ user: null }`, never a 401. */
+export function getCurrentSession(): Promise<CurrentSessionOut> {
+  return apiRequest(`${BASE}/sessions/current`, { cache: "no-store" });
 }
 
 export function saveLanguage(locale: UserOut["locale"]): Promise<UserOut> {
@@ -83,6 +89,37 @@ export function signIn(fields: { email: string; password: string }): Promise<Use
 
 export function signOut(): Promise<void> {
   return apiRequest(`${BASE}/sessions/current`, { method: "DELETE" });
+}
+
+/** 056 Demo B: a single-use nonce for Google's button, bound to this browser and language. */
+export function startGoogleSignIn(
+  locale: UserOut["locale"],
+  purpose: "sign_in" | "link",
+): Promise<GoogleChallengeOut> {
+  return apiRequest(`${BASE}/sessions/google/challenges`, { method: "POST", ...jsonBody({ locale, purpose }) });
+}
+
+export interface GoogleCredential {
+  challenge_id: string;
+  credential: string;
+  locale: UserOut["locale"];
+}
+
+export function signInWithGoogle(body: GoogleCredential, signal?: AbortSignal): Promise<UserOut> {
+  return apiRequest(`${BASE}/sessions/google`, { method: "POST", signal, ...jsonBody(body) });
+}
+
+export function linkGoogle(body: GoogleCredential, signal?: AbortSignal): Promise<UserOut> {
+  return apiRequest(`${BASE}/users/me/identities/google`, { method: "POST", signal, ...jsonBody(body) });
+}
+
+/** 056 Demo B: the action a guest chose, kept on the server for ten minutes. */
+export function keepReturnIntent(intent: ReturnIntentIn): Promise<ReturnIntentCreatedOut> {
+  return apiRequest(`${BASE}/sessions/return-intents`, { method: "POST", ...jsonBody(intent) });
+}
+
+export function redeemReturnIntent(handle: string): Promise<ReturnIntentOut> {
+  return apiRequest(`${BASE}/sessions/return-intents/redeem`, { method: "POST", ...jsonBody({ handle }) });
 }
 
 // ---------- selling (W-3, W-4, W-6) ----------
