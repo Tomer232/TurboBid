@@ -39,6 +39,7 @@ The text and its translation are a pair: Hebrew and English are the only site la
 ## Consequences
 
 - Translate is instant for every question in the payload, on or off the screen.
+- Translate is open to signed-out visitors (Tomer, 13 Dec). The sign-in rule existed because every press cost a model call; a stored translation costs nothing to show, and the fallback stores its result, so a text costs one call at most.
 - Cost moves from one call per press to one call per written text. A text nobody translates still costs one Haiku call.
 - A translation can be briefly missing, between the write and the worker's call, or after a model failure. The press-time route stays for that case and now stores what it returns.
 - The existing questions need a one-off backfill, which is a batch of Bedrock calls and needs Tomer's yes on the day it runs.
