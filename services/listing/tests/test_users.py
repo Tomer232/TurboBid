@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 import time
 import uuid
 
+from listing.guest_quota import GUEST_COOKIE
 from listing.models import User
 from listing_testkit import sign_up
 from sqlalchemy import select
 from tb_common.session import SESSION_COOKIE, SessionCodec
+
+SITE = "http://localhost:3000"
 
 
 def test_ac1_sign_up_sets_cookie_and_me_returns_user(client):
@@ -217,3 +221,77 @@ def test_u6a_only_me_contains_email(client):
         assert email not in resp.text
         assert "email" not in resp.json()
     assert client.get("/api/v1/users/me").json()["email"] == email
+
+
+def _malformed_account_cookies(token: str) -> dict[str, bytes]:
+    """AC-5 (056 Demo A/B): each segment of a real token made non-ASCII, as wire bytes."""
+    head, payload, signature = token.split(".")
+    return {
+        "payload": f"{head}.{payload[:-1]}é.{signature}".encode(),
+        "signature": f"{head}.{payload}.{signature[:-1]}ש".encode(),
+        "version": f"vé.{payload}.{signature}".encode(),
+    }
+
+
+PROTECTED_REQUESTS = (
+    ("GET", "/api/v1/users/me", None),
+    ("GET", "/api/v1/users/me/listings", None),
+    ("GET", "/api/v1/users/me/bids", None),
+    ("PATCH", "/api/v1/users/me", {"locale": "en"}),
+    ("POST", "/api/v1/sessions/return-intents/redeem", {"handle": "x" * 43}),
+    ("DELETE", "/api/v1/sessions/current", None),
+)
+
+
+def test_ac5_malformed_account_cookie_bytes_never_authorize(client, make_client, db):
+    """Protected reads and writes, sign-out included, answer 401 and change nothing."""
+    user = sign_up(client, locale="he")
+    token = client.cookies.get(SESSION_COOKIE)
+    for segment, raw in _malformed_account_cookies(token).items():
+        browser = make_client()
+        for method, path, body in PROTECTED_REQUESTS:
+            resp = browser.request(
+                method,
+                path,
+                json=body,
+                headers={"Cookie": SESSION_COOKIE.encode() + b"=" + raw, "Origin": SITE},
+            )
+            assert resp.status_code == 401, (segment, path, resp.text)
+            assert resp.json()["code"] == "not_authenticated"
+            assert SESSION_COOKIE not in resp.headers.get("set-cookie", "")
+    db.expire_all()
+    assert db.get(User, uuid.UUID(user["id"])).locale == "he"  # no PATCH went through
+    assert client.get("/api/v1/users/me").status_code == 200  # the valid control
+
+
+def test_ac5_malformed_account_cookie_bootstraps_a_guest(client, make_client, caplog):
+    """The session check answers 200 with no user, private no-store, one HttpOnly guest
+    cookie, reused on the next check, never an account cookie, and no value in the logs."""
+    caplog.set_level(logging.DEBUG)
+    sign_up(client)
+    token = client.cookies.get(SESSION_COOKIE)
+    for raw in _malformed_account_cookies(token).values():
+        browser = make_client()
+        account = SESSION_COOKIE.encode() + b"=" + raw
+        first = browser.get("/api/v1/sessions/current", headers={"Cookie": account})
+        assert first.status_code == 200
+        assert first.json() == {"user": None}
+        assert first.headers["cache-control"] == "private, no-store"
+        set_cookies = first.headers.get_list("set-cookie")
+        assert len(set_cookies) == 1
+        assert set_cookies[0].startswith(f"{GUEST_COOKIE}=")
+        assert "httponly" in set_cookies[0].lower()
+        guest = first.cookies[GUEST_COOKIE]
+        second = browser.get(
+            "/api/v1/sessions/current",
+            headers={"Cookie": account + b"; " + f"{GUEST_COOKIE}={guest}".encode()},
+        )
+        assert second.json() == {"user": None}
+        assert "set-cookie" not in second.headers  # the same guest, reused
+        for record in caplog.records:
+            rendered = f"{record.getMessage()} {record.__dict__}"
+            assert guest not in rendered
+            assert raw.decode() not in rendered
+            assert token not in rendered
+    signed_in = client.get("/api/v1/sessions/current")
+    assert signed_in.json()["user"]["id"] == client.get("/api/v1/users/me").json()["id"]
