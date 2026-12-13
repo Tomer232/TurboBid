@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · Account cookie accepted locally, gallery follow-up assigned
+
+Reviewed `95f9cea` on `be0dd4c`. Only the invalid-token guard, codec tests and fragment changed. Independently passed 127 common tests, 18 selected listing tests, lint, formatting and changelog validation. On the actual listing app with local Postgres and mocked providers, a malformed payload and a malformed signature both yielded 401 `not_authenticated` on the protected read. The session check returned 200 with a null user and private no-store caching, issued a guest cookie and then reused it without issuing another. [B](specs/056/B-google.md) owns permanent HTTP coverage when it edits the listing session routes. The codec regression is already tracked. Merge previews against the 061B and J1 heads were clean. F and 061C still need integration. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
+Reviewed `1bc8485` on `0140fd5`. Independently passed 101 focused agent checks with the common source from `95f9cea`, local PG16 and mocked providers. The database server stopped after verification. OpenAPI matches generation and the only schema delta is optional `ExpectedVehicle.licence_paint`. All eight original false approvals were held or invalid. Accept direct links from either direction and withhold the whole aggregate when a cited image is unsupported. J2 must check every required plate including secondary exteriors.
+
+Additional scripted observations still accepted a named Q5 and an unrelated red exterior when linked to a valid reference and marked unknown. A family name containing plate groups separated by spaces around hyphens also passed. Assigned [the next correction](specs/056/J1-photo-evidence.md) under `efd0424`. The conservative five-digit rule also rejected an engine suffix in “308 1.6”. Keep family-only input and measure false rejections in the approved image evaluation before activation. No real photos or live calls.
+
 ### 13 December · Guest capacity integrated, public event stream started
 
 Verified the common ancestor `612d2c5` and combined the two accepted branch heads locally at `be0dd4c`, tree `35545d67e49ff889865cf6925b25f0e2dbfbfdb9`. No conflicts, planning commits or schema changes came in. The resulting listing tree is identical to `166c0ad` and common library identical to `f9818bb`. Ran the listing checkout with that common source first on the import path and verified both paths. **75 passed** in the focused access, quota, cleanup, gate and plate-budget run on private Postgres 16.2 with pgvector. The listing owner reported 336 checks on their branch. The comparison test read 31 vehicles during the replacement transaction and 34 after commit. The active one-hour quota survives cleanup. Two hours is the expiry threshold, with startup and ten-minute cleanup passes in batches of 200. Allow for delayed passes during downtime or failure.
