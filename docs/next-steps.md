@@ -19,13 +19,13 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-Use `integrate/demo-batch-1` at `55b35db` for the reviewed first-batch changes. Local `test/demo-batch-2-preflight` at `b6d92f5` includes the committed work from [F](specs/056/F-live-events.md) at `3707524`, [J1](specs/056/J1-photo-evidence.md) at `f697402` and [061C](specs/061/C-primitives.md) at `aee9dad`. It is a test base. All three corrections were dispatched to Opus 5.5 medium after the 22:50 usage reset.
+Use `integrate/demo-batch-1` at `55b35db` for the reviewed first-batch changes. Local `test/demo-batch-2-preflight` at `b6d92f5` includes the committed work from [F](specs/056/F-live-events.md) at `3707524`, [J1](specs/056/J1-photo-evidence.md) at `f697402` and [061C](specs/061/C-primitives.md) at `aee9dad`. It is a test base. Local `integrate/demo-batch-2-controls` at `d01c0a5` includes the accepted 061C correction on batch 1. Use it as the base to integrate the remaining reviewed heads.
 
 | Owner | Remaining acceptance |
 |---|---|
 | F | Resume through a missing final position, enforce complete soak delivery and preserve search parity for both hybrid encodings. Use `3636b3f` and [ADR 015](adr/015-demo-contracts.md). |
 | J1 | Correct the privacy assertion under `7c9d00a`. Verify the synthetic plate stays private even when the request ID shares digits. Test file only. |
-| 061C | Resume the saved patch on `aee9dad` and verify actual Hebrew Translate edge hits and adjacent text. Use `3636b3f`. |
+| 061C | Accepted locally at `bde2d8b`. Both locales passed the real edge and neighbor checks. Repeat after 057 and in 061H. |
 
 Combine the corrections without importing planning history. Verify listing migration `0035`, agent `0006`, both contracts, session bootstrap, proxy framing and both locale journeys before B. J1 is independent of B and must pass before J2. [G3a](specs/056/G-bid-experience.md) must remove stale deleted cars on Back before R0. Advance each independent assignment as its prerequisites pass.
 

@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · 061C accepted locally
+
+Verified the web changes in `215544f` byte for byte against the preserved patch. The remaining change at `bde2d8b` gives Translate and Show original a 44 px minimum width inside the question card. The Hebrew label had extended the clickable area beyond the clipping edge. The fix keeps the text at the logical start and retains the real hit and neighbor assertions.
+
+Independently passed 196 unit tests, 12 translation repeats across Hebrew and English at 390 and desktop, then 66 Chromium tests across primitives, locales and the seventh-car journey. The 66 include the four translation cases. Production build against the local mock on ports 3317 and 4317, no retries. Both ports closed. No real-device or design-sheet sign-off. Repeat the regression in [057](specs/057-stored-translations.md) and [061H](specs/061/H-responsive.md).
+
+Combined `55b35db` and `bde2d8b` locally as `d01c0a5` on `integrate/demo-batch-2-controls`. Verified the web and design trees match the tested revision and every backend file remains identical to batch 1. Combining it with `b6d92f5` would be clean. F and J1 follow-ups remain separate. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
 ### 13 December · Local proxy verification and resumption
 
 The complete `deploy/tests/test_proxy_routes.py` suite passed on `3707524` with the verified local Caddy binary and stub upstreams. The 24 tests include the nine route and streaming checks below. No live F4 result. The usage limit interrupted the inline correction and prevented the first J1 test assignment from starting. After 22:50 Israel time, dispatched the saved inline changes, test-only privacy correction and F fixes on separate Opus 5.5 medium assignments. Their results remain pending.

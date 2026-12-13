@@ -92,6 +92,10 @@ seller_reply_translation: str | None
 9. **ST-AC-9** (ST-10, ST-11) The backfill with `--dry-run` prints the count and writes no event. Without it, it writes one event per text that lacks a translation, none for a removed question, and none on a second run after the translations are stored.
 10. **ST-AC-10** The OpenAPI contract check and the ui catalogue key-parity check pass.
 
+### Preserve the 061C edge regression in ST-AC-7 and ST-AC-8
+
+Keep the actual edge and neighbor checks for Translate and Show original in `web/e2e/primitives.spec.ts` as translation storage changes. The Hebrew action at the start edge of the question card needs its own 44 px width because the card clips overflow. At 390 and desktop, use text in the opposite language for each locale. Exercise both a stored translation with zero requests and the null fallback with one request. Preserve the signed-out public case and the private visibility rules. Verify the edge click changes only the intended text.
+
 ## 6. Out of scope
 
 - Translating the assistant's sentences, `unanswered_note`, notifications or listing text.
