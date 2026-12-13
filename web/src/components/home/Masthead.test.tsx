@@ -76,6 +76,29 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     expect(marks()[1].querySelector("svg")).toHaveAttribute("data-car-colour", "yellow");
   });
 
+  it.each([
+    ["en", "Seller", "Vehicle", "Seller disclosure 2 of 3"],
+    ["he", "שקיפות", "הרכב", "גילוי המוכר 2 מתוך 3"],
+  ] as const)("RV-3, AC-2: %s captions each mark on every slide, and a screen reader hears each badge once", (locale, sellerCaption, carCaption, sellerStatus) => {
+    const first = asCard({ ...endingSoonListing(NOW), badges: audiDisclosureBadges() });
+    // The second car has no checks yet: its grey marks keep the same captions.
+    renderInApp(<Masthead listings={[first, { ...MAZDA, badges: [] }]} />, { locale });
+    const region = screen.getByRole("region");
+    for (const slide of [0, 1]) {
+      const captions = [...region.querySelectorAll("[data-badge-caption]")];
+      expect(captions.map((caption) => caption.textContent)).toEqual([sellerCaption, carCaption]);
+      for (const caption of captions) {
+        expect(caption).toHaveClass("type-label", "text-ink-muted");
+        expect(caption).toHaveAttribute("aria-hidden", "true");
+      }
+      const marks = within(region).getAllByRole("img");
+      expect(marks).toHaveLength(2);
+      for (const mark of marks) expect(mark).toHaveAccessibleName(mark.getAttribute("aria-label")!);
+      if (slide === 0) expect(marks[0]).toHaveAccessibleName(sellerStatus);
+      act(() => vi.advanceTimersByTime(5000));
+    }
+  });
+
   it("RV-3: missing checks stay neutral and never imply a disclosure level", () => {
     renderInApp(<Masthead listings={[{ ...MAZDA, badges: [] }]} />);
     const marks = within(carousel()).getAllByRole("img", { name: /Checks not ready/ });

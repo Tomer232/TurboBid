@@ -138,7 +138,11 @@
     "browse": "Browse auctions",
     "previous": "Previous car",
     "next": "Next car",
-    "show_car": "Show {name}"
+    "show_car": "Show {name}",
+    "badge_captions": {
+      "seller": "Seller",
+      "car": "Vehicle"
+    }
   },
   "chat": {
     "close": "Close",
