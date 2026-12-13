@@ -16,6 +16,15 @@ Read [the brief](README.md), [delta](requirements.md) and [J1](J1-photo-evidence
 - On a live listing, keep the last accepted public set during a proposed change. Promote only an approved complete set atomically. Never remove the last accepted exterior without a valid replacement. A rejected addition stays seller-only. C-20 retains its separate evidence rules and public badge meaning. Never downgrade a badge based solely on an uncertain vision result.
 - Preserve existing published inventory on migration as explicitly legacy, without labeling it newly verified. New drafts and resubmissions require full review. A change to an older live gallery requires validation of the proposed set. No automatic paid historical scan. Never expose staged objects on rollback. Hold mutations if old readers would expose them.
 
+## Handoff from J1
+
+Consume the corrected [v2 contract](J1-photo-evidence.md) at `POST /internal/v1/photos/review`. Keep agent internals in agent-service. Validate the wire format against the generated agent OpenAPI and the versioned fixture in `services/agent/tests/fixtures/gallery_review_v2_example.json`. Keep v1 available to its existing callers. The gallery gate must never fall back to aggregate-only approval.
+
+- Build `vehicle.licence_paint` only from the accepted licence using 028 normalization. Use null for absent, staged or ambiguous evidence. Include effective licence evidence in the review identity. Never send expected plate digits to the agent.
+- Validate version, exact revision, complete unique photo IDs and reference relationships before using any decision. Compare each reliable primary plate transiently against the normalized vehicle plate. Veto a mismatch even on an otherwise accepted photo. A required reading needs a positive match. Discard digits immediately and keep observations and raw responses out of logs, outbox, durable summaries and public serializers.
+- Remove vetoed references before evaluating support. A dependent photo with no surviving explicit support needs a reference. Another unrelated reference elsewhere in the gallery cannot rescue it. Require at least one surviving reference and a complete accepted set before promotion. Map paint indices to the submitted immutable IDs before applying a later display order. Never reuse vetoed observations as accepted paint evidence.
+- Verify the listing code with both single-field omissions, no make or model, a recorded repaint and a third unrelated colour, a wrong plate on the only supporting reference, two references with only one vetoed, and a changed revision while a reply is pending. The J1 test helper only simulates these decisions.
+
 ## Acceptance
 
 1. **J2.1** Every J1 row propagates to correct per-ID status in both form and chat. One bad image among eight blocks submit. Replace just that file, preserve the other seven and all draft fields. Remove it instead and valid remaining set can proceed.
