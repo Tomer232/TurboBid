@@ -716,12 +716,22 @@ def test_actions_are_private_and_keyed_by_item_and_period() -> None:
         "odometer_photo",
         "claims_history",
         "routine_service",
-        "photo_colour",
     ]
     claims_action = result.actions[2]
     assert claims_action.period == DateRange(d("2023-12-12"), d("2026-11-12"))
     assert claims_action.rule_ids == ("seller.claims_not_earned", "car.registry_only")
     assert result.seller.colour == "grey", "a model's colour reading never penalises the seller"
+
+
+def test_051c_photo_colour_is_asked_only_once_the_licence_is_matched() -> None:
+    """051c: one action per gap; while the licence is missing, its ask settles the colour."""
+    missing_licence = evaluate(odometer(), photo_colour_mismatch=True)
+    assert "vehicle_licence" in [a.item for a in missing_licence.actions]
+    assert "photo_colour" not in [a.item for a in missing_licence.actions]
+
+    matched_licence = evaluate(*BASICS, photo_colour_mismatch=True)
+    assert "vehicle_licence" not in [a.item for a in matched_licence.actions]
+    assert "photo_colour" in [a.item for a in matched_licence.actions]
 
 
 def test_evaluation_date_is_israel_local() -> None:
