@@ -121,3 +121,16 @@ describe("the base layer (spec 061B U1.2)", () => {
     expect(selection).toContain("color: var(--ink);");
   });
 });
+
+describe("the 44px target (spec 061C U2.3)", () => {
+  it("grows a smaller control's tap area evenly and leaves a 44px one alone", () => {
+    const target = block(GLOBALS_CSS, "@utility touch-target {");
+    expect(target).toContain("position: absolute;");
+    expect(target).toContain("inset-block: min(0px, calc((100% - 44px) / 2));");
+    expect(target).toContain("inset-inline: min(0px, calc((100% - 44px) / 2));");
+  });
+
+  it("offers the 2px photo radius as a Tailwind radius of the same name", () => {
+    expect(declarations(GLOBALS_CSS).get("radius-photo")).toBe("var(--radius-photo)");
+  });
+});
