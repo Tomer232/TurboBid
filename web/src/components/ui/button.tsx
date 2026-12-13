@@ -3,7 +3,8 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { Slot } from "radix-ui"
 
-// Handoff phase 2: 3px radius, Barlow 600, the 44px target kept on every size below 44px.
+// Handoff phase 2: 3px radius, Barlow 600, the 44px target kept on every size below 44px. Inline
+// buttons keep their small drawing but often stand alone, like a close icon or a bid count.
 // Disabled controls go quiet on surface-3 or line; a busy control shows a progress cursor.
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm border border-transparent bg-clip-padding font-semibold whitespace-nowrap transition-colors select-none disabled:cursor-not-allowed aria-busy:cursor-progress [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -34,7 +35,7 @@ const buttonVariants = cva(
         lg: "touch-target relative min-h-12 gap-2 px-6 py-2",
         xl: "touch-target relative min-h-14 gap-2 px-6 py-3",
         icon: "touch-target relative size-11",
-        inline: "p-0",
+        inline: "touch-target relative p-0",
       },
     },
     defaultVariants: {

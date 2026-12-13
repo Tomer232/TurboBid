@@ -296,14 +296,15 @@
 }
 
 /* U2.3: a control drawn smaller than 44px still takes a 44 x 44 tap. The pseudo-element grows
-   the target evenly on every side and is a no-op once the control is 44px or more. The control
-   must be positioned; Button adds `relative` (or keeps a consumer's `absolute`). */
+   the target evenly on every side and is a no-op once the control is 44px or more. Text sizes
+   leave fractional boxes, so the growth rounds out to whole pixels and never falls short of 44.
+   The control must be positioned; Button adds `relative` (or keeps a consumer's `absolute`). */
 @utility touch-target {
   &::before {
     content: "";
     position: absolute;
-    inset-block: min(0px, calc((100% - 44px) / 2));
-    inset-inline: min(0px, calc((100% - 44px) / 2));
+    inset-block: min(0px, round(down, (100% - 44px) / 2, 1px));
+    inset-inline: min(0px, round(down, (100% - 44px) / 2, 1px));
   }
 }
 

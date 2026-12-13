@@ -46,14 +46,22 @@ describe("Button (U2.1, U2.3)", () => {
     }
   });
 
-  it("gives every size but inline text a 44px target on a positioned control", () => {
+  it("gives every size, inline included, a 44px target on a positioned control", () => {
     for (const size of SIZES) {
       const { unmount } = render(<Button size={size}>Go</Button>);
       const classes = classesOf(screen.getByRole("button"));
-      expect(classes.includes("touch-target"), size).toBe(size !== "inline");
-      expect(classes.includes("relative"), size).toBe(size !== "inline");
+      expect(classes, size).toContain("touch-target");
+      expect(classes, size).toContain("relative");
       unmount();
     }
+  });
+
+  it("keeps a caller's absolute position on an inline button", () => {
+    render(<Button size="inline" className="absolute end-4 bottom-4">All photos</Button>);
+    const classes = classesOf(screen.getByRole("button"));
+    expect(classes).toContain("absolute");
+    expect(classes).not.toContain("relative");
+    expect(classes).toContain("touch-target");
   });
 
   it("draws 40, 44, 48 and 56px tall controls and a 44px square icon button", () => {
