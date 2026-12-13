@@ -334,7 +334,7 @@ Hebrew and English are both first-class, everywhere a person reads text.
 | I-9 | Emails are sent in the recipient's language (the locale on the account), from the same catalogues | M |
 | I-10 | The assistant answers in the language of the question (Q-14). Quotes stay word for word in the document's language, since the quote check depends on it (Q-3); the sentence around the quote says what it means in the answer's language | M |
 | I-11 | Search works in both languages: the listing card carries both (R-5), and a description typed in English finds the same cars as its Hebrew equivalent. Covered by the retrieval set (R-6) | M |
-| I-12 | Seller replies are shown as typed and are not translated. A listing's title and description are stored in both languages (L-17, spec 021) | M |
+| I-12 | Questions and seller replies are shown as typed. Each is translated once into the other site language when written, stored, and shown on Translate (ADR 012, spec 057). A listing's title and description are stored in both languages (L-17, spec 021) | M |
 | I-13 | A UI test opens every page in both locales and checks the direction, the `lang` attribute, and that no raw message key or untranslated string is visible | M |
 | I-14 | The MCP tools take a `lang` parameter and return labels in that language | S |
 
