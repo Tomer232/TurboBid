@@ -28,7 +28,7 @@ The following four work packages run together. Each has its own report. Only sco
 | Usability reviewer | [Demo L · Inventory only](specs/056/L-interface-audit.md) | Record every rendered control, purpose, failure state and expected outcome. No copy edits yet. |
 | Test reviewer | [Demo M · Design only](specs/056/M-release-tests.md) | [Matrix accepted](audit/demo-m-matrix.md). All 42 requirements plus E16 are mapped. Execution pending. |
 
-[062C · Presentation](specs/062/C-presentation.md) and [062F · Listing-open timing](specs/062/F-open-timing.md) can use any free review slot. Record actual dates, denominator and commit for evidence. The presentation owner checks the real QR slide, intro, language, room, slots and fallbacks.
+[062C · Presentation](specs/062/C-presentation.md) has a reviewed [evidence pack](audit/062c-rehearsal-evidence.md). P1–P3 await actual projection, device scans and two timed runs. Confirm the introduction, language, slot and room. [062F · Listing-open timing](specs/062/F-open-timing.md) is in progress on local mocks.
 
 ## Dependency map
 

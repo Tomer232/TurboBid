@@ -17,6 +17,10 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · 062C offline review
+
+Reviewed and integrated the [presentation evidence](audit/062c-rehearsal-evidence.md) from `46bae44` against `ea9864b`. Corrected the public question route, seller forwarding, health response, test attribution, historical targets and auction fallback. E8’s recorded mean needs reconciliation. The ten segments total 900 seconds on paper. Neither timed rehearsal, phone scan, live check nor projection review has run here. P1–P3 remain unverified. Main `a8b267d`, course `9c2c6ec`.
+
 ### 13 December · 061A baseline review
 
 Accepted the [route map and capture set](audit/061a-baseline.md) from `a070bbc` for the pre-integration baseline. U0.1 verified the hash and size grid for 31 states, two locales and three sizes. U0.2 maps 17 screen boards to ten localized page files. The 12 component boards have no visual sign-off. U0.3 records the prototype failure. Product search verification stays with E16. Independently inspected both laptop home and selling views, the mobile notifications error and its stubbed recovery. G-6 and G-7 belong to 059I with 061F regression coverage. G-14 is a mock contract mismatch assigned to 061G. Re-capture affected views after integration. Started 062C evidence preparation on local sources only.

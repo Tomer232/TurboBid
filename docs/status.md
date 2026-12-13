@@ -10,7 +10,9 @@ Use the [13 December queue](next-steps.md) for all new assignments and the [059 
 
 **Demo M design reviewed.** The [matrix](audit/demo-m-matrix.md) covers 42 requirements plus E16. Use isolated test fixtures for the 200 local listings. Release execution has not started. The [062F listing timing baseline](specs/062/F-open-timing.md) is in progress.
 
-**061A baseline reviewed.** The [evidence map](audit/061a-baseline.md) records 186 verified capture files and six separate notifications failures. Keep component comparisons open and repeat affected shots after the current integrations. 059I owns the seller controls and navigation, 061G the shared notifications mock. 061B waits for the web writer and integration review. [062C](specs/062/C-presentation.md) started offline rehearsal evidence preparation.
+**061A baseline reviewed.** The [evidence map](audit/061a-baseline.md) records 186 verified capture files and six separate notifications failures. Keep component comparisons open and repeat affected shots after the current integrations. 059I owns the seller controls and navigation, 061G the shared notifications mock. 061B waits for the web writer and integration review.
+
+**062C offline evidence reviewed.** The [preflight](audit/062c-rehearsal-evidence.md) separates dated results from current release checks. Use two eligible buyers for outbidding and verify the deployment separately from health. P1–P3 remain open pending the real QR, projection and timed HE/EN rehearsals. No Sunday outcome recorded.
 
 | | |
 |---|---|
