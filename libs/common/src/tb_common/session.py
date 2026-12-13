@@ -60,7 +60,8 @@ class SessionCodec:
 
     def verify(self, token: str | None, now: float | None = None) -> SessionClaims | None:
         """Return the claims, or None for a missing, tampered or expired token."""
-        if not token or len(token) > 512:
+        # Issued tokens are pure base64url; non-ASCII cannot be signed or compared.
+        if not token or len(token) > 512 or not token.isascii():
             return None
         parts = token.split(".")
         if len(parts) != 3 or parts[0] != _VERSION:
