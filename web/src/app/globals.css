@@ -218,6 +218,11 @@
     letter-spacing: 0;
   }
 
+  /* Prices line up digit under digit when they change or stack. */
+  .type-price {
+    font-variant-numeric: tabular-nums;
+  }
+
   ::selection {
     background: var(--agent);
     color: var(--ink);
@@ -244,6 +249,24 @@
   :focus-visible {
     outline: 3px solid var(--focus);
     outline-offset: 2px;
+  }
+
+  /* Reduced motion: every animation and transition jumps to its end state, so decoration stops
+     while anything that fades in still arrives. Loading, error and auction states are words on
+     the page, never motion alone, so they stay visible. Important, so a utility cannot undo it.
+     Animations keep a near-zero length so code waiting for their end still hears it; transitions
+     take none, because any length would make every property of every element transition. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      animation-delay: 0s !important;
+      transition-duration: 0s !important;
+      transition-delay: 0s !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
