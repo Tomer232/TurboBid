@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useSession } from "@/components/session/SessionProvider";
 import { getBids, getListing, getMyBids } from "@/lib/api/listing-browser";
-import type { BidOut, BidPlacedOut, ListingDetailOut } from "@/lib/api/types";
+import type { BidOut, BidPlacedOut, ListingDetailOut, MyBidPage } from "@/lib/api/types";
 import { coalesced } from "@/lib/live/coalesced";
 import { liveFeed, type FeedStatus } from "@/lib/live/feed";
+import { allowsNewAttempt, decideRecovery, unverified, type BidRecovery } from "./bid-recovery";
 import {
   confirmedStanding,
   needsStandingCheck,
@@ -50,6 +51,13 @@ export interface LiveListing {
   /** The signed-in viewer's confirmed standing; null for a guest, the seller, a viewer who
    * has not bid, while a newer bid is being checked, and while the check cannot be read. */
   standing: BidStanding | null;
+  /** After a bid request with an unknown outcome: reads the listing, its history and then
+   * the viewer's bids afresh, never joining a read already in flight, and says whether
+   * another attempt may be offered. Makes no bid. Calls during one recovery share it. */
+  recoverBid: () => Promise<BidRecovery>;
+  /** Whether a recovery's `clear` still holds for this viewer and the auction as it stands
+   * now; false for any other status, or once the count, account, listing or close moved. */
+  canBidAfter: (recovery: BidRecovery) => boolean;
 }
 
 /** B-7, 056 Demo G: the listing and its bids kept current from the shared live feed, with
@@ -129,12 +137,53 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
         // The figures come from the stream; the facts wait for the next interval.
       }
     });
+    // Its own requests, so that a read started before the bid request can never answer it.
+    async function readForRecovery(): Promise<BidRecovery> {
+      if (viewerId === null) return unverified("no_viewer");
+      let fresh: ListingDetailOut;
+      let history: BidOut[];
+      try {
+        const [listingRead, historyRead] = await Promise.all([getListing(listingId), getBids(listingId)]);
+        [fresh, history] = [listingRead, historyRead.items];
+      } catch {
+        if (active) setFailedRefreshes((failures) => failures + 1);
+        return unverified(active ? "failed" : "superseded");
+      }
+      if (!active) return unverified("superseded");
+      clock.observe(fresh.server_time);
+      dispatch({ type: "read", listing: fresh, bids: history });
+      setFailedRefreshes(0);
+      // Only after the listing read: a bid of theirs counted in it is then on this page.
+      let myBids: MyBidPage;
+      try {
+        myBids = await getMyBids();
+      } catch {
+        if (active) setStandingFailedFor(standingKey);
+        return unverified(active ? "failed" : "superseded");
+      }
+      if (!active) return unverified("superseded");
+      setStandingFailedFor(null);
+      const record = standingFromMyBids(myBids, viewerId, fresh);
+      if (record !== null) dispatch({ type: "standing", record });
+      const recovery = decideRecovery(fresh, myBids, viewerId);
+      // An event seen meanwhile is newer than both reads.
+      const shown = seenPosition.current;
+      const movedOn = shown.bid_count > fresh.bid_count || (shown.status === "closed" && fresh.status !== "closed");
+      return movedOn && recovery.status !== "closed" ? unverified("moved") : recovery;
+    }
+    let recovering: Promise<BidRecovery> | null = null;
     reads.current = {
       refresh: async () => {
         await Promise.all([readPublic(), readStanding()]);
       },
       checkStanding: readStanding,
       refreshFacts: readFacts,
+      recoverBid: () => {
+        recovering ??= readForRecovery().finally(() => {
+          recovering = null;
+        });
+        return recovering;
+      },
     };
     return () => {
       active = false;
@@ -148,6 +197,10 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
   const checkStanding = useCallback(async () => {
     await reads.current?.checkStanding();
   }, []);
+  const recoverBid = useCallback(
+    (): Promise<BidRecovery> => reads.current?.recoverBid() ?? Promise.resolve(unverified("superseded")),
+    [],
+  );
 
   useEffect(() => {
     if (!isLive) return;
@@ -207,6 +260,10 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
   );
 
   const bids = useMemo(() => bidsUpToPrice(state.auction), [state.auction]);
+  const canBidAfter = useCallback(
+    (recovery: BidRecovery) => allowsNewAttempt(recovery, listing, viewerId, hasEnded),
+    [listing, viewerId, hasEnded],
+  );
 
   return {
     listing,
@@ -219,6 +276,8 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
     stale: failedRefreshes >= STALE_AFTER_FAILURES,
     pulse,
     standing: confirmedStanding(state.standing, listing, viewerId),
+    recoverBid,
+    canBidAfter,
   };
 }
 
@@ -226,6 +285,7 @@ interface Reads {
   refresh: () => Promise<void>;
   checkStanding: () => Promise<void>;
   refreshFacts: () => Promise<void>;
+  recoverBid: () => Promise<BidRecovery>;
 }
 
 /** While `due`, calls `retry` after each of `RECOVERY_DELAYS_MS` in turn, until it is no

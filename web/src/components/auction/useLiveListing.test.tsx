@@ -17,6 +17,7 @@ import {
   listingAt,
 } from "@/lib/live/testkit";
 import { jsonResponse } from "../../../test/render";
+import type { BidRecovery } from "./bid-recovery";
 import { FACTS_REFRESH_MS, PULSE_MS, RECOVERY_DELAYS_MS, useLiveListing } from "./useLiveListing";
 
 /** 056 Demo G1–G3: the detail page's auction state, fed by a real LiveFeed on a fake
@@ -47,6 +48,8 @@ interface Service {
   holdPublicReads: boolean;
   /** The viewer's own bids fail as a network error; public reads still answer. */
   privateDown: boolean;
+  /** Public reads fail as a network error; the viewer's own bids still answer. */
+  publicDown: boolean;
   /** Reads of the viewer's own bids wait in `held` too. */
   holdPrivateReads: boolean;
 }
@@ -89,7 +92,7 @@ function serveListingService() {
     const url = String(input);
     requests.push(url);
     const isPrivate = url.includes("/users/me/");
-    if (service.down || (isPrivate && service.privateDown)) throw new TypeError("Failed to fetch");
+    if (service.down || (isPrivate ? service.privateDown : service.publicDown)) throw new TypeError("Failed to fetch");
     // The answer as of the moment the request arrives; it may be delivered much later.
     const isOther = url.includes(LISTING_B);
     let body: unknown = isOther ? OTHER_LISTING : service.listing;
@@ -147,6 +150,7 @@ beforeEach(() => {
     down: false,
     holdPublicReads: false,
     privateDown: false,
+    publicDown: false,
     holdPrivateReads: false,
   };
   held = [];
@@ -727,5 +731,211 @@ describe("recovering the close (G3)", () => {
     await act(() => vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[0]));
     expect(result.current.listing).toMatchObject({ status: "closed", winner: { display_name: "Dana" } });
     expect(result.current.connection).toBe("idle");
+  });
+});
+
+describe("recovering from a bid request with an unknown outcome (G2 lost 201)", () => {
+  const OTHER_BUYER: UserOut = { id: "buyer-2", display_name: "Dana", locale: "he" };
+  type Live = ReturnType<typeof renderLive>["result"];
+
+  /** Starts a recovery; `answer()` is its result once the reads it waits for have answered. */
+  function startRecovery(result: Live) {
+    let answer: BidRecovery | undefined;
+    act(() => {
+      void result.current.recoverBid().then((recovery) => {
+        answer = recovery;
+      });
+    });
+    return () => answer;
+  }
+
+  async function recover(result: Live): Promise<BidRecovery> {
+    const answer = startRecovery(result);
+    await settle();
+    const recovery = answer();
+    if (recovery === undefined) throw new Error("the recovery did not answer");
+    return recovery;
+  }
+
+  const posts = () =>
+    vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => (init?.method ?? "GET") !== "GET").length;
+
+  it("the lost 201 was accepted: leading, the bid shown, no new attempt and no request but reads", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.listing = listingAt(2, "2026-12-16T09:30:03+00:00");
+    service.bids = [bidRow(2, BUYER.display_name), bidRow(1)];
+    service.myBids = myBids(service.listing, { leading: true });
+
+    const recovery = await recover(result);
+    expect(recovery).toEqual({ status: "leading", viewerId: BUYER.id, listingId: LISTING_A, bidCount: 2 });
+    expect(result.current.canBidAfter(recovery)).toBe(false);
+    expect(result.current.listing.bid_count).toBe(2);
+    expect(result.current.bids[0].id).toBe(bidIdFor(2));
+    expect(result.current.standing).toBe("leading");
+    expect(posts()).toBe(0);
+  });
+
+  it("not accepted and no bid of theirs here: clear at the current count, until the count moves", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+
+    const recovery = await recover(result);
+    expect(recovery).toEqual({ status: "clear", viewerId: BUYER.id, listingId: LISTING_A, bidCount: 1 });
+    expect(result.current.canBidAfter(recovery)).toBe(true);
+
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    expect(result.current.canBidAfter(recovery)).toBe(false);
+  });
+
+  it("not accepted, someone else leads: clear, and the standing shows outbid", async () => {
+    service.listing = listingAt(3, T0);
+    service.bids = [bidRow(3), bidRow(2), bidRow(1)];
+    service.myBids = myBids(service.listing, { leading: false });
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+
+    const recovery = await recover(result);
+    expect(recovery.status).toBe("clear");
+    expect(result.current.canBidAfter(recovery)).toBe(true);
+    expect(result.current.standing).toBe("outbid");
+  });
+
+  it("never answered by reads that started before the attempt", async () => {
+    const { result } = renderLive();
+    service.holdPublicReads = true;
+    service.holdPrivateReads = true;
+    await sendLive("ready", control("40")); // public and private reads from before the attempt, held
+    const staleReads = held;
+    held = [];
+    const [publicBefore, privateBefore] = [publicReads(), privateReads()];
+
+    // The bid is accepted while those reads are still in flight; the 201 is lost.
+    service.listing = listingAt(2, "2026-12-16T09:30:03+00:00");
+    service.bids = [bidRow(2), bidRow(1)];
+    service.myBids = myBids(service.listing, { leading: true });
+    service.holdPublicReads = false;
+    service.holdPrivateReads = false;
+
+    const answer = startRecovery(result);
+    for (const release of staleReads) release();
+    await settle();
+    expect(publicReads()).toBe(publicBefore + 1);
+    expect(privateReads()).toBeGreaterThanOrEqual(privateBefore + 1);
+    expect(answer()).toMatchObject({ status: "leading", bidCount: 2 });
+  });
+
+  it("reads the viewer's bids only after the listing read has answered", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.holdPublicReads = true;
+    const privateBefore = privateReads();
+
+    const answer = startRecovery(result);
+    await settle();
+    expect(privateReads()).toBe(privateBefore);
+    expect(answer()).toBeUndefined();
+
+    await releaseHeld();
+    expect(privateReads()).toBe(privateBefore + 1);
+    expect(answer()).toMatchObject({ status: "clear", bidCount: 1 });
+  });
+
+  it("a failed public or private read is unverified, not 'no bid', and asking again can settle it", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+
+    service.publicDown = true;
+    let recovery = await recover(result);
+    expect(recovery).toEqual({ status: "unverified", reason: "failed" });
+    expect(result.current.canBidAfter(recovery)).toBe(false);
+
+    service.publicDown = false;
+    service.privateDown = true;
+    recovery = await recover(result);
+    expect(recovery).toEqual({ status: "unverified", reason: "failed" });
+    expect(result.current.standing).toBeNull();
+
+    service.privateDown = false;
+    recovery = await recover(result);
+    expect(recovery.status).toBe("clear");
+    expect(result.current.canBidAfter(recovery)).toBe(true);
+  });
+
+  it("this listing missing from an incomplete page of the viewer's bids is unverified", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    const elsewhere = myBids(OTHER_LISTING, { leading: true });
+    service.myBids = { items: elsewhere.items, total: 250 };
+
+    const recovery = await recover(result);
+    expect(recovery).toEqual({ status: "unverified", reason: "incomplete" });
+    expect(result.current.canBidAfter(recovery)).toBe(false);
+  });
+
+  it("a bid seen on the stream during the recovery makes its answer unverified", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.holdPrivateReads = true;
+
+    const answer = startRecovery(result);
+    await settle();
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    await releaseHeld();
+    expect(answer()).toEqual({ status: "unverified", reason: "moved" });
+  });
+
+  it("a closed auction, or one past its deadline on the server's clock, stays blocked", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.listing = listingAt(1, "2026-12-17T09:30:00+00:00");
+    let recovery = await recover(result);
+    expect(recovery).toMatchObject({ status: "closed" });
+    expect(result.current.canBidAfter(recovery)).toBe(false);
+
+    service.listing = closedListing();
+    recovery = await recover(result);
+    expect(recovery).toMatchObject({ status: "closed" });
+    expect(result.current.listing.status).toBe("closed");
+  });
+
+  it("switching account during a recovery supersedes it; an earlier clear does not carry over", async () => {
+    const initial = { listing: service.listing, bids: service.bids };
+    const { result, rerender } = renderLive();
+    await sendLive("ready", control("40"));
+    const clearForBuyer = await recover(result);
+    expect(result.current.canBidAfter(clearForBuyer)).toBe(true);
+
+    service.holdPrivateReads = true;
+    const answer = startRecovery(result);
+    await settle();
+    sessionUser = OTHER_BUYER;
+    rerender({ initial });
+    expect(result.current.canBidAfter(clearForBuyer)).toBe(false);
+
+    await releaseHeld();
+    expect(answer()).toEqual({ status: "unverified", reason: "superseded" });
+  });
+
+  it("guests are told nobody can bid, with no private request", async () => {
+    const { result } = renderLive(null);
+    await sendLive("ready", control("40"));
+    expect(await recover(result)).toEqual({ status: "unverified", reason: "no_viewer" });
+    expect(privateReads()).toBe(0);
+  });
+
+  it("a second call during a recovery shares its reads", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.holdPublicReads = true;
+    const publicBefore = publicReads();
+
+    const first = startRecovery(result);
+    const second = startRecovery(result);
+    await settle();
+    expect(publicReads()).toBe(publicBefore + 1);
+    await releaseHeld();
+    expect(first()).toMatchObject({ status: "clear" });
+    expect(second()).toEqual(first());
   });
 });
