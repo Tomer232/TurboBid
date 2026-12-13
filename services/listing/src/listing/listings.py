@@ -1,4 +1,4 @@
-"""Listings: create, edit, submit, read, browse, and the internal status transitions."""
+"""Listings: create, edit, delete, submit, read, browse, and the internal status transitions."""
 
 from __future__ import annotations
 
@@ -34,6 +34,12 @@ from listing.colour_checks import current_check, listing_photos, load_colour_evi
 from listing.events import add_event as add_event
 from listing.facts import replace_submission_facts, submission_licence_block
 from listing.gallery import cover_refs, photo_refs
+from listing.listing_deletion import (
+    delete_listing_rows,
+    remove_agent_data,
+    remove_listing_files,
+    stored_file_keys,
+)
 from listing.listing_evidence import (
     badge_colours,
     badge_out,
@@ -651,6 +657,26 @@ def patch_listing(
     listing.updated_at = utcnow()
     db.commit()
     return load_seller_view(db, listing, user, clock())
+
+
+@router.delete(
+    "/listings/{listing_id}",
+    status_code=204,
+    responses=errors(
+        (401, "not_authenticated"),
+        (403, "not_owner"),
+        (404, "listing_not_found"),
+    ),
+)
+def delete_listing(listing_id: uuid.UUID, user: CurrentUser, db: DB, request: Request) -> None:
+    """The seller deletes the listing for good, in any status, bids and all. Its files and
+    agent-service data are removed after the commit, best effort."""
+    listing = owned_for_update(db, listing_id, user)
+    file_keys = stored_file_keys(db, listing.id)
+    delete_listing_rows(db, listing.id)
+    db.commit()
+    remove_listing_files(request.app.state.file_store, file_keys)
+    remove_agent_data(request.app.state.agent_client, listing_id)
 
 
 @router.post(

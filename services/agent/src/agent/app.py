@@ -23,6 +23,7 @@ from agent import (
     find_filters,
     health,
     listing_cards,
+    listing_removal,
     listing_text,
     model_stats,
     retrieval,
@@ -130,6 +131,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(document_reading.router, prefix=INTERNAL_PREFIX)
     app.include_router(transcription.router, prefix=INTERNAL_PREFIX)
     app.include_router(document_text.router, prefix=INTERNAL_PREFIX)
+    app.include_router(listing_removal.router, prefix=INTERNAL_PREFIX)
     app.include_router(listing_cards.router, prefix=INTERNAL_PREFIX)
     app.include_router(model_stats.router, prefix=INTERNAL_PREFIX)
     app.include_router(retrieval.router, prefix=INTERNAL_PREFIX)

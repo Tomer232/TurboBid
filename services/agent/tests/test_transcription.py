@@ -27,6 +27,7 @@ from agent_testkit import (
     FakeLangfuse,
     extracted,
     field,
+    put_card,
     search,
     seed_document_chunks,
     text_pdf,
@@ -527,3 +528,35 @@ def test_ac17_closing_a_listing_keeps_facts_and_fact_chunks(client, s3, engine, 
     assert kinds == [ChunkKind.document]
     assert stored_text(engine, other_document) is not None
     assert transcript_chunks(engine, other_document)
+
+
+def test_deleting_a_listing_removes_all_its_chunks_and_text(client, s3, engine, echo):
+    """A seller deleted the listing: its document, transcript and card chunks and its text
+    go; another listing's stay."""
+    echo()
+    listing_id, other_listing = uuid.uuid4(), uuid.uuid4()
+    document_id, other_document = uuid.uuid4(), uuid.uuid4()
+    seed_document_chunks(client, document_id, listing_id, ["Odometer: 10043 km"])
+    transcribe(client, put_pdf(s3, [page_text(1)]), document_id, listing_id)
+    put_card(client, listing_id, "Toyota Corolla 2019")
+    transcribe(client, put_pdf(s3, [page_text(1)]), other_document, other_listing)
+
+    for _ in range(2):  # twice is harmless
+        assert client.delete(f"/internal/v1/listings/{listing_id}").status_code == 204
+
+    assert stored_text(engine, document_id) is None
+    with Session(engine) as db:
+        assert not db.scalars(select(Chunk).where(Chunk.listing_id == listing_id)).all()
+    assert stored_text(engine, other_document) is not None
+    assert transcript_chunks(engine, other_document)
+
+
+def test_a_deleted_listings_document_is_not_transcribed_afterwards(client, s3, engine, echo):
+    echo()
+    listing_id, document_id = uuid.uuid4(), uuid.uuid4()
+    seed_document_chunks(client, document_id, listing_id, ["Odometer: 10043 km"])
+    assert client.delete(f"/internal/v1/listings/{listing_id}").status_code == 204
+
+    result = transcribe(client, put_pdf(s3, [page_text(1)]), document_id, listing_id)
+
+    assert result["chunks"] == 0 and stored_text(engine, document_id) is None
