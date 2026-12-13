@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import { translateQuestion } from "@/lib/api/listing-browser";
 import type { QuestionLanguage, TranslationPart } from "@/lib/api/types";
 
+// The question card clips its overflow, so a label narrower than 44px, such as Hebrew Translate,
+// gets a 44px wide box of its own instead of a tap area that would grow past the card's edge.
+const ACTION = "min-w-11 justify-start";
+
 interface TranslatableTextProps {
   questionId: string;
   part: TranslationPart;
@@ -57,11 +61,11 @@ export function TranslatableText({ questionId, part, text, mayNeedTranslation, c
       {user && mayNeedTranslation && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {translated === null ? (
-            <Button type="button" variant="quiet" size="inline" disabled={pending} onClick={() => void translate()}>
+            <Button type="button" variant="quiet" size="inline" className={ACTION} disabled={pending} onClick={() => void translate()}>
               {pending ? t("translating") : t("translate")}
             </Button>
           ) : (
-            <Button type="button" variant="quiet" size="inline" onClick={() => setShowsTranslation(false)}>
+            <Button type="button" variant="quiet" size="inline" className={ACTION} onClick={() => setShowsTranslation(false)}>
               {t("show_original")}
             </Button>
           )}
