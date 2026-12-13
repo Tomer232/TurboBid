@@ -98,6 +98,7 @@ Merging: Tomer gave the Architect standing approval to merge PRs in this repo (2
 - Reference FR ids in tests and in the PR description, and list any FR not met and why.
 - If the implementation changes the design, the same PR updates `docs/spec.md` (course rule), using text the Architect approved.
 - Done means: acceptance criteria pass, lint and tests are green in CI, and the PR description maps changes to FRs.
+- Test scope (Tomer, 13 Dec 2026): while working, run only the tests for the code you changed and its direct dependents. CI runs the full suite on every PR. Before any deploy, run the full suite, plus the combined offline evaluation suite when scoring changed, and it must be green.
 - Decide on your own: naming, internal structure, test layout, patch-level library choices inside the agreed stack.
 
 ### Code a human can read
