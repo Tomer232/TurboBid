@@ -1,0 +1,80 @@
+import type { BidPlacedOut, ListingDetailOut, MyBidPage } from "@/lib/api/types";
+
+/** Where the signed-in viewer stands in one auction (056 Demo G). It comes only from the
+ * viewer's own authorized answers, `GET /users/me/bids` and their own 201, never from a bid
+ * row's display name, which two bidders can share. */
+export type BidStanding = "leading" | "outbid" | "won" | "lost";
+
+/** One authorized answer, and the auction state it describes. */
+export interface StandingRecord {
+  viewerId: string;
+  listingId: string;
+  /** null: the viewer has not bid on this listing. */
+  standing: BidStanding | null;
+  /** The listing's bid count when the answer was read. */
+  bidCount: number;
+  closed: boolean;
+}
+
+/** The record for one listing in the viewer's bids, or null when the page cannot tell:
+ * the listing is not on it, but the viewer has more bids than one page holds. */
+export function standingFromMyBids(page: MyBidPage, viewerId: string, listingId: string): StandingRecord | null {
+  const item = page.items.find((candidate) => candidate.listing.id === listingId);
+  if (item === undefined) {
+    if (page.total > page.items.length) return null;
+    return { viewerId, listingId, standing: null, bidCount: 0, closed: false };
+  }
+  const closed = item.listing.status === "closed";
+  const live: BidStanding = item.is_highest_bidder ? "leading" : "outbid";
+  return {
+    viewerId,
+    listingId,
+    standing: closed ? (item.is_winner ? "won" : "lost") : live,
+    bidCount: item.listing.bid_count,
+    closed,
+  };
+}
+
+/** An accepted bid is the highest at the count it produced. */
+export function standingFromOwnBid(placed: BidPlacedOut, viewerId: string, listingId: string): StandingRecord {
+  return { viewerId, listingId, standing: "leading", bidCount: placed.bid_count, closed: false };
+}
+
+/** Keeps the answer that has seen more of the auction; answers arrive in any order. */
+export function newerStanding(current: StandingRecord | null, incoming: StandingRecord): StandingRecord {
+  if (current === null || current.viewerId !== incoming.viewerId || current.listingId !== incoming.listingId) {
+    return incoming;
+  }
+  if (incoming.bidCount !== current.bidCount) return incoming.bidCount > current.bidCount ? incoming : current;
+  return current.closed && !incoming.closed ? current : incoming;
+}
+
+type AuctionPosition = Pick<ListingDetailOut, "id" | "bid_count" | "status">;
+
+function describes(record: StandingRecord | null, listing: AuctionPosition, viewerId: string): record is StandingRecord {
+  return record !== null && record.viewerId === viewerId && record.listingId === listing.id;
+}
+
+/** The standing to show, or null while it is unknown or describes an older auction state. */
+export function confirmedStanding(
+  record: StandingRecord | null,
+  listing: AuctionPosition,
+  viewerId: string | null,
+): BidStanding | null {
+  if (viewerId === null || !describes(record, listing, viewerId)) return null;
+  const sameState = record.bidCount === listing.bid_count && record.closed === (listing.status === "closed");
+  return sameState ? record.standing : null;
+}
+
+/** Whether to read the viewer's bids again. A viewer who has not bid only learns of their
+ * own bid from its 201, so only a bidder is re-read when the auction moves on. */
+export function needsStandingCheck(
+  record: StandingRecord | null,
+  listing: AuctionPosition,
+  viewerId: string | null,
+): boolean {
+  if (viewerId === null) return false;
+  if (!describes(record, listing, viewerId)) return true;
+  if (record.standing === null) return false;
+  return record.bidCount < listing.bid_count || (listing.status === "closed" && !record.closed);
+}
