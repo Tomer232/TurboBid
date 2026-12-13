@@ -787,6 +787,7 @@ async function sellTurn(request, response, user) {
   send(response, 200, {
     draft: answerDraft,
     car,
+    model_stats: car ? plateLookup(draft.plate).model_stats : null,
     listing: own && asCard(withServerTime(own)),
     missing,
     problems,

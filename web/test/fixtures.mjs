@@ -145,15 +145,62 @@ const TOYOTA = {
   last_test_km: 38500,
 };
 
-/** The registry's figures for every 2019 Mazda 3 (spec 016 MS-1).
+/** The registry's figures for every 2019 Mazda 3, made and registered in 2019 (spec 060 RI-2).
  * @type {import("../src/lib/api/types").ModelStatsOut} */
 export const MAZDA_MODEL_STATS = {
+  commercial_name: "MAZDA 3",
+  model_type: "P",
+  year: 2019,
   car_count: 4821,
-  recall_campaigns: 3,
-  median_last_test_km: 87250,
-  leasing_or_rental_share: 0.37,
-  median_owner_count: 2.5,
+  variant_car_count: 1210,
+  data_date: "2026-12-01",
   built_at: "2026-12-01T02:15:00Z",
+  previous_data_date: "2026-11-30",
+  car_count_change: -2,
+  km_reading_count: 4402,
+  no_test_count: 12,
+  km_unavailable_count: 407,
+  mileage_withheld_reason: null,
+  median_last_test_km: 87250,
+  median_test_age_months: 60,
+  timeline_count: 4790,
+  median_owner_count: 2.5,
+  mileage_row_count: 4415,
+  leasing_or_rental_count: 1634,
+  leasing_or_rental_share: 0.37,
+  open_recall_vehicles: 311,
+  recall_campaigns: 3,
+  colour_code: "white",
+  colour_count: 1702,
+  colour_recognized: 4650,
+};
+
+/** A young cohort, the 2024 Mazda 3: few cars have had a first annual test, so no mileage
+ * median, no single colour and no exact version count (spec 060 AC2).
+ * @type {import("../src/lib/api/types").ModelStatsOut} */
+export const YOUNG_MAZDA_MODEL_STATS = {
+  ...MAZDA_MODEL_STATS,
+  year: 2024,
+  car_count: 239,
+  variant_car_count: null,
+  previous_data_date: null,
+  car_count_change: null,
+  km_reading_count: 8,
+  no_test_count: 225,
+  km_unavailable_count: 6,
+  mileage_withheld_reason: "too_few_readings",
+  median_last_test_km: null,
+  median_test_age_months: null,
+  timeline_count: 239,
+  median_owner_count: 1,
+  mileage_row_count: 236,
+  leasing_or_rental_count: 41,
+  leasing_or_rental_share: 0.17,
+  open_recall_vehicles: 0,
+  recall_campaigns: 0,
+  colour_code: null,
+  colour_count: null,
+  colour_recognized: 231,
 };
 
 /** @returns {ListingDetailOut["documents"]} */
@@ -607,7 +654,7 @@ export function plateLookup(plate) {
       last_test_date: null,
       needs_odometer_photo: true,
     };
-    return { outcome: "ok", plate, car };
+    return { outcome: "ok", plate, car, model_stats: YOUNG_MAZDA_MODEL_STATS };
   }
   const outcome = Object.entries(PLATES).find(([, digits]) => digits === plate)?.[0] ?? "plate_not_found";
   if (outcome === "ok") {
@@ -619,10 +666,10 @@ export function plateLookup(plate) {
       last_test_date: REGISTRY_MILEAGE.date,
       needs_odometer_photo: false,
     };
-    return { outcome, plate, car };
+    return { outcome, plate, car, model_stats: MAZDA_MODEL_STATS };
   }
-  if (outcome === "ok_personal_import") return { outcome, plate, car: { plate, status: "personal_import" } };
-  return { outcome, plate, car: null };
+  if (outcome === "ok_personal_import") return { outcome, plate, car: { plate, status: "personal_import" }, model_stats: null };
+  return { outcome, plate, car: null, model_stats: null };
 }
 
 /** A bid of mine, as `GET /users/me/bids` lists it.
