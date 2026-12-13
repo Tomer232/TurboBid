@@ -86,11 +86,15 @@ export async function signIn(
 ) {
   const query = next ? `?next=${encodeURIComponent(next)}` : "";
   await page.goto(`/${locale}/sign-in${query}`);
+  await submitSignIn(page, account);
+  await expect(page.locator("header").getByRole("button", { name: account.display_name })).toBeVisible();
+}
+
+export async function submitSignIn(page: Page, account: Pick<Account, "email" | "password">) {
   const form = page.locator("main form");
   await form.locator('input[name="email"]').fill(account.email);
   await form.locator('input[name="password"]').fill(account.password);
   await form.locator('button[type="submit"]').click();
-  await expect(page.locator("header").getByRole("button", { name: account.display_name })).toBeVisible();
 }
 
 /** A signed-in page in a given locale, once its data has arrived. Sign-in moves the user to

@@ -10,6 +10,7 @@ import {
   SELLER_ACCOUNT,
   SIGNED_IN_PAGES,
   signIn,
+  submitSignIn,
 } from "./helpers";
 
 const PNG = Buffer.from(
@@ -189,10 +190,7 @@ test("AC-25: a failed check shows what differs and offers to submit again", asyn
 test("AC-26: signed out, my listings goes to sign-in and comes back", async ({ page }) => {
   await page.goto("/en/me/listings");
   await expect(page).toHaveURL("/en/sign-in?next=%2Fme%2Flistings");
-  const form = page.locator("main form");
-  await form.locator('input[name="email"]').fill(SELLER_ACCOUNT.email);
-  await form.locator('input[name="password"]').fill(SELLER_ACCOUNT.password);
-  await form.locator('button[type="submit"]').click();
+  await submitSignIn(page, SELLER_ACCOUNT);
 
   // The seller's account is in Hebrew, and the account's language wins at sign-in.
   await expect(page).toHaveURL("/he/me/listings");
@@ -209,6 +207,20 @@ test("AC-26: signed out, my listings goes to sign-in and comes back", async ({ p
   await page.getByRole("link", { name: "קיה פיקנטו 2018, רכב עירוני" }).click();
   await expect(page).toHaveURL(`/he/sell/${LISTING_IDS.draft}`);
 });
+
+for (const locale of LOCALES) {
+  test(`AC-26, I-2.a: return from /${locale} sign-in to English bids and protect them again on sign-out`, async ({ page }) => {
+    await page.goto(`/${locale}/me/bids`);
+    await expect(page).toHaveURL(`/${locale}/sign-in?next=%2Fme%2Fbids`);
+    await submitSignIn(page, BUYER_ACCOUNT);
+    await expect(page).toHaveURL("/en/me/bids");
+    await expect(page.locator("main [data-standing]")).toHaveText(["Winning", "Won"]);
+    await page.locator("header").getByRole("button", { name: BUYER_ACCOUNT.display_name }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page).toHaveURL("/en/sign-in?next=%2Fme%2Fbids");
+    await expect(page.locator("main [data-standing]")).toHaveCount(0);
+  });
+}
 
 test("AC-27: my bids shows where the bidder stands on each listing", async ({ page }) => {
   await openSignedIn(page, BUYER_ACCOUNT, "en", "/me/bids");
