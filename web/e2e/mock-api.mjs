@@ -5,7 +5,9 @@
 // more live cars when asked; GET /__calls lists the PATCH /users/me calls; GET /__bid_calls
 // lists the amount of every bid request, accepted or not; GET /__listing_reads lists each
 // GET of a listing path with its query (spec 059 B3, no fan-out). POST /__evaluate stands in for a
-// later 051 evaluation of a listing (spec 051e browser tests).
+// later 051 evaluation of a listing (spec 051e browser tests). POST /__notifications sets a
+// user's notifications and arms failures of the list; GET /__notification_reads lists every
+// mark-read request (spec 061 U6.4).
 import { createServer } from "node:http";
 import {
   asCard,
@@ -152,6 +154,10 @@ function reset({
     idsGiven: 0,
     revisions: 1,
     acceptedChoices: [],
+    // Each user's notifications, newest first, as POST /__notifications sets them.
+    notifications: {},
+    notificationFailures: { remaining: 0, pageSize: null },
+    notificationReads: [],
   };
 }
 
@@ -1078,6 +1084,87 @@ async function listingRoute(request, response, apiPath) {
   return send(response, 200, withServerTime(isSeller ? listing : asPublicView(listing)));
 }
 
+const NOTIFICATION_KINDS = ["question_for_seller", "outbid", "listing_live", "check_failed", "question_answered"];
+
+/** listing-service's `notification_path`: the page a notification links to. */
+function notificationPath(kind, listingId) {
+  if (kind === "check_failed") return `sell/${listingId}`;
+  if (kind === "question_for_seller") return `listings/${listingId}#questions-heading`;
+  return `listings/${listingId}`;
+}
+
+/** `count` notifications about the live car, newest first; the first `unread` are unread. */
+function seededNotifications(count, unread) {
+  const live = state.listings.find((listing) => listing.id === LISTING_IDS.live);
+  const newest = Date.parse("2026-12-05T15:00:00Z");
+  return Array.from({ length: count }, (_, index) => {
+    const kind = NOTIFICATION_KINDS[index % NOTIFICATION_KINDS.length];
+    return {
+      id: `c0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      kind,
+      listing_id: live.id,
+      listing_title: live.title,
+      subject: `Notification ${index + 1}`,
+      body: `Notification ${index + 1}`,
+      read: index >= unread,
+      created_at: new Date(newest - index * 60_000).toISOString(),
+      path: notificationPath(kind, live.id),
+    };
+  });
+}
+
+/** POST /__notifications sets a user's notifications and makes the next `failNext` list
+ * requests (only those with `failPageSize`, when given) answer 500. */
+function setNotifications({ userId, count = 0, unread = count, failNext = 0, failPageSize = null }) {
+  state.notifications[userId] = seededNotifications(count, unread);
+  state.notificationFailures = { remaining: failNext, pageSize: failPageSize };
+}
+
+function unreadCount(items) {
+  return items.filter((item) => !item.read).length;
+}
+
+function takeNotificationFailure(pageSize) {
+  const failures = state.notificationFailures;
+  if (failures.remaining === 0 || (failures.pageSize !== null && failures.pageSize !== pageSize)) return false;
+  failures.remaining -= 1;
+  return true;
+}
+
+/** listing-service's `/users/me/notifications` routes: the signed-in user's list, newest
+ * first and paged, and marking one or all of them read. */
+function notificationRoute(request, response, apiPath, url, user) {
+  const items = (state.notifications[user.id] ??= []);
+  if (request.method === "GET" && apiPath === "/users/me/notifications") {
+    const page = Number(url.searchParams.get("page") ?? 1);
+    const pageSize = Number(url.searchParams.get("page_size") ?? 20);
+    const validPage = Number.isInteger(page) && page >= 1 && page <= 10_000;
+    if (!validPage || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      return problem(response, 422, "validation_error");
+    }
+    if (takeNotificationFailure(pageSize)) return problem(response, 500, "internal_error");
+    const start = (page - 1) * pageSize;
+    return send(response, 200, {
+      items: items.slice(start, start + pageSize),
+      page,
+      page_size: pageSize,
+      total: items.length,
+      unread_count: unreadCount(items),
+    });
+  }
+  if (request.method !== "POST") return problem(response, 405, "method_not_allowed");
+  state.notificationReads.push(apiPath);
+  if (apiPath === "/users/me/notifications/read") {
+    for (const item of items) item.read = true;
+    return send(response, 200, { unread_count: 0 });
+  }
+  const id = /^\/users\/me\/notifications\/([^/]+)\/read$/.exec(apiPath)?.[1];
+  const item = items.find((candidate) => candidate.id === id);
+  if (!item) return problem(response, 404, "notification_not_found");
+  item.read = true;
+  return send(response, 200, { unread_count: unreadCount(items) });
+}
+
 async function route(request, response) {
   const url = new URL(request.url, `http://localhost:${PORT}`);
   const path = url.pathname;
@@ -1094,6 +1181,11 @@ async function route(request, response) {
   if (path === "/__calls") return send(response, 200, state.languageCalls);
   if (path === "/__bid_calls") return send(response, 200, state.bidCalls);
   if (path === "/__listing_reads") return send(response, 200, state.listingReads);
+  if (path === "/__notifications" && method === "POST") {
+    setNotifications(await readJson(request));
+    return send(response, 204);
+  }
+  if (path === "/__notification_reads") return send(response, 200, state.notificationReads);
   if (!path.startsWith(PREFIX)) return problem(response, 404, "not_found");
   const apiPath = path.slice(PREFIX.length);
   const user = sessionUser(request);
@@ -1136,6 +1228,7 @@ async function route(request, response) {
     if (apiPath === "/users/me/listings") return myListings(response, user);
     if (apiPath === "/users/me/bids") return myBids(response, user);
     if (apiPath === "/users/me/questions/awaiting-reply") return awaitingReply(response, user);
+    if (apiPath.startsWith("/users/me/notifications")) return notificationRoute(request, response, apiPath, url, user);
     if (method === "PATCH") {
       const { locale } = await readJson(request);
       user.locale = locale;

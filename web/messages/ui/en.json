@@ -684,6 +684,12 @@
     "body": "There is no page at this address.",
     "back": "Back to all cars"
   },
+  "route_error": {
+    "title": "Something went wrong",
+    "body": "This page could not be shown. Try again, or go back to all cars.",
+    "retry": "Try again",
+    "home": "Back to all cars"
+  },
   "enums": {
     "fuel": {
       "petrol": "Petrol",
