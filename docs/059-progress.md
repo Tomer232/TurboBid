@@ -17,6 +17,21 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · X3 offline suites passed, plate query count pending
+
+Backend `e07f08a` and web `99e5116` both resolve to tree `9ea06e1751bbc008330949b3bf6094736bef551f`. Verified an empty diff. The X3 report's duplicate ADR number and missing 056 apply to that tree. The later X4 candidate `90c89aa` includes #288 and the correction. Its only non-docs difference from X3 is a module docstring reference.
+
+The Builder ran against isolated Postgres 16.2 with pgvector 0.6.2, mocked external dependencies and fresh migrations. Full suites passed 1,380 common/listing, 912 agent, 202 worker, 16 scripts, 159 evaluation and 75 deploy tests. Total 2,744 passed, zero failed, 90 skipped (one Linux-only worker test and 89 deploy checks requiring Linux or Caddy). Exclude focused reruns from totals. Private text line and branch coverage reached 100%. The listing suite took 22 minutes. This measures the tests only. The temporary database is stopped.
+
+Independent checks on the same files passed both OpenAPI checks, Alembic heads (listing `0033`, agent `0006`), 65 changelog fragments and 34/34 Vitest cases across ModelStatsPanel, PlateLookup and SellChat. Main `a8b267d` and course `9c2c6ec` unchanged.
+
+| 060 acceptance | Local evidence |
+|---|---|
+| AC1–2 | Passed on real Postgres. Group boundaries, unique votes, coverage and skew in `test_model_comparisons.py`. The HE/EN panel tests include sparse readings and withheld medians. |
+| AC3 | Passed. See `test_model_publication.py:93,150,213` and agent `test_model_stats.py:163,187,221,235` for retry, partial and stale publications, corrected evidence and recovery. |
+| AC4 | Passed on mocks. Plate response and import exclusion at `test_model_publication.py:223`, display at `ModelStatsPanel.test.tsx:22`, `PlateLookup.test.tsx:200` and `SellChat.test.tsx:59`. |
+| AC5 | Partial. Detail SQL count at `test_check_progress.py:235`, concurrent reader at `test_registry_load.py:335`. Plate route `registry_routes.py:50` calls the shared reader, which uses the three-column primary key in `model_stats.py:52`. Assigned a test-only follow-up to count actual statements on eligible, unavailable and unsupported requests. The 60-minute full-load target remains unverified at instance scale. |
+
 ### 13 December · X4 verified on the local candidate
 
 Verified that `08677fc` joins `99e5116` and #288 `2fb32b1` at expected tree `d9e2037fbd9da612ffafa36b4b0d956c394a6f46`. Correction `90c89aa` matches the packet's ADRs 013 and 014, both data notes and the complete 060 spec. The only change outside docs is the ADR number on line 1 of the listing model comparisons docstring. No runtime changes.
