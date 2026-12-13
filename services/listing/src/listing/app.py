@@ -44,6 +44,7 @@ from listing.clock import system_clock
 from listing.db import make_engine, make_sessionmaker
 from listing.file_store import FileStore, aws_client
 from listing.guest_quota import GuestTokens
+from listing.guest_quota_cleanup import GuestQuotaCleaner
 from listing.mcp_endpoint import mount_mcp
 from listing.model_gate import ModelGate
 from listing.registry_load import config_from_settings
@@ -92,7 +93,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             refresh_badge_catalogue(db, app.state.clock())
 
     await asyncio.to_thread(upgrade_badges)
-    yield
+    # 056 Demo A: expired guest quota rows go whether or not visitors arrive.
+    cleaner = GuestQuotaCleaner(app.state.sessionmaker, lambda: app.state.clock())
+    cleaner.start()
+    try:
+        yield
+    finally:
+        await cleaner.stop()
 
 
 def create_app(settings: Settings | None = None, *, configure_logs: bool = True) -> FastAPI:

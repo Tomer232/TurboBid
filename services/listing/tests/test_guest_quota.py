@@ -36,6 +36,7 @@ from listing.guest_quota import (
     guest_keys,
     reserve,
 )
+from listing.guest_quota_cleanup import forget_all_expired
 from listing.models import Bid, FindRequest, GuestQuotaEvent
 from listing_testkit import TEST_ADDRESS_HASH_SALT, make_live, sign_up
 from sqlalchemy import func, select
@@ -384,10 +385,12 @@ def test_a2_stored_counters_hold_no_address_cookie_or_text_and_expire(
     salted = hashlib.sha256(f"{TEST_ADDRESS_HASH_SALT}{VENUE}".encode()).hexdigest()
     assert row.address_key == salted and row.guest_key != salted
 
-    clock.advance(timedelta(hours=2, seconds=1))
-    assert try_reserve(engine, fresh_guest(app), Purpose.plate, clock(), limits)
+    clock.advance(timedelta(hours=2))
+    assert forget_all_expired(app.state.sessionmaker, clock) == 0  # still at the edge
+    clock.advance(timedelta(seconds=1))
+    assert forget_all_expired(app.state.sessionmaker, clock) == 1  # no reservation needed
     with Session(engine) as db:
-        assert db.scalar(select(func.count()).select_from(GuestQuotaEvent)) == 1
+        assert db.scalar(select(func.count()).select_from(GuestQuotaEvent)) == 0
 
 
 def test_a2_signed_in_users_keep_their_own_limits(

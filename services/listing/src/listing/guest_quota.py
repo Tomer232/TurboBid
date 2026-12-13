@@ -3,7 +3,8 @@
 A guest is known by a signed `tb_guest` cookie that names a random id and nothing else: it
 grants no account access and has no user row. A request without a valid cookie is counted
 under its address instead, so clearing cookies never escapes a limit. Every accepted guest
-request is one `GuestQuotaEvent` row, counted over a rolling hour at three levels:
+request is one `GuestQuotaEvent` row (deleted later by `guest_quota_cleanup`), counted
+over a rolling hour at three levels:
 
 - the guest (or the address, without a cookie): searches with watch parses, private
   questions and plate lookups, each with its own allowance;
@@ -23,15 +24,15 @@ import logging
 import secrets
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import StrEnum
 
 from fastapi import Request, Response
-from sqlalchemy import ColumnElement, and_, delete, select
+from sqlalchemy import ColumnElement, and_
 from sqlalchemy.orm import Session
 
 from listing.models import GuestQuotaEvent
-from listing.rate_limit import RATE_LIMIT_WINDOW, hourly_limit_wait, lock_requester, rate_limited
+from listing.rate_limit import hourly_limit_wait, lock_requester, rate_limited
 from listing.settings import Settings
 
 log = logging.getLogger("listing.guest_quota")
@@ -40,10 +41,6 @@ GUEST_COOKIE = "tb_guest"
 GUEST_SESSION_TTL_SECONDS = 12 * 3600
 _FORMAT_VERSION = "g1"
 _MAX_TOKEN_LENGTH = 256
-# Rows outlive the hour they are counted in by this much, then go (056 A: under 24 h).
-RETENTION = RATE_LIMIT_WINDOW + timedelta(hours=1)
-# Each reservation deletes at most this many expired rows, so cleanup never grows a request.
-CLEANUP_BATCH = 200
 
 
 class Purpose(StrEnum):
@@ -88,8 +85,9 @@ class GuestTokens:
         return f"{signed_part}.{self._sign(signed_part)}"
 
     def guest_id(self, token: str | None, now: float | None = None) -> str | None:
-        """The id in a valid token; None for a missing, tampered or expired one."""
-        if not token or len(token) > _MAX_TOKEN_LENGTH:
+        """The id in a valid token; None for a missing, malformed, tampered or expired
+        one. A cookie is client input: a non-ASCII value is malformed, not an error."""
+        if not token or len(token) > _MAX_TOKEN_LENGTH or not token.isascii():
             return None
         parts = token.split(".")
         if len(parts) != 4 or parts[0] != _FORMAT_VERSION:
@@ -261,7 +259,6 @@ def reserve(
             },
         )
         raise rate_limited(longest, "Too many requests from this visitor. Try again later.")
-    forget_expired(db, now)
     db.add(
         GuestQuotaEvent(
             purpose=purpose.value,
@@ -271,18 +268,3 @@ def reserve(
         )
     )
     log.info("guest quota accepted", extra={"purpose": purpose.value, "cookie": keys.has_cookie})
-
-
-def forget_expired(db: Session, now: datetime) -> None:
-    """Delete a bounded batch of rows no limit can count any more."""
-    expired = (
-        select(GuestQuotaEvent.id)
-        .where(GuestQuotaEvent.created_at < now - RETENTION)
-        .order_by(GuestQuotaEvent.created_at)
-        .limit(CLEANUP_BATCH)
-    )
-    db.execute(
-        delete(GuestQuotaEvent)
-        .where(GuestQuotaEvent.id.in_(expired.scalar_subquery()))
-        .execution_options(synchronize_session=False)
-    )
