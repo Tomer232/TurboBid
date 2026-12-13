@@ -17,6 +17,12 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · First local integration and gallery consistency
+
+Combined `95f9cea` and `0391a17` as `23da5f9`, then `9234046` as `55b35db` on `integrate/demo-batch-1`. Tree `739d135f7e7090dee44b63289df57d93ca35a2d1`. The paths were disjoint. Verified listing and common against A, agent and eval against E and web against 061B. The candidate includes main `6eb15dd` and the corrected carousel. No planning history or batch 2 edits. On an export of the combined commit, 113 selected tests passed with 32 deselected and one warning. Covered the two OpenAPI contracts, session and guest checks, access logs and agent failure behavior. All 71 changelog fragments validated. This is a local integration point. The integrated browser journeys, CI and both release runs remain pending. Course `9c2c6ec` unchanged.
+
+Reviewed `d947b2d` independently on local PG16 with mocked services. All 218 gallery, colour and contract checks passed. OpenAPI matched. The four cases from `c05e063` were held in either order. Q3 trims and a less specific Range Rover reading stayed eligible. Three additional pairs passed incorrectly in both orders. Model 3 and Model Y, Evoque and Velar, and red and white secondary exteriors with a reference with no paint reading all passed. Assigned [J1 consistency](specs/056/J1-photo-evidence.md) under `98c2e37` and added [J2 publication checks](specs/056/J2-gallery-gate.md). Both scratch servers stopped. No live or real-image evaluation.
+
 ### 13 December · Shared controls and keyboard review
 
 Reviewed `aee9dad` on `9234046`. Independently passed 32 unit tests for primitives, global styles and token generation. All 52 Chromium tests for primitives and theme passed in English and Hebrew against the production build with the local mock, retries disabled. Both test ports closed. Merge preview with `95f9cea` was clean. Main `6eb15dd` and course `9c2c6ec` unchanged.
