@@ -14,6 +14,7 @@ DEFAULT_REGISTRY_BASE_URL = "https://data.gov.il"
 DEFAULT_REGISTRY_DOWNLOAD_DIR = str(Path(tempfile.gettempdir()) / "turbobid-registry")
 DEFAULT_AGENT_SERVICE_URL = "http://127.0.0.1:8002"
 DEFAULT_SITE_BASE_URL = "http://localhost:3000"
+DEFAULT_GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 GUEST_HOURLY_LIMITS = (
     "guest_searches_per_hour",
     "guest_questions_per_hour",
@@ -79,6 +80,10 @@ class Settings:
     disclosure_publication: str = "legacy"
     history_origin: str | None = None
     history_key_v1: str | None = field(default=None, repr=False)
+    # 056 Demo B: the OAuth client ID Google issues credentials for. Unset turns Google
+    # sign-in off; email sign-in works either way. The keys come from this address.
+    google_client_id: str | None = None
+    google_jwks_url: str = DEFAULT_GOOGLE_JWKS_URL
 
     def __post_init__(self) -> None:
         if self.disclosure_publication not in ("legacy", "shadow", "live"):
@@ -154,6 +159,9 @@ class Settings:
             questions_per_listing_per_hour=env_int("QUESTIONS_PER_LISTING_PER_HOUR", 30),
             questions_per_user_per_hour=env_int("QUESTIONS_PER_USER_PER_HOUR", 100),
             seller_review_before_publish=env_bool("SELLER_REVIEW_BEFORE_PUBLISH", False),
+            google_client_id=env_str("GOOGLE_CLIENT_ID"),
+            google_jwks_url=env_str("GOOGLE_JWKS_URL", DEFAULT_GOOGLE_JWKS_URL)
+            or DEFAULT_GOOGLE_JWKS_URL,
         )
 
 
