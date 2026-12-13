@@ -596,6 +596,18 @@
             "title": "Colour",
             "type": "string"
           },
+          "completed_groups": {
+            "items": {
+              "enum": [
+                "basics",
+                "service",
+                "claims"
+              ],
+              "type": "string"
+            },
+            "title": "Completed Groups",
+            "type": "array"
+          },
           "has_notice": {
             "title": "Has Notice",
             "type": "boolean"

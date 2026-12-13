@@ -418,14 +418,19 @@ class DisclosureSummary(BaseModel):
     headline_code: str | MISSING = MISSING
 
 
+DisclosureGroupCode = Literal["basics", "service", "claims"]
+
+
 class BadgeColourOut(DisclosureSummary):
+    # 059 RC-4: the seller badge's earned groups, from the same published revision as its level.
+    completed_groups: list[DisclosureGroupCode] | MISSING = MISSING
     badge: BadgeNameCode
     colour: BadgeColourCode
     has_notice: bool
 
 
 class BadgeOut(DisclosureSummary):
-    completed_groups: list[Literal["basics", "service", "claims"]] | MISSING = MISSING
+    completed_groups: list[DisclosureGroupCode] | MISSING = MISSING
     history_coverage: HistoryCoverageOut | MISSING = MISSING
     badge: BadgeNameCode
     colour: BadgeColourCode

@@ -130,6 +130,7 @@ def badge_colours(
                 colour=b.colour,
                 seller_level=b.seller_level,
                 headline_code=b.headline_code,
+                completed_groups=b.completed_groups,
                 snapshot_revision=b.snapshot_revision,
                 has_notice=any(r.level == "notice" for r in b.reasons),
             )

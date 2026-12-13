@@ -75,6 +75,9 @@ export interface BadgeColourOut extends DisclosureSummary {
   badge: BadgeName;
   colour: BadgeColour;
   has_notice: boolean;
+  /** 059 RC-4, Seller only: the groups earned in the revision that set the level. Absent
+   * from an older summary, which then says only its level. */
+  completed_groups?: DisclosureGroup[];
 }
 
 export interface ReasonOut {
