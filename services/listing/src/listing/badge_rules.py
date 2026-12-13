@@ -106,20 +106,25 @@ class Document:
     submitted_at: datetime | None = None
 
     @property
-    def capture_day(self) -> date | None:
-        if not self.captured_at or self.captured_at > self.uploaded_at:
-            return None
-        if self.submitted_at and self.captured_at > self.submitted_at:
-            return None
-        return self.captured_at.astimezone(ISRAEL).date()
+    def dated_at(self) -> datetime:
+        """The usable capture instant, otherwise the upload instant (052 amendment of
+        13 December 2026). Rows stored without a capture time need no migration."""
+        captured = self.captured_at
+        if not captured or captured > self.uploaded_at:
+            return self.uploaded_at
+        if self.submitted_at and captured > self.submitted_at:
+            return self.uploaded_at
+        return captured
+
+    @property
+    def capture_day(self) -> date:
+        return self.dated_at.astimezone(ISRAEL).date()
 
     @property
     def fresh(self) -> bool:
         return bool(
-            self.capture_day
-            and self.submitted_at
-            and self.captured_at
-            and self.submitted_at.astimezone(UTC) - self.captured_at.astimezone(UTC)
+            self.submitted_at
+            and self.submitted_at.astimezone(UTC) - self.dated_at.astimezone(UTC)
             <= timedelta(days=7)
         )
 
@@ -331,8 +336,8 @@ class Evidence:
         photos = [
             r for r in self.readings if r.document and r.document.document_type == "odometer_photo"
         ]
-        latest = max((r.document.captured_at for r in photos), default=None)
-        return [r for r in photos if r.document.captured_at == latest]
+        latest = max((r.document.dated_at for r in photos), default=None)
+        return [r for r in photos if r.document.dated_at == latest]
 
     def conflicting_photos(self) -> bool:
         return len({r.km for r in self.latest_photos()}) > 1
@@ -423,16 +428,15 @@ def mileage_readings(evidence: Evidence, history: tuple[HistoryRow, ...]) -> lis
         if document.document.document_type != "odometer_photo":
             readings.extend(_document_readings(document))
     for photo in evidence.photos:
-        if photo.document.capture_day:
-            readings.append(
-                Reading(
-                    photo.value("odometer"),
-                    photo.document.capture_day,
-                    "document",
-                    (photo.field("odometer").id,),
-                    photo.document,
-                )
+        readings.append(
+            Reading(
+                photo.value("odometer"),
+                photo.document.capture_day,
+                "document",
+                (photo.field("odometer").id,),
+                photo.document,
             )
+        )
     seller = evidence.seller.get("mileage")
     seller_km = as_int(seller.value) if seller else None
     if (
@@ -445,15 +449,13 @@ def mileage_readings(evidence: Evidence, history: tuple[HistoryRow, ...]) -> lis
 
 
 def earlier_capture(first: Reading, second: Reading) -> bool:
-    """Only two actual camera instants establish order within a day."""
+    """Only two photos' dating instants establish order within a day."""
     return bool(
         first.on == second.on
         and first.document
         and second.document
         and first.document.document_type == second.document.document_type == "odometer_photo"
-        and first.document.captured_at
-        and second.document.captured_at
-        and first.document.captured_at < second.document.captured_at
+        and first.document.dated_at < second.document.dated_at
     )
 
 

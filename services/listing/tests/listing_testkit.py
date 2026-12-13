@@ -220,6 +220,19 @@ def dashboard_photo(when: datetime) -> bytes:
     return buffer.getvalue()
 
 
+def undated_photo() -> bytes:
+    """An exported gauge photo: EXIF with a device and a modification time, but no
+    DateTimeOriginal, so it has no usable capture time."""
+    from PIL import Image
+
+    tags = Image.Exif()
+    tags[272] = "private device"
+    tags[306] = "2026:12:12 09:00:00"
+    buffer = io.BytesIO()
+    Image.new("RGB", (1500, 2000)).save(buffer, format="JPEG", exif=tags)
+    return buffer.getvalue()
+
+
 def jpeg_bytes(seed: int = 0) -> bytes:
     """JPEG framing (SOI, a JFIF APP0 segment, EOI) around seed bytes. The service only
     sniffs the first bytes, so this is enough to be stored as a JPEG."""
