@@ -53,6 +53,10 @@ interface ApiSetup {
   listingLimit?: number;
   /** Spec 051: the live car's disclosure case (see the mock API's `disclosureState`). */
   disclosure?: "audi" | "actions" | "retained" | "current" | "undated";
+  /** 056 Demo B: Google sign-in is configured; off by default, as without GOOGLE_CLIENT_ID. */
+  google?: boolean;
+  /** 056 Demo B: the session check answers 503. */
+  sessionDown?: boolean;
 }
 
 /** Restores the mock API's fixtures, changed as `setup` asks. */

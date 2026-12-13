@@ -5,7 +5,11 @@
 // more live cars when asked; GET /__calls lists the PATCH /users/me calls; GET /__bid_calls
 // lists the amount of every bid request, accepted or not; GET /__listing_reads lists each
 // GET of a listing path with its query (spec 059 B3, no fan-out). POST /__evaluate stands in for a
-// later 051 evaluation of a listing (spec 051e browser tests).
+// later 051 evaluation of a listing (spec 051e browser tests). 056 Demo B: GET /__auth lists
+// the session checks, Google sign-ins and return intents seen since the last reset; POST
+// /__expire_returns ages every kept return past its ten minutes. A Google credential here is
+// `mock-google:<nonce>:<email>`, as the fake Google script in e2e/google.ts makes it.
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
   asCard,
@@ -92,7 +96,7 @@ function reset({
   extraLive = 0, featuredPhotos = 5, featuredMazda = false, endingSoonHasUncoveredClaims = false,
   sellerComplete = false, endingSoonHasEmptyOwnershipWindow = false,
   audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
-  disclosure = null, longAuctionFigures = false,
+  disclosure = null, longAuctionFigures = false, google = false, sessionDown = false,
 } = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, featuredPhotos) };
@@ -152,6 +156,11 @@ function reset({
     idsGiven: 0,
     revisions: 1,
     acceptedChoices: [],
+    google,
+    sessionDown,
+    challenges: new Map(),
+    returns: new Map(),
+    auth: { sessionChecks: 0, googleSignIns: 0, returnsKept: 0, returnsRedeemed: 0 },
   };
 }
 
@@ -287,6 +296,103 @@ function problem(response, status, code, extra = {}, headers = {}) {
 function sessionUser(request) {
   const match = /(?:^|;\s*)tb_session=([^;]+)/.exec(request.headers.cookie ?? "");
   return match ? state.users.find((user) => user.id === match[1]) : undefined;
+}
+
+function cookieValue(request, name) {
+  return new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(request.headers.cookie ?? "")?.[1];
+}
+
+/** 056 Demo B: the browser a challenge or a return belongs to, issuing its cookie if needed. */
+function handoffKey(request, headers) {
+  const known = cookieValue(request, "tb_handoff");
+  if (known) return known;
+  const fresh = randomUUID();
+  headers["Set-Cookie"] = `tb_handoff=${fresh}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`;
+  return fresh;
+}
+
+function currentSession(request, response, user) {
+  if (state.sessionDown) return problem(response, 503, "service_unavailable");
+  state.auth.sessionChecks += 1;
+  const headers = { "Cache-Control": "private, no-store" };
+  if (!user && !cookieValue(request, "tb_guest")) {
+    headers["Set-Cookie"] = `tb_guest=guest-${randomUUID()}; Path=/; HttpOnly; SameSite=Lax`;
+  }
+  return send(response, 200, { user: user ? publicUser(user) : null }, headers);
+}
+
+async function startGoogle(request, response, user) {
+  if (!state.google) return problem(response, 503, "provider_unavailable");
+  const { locale, purpose = "sign_in" } = await readJson(request);
+  if (purpose === "link" && !user) return problem(response, 401, "not_authenticated");
+  const headers = {};
+  const browser = handoffKey(request, headers);
+  const challenge = { challenge_id: randomUUID(), nonce: randomUUID(), client_id: "mock-client", expires_at: new Date(Date.now() + 600_000).toISOString() };
+  state.challenges.set(challenge.challenge_id, { ...challenge, browser, locale, purpose, userId: user?.id });
+  return send(response, 201, challenge, headers);
+}
+
+/** The Google account behind a credential, or null when its challenge does not match. */
+async function googleAccount(request, purpose, user) {
+  const { challenge_id, credential, locale } = await readJson(request);
+  const challenge = state.challenges.get(challenge_id);
+  state.challenges.delete(challenge_id);
+  const [prefix, nonce, email] = String(credential).split(":");
+  const valid =
+    challenge && prefix === "mock-google" && nonce === challenge.nonce && challenge.locale === locale &&
+    challenge.purpose === purpose && challenge.browser === cookieValue(request, "tb_handoff") &&
+    challenge.userId === user?.id;
+  return valid ? { email, subject: `google-${email}`, locale } : null;
+}
+
+async function signInWithGoogle(request, response) {
+  const account = await googleAccount(request, "sign_in", undefined);
+  if (!account) return problem(response, 401, "google_sign_in_failed");
+  state.auth.googleSignIns += 1;
+  let user = state.users.find((candidate) => candidate.googleSubject === account.subject);
+  if (!user) {
+    if (state.users.some((candidate) => candidate.email === account.email)) return problem(response, 409, "account_link_required");
+    user = { id: `user-${state.users.length + 1}`, email: account.email, display_name: "Noa Google", locale: account.locale, googleSubject: account.subject };
+    state.users.push(user);
+  }
+  return signedIn(response, 200, user);
+}
+
+async function linkGoogle(request, response, user) {
+  if (!user) return problem(response, 401, "not_authenticated");
+  const account = await googleAccount(request, "link", user);
+  if (!account) return problem(response, 401, "google_sign_in_failed");
+  user.googleSubject = account.subject;
+  return send(response, 200, publicUser(user));
+}
+
+async function keepReturn(request, response, user) {
+  if (user) return problem(response, 409, "already_signed_in");
+  const intent = await readJson(request);
+  const headers = {};
+  const browser = handoffKey(request, headers);
+  for (const [handle, kept] of state.returns) if (kept.browser === browser) state.returns.delete(handle);
+  const handle = randomUUID();
+  const expiresAt = Date.now() + 600_000;
+  state.returns.set(handle, { browser, intent, expiresAt });
+  state.auth.returnsKept += 1;
+  return send(response, 201, { handle, expires_at: new Date(expiresAt).toISOString() }, headers);
+}
+
+async function redeemReturn(request, response, user) {
+  if (!user) return problem(response, 401, "not_authenticated");
+  const { handle } = await readJson(request);
+  const kept = state.returns.get(handle);
+  state.returns.delete(handle);
+  if (!kept || kept.browser !== cookieValue(request, "tb_handoff") || kept.expiresAt <= Date.now()) {
+    return problem(response, 410, "return_expired");
+  }
+  state.auth.returnsRedeemed += 1;
+  const { intent } = kept;
+  return send(response, 200, {
+    listing_id: null, amount: null, text: null, ...intent,
+    destination: intent.action === "sell" ? "/" : `/listings/${intent.listing_id}`,
+  });
 }
 
 function publicUser({ id, display_name, locale }) {
@@ -1094,6 +1200,11 @@ async function route(request, response) {
   if (path === "/__calls") return send(response, 200, state.languageCalls);
   if (path === "/__bid_calls") return send(response, 200, state.bidCalls);
   if (path === "/__listing_reads") return send(response, 200, state.listingReads);
+  if (path === "/__auth") return send(response, 200, state.auth);
+  if (path === "/__expire_returns" && method === "POST") {
+    for (const kept of state.returns.values()) kept.expiresAt = 0;
+    return send(response, 204);
+  }
   if (!path.startsWith(PREFIX)) return problem(response, 404, "not_found");
   const apiPath = path.slice(PREFIX.length);
   const user = sessionUser(request);
@@ -1120,10 +1231,18 @@ async function route(request, response) {
     const account = state.users.find((candidate) => candidate.email === email && candidate.password === password);
     return account ? signedIn(response, 200, account) : problem(response, 401, "invalid_credentials");
   }
+  if (apiPath === "/sessions/current" && method === "GET") return currentSession(request, response, user);
   if (apiPath === "/sessions/current" && method === "DELETE") {
+    const browser = cookieValue(request, "tb_handoff");
+    for (const [handle, kept] of state.returns) if (kept.browser === browser) state.returns.delete(handle);
     response.writeHead(204, { "Set-Cookie": "tb_session=; Path=/; Max-Age=0" });
     return response.end();
   }
+  if (apiPath === "/sessions/google/challenges" && method === "POST") return startGoogle(request, response, user);
+  if (apiPath === "/sessions/google" && method === "POST") return signInWithGoogle(request, response);
+  if (apiPath === "/users/me/identities/google" && method === "POST") return linkGoogle(request, response, user);
+  if (apiPath === "/sessions/return-intents" && method === "POST") return keepReturn(request, response, user);
+  if (apiPath === "/sessions/return-intents/redeem" && method === "POST") return redeemReturn(request, response, user);
   const replyMatch = /^\/questions\/([^/]+)\/reply$/.exec(apiPath);
   if (replyMatch && method === "POST") return reply(request, response, replyMatch[1], user);
   if (replyMatch && method === "PATCH") return editReply(request, response, replyMatch[1], user);
