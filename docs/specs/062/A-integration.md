@@ -12,6 +12,8 @@ Keep the integrated base intact. #288 adds the seller brief to the index alongsi
 
 ## Acceptance
 
+The original touch probe can pass while navigation is pending. Run the browser clock through the lift, resume time and observe history changes, navigation and requests until settled. A temporary wrong-car history entry also fails. Apply to Ask and the full-card link in HE and EN. Verify the next deliberate tap still works, along with cancellation, mouse and keyboard activation. Keep the focus cases from `a27f363`.
+
 For X2 on #298 press Ask, then expire or remove the selected car before release. Allow cancellation, never a request or a Back target for the replacement. Reordering the same ID preserves the control and its focus. If the focused car disappears, check that keyboard navigation recovers and rotation resumes after focus and pointer leave. Repeat on touch. Keep this separate from the full-card link test and the ordinary car-seven rotation test.
 
 For the focus regression, remove a focused Ask or full-card link through expiry and refresh. With focus outside and no active hold, the replacement gets a fresh five seconds and advances without a keypress. Clicking outside also allows rotation. Preserve real focus inside, pointer hover, open tips, reduced motion, hidden tabs and navigation holds. Rerun all eleven probes from `f4f33c1` on the corrected combined build in addition to the existing suite. Exercise [J2](../059/j-acceptance.md) in each language as one journey with nine fixtures, a tie, the seventh car, a 30-second wait, changed rank and a service answer citing only the selected car.

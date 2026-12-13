@@ -17,6 +17,8 @@ A new or returning participant chooses Continue with Google and resumes the exac
 
 ## Acceptance tests
 
+Use the [ADR 015 session check](../../adr/015-demo-contracts.md) from A on initial page load, including the mock API and browser tests. Replace the existing anonymous `getMe()` call in SessionProvider. Preserve the in-flight sign-in and sign-out precedence. Verify one bootstrap per page load, shared guest identity across tabs, no guest 401 in the console, no exposure of the cookie to JavaScript and no new request for each client-side navigation. Do not report a service outage as a successful guest session.
+
 Apply [F7, F8 and F12](../../audit/demo-l-controls.md). Test both language mismatches with both providers. A valid protected return restores the initiating page language under AUTH-2. A plain sign-in still uses the stored account language under [I-2.a](../010-web-ui.md). Neither return silently changes that preference. Preserve safe query state and selected work without putting private text or identifiers in a URL. Check a fresh guest, expired session and a service outage separately. Record the exact request causing console noise. Preserve the protected route’s 401 contract and surface genuine outages.
 
 1. **B1** New Google user then returning user, two simultaneous first callbacks and repeated refresh produce one user, one subscription, correct locale and a working sign-out. A Google-only user cannot log in with a blank password. Existing email login passes.
