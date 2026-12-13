@@ -1291,7 +1291,7 @@ def test_g1_make_aliases_and_a_less_specific_family_agree_across_photos(
     ("first", "second", "result"),
     [
         ("Q3", "Q3 S Line", "compatible"),
-        ("Q3 Sportback", "Q3 S Line", "uncertain"),
+        ("Q3 Sportback", "Q3 S Line", "compatible"),
         ("Audi Q3", "Q3", "compatible"),
         ("Range Rover Evoque", "Range Rover", "compatible"),
         ("Q3", "Q5", "conflict"),
@@ -1392,3 +1392,371 @@ def test_g2_known_registry_fields_keep_the_repaint_exception_and_conflicts(
     photos = _by_name(result, names)
     assert result["reference_ids"] == [photo_id("white")]
     assert photos["black"]["reasons"] == photos["red"]["reasons"] == ["paint_conflict"]
+
+
+# ---------- Consistency of the accepted gallery ----------
+
+TESLA = AUDI_Q3_WHITE | {"make": "tesla", "model_family": None}
+LAND_ROVER = AUDI_Q3_WHITE | {"make": "land rover", "model_family": None}
+HYUNDAI = AUDI_Q3_WHITE | {"make": "hyundai", "model_family": None}
+# Two specific families that share a prefix, from either side; no alias or trim explains them.
+DIVERGING_FAMILIES = {
+    "model-3-model-y": (TESLA, "Tesla", "Model 3", "Model Y"),
+    "evoque-velar": (LAND_ROVER, "Land Rover", "Range Rover Evoque", "Range Rover Velar"),
+    "ioniq-5-ioniq-6": (HYUNDAI, "Hyundai", "Ioniq 5", "Ioniq 6"),
+}
+# Readings of one family that differ only by trim, body, engine or specificity.
+AGREEING_FAMILIES = {
+    "s-line-sportback": (AUDI_Q3_WHITE, "Audi", "Q3 S Line", "Q3 Sportback"),
+    "engine-codes": (AUDI_Q3_WHITE, "Audi", "Q3 35 TFSI", "Q3 Sportback 45 TFSI"),
+    "less-specific": (LAND_ROVER, "Land Rover", "Range Rover", "Range Rover Evoque"),
+    "long-range": (TESLA, "Tesla", "Model 3", "Model 3 Long Range"),
+    "displacement": (AUDI_Q3_WHITE | {"make": "volkswagen"}, "VW", "Golf 7 1.4 TSI", "Golf 7"),
+}
+
+
+def _family_gallery(
+    make: str, plated: str, other: str, linked: bool, direction: str
+) -> dict[str, dict[str, Any]]:
+    """A plate-bearing reference reading `plated` and a second exterior reading `other`:
+    linked with an unknown model check, or a second independent plate-bearing reference."""
+    first = exterior(make=make, model_family=plated, **READABLE)
+    if linked:
+        second = exterior(make=make, model_family=other, model_check="unknown")
+    else:
+        second = exterior(make=make, model_family=other, **READABLE)
+    if direction == "from_photo":
+        second["connects"] = ["first"]
+    else:
+        first["connects"] = ["second"]
+    return {"first": first, "second": second}
+
+
+@pytest.mark.parametrize("order", [["first", "second"], ["second", "first"]])
+@pytest.mark.parametrize("direction", ["from_photo", "from_reference"])
+@pytest.mark.parametrize("swap", [False, True], ids=["as-named", "swapped"])
+@pytest.mark.parametrize("case", DIVERGING_FAMILIES)
+def test_k1_a_diverging_family_beside_a_plated_reference_is_held(
+    client, bedrock, s3, case, swap, direction, order
+) -> None:
+    vehicle, make, one, two = DIVERGING_FAMILIES[case]
+    plated, other = (two, one) if swap else (one, two)
+    gallery = _family_gallery(make, plated, other, linked=True, direction=direction)
+    result = _review(client, bedrock, s3, gallery, order, vehicle)
+    photos = _by_name(result, order)
+    assert result["reference_ids"] == [photo_id("first")]
+    assert (photos["first"]["decision"], photos["first"]["role"]) == ("accepted", "reference")
+    second = photos["second"]
+    assert (second["decision"], second["role"], second["reasons"], second["supported_by"]) == (
+        "unclear",
+        "none",
+        ["contradictory_cues"],
+        [],
+    )
+    # No registry conflict is inferred from disagreement between photos.
+    assert second["fields"]["model"] == "unknown"
+
+
+@pytest.mark.parametrize("order", [["first", "second"], ["second", "first"]])
+@pytest.mark.parametrize("case", DIVERGING_FAMILIES)
+def test_k1_two_independent_references_with_diverging_families_are_both_held(
+    client, bedrock, s3, case, order
+) -> None:
+    vehicle, make, one, two = DIVERGING_FAMILIES[case]
+    gallery = _family_gallery(make, one, two, linked=False, direction="from_photo")
+    result = _review(client, bedrock, s3, gallery, order, vehicle)
+    photos = _by_name(result, order)
+    assert result["reference_ids"] == []
+    for photo in photos.values():
+        assert (photo["decision"], photo["role"], photo["reasons"]) == (
+            "unclear",
+            "none",
+            ["contradictory_cues"],
+        )
+        assert photo["plate_required"] is False
+
+
+@pytest.mark.parametrize("order", [["first", "second"], ["second", "first"]])
+@pytest.mark.parametrize("linked", [True, False], ids=["linked", "independent"])
+@pytest.mark.parametrize("swap", [False, True], ids=["as-named", "swapped"])
+@pytest.mark.parametrize("case", AGREEING_FAMILIES)
+def test_k1_trim_body_engine_and_less_specific_readings_still_agree(
+    client, bedrock, s3, case, swap, linked, order
+) -> None:
+    vehicle, make, one, two = AGREEING_FAMILIES[case]
+    plated, other = (two, one) if swap else (one, two)
+    vehicle = vehicle | {"model_family": None}
+    gallery = _family_gallery(make, plated, other, linked=linked, direction="from_photo")
+    result = _review(client, bedrock, s3, gallery, order, vehicle)
+    photos = _by_name(result, order)
+    assert {photo["decision"] for photo in photos.values()} == {"accepted"}
+    if linked:
+        assert result["reference_ids"] == [photo_id("first")]
+        assert photos["second"]["supported_by"] == [photo_id("first")]
+    else:
+        assert set(result["reference_ids"]) == {photo_id("first"), photo_id("second")}
+
+
+@pytest.mark.nodb
+@pytest.mark.parametrize(
+    ("first", "make", "second", "result"),
+    [
+        ("Model 3", "Tesla", "Model Y", "conflict"),
+        ("Model S", "Tesla", "Model 3 Long Range", "conflict"),
+        ("Range Rover Evoque", "Land Rover", "Range Rover Velar", "conflict"),
+        ("Range Rover Sport", "Land Rover", "Range Rover Evoque", "conflict"),
+        ("Ioniq 5", "Hyundai", "Ioniq 6", "conflict"),
+        ("Golf 7", "VW", "Golf 8", "conflict"),
+        ("Q3 S Line", "Audi", "Q3 Sportback", "compatible"),
+        ("Q3 35 TFSI", "Audi", "Q3 Sportback 45 TFSI", "compatible"),
+        ("Model 3", "Tesla", "Model 3 Long Range", "compatible"),
+        ("Range Rover", "Land Rover", "Range Rover Evoque", "compatible"),
+        ("Golf 7 1.4 TSI", "VW", "Golf 7", "compatible"),
+        ("A4 2.0 TDI", "Audi", "Audi A4 Avant", "compatible"),
+    ],
+)
+def test_k1_family_words_diverge_only_where_no_trim_explains_it(
+    first: str, make: str, second: str, result: str
+) -> None:
+    assert compare_observed_families(first, make, second, make) == result
+    assert compare_observed_families(second, make, first, make) == result
+
+
+def _crops_gallery(direction: str) -> dict[str, dict[str, Any]]:
+    """A clear reference with no paint reading, two opposite-colour crops linked to it, a
+    compatible linked wheel and an interior whose upholstery reads red."""
+    reference = exterior(paint=None, paint_check="unknown")
+    crops = {
+        "red": exterior(paint="red", paint_check="unknown", quality="partial_crop"),
+        "white": exterior(paint="white", paint_check="unknown", quality="partial_crop"),
+    }
+    gallery = {
+        "front": reference,
+        **crops,
+        "wheel": detail(paint=None, paint_check="not_visible"),
+        "cabin": interior(paint="red"),
+    }
+    for name in ("red", "white", "wheel", "cabin"):
+        if direction == "from_photo":
+            gallery[name]["connects"] = ["front"]
+        else:
+            reference["connects"] = [*reference["connects"], name]
+    return gallery
+
+
+NO_PAINT_REGISTRY = AUDI_Q3_WHITE | {"paint": None}
+
+
+def _assert_held_peer(photo: dict[str, Any]) -> None:
+    assert (photo["decision"], photo["role"], photo["reasons"], photo["action"]) == (
+        "unclear",
+        "none",
+        ["contradictory_cues"],
+        "retake",
+    )
+    assert (photo["supported_by"], photo["plate_required"]) == ([], False)
+
+
+@pytest.mark.parametrize("direction", ["from_photo", "from_reference"])
+def test_k2_opposite_secondary_colours_are_both_held_in_every_order(
+    client, bedrock, s3, direction
+) -> None:
+    gallery = _crops_gallery(direction)
+    names = list(gallery)
+    _store(s3, names)
+    rng = random.Random(5621)
+    for _ in range(8):
+        rng.shuffle(names)
+        bedrock.replies = [_reply(gallery, names)]
+        result = client.post(ROUTE, json=_body(names, NO_PAINT_REGISTRY)).json()
+        photos = _by_name(result, names)
+        assert result["reference_ids"] == [photo_id("front")], names
+        _assert_held_peer(photos["red"])
+        _assert_held_peer(photos["white"])
+        # Upholstery is not body paint, and an unrelated linked detail keeps its support.
+        for name in ("wheel", "cabin"):
+            assert photos[name]["decision"] == "accepted", (name, names)
+            assert photos[name]["supported_by"] == [photo_id("front")]
+        assert_consistent_gallery(result, NO_PAINT_REGISTRY)
+
+
+def test_k2_peers_supported_by_separate_references_are_held_too(client, bedrock, s3) -> None:
+    gallery = {
+        "front": exterior(paint=None, paint_check="unknown"),
+        "rear": exterior(paint="ivory white", paint_check="unknown"),
+        "red": exterior(
+            paint="red", paint_check="unknown", quality="partial_crop", connects=["front"]
+        ),
+        "white": exterior(
+            paint="white", paint_check="unknown", quality="partial_crop", connects=["rear"]
+        ),
+    }
+    for names in (list(gallery), list(reversed(gallery))):
+        result = _review(client, bedrock, s3, gallery, names, NO_PAINT_REGISTRY)
+        photos = _by_name(result, names)
+        assert set(result["reference_ids"]) == {photo_id("front"), photo_id("rear")}
+        # The red crop contradicts the ivory reference itself; the white crop only its peer.
+        _assert_held_peer(photos["red"])
+        assert photos["white"]["decision"] == "accepted"
+        assert_consistent_gallery(result, NO_PAINT_REGISTRY)
+
+
+@pytest.mark.parametrize("removed", ["red", "white"])
+def test_k2_a_new_review_without_either_peer_accepts_the_other(
+    client, bedrock, s3, removed
+) -> None:
+    gallery = _crops_gallery("from_photo")
+    names = [name for name in gallery if name != removed]
+    kept = "white" if removed == "red" else "red"
+    result = _review(client, bedrock, s3, gallery, names, NO_PAINT_REGISTRY)
+    photos = _by_name(result, names)
+    assert (photos[kept]["decision"], photos[kept]["role"]) == ("accepted", "exterior")
+    assert photos[kept]["supported_by"] == [photo_id("front")]
+
+
+@pytest.mark.parametrize(
+    "red",
+    [
+        exterior(paint="red", paint_check="unknown", quality="partial_crop"),
+        exterior(paint="red", paint_check="unknown", quality="dark", connects=["front"]),
+        exterior(
+            paint="red",
+            quality="partial_crop",
+            make="BMW",
+            make_check="conflict",
+            connects=["front"],
+        ),
+        exterior(
+            paint="red",
+            quality="partial_crop",
+            make=None,
+            make_check="not_visible",
+            model_family=None,
+            model_check="not_visible",
+            connects=["front"],
+        ),
+        exterior(paint="red", quality="partial_crop", contradiction=True, connects=["front"]),
+    ],
+    ids=["unlinked", "dark", "make-conflict", "unidentified", "flagged"],
+)
+def test_k2_a_withheld_peer_has_no_effect_on_a_valid_one(client, bedrock, s3, red) -> None:
+    gallery = {
+        "front": exterior(paint=None, paint_check="unknown"),
+        "red": red,
+        "white": exterior(
+            paint="white", paint_check="unknown", quality="partial_crop", connects=["front"]
+        ),
+    }
+    for names in (list(gallery), list(reversed(gallery))):
+        result = _review(client, bedrock, s3, gallery, names, NO_PAINT_REGISTRY)
+        photos = _by_name(result, names)
+        assert photos["red"]["decision"] != "accepted"
+        assert photos["red"]["reasons"] != ["contradictory_cues"] or red["contradiction"]
+        assert (photos["white"]["decision"], photos["white"]["supported_by"]) == (
+            "accepted",
+            [photo_id("front")],
+        )
+
+
+def test_k2_secondary_family_peers_are_compared_as_well(client, bedrock, s3) -> None:
+    gallery = {
+        "front": exterior(make="Tesla", model_family=None, model_check="not_visible", **READABLE),
+        "model_3": exterior(
+            make="Tesla", model_family="Model 3", model_check="unknown", connects=["front"]
+        ),
+        "model_y": exterior(
+            make="Tesla", model_family="Model Y", model_check="unknown", connects=["front"]
+        ),
+    }
+    for names in (list(gallery), list(reversed(gallery))):
+        result = _review(client, bedrock, s3, gallery, names, TESLA)
+        photos = _by_name(result, names)
+        assert result["reference_ids"] == [photo_id("front")]
+        _assert_held_peer(photos["model_3"])
+        _assert_held_peer(photos["model_y"])
+
+
+def _observed_disagree(first: dict[str, Any], second: dict[str, Any], vehicle: dict) -> bool:
+    """Independent restatement of a clear disagreement on a field the registry lacks."""
+    one, two = first["observed"], second["observed"]
+    makes = vehicle["make"] is None and one["make"] and two["make"]
+    if makes and compare_make(one["make"], two["make"]) == "conflict":
+        return True
+    if vehicle["model_family"] is None and one["model_family"] and two["model_family"]:
+        make = vehicle["make"]
+        families = compare_observed_families(
+            one["model_family"], make or one["make"], two["model_family"], make or two["make"]
+        )
+        if families == "conflict":
+            return True
+    paints = [
+        p["observed"]["paint"] if p["shot_type"] != "interior" else None for p in (first, second)
+    ]
+    return vehicle["paint"] is None and None not in paints and compare_paint(*paints) == "conflict"
+
+
+def assert_consistent_gallery(result: dict[str, Any], vehicle: dict[str, Any]) -> None:
+    """No contradictory accepted pair and no support that dangles."""
+    accepted = [photo for photo in result["photos"] if photo["decision"] == "accepted"]
+    references = {photo["photo_id"] for photo in accepted if photo["role"] == "reference"}
+    assert set(result["reference_ids"]) == references
+    for index, photo in enumerate(accepted):
+        assert set(photo["supported_by"]) <= references
+        assert (photo["role"] == "reference") == (not photo["supported_by"])
+        for other in accepted[index + 1 :]:
+            assert not _observed_disagree(photo, other, vehicle), (photo, other)
+    for photo in result["photos"]:
+        if photo["decision"] != "accepted":
+            assert (photo["role"], photo["supported_by"]) == ("none", [])
+
+
+# A pool of plausible readings for a registry without model family and paint.
+POOL = [
+    exterior(paint=None, paint_check="unknown"),
+    exterior(paint="ivory white", paint_check="unknown"),
+    exterior(paint="red", paint_check="unknown"),
+    exterior(model_family="Q3 S Line", model_check="unknown", paint="white"),
+    exterior(model_family="Q5", model_check="unknown", paint=None, paint_check="unknown"),
+    exterior(model_family="Q3 Sportback", paint="red", quality="partial_crop"),
+    exterior(paint="white", paint_check="unknown", quality="partial_crop"),
+    exterior(paint="black", paint_check="unknown", quality="partial_crop"),
+    exterior(paint="red", quality="dark"),
+    detail(paint="red"),
+    detail(paint=None, paint_check="not_visible"),
+    interior(paint="black"),
+]
+
+
+def test_k3_random_galleries_are_order_independent_and_consistent(client, bedrock, s3) -> None:
+    vehicle = AUDI_Q3_WHITE | {"model_family": None, "paint": None}
+    rng = random.Random(5631)
+    for round_number in range(25):
+        size = rng.randint(2, 8)
+        names = [f"r{round_number}-{index}" for index in range(size)]
+        # A plate-bearing reference that reads no paint, so the others decide among themselves.
+        gallery = {names[0]: exterior(paint=None, paint_check="unknown", **READABLE)}
+        for name in names[1:]:
+            record = dict(rng.choice(POOL))
+            if record["shot_type"] == "exterior" and rng.random() < 0.3:
+                record |= READABLE
+            gallery[name] = record
+        for name, record in gallery.items():
+            record["connects"] = [other for other in names if other != name and rng.random() < 0.5]
+        outcomes = set()
+        for _ in range(3):
+            rng.shuffle(names)
+            result = _review(client, bedrock, s3, gallery, names, vehicle)
+            assert_consistent_gallery(result, vehicle)
+            photos = _by_name(result, names)
+            outcomes.add(
+                tuple(
+                    (
+                        name,
+                        photos[name]["decision"],
+                        tuple(photos[name]["reasons"]),
+                        tuple(sorted(photos[name]["supported_by"])),
+                    )
+                    for name in sorted(names)
+                )
+            )
+        assert len(outcomes) == 1, gallery

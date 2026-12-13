@@ -4,8 +4,9 @@ The model only describes each photo. These rules decide, in the order J1 sets: i
 or a genuine vehicle detail, do make, model family and paint agree with the registry, does a
 reference exterior qualify on its own, and is every other photo explicitly linked to one.
 A field counts only when the model's check and the deterministic comparison agree. Where the
-registry lacks a field, photos are compared with the references instead: a clearly different
-reading is held for review, never treated as a registry match or conflict.
+registry lacks a field, accepted photos are compared with the references and with each other
+instead: a clearly different reading is held for review, never treated as a registry match or
+conflict.
 Uncertainty asks for a better photo or a review; it never becomes a conflict.
 """
 
@@ -110,6 +111,8 @@ class _Draft:
         self.decision, self.reasons, self.action = decision, tuple(reasons), action
 
 
+REFERENCE_ROLES: frozenset[Role] = frozenset({"reference"})
+SECONDARY_ROLES: frozenset[Role] = frozenset({"exterior", "detail"})
 VEHICLE_COUNTS = {"none": 0, "one": 1, "several": 2}
 CONFLICT_REASONS: dict[str, Reason] = {
     "make": "make_conflict",
@@ -297,10 +300,13 @@ def _disagrees(first: PhotoObservation, second: PhotoObservation, vehicle: Expec
     return makes or families or paints
 
 
-def _hold_contradictory_references(drafts: Sequence[_Draft], vehicle: ExpectedVehicle) -> None:
-    """Reference candidates that contradict each other where the registry is silent leave no
-    authority to pick one: hold each for review, whatever the order, majority or plate."""
-    candidates = [draft for draft in drafts if draft.role == "reference"]
+def _hold_contradictory_peers(
+    drafts: Sequence[_Draft], roles: frozenset[Role], vehicle: ExpectedVehicle
+) -> None:
+    """Accepted photos of the same standing that contradict each other where the registry is
+    silent leave no authority to pick one: hold each for review, whatever the order, majority,
+    link or plate. Photos already withheld take no part, so they cannot unseat a valid one."""
+    candidates = [draft for draft in drafts if draft.decision == "accepted" and draft.role in roles]
     held = [
         draft
         for draft in candidates
@@ -310,7 +316,7 @@ def _hold_contradictory_references(drafts: Sequence[_Draft], vehicle: ExpectedVe
         )
     ]
     for draft in held:
-        draft.role, draft.plate_required = "none", False
+        draft.role, draft.plate_required, draft.supported_by = "none", False, ()
         draft.settle("unclear", ["contradictory_cues"], "retake")
 
 
@@ -423,7 +429,8 @@ def decide_gallery(
     ]
     for draft in drafts:
         _first_pass(draft, vehicle)
-    _hold_contradictory_references(drafts, vehicle)
+    # References first, so a secondary photo is compared with surviving references only.
+    _hold_contradictory_peers(drafts, REFERENCE_ROLES, vehicle)
     references = {
         draft.photo_id: draft.observation
         for draft in drafts
@@ -433,6 +440,7 @@ def decide_gallery(
     for draft in drafts:
         if draft.decision is None:
             _second_pass(draft, references, links, vehicle)
+    _hold_contradictory_peers(drafts, SECONDARY_ROLES, vehicle)
     return [_review(draft) for draft in drafts], list(references)
 
 

@@ -15,10 +15,26 @@ MAKE_ALIASES = {"vw": "volkswagen", "mercedes benz": "mercedes", "chevy": "chevr
 # Importer and marketing words that can precede a model family ("All New Q3").
 LEADING_NOISE = frozenset({"all", "new", "the"})
 PAINT_SHADES = frozenset({"light", "dark", "ivory"})
+# Words after the family that name a trim, body, drive or equipment level, never another model.
+TRIM_WORDS = frozenset(
+    {"sportback", "sline", "coupe", "cabrio", "cabriolet", "convertible", "roadster"}
+    | {"hatchback", "hatch", "sedan", "saloon", "estate", "wagon", "avant", "touring"}
+    | {"liftback", "limousine", "quattro", "xdrive", "4matic", "4motion", "awd", "4wd", "4x4"}
+    | {"premium", "luxury", "comfort", "design", "advanced", "edition", "plus", "long"}
+    | {"limited", "elite", "executive", "dynamic", "hybrid", "phev", "automatic", "dsg"}
+    | {"gti", "gtd", "turbo"}
+)
+# "S" alone can be a model ("Model S"); only "S Line" is a trim.
+TRIM_PHRASES = (("s", "line"),)
+# Engine codes; the power number before one ("35 TFSI") belongs to it.
+ENGINE_CODES = frozenset(
+    {"tfsi", "tsi", "tdi", "fsi", "cdi", "crdi", "gdi", "hdi", "dci", "vtec", "ecoboost"}
+)
 
 
 def _words(label: str) -> list[str]:
-    return re.sub(r"[^a-z0-9\- ]", " ", label.lower()).replace("-", " ").split()
+    """Lower-case words of a name; a displacement such as "1.4" stays one word."""
+    return re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", label.lower())
 
 
 def canonical_make(label: str) -> str:
@@ -56,20 +72,39 @@ def compare_model_family(expected: str, observed: str, make: str | None) -> Comp
     return "conflict"
 
 
+def _is_trim(words: list[str], index: int) -> bool:
+    word = words[index]
+    if word in TRIM_WORDS or word in ENGINE_CODES or "." in word:
+        return True
+    return any(tuple(words[index : index + len(phrase)]) == phrase for phrase in TRIM_PHRASES)
+
+
+def _family_core(label: str, make: str | None) -> list[str]:
+    """The family words before the first trim, body or engine word: "Q3" for "Q3 Sportback
+    45 TFSI", "Model 3" for "Model 3 Long Range". The first word always names the family."""
+    words = _family_words(label, make)
+    for index in range(1, len(words)):
+        if _is_trim(words, index):
+            core = words[:index]
+            if words[index] in ENGINE_CODES and len(core) > 1 and core[-1].isdigit():
+                core = core[:-1]
+            return core
+    return words
+
+
 def compare_observed_families(
     first: str, first_make: str | None, second: str, second_make: str | None
 ) -> Comparison:
-    """Two photos' readings of the family when the registry has none. Either may carry trim
-    words the other lacks ("Q3 Sportback", "Q3 S Line"), so they conflict only when the
-    family's first word differs ("Q3", "Q5")."""
-    first_words = _family_words(first, first_make)
-    second_words = _family_words(second, second_make)
-    if not first_words or not second_words:
+    """Two photos' readings of the family when the registry has none. Trim, body and engine
+    words on either side are ignored and a less specific reading ("Range Rover") agrees with
+    a more specific one, so they conflict only when two family words at the same place
+    differ: "Q3" and "Q5", "Model 3" and "Model Y", "Range Rover Evoque" and "Velar"."""
+    first_core = _family_core(first, first_make)
+    second_core = _family_core(second, second_make)
+    if not first_core or not second_core:
         return "uncertain"
-    if first_words[0] != second_words[0]:
-        return "conflict"
-    shorter = min(len(first_words), len(second_words))
-    return "compatible" if first_words[:shorter] == second_words[:shorter] else "uncertain"
+    shorter = min(len(first_core), len(second_core))
+    return "compatible" if first_core[:shorter] == second_core[:shorter] else "conflict"
 
 
 def _paint(label: str) -> tuple[str, str | None]:
