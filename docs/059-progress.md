@@ -17,6 +17,22 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · A4 exception correction verified on the common branch
+
+Reviewed `f9818bb` on `65fc9a2` with listing `612d2c5`. Independently ran 125 common, 33 listing and nine agent checks. **167 passed** on isolated Postgres 16.2 with pgvector and mocked providers. Stopped the scratch server. No API changes. The matched route's plate parameter now selects a safe error record. The full traceback remains available for unrelated routes.
+
+Repeated the encoded lookup, invalid input and temporary table rename on the real listing app. The service access records for 200, 422 and 500 carried only the route label. The separate 500 record retained ProgrammingError, route and the same request ID as the response. No plate, SQL parameter values or traceback appeared in those records. Response remained 500 `internal_error`. The in-process HTTP test client's own diagnostics still print its request URLs. Keep synthetic fixtures for this test. Proxy logging and future streaming responses remain unverified.
+
+Repeat with the listing corrections before F. Checked the [F projection](specs/056/F-live-events.md) against the make map, enums and model-name matching to prevent factory-specific or vision-derived keys reaching I. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
+### 13 December · J1 first review, corrections in progress
+
+Reviewed `0140fd5` over `0391a17`. Re-ran all 62 focused tests on isolated PG16 with mocked providers and checked generated OpenAPI. The only changed path is the photo review POST. Eight schemas were added, all previous schemas and the operation ID are unchanged, and the original request and response remain in the unions. The service still needs measured image accuracy, cost, truncation and latency before activation.
+
+Using the existing fixture helpers and decision functions, reproduced unsupported approval of a paint-only exterior, a make-only exterior and a Q5 incorrectly called a Q3 match. A gallery with all three checks unknown could supply a reference. A change flag alone allowed conflicting paint. An incomplete vehicle identity could pass without a plate. A zero-subject detail returned digits and a hyphenated plate could appear in a model-family field. Review also found that aggregate paint indices were checked for membership without verifying the supplying image, and storage failures lacked the retry header.
+
+Assigned [J1 corrections](specs/056/J1-photo-evidence.md) on the same service at `0140fd5` using brief `3510ed7`. The [J2 handoff](specs/056/J2-gallery-gate.md) defines transient plate vetoes, removal of invalid references, revision checks and the verified licence colour exception. J2 stays behind the corrected review and its listing dependencies. No live provider or real images used.
+
 ### 13 December · A4 access record verified, exception leak reproduced
 
 Main `6eb15dd` and course `9c2c6ec` unchanged. Reviewed `65fc9a2` over `612d2c5`. Independently ran the 120 common checks, 33 listing checks covering HTTP conventions, registry, plate budget and quota logging, and nine agent HTTP checks. **162 passed** with local Postgres 16.2, pgvector and mocked providers. The larger database suites that failed to start in the original checkout remain outside this focused result.
