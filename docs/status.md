@@ -21,6 +21,10 @@ The next homepage check covers both badge icons beside the featured car’s pric
 - Before merging, check final CI and review the presentation rollout in [the deployment guide](../deploy/PRESENTATION.md). Verify the restored backup, migrations 0030 and 0005, inventory counts and zero retained demo history before opening traffic.
 - After deployment, verify the serving commit, both health endpoints, Hebrew and English pages, internal route isolation, published badges and a sports search against active inventory. Keep the paid evaluation batch separate.
 
+## Family-car search decision, 12 Dec 2026
+
+Tomer approved a minimum of five seats for “family car”, “רכב משפחתי” and “משפחתית”. Search runs immediately. An explicit seat count overrides the default, and the search adds no body type. [Case B072](specs/048/search-cases.md) covers both languages and the strict ₪80,000 cutoff. The change is pending review and deployment.
+
 ## Where things stand, 11 Dec 2026, evening
 
 Sunday 13 Dec, morning: the run in front of the instructors. Wednesday 16 Dec: the real presentation. Staff review 15 Dec. `main` has no open PR, the last Deploy ([run 48757828869](https://github.com/Tomer232/TurboBid/actions/runs/48757828869), `d359e08`) passed, and the instance is stopped (keeper, 16:00). The deck is not started.

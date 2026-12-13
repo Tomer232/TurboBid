@@ -16,7 +16,7 @@ from typing import Any
 
 import httpx
 import pytest
-from find_testkit import FakeFindAgent, inventory
+from find_testkit import FakeFindAgent, inventory, live_car
 from listing.agent_client import AgentClient
 from listing.find_criteria import Criterion, Search, request_text
 from listing.find_guidance import relaxable_keys
@@ -289,28 +289,177 @@ def test_each_ambiguity_offers_its_readings(client, agent, inventory, ambiguity,
     assert body["results"] == []
 
 
-def test_an_unsupported_requirement_is_explained_with_measurable_revisions(
-    client, agent, inventory
+FAMILY_NOTICES = {
+    "en": "“Family car” was read as at least 5 seats. Boot space and child-seat fit are not "
+    "checked.",
+    "he": "״רכב משפחתי״ פורש כלפחות 5 מושבים. נפח תא המטען והתאמה למושבי ילדים לא נבדקו.",
+}
+REQUIRED_FAMILY = [{"topic": "family", "required": True}]
+# Every car of the inventory under ₪80,000 with a known count of at least 5 seats.
+FAMILY_UNDER_80K = {
+    "yaris",
+    "mazda3",
+    "mazda2",
+    "peugeot_2008",
+    "peugeot_208",
+    "niro_ev",
+    "niro_phev",
+    "sportage",
+    "xc60",
+    "polo",
+    "xv",
+}
+
+
+@pytest.mark.parametrize(
+    ("language", "text"),
+    [("en", "A family car under 80K"), ("he", "משפחתית בפחות מ־80 אלף שקל")],
+)
+def test_a_family_car_is_searched_as_at_least_five_seats(
+    client, db, engine, add_vehicle, agent, inventory, language, text
 ):
-    """048 B072, S4: "family car under 80K" explains the missing definition, offers seat
-    minimums the visitor may pick and a search without it that keeps the budget."""
+    """048 B072, S2: no question; at least 5 seats joins the budget, so the 7-seat Sportage
+    is found and a cheap 4-seat car is not, and a notice says how "family" was read."""
+    four_seats = live_car(client, engine, add_vehicle, "3000099", seats="4", price=30_000)
+    interpret(agent, language, filters={"max_price": 79_999}, unsupported=REQUIRED_FAMILY)
+    agent.query = "family"
+    agent.card_order = [four_seats, inventory["sportage"]]
+    body = find_cars(client, text)
+
+    assert "clarification" not in body and "alternatives" not in body
+    assert body["filters"] == {"max_price": 79_999, "min_seats": 5}
+    names = names_of(body, inventory)
+    assert "sportage" in names and len(names) == 5 and set(names) <= FAMILY_UNDER_80K
+    assert four_seats not in {result["listing"]["id"] for result in body["results"]}
+    assert body["notices"][0] == FAMILY_NOTICES[language]
+    (stored,) = db.scalars(select(FindRequest)).all()
+    assert stored.filters == {"max_price": 79_999, "min_seats": 5}
+
+
+@pytest.mark.parametrize(("language", "text"), [("en", "family car"), ("he", "רכב משפחתי")])
+def test_family_alone_needs_no_question(client, agent, inventory, language, text):
+    """048 B072: the family word alone is a search for at least 5 seats."""
+    interpret(agent, language, unsupported=REQUIRED_FAMILY)
+    body = find_cars(client, text)
+
+    assert "clarification" not in body
+    assert body["filters"] == {"min_seats": 5}
+    assert len(body["results"]) == 5
+    assert body["notices"] == [FAMILY_NOTICES[language]]
+
+
+def test_the_family_notice_is_shown_when_nothing_is_found(client, agent, inventory):
+    """048 B072: the reading is disclosed whether or not a car matches."""
+    interpret(agent, "en", filters={"max_price": 10}, unsupported=REQUIRED_FAMILY)
+    body = find_cars(client, "a family car for up to ₪10")
+
+    assert body["results"] == [] and "clarification" not in body
+    assert body["notices"] == [FAMILY_NOTICES["en"]]
+
+
+@pytest.mark.parametrize(
+    ("reading", "filters", "found"),
+    [
+        ({"filters": {"min_seats": 7}}, {"min_seats": 7}, {"sportage"}),
+        ({"constraints": {"max_seats": 2}}, {}, {"mx5"}),
+    ],
+)
+def test_a_stated_seat_count_replaces_the_family_reading(
+    client, agent, inventory, reading, filters, found
+):
+    """048 B072: "a family car with 7 seats" keeps the visitor's own number, with no family
+    notice; a seat maximum counts as a stated seat count too."""
+    interpret(agent, "en", unsupported=REQUIRED_FAMILY, **reading)
+    body = find_cars(client, "a family car with my own seat count")
+
+    assert "clarification" not in body
+    assert body["filters"] == filters
+    assert set(names_of(body, inventory)) == found
+    assert "notices" not in body
+
+
+def test_room_for_five_is_five_seats_without_a_family_notice(client, agent, inventory):
+    """048 B054: a plain seat count adds no family label."""
+    interpret(agent, "en", filters={"min_seats": 5})
+    body = find_cars(client, "Room for five including the driver")
+
+    assert body["filters"] == {"min_seats": 5}
+    assert len(body["results"]) == 5
+    assert "clarification" not in body and "notices" not in body
+
+
+def test_a_family_preference_is_disclosed_and_ignored(client, agent, inventory):
+    """048 B072, S4: "preferably a family car" sets no seat condition, since a seat count can
+    only be a requirement; the notice says how to apply it."""
     interpret(
         agent,
         "en",
         filters={"max_price": 79_999},
-        unsupported=[{"topic": "family", "required": True}],
+        unsupported=[{"topic": "family", "required": False}],
     )
-    body = find_cars(client, "A family car under 80K")
+    body = find_cars(client, "Under 80K, preferably a family car")
+
+    assert "clarification" not in body
+    assert body["filters"] == {"max_price": 79_999}
+    assert len(body["results"]) == 5
+    assert body["notices"][0] == (
+        "Not applied: A family car means at least 5 seats here, and a seat count can only be "
+        "a requirement. Ask for at least 5 seats to apply it."
+    )
+
+
+def test_a_hebrew_family_preference_explains_the_seat_rule(client, agent, inventory):
+    """048 B072, S4: the same disclosure in Hebrew, with no question in it."""
+    interpret(agent, "he", unsupported=[{"topic": "family", "required": False}])
+    body = find_cars(client, "עדיף רכב משפחתי")
+
+    assert "clarification" not in body
+    assert body["notices"] == [
+        "לא הופעל: ״רכב משפחתי״ הוא כאן רכב עם לפחות 5 מושבים, ומספר מושבים יכול להיות רק "
+        "דרישה. כדי להחיל אותו, בקשו לפחות 5 מושבים."
+    ]
+
+
+def test_an_unsupported_requirement_is_explained_with_measurable_revisions(
+    client, agent, inventory
+):
+    """048 B073, S4: "a city car that's automatic" explains the missing definition, offers
+    a body type the visitor may pick and a search without it that keeps the gearbox."""
+    interpret(
+        agent,
+        "en",
+        filters={"gearbox": "automatic"},
+        unsupported=[{"topic": "city", "required": True}],
+    )
+    body = find_cars(client, "A city car that's automatic")
 
     assert body["results"] == []
     clarification = body["clarification"]
-    assert "family car has no agreed definition" in clarification["question"]
+    assert clarification["question"] == (
+        "A city car has no agreed definition in the listing data. Say which body type you need."
+    )
     texts = [normalize_spaces(choice["text"]) for choice in clarification["choices"]]
-    assert texts == [
-        "up to ₪79,999, at least 5 seats",
-        "up to ₪79,999, at least 7 seats",
-        "up to ₪79,999",
-    ]
+    assert texts == ["Automatic, hatchback", "Automatic"]
+
+
+def test_family_with_another_unsupported_requirement_asks_only_about_the_other(
+    client, agent, inventory
+):
+    """048 B072, S5: the family part is already answered, so the question is about
+    reliability alone, and the search it offers keeps the budget and the 5 seats."""
+    interpret(
+        agent,
+        "en",
+        filters={"max_price": 79_999},
+        unsupported=[*REQUIRED_FAMILY, {"topic": "reliability", "required": True}],
+    )
+    body = find_cars(client, "A reliable family car under 80K")
+
+    assert body["results"] == []
+    clarification = body["clarification"]
+    assert clarification["question"] == "No listing evidence measures reliability."
+    texts = [normalize_spaces(choice["text"]) for choice in clarification["choices"]]
+    assert texts == ["up to ₪79,999, at least 5 seats"]
 
 
 def test_reliability_and_safety_are_explained_in_hebrew(client, agent, inventory):

@@ -83,6 +83,9 @@ MAX_RESULTS = 5
 RRF_CONSTANT = 60  # FB-5: as spec 004's R-4
 FIND_RETRY_AFTER_SECONDS = 10
 SELL_INTENT = "sell"
+# 048 B072 (Tomer, 12 Dec 2026): a family car seats at least five, with no body type implied.
+FAMILY_CAR_SEATS = 5
+REQUIRED_FAMILY = UnsupportedRequest(topic="family", required=True)
 
 
 # ---------- who is asking (FB-1) ----------
@@ -303,6 +306,19 @@ def without_guessed_body_type(wanted: FindFiltersResult) -> FindFiltersResult:
     return wanted.model_copy(update={"filters": filters})
 
 
+def read_family_car(wanted: FindFiltersResult) -> tuple[FindFiltersResult, bool]:
+    """048 B072, S2: a required family car is answered here, never asked about. It means at
+    least 5 seats unless the visitor gave a seat count of their own, which wins. Returns the
+    request without the family requirement, and whether the 5 seats were added."""
+    if REQUIRED_FAMILY not in wanted.unsupported:
+        return wanted, False
+    unsupported = [request for request in wanted.unsupported if request != REQUIRED_FAMILY]
+    if wanted.filters.min_seats is not None or wanted.constraints.max_seats is not None:
+        return wanted.model_copy(update={"unsupported": unsupported}), False
+    filters = wanted.filters.model_copy(update={"min_seats": FAMILY_CAR_SEATS})
+    return wanted.model_copy(update={"unsupported": unsupported, "filters": filters}), True
+
+
 def search_of(wanted: FindFiltersResult, sports_in_words: SportsRequest | None) -> Search:
     """The visitor's own sports words win; otherwise the filter model's category, which
     names the same reviewed rules."""
@@ -385,6 +401,7 @@ def find_cars(
         sports = None
     elif sports is not None and not names_body_type(body.text):
         wanted = without_guessed_body_type(wanted)
+    wanted, family_seats_added = read_family_car(wanted)
     search = search_of(wanted, sports)
     question = None if selling else clarification(search, wanted)
     searched = not selling and question is None
@@ -418,7 +435,9 @@ def find_cars(
         criteria=[] if selling else additional_criteria(search, wanted.language),
         clarification=question,
         alternatives=offered,
-        notices=notices(search, wanted.language, wanted.unsupported, bool(found))
+        notices=notices(
+            search, wanted.language, wanted.unsupported, bool(found), family_seats_added
+        )
         if searched
         else [],
     )

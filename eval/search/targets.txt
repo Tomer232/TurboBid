@@ -69,7 +69,7 @@ B068 body=suv year>=2021 price<=85000
 B069 make=toyota model=corolla gearbox=automatic owners<=2
 B070 make=volkswagen model=golf trim!=gti ; fuel=diesel
 B071 ; ; explain:reliability+safety ; request=safety_feature
-B072 price<=79999 ; ; explain:family ; price<=79999 request=seats
+B072 seats>=5 price<=79999 ; ; notice:family
 B073 gearbox=automatic ; ; explain:city ; gearbox=automatic request=body
 B074 year>=2022 ; ; explain:luxury ; year>=2022 request=make_or_trim
 B075 fuel=petrol ; ; explain:economy ; fuel=petrol request=consumption

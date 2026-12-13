@@ -28,7 +28,7 @@ def test_all_pairs_and_independent_signed_probes() -> None:
     pairs = cases()
     assert list(pairs) == [f"B{i:03}" for i in range(1, 101)]
     assert sum(map(len, pairs.values())) == 115
-    assert len(probes()) == 81
+    assert len(probes()) == 82
     for key, turns in pairs.items():
         assert all(turn.en and turn.he for turn in turns)
         target = turns[-1]

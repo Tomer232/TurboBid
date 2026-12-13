@@ -50,7 +50,6 @@ CHOICES = {
         "remove": "Without: {condition}",
         "automatic": "automatic",
         "manual": "manual",
-        "seats": "at least {count} seats",
         "hatchback": "hatchback",
     },
     "he": {
@@ -63,7 +62,6 @@ CHOICES = {
         "remove": "בלי: {condition}",
         "automatic": "אוטומטית",
         "manual": "ידנית",
-        "seats": "לפחות {count} מושבים",
         "hatchback": "האצ׳בק",
     },
 }
@@ -77,8 +75,9 @@ EXPLANATIONS = {
         "reliability": "No listing evidence measures reliability.",
         "safety": "The listings carry no crash-safety rating, and safety equipment is not "
         "searchable yet.",
-        "family": "A family car has no agreed definition in the listing data. Say how many "
-        "seats or which body type you need.",
+        # Only a family preference reaches the visitor: a required one is read as seats.
+        "family": "A family car means at least 5 seats here, and a seat count can only be a "
+        "requirement. Ask for at least 5 seats to apply it.",
         "city": "A city car has no agreed definition in the listing data. Say which body type "
         "you need.",
         "luxury": "Luxury has no agreed definition in the listing data. Name the makes or "
@@ -105,7 +104,8 @@ EXPLANATIONS = {
     "he": {
         "reliability": "אין במודעות נתון שמודד אמינות.",
         "safety": "אין במודעות דירוג בטיחות, ועדיין אי אפשר לחפש לפי מערכות בטיחות.",
-        "family": "ל״רכב משפחתי״ אין הגדרה מוסכמת בנתוני המודעות. כמה מושבים או איזה מרכב צריך?",
+        "family": "״רכב משפחתי״ הוא כאן רכב עם לפחות 5 מושבים, ומספר מושבים יכול להיות רק "
+        "דרישה. כדי להחיל אותו, בקשו לפחות 5 מושבים.",
         "city": "ל״רכב עירוני״ אין הגדרה מוסכמת בנתוני המודעות. איזה מרכב צריך?",
         "luxury": "ל״רכב יוקרה״ אין הגדרה מוסכמת בנתוני המודעות. אילו יצרנים או רמות גימור?",
         "economy": "אין במודעות נתוני צריכת דלק שאפשר להשוות.",
@@ -127,11 +127,15 @@ EXPLANATIONS = {
 }
 NOTICES = {
     "en": {
+        "family_seats": "“Family car” was read as at least 5 seats. Boot space and child-seat "
+        "fit are not checked.",
         "ignored": "Not applied: {explanation}",
         "auction_price": "Prices are current auction prices; the final price may be higher.",
         "mileage": "Mileage is the reading the seller listed.",
     },
     "he": {
+        "family_seats": "״רכב משפחתי״ פורש כלפחות 5 מושבים. נפח תא המטען והתאמה למושבי ילדים "
+        "לא נבדקו.",
         "ignored": "לא הופעל: {explanation}",
         "auction_price": "המחירים הם המחירים הנוכחיים במכרז; מחיר הסיום עשוי להיות גבוה יותר.",
         "mileage": "הקילומטראז׳ הוא הקריאה שהמוכר ציין.",
@@ -194,14 +198,8 @@ def _distance(language: str, amount: int, unit: str) -> str:
 
 
 def _unsupported_suggestions(language: str, topics: set[str]) -> list[str]:
-    """Measurable replacements the visitor may choose (048 B072, B073); never applied."""
-    words = CHOICES[language]
-    labels = []
-    if "family" in topics:
-        labels += [words["seats"].format(count=5), words["seats"].format(count=7)]
-    if "city" in topics:
-        labels.append(words["hatchback"])
-    return labels
+    """Measurable replacements the visitor may choose (048 B073); never applied."""
+    return [CHOICES[language]["hatchback"]] if "city" in topics else []
 
 
 def clarification(search: Search, wanted: FindFiltersResult) -> FindClarification | None:
@@ -226,13 +224,18 @@ def clarification(search: Search, wanted: FindFiltersResult) -> FindClarificatio
 
 
 def notices(
-    search: Search, language: str, unsupported: list[UnsupportedRequest], has_results: bool
+    search: Search,
+    language: str,
+    unsupported: list[UnsupportedRequest],
+    has_results: bool,
+    family_seats_added: bool,
 ) -> list[str]:
-    """Ignored preferences first, then, when cars are shown, caveats about the evidence the
-    conditions used."""
+    """How a family car was read and the ignored preferences, shown even with no cars, then,
+    when cars are shown, caveats about the evidence the conditions used."""
     words = NOTICES[language]
+    found = [words["family_seats"]] if family_seats_added else []
     ignored = [r.topic for r in unsupported if not r.required]
-    found = [
+    found += [
         words["ignored"].format(explanation=EXPLANATIONS[language][topic])
         for topic in dict.fromkeys(ignored)
     ]
