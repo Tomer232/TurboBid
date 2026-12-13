@@ -64,7 +64,7 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
             run = Assistant(body, db, bedrock, state.answer_model, trace, guard).run()
             checking_started = monotonic()
             timings["assistant_ms"] = round((checking_started - assistant_started) * 1000)
-            answer = guarded_answer(answer_of_run(run, body.facts), guard)
+            answer = guarded_answer(answer_of_run(run, body.facts, body.text), guard)
         except Exception as exc:
             now = monotonic()
             timings.setdefault("assistant_ms", round((now - assistant_started) * 1000))

@@ -201,6 +201,54 @@ def test_e16_fun_to_drive_keeps_manual_and_never_becomes_sports(client, bedrock)
     assert result["unsupported"] == [{"topic": "driving_enjoyment", "required": True}]
 
 
+FUN_TURNS = {"en": ("A fun manual car", "2 seats"), "he": ("רכב ידני שכיף לנהוג בו", "2 מושבים")}
+ENJOYMENT_REQUIRED = [{"topic": "driving_enjoyment", "required": True}]
+
+
+@pytest.mark.parametrize("language", ["en", "he"])
+def test_e16_b076_fun_manual_then_two_seats_keeps_manual_and_exact_seats(
+    client, bedrock, language: str
+) -> None:
+    """048 B076 over two turns, apart from the sporty E16 case above.
+
+    The model's replies are scripted input: the parse a correct model gives each turn, with
+    enjoyment as a required unsupported topic and no sports category. What this test checks
+    is the route's own interpretation of that input: the second request carries both turns,
+    manual stays, exactly two seats stays min and max 2, and nothing adds a sports category
+    or a horsepower bound. Whether the live model gives this parse is not shown here; the
+    search evaluation (eval/search targets B076) measures that."""
+    first, second = FUN_TURNS[language]
+    bedrock.replies = [
+        model_reply(language=language, gearbox="manual", unsupported=ENJOYMENT_REQUIRED),
+        model_reply(
+            language=language,
+            gearbox="manual",
+            bounds=[SEATS_EXACTLY_2],
+            unsupported=ENJOYMENT_REQUIRED,
+        ),
+    ]
+
+    turn_one = find(client, first)
+    result = find(client, refined_search_text(first, second))
+
+    assert request_text(bedrock, 1) == f"<request>{first}\n{second}</request>"
+    assert turn_one["filters"] == {"gearbox": "manual"}
+    assert result["filters"] == {"gearbox": "manual", "min_seats": 2}
+    assert result["constraints"] == {"max_seats": 2}
+    assert result["unsupported"] == ENJOYMENT_REQUIRED
+    shown = json.dumps(result)
+    assert "sports" not in shown and "horsepower" not in shown
+
+
+def test_e16_b076_the_prompt_keeps_enjoyment_apart_from_sports() -> None:
+    """The instruction behind the live parse: enjoyment is its own unsupported topic, and
+    `sports` is reserved for a sports or sporty car."""
+    from agent.find_filters import SYSTEM_PROMPT
+
+    assert "`driving_enjoyment` (fun to drive, כיף לנהוג)" in SYSTEM_PROMPT
+    assert "`sports` for a sports car, sporty car" in SYSTEM_PROMPT
+
+
 # ---------- E1 ----------
 
 

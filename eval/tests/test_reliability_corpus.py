@@ -87,6 +87,20 @@ def test_e16_rows_carry_both_turns_and_both_seat_readings() -> None:
     assert "max_seats=2" in e16.expected and "min_seats=2 only" in e16.expected
 
 
+def test_e16_fun_manual_is_a_separate_two_turn_b076_row() -> None:
+    (fun,) = [case for case in corpus() if case.id == "E16-fun"]
+    for language in ("en", "he"):
+        assert all(q.count("\n") == 1 for q in getattr(fun.phrasings, language))
+    assert "B076" in fun.fixture
+    assert "max_seats=2" in fun.expected and "category=sports" in fun.prohibited
+
+
+def test_no_row_defers_its_outcome_to_an_unrecorded_decision() -> None:
+    """Outcomes cite the ADR or spec they follow (ADR 015 for E8 and E11)."""
+    for case in corpus():
+        assert "architect decision" not in case.model_dump_json().casefold(), case.id
+
+
 def test_unsupported_guest_answers_are_marked_not_claimed() -> None:
     for case in corpus():
         if case.route.startswith("answer"):

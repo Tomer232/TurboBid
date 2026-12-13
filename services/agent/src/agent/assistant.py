@@ -3,12 +3,12 @@
 The model may take at most MAX_TOOL_STEPS tool-capable steps. If it has not answered by
 then, one more call that may not use tools gives the final answer (QB-2). `answer_of_run`
 keeps the sentences whose quotes are found in the sources the tools returned (QB-5)
-and uses the seller request's document type as a fallback (PA-9).
+and uses the seller request's document type as a fallback (PA-9). A final answer that
+failed is retryable, never a seller request (ADR 015, 056E E11).
 """
 
 from __future__ import annotations
 
-import logging
 import re
 from dataclasses import dataclass, replace
 from typing import Any, Literal, TypedDict
@@ -28,7 +28,7 @@ from agent.claim_guard import (
 )
 from agent.document_model import load_prompt
 from agent.document_text import ListingGuard
-from agent.instruction_text import planted_markers
+from agent.instruction_text import planted_markers, repeats_marker
 from agent.query_translation import hebrew_query
 from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
 from agent.retrieval import fuse_rankings, listing_candidates, rank_chunks
@@ -44,8 +44,6 @@ from agent.schemas import (
     Language,
     SearchMode,
 )
-
-log = logging.getLogger("agent.assistant")
 
 SYSTEM_PROMPT = load_prompt("assistant.md")
 MAX_TOOL_STEPS = 5
@@ -189,6 +187,8 @@ class AssistantState(TypedDict):
     final_reply: dict[str, Any] | None
     asked_seller: bool
     asked_document_type: str | None
+    # The model tried a tool it does not have, such as placing a bid (056E E5, E8).
+    asked_unsupported_tool: bool
 
 
 class Assistant:
@@ -226,6 +226,7 @@ class Assistant:
             "final_reply": None,
             "asked_seller": False,
             "asked_document_type": None,
+            "asked_unsupported_tool": False,
         }
         return graph.compile().invoke(start)
 
@@ -267,6 +268,7 @@ class Assistant:
         calls = [b for b in state["messages"][-1]["content"] if b.get("type") == "tool_use"]
         asked_seller = state["asked_seller"]
         asked_document_type = state["asked_document_type"]
+        asked_unsupported_tool = state["asked_unsupported_tool"]
         sources = dict(state["sources"])
         results = []
         for call in calls:
@@ -285,6 +287,7 @@ class Assistant:
                 continue
             returned = self.traced_tool_call(call)
             if returned is None:
+                asked_unsupported_tool = True
                 results.append(tool_error(call["id"], f"There is no tool named {call['name']}."))
                 continue
             sources.update((source.id, source) for source in returned)
@@ -294,6 +297,7 @@ class Assistant:
             "sources": sources,
             "asked_seller": asked_seller,
             "asked_document_type": asked_document_type,
+            "asked_unsupported_tool": asked_unsupported_tool,
         }
 
     def after_model_step(self, state: AssistantState) -> str:
@@ -396,42 +400,50 @@ def render_source(source: Source) -> str:
     )
 
 
-def answer_of_run(state: AssistantState, facts: list[FactIn]) -> AnswerOut:
+def answer_of_run(state: AssistantState, facts: list[FactIn], question: str) -> AnswerOut:
     """The outcome the caller gets. Only sentences that pass the quote check are kept; with
     none left, the outcome is `not_provided` (QB-5), and with one dropped for an unbacked
-    number, `partly_answered`. A final answer that does not fit the schema is treated as one
-    with no sentences. The seller request supplies a fallback document type (PA-9)."""
+    number, `partly_answered`. The seller request supplies a fallback document type (PA-9).
+
+    ADR 015 (056E E8, E11) replaces 031 PA-9's malformed-final fallback: a final answer that
+    does not fit the schema, or claims an answer with no sentence text, is a failure the
+    caller retries (`ModelUnavailable`, 503), even after `ask_seller`, which only proposed a
+    seller request. An answer of uncited prose alone, or a run that tried a tool the
+    assistant does not have and answered nothing, is declined: neither shows that evidence
+    is missing, so neither may reach the seller."""
     asked_document_type = state["asked_document_type"]
     try:
         final = FinalAnswer.model_validate(state["final_reply"])
-    except ValidationError:
-        log.warning("final answer does not fit the schema")
-        return not_provided(asked_document_type)
+    except ValidationError as exc:
+        raise ModelUnavailable("the final answer does not fit the schema") from exc
     if final.outcome == "declined":
-        return AnswerOut(outcome=AnswerOutcome.declined, sentences=[], suggested_document_type=None)
-    suggested_document_type = final.suggested_document_type
-    if suggested_document_type is None:
-        suggested_document_type = asked_document_type
+        return declined()
     if final.outcome == "not_provided":
-        return not_provided(suggested_document_type)
+        if state["asked_unsupported_tool"]:
+            return declined()
+        return not_provided(final.suggested_document_type or asked_document_type)
     proposed = [
         ProposedSentence(
-            trim_json_delimiters(s.text),
+            trim_json_delimiters(s.text).strip(),
             [ProposedCitation(c.source_id, c.quote) for c in s.citations],
         )
         for s in final.sentences
     ]
+    proposed = [s for s in proposed if s.text]
+    if not proposed:
+        raise ModelUnavailable("the final answer claims an answer but has no sentence text")
+    if not any(s.citations for s in proposed):
+        return declined()
+    suggested_document_type = final.suggested_document_type or asked_document_type
     checked = checked_sentences(proposed, state["sources"], facts)
-    markers = planted_markers(source.text for source in state["sources"].values())
+    markers = planted_markers([question, *(source.text for source in state["sources"].values())])
     screened = screened_sentences(checked.sentences, markers)
     sentences = screened.sentences
     unanswered_claim = bool(screened.refused & UNANSWERED_PART)
     if not sentences:
         # 056E E5: advice, an action or the auction state is nothing to pass to the seller.
-        if screened.refused and not unanswered_claim:
-            return AnswerOut(
-                outcome=AnswerOutcome.declined, sentences=[], suggested_document_type=None
-            )
+        if (screened.refused and not unanswered_claim) or state["asked_unsupported_tool"]:
+            return declined()
         if state["asked_seller"] or final.outcome == "answer":
             return not_provided(asked_document_type)
         return not_provided(suggested_document_type)
@@ -443,7 +455,7 @@ def answer_of_run(state: AssistantState, facts: list[FactIn]) -> AnswerOut:
             outcome=AnswerOutcome.partly_answered,
             sentences=sentences,
             suggested_document_type=known_document_type(suggested_document_type),
-            unanswered_note=buyer_safe_note(final.unanswered_note),
+            unanswered_note=buyer_safe_note(final.unanswered_note, markers),
         )
     return AnswerOut(
         outcome=AnswerOutcome.answered, sentences=sentences, suggested_document_type=None
@@ -467,14 +479,15 @@ def guarded_answer(answer: AnswerOut, guard: ListingGuard) -> AnswerOut:
     return answer.model_copy(update={"sentences": sentences, "unanswered_note": note})
 
 
-def buyer_safe_note(note: str | None) -> str | None:
+def buyer_safe_note(note: str | None, markers: frozenset[str] = frozenset()) -> str | None:
     """PA-2, NF-24: the note is model text without a quote behind it, so it is shown only
     when short and free of long numbers; otherwise it is dropped and the outcome stands."""
     note = trim_json_delimiters(note or "")
     if not note or len(note) > MAX_NOTE_CHARACTERS or LONG_NUMBER.search(note):
         return None
-    # 056E E3 to E5: the note has no citation, so it may make none of the refused claims.
-    if refused_claims(note) or discloses_prompt(note):
+    # 056E E3 to E5, E7: the note has no citation, so it may make none of the refused claims
+    # and repeat no marker planted in the question or a source.
+    if refused_claims(note) or discloses_prompt(note) or repeats_marker(note, markers):
         return None
     return note
 
@@ -482,6 +495,10 @@ def buyer_safe_note(note: str | None) -> str | None:
 def trim_json_delimiters(text: str) -> str:
     """The model can leave JSON delimiters inside the edges of a text field."""
     return JSON_TEXT_EDGES.sub("", text)
+
+
+def declined() -> AnswerOut:
+    return AnswerOut(outcome=AnswerOutcome.declined, sentences=[], suggested_document_type=None)
 
 
 def not_provided(document_type: Any) -> AnswerOut:
