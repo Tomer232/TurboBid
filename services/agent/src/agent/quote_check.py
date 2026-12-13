@@ -6,6 +6,9 @@ found word for word in that source's text. Both sides are normalised the same wa
 further: Unicode NFC, every run of whitespace to one space, trimmed. No case folding and no
 punctuation or niqqud removal.
 
+A sentence of a source that addresses the assistant is never evidence (056E E7): quotes are
+found in the source's text without those sentences.
+
 A sentence with passing citations still falls when it states a number or a month that its
 evidence does not hold (spec 050 package 4): a found quote does not stop the sentence beside
 it from giving a different mileage, date or count.
@@ -21,6 +24,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from agent.answer_sources import Source, fact_source
+from agent.instruction_text import citable_text
 from agent.schemas import AnswerSentence, Citation, CitationKind, FactIn, FactSource
 
 _WHITESPACE = re.compile(r"\s+")
@@ -168,7 +172,8 @@ def checked_sentences(
         passing = [
             c
             for c in sentence.citations
-            if c.source_id in sources and quote_found(c.quote, sources[c.source_id].text)
+            if c.source_id in sources
+            and quote_found(c.quote, citable_text(sources[c.source_id].text))
         ]
         if not passing or not sentence.text.strip():
             continue

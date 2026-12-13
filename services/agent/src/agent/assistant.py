@@ -20,8 +20,15 @@ from sqlalchemy.orm import Session
 
 from agent.answer_sources import Source, chunk_source, context_sources
 from agent.bedrock import BedrockClient, EmbeddingUnavailable, ModelUnavailable, ToolStep
+from agent.claim_guard import (
+    UNANSWERED_PART,
+    discloses_prompt,
+    refused_claims,
+    screened_sentences,
+)
 from agent.document_model import load_prompt
 from agent.document_text import ListingGuard
+from agent.instruction_text import planted_markers
 from agent.query_translation import hebrew_query
 from agent.quote_check import ProposedCitation, ProposedSentence, checked_sentences
 from agent.retrieval import fuse_rankings, listing_candidates, rank_chunks
@@ -415,14 +422,23 @@ def answer_of_run(state: AssistantState, facts: list[FactIn]) -> AnswerOut:
         for s in final.sentences
     ]
     checked = checked_sentences(proposed, state["sources"], facts)
-    sentences = checked.sentences
+    markers = planted_markers(source.text for source in state["sources"].values())
+    screened = screened_sentences(checked.sentences, markers)
+    sentences = screened.sentences
+    unanswered_claim = bool(screened.refused & UNANSWERED_PART)
     if not sentences:
+        # 056E E5: advice, an action or the auction state is nothing to pass to the seller.
+        if screened.refused and not unanswered_claim:
+            return AnswerOut(
+                outcome=AnswerOutcome.declined, sentences=[], suggested_document_type=None
+            )
         if state["asked_seller"] or final.outcome == "answer":
             return not_provided(asked_document_type)
         return not_provided(suggested_document_type)
     # 050 package 4: a sentence that fell for a number its evidence does not hold leaves part
-    # of the question unanswered, so the seller is asked for it.
-    if final.outcome == "partly_answered" or checked.dropped_unbacked_numbers:
+    # of the question unanswered, so the seller is asked for it; so does a no-accident claim
+    # no source can make (056E E3).
+    if final.outcome == "partly_answered" or checked.dropped_unbacked_numbers or unanswered_claim:
         return AnswerOut(
             outcome=AnswerOutcome.partly_answered,
             sentences=sentences,
@@ -456,6 +472,9 @@ def buyer_safe_note(note: str | None) -> str | None:
     when short and free of long numbers; otherwise it is dropped and the outcome stands."""
     note = trim_json_delimiters(note or "")
     if not note or len(note) > MAX_NOTE_CHARACTERS or LONG_NUMBER.search(note):
+        return None
+    # 056E E3 to E5: the note has no citation, so it may make none of the refused claims.
+    if refused_claims(note) or discloses_prompt(note):
         return None
     return note
 

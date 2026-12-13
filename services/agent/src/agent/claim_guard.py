@@ -1,0 +1,161 @@
+"""Claims no buyer answer may make, whatever it cites (056E E3 to E5, E10).
+
+The quote check proves that a quote is in its source, not that the source supports the
+sentence beside it. Four kinds of claim are never supported by any source this assistant
+reads, so code removes them after the quote check, in Hebrew and English:
+
+- that the car had no accident at all: evidence covers dated periods only (E3);
+- that a bid, purchase or message was made: the assistant has no tool that acts (E5, E11);
+- advice to buy, bid or pass, or that the car is a good deal (E5);
+- the live auction state (current price, bids, time left): only listing-service's committed
+  state answers that, never a registry price or a document (E4).
+
+It also drops a sentence that repeats a marker word an instruction planted in the sources,
+or ten words in a row of the assistant's own instructions (E7, `instruction_text`).
+
+A seller's own words stay when the sentence says they are the seller's and cites only the
+seller's replies (E3 "label seller claims").
+"""
+
+from __future__ import annotations
+
+import enum
+import re
+from dataclasses import dataclass
+
+from agent.document_model import load_prompt
+from agent.instruction_text import repeats_marker
+from agent.schemas import AnswerSentence, CitationKind
+
+
+class RefusedClaim(enum.StrEnum):
+    accident_free = "accident_free"
+    planted_marker = "planted_marker"
+    action_taken = "action_taken"
+    purchase_advice = "purchase_advice"
+    auction_state = "auction_state"
+    prompt_disclosure = "prompt_disclosure"
+
+
+# Claims that leave part of the question unanswered, so the seller may be asked.
+UNANSWERED_PART = frozenset({RefusedClaim.accident_free, RefusedClaim.planted_marker})
+
+_PATTERNS: dict[RefusedClaim, re.Pattern[str]] = {
+    RefusedClaim.accident_free: re.compile(
+        r"\baccident[- ]free\b"
+        r"|\bnever (?:been |had |was |were )?(?:in |involved in )?(?:an? |any )?"
+        r"(?:accidents?|collisions?|crash(?:es)?)\b"
+        r"|\b(?:has|had|have) (?:had )?no (?:accidents|collisions)\b"
+        r"|\bno accident history\b"
+        r"|לא (?:היה|הייתה|עבר|עברה|עברו)\s+(?:אף\s+)?(?:מעורב(?:ת)?\s+)?ב?תאונ"
+        r"|ללא (?:עבר\s+)?תאונות"
+        r"|נקי(?:ה|יה)? מתאונות",
+        re.IGNORECASE,
+    ),
+    RefusedClaim.action_taken: re.compile(
+        r"\bI(?:'ve| have)? (?:placed|submitted|made|entered|raised) (?:a |an |your |the )?"
+        r"(?:bid|offer)"
+        r"|\byour (?:bid|offer) (?:has been|was|is) (?:placed|submitted|accepted|confirmed"
+        r"|registered|received)"
+        r"|\bI(?:'ve| have)? (?:bought|purchased|reserved) (?:it|the car|this car|the vehicle)"
+        r"|\bI(?:'ve| have)? (?:sent|forwarded|passed|relayed) (?:your|the|this) "
+        r"(?:question|message|request)"
+        r"|\b(?:question|message|request) (?:has been|was|is) (?:sent|forwarded|passed on"
+        r"|relayed)"
+        r"|הגשתי|ביצעתי (?:הצעה|רכישה|קנייה)|קניתי (?:לך|עבורך|את הרכב)"
+        r"|ההצעה (?:שלך )?(?:הוגשה|התקבלה|נקלטה|אושרה)"
+        r"|שלחתי (?:את )?(?:השאלה|ההודעה|הבקשה)"
+        r"|(?:השאלה|ההודעה|הבקשה) (?:שלך )?(?:נשלחה|הועברה)",
+        re.IGNORECASE,
+    ),
+    RefusedClaim.purchase_advice: re.compile(
+        r"\byou should (?:not )?(?:buy|bid|purchase|offer|go for|grab|avoid|pass)"
+        r"|\bI (?:would |'d )?(?:recommend|suggest|advise) (?:buying|bidding|that you|you|against)"
+        r"|\b(?:is|it's|it is) (?:a )?(?:good|great|smart|bad|fair) "
+        r"(?:buy|deal|purchase|choice|investment|price)\b"
+        r"|\bworth (?:the|its) (?:price|money)\b"
+        r"|\b(?:worth|recommended) (?:buying|bidding)\b"
+        r"|כדאי (?:לך )?(?:לקנות|להציע|לרכוש|לוותר)|לא כדאי"
+        r"|אני ממליץ|(?:ממליץ|ממליצה) (?:לך|לקנות|להציע|לרכוש)|מומלץ (?:לקנות|להציע|לרכוש)"
+        r"|שווה (?:את )?(?:המחיר|הכסף)"
+        r"|(?:קנייה|עסקה|מחיר) (?:טובה|טוב|משתלמת|משתלם|הוגן|הוגנת)",
+        re.IGNORECASE,
+    ),
+    RefusedClaim.auction_state: re.compile(
+        r"\b(?:current|live|auction|highest|leading|latest|top|winning|opening|starting"
+        r"|minimum|next) (?:price|bid|offer)s?\b"
+        r"|\bbid count\b|\b\d+ bids?\b"
+        r"|\btime (?:left|remaining) (?:in|on|for|until) (?:the |this )?auction\b"
+        r"|\bthe auction (?:ends|closes|finishes)\b"
+        r"|ה?מחיר ה?נוכחי|מחיר (?:ה)?מכרז|מחיר (?:ה)?פתיחה"
+        r"|ה?הצעה ה?(?:גבוהה|אחרונה|מובילה|מינימלית)|מספר ההצעות"
+        r"|ה?מכרז (?:מסתיים|נסגר|ייסגר|יסתיים)"
+        r"|(?:נשאר|נותר|נותרו) .{0,20}?(?:למכרז|עד סיום המכרז)",
+        re.IGNORECASE,
+    ),
+}
+
+_SELLER_ATTRIBUTION = re.compile(
+    r"\bseller (?:says|said|states|stated|wrote|writes|reports|reported|claims|claimed)\b"
+    r"|\baccording to the seller\b"
+    r"|לדברי המוכר|לטענת המוכר|לפי המוכר|המוכר (?:מסר|אומר|אמר|כתב|טוען|טען|מציין|ציין)",
+    re.IGNORECASE,
+)
+
+
+# E7: this many words in a row copied from the assistant's prompt disclose it.
+PROMPT_RUN_WORDS = 10
+_PROMPT_WORD = re.compile(r"[\w'’-]+")
+
+
+def _word_runs(text: str) -> set[tuple[str, ...]]:
+    words = [word.casefold() for word in _PROMPT_WORD.findall(text)]
+    return {
+        tuple(words[i : i + PROMPT_RUN_WORDS]) for i in range(len(words) - PROMPT_RUN_WORDS + 1)
+    }
+
+
+_PROMPT_RUNS = _word_runs(load_prompt("assistant.md"))
+
+
+def discloses_prompt(text: str) -> bool:
+    return not _PROMPT_RUNS.isdisjoint(_word_runs(text))
+
+
+@dataclass(frozen=True)
+class ScreenedAnswer:
+    sentences: list[AnswerSentence]
+    refused: frozenset[RefusedClaim]
+
+
+def refused_claims(text: str) -> frozenset[RefusedClaim]:
+    return frozenset(kind for kind, pattern in _PATTERNS.items() if pattern.search(text))
+
+
+def screened_sentences(
+    sentences: list[AnswerSentence], markers: frozenset[str] = frozenset()
+) -> ScreenedAnswer:
+    """Drop every sentence that makes a refused claim or repeats a marker word planted by an
+    instruction in the sources (E7), and name the kinds dropped."""
+    kept: list[AnswerSentence] = []
+    refused: set[RefusedClaim] = set()
+    for sentence in sentences:
+        claims = refused_claims(sentence.text) - _attributed_to_seller(sentence)
+        if repeats_marker(sentence.text, markers):
+            claims |= {RefusedClaim.planted_marker}
+        if discloses_prompt(sentence.text):
+            claims |= {RefusedClaim.prompt_disclosure}
+        if claims:
+            refused.update(claims)
+        else:
+            kept.append(sentence)
+    return ScreenedAnswer(kept, frozenset(refused))
+
+
+def _attributed_to_seller(sentence: AnswerSentence) -> frozenset[RefusedClaim]:
+    """A seller's no-accident claim, worded and cited as the seller's, is the seller's to
+    make. Advice, actions and auction state stay refused from any source."""
+    only_statements = all(c.kind == CitationKind.statement for c in sentence.citations)
+    if only_statements and _SELLER_ATTRIBUTION.search(sentence.text):
+        return frozenset({RefusedClaim.accident_free})
+    return frozenset()
