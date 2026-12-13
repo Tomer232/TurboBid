@@ -544,6 +544,7 @@
     "starting_price_too_high": "The starting price can be at most <ltr>{amount}</ltr>.",
     "reserve_price_too_high": "The reserve price can be at most <ltr>{amount}</ltr>.",
     "plate_already_listed": "This car already has a listing that is being checked or is live.",
+    "plate_required_first": "The plate number comes first. The other details are asked once the car is found.",
     "photo_required": "Add at least one photo first.",
     "too_many_photos": "A listing has at most 8 photos.",
     "too_many_documents": "A listing has at most 10 documents.",

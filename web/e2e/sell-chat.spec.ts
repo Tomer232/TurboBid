@@ -315,9 +315,16 @@ test("AC-20 (SW-4 to SW-7): selling words open the sell view; every message afte
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sell your car");
   await expect(page.getByLabel("Your answer about the car")).toHaveValue("");
   await expect(bar(page).getByRole("button", { name: "Send" })).toBeVisible();
-  await expect(log(page)).toContainText("Still needed: the plate number, the current mileage in km");
-  await expect(log(page)).toContainText("You can also give a reserve price");
+  // Spec 055 PF-2, PF-5: until the plate is valid, the plate is all the chat asks for.
+  await expect(log(page).getByRole("listitem").last()).toHaveText(/Still needed: the plate number\.$/);
+  await expect(log(page)).not.toContainText("reserve price");
   await expect(page.getByRole("region", { name: "On sale now" })).toHaveCount(0);
+
+  await say(page, "90000 km start 60000");
+  await expect(log(page).getByRole("listitem").last()).toContainText(
+    "The plate number comes first. The other details are asked once the car is found.",
+  );
+  await expect(page.getByRole("group", { name: "Auction length" })).toHaveCount(0);
 
   await say(page, "4567890");
   await expect(log(page)).toContainText("The registry lists this car as off the road, so it cannot be listed.");
@@ -325,6 +332,8 @@ test("AC-20 (SW-4 to SW-7): selling words open the sell view; every message afte
   await say(page, PLATES.ok);
   await expect(log(page).getByRole("region", { name: "From the registry" })).toContainText("Mazda 3");
   await expect(log(page)).toContainText("the registry read 81,250 km.");
+  await expect(log(page)).toContainText("Still needed: the current mileage in km");
+  await expect(log(page)).toContainText("You can also give a reserve price");
 
   await say(page, "80000 km");
   await expect(log(page)).toContainText("The mileage is lower than the registry's reading at the car's last test.");
