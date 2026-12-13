@@ -205,6 +205,41 @@ describe("059B RC-1: up to seven ranked live cars", () => {
   });
 });
 
+describe("059B RC-3: focus holds the carousel only while it is inside", () => {
+  it("a focused Ask that leaves with its car releases the hold, though no blur arrives", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Masthead listings={[{ ...first, ends_at: new Date(NOW + 3000).toISOString() }, second, third]} />);
+    act(() => askLink().focus());
+    advance(3000);
+    expect(shownName()).toBe(carName(2002));
+    expect(document.activeElement).toBe(document.body);
+    advance(5000);
+    expect(shownName()).toBe(carName(2003));
+  });
+
+  it("a focused bar removed by a refresh releases the hold while the shown car stays", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Refreshing first={[first, second, third]} />);
+    act(() => screen.getByRole("button", { name: `Show ${carName(2003)}` }).focus());
+    act(() => refresh([first, second]));
+    expect(shownName()).toBe(carName(2001));
+    expect(document.activeElement).toBe(document.body);
+    advance(5000);
+    expect(shownName()).toBe(carName(2002));
+  });
+
+  it("focus that survives a refresh keeps holding", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Refreshing first={[first, second, third]} />);
+    const ask = askLink();
+    act(() => ask.focus());
+    act(() => refresh([first, second]));
+    expect(ask).toHaveFocus();
+    advance(20000);
+    expect(shownName()).toBe(carName(2001));
+  });
+});
+
 describe("059B RC-2: one link over the whole feature", () => {
   it("B2: the name is the car's only link, stretched over the masthead; every control is separate", () => {
     renderInApp(<Masthead listings={rankedCars(3)} />);
@@ -324,6 +359,124 @@ describe("059B RC-2, 059C CC-1: a press on Ask never moves to another car", () =
     release(focused);
     expect(requestListingChat).toHaveBeenCalledExactlyOnceWith(second.id);
     expect(rememberAskedListing).toHaveBeenCalledExactlyOnceWith(second.id);
+  });
+});
+
+describe("059B RC-2: a touch whose car leaves before the lift activates no other car", () => {
+  // Chromium aims a tap's click at whatever lies under the finger at the lift: after the car on
+  // show changed, that is the replacement's control, not the removed one the press began on.
+  let reached: string[] = [];
+  function recordReached(event: Event) {
+    const link = (event.target as Element).closest("a");
+    if (link) reached.push(link.getAttribute("href") ?? "");
+  }
+  beforeEach(() => {
+    reached = [];
+    window.addEventListener("click", stayOnPage);
+    document.addEventListener("click", recordReached);
+  });
+  afterEach(() => {
+    window.removeEventListener("click", stayOnPage);
+    document.removeEventListener("click", recordReached);
+  });
+
+  /** The lift of a pointer press: its mousedown and click go to `target`, with the press count a
+   * pointer gives. Whether the browser may act on each: focus the target, then follow it. */
+  function lift(target: HTMLElement): { focuses: boolean; follows: boolean } {
+    fireEvent.pointerUp(target);
+    const focuses = fireEvent.mouseDown(target, { detail: 1 });
+    fireEvent.mouseUp(target, { detail: 1 });
+    return { focuses, follows: fireEvent.click(target, { detail: 1 }) };
+  }
+
+  function endingFirst(): ListingOut[] {
+    const [first, second, third] = rankedCars(3);
+    return [{ ...first, ends_at: new Date(NOW + 3000).toISOString() }, second, third];
+  }
+
+  it("Ask: the lift on the next car's Ask after an expiry asks nothing, stores nothing and holds nothing", () => {
+    renderInApp(<Masthead listings={endingFirst()} />);
+    fireEvent.pointerDown(askLink());
+    advance(3000);
+    expect(shownName()).toBe(carName(2002));
+    expect(lift(askLink())).toEqual({ focuses: false, follows: false });
+    expect(reached).toEqual([]);
+    expect(requestListingChat).not.toHaveBeenCalled();
+    expect(rememberAskedListing).not.toHaveBeenCalled();
+    advance(5000);
+    expect(shownName()).toBe(carName(2003));
+  });
+
+  it("the car's link: the lift on the next car's link after a refresh opens nothing and holds nothing", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Refreshing first={[first, second, third]} />);
+    fireEvent.pointerDown(carLink());
+    act(() => refresh([second, third]));
+    expect(shownName()).toBe(carName(2002));
+    expect(lift(carLink())).toEqual({ focuses: false, follows: false });
+    expect(reached).toEqual([]);
+    advance(5000);
+    expect(shownName()).toBe(carName(2003));
+  });
+
+  it("Ask: the lift on the chat Ask when the last car ends does not open the chat bar", () => {
+    const [only] = rankedCars(1);
+    renderInApp(<Masthead listings={[{ ...only, ends_at: new Date(NOW + 3000).toISOString() }]} />);
+    fireEvent.pointerDown(askLink());
+    advance(3000);
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(askLink()).toHaveAttribute("href", "#chat-bar-input");
+    expect(lift(askLink())).toEqual({ focuses: false, follows: false });
+    expect(reached).toEqual([]);
+  });
+
+  it("a fresh press on the replacement after the blocked lift asks about it", () => {
+    renderInApp(<Masthead listings={endingFirst()} />);
+    fireEvent.pointerDown(askLink());
+    advance(3000);
+    lift(askLink());
+    fireEvent.pointerDown(askLink());
+    lift(askLink());
+    expect(requestListingChat).toHaveBeenCalledExactlyOnceWith(rankedCars(2)[1].id);
+    expect(rememberAskedListing).toHaveBeenCalledExactlyOnceWith(rankedCars(2)[1].id);
+  });
+
+  it("a press whose car only moves in rank opens that car on the lift", () => {
+    const [first, second, third] = rankedCars(3);
+    renderInApp(<Refreshing first={[first, second, third]} />);
+    fireEvent.pointerDown(carLink());
+    act(() => refresh([third, second, first]));
+    expect(shownName()).toBe(carName(2001));
+    lift(carLink());
+    expect(reached).toEqual([`/en/listings/${first.id}`]);
+  });
+
+  it("the keyboard and assistive technology still activate the replacement after a press on the old car", () => {
+    renderInApp(<Masthead listings={endingFirst()} />);
+    fireEvent.pointerDown(askLink());
+    advance(3000);
+    fireEvent.click(askLink(), { detail: 0 });
+    expect(requestListingChat).toHaveBeenCalledExactlyOnceWith(rankedCars(2)[1].id);
+  });
+
+  it("a cancelled press leaves no guard: the next click goes through", () => {
+    renderInApp(<Masthead listings={endingFirst()} />);
+    fireEvent.pointerDown(askLink());
+    fireEvent.pointerCancel(askLink());
+    advance(3000);
+    lift(askLink());
+    expect(requestListingChat).toHaveBeenCalledExactlyOnceWith(rankedCars(2)[1].id);
+  });
+
+  it("an ordinary press and lift opens the car, and controls other than the car's still work", () => {
+    renderInApp(<Masthead listings={rankedCars(3)} />);
+    fireEvent.pointerDown(carLink());
+    lift(carLink());
+    expect(reached).toEqual([`/en/listings/${rankedCars(1)[0].id}`]);
+    const next = screen.getByRole("button", { name: "Next car" });
+    fireEvent.pointerDown(next);
+    lift(next);
+    expect(shownName()).toBe(carName(2002));
   });
 });
 

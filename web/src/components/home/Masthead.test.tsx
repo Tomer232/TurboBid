@@ -150,7 +150,7 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     act(() => vi.advanceTimersByTime(20000));
     expect(shownName()).toBe("Mazda 3 Sport 2019");
     fireEvent.pointerLeave(carousel());
-    fireEvent.focus(screen.getByRole("button", { name: "Next car" }));
+    act(() => screen.getByRole("button", { name: "Next car" }).focus());
     act(() => vi.advanceTimersByTime(20000));
     expect(shownName()).toBe("Mazda 3 Sport 2019");
   });
