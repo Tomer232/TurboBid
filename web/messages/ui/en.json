@@ -612,7 +612,19 @@
     "history_amount": "Amount",
     "history_time": "Time",
     "return_review": "Your bid is back for you to check. Nothing has been sent.",
-    "return_minimum_changed": "The minimum bid changed while you were signing in. Check the amount before you bid."
+    "return_minimum_changed": "The minimum bid changed while you were signing in. Check the amount before you bid.",
+    "standing_leading": "You have the highest bid.",
+    "outbid_next": "Outbid · Next bid <ltr>{amount}</ltr>",
+    "review_minimum": "Review the new minimum",
+    "price_announcement": "New high bid {amount}",
+    "bidding_closing": "The auction is closing. No more bids are accepted.",
+    "bidding_capped": "Bids have reached the <ltr>{amount}</ltr> limit. No higher bid can be placed.",
+    "live_reconnecting": "Reconnecting. New bids are checked every 5 seconds.",
+    "live_stale": "These figures may be out of date. Refreshing failed twice.",
+    "outcome_checking": "Checking whether your bid went through. Nothing more is sent.",
+    "outcome_clear": "Your bid did not go through and you are not the highest bidder. Check the amount and confirm again.",
+    "outcome_unverified": "We could not check whether your bid went through. Nothing more is sent until you check again.",
+    "check_again": "Check again"
   },
   "outcome": {
     "sold": "Sold for <ltr>{price}</ltr> to <foreign>{name}</foreign>.",
