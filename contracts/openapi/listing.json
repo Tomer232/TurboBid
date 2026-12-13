@@ -3726,6 +3726,77 @@
         "title": "ListingIdsOut",
         "type": "object"
       },
+      "ListingLiveEvent": {
+        "additionalProperties": false,
+        "description": "`listing.live`: a listing's first and only publication.",
+        "properties": {
+          "committed_at": {
+            "format": "date-time",
+            "title": "Committed At",
+            "type": "string"
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhotoRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cursor": {
+            "description": "Opaque: send it back as `after` or Last-Event-ID",
+            "title": "Cursor",
+            "type": "string"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "match": {
+            "$ref": "#/components/schemas/MatchFactsV1"
+          },
+          "opening_price": {
+            "description": "Whole NIS",
+            "title": "Opening Price",
+            "type": "integer"
+          },
+          "revision": {
+            "description": "The submission that passed its checks, from 1",
+            "title": "Revision",
+            "type": "integer"
+          },
+          "title": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "type": {
+            "const": "listing.live",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cursor",
+          "listing_id",
+          "committed_at",
+          "type",
+          "revision",
+          "title",
+          "cover",
+          "opening_price",
+          "ends_at",
+          "match"
+        ],
+        "title": "ListingLiveEvent",
+        "type": "object"
+      },
       "ListingModelStatsOut": {
         "description": "C-19, spec 060: the car's Israeli registration cohort in the registry: cars of one make,\nmodel type, commercial name and manufacture year, first registered that year. About the\nmodel, never this car. A withheld figure is null; its denominator is always given.",
         "properties": {
@@ -4428,6 +4499,54 @@
         "title": "LiveDocumentCheckOut",
         "type": "object"
       },
+      "LivePublicationsOut": {
+        "description": "Recent first publications of listings that are still live, newest first.",
+        "properties": {
+          "cursor": {
+            "description": "The stream's high-water mark: open the stream with it",
+            "title": "Cursor",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ListingLiveEvent"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Send as `page_token` for older entries",
+            "title": "Next Page Token"
+          },
+          "reset": {
+            "description": "`since` could not be used; this is the latest page",
+            "title": "Reset",
+            "type": "boolean"
+          },
+          "server_time": {
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "cursor",
+          "next_page_token",
+          "reset",
+          "server_time"
+        ],
+        "title": "LivePublicationsOut",
+        "type": "object"
+      },
       "LoadIn": {
         "additionalProperties": false,
         "properties": {
@@ -4643,6 +4762,124 @@
         ],
         "title": "LookupOutcome",
         "type": "string"
+      },
+      "MatchFactsV1": {
+        "additionalProperties": false,
+        "description": "Public match facts, version 1. Codes are the canonical strings find uses, never\nlocalized labels; null means the snapshot does not carry the fact, and a null never\nsatisfies a constrained watch.",
+        "properties": {
+          "also_matches_fuel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "petrol",
+                  "diesel"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The base fuel a plain fuel search also admits the car under: `petrol` or `diesel` for a petrol or diesel record whose hybrid drive makes `fuel` its hybrid, null otherwise, including for a car registered as a hybrid. A watch matches a fuel when it equals `fuel` or this value, and excludes the car when either is excluded. Absent on events stored before it was added, which reads as null",
+            "title": "Also Matches Fuel"
+          },
+          "body_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BodyType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fuel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fuel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A petrol or diesel car with a hybrid drive is `hybrid_petrol` or `hybrid_diesel`; an electric record that names a hybrid drive is null"
+          },
+          "gearbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gearbox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "make_code": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-z_]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One key per make, however many factory codes the registry gives it: `audi` for codes 19, 21 and the rest",
+            "title": "Make Code"
+          },
+          "model_family_code": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9A-Z]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The commercial name in upper case, letters and digits only (`MX5`, `Q3`). A watch for model M matches when this starts with M written the same way and no digit follows, as find's model rule does: `3` matches `3` and `3SPORT`, not `30`",
+            "title": "Model Family Code"
+          },
+          "seats": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seats"
+          },
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "version",
+          "body_type",
+          "make_code",
+          "model_family_code",
+          "year",
+          "fuel",
+          "gearbox",
+          "seats"
+        ],
+        "title": "MatchFactsV1",
+        "type": "object"
       },
       "MileageCorrection": {
         "additionalProperties": false,
@@ -7963,7 +8200,7 @@
     }
   },
   "info": {
-    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a), find me a car (spec 015b), the generated listing text (spec 021b), sell in chat (spec 024b).",
+    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a), find me a car (spec 015b), the generated listing text (spec 021b), sell in chat (spec 024b), the committed public change feed (056 Demo F).",
     "title": "TurboBid listing-service",
     "version": "0.7.0"
   },
@@ -10007,6 +10244,656 @@
         "summary": "Submit Listing",
         "tags": [
           "listings"
+        ]
+      }
+    },
+    "/api/v1/live/events": {
+      "get": {
+        "description": "LIVE-1, NEW-1: committed public changes, in commit order, for one visible tab.",
+        "operationId": "live_events_api_v1_live_events_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "header",
+            "name": "last-event-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "examples": {
+                  "auction.closed": {
+                    "value": {
+                      "bid_count": 1,
+                      "committed_at": "2026-12-16T09:30:00Z",
+                      "cursor": "43",
+                      "ends_at": "2026-12-17T09:30:00Z",
+                      "final_price": 150500,
+                      "listing_id": "6f1c2d4e-8a3b-4c5d-9e7f-0a1b2c3d4e5f",
+                      "outcome": "sold",
+                      "type": "auction.closed"
+                    }
+                  },
+                  "bid.accepted": {
+                    "value": {
+                      "accepted_at": "2026-12-16T09:30:00Z",
+                      "bid_count": 1,
+                      "bid_id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+                      "bidder_display_name": "Dana",
+                      "committed_at": "2026-12-16T09:30:00Z",
+                      "cursor": "42",
+                      "ends_at": "2026-12-17T09:30:00Z",
+                      "listing_id": "6f1c2d4e-8a3b-4c5d-9e7f-0a1b2c3d4e5f",
+                      "minimum_bid": 151000,
+                      "price": 150500,
+                      "type": "bid.accepted"
+                    }
+                  },
+                  "listing.live": {
+                    "value": {
+                      "committed_at": "2026-12-16T09:30:00Z",
+                      "cover": {
+                        "id": "0b7e6a9c-2f1d-4e3b-8a5c-6d7e8f9a0b1c",
+                        "url": "/api/v1/listings/6f1c2d4e-8a3b-4c5d-9e7f-0a1b2c3d4e5f/photos/0b7e6a9c-2f1d-4e3b-8a5c-6d7e8f9a0b1c"
+                      },
+                      "cursor": "41",
+                      "ends_at": "2026-12-17T09:30:00Z",
+                      "listing_id": "6f1c2d4e-8a3b-4c5d-9e7f-0a1b2c3d4e5f",
+                      "match": {
+                        "body_type": "suv",
+                        "fuel": "petrol",
+                        "gearbox": "automatic",
+                        "make_code": "audi",
+                        "model_family_code": "Q3",
+                        "seats": 5,
+                        "version": 1,
+                        "year": 2024
+                      },
+                      "opening_price": 150000,
+                      "revision": 1,
+                      "title": {
+                        "en": "Audi Q3 2024",
+                        "he": "אאודי Q3 2024"
+                      },
+                      "type": "listing.live"
+                    }
+                  },
+                  "ready, reset, heartbeat": {
+                    "value": {
+                      "cursor": "43",
+                      "server_time": "2026-12-16T09:30:05Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Server-Sent Events. Every event has `id:` (its cursor) and `event:` (its type). It opens with `retry: 3000`. Without a cursor the stream starts at the high-water mark with `ready` and replays nothing. With `Last-Event-ID` (preferred) or `after`, it replays every retained change after that cursor in commit order, then sends `ready`. A cursor that is malformed, older than retention (at least 30 minutes) or never issued gives `reset` instead of a replay: reload canonical data once and carry on. `heartbeat` follows any 15 s without an event. Event data is the JSON object of the matching schema."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "too_many_streams"
+          }
+        },
+        "summary": "Live Events",
+        "tags": [
+          "live"
+        ],
+        "x-event-schemas": {
+          "auction.closed": {
+            "additionalProperties": false,
+            "description": "`auction.closed`: the auction ended. The public listing stays authoritative.",
+            "properties": {
+              "bid_count": {
+                "title": "Bid Count",
+                "type": "integer"
+              },
+              "committed_at": {
+                "format": "date-time",
+                "title": "Committed At",
+                "type": "string"
+              },
+              "cursor": {
+                "description": "Opaque: send it back as `after` or Last-Event-ID",
+                "title": "Cursor",
+                "type": "string"
+              },
+              "ends_at": {
+                "format": "date-time",
+                "title": "Ends At",
+                "type": "string"
+              },
+              "final_price": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Final Price"
+              },
+              "listing_id": {
+                "format": "uuid",
+                "title": "Listing Id",
+                "type": "string"
+              },
+              "outcome": {
+                "enum": [
+                  "sold",
+                  "reserve_not_met",
+                  "no_bids"
+                ],
+                "title": "Outcome",
+                "type": "string"
+              },
+              "type": {
+                "const": "auction.closed",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cursor",
+              "listing_id",
+              "committed_at",
+              "type",
+              "final_price",
+              "bid_count",
+              "ends_at",
+              "outcome"
+            ],
+            "title": "AuctionClosedEvent",
+            "type": "object"
+          },
+          "bid.accepted": {
+            "additionalProperties": false,
+            "description": "`bid.accepted`: one committed bid. Deduplicate by `bid_id`.",
+            "properties": {
+              "accepted_at": {
+                "format": "date-time",
+                "title": "Accepted At",
+                "type": "string"
+              },
+              "bid_count": {
+                "title": "Bid Count",
+                "type": "integer"
+              },
+              "bid_id": {
+                "format": "uuid",
+                "title": "Bid Id",
+                "type": "string"
+              },
+              "bidder_display_name": {
+                "title": "Bidder Display Name",
+                "type": "string"
+              },
+              "committed_at": {
+                "format": "date-time",
+                "title": "Committed At",
+                "type": "string"
+              },
+              "cursor": {
+                "description": "Opaque: send it back as `after` or Last-Event-ID",
+                "title": "Cursor",
+                "type": "string"
+              },
+              "ends_at": {
+                "format": "date-time",
+                "title": "Ends At",
+                "type": "string"
+              },
+              "listing_id": {
+                "format": "uuid",
+                "title": "Listing Id",
+                "type": "string"
+              },
+              "minimum_bid": {
+                "title": "Minimum Bid",
+                "type": "integer"
+              },
+              "price": {
+                "description": "Whole NIS; the listing's current price after this bid",
+                "title": "Price",
+                "type": "integer"
+              },
+              "type": {
+                "const": "bid.accepted",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cursor",
+              "listing_id",
+              "committed_at",
+              "type",
+              "bid_id",
+              "price",
+              "minimum_bid",
+              "bid_count",
+              "ends_at",
+              "accepted_at",
+              "bidder_display_name"
+            ],
+            "title": "BidAcceptedEvent",
+            "type": "object"
+          },
+          "listing.live": {
+            "$defs": {
+              "BodyType": {
+                "description": "Spec 015 F-2: the registry's body type (`merkav`) through registry_body_types.",
+                "enum": [
+                  "sedan",
+                  "hatchback",
+                  "station",
+                  "suv",
+                  "mpv",
+                  "coupe",
+                  "convertible",
+                  "pickup",
+                  "van",
+                  "other"
+                ],
+                "title": "BodyType",
+                "type": "string"
+              },
+              "Fuel": {
+                "enum": [
+                  "petrol",
+                  "diesel",
+                  "electric",
+                  "hybrid_petrol",
+                  "hybrid_diesel",
+                  "lpg"
+                ],
+                "title": "Fuel",
+                "type": "string"
+              },
+              "Gearbox": {
+                "enum": [
+                  "automatic",
+                  "manual"
+                ],
+                "title": "Gearbox",
+                "type": "string"
+              },
+              "LocalizedText": {
+                "description": "A listing's title or description in both languages (spec 021 L-17).",
+                "properties": {
+                  "en": {
+                    "title": "En",
+                    "type": "string"
+                  },
+                  "he": {
+                    "title": "He",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "he",
+                  "en"
+                ],
+                "title": "LocalizedText",
+                "type": "object"
+              },
+              "MatchFactsV1": {
+                "additionalProperties": false,
+                "description": "Public match facts, version 1. Codes are the canonical strings find uses, never\nlocalized labels; null means the snapshot does not carry the fact, and a null never\nsatisfies a constrained watch.",
+                "properties": {
+                  "also_matches_fuel": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "petrol",
+                          "diesel"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The base fuel a plain fuel search also admits the car under: `petrol` or `diesel` for a petrol or diesel record whose hybrid drive makes `fuel` its hybrid, null otherwise, including for a car registered as a hybrid. A watch matches a fuel when it equals `fuel` or this value, and excludes the car when either is excluded. Absent on events stored before it was added, which reads as null",
+                    "title": "Also Matches Fuel"
+                  },
+                  "body_type": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/BodyType"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "fuel": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Fuel"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A petrol or diesel car with a hybrid drive is `hybrid_petrol` or `hybrid_diesel`; an electric record that names a hybrid drive is null"
+                  },
+                  "gearbox": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Gearbox"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "make_code": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[0-9a-z_]+$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "One key per make, however many factory codes the registry gives it: `audi` for codes 19, 21 and the rest",
+                    "title": "Make Code"
+                  },
+                  "model_family_code": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[0-9A-Z]+$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The commercial name in upper case, letters and digits only (`MX5`, `Q3`). A watch for model M matches when this starts with M written the same way and no digit follows, as find's model rule does: `3` matches `3` and `3SPORT`, not `30`",
+                    "title": "Model Family Code"
+                  },
+                  "seats": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Seats"
+                  },
+                  "version": {
+                    "const": 1,
+                    "title": "Version",
+                    "type": "integer"
+                  },
+                  "year": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Year"
+                  }
+                },
+                "required": [
+                  "version",
+                  "body_type",
+                  "make_code",
+                  "model_family_code",
+                  "year",
+                  "fuel",
+                  "gearbox",
+                  "seats"
+                ],
+                "title": "MatchFactsV1",
+                "type": "object"
+              },
+              "PhotoRef": {
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "title": "Id",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "The listing-service route that streams the image",
+                    "title": "Url",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "url"
+                ],
+                "title": "PhotoRef",
+                "type": "object"
+              }
+            },
+            "additionalProperties": false,
+            "description": "`listing.live`: a listing's first and only publication.",
+            "properties": {
+              "committed_at": {
+                "format": "date-time",
+                "title": "Committed At",
+                "type": "string"
+              },
+              "cover": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/PhotoRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cursor": {
+                "description": "Opaque: send it back as `after` or Last-Event-ID",
+                "title": "Cursor",
+                "type": "string"
+              },
+              "ends_at": {
+                "format": "date-time",
+                "title": "Ends At",
+                "type": "string"
+              },
+              "listing_id": {
+                "format": "uuid",
+                "title": "Listing Id",
+                "type": "string"
+              },
+              "match": {
+                "$ref": "#/$defs/MatchFactsV1"
+              },
+              "opening_price": {
+                "description": "Whole NIS",
+                "title": "Opening Price",
+                "type": "integer"
+              },
+              "revision": {
+                "description": "The submission that passed its checks, from 1",
+                "title": "Revision",
+                "type": "integer"
+              },
+              "title": {
+                "$ref": "#/$defs/LocalizedText"
+              },
+              "type": {
+                "const": "listing.live",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cursor",
+              "listing_id",
+              "committed_at",
+              "type",
+              "revision",
+              "title",
+              "cover",
+              "opening_price",
+              "ends_at",
+              "match"
+            ],
+            "title": "ListingLiveEvent",
+            "type": "object"
+          },
+          "ready, reset, heartbeat": {
+            "additionalProperties": false,
+            "description": "`ready`, `reset` and `heartbeat`: no listing data.",
+            "properties": {
+              "cursor": {
+                "title": "Cursor",
+                "type": "string"
+              },
+              "server_time": {
+                "format": "date-time",
+                "title": "Server Time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cursor",
+              "server_time"
+            ],
+            "title": "LiveControlEvent",
+            "type": "object"
+          }
+        }
+      }
+    },
+    "/api/v1/live/publications": {
+      "get": {
+        "description": "NEW-3: first publications from the last 30 minutes whose listing is still live,\nnewest first. `since` keeps only newer ones; `page_token` walks older ones and never\nmoves `cursor`, which is always the stream's high-water mark.",
+        "operationId": "recent_publications_api_v1_live_publications_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Token"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivePublicationsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Recent Publications",
+        "tags": [
+          "live"
         ]
       }
     },

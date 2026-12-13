@@ -1933,3 +1933,105 @@ class SellFieldsResult(BaseModel):
 class PlatePhotoResult(BaseModel):
     plate: PlateDigits | None
     seen: Literal["plate", "licence", "neither"]
+
+
+# ---------- 056 Demo F: the committed public change feed (ADR 015) ----------
+
+
+class MatchFactsV1(BaseModel):
+    """Public match facts, version 1. Codes are the canonical strings find uses, never
+    localized labels; null means the snapshot does not carry the fact, and a null never
+    satisfies a constrained watch."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1]
+    body_type: BodyType | None
+    make_code: str | None = Field(
+        pattern=r"^[0-9a-z_]+$",
+        description="One key per make, however many factory codes the registry gives it: "
+        "`audi` for codes 19, 21 and the rest",
+    )
+    model_family_code: str | None = Field(
+        pattern=r"^[0-9A-Z]+$",
+        description="The commercial name in upper case, letters and digits only (`MX5`, "
+        "`Q3`). A watch for model M matches when this starts with M written the same way and "
+        "no digit follows, as find's model rule does: `3` matches `3` and `3SPORT`, not `30`",
+    )
+    year: int | None
+    fuel: Fuel | None = Field(
+        description="A petrol or diesel car with a hybrid drive is `hybrid_petrol` or "
+        "`hybrid_diesel`; an electric record that names a hybrid drive is null"
+    )
+    also_matches_fuel: Literal["petrol", "diesel"] | None = Field(
+        default=None,
+        description="The base fuel a plain fuel search also admits the car under: `petrol` "
+        "or `diesel` for a petrol or diesel record whose hybrid drive makes `fuel` its "
+        "hybrid, null otherwise, including for a car registered as a hybrid. A watch matches "
+        "a fuel when it equals `fuel` or this value, and excludes the car when either is "
+        "excluded. Absent on events stored before it was added, which reads as null",
+    )
+    gearbox: Gearbox | None
+    seats: int | None
+
+
+class LiveEventBase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cursor: str = Field(description="Opaque: send it back as `after` or Last-Event-ID")
+    listing_id: uuid.UUID
+    committed_at: datetime
+
+
+class ListingLiveEvent(LiveEventBase):
+    """`listing.live`: a listing's first and only publication."""
+
+    type: Literal["listing.live"]
+    revision: int = Field(description="The submission that passed its checks, from 1")
+    title: LocalizedText
+    cover: PhotoRef | None
+    opening_price: int = Field(description="Whole NIS")
+    ends_at: datetime
+    match: MatchFactsV1
+
+
+class BidAcceptedEvent(LiveEventBase):
+    """`bid.accepted`: one committed bid. Deduplicate by `bid_id`."""
+
+    type: Literal["bid.accepted"]
+    bid_id: uuid.UUID
+    price: int = Field(description="Whole NIS; the listing's current price after this bid")
+    minimum_bid: int
+    bid_count: int
+    ends_at: datetime
+    accepted_at: datetime
+    bidder_display_name: str
+
+
+class AuctionClosedEvent(LiveEventBase):
+    """`auction.closed`: the auction ended. The public listing stays authoritative."""
+
+    type: Literal["auction.closed"]
+    final_price: int | None
+    bid_count: int
+    ends_at: datetime
+    outcome: Literal["sold", "reserve_not_met", "no_bids"]
+
+
+class LiveControlEvent(BaseModel):
+    """`ready`, `reset` and `heartbeat`: no listing data."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cursor: str
+    server_time: datetime
+
+
+class LivePublicationsOut(BaseModel):
+    """Recent first publications of listings that are still live, newest first."""
+
+    items: list[ListingLiveEvent]
+    cursor: str = Field(description="The stream's high-water mark: open the stream with it")
+    next_page_token: str | None = Field(description="Send as `page_token` for older entries")
+    reset: bool = Field(description="`since` could not be used; this is the latest page")
+    server_time: datetime

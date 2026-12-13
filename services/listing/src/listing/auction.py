@@ -35,7 +35,12 @@ from listing.listings import (
     winner_of,
     winners_of,
 )
-from listing.models import Bid, Listing, ListingStatus, User
+from listing.models import Bid, Listing, ListingStatus, PublicEventType, User
+from listing.public_events import (
+    auction_closed_payload,
+    bid_accepted_payload,
+    record_public_event,
+)
 from listing.schemas import (
     BidderIdsOut,
     BidderRef,
@@ -139,6 +144,14 @@ def place_bid(
             "previous_bidder_id": str(previous_bidder_id) if previous_bidder_id else None,
             "request_id": get_request_id(),
         },
+        now,
+    )
+    record_public_event(  # 056 Demo F: last, so the commit order is the stream order
+        db,
+        PublicEventType.bid_accepted,
+        listing.id,
+        bid.id,
+        bid_accepted_payload(listing, bid, user.display_name),
         now,
     )
     db.commit()
@@ -332,6 +345,14 @@ def close_listing(listing_id: uuid.UUID, db: DB, clock: Clock) -> SellerListingO
             "final_price": result.final_price,
             "request_id": get_request_id(),
         },
+        now,
+    )
+    record_public_event(
+        db,
+        PublicEventType.auction_closed,
+        listing.id,
+        listing.id,
+        auction_closed_payload(listing),
         now,
     )
     db.commit()

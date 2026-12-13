@@ -73,8 +73,10 @@ from listing.models import (
     MileageLabel,
     Outbox,
     Publication,
+    PublicEventType,
     User,
 )
+from listing.public_events import listing_live_payload, record_public_event
 from listing.registry import LISTABLE_OUTCOMES, LookupOutcome, lookup_plate, normalize_plate
 from listing.schemas import (
     BadgeColourOut,
@@ -1050,6 +1052,16 @@ def transition(
             now,
         )
     record_status(db, listing, old, body.to, reason, now)
+    if body.to == ListingStatus.live.value:
+        # 056 Demo F NEW-1: the one public announcement, visible when this commit is.
+        record_public_event(
+            db,
+            PublicEventType.listing_live,
+            listing.id,
+            listing.id,
+            listing_live_payload(db, listing),
+            now,
+        )
     db.commit()
     return load_seller_view(db, listing, seller, now)
 
