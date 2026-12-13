@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 13 December · A4 access record verified, exception leak reproduced
+
+Main `6eb15dd` and course `9c2c6ec` unchanged. Reviewed `65fc9a2` over `612d2c5`. Independently ran the 120 common checks, 33 listing checks covering HTTP conventions, registry, plate budget and quota logging, and nine agent HTTP checks. **162 passed** with local Postgres 16.2, pgvector and mocked providers. The larger database suites that failed to start in the original checkout remain outside this focused result.
+
+Twice on fresh databases, called the listing app with an encoded synthetic plate, an invalid input and the same lookup after temporarily renaming the vehicles table in the disposable database. All three access lines used `/registry/plates/{plate}` and omitted the value. The separate 500 exception record carried it in the database parameters both times. Both scratch servers stopped. No production data or live calls. The repository Caddyfile has no explicit access log directive. Proxy error logs remain unverified because Caddy is unavailable locally.
+
+Dispatched the [A4 follow-up](specs/056/A-guest-capacity.md) from `65fc9a2` against brief `564515a`. Repeat the failure on the combined candidate before accepting A. Check the error type and correlation ID as well as absence of raw, encoded and normalized values from every service record.
+
 ### 13 December · Demo E local corrections accepted, J1 started
 
 Reviewed `0391a17` on `027b4a5`. Re-ran the seven affected agent test files and the eval corpus validator on a private PG16 instance with mocked providers. **492 passed**, server stopped. Verified no contract diff. Empty or malformed answers now return retryable 503 even after a seller-tool proposal. Uncited prose and unanswered unsupported actions decline. Genuine unknowns and supported partial answers retain their separate paths. Quotes must fit a contiguous eligible span. The seller exception needs a quote that makes the claim. Both E16 meanings have scripted two-turn coverage. These checks cover specific language patterns. Live parsing, semantic support and E14–15 remain unverified.

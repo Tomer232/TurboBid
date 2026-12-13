@@ -19,7 +19,7 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-Parallel work is underway with Opus 5.5 medium. Demo A owns listing corrections at `612d2c5`. A separate common-library change protects plate paths in access logs. Review both together before F, which follows migration `0034`. Demo E passed local agent review at `0391a17` and [J1](specs/056/J1-photo-evidence.md) is underway on that head. X2 matched the refreshed 061A tree. [061B](specs/061/B-tokens.md) is underway on `ee92c5c`, which adds the bilingual seventh-car regression test. [G3a](specs/056/G-bid-experience.md) must remove stale deleted cars on Back before R0. Continue each independent assignment when its prerequisites pass, without another start message. Review every integrated head before promotion.
+Parallel work is underway with Opus 5.5 medium. Demo A owns listing corrections at `612d2c5`. The common-library correction at `65fc9a2` masks the route. [A4](specs/056/A-guest-capacity.md) still needs to protect the separate exception record. Verify the failure again with both branches integrated before F, which follows migration `0034`. Demo E passed local agent review at `0391a17` and [J1](specs/056/J1-photo-evidence.md) is underway on that head. X2 matched the refreshed 061A tree. [061B](specs/061/B-tokens.md) is underway on `ee92c5c`, which adds the bilingual seventh-car regression test. [G3a](specs/056/G-bid-experience.md) must remove stale deleted cars on Back before R0. Continue each independent assignment when its prerequisites pass, without another start message. Review every integrated head before promotion.
 
 | Owner | Baseline work | Exit |
 |---|---|---|
