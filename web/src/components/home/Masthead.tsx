@@ -76,12 +76,13 @@ const MARK_TONES = {
   grey: "[&_svg]:fill-surface-2",
 };
 
-/** RV-3, 051e: a missing check has no level or finding, even on a partially evaluated car. */
+/** RV-3, 051e: a missing check has no level or finding, even on a partially evaluated car. Each
+ * mark and its caption together are as tall as a Figure, so the captions add no height. */
 function MastheadBadges({ badges }: Pick<ListingOut, "badges">) {
   const t = useTranslations();
   const spoken = useSpokenBadge();
   return (
-    <div className="ms-auto flex h-10 shrink-0 items-center gap-[min(3.2cqi,16px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]">
+    <div className="ms-auto flex shrink-0 items-end gap-[min(3.2cqi,16px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]">
       {BADGE_ORDER.map((name) => {
         const badge = badges.find((item) => item.badge === name);
         const colour = badge?.colour ?? "grey";
@@ -98,15 +99,28 @@ function MastheadBadges({ badges }: Pick<ListingOut, "badges">) {
             data-badge-mark={name}
             data-colour={colour}
             className={cn(
+              "flex flex-col items-center gap-0.5",
               MARK_TONES[colour],
-              name === "seller" ? "[&_svg]:h-[min(8.8cqi,44px)] [&_svg]:w-auto" : "[&_svg]:size-[min(9.6cqi,48px)]",
+              name === "seller" ? "[&_svg]:h-[min(7.6cqi,36px)] [&_svg]:w-auto" : "[&_svg]:size-[min(8.4cqi,40px)]",
             )}
           >
-            {name === "seller" ? (
-              <ShieldMark level={badge?.seller_level} groups={undefined} colour={colour} size="masthead" />
-            ) : (
-              <CarMark colour={colour} size={48} />
-            )}
+            <span className="flex h-10 items-center">
+              {name === "seller" ? (
+                <ShieldMark level={badge?.seller_level} groups={undefined} colour={colour} size="masthead" />
+              ) : (
+                <CarMark colour={colour} size={48} />
+              )}
+            </span>
+            {/* The status above is what a screen reader hears; the caption only names the mark.
+                In a narrow column the Hebrew caption drops to the English label size, leaving
+                room for a long Hebrew countdown. */}
+            <span
+              aria-hidden="true"
+              data-badge-caption
+              className="type-label whitespace-nowrap text-ink-muted @max-[340px]:rtl:text-[11px]"
+            >
+              {t(`masthead.badge_captions.${name}`)}
+            </span>
           </span>
         );
       })}
@@ -127,7 +141,7 @@ function AuctionFigures({ listing }: { listing: ListingOut }) {
           <Figure label={listing.current_price === null ? t("starting_price") : t("high_bid")}>
             <span className={cn(
               "font-mono leading-10 font-semibold tracking-[-0.03em]",
-              longPrice ? "text-[clamp(14px,4.6cqi,32px)]" : "text-[clamp(18px,6.8cqi,32px)]",
+              longPrice ? "text-[clamp(13px,4.6cqi,32px)]" : "text-[clamp(18px,6.8cqi,32px)]",
             )}>
               <Ltr>{formats.price(price)}</Ltr>
             </span>
@@ -136,7 +150,7 @@ function AuctionFigures({ listing }: { listing: ListingOut }) {
             <Figure label={t("time_left")}>
               <span className={cn(
                 "type-data rtl:font-sans",
-                longPrice ? "text-[clamp(14px,4cqi,22px)]" : "text-[clamp(14px,4.4cqi,22px)]",
+                longPrice ? "text-[clamp(13px,4cqi,22px)]" : "text-[clamp(14px,4.4cqi,22px)]",
                 "leading-10",
               )}>
                 <TimeLeftText left={timeLeft(listing.ends_at, Date.parse(listing.server_time))} />

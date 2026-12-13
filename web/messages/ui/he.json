@@ -138,7 +138,11 @@
     "browse": "לכל המכירות",
     "previous": "הרכב הקודם",
     "next": "הרכב הבא",
-    "show_car": "הצגת {name}"
+    "show_car": "הצגת {name}",
+    "badge_captions": {
+      "seller": "שקיפות",
+      "car": "הרכב"
+    }
   },
   "chat": {
     "close": "סגירה",
