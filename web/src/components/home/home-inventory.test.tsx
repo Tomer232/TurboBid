@@ -157,4 +157,33 @@ describe("useCurrentPage", () => {
     expect(shown("ranked")).toBe("internal_error");
     await waitFor(() => expect(shown("ranked")).toBe("c1,c2,c4"));
   });
+
+  it("G3a: after the last car leaves, a Back to the cached page that still shows it does not bring it back, even when its reads fail", async () => {
+    const { useCurrentPage } = await loadInventory();
+    getListings.mockResolvedValue(pageOf([], BACK_AT));
+    const first = renderLists(useCurrentPage, leftRanked, leftEnding);
+    returnToTab(false);
+    await waitFor(() => expect(shown("ranked")).toBe(""));
+    first.unmount();
+
+    getListings.mockRejectedValue(new Error("offline"));
+    goBackHome();
+    // The router rebuilds the cached page, read at the same time as the page first shown.
+    renderLists(useCurrentPage, structuredClone(leftRanked), structuredClone(leftEnding));
+    expect(shown("ranked")).toBe("");
+    await waitFor(() => expect(getListings).toHaveBeenCalledTimes(4));
+    await act(async () => {});
+    expect(shown("ranked")).toBe("");
+  });
+
+  it("G3a: an empty list the server has just rendered replaces an older kept read, with no read", async () => {
+    const { useCurrentPage } = await loadInventory();
+    renderLists(useCurrentPage, leftRanked, leftEnding).unmount();
+
+    renderLists(useCurrentPage, pageOf([], BACK_AT), leftEnding);
+    expect(shown("ranked")).toBe("");
+    await act(async () => {});
+    expect(shown("ranked")).toBe("");
+    expect(getListings).not.toHaveBeenCalled();
+  });
 });
