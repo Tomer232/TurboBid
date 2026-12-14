@@ -16,6 +16,7 @@ import {
 import { ComparisonReply } from "@/components/conversation/TurnReply";
 import { useFilterText } from "@/components/find/useFilterText";
 import { FindProblem } from "@/components/find/FindProblem";
+import { useMarkSelling } from "@/components/header/useSelling";
 import { SellChat } from "@/components/sell-chat/SellChat";
 import { DocumentConsent } from "@/components/seller/DocumentConsent";
 import { canAttachDocuments, useSellChat } from "@/components/sell-chat/useSellChat";
@@ -89,6 +90,7 @@ function HomeView({ children }: { children: ReactNode }) {
   const filterText = useFilterText();
   const [selling, setSelling] = useState(false);
   const sell = useSellChat();
+  useMarkSelling(selling);
   useConversationSubject(selling ? null : { kind: "search", refining: !!search?.matchingText });
   useSearchRestorer(restore);
   // Wait for the owner view before sending a file to its document uploader.

@@ -8,6 +8,7 @@ import { useDisclosure } from "@/components/disclosure/useDisclosure";
 import { Button } from "@/components/ui/button";
 import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { useSelling } from "./useSelling";
 
 type Section = "auctions" | "sell" | "closed";
 
@@ -24,8 +25,12 @@ const CURRENT_LINK = "aria-[current=page]:border-ink aria-[current=page]:text-in
 const OPEN_PANEL =
   "max-md:absolute max-md:inset-x-0 max-md:top-full max-md:z-2 max-md:flex-col max-md:items-stretch max-md:gap-0 max-md:border-b max-md:border-ink max-md:bg-surface-0 max-md:px-4 max-md:py-2";
 
-function sectionOf(pathname: string, status: string | null): Section | null {
-  if (pathname === "/") return status === "closed" ? "closed" : "auctions";
+// G-7: while the home page's sell chat is open, neither auction link is current.
+function sectionOf(pathname: string, status: string | null, selling: boolean): Section | null {
+  if (pathname === "/") {
+    if (selling) return null;
+    return status === "closed" ? "closed" : "auctions";
+  }
   if (pathname === "/sell") return "sell";
   return null;
 }
@@ -75,7 +80,8 @@ function NavLinks({ current }: { current: Section | null }) {
 
 function NavLinksWithQuery() {
   const pathname = usePathname();
-  return <NavLinks current={sectionOf(pathname, useSearchParams().get("status"))} />;
+  const selling = useSelling();
+  return <NavLinks current={sectionOf(pathname, useSearchParams().get("status"), selling)} />;
 }
 
 /** SH-1, SH-2: the three site links, the current one marked; under 768px they sit behind a
