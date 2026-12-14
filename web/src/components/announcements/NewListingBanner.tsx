@@ -10,11 +10,11 @@ import { useAnnouncements } from "./AnnouncementsProvider";
 import { PublicationSummary, publicationName } from "./PublicationSummary";
 import { ViewListingLink } from "./ViewListingLink";
 
-// Top of the window, at the inline start: clear of the bid panel (inline end), the chat bar
-// and bid bar (bottom) and the phone keyboard, and under every dialog (z-50). Below the
-// header where it is sticky (from 700px, 77px tall).
+// Top of the window: clear of the chat bar and bid bar (bottom) and the phone keyboard, and
+// under every dialog (z-50). Below the header where it is sticky (from 768px, 77px tall), at
+// the inline end under "Just listed", where it stays off the page's heading (061I).
 const PLACEMENT =
-  "fixed inset-x-3 top-3 z-4 md:inset-x-auto md:start-[clamp(16px,4.3vw,56px)] md:top-[calc(77px+12px)] md:w-[min(380px,calc(100vw-32px))]";
+  "fixed inset-x-3 top-3 z-4 md:inset-x-auto md:end-[clamp(16px,4.3vw,56px)] md:top-[calc(77px+12px)] md:w-[min(380px,calc(100vw-32px))]";
 const PANEL = "flex flex-col gap-3 rounded-md border border-ink bg-surface-0 p-3 shadow-float";
 
 /** NEW-2: the quiet, nonmodal new-listing banner and its polite announcement. It takes no
