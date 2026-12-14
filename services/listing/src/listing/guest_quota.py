@@ -3,7 +3,7 @@
 A guest is known by a signed `tb_guest` cookie that names a random id and nothing else: it
 grants no account access and has no user row. A request without a valid cookie is counted
 under its address instead, so clearing cookies never escapes a limit. Every accepted guest
-request is one `GuestQuotaEvent` row (deleted later by `guest_quota_cleanup`), counted
+request is one `GuestQuotaEvent` row (deleted later by `expired_rows`), counted
 over a rolling hour at three levels:
 
 - the guest (or the address, without a cookie): searches with watch parses, private

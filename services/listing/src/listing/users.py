@@ -8,7 +8,8 @@ import uuid
 
 from fastapi import APIRouter, Request, Response
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 from tb_common.request_id import get_request_id
@@ -26,7 +27,7 @@ from listing.guest_quota import keep_guest_cookie
 from listing.handoff import browser_key
 from listing.listings import add_event, utcnow
 from listing.models import User
-from listing.return_intents import forget_return_intents
+from listing.return_intents import claim_return_intent, forget_return_intents
 from listing.schemas import (
     CurrentSessionOut,
     SignInIn,
@@ -41,6 +42,28 @@ router = APIRouter(tags=["users"])
 internal_router = APIRouter(tags=["internal"])
 
 USER_CREATED = "user.created"
+GOOGLE_SIGN_IN_HEADER = "X-Google-Sign-In"
+
+
+def register_user(
+    db: Session, *, email: str, display_name: str, password_hash: str | None, locale: str
+) -> User | None:
+    """Inserts a new user, or returns None when the address is taken, including by a
+    registration that committed after the caller's own check. A taken address is an
+    expected answer, so it is settled in the insert rather than raised as a database error,
+    which the server would log with the address in it."""
+    return db.scalar(
+        insert(User)
+        .values(
+            id=uuid.uuid4(),
+            email=email,
+            display_name=display_name,
+            password_hash=password_hash,
+            locale=locale,
+        )
+        .on_conflict_do_nothing(index_elements=[User.email])
+        .returning(User)
+    )
 
 
 def user_out(user: User) -> UserOut:
@@ -57,25 +80,26 @@ def user_out(user: User) -> UserOut:
 )
 def sign_up(body: SignUpIn, request: Request, response: Response, db: DB) -> UserOut:
     if db.scalar(select(User.id).where(User.email == body.email)) is not None:
-        raise ProblemError(409, "email_taken", "An account with this email exists.")
-    user = User(
-        id=uuid.uuid4(),
+        raise _email_taken()
+    user = register_user(
+        db,
         email=body.email,
         display_name=body.display_name,
         password_hash=hash_password(body.password),
         locale=body.locale,
     )
-    db.add(user)
+    if user is None:  # the address was taken since the check above
+        raise _email_taken()
     # Spec 009 NA-1: the worker subscribes the new address to email notifications.
     add_event(db, USER_CREATED, {"user_id": str(user.id), "request_id": get_request_id()}, utcnow())
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise ProblemError(409, "email_taken", "An account with this email exists.") from exc
-    db.refresh(user)
+    claim_return_intent(db, request, user.id)
+    db.commit()
     set_session_cookie(request, response, user.id)
     return user_out(user)
+
+
+def _email_taken() -> ProblemError:
+    return ProblemError(409, "email_taken", "An account with this email exists.")
 
 
 @router.post(
@@ -88,17 +112,37 @@ def sign_in(body: SignInIn, request: Request, response: Response, db: DB) -> Use
     user = db.scalar(select(User).where(User.email == email))
     if not verify_password(user.password_hash if user else None, body.password) or user is None:
         raise ProblemError(401, "invalid_credentials", "Email or password is wrong.")
+    claim_return_intent(db, request, user.id)
+    db.commit()
     set_session_cookie(request, response, user.id)
     return user_out(user)
 
 
-@router.get("/sessions/current", response_model=CurrentSessionOut)
+@router.get(
+    "/sessions/current",
+    response_model=CurrentSessionOut,
+    responses={
+        200: {
+            "headers": {
+                GOOGLE_SIGN_IN_HEADER: {
+                    "description": (
+                        "Whether Continue with Google is configured, so the page can skip it "
+                        "without a failing request. Email sign-in works either way."
+                    ),
+                    "schema": {"type": "string", "enum": ["enabled", "disabled"]},
+                }
+            }
+        }
+    },
+)
 def current_session(
     visitor: OptionalUser, request: Request, response: Response
 ) -> CurrentSessionOut:
     """ADR 015: the browser's one session check. Always 200: the user for a valid session,
     otherwise null and a guest cookie that only names a quota bucket (056 Demo A)."""
     response.headers["Cache-Control"] = "private, no-store"
+    google_on = bool(request.app.state.settings.google_client_id)
+    response.headers[GOOGLE_SIGN_IN_HEADER] = "enabled" if google_on else "disabled"
     if visitor is not None:
         return CurrentSessionOut(user=user_out(visitor))
     keep_guest_cookie(request, response)

@@ -12318,7 +12318,19 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "X-Google-Sign-In": {
+                "description": "Whether Continue with Google is configured, so the page can skip it without a failing request. Email sign-in works either way.",
+                "schema": {
+                  "enum": [
+                    "enabled",
+                    "disabled"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "summary": "Current Session",
@@ -12481,7 +12493,7 @@
     },
     "/api/v1/sessions/return-intents": {
       "post": {
-        "description": "A guest's one chosen action. A newer one replaces it.",
+        "description": "A guest's one chosen action. A newer one replaces it, in one statement, so two tabs\nkeeping at once still leave a single action, unclaimed by any account.",
         "operationId": "keep_return_intent_api_v1_sessions_return_intents_post",
         "requestBody": {
           "content": {
@@ -12563,7 +12575,7 @@
     },
     "/api/v1/sessions/return-intents/redeem": {
       "post": {
-        "description": "Once, by the signed-in user in the browser that kept it, before it expires. Expired,\nused and foreign handles get the same answer.",
+        "description": "Once, by the account that owns it, in the browser that kept it, before it expires.\nExpired, used and foreign handles get the same answer.",
         "operationId": "redeem_return_intent_api_v1_sessions_return_intents_redeem_post",
         "requestBody": {
           "content": {

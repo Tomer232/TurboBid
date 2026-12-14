@@ -60,14 +60,72 @@ function storage(): Storage | null {
   }
 }
 
+// True when this page dropped the stored pointer but the tab would not confirm it is gone. Until
+// this page writes and reads back a new pointer, whatever the tab still holds is never read, even
+// once its storage works again.
+let storedPointerDropped = false;
+
+function readPointer(): string | null {
+  if (storedPointerDropped) return null;
+  try {
+    return storage()?.getItem(STORAGE_KEY) ?? null;
+  } catch {
+    return null; // reading is blocked: nothing is kept
+  }
+}
+
+/** Whether the tab confirms it holds `expected`; a store that cannot be read confirms nothing. */
+function storedValueIs(expected: string | null): boolean {
+  try {
+    const store = storage();
+    return store !== null && store.getItem(STORAGE_KEY) === expected;
+  } catch {
+    return false;
+  }
+}
+
+/** Stores the pointer and reports whether it reads back as written, since a blocked or
+ * private-mode store may refuse it, throw, or drop it without a word. A pointer that does not
+ * read back is dropped at once, so it cannot come back when the store recovers. */
+function writePointer(raw: string): boolean {
+  try {
+    storage()?.setItem(STORAGE_KEY, raw);
+  } catch {
+    // Refused: dropped below, with anything older the tab may still hold.
+  }
+  if (storedValueIs(raw)) {
+    storedPointerDropped = false;
+    return true;
+  }
+  clearPointer();
+  return false;
+}
+
+/** Removes the stored pointer and checks that it is gone. When the tab throws or ignores the
+ * removal, an empty value takes its place, which reads as no pointer; when even that cannot be
+ * confirmed, this page stops reading the stored pointer altogether. */
 function clearPointer(): void {
-  storage()?.removeItem(STORAGE_KEY);
+  try {
+    storage()?.removeItem(STORAGE_KEY);
+  } catch {
+    // Refused: checked below.
+  }
+  if (storedValueIs(null)) {
+    storedPointerDropped = false;
+    return;
+  }
+  try {
+    storage()?.setItem(STORAGE_KEY, "");
+  } catch {
+    // Refused as well: checked below.
+  }
+  storedPointerDropped = !storedValueIs("");
 }
 
 /** The kept pointer, whether or not its ten minutes are over, so the page it returns to can
  * say so. Anything damaged or not ours is dropped. */
 export function waitingReturn(): ReturnPointer | null {
-  const raw = storage()?.getItem(STORAGE_KEY);
+  const raw = readPointer();
   if (!raw) return null;
   try {
     const pointer: unknown = JSON.parse(raw);
@@ -137,8 +195,9 @@ function pointerFrom(intent: ReturnIntentIn, handle: unknown, expiresAt: unknown
 export type KeepOutcome = "kept" | "failed" | "superseded";
 
 /** Keeps the guest's chosen action before they leave for the sign-in page. `failed` keeps
- * nothing, after a refusal or {@link RETURN_SAVE_TIMEOUT_MS} without an answer, so the page can
- * leave the draft where it is; `superseded` means something newer took over meanwhile. */
+ * nothing, after a refusal, {@link RETURN_SAVE_TIMEOUT_MS} without an answer or a tab that
+ * cannot store the pointer, so the page can leave the draft where it is; `superseded` means
+ * something newer took over meanwhile. */
 export async function rememberReturn(intent: ReturnIntentIn): Promise<KeepOutcome> {
   forgetReturn();
   const generation = saveGeneration;
@@ -148,9 +207,8 @@ export async function rememberReturn(intent: ReturnIntentIn): Promise<KeepOutcom
     const kept = await keepReturnIntent(intent, abort.signal);
     if (generation !== saveGeneration) return "superseded";
     const pointer = pointerFrom(intent, kept.handle, kept.expires_at);
-    if (!pointer) return "failed";
-    storage()?.setItem(STORAGE_KEY, JSON.stringify(pointer));
-    return "kept";
+    // A pointer this tab cannot read back would leave the guest signed in without the action.
+    return pointer && writePointer(JSON.stringify(pointer)) ? "kept" : "failed";
   } catch {
     return generation === saveGeneration ? "failed" : "superseded";
   } finally {

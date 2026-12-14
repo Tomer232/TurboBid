@@ -523,7 +523,7 @@ export interface CurrentSessionOut {
 }
 
 /** 056 Demo B: whether Google sign-in is configured, from the session check's
- * `X-Google-Sign-In` header; `unknown` when the header is missing. */
+ * `X-Google-Sign-In` header; `unknown` when the header is missing or unrecognized. */
 export type GoogleSignInState = "enabled" | "disabled" | "unknown";
 
 /** The session check as the browser reads it: its body and its Google header. */

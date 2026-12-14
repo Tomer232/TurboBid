@@ -69,6 +69,20 @@ describe("ReturnLink", () => {
     expect(push).toHaveBeenCalledTimes(1);
   });
 
+  it("stays with the draft when the server kept it but this tab cannot store its pointer", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(201, KEPT));
+    vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    });
+    renderLink();
+    fireEvent.click(screen.getByRole("link", { name: "Sign in to ask a question" }));
+    await settle();
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByTestId("return-save-failed")).toHaveTextContent("What you entered is still here.");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Sign in without it" })).toBeVisible();
+  });
+
   it("gives up a save with no answer after ten seconds and shows the same way forward", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementationOnce(
       (_input, init) =>

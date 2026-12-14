@@ -12,7 +12,8 @@
 // return past its ten minutes; POST /__close_listing closes a live car as if its auction ended.
 // A Google credential here is `mock-google:<nonce>:<email>`, as the fake Google script in
 // e2e/google.ts makes it. The session check says in its `X-Google-Sign-In` header whether Google
-// is on, as listing-service does. The public live feed and its /__live/* controls are in
+// is on, as listing-service does; `googleHeader` on /__reset sends another value, or none, to
+// test the page against it. The public live feed and its /__live/* controls are in
 // mock-live-feed.mjs (056 Demo F, G and H); a reset with `liveFeed: { enabled: true }` turns it on.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -132,7 +133,7 @@ function reset({
   extraLive = 0, featuredPhotos = 5, featuredMazda = false, endingSoonHasUncoveredClaims = false,
   sellerComplete = false, endingSoonHasEmptyOwnershipWindow = false,
   audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
-  disclosure = null, longAuctionFigures = false, google = false, sessionDown = false,
+  disclosure = null, longAuctionFigures = false, google = false, sessionDown = false, googleHeader,
 } = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, featuredPhotos) };
@@ -209,6 +210,9 @@ function reset({
     notificationFailures: { remaining: 0, pageSize: null },
     notificationReads: [],
     google,
+    // The session check's `X-Google-Sign-In` value as sent: `enabled` or `disabled` from
+    // `google` unless a test asks for another value, or for none with null.
+    googleHeader: googleHeader === undefined ? (google ? "enabled" : "disabled") : googleHeader,
     sessionDown,
     challenges: new Map(),
     returns: new Map(),
@@ -366,7 +370,8 @@ function handoffKey(request, headers) {
 function currentSession(request, response, user) {
   if (state.sessionDown) return problem(response, 503, "service_unavailable");
   state.auth.sessionChecks += 1;
-  const headers = { "Cache-Control": "private, no-store", "X-Google-Sign-In": state.google ? "enabled" : "disabled" };
+  const headers = { "Cache-Control": "private, no-store" };
+  if (state.googleHeader !== null) headers["X-Google-Sign-In"] = state.googleHeader;
   if (!user && !cookieValue(request, "tb_guest")) {
     headers["Set-Cookie"] = `tb_guest=guest-${randomUUID()}; Path=/; HttpOnly; SameSite=Lax`;
   }

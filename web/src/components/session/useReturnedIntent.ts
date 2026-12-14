@@ -15,8 +15,13 @@ interface ReturnedIntentHandlers {
 
 /** 056 Demo B, AUTH-2: hands this page's kept action to `onReturned` once the user is signed
  * in, exactly once, and only while the same account and page are still here. The page puts
- * it back for review; nothing is sent. */
-export function useReturnedIntent(action: ReturnAction, destination: string, handlers: ReturnedIntentHandlers): void {
+ * it back for review; nothing is sent. The returned function marks a draft the page kept itself
+ * through an inline sign-in as the account's, so it leaves with that account too. */
+export function useReturnedIntent(
+  action: ReturnAction,
+  destination: string,
+  handlers: ReturnedIntentHandlers,
+): (userId: string) => void {
   const { user } = useSession();
   const userId = user?.id ?? null;
   const latest = useRef(handlers);
@@ -48,4 +53,8 @@ export function useReturnedIntent(action: ReturnAction, destination: string, han
       waiting = false;
     };
   }, [userId, action, destination]);
+
+  return (signedInId: string) => {
+    restoredFor.current = { userId: signedInId, destination };
+  };
 }

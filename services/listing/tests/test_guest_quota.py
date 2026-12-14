@@ -27,6 +27,7 @@ import pytest
 from fastapi.testclient import TestClient
 from find_testkit import FakeFindAgent
 from listing.agent_client import FIND_FILTERS_PATH, AgentClient
+from listing.expired_rows import forget_all_expired
 from listing.guest_quota import (
     GUEST_COOKIE,
     GuestKeys,
@@ -36,7 +37,6 @@ from listing.guest_quota import (
     guest_keys,
     reserve,
 )
-from listing.guest_quota_cleanup import forget_all_expired
 from listing.models import Bid, FindRequest, GuestQuotaEvent
 from listing.registry_load import Hooks
 from listing.settings import Settings

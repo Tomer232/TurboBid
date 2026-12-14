@@ -65,8 +65,8 @@ export function placeBid(listingId: string, amount: number): Promise<BidPlacedOu
 }
 
 /** ADR 015: the page's one session check. A guest gets `{ user: null }`, never a 401. 056 Demo
- * B: its `X-Google-Sign-In` header says whether Google sign-in is configured; an old server
- * without the header leaves the button to find out from its challenge. */
+ * B: its `X-Google-Sign-In` header says whether Google sign-in is configured; anything but
+ * `enabled` or `disabled`, or no header at all, reads as `unknown`, and Google stays off. */
 export async function getCurrentSession(): Promise<SessionCheck> {
   const { body, headers } = await apiExchange<CurrentSessionOut>(`${BASE}/sessions/current`, { cache: "no-store" });
   const google = headers.get("X-Google-Sign-In");
