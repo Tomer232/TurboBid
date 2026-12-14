@@ -2,7 +2,8 @@
 
 The reply validation must hold the J1 output rules: the reference list is exactly the
 accepted references, each role fits its shot type, subject count and support links, and a
-plate reading carries digits exactly when it is readable on one main vehicle. Anything else
+plate reading carries digits exactly when it is readable on one main vehicle, and an
+accepted record reports no field conflict and no reason that disqualifies it. Anything else
 is a failed review: every photo unavailable, nothing stored, nothing public. The plate veto
 and the per-photo holds that listing-service adds stay as they were.
 """
@@ -105,7 +106,7 @@ def _record(photo_id: uuid.UUID, **spec: Any) -> dict[str, Any]:
         "shot_type": spec.get("shot_type", "exterior"),
         "main_vehicle_count": spec.get("main_vehicle_count", 1),
         "observed": {"make": None, "model_family": None, "paint": None},
-        "fields": {"make": "match", "model": "match", "paint": "match"},
+        "fields": spec.get("fields", {"make": "match", "model": "match", "paint": "match"}),
         "plate": spec.get("plate", {"visibility": "not_visible", "digits": None}),
         "plate_required": spec.get("plate_required", False),
         "supported_by": [str(s) for s in spec.get("supported_by", [])],
@@ -136,6 +137,58 @@ def _reply(records: list[dict[str, Any]], reference_ids: list[uuid.UUID] | None 
 REF, SECOND, THIRD = (uuid.UUID(int=n) for n in (1, 2, 3))
 GHOST = uuid.UUID(int=99)
 READABLE = {"visibility": "readable", "digits": PLATE}
+MATCHING = {"make": "match", "model": "match", "paint": "match"}
+FIELD_NAMES = ("make", "model", "paint")
+# J1 emits only these two reasons on an accepted record; every other code disqualifies it.
+ADVISORY_REASONS = ("plate_check_required", "colour_change_review")
+DISQUALIFYING_REASONS = (
+    "non_vehicle_content",
+    "screenshot_or_document",
+    "unclear_subject",
+    "poor_image",
+    "multiple_vehicles",
+    "make_conflict",
+    "model_conflict",
+    "paint_conflict",
+    "insufficient_support",
+    "reference_required",
+    "no_connecting_evidence",
+    "contradictory_cues",
+    "image_unreadable",
+    "plate_conflict",
+)
+
+
+def _accepted_records(accepted_role: str, **spec: Any) -> list[dict[str, Any]]:
+    """A valid reference and one accepted record, the reference itself or a dependant of
+    it, carrying `spec`."""
+    if accepted_role == "reference":
+        return [_record(REF, **spec)]
+    shot = "exterior" if accepted_role == "exterior" else "interior"
+    return [
+        _record(REF),
+        _record(SECOND, role=accepted_role, shot_type=shot, supported_by=[REF], **spec),
+    ]
+
+
+ACCEPTED_ROLES = ("reference", "exterior", "detail")
+CONTRADICTORY_ACCEPTED = {
+    **{
+        f"{role} accepted with a {name} conflict": _accepted_records(
+            role, fields={**MATCHING, name: "conflict"}
+        )
+        for role in ACCEPTED_ROLES
+        for name in FIELD_NAMES
+    },
+    **{
+        f"{role} accepted with reason {reason}": _accepted_records(role, reasons=[reason])
+        for role in ACCEPTED_ROLES
+        for reason in DISQUALIFYING_REASONS
+    },
+    "accepted with an advisory and a disqualifying reason": _accepted_records(
+        "reference", reasons=["plate_check_required", "non_vehicle_content"]
+    ),
+}
 INCONSISTENT_REPLIES = {
     # References
     "unrelated id listed as a reference": (
@@ -288,6 +341,45 @@ def test_an_inconsistent_reply_is_refused(case: str) -> None:
     assert reply_is_consistent(reply, REVISION, sent) is False
 
 
+@pytest.mark.parametrize("case", sorted(CONTRADICTORY_ACCEPTED))
+def test_an_accepted_record_that_contradicts_its_fields_or_reasons_is_refused(case: str) -> None:
+    records = CONTRADICTORY_ACCEPTED[case]
+    reply = _reply(records)
+    sent = [uuid.UUID(r["photo_id"]) for r in records]
+    assert reply_is_consistent(reply, REVISION, sent) is False
+
+
+@pytest.mark.parametrize("role", ACCEPTED_ROLES)
+def test_accepted_records_keep_advisory_reasons_and_unknown_or_hidden_fields(role: str) -> None:
+    unsure = {"make": "unknown", "model": "not_visible", "paint": "unknown"}
+    for spec in (
+        {"reasons": []},
+        {"reasons": ["colour_change_review"]},
+        {"reasons": list(ADVISORY_REASONS)},
+        {"fields": unsure},
+        {"fields": {"make": "not_visible", "model": "unknown", "paint": "not_visible"}},
+    ):
+        records = _accepted_records(role, **spec)
+        reply = _reply(records)
+        sent = [uuid.UUID(r["photo_id"]) for r in records]
+        assert reply_is_consistent(reply, REVISION, sent) is True, spec
+
+
+def test_refusals_may_report_conflicts_and_any_reason() -> None:
+    records = [
+        _record(REF),
+        _record(
+            SECOND,
+            **refused("rejected", "make_conflict", "replace", shot_type="exterior"),
+            fields={"make": "conflict", "model": "conflict", "paint": "conflict"},
+        ),
+        _record(THIRD, **refused("rejected", "non_vehicle_content", "replace")),
+        _record(GHOST, **refused("unclear", "colour_change_review", "retake")),
+    ]
+    reply = _reply(records)
+    assert reply_is_consistent(reply, REVISION, [REF, SECOND, THIRD, GHOST]) is True
+
+
 def test_consistent_replies_still_pass_including_the_j1_example() -> None:
     example = json.loads(EXAMPLE.read_text("utf-8"))
     reply = GalleryReviewOut.model_validate(example["response"])
@@ -387,6 +479,44 @@ def test_an_inconsistent_plate_reading_fails_the_review(client, add_vehicle, rev
     _assert_failed_review(client, db, listing_id, [only])
 
 
+def _contradict_first_record(field_name: str | None):
+    """The scripted edit that keeps the first record accepted while its own fields or
+    reasons disqualify it: a make conflict, or a non-vehicle reason."""
+
+    def edit(reply: dict[str, Any]) -> None:
+        first = reply["photos"][0]
+        if field_name is None:
+            first["reasons"] = ["non_vehicle_content"]
+        else:
+            first["fields"] = {**first["fields"], field_name: "conflict"}
+
+    return edit
+
+
+@pytest.mark.parametrize("field_name", ["make", None], ids=["make-conflict", "non-vehicle-reason"])
+def test_a_contradictory_accepted_record_fails_the_review_and_recovers(
+    client, add_vehicle, reviewer, db, field_name
+):
+    listing_id = _draft(client, add_vehicle)
+    a, b = _photos(client, listing_id, 2)
+    reviewer.decisions = {b: accepted_detail(a)}
+    reviewer.paint = USABLE_PAINT
+    reviewer.edit = _contradict_first_record(field_name)
+    response = run_review(client, listing_id)
+    assert response.status_code == 200, response.text
+    assert response.json()["ready"] is False
+    _assert_failed_review(client, db, listing_id, [a, b])
+
+    reviewer.edit = None
+    retried = retry(client, listing_id, gallery(client, listing_id)["revision"])
+    assert retried.status_code == 200, retried.text
+    review = _reviewed(client, listing_id)
+    assert statuses(review) == {a: "accepted", b: "accepted"} and review["ready"] is True
+    db.expire_all()
+    assert db.get(GalleryReview, uuid.UUID(listing_id)).paint_review is not None
+    assert client.post(f"/api/v1/listings/{listing_id}/submit").status_code == 202
+
+
 def test_a_failed_review_recovers_on_retry_with_a_consistent_reply(
     client, add_vehicle, reviewer, db
 ):
@@ -449,6 +579,28 @@ def test_an_inconsistent_reply_on_a_live_edit_keeps_the_public_gallery(
     reviewer.edit = lambda reply: reply["reference_ids"].append(ghost)
     assert run_review(client, listing_id).status_code == 200
     assert statuses(gallery(client, listing_id))[added] == "unavailable"
+    assert _public_ids(app, listing_id) == [cover, detail]
+    with TestClient(app) as visitor:
+        assert visitor.get(f"/api/v1/listings/{listing_id}/photos/{added}").status_code == 404
+
+
+@pytest.mark.parametrize("field_name", ["make", None], ids=["make-conflict", "non-vehicle-reason"])
+def test_a_contradictory_accepted_record_on_a_live_edit_stages_nothing_public(
+    client, add_vehicle, reviewer, app, field_name
+):
+    listing_id = _draft(client, add_vehicle)
+    cover, detail = _photos(client, listing_id, 2)
+    reviewer.decisions = {detail: accepted_detail(cover)}
+    _reviewed(client, listing_id)
+    assert client.post(f"/api/v1/listings/{listing_id}/submit").status_code == 202
+    assert run_review(client, listing_id).json()["ready"] is True
+    assert transition(client, listing_id, "live").status_code == 200
+
+    (added,) = _photos(client, listing_id, 1, 20)
+    reviewer.decisions[added] = accepted_detail(cover)
+    reviewer.edit = _contradict_first_record(field_name)
+    assert run_review(client, listing_id).status_code == 200
+    assert set(statuses(gallery(client, listing_id)).values()) == {"unavailable"}
     assert _public_ids(app, listing_id) == [cover, detail]
     with TestClient(app) as visitor:
         assert visitor.get(f"/api/v1/listings/{listing_id}/photos/{added}").status_code == 404

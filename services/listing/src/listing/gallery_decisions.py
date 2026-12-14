@@ -51,6 +51,8 @@ ROLE_SHOTS: dict[str, tuple[str, ...]] = {
     "detail": ("vehicle_detail", "interior"),
 }
 PLATE_SHOTS = ("exterior", "vehicle_detail")
+# The only reasons J1 attaches to an accepted photo; any other reason is a refusal's.
+ADVISORY_REASONS = frozenset({"plate_check_required", "colour_change_review"})
 
 
 def reply_is_consistent(reply: GalleryReviewOut, revision: str, sent: Sequence[uuid.UUID]) -> bool:
@@ -84,7 +86,7 @@ def _record_is_consistent(photo: PhotoReview, references: set[uuid.UUID]) -> boo
         return False
     if photo.decision != "accepted":
         return photo.role == "none" and not support and not photo.plate_required
-    if photo.role == "none" or photo.action != "none":
+    if photo.role == "none" or photo.action != "none" or _contradicts_acceptance(photo):
         return False
     if photo.shot_type not in ROLE_SHOTS[photo.role]:
         return False
@@ -93,6 +95,14 @@ def _record_is_consistent(photo: PhotoReview, references: set[uuid.UUID]) -> boo
     if photo.main_vehicle_count != 1:
         return False
     return not support if photo.role == "reference" else bool(support)
+
+
+def _contradicts_acceptance(photo: PhotoReview) -> bool:
+    """J1 never accepts a photo whose own field checks report a conflict or whose reasons
+    disqualify it, so such a record cannot be trusted as a verdict."""
+    fields = photo.fields
+    has_conflict = "conflict" in (fields.make, fields.model, fields.paint)
+    return has_conflict or not set(photo.reasons) <= ADVISORY_REASONS
 
 
 def _reading_is_consistent(photo: PhotoReview) -> bool:
