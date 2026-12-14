@@ -206,7 +206,8 @@ describe("new-listing banner (056H)", () => {
     await streamReady(harness);
     const list = await openJustListed();
     fireEvent.click(within(list).getByRole("radio", { name: "Mute" }));
-    expect(within(list).getByRole("radio", { name: "Matches only" })).toBeDisabled();
+    expect(within(list).getByRole("radio", { name: "Mute" })).toBeChecked();
+    expect(within(list).getByRole("radio", { name: "Matches only" })).not.toBeChecked();
     await sendLive(harness, published(AUDI));
     expect(banner()).toBeNull();
     expect(within(list).getByRole("link", { name: "View Audi Q3 · 2024" })).toBeInTheDocument();

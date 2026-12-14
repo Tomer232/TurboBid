@@ -2,7 +2,7 @@
 
 import { CarFront, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { isMatchFactsV1 } from "@/lib/live/events";
@@ -10,6 +10,7 @@ import type { AnnouncementMode, RecentEntry } from "./announcement-state";
 import { useAnnouncements } from "./AnnouncementsProvider";
 import { PublicationSummary, publicationName } from "./PublicationSummary";
 import { ViewListingLink } from "./ViewListingLink";
+import { WatchControls } from "./WatchControls";
 
 const MODES: AnnouncementMode[] = ["all", "matches", "mute"];
 
@@ -57,9 +58,18 @@ export function JustListedMenu() {
 function JustListedPanel() {
   const t = useTranslations("announcements");
   const announcements = useAnnouncements();
+  // Each pick of Matches only before the first watch opens a fresh question in place of the
+  // mode; any other pick closes a question still open. The mode changes only on Confirm.
+  const [question, setQuestion] = useState({ key: 0, asking: false });
   if (announcements === null) return null;
-  const { state, watchAvailable } = announcements;
+  const { state, watchAvailable, setMode } = announcements;
   const unreadable = state.mode === "matches" && state.entries.some((entry) => !isMatchFactsV1(entry.event.match));
+
+  function chooseMode(mode: AnnouncementMode) {
+    const asking = mode === "matches" && !watchAvailable;
+    if (!asking) setMode(mode);
+    setQuestion((current) => ({ key: current.key + 1, asking }));
+  }
 
   return (
     <>
@@ -71,8 +81,9 @@ function JustListedPanel() {
           </Button>
         </PopoverClose>
       </div>
-      <ModeChoice mode={state.mode} watchAvailable={watchAvailable} onChange={announcements.setMode} />
+      <ModeChoice mode={state.mode} watchAvailable={watchAvailable} onChange={chooseMode} />
       {unreadable && <p className="type-body-sm text-ink-muted">{t("unreadable_warning")}</p>}
+      <WatchControls key={question.key} startAsking={question.asking} />
       {state.entries.length === 0 ? (
         <p className="type-body-sm text-ink-muted">{t("list_empty")}</p>
       ) : (
@@ -127,23 +138,23 @@ function ModeChoice({ mode, watchAvailable, onChange }: ModeChoiceProps) {
   const t = useTranslations("announcements");
   const name = useId();
   const hintId = useId();
-  // Without a watch, Matches only cannot apply and the banners follow All.
+  // Without a watch, Matches only cannot apply and the banners follow All. Picking it then
+  // asks for the first watch instead (056I).
   const effective = mode === "matches" && !watchAvailable ? "all" : mode;
 
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className="type-label mb-1 uppercase">{t("mode_label")}</legend>
       {MODES.map((option) => {
-        const disabled = option === "matches" && !watchAvailable;
+        const needsWatch = option === "matches" && !watchAvailable;
         return (
-          <label key={option} className="type-body-sm flex min-h-11 items-center gap-2 has-disabled:text-ink-muted">
+          <label key={option} className="type-body-sm flex min-h-11 items-center gap-2">
             <input
               type="radio"
               name={name}
               value={option}
               checked={effective === option}
-              disabled={disabled}
-              aria-describedby={disabled ? hintId : undefined}
+              aria-describedby={needsWatch ? hintId : undefined}
               onChange={() => onChange(option)}
               className="size-4 accent-ink"
             />

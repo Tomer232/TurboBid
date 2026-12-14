@@ -48,19 +48,30 @@ function outcomeOf(text: string, answer: FindOut): Outcome {
  * the previous watch and mode as they were. With a watch: its chips, Edit and Clear.
  * Mount inside AnnouncementsProvider; renders nothing outside it.
  */
-export function WatchControls() {
+export function WatchControls({ startAsking = false }: { startAsking?: boolean }) {
   const announcements = useAnnouncements();
   if (announcements === null) return null;
   // Someone else now using the tab gets a fresh question: the last person's words and any
   // answer still on its way go with the old one.
-  return <WatchQuestionFlow key={announcements.state.person} announcements={announcements} />;
+  return (
+    <WatchQuestionFlow key={announcements.state.person} announcements={announcements} startAsking={startAsking} />
+  );
 }
 
 type Announcements = NonNullable<ReturnType<typeof useAnnouncements>>;
 
-function WatchQuestionFlow({ announcements }: { announcements: Announcements }) {
+interface WatchQuestionFlowProps {
+  announcements: Announcements;
+  /** Open on the question: the visitor picked Matches only before having a watch. */
+  startAsking: boolean;
+}
+
+function WatchQuestionFlow({ announcements, startAsking }: WatchQuestionFlowProps) {
   const t = useTranslations("watch");
-  const [step, setStep] = useState<Step>({ kind: "idle" });
+  const [step, setStep] = useState<Step>(startAsking ? { kind: "asking", text: "", fieldError: null } : { kind: "idle" });
+  // Picking a mode must not move the focus (WCAG 3.2.2): arrowing through the radios would be
+  // pulled into the field. The question takes the focus once opened by a button.
+  const [questionTakesFocus, setQuestionTakesFocus] = useState(!startAsking);
   const [notice, setNotice] = useState<"enabled" | "cleared" | null>(null);
   const request = useRef(0);
   const headingId = useId();
@@ -76,6 +87,7 @@ function WatchQuestionFlow({ announcements }: { announcements: Announcements }) 
 
   function ask(text = "") {
     setNotice(null);
+    setQuestionTakesFocus(true);
     setStep({ kind: "asking", text, fieldError: null });
   }
 
@@ -142,6 +154,7 @@ function WatchQuestionFlow({ announcements }: { announcements: Announcements }) 
           text={step.text}
           fieldError={step.kind === "asking" ? step.fieldError : null}
           checking={step.kind === "checking"}
+          takeFocus={questionTakesFocus}
           onChange={(text) => setStep({ kind: "asking", text, fieldError: null })}
           onSubmit={(text) => void check(text)}
           onCancel={cancel}
@@ -198,22 +211,23 @@ interface WatchQuestionProps {
   text: string;
   fieldError: string | null;
   checking: boolean;
+  takeFocus: boolean;
   onChange(text: string): void;
   onSubmit(text: string): void;
   onCancel(): void;
 }
 
 /** The one question and its one field. The pending line shows at once on submission. */
-function WatchQuestion({ text, fieldError, checking, onChange, onSubmit, onCancel }: WatchQuestionProps) {
+function WatchQuestion({ text, fieldError, checking, takeFocus, onChange, onSubmit, onCancel }: WatchQuestionProps) {
   const t = useTranslations();
   const inputId = useId();
   const errorId = useId();
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    // The visitor opened the question themselves, so the field takes the focus.
-    input.current?.focus();
-  }, []);
+    // The visitor opened the question with a button, so the field takes the focus.
+    if (takeFocus) input.current?.focus();
+  }, [takeFocus]);
 
   function submit(event: FormEvent) {
     event.preventDefault();

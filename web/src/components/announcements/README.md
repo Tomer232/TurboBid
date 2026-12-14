@@ -32,7 +32,7 @@ flowchart LR
 
 Wrap the localized shell in `AnnouncementsProvider` (inside the session and intl providers), render `NewListingBanner` once anywhere inside it, and put `JustListedMenu` in the header. Strings come from the `announcements` catalogue namespace.
 
-`WatchControls` (056I, `watch` namespace) is exported but not yet mounted: it belongs inside the Just listed panel, under the mode choice, once 056H's shell work there has landed. Until then its component tests drive it inside the provider. `WatchThisSearch` is already placed under a search's guidance in `SearchResults`; like the rest, it renders nothing until the shell wraps the page in the provider.
+`JustListedMenu` mounts `WatchControls` (056I, `watch` namespace) under the mode choice. Before the first watch, picking Matches only opens its question instead of changing the mode; another pick closes it. `WatchThisSearch` sits under a search's guidance in `SearchResults`.
 
 ## Reading the recent list
 
