@@ -200,6 +200,93 @@ describe("unusable tab storage", () => {
   });
 });
 
+const REDEEM_URL = "/api/listing/sessions/return-intents/redeem";
+
+function redemptionRequests(fetchMock: { mock: { calls: unknown[][] } }): number {
+  return fetchMock.mock.calls.filter(([input]) => input === REDEEM_URL).length;
+}
+
+/** Storage that fails only while the pointer is being dropped, then works again. */
+const FAILING_WHILE_DROPPED = {
+  "a removal silently ignored": () => [vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {})],
+  "a read that throws": () => [
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw SECURITY_ERROR();
+    }),
+  ],
+  "a denied store": () => [
+    vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+      throw SECURITY_ERROR();
+    }),
+  ],
+  "a removal ignored and an overwrite refused": () => [
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {}),
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw SECURITY_ERROR();
+    }),
+  ],
+};
+
+describe("a dropped pointer after storage recovers", () => {
+  it("never brings back a save that could not be read back", async () => {
+    const fetchMock = keepAnswer();
+    const reads = BLOCKED_STORAGE["a throwing read"]();
+    expect(await rememberReturn(BID)).toBe("failed");
+    reads.mockRestore();
+    expect(waitingReturn()).toBeNull();
+    expect(pendingReturn()).toBeNull();
+    expect(redeemReturn("bid", CAR, "u-1")).toBeNull();
+    forgetReturn(); // "Sign in without it"
+    expect(waitingReturn()).toBeNull();
+    expect(redeemReturn("bid", CAR, "u-1")).toBeNull();
+    expect(redemptionRequests(fetchMock)).toBe(0);
+  });
+
+  it.each(Object.entries(FAILING_WHILE_DROPPED))(
+    "keeps a pointer dropped on sign-out unusable after %s",
+    async (_case, fail) => {
+      const fetchMock = keepAnswer();
+      expect(await rememberReturn(BID)).toBe("kept");
+      const failures = fail();
+      forgetReturn();
+      failures.forEach((failure) => failure.mockRestore());
+      expect(waitingReturn()).toBeNull();
+      expect(pendingReturn()).toBeNull();
+      expect(redeemReturn("bid", CAR, "u-1")).toBeNull();
+      expect(redemptionRequests(fetchMock)).toBe(0);
+    },
+  );
+
+  it("keeps and redeems a fresh pointer on retry after a save that could not be read back", async () => {
+    const fetchMock = keepAnswer();
+    const reads = BLOCKED_STORAGE["a throwing read"]();
+    expect(await rememberReturn(BID)).toBe("failed");
+    reads.mockRestore();
+    const fresh = { ...KEPT, handle: "f".repeat(43) };
+    fetchMock.mockResolvedValueOnce(jsonResponse(201, fresh));
+    expect(await rememberReturn(BID)).toBe("kept");
+    expect(waitingReturn()).toEqual({ ...POINTER, handle: fresh.handle });
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, INTENT));
+    expect(await redeemReturn("bid", CAR, "u-1")!.result).toEqual({ kind: "intent", intent: INTENT });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      REDEEM_URL,
+      expect.objectContaining({ body: JSON.stringify({ handle: fresh.handle }) }),
+    );
+    expect(redemptionRequests(fetchMock)).toBe(1);
+  });
+
+  it("still redeems a kept pointer after an ordinary reload", async () => {
+    keepAnswer();
+    expect(await rememberReturn(BID)).toBe("kept");
+    vi.resetModules(); // a reload: the tab's storage stays, the page's memory goes
+    const reloaded = await import("./return-intent");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(200, INTENT));
+    expect(reloaded.waitingReturn()).toEqual(POINTER);
+    expect(await reloaded.redeemReturn("bid", CAR, "u-1")!.result).toEqual({ kind: "intent", intent: INTENT });
+    expect(redemptionRequests(fetchMock)).toBe(1);
+  });
+});
+
 describe("pendingReturn and waitingReturn", () => {
   it("keep an expired pointer for its page to explain, but pendingReturn drops it", () => {
     storePointer();

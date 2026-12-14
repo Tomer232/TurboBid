@@ -60,45 +60,66 @@ function storage(): Storage | null {
   }
 }
 
-// A pointer this page dropped but the tab refused to remove or overwrite: it is never read again.
-let undroppablePointer: string | null = null;
+// True when this page dropped the stored pointer but the tab would not confirm it is gone. Until
+// this page writes and reads back a new pointer, whatever the tab still holds is never read, even
+// once its storage works again.
+let storedPointerDropped = false;
 
 function readPointer(): string | null {
+  if (storedPointerDropped) return null;
   try {
-    const raw = storage()?.getItem(STORAGE_KEY) ?? null;
-    return raw === undroppablePointer ? null : raw;
+    return storage()?.getItem(STORAGE_KEY) ?? null;
   } catch {
     return null; // reading is blocked: nothing is kept
   }
 }
 
+/** Whether the tab confirms it holds `expected`; a store that cannot be read confirms nothing. */
+function storedValueIs(expected: string | null): boolean {
+  try {
+    const store = storage();
+    return store !== null && store.getItem(STORAGE_KEY) === expected;
+  } catch {
+    return false;
+  }
+}
+
 /** Stores the pointer and reports whether it reads back as written, since a blocked or
- * private-mode store may refuse it, throw, or drop it without a word. */
+ * private-mode store may refuse it, throw, or drop it without a word. A pointer that does not
+ * read back is dropped at once, so it cannot come back when the store recovers. */
 function writePointer(raw: string): boolean {
   try {
     storage()?.setItem(STORAGE_KEY, raw);
   } catch {
-    return false;
+    // Refused: dropped below, with anything older the tab may still hold.
   }
-  return readPointer() === raw;
+  if (storedValueIs(raw)) {
+    storedPointerDropped = false;
+    return true;
+  }
+  clearPointer();
+  return false;
 }
 
+/** Removes the stored pointer and checks that it is gone. When the tab throws or ignores the
+ * removal, an empty value takes its place, which reads as no pointer; when even that cannot be
+ * confirmed, this page stops reading the stored pointer altogether. */
 function clearPointer(): void {
-  let raw: string | null;
-  try {
-    raw = storage()?.getItem(STORAGE_KEY) ?? null;
-  } catch {
-    return; // nothing can be read, so nothing will be redeemed
-  }
-  if (raw === null) return;
   try {
     storage()?.removeItem(STORAGE_KEY);
-    undroppablePointer = null;
-    return;
   } catch {
-    // Removal refused: an empty value is read as no pointer.
+    // Refused: checked below.
   }
-  undroppablePointer = writePointer("") ? null : raw;
+  if (storedValueIs(null)) {
+    storedPointerDropped = false;
+    return;
+  }
+  try {
+    storage()?.setItem(STORAGE_KEY, "");
+  } catch {
+    // Refused as well: checked below.
+  }
+  storedPointerDropped = !storedValueIs("");
 }
 
 /** The kept pointer, whether or not its ten minutes are over, so the page it returns to can
