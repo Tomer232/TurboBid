@@ -44,24 +44,64 @@ class GalleryItem:
     decision: PhotoDecision
 
 
+# The shot types each accepted role can have, by J1's output rules.
+ROLE_SHOTS: dict[str, tuple[str, ...]] = {
+    "reference": ("exterior",),
+    "exterior": ("exterior",),
+    "detail": ("vehicle_detail", "interior"),
+}
+PLATE_SHOTS = ("exterior", "vehicle_detail")
+
+
 def reply_is_consistent(reply: GalleryReviewOut, revision: str, sent: Sequence[uuid.UUID]) -> bool:
-    """Version, exact revision, one record per sent ID, and references that point at
-    accepted references only. Anything else is a failed review, never a partial verdict."""
+    """Version, exact revision, one record per sent ID, a reference list that is exactly the
+    accepted references, and records that keep J1's output rules. Anything else is a failed
+    review, never a partial verdict."""
     ids = [photo.photo_id for photo in reply.photos]
     if reply.version != GALLERY_REVIEW_VERSION or reply.review_revision != revision:
         return False
     if len(ids) != len(set(ids)) or set(ids) != set(sent) or len(ids) != len(sent):
         return False
-    references = set(reply.reference_ids)
-    if len(references) != len(reply.reference_ids):
+    references = {
+        photo.photo_id
+        for photo in reply.photos
+        if photo.decision == "accepted" and photo.role == "reference"
+    }
+    if len(reply.reference_ids) != len(references) or set(reply.reference_ids) != references:
         return False
-    for photo in reply.photos:
-        is_reference = photo.decision == "accepted" and photo.role == "reference"
-        if is_reference != (photo.photo_id in references):
-            return False
-        if not set(photo.supported_by) <= references:
-            return False
-    return True
+    return all(
+        _record_is_consistent(photo, references) and _reading_is_consistent(photo)
+        for photo in reply.photos
+    )
+
+
+def _record_is_consistent(photo: PhotoReview, references: set[uuid.UUID]) -> bool:
+    """An accepted photo has a role that fits its shot and subject; a reference stands alone
+    and any other accepted photo names distinct references; a refusal has no role, support
+    or plate requirement."""
+    support = photo.supported_by
+    if len(support) != len(set(support)) or not set(support) <= references - {photo.photo_id}:
+        return False
+    if photo.decision != "accepted":
+        return photo.role == "none" and not support and not photo.plate_required
+    if photo.role == "none" or photo.action != "none":
+        return False
+    if photo.shot_type not in ROLE_SHOTS[photo.role]:
+        return False
+    if photo.role == "detail":
+        return photo.main_vehicle_count <= 1 and bool(support) and not photo.plate_required
+    if photo.main_vehicle_count != 1:
+        return False
+    return not support if photo.role == "reference" else bool(support)
+
+
+def _reading_is_consistent(photo: PhotoReview) -> bool:
+    """Digits come exactly with a readable plate, and only one main vehicle in an exterior or
+    a vehicle detail can have one."""
+    readable = photo.plate.visibility == "readable"
+    if readable != (photo.plate.digits is not None):
+        return False
+    return not readable or (photo.shot_type in PLATE_SHOTS and photo.main_vehicle_count == 1)
 
 
 def _plate_matches(photo: PhotoReview, plate: str) -> bool | None:
