@@ -25,10 +25,9 @@ from google_testkit import (
     sign_in_with_google,
     start_challenge,
 )
-from listing.models import Outbox, SignInChallenge, User, UserIdentity
+from listing.models import Outbox, ReturnIntent, SignInChallenge, User, UserIdentity
 from listing_testkit import sign_up
-from sqlalchemy import event, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine, event, func, select
 from tb_common.session import SESSION_COOKIE
 
 USER_CREATED = "user.created"
@@ -169,28 +168,50 @@ def test_b1_display_name_fallback_is_localized(client, google):
     assert resp.json()["display_name"] == "משתמש TurboBid"
 
 
+RACE_EMAIL = "dana.google@example.com"
+LOSING_SUBJECT, WINNING_SUBJECT = "google-subject-1", "another-subject"
+LOSER_CODE = {"email": "email_taken", "Google": "account_link_required"}
+RETURN_INTENT = {"action": "sell", "locale": "en", "text": "I want to sell my car 12-345-67"}
+
+
 @contextmanager
-def competing_registration_at_flush(compete: Callable[[], Any]) -> Iterator[list[Any]]:
-    """Runs `compete` to completion just before the Google registration flushes its new
-    user: the moment between the free-address check and the insert."""
+def competing_registration_at_insert(
+    engine: Engine, compete: Callable[[], Any]
+) -> Iterator[list[Any]]:
+    """Runs `compete` to completion just before the first registration inserts its user:
+    after that registration found the address free, before it takes it."""
     fired = threading.Event()
     results: list[Any] = []
 
-    def before_flush(session, flush_context, instances) -> None:
-        registering = any(
-            isinstance(row, User) and row.email == "dana.google@example.com" for row in session.new
-        )
-        if registering and not fired.is_set():
+    def before_execute(conn, cursor, statement, parameters, context, executemany) -> None:
+        inserting_user = statement.startswith(f"INSERT INTO {User.__table__.fullname} ")
+        if inserting_user and not fired.is_set():
             fired.set()
             with ThreadPoolExecutor(1) as pool:
                 results.append(pool.submit(compete).result(30))
 
-    event.listen(Session, "before_flush", before_flush)
+    event.listen(engine, "before_cursor_execute", before_execute)
     try:
         yield results
     finally:
-        event.remove(Session, "before_flush", before_flush)
+        event.remove(engine, "before_cursor_execute", before_execute)
     assert fired.is_set()
+
+
+@contextmanager
+def database_errors(engine: Engine) -> Iterator[list[BaseException]]:
+    """Every error the database raised meanwhile. An expected collision must not be one:
+    the server logs each failed statement with the values it rejected."""
+    raised: list[BaseException] = []
+
+    def record(context) -> None:
+        raised.append(context.original_exception)
+
+    event.listen(engine, "handle_error", record)
+    try:
+        yield raised
+    finally:
+        event.remove(engine, "handle_error", record)
 
 
 def _identity_subjects(db) -> list[str]:
@@ -198,45 +219,76 @@ def _identity_subjects(db) -> list[str]:
     return list(db.scalars(select(UserIdentity.subject)))
 
 
-@pytest.mark.parametrize("winner", ["email sign-up", "another Google account"])
+def _claimed_returns(db) -> int:
+    db.expire_all()
+    return db.scalar(
+        select(func.count()).select_from(ReturnIntent).where(ReturnIntent.user_id.is_not(None))
+    )
+
+
+def email_registration(browser) -> Callable[[], Any]:
+    body = {"email": RACE_EMAIL, "display_name": "Racer", "password": "password123"}
+    return lambda: browser.post("/api/v1/users", json=body)
+
+
+def google_registration(browser, google, subject: str) -> Callable[[], Any]:
+    challenge = start_challenge(browser)  # made up front, so only the callback races
+    credential = google.credential(challenge["nonce"], subject=subject)
+    return lambda: post_credential(browser, challenge, credential)
+
+
+@pytest.mark.parametrize(
+    ("loser", "winner"),
+    [
+        ("Google", "email"),
+        ("Google", "Google"),  # two Google accounts with one address
+        ("email", "email"),
+        ("email", "Google"),
+    ],
+)
 def test_b1_a_registration_race_at_the_insert_leaves_one_account(
-    client, google, db, make_client, caplog, winner
+    client, google, db, engine, make_client, caplog, loser, winner
 ):
     caplog.set_level(logging.DEBUG)
+
+    def registration(kind: str, browser, subject: str) -> Callable[[], Any]:
+        if kind == "email":
+            return email_registration(browser)
+        return google_registration(browser, google, subject)
+
     rival = make_client()  # made here: a test client is entered and left on one thread
-    rival_challenge = start_challenge(rival)
-    competitors = {
-        "email sign-up": lambda: rival.post(
-            "/api/v1/users",
-            json={
-                "email": "dana.google@example.com",
-                "display_name": "Winner",
-                "password": "password123",
-            },
-        ),
-        "another Google account": lambda: post_credential(
-            rival,
-            rival_challenge,
-            google.credential(rival_challenge["nonce"], subject="another-subject"),
-        ),
-    }
-    challenge = start_challenge(client)
-    credential = google.credential(challenge["nonce"])
-    with competing_registration_at_flush(competitors[winner]) as results:
-        loser = post_credential(client, challenge, credential)
-    assert results[0].status_code in (200, 201), results[0].text
-    _assert_failed(loser, "account_link_required")
-    assert loser.status_code == 409
-    for private in ("dana.google", "duplicate", "constraint", "users_email"):
-        assert private not in loser.text.lower()
+    compete = registration(winner, rival, WINNING_SUBJECT)
+    kept = client.post("/api/v1/sessions/return-intents", json=RETURN_INTENT, headers=ORIGIN)
+    assert kept.status_code == 201, kept.text
+    register = registration(loser, client, LOSING_SUBJECT)
+    retry = registration(loser, make_client(), LOSING_SUBJECT)
+    with database_errors(engine) as raised:
+        with competing_registration_at_insert(engine, compete) as results:
+            lost = register()
+        retried = retry()  # the losing address, or Google account, tries again later
+    won = results[0]
+    assert won.status_code in (200, 201), won.text
+    owner = db.scalar(select(User.id).where(User.email == RACE_EMAIL))
+    assert str(owner) == won.json()["id"]  # the competitor took the address
+    for resp in (lost, retried):
+        _assert_failed(resp, LOSER_CODE[loser])
+        assert resp.status_code == 409
+        for private in ("dana.google", "duplicate", "constraint", "users_email"):
+            assert private not in resp.text.lower()
     assert client.get("/api/v1/users/me").status_code == 401
-    expected_subjects = [] if winner == "email sign-up" else ["another-subject"]
+    expected_subjects = [WINNING_SUBJECT] if winner == "Google" else []
     assert _identity_subjects(db) == expected_subjects
     assert _counts(db) == (1, len(expected_subjects), 1)  # one account, one subscription
+    assert _claimed_returns(db) == 0  # the loser's waiting action is not claimed
+    assert raised == []
+    if winner == "Google":
+        again = sign_in_with_google(make_client(), google, subject=WINNING_SUBJECT)
+        assert again.status_code == 200
+        assert again.json()["id"] == won.json()["id"]
     for record in caplog.records:
         rendered = f"{record.getMessage()} {record.__dict__}"
-        assert credential not in rendered
-        assert "dana.google@example.com" not in rendered
+        assert RACE_EMAIL not in rendered
+        assert "eyJ" not in rendered  # no Google credential (a JWT) either
 
 
 @pytest.mark.parametrize(
