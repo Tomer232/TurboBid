@@ -46,6 +46,7 @@ interface OwnerReads {
   key: string;
   listingId: string;
   userId: string;
+  /** The owner read still waiting for its answer, if any. */
   current: AbortController | null;
   closed: boolean;
   removedDocuments: Set<string>;
@@ -138,8 +139,12 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
     const read = new AbortController();
     owner.current = read;
     const number = ++readsStarted.current;
+    const answered = () => {
+      if (owner.current === read) owner.current = null;
+    };
     return getSellerListing(listingId, read.signal).then(
       (fresh) => {
+        answered();
         if (read.signal.aborted || owner.closed) return;
         const showSnapshot = (listing: SellerListingDetailOut | ListingDetailOut) =>
           setSnapshot((current) => {
@@ -166,6 +171,7 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
         setFailedReloads(0);
       },
       (error: unknown) => {
+        answered();
         if (read.signal.aborted || owner.closed) return;
         const reason = problemOf(error);
         if (owner.private && accessLostBy(reason, true)) loseAccess(owner, reason);
@@ -265,6 +271,9 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
     if (change.kind === "removed") owner.removedDocuments.add(change.id);
     else if (owner.removedDocuments.has(change.document.id)) return;
     // Reads started before the write cannot overwrite the receipt or resurrect a removed file.
+    // One it interrupts is replaced by a read started now, after the write, so whatever was
+    // waiting for it, such as Submit after a photo write, still gets an answer.
+    const interrupted = owner.current !== null;
     owner.current?.abort();
     setSnapshot((current) => {
       if (!current || current.userId !== userId || current.listing.id !== listingId || !isSellerView(current.listing)) {
@@ -275,7 +284,7 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
         listing: { ...current.listing, documents: changedDocuments(current.listing.documents, change) },
       };
     });
-    if (live || (listing && isSellerView(listing) && listing.mileage_review)) void reload();
+    if (interrupted || live || (listing && isSellerView(listing) && listing.mileage_review)) void reload();
   }
 
   function publishGalleryWrites(owner: OwnerReads) {
