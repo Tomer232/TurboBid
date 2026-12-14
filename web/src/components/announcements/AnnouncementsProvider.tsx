@@ -13,6 +13,7 @@ import {
 } from "react";
 import { usePathname } from "@/i18n/navigation";
 import type { ListingLiveEvent } from "@/lib/live/events";
+import type { TabWatch } from "@/lib/watch/watch";
 import { liveFeed, PUBLICATIONS, type Feed, type FeedStatus, type VisibilitySource } from "@/lib/live/feed";
 import {
   announcementsReducer,
@@ -25,7 +26,6 @@ import {
   type AnnouncementAction,
   type AnnouncementMode,
   type AnnouncementState,
-  type ListingWatch,
   type ReadAnnouncement,
 } from "./announcement-state";
 import { readPublications, type PublicationsRead } from "./recent-publications";
@@ -38,7 +38,7 @@ export const POLL_INTERVAL_MS = 5_000;
 
 interface Announcements {
   state: AnnouncementState;
-  /** Matches only is offered once I supplies a watch. */
+  /** Matches only is offered once the visitor has approved a watch (056I). */
   watchAvailable: boolean;
   /** Some flow on the page would lose typed work on leaving: View asks first. */
   unsavedChanges: boolean;
@@ -47,6 +47,11 @@ interface Announcements {
   dismissBanner(): void;
   closeEntry(listingId: string): void;
   setMode(mode: AnnouncementMode): void;
+  /** 056I: turns on Matches only with approved chips. `person` is `state.person` from when the
+   * visitor asked: the watch is dropped if someone else uses the tab by the time it arrives. */
+  setWatch(watch: TabWatch, person: number): void;
+  /** Forgets the watch; Matches only falls back to All. */
+  clearWatch(): void;
 }
 
 interface Guards {
@@ -61,8 +66,6 @@ const GuardsContext = createContext<Guards | null>(null);
 
 interface AnnouncementsProviderProps {
   children: ReactNode;
-  /** I's one-question watch for this tab, or null for none. */
-  watch?: ListingWatch | null;
   /** The tab's live feed and visibility; tests pass stand-ins. */
   feed?: Feed;
   visibility?: VisibilitySource;
@@ -75,7 +78,6 @@ interface AnnouncementsProviderProps {
  * silence their own listing. Reads public data only; it writes nothing to any account. */
 export function AnnouncementsProvider({
   children,
-  watch = null,
   feed,
   visibility,
   tabChoices,
@@ -88,7 +90,6 @@ export function AnnouncementsProvider({
   const suppressed = useRef(new Map<string, number>());
   const pathname = usePathname();
   const pathnameRef = useLatest(pathname);
-  const watchRef = useLatest(watch);
   /** Server time minus tab time, from the last recent-list read: auctions end by the server. */
   const clockOffset = useRef(0);
   /** The tab has read the whole list once, here or before a reload: unseen cars are then missed. */
@@ -100,13 +101,13 @@ export function AnnouncementsProvider({
   const [feedStatus, setFeedStatus] = useState<FeedStatus>("idle");
 
   const wanted = useCallback(
-    (event: ListingLiveEvent, mode: AnnouncementMode) => {
+    (event: ListingLiveEvent, mode: AnnouncementMode, watch: TabWatch | null) => {
       const id = event.listing_id;
       // Someone already on that car's page, or a seller on their own success screen, needs no banner.
       const onItsPage = pathnameRef.current === `/listings/${id}`;
-      return !onItsPage && !suppressed.current.has(id) && passesFilter(event, mode, watchRef.current);
+      return !onItsPage && !suppressed.current.has(id) && passesFilter(event, mode, watch);
     },
-    [pathnameRef, watchRef],
+    [pathnameRef],
   );
 
   /** Reads every page newer than `since`, or the whole list, and applies it unless a newer
@@ -231,15 +232,17 @@ export function AnnouncementsProvider({
   const announcements = useMemo<Announcements>(
     () => ({
       state,
-      watchAvailable: watch !== null,
+      watchAvailable: state.watch !== null,
       unsavedChanges: unsaved > 0,
       listOpen,
       setListOpen,
       dismissBanner: () => dispatch({ type: "dismissBanner" }),
       closeEntry: (listingId) => dispatch({ type: "closeEntry", listingId }),
       setMode: (mode) => dispatch({ type: "setMode", mode }),
+      setWatch: (watch, person) => dispatch({ type: "watchSet", watch, person }),
+      clearWatch: () => dispatch({ type: "watchCleared" }),
     }),
-    [state, watch, unsaved, listOpen],
+    [state, unsaved, listOpen],
   );
 
   return (

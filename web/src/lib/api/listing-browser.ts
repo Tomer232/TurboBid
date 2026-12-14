@@ -276,6 +276,12 @@ export function findCars(text: string): Promise<FindOut> {
   return apiRequest(`${BASE}/listings/find`, { method: "POST", ...jsonBody({ text }) });
 }
 
+/** 056I: the words as a new-listing watch. The same parse and allowance as a search; nothing is
+ * searched or sold, and the answer's `watch` says what would be watched or why it cannot be. */
+export function findWatch(text: string): Promise<FindOut> {
+  return apiRequest(`${BASE}/listings/find`, { method: "POST", ...jsonBody({ text, purpose: "watch" }) });
+}
+
 // ---------- sell in chat (spec 024) ----------
 
 /** SL-4: one message of the sell chat. Nothing is written; the answer says what is still needed. */

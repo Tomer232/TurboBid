@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { control } from "@/lib/live/testkit";
+import { tabWatch } from "@/lib/watch/testkit";
 import { useHoldNewListings, useSuppressNewListing, useUnsavedChanges } from "./AnnouncementsProvider";
 import {
   AUDI,
@@ -213,8 +214,7 @@ describe("new-listing banner (056H)", () => {
 
   it("Matches only uses I's watch and warns about listings it cannot check", async () => {
     stubRecentPublications(recentBody([]));
-    const watch = { matches: (facts: { make_code: string | null }) => facts.make_code === "mazda" };
-    renderAnnouncements(harness, { watch });
+    renderAnnouncements(harness, { watch: tabWatch({ make_code: ["mazda"] }) });
     await streamReady(harness);
     const list = await openJustListed();
     fireEvent.click(within(list).getByRole("radio", { name: "Matches only" }));

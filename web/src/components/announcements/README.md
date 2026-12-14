@@ -7,11 +7,12 @@ flowchart LR
   F[liveFeed PUBLICATIONS] -->|listing.live| P[AnnouncementsProvider]
   R[GET live/publications] -->|start, reset, visible, 5 s poll| P
   P --> S[(tab storage<br/>cursor, seen IDs)]
-  P --> C[(page memory<br/>mode, closed IDs, owner)]
+  P --> C[(page memory<br/>mode, closed IDs, watch, owner)]
   P --> B[NewListingBanner]
   P --> J[JustListedMenu]
   H[useHoldNewListings<br/>useUnsavedChanges<br/>useSuppressNewListing] --> P
-  W[I: ListingWatch] --> P
+  Q[WatchControls<br/>WatchThisSearch] -->|approved TabWatch| P
+  Q -->|POST listings/find purpose=watch| A[listing-service]
 ```
 
 | File | Holds |
@@ -23,11 +24,15 @@ flowchart LR
 | `useProtectedActivity.ts` | Detects typing and open modal dialogs |
 | `NewListingBanner.tsx` | The banner and its polite live region |
 | `JustListedMenu.tsx` | The pull-open list and the All / Matches only / Mute choice |
+| `WatchControls.tsx` | 056I: the one optional question, its preview, refusals and failures, and the active watch's Edit and Clear |
+| `WatchThisSearch.tsx`, `WatchReview.tsx` | 056I: a ready search's own watch, previewed; the chips shared by both |
 | `ViewListingLink.tsx`, `PublicationSummary.tsx` | The localized link and the car in brief, shared by both |
 
 ## Mounting
 
 Wrap the localized shell in `AnnouncementsProvider` (inside the session and intl providers), render `NewListingBanner` once anywhere inside it, and put `JustListedMenu` in the header. Strings come from the `announcements` catalogue namespace.
+
+`WatchControls` (056I, `watch` namespace) is exported but not yet mounted: it belongs inside the Just listed panel, under the mode choice, once 056H's shell work there has landed. Until then its component tests drive it inside the provider. `WatchThisSearch` is already placed under a search's guidance in `SearchResults`; like the rest, it renders nothing until the shell wraps the page in the provider.
 
 ## Reading the recent list
 
@@ -49,11 +54,11 @@ The service answers newest first, 50 a page, with `next_page_token` for older en
 | Kept | Where | Survives |
 |---|---|---|
 | Cursor and the IDs of cars already seen | `sessionStorage`, key `turbobid.announcements.v1`, exactly `{cursor, seen}` | Navigation, remounts and a reload: public progress, so a reload never repeats old news |
-| Mode (All, Matches only, Mute) and closed cars, and the account that chose them | Memory, one record per page `document`, never on the server | Navigation, a locale change and a sign-in that remount the provider; not a reload |
+| Mode (All, Matches only, Mute), closed cars, 056I's watch (typed criteria and approved chips, never the words), and the account that chose them | Memory, one record per page `document`, never on the server | Navigation, a locale change and a sign-in that remount the provider; not a reload |
 
 - The choices follow one person (ADR 015, 056 Demo I). The same account, or a guest who signs in, keeps them. A sign-out or another account starts on All with nothing closed, and the recent list is read again without a banner.
 - Until the session check answers, or while it is unavailable, the tab shows the defaults. Choices from before a remount return only once their owner is confirmed.
-- After a reload nothing can prove who chose them, so the tab starts on All with nothing closed. No user ID, hash, watch or cookie is stored to make that provable.
+- After a reload nothing can prove who chose them, so the tab starts on All with nothing closed and no watch. No user ID, hash, watch or cookie is stored to make that provable.
 - Reading storage keeps only the allowed fields and rewrites the entry with them, so an older entry holding a user ID or choices loses them at once. An unreadable entry is removed; blocked storage, even a `sessionStorage` getter that throws, leaves the tab working without a memory of its progress.
 
 ## Hooks for other flows
@@ -64,4 +69,6 @@ All three are safe without the provider.
 - `useUnsavedChanges(active)`: View then asks before leaving.
 - `useSuppressNewListing(listingId)`: the seller's own success screen raises no public banner for that car.
 
-I passes its watch as `watch={{ matches(facts) }}` on the provider; Matches only is offered once it does.
+## Matches only (056I)
+
+`WatchControls` asks "What are you looking for?" once, through `findWatch` (`purpose=watch`, the search allowance), and shows the API's chips before anything changes. `readyWatch` accepts only criteria this client can enforce exactly; anything else is a failure, never a narrower or wider guess. `watchAdmits` (`lib/watch/watch.ts`) judges each first publication by its opening price and match facts in the reducer, with no request: conditions ANDed, a null fact never passes, fuel also matching `also_matches_fuel`. Matches only filters banners only; Just listed still lists every car. A watch asked for by one person is refused once another uses the tab (`person` in the state).

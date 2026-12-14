@@ -1,0 +1,442 @@
+{
+  "ready_en_audi_suv_2024_cap": {
+    "intent": "find",
+    "filters": {
+      "max_price": 150000,
+      "min_year": 2024,
+      "body_type": [
+        "suv"
+      ],
+      "make": "Audi"
+    },
+    "language": "en",
+    "ranking": "trust_only",
+    "results": [],
+    "more": [],
+    "watch": {
+      "status": "ready",
+      "criteria": {
+        "version": 1,
+        "body_type": [
+          "suv"
+        ],
+        "make_code": [
+          "audi"
+        ],
+        "min_year": 2024,
+        "max_price": 150000
+      },
+      "chips": {
+        "he": [
+          {
+            "key": "body_type",
+            "label": "רכב פנאי-שטח"
+          },
+          {
+            "key": "make_code",
+            "label": "אאודי"
+          },
+          {
+            "key": "min_year",
+            "label": "משנת 2024"
+          },
+          {
+            "key": "max_price",
+            "label": "עד 150,000 ₪"
+          }
+        ],
+        "en": [
+          {
+            "key": "body_type",
+            "label": "SUV"
+          },
+          {
+            "key": "make_code",
+            "label": "Audi"
+          },
+          {
+            "key": "min_year",
+            "label": "from 2024"
+          },
+          {
+            "key": "max_price",
+            "label": "up to ₪150,000"
+          }
+        ]
+      },
+      "reason": null,
+      "unsupported": [],
+      "message": null
+    }
+  },
+  "ready_he_audi_suv_2024_under": {
+    "intent": "find",
+    "filters": {
+      "max_price": 149999,
+      "min_year": 2024,
+      "body_type": [
+        "suv"
+      ],
+      "make": "אאודי"
+    },
+    "language": "he",
+    "ranking": "trust_only",
+    "results": [],
+    "more": [],
+    "watch": {
+      "status": "ready",
+      "criteria": {
+        "version": 1,
+        "body_type": [
+          "suv"
+        ],
+        "make_code": [
+          "audi"
+        ],
+        "min_year": 2024,
+        "max_price": 149999
+      },
+      "chips": {
+        "he": [
+          {
+            "key": "body_type",
+            "label": "רכב פנאי-שטח"
+          },
+          {
+            "key": "make_code",
+            "label": "אאודי"
+          },
+          {
+            "key": "min_year",
+            "label": "משנת 2024"
+          },
+          {
+            "key": "max_price",
+            "label": "עד 149,999 ₪"
+          }
+        ],
+        "en": [
+          {
+            "key": "body_type",
+            "label": "SUV"
+          },
+          {
+            "key": "make_code",
+            "label": "Audi"
+          },
+          {
+            "key": "min_year",
+            "label": "from 2024"
+          },
+          {
+            "key": "max_price",
+            "label": "up to ₪149,999"
+          }
+        ]
+      },
+      "reason": null,
+      "unsupported": [],
+      "message": null
+    }
+  },
+  "ready_en_exclusions": {
+    "intent": "find",
+    "filters": {
+      "body_type": [
+        "suv"
+      ],
+      "gearbox": "automatic",
+      "min_seats": 7
+    },
+    "language": "en",
+    "ranking": "trust_only",
+    "results": [],
+    "more": [],
+    "watch": {
+      "status": "ready",
+      "criteria": {
+        "version": 1,
+        "body_type": [
+          "suv"
+        ],
+        "exclude_make_code": [
+          "mercedes_benz"
+        ],
+        "exclude_fuel": [
+          "diesel",
+          "hybrid_diesel"
+        ],
+        "gearbox": "automatic",
+        "min_seats": 7
+      },
+      "chips": {
+        "he": [
+          {
+            "key": "body_type",
+            "label": "רכב פנאי-שטח"
+          },
+          {
+            "key": "gearbox",
+            "label": "אוטומטית"
+          },
+          {
+            "key": "min_seats",
+            "label": "לפחות 7 מושבים"
+          },
+          {
+            "key": "exclude_make_code",
+            "label": "בלי מרצדס"
+          },
+          {
+            "key": "exclude_fuel",
+            "label": "בלי דיזל, היברידית דיזל"
+          }
+        ],
+        "en": [
+          {
+            "key": "body_type",
+            "label": "SUV"
+          },
+          {
+            "key": "gearbox",
+            "label": "Automatic"
+          },
+          {
+            "key": "min_seats",
+            "label": "at least 7 seats"
+          },
+          {
+            "key": "exclude_make_code",
+            "label": "excluding Mercedes-Benz"
+          },
+          {
+            "key": "exclude_fuel",
+            "label": "excluding diesel, diesel hybrid"
+          }
+        ]
+      },
+      "reason": null,
+      "unsupported": [],
+      "message": null
+    }
+  },
+  "ready_en_models_and_fuels": {
+    "intent": "find",
+    "filters": {
+      "fuel": [
+        "petrol",
+        "hybrid_petrol"
+      ]
+    },
+    "language": "en",
+    "ranking": "trust_only",
+    "results": [],
+    "more": [],
+    "watch": {
+      "status": "ready",
+      "criteria": {
+        "version": 1,
+        "make_code": [
+          "kia",
+          "toyota"
+        ],
+        "model_family_code": [
+          "COROLLA",
+          "NIRO"
+        ],
+        "max_year": 2023,
+        "fuel": [
+          "petrol",
+          "hybrid_petrol"
+        ],
+        "min_price": 60000
+      },
+      "chips": {
+        "he": [
+          {
+            "key": "make_code",
+            "label": "קיה או טויוטה"
+          },
+          {
+            "key": "model_family_code",
+            "label": "דגם COROLLA או NIRO"
+          },
+          {
+            "key": "max_year",
+            "label": "עד שנת 2023"
+          },
+          {
+            "key": "fuel",
+            "label": "בנזין או היברידית בנזין"
+          },
+          {
+            "key": "min_price",
+            "label": "לפחות 60,000 ₪"
+          }
+        ],
+        "en": [
+          {
+            "key": "make_code",
+            "label": "Kia or Toyota"
+          },
+          {
+            "key": "model_family_code",
+            "label": "model COROLLA or NIRO"
+          },
+          {
+            "key": "max_year",
+            "label": "up to model year 2023"
+          },
+          {
+            "key": "fuel",
+            "label": "petrol or petrol hybrid"
+          },
+          {
+            "key": "min_price",
+            "label": "at least ₪60,000"
+          }
+        ]
+      },
+      "reason": null,
+      "unsupported": [],
+      "message": null
+    }
+  },
+  "refused_unsupported_en": {
+    "intent": "find",
+    "filters": {
+      "body_type": [
+        "suv"
+      ]
+    },
+    "language": "en",
+    "ranking": "trust_only",
+    "results": [],
+    "more": [],
+    "watch": {
+      "status": "refused",
+      "criteria": null,
+      "chips": null,
+      "reason": "unsupported",
+      "unsupported": [
+        "max_mileage_km",
+        "topic.reliability"
+      ],
+      "message": "A new-listing alert can only watch body type, make, model, year, fuel, gearbox, seats and opening price. It cannot watch: up to 80,000 km on the odometer. No listing evidence measures reliability."
+    }
+  },
+  "refused_unsupported_he_query": {
+    "intent": "find",
+    "filters": {
+      "body_type": [
+        "suv"
+      ]
+    },
+    "language": "he",
+    "ranking": "trust_only",
+    "results": [],
+    "more": [],
+    "watch": {
+      "status": "refused",
+      "criteria": null,
+      "chips": null,
+      "reason": "unsupported",
+      "unsupported": [
+        "query"
+      ],
+      "message": "התראה על מודעות חדשות עוקבת רק אחרי מרכב, יצרן, דגם, שנה, דלק, תיבת הילוכים, מושבים ומחיר פתיחה. אי אפשר לעקוב אחרי: “שקט לנסיעות ארוכות”."
+    }
+  },
+  "refused_ambiguous_en": {
+    "intent": "find",
+    "filters": {
+      "body_type": [
+        "suv"
+      ]
+    },
+    "language": "en",
+    "ranking": "trust_only",
+    "results": [],
+    "more": [],
+    "watch": {
+      "status": "refused",
+      "criteria": null,
+      "chips": null,
+      "reason": "ambiguous",
+      "unsupported": [],
+      "message": "What should 100 limit?"
+    }
+  },
+  "refused_unknown_make_he": {
+    "intent": "find",
+    "filters": {
+      "make": "וולקן"
+    },
+    "language": "he",
+    "ranking": "trust_only",
+    "results": [],
+    "more": [],
+    "watch": {
+      "status": "refused",
+      "criteria": null,
+      "chips": null,
+      "reason": "unknown_make",
+      "unsupported": [
+        "make"
+      ],
+      "message": "ההתראה לא מכירה את היצרן וולקן. כדאי לכתוב אותו כמו ברישוי, למשל טויוטה."
+    }
+  },
+  "refused_contradictory_en": {
+    "intent": "find",
+    "filters": {
+      "min_year": 2024
+    },
+    "language": "en",
+    "ranking": "trust_only",
+    "results": [],
+    "more": [],
+    "watch": {
+      "status": "refused",
+      "criteria": null,
+      "chips": null,
+      "reason": "contradictory",
+      "unsupported": [],
+      "message": "These conditions rule each other out, so no car could match."
+    }
+  },
+  "refused_empty_he": {
+    "intent": "find",
+    "filters": {},
+    "language": "he",
+    "ranking": "trust_only",
+    "results": [],
+    "more": [],
+    "watch": {
+      "status": "refused",
+      "criteria": null,
+      "chips": null,
+      "reason": "empty",
+      "unsupported": [],
+      "message": "כדאי לציין לפחות תנאי אחד למעקב, כמו מרכב, יצרן או תקציב."
+    }
+  },
+  "refused_sell_en": {
+    "intent": "find",
+    "filters": {},
+    "language": "en",
+    "ranking": "trust_only",
+    "results": [],
+    "more": [],
+    "watch": {
+      "status": "refused",
+      "criteria": null,
+      "chips": null,
+      "reason": "unsupported",
+      "unsupported": [
+        "intent.sell"
+      ],
+      "message": "An alert watches cars for sale. To sell a car of your own, choose Sell."
+    }
+  }
+}
