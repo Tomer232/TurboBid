@@ -95,6 +95,9 @@ SELL_INTENT = "sell"
 # 048 B072 (Tomer, 12 Dec 2026): a family car seats at least five, with no body type implied.
 FAMILY_CAR_SEATS = 5
 REQUIRED_FAMILY = UnsupportedRequest(topic="family", required=True)
+# 056I: a watch keeps only its normalized criteria, in the visitor's tab. Its request row
+# still counts toward the limits, so it holds this fixed marker in place of the words.
+WATCH_REQUEST_TEXT = "[watch]"
 
 
 # ---------- who is asking (FB-1, 056 Demo A) ----------
@@ -111,7 +114,8 @@ def open_find_request(
     """FB-1, as QA-2: check the limit and store the request, in one transaction. A signed-in
     user is counted by account; a guest by the guest quotas (056 Demo A), where a watch parse
     draws on the search allowance (056I). The request stays `failed` until results are
-    stored, so a request that dies midway reads as one."""
+    stored, so a request that dies midway reads as one. A watch's words are never stored,
+    not even for a request that fails."""
     settings = request.app.state.settings
     hashed = None
     if visitor is not None:
@@ -133,7 +137,7 @@ def open_find_request(
         id=uuid.uuid4(),
         user_id=visitor.id if visitor is not None else None,
         address_hash=hashed,
-        text=text,
+        text=WATCH_REQUEST_TEXT if purpose is Purpose.watch else text,
         status=FindStatus.failed.value,
         created_at=now,
     )
@@ -276,6 +280,16 @@ def results(
         )
         for card, (listing, _seller, seats) in zip(cards, ordered, strict=True)
     ]
+
+
+def store_watch_result(db: Session, find_request: FindRequest, language: str) -> None:
+    """056I: a watch request ends `ok` with no filters, results or ranking of its own words;
+    the parser's values can echo them, as an unknown make does."""
+    find_request.filters = {}
+    find_request.language = language
+    find_request.result_ids = []
+    find_request.status = FindStatus.ok.value
+    db.commit()
 
 
 def store_results(
@@ -517,7 +531,7 @@ def answer_watch_request(
     else:
         wanted, search, _family_seats_added = prepared_search(text, wanted, sports)
         watch = watch_of(search, wanted, clarification(search, wanted))
-    store_results(db, find_request, wanted, [], FindRanking.trust_only)
+    store_watch_result(db, find_request, wanted.language)
     log.info("find watch", extra={"status": watch.status, "reason": watch.reason})
     return FindOut(
         intent="find",
