@@ -19,7 +19,8 @@ import type { ListingEvent } from "@/lib/live/events";
  *   server's render, a Back to the cached page or a catch-up, none of them a new bid. Only the
  *   5 s fallback poll, while the feed is down, pulses a price it brings.
  * - Recovery and the fallback poll read the page's public lists again, all in one round
- *   (home-inventory): never a read per card and never a search.
+ *   (home-inventory): never a read per card and never a search. The poll runs only after a
+ *   live stream drops, so a page whose feed never connects keeps G3a's one round on return.
  * - Nothing reorders or removes a card: the lists decide which cars show and where. */
 
 export interface LiveCard {
@@ -49,6 +50,9 @@ const subscribers = new Set<() => void>();
 let version = 1;
 let pulseCount = 0;
 let feedStatus: FeedStatus = "idle";
+/** Whether the feed has been live since cards came on show. Only a stream that dropped is
+ * polled for; where none ever connects, the lists' own reads on return keep the cards. */
+let streamWasLive = false;
 let poller: ReturnType<typeof setInterval> | undefined;
 
 function notify(): void {
@@ -118,6 +122,7 @@ function release(entry: Entry, listingId: string, holder: symbol): void {
     entry.stopListening();
     clearTimeout(entry.pulseTimer);
     entries.delete(listingId);
+    if (entries.size === 0) streamWasLive = false;
     syncPoller();
   });
 }
@@ -125,7 +130,7 @@ function release(entry: Entry, listingId: string, holder: symbol): void {
 function offerSnapshot(entry: Entry, listing: ListingOut): void {
   if (listing === entry.card.listing) return;
   const next = applyListingSnapshot(entry.auction, listing);
-  const pollPulses = feedStatus === "reconnecting" && Date.now() - entry.createdAt >= POLL_INTERVAL_MS;
+  const pollPulses = poller !== undefined && Date.now() - entry.createdAt >= POLL_INTERVAL_MS;
   setAuction(entry, next, pollPulses ? pulsePrice(entry.auction, next) : null);
 }
 
@@ -167,13 +172,14 @@ function recover(reason: RecoveryReason): void {
 
 function setFeedStatus(status: FeedStatus): void {
   feedStatus = status;
+  if (status === "live") streamWasLive = true;
   syncPoller();
 }
 
-/** One poller for every card, only while the feed is down and the tab visible (the feed says
- * `paused` while hidden). */
+/** One poller for every card, only while a stream that was live is down and the tab visible
+ * (the feed says `paused` while hidden). */
 function syncPoller(): void {
-  const shouldPoll = feedStatus === "reconnecting" && entries.size > 0;
+  const shouldPoll = feedStatus === "reconnecting" && streamWasLive && entries.size > 0;
   if (shouldPoll && poller === undefined) {
     poller = setInterval(refreshShownLists, POLL_INTERVAL_MS);
   } else if (!shouldPoll && poller !== undefined) {

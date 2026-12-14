@@ -399,6 +399,16 @@ describe("recovery without a read per card (056 Demo G, G3a)", () => {
     expect(getListings).not.toHaveBeenCalled();
   });
 
+  it("G3a: a feed that never connects polls nothing, so a page keeps its one round of reads", async () => {
+    renderHome([car(KIA, 1)], [car(KIA, 1)]);
+    getListings.mockImplementation(async () => pageOf([car(KIA, 1, LATER)]));
+    act(() => stream().fail(0));
+
+    await act(async () => vi.advanceTimersByTime(30_000));
+
+    expect(getListings).not.toHaveBeenCalled();
+  });
+
   it("G3: a bid brought by the fallback poll is reflected within 6 s and pulses", async () => {
     const { rankedQuery } = renderHome([car(KIA, 1)], [car(SKODA, 1)]);
     goLive();
