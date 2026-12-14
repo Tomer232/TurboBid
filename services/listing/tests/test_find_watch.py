@@ -13,11 +13,21 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
+import httpx
 import pytest
+from agent.bedrock import BedrockClient, EmbeddingModel
+from agent.find_filters import router as find_filters_router
+from agent.query_cache import ExpiringCache
+from agent.tracing import Tracer
+from agent_testkit import DOCUMENT_MODEL_ID, MODEL_ID, FakeBedrockRuntime, FakeLangfuse
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from find_testkit import FakeFindAgent
+from listing.agent_client import AgentClient
 from listing.find import WATCH_REQUEST_TEXT
 from listing.find_criteria import Search
 from listing.find_watch import watch_of
@@ -580,6 +590,108 @@ def test_an_ordinary_search_still_keeps_its_words(client, agent: FakeFindAgent, 
         stored = db.scalars(select(FindRequest)).one()
     assert stored.text == f"SUV {SENTINEL}"
     assert stored.filters == {"body_type": ["suv"]} and stored.ranking == "trust_only"
+
+
+# ---------- a watch tells agent-service it is one ----------
+
+
+@pytest.fixture
+def traced_agent(app) -> Iterator[TracedAgent]:
+    """agent-service's real find route over a fake Bedrock runtime and a fake Langfuse,
+    reached through listing-service's own AgentClient; each request body is kept."""
+    agent = FastAPI()
+    agent.include_router(find_filters_router, prefix="/internal/v1")
+    langfuse, runtime = FakeLangfuse(), FakeBedrockRuntime()
+    agent.state.bedrock = BedrockClient(
+        runtime, Tracer(langfuse), EmbeddingModel(MODEL_ID, 8), sleep=lambda _seconds: None
+    )
+    agent.state.find_model_id = DOCUMENT_MODEL_ID
+    agent.state.find_filters_cache = ExpiringCache()
+    traced = TracedAgent(runtime, langfuse, agent.state.find_filters_cache, [])
+    with TestClient(agent) as internal:
+
+        def forward(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            traced.bodies.append(body)
+            response = internal.post(request.url.path, json=body)
+            return httpx.Response(response.status_code, content=response.content)
+
+        bridge = AgentClient("http://agent.test", 5, transport=httpx.MockTransport(forward))
+        original, app.state.agent_client = app.state.agent_client, bridge
+        try:
+            yield traced
+        finally:
+            app.state.agent_client = original
+            bridge.close()
+
+
+@dataclass
+class TracedAgent:
+    runtime: FakeBedrockRuntime
+    langfuse: FakeLangfuse
+    cache: ExpiringCache
+    bodies: list[dict[str, Any]]
+
+    def reply(self, times: int = 1) -> None:
+        conditions = json.dumps({"body_type": ["suv"]})
+        reply = {"conditions": conditions, "query": "", "language": "en"}
+        self.runtime.replies = [{**reply, "intent": "find"}] * times
+
+    def traced(self) -> str:
+        def observed(observation: Any) -> list[Any]:
+            values = [observation.started, *observation.updates]
+            for child in observation.children:
+                values += observed(child)
+            return values
+
+        return repr([observed(observation) for observation in self.langfuse.observations])
+
+
+def test_i5_a_search_sends_the_old_body_and_a_watch_names_its_purpose(client, agent: FakeFindAgent):
+    agent.filters = {"body_type": ["suv"]}
+
+    assert ask(client, f"SUV {SENTINEL}", "search").status_code == 200
+    assert ask(client, f"SUV {SENTINEL}").status_code == 200
+
+    search, watch = agent.filter_requests
+    assert search == {"text": f"SUV {SENTINEL}"}
+    assert watch == {"text": f"SUV {SENTINEL}", "purpose": "watch"}
+
+
+def test_i5_a_watch_reaches_agent_service_as_a_watch_and_is_kept_nowhere(
+    client, traced_agent: TracedAgent, engine, caplog
+):
+    caplog.set_level(logging.DEBUG)
+    traced_agent.reply(times=2)
+
+    for _ in range(2):
+        response = ask(client, f"SUV {SENTINEL}", **forwarded(VENUE))
+        assert response.status_code == 200, response.text
+        assert response.json()["watch"]["status"] == "ready"
+
+    assert traced_agent.bodies == [{"text": f"SUV {SENTINEL}", "purpose": "watch"}] * 2
+    assert len(traced_agent.runtime.message_calls) == 2  # never answered from the cache
+    assert SENTINEL in json.dumps(traced_agent.runtime.message_calls[0]["messages"])
+    assert len(traced_agent.cache) == 0
+    assert SENTINEL not in traced_agent.traced()
+    assert logged(caplog, SENTINEL) == []
+    assert kept_anywhere(engine, SENTINEL) == []
+    with Session(engine) as db:
+        assert db.scalars(select(GuestQuotaEvent.purpose)).all() == ["watch", "watch"]
+
+
+def test_a_search_through_agent_service_is_traced_and_remembered_as_before(
+    client, traced_agent: TracedAgent
+):
+    traced_agent.reply()
+
+    for _ in range(2):
+        assert ask(client, f"SUV {SENTINEL}", "search").status_code == 200
+
+    assert traced_agent.bodies == [{"text": f"SUV {SENTINEL}"}] * 2
+    assert len(traced_agent.runtime.message_calls) == 1
+    assert len(traced_agent.cache) == 1
+    assert SENTINEL in traced_agent.traced()
 
 
 # ---------- ADR 015 fuel parity over F's fixture ----------

@@ -31,6 +31,7 @@ from listing.schemas import (
     CardRankResults,
     FindFiltersRequest,
     FindFiltersResult,
+    FindPurpose,
     ListingTextFacts,
     ListingTextOut,
     MyCar,
@@ -89,10 +90,11 @@ class AgentClient:
     def answer(self, request: AnswerRequest) -> AnswerResult:
         return self._post(ANSWERS_PATH, request, AnswerResult)
 
-    def find_filters(self, text: str) -> FindFiltersResult:
+    def find_filters(self, text: str, purpose: FindPurpose = "search") -> FindFiltersResult:
         """FB-8: `503 find_unavailable` and `502 find_model_invalid` both raise
         AgentUnavailable; the visitor can only retry either way."""
-        return self._post(FIND_FILTERS_PATH, FindFiltersRequest(text=text), FindFiltersResult)
+        request = FindFiltersRequest(text=text, purpose=purpose)
+        return self._post(FIND_FILTERS_PATH, request, FindFiltersResult)
 
     def rank_listing_cards(
         self,
