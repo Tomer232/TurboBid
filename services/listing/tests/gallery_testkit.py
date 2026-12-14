@@ -79,6 +79,9 @@ class FakeReviewer:
 
     decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
     paint: dict[str, Any] | None = None
+    # The photos `paint` was seen in, by ID. The reply cites them by their position in the
+    # request, as the model does, whatever order the request sent them in.
+    paint_photos: list[str] | None = None
     fail: bool = False
     calls: list[GalleryReviewIn] = field(default_factory=list)
     # Runs inside the call, after it is recorded and before the reply: lets a test change
@@ -106,11 +109,19 @@ class FakeReviewer:
             ],
             "photos": records,
             "limitations": [],
-            "paint_evidence": self.paint or UNUSABLE_PAINT,
+            "paint_evidence": self._paint_evidence(ids),
         }
         if self.edit is not None:
             self.edit(reply)
         return GalleryReviewOut.model_validate(reply)
+
+    def _paint_evidence(self, sent: list[str]) -> dict[str, Any]:
+        if self.paint is None:
+            return UNUSABLE_PAINT
+        if self.paint_photos is None:
+            return self.paint
+        indices = [sent.index(photo_id) + 1 for photo_id in self.paint_photos]
+        return {**self.paint, "photo_indices": indices}
 
 
 def enable_gallery_review(app, **overrides: Any):

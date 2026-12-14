@@ -417,16 +417,34 @@ def test_licence_addition_correction_and_replacement_follow_the_effective_colour
     assert len(reviewer.calls) == calls
 
 
+@pytest.mark.parametrize(
+    "exterior_of", [min, max], ids=["exterior_has_the_lower_id", "exterior_has_the_higher_id"]
+)
 def test_colour_check_waits_for_the_pending_gallery_review_of_the_same_evidence(
-    app, client, add_vehicle, reviewer, db, monkeypatch
+    app, client, add_vehicle, reviewer, db, monkeypatch, exterior_of
 ):
     def no_competing_call(_body):
         raise AssertionError("C-20 must reuse the pending gallery review")
 
     monkeypatch.setattr(app.state.agent_client, "review_colour", no_competing_call)
-    reviewer.paint = USABLE_WHITE
-    listing_id, ids, licence = _live_with_licence(client, add_vehicle, reviewer)
+    listing_id = _draft(client, add_vehicle)
+    licence = add_document(client, listing_id, pdf_bytes()).json()["id"]
+    _store_licence(client, licence, "לבן")
+    ids = _photos(client, listing_id, 2)
+    # Photos are sent in ID order, so the exterior is first or second in the request
+    # depending on its random ID; the paint must still be credited to that photo.
+    exterior = exterior_of(ids)
+    [detail] = [photo_id for photo_id in ids if photo_id != exterior]
+    reviewer.decisions[detail] = accepted_detail(exterior)
+    reviewer.paint, reviewer.paint_photos = USABLE_WHITE, [exterior]
+    review = _reviewed(client, listing_id)
+    if ids[0] != exterior:
+        assert reorder(client, listing_id, review, [exterior, detail]).status_code == 200
+    _go_live(client, listing_id)
+    sent = [str(photo.photo_id) for photo in reviewer.calls[-1].photos]
+    assert sent == sorted(ids)
     calls = len(reviewer.calls)
+
     assert client.delete(f"/api/v1/listings/{listing_id}/documents/{licence}").status_code == 204
     evaluate = f"/internal/v1/listings/{listing_id}/evaluate"
     # What the worker runs after the document change, while the gallery review is queued.
@@ -437,8 +455,9 @@ def test_colour_check_waits_for_the_pending_gallery_review_of_the_same_evidence(
     # The colour check is told the paint it waited for is there.
     assert len(_events(db, PHOTOS_CHANGED)) == photo_events + 1
     assert client.post(evaluate, params={"review_colour": True}).status_code == 200
-    colour = client.get(f"/api/v1/listings/{listing_id}").json()["colour_check"]
-    assert colour["photos"] == {"label": "white", "photo_ids": [ids[0]]}
+    listing = client.get(f"/api/v1/listings/{listing_id}").json()
+    assert listing["colour_check"]["photos"] == {"label": "white", "photo_ids": [exterior]}
+    assert [photo["id"] for photo in listing["photos"]] == [exterior, detail]
     assert len(reviewer.calls) == calls + 1
 
 
