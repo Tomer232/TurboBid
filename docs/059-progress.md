@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Registration collision recovery
+
+The Opus 5.5 medium Builder reached the usage limit after writing tests on `358a30c`. No application edits were present. The original checkout is intact. Preserved only the change to `services/listing/tests/test_google_sign_in.py` as `C:/Users/Solo 25/.t3/scratch/turbobid-056b-race-recovery-358a30c/registration-tests.patch`. SHA-256 `14a0ec369c6788271486dc5c0730618fa94b8be9655b8e4426a956bf867126a8`. Verified that the patch applies cleanly to the base and reverses cleanly against the modified test file.
+
+Independent test run on isolated Postgres 16 with fake Google. All four pairings of email and Google winner and loser failed at the database error assertion. The local database log contained four unique-email violations, four fixture address disclosures and four user INSERT statements. The same-subject simultaneous callback control passed. The scratch cluster was stopped. The test file needs a Builder commit together with the [server correction](specs/056/B-google.md).
+
+One-time resumption scheduled here for 03:51 Israel time on 14 December after the 03:50 reset. Keep Opus 5.5 medium and start from `358a30c`. Combine the verified server correction with `c994fed` and advance to 059E after acceptance. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
 ### 14 December · Batch 3 browser accepted locally
 
 Combined the discarded return fix `47d5915` and shared notice `e0f17a4` with `96b935a`. The resulting local candidate is `c994fed`, tree `e8b8b0e1e2190aabcb5928cefd7d8a398b4b0665`. All ten changed files are under web. Services, libraries and contracts are unchanged.

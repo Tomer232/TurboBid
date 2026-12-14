@@ -23,7 +23,7 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 | Owner | Remaining acceptance |
 |---|---|
-| B server | Account binding, cleanup, availability and typed registration collisions passed. On `358a30c`, handle email collisions without exposing the address in Postgres logs. Verify one winner and a clean database log. |
+| B server | Opus 5.5 medium retry scheduled for 03:51 Israel time on 14 December. Use the [preserved tests](059-progress.md) with `358a30c`. All four competing email and Google registrations logged the fixture address. Require one winner and zero unique-email errors or fixture addresses in the fresh database log. |
 | B browser | Accepted `47d5915` and `e0f17a4` together on `c994fed`. Standard build, 135 unit and 62 Chromium checks passed. Keep one notice before both registration actions and retain the email description through 061G. |
 | F2 | Accepted locally at `114f598`. All 62 independent lifecycle, load, cleanup and replay checks passed. Preserve prompt shutdown during pruning. |
 | F3 and F4 | Strict 30-minute local F3 passed at `849b218`. Repeat delivery and resource checks in M8 on the integrated and redesigned builds. F4 needs the deployed proxy and separate devices when live work resumes. |
