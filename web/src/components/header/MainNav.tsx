@@ -20,7 +20,7 @@ const LINKS = [
 // The current link stands on a 2px ink rule; the others show a hairline one on hover.
 const CURRENT_LINK = "aria-[current=page]:border-ink aria-[current=page]:text-ink";
 
-// SH-2: under 700px the links sit behind the menu button, in a panel under the header.
+// SH-2: under 768px the links sit behind the menu button, in a panel under the header.
 const OPEN_PANEL =
   "max-md:absolute max-md:inset-x-0 max-md:top-full max-md:z-2 max-md:flex-col max-md:items-stretch max-md:gap-0 max-md:border-b max-md:border-ink max-md:bg-surface-0 max-md:px-4 max-md:py-2";
 
@@ -59,9 +59,9 @@ function NavLinks({ current }: { current: Section | null }) {
             href={href}
             aria-current={section === current ? "page" : undefined}
             className={cn(
-              "border-b-2 border-transparent py-1.75 font-semibold whitespace-nowrap text-ink-soft no-underline hover:border-line hover:text-ink",
+              "touch-target relative border-b-2 border-transparent py-1.75 font-semibold whitespace-nowrap text-ink-soft no-underline hover:border-line hover:text-ink",
               CURRENT_LINK,
-              open && "max-md:py-2",
+              open && "max-md:py-2.5",
             )}
             onClick={close}
           >
@@ -78,7 +78,7 @@ function NavLinksWithQuery() {
   return <NavLinks current={sectionOf(pathname, useSearchParams().get("status"))} />;
 }
 
-/** SH-1, SH-2: the three site links, the current one marked; under 700px they sit behind a
+/** SH-1, SH-2: the three site links, the current one marked; under 768px they sit behind a
  * menu button. */
 export function MainNav() {
   return (

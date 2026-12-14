@@ -15,7 +15,7 @@ const AUTH_PAGES = new Set(["/sign-in", "/sign-up"]);
 const SignedInMenu = dynamic(() => import("./SignedInMenu").then((module) => module.SignedInMenu));
 
 const SIGN_IN_LINK =
-  "inline-flex min-h-10.5 items-center rounded-sm bg-ink px-4 font-semibold whitespace-nowrap text-surface-0 no-underline hover:bg-ink-soft hover:text-surface-0";
+  "touch-target relative inline-flex min-h-10.5 items-center rounded-sm bg-ink px-4 font-semibold whitespace-nowrap text-surface-0 no-underline hover:bg-ink-soft hover:text-surface-0";
 
 function SignInLink({ search }: { search: string }) {
   const t = useTranslations("header");
