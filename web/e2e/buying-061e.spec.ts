@@ -534,3 +534,52 @@ test("061H U7.1: at 320px a two-line notice raises the scroll padding and the pa
   const lastCard = page.locator("#all-auctions article").last();
   expect((await lastCard.boundingBox())!.y + (await lastCard.boundingBox())!.height).toBeLessThanOrEqual(top);
 });
+
+const FAILED_PHOTO = {
+  "404": { status: 404, contentType: "application/problem+json", body: "{}" },
+  "decode failure": { status: 200, contentType: "image/png", body: "not an image" },
+} as const;
+
+/** Images on screen that the browser tried and could not show: a broken icon. */
+function visibleBrokenImages(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll("img")]
+      .filter((image) => image.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+      .filter((image) => image.complete && image.naturalWidth === 0)
+      .map((image) => image.src),
+  );
+}
+
+for (const locale of LOCALES) {
+  for (const [failure, answer] of Object.entries(FAILED_PHOTO)) {
+    test(`U4.2b: ${locale}: a cover that fails (${failure}) beside working photos shows the fallback once; the viewer reaches the rest`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const photoRequests = new Map<string, number>();
+      let failedCover = "";
+      await page.route("**/listings/*/photos/**", (route) => {
+        const url = new URL(route.request().url()).pathname;
+        photoRequests.set(url, (photoRequests.get(url) ?? 0) + 1);
+        failedCover ||= url;
+        return url === failedCover ? route.fulfill(answer) : route.continue();
+      });
+      await page.goto(`/${locale}/listings/${LISTING_IDS.live}`);
+      await page.waitForLoadState("networkidle");
+
+      const fallback = text(locale, "card.no_photo");
+      const cover = page.getByRole("button", { name: `${text(locale, "listing.photo_alt").replace("{number}", "1").replace("{count}", "5")} ${fallback}` });
+      await expect(cover).toBeVisible();
+      expect(await visibleBrokenImages(page)).toEqual([]);
+      await expect(page.locator("main button img")).toHaveCount(4);
+
+      await cover.click();
+      const viewer = page.getByRole("dialog");
+      await expect(viewer.getByText(fallback)).toBeVisible();
+      await page.keyboard.press(locale === "he" ? "ArrowLeft" : "ArrowRight");
+      await expect(viewer.locator("img")).toBeVisible();
+      expect(await visibleBrokenImages(page)).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(cover).toBeFocused();
+      expect(photoRequests.get(failedCover)).toBe(1);
+    });
+  }
+}
