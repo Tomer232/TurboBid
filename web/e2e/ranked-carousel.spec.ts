@@ -206,12 +206,41 @@ function badgeButton(region: Locator, name: "seller" | "car"): Locator {
   return region.getByRole("button").filter({ has: region.page().locator(`[data-badge-mark="${name}"]`) });
 }
 
-/** The open tip says only this badge's items, never the other badge's. */
+/** The open tip says only this badge's items, never the other badge's, and covers nothing. */
 async function expectOnlyTip(region: Locator, locale: keyof typeof TIPS, name: "seller" | "car") {
   const tip = region.getByRole("tooltip");
   await expect(tip).toHaveCount(1);
   for (const item of TIPS[locale][name]) await expect(tip).toContainText(item);
   for (const item of TIPS[locale][name === "seller" ? "car" : "seller"]) await expect(tip).not.toContainText(item);
+  await expectTipCoversNothing(region, name);
+}
+
+/** U3.2a: the open tip stays in the viewport and clear of the car's name, its mileage and
+ * gearbox, and every other control: the other mark, the two ways in, the carousel's arrows. */
+async function expectTipCoversNothing(region: Locator, name: "seller" | "car") {
+  const tip = (await region.getByRole("tooltip").boundingBox())!;
+  expect(tip.x).toBeGreaterThanOrEqual(0);
+  expect(tip.x + tip.width).toBeLessThanOrEqual(region.page().viewportSize()!.width);
+  const avoided = await region.evaluate((root, own) => {
+    const carLink = root.querySelector("h1 a")!;
+    // The car's link is stretched over the whole masthead; only its words count.
+    const words = [carLink, root.querySelector("h1 + p")!].flatMap((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return Array.from(range.getClientRects());
+    });
+    const controls = Array.from(root.querySelectorAll("a, button"))
+      .filter((control) => control !== carLink && !control.querySelector(`[data-badge-mark="${own}"]`))
+      .map((control) => control.getBoundingClientRect());
+    return [...words, ...controls]
+      .filter((box) => box.width > 0)
+      .map(({ x, y, width, height }) => ({ x, y, width, height }));
+  }, name);
+  for (const box of avoided) {
+    const across = Math.min(tip.x + tip.width, box.x + box.width) - Math.max(tip.x, box.x);
+    const down = Math.min(tip.y + tip.height, box.y + box.height) - Math.max(tip.y, box.y);
+    expect(across <= 0.5 || down <= 0.5, `the ${name} tip covers ${JSON.stringify(box)}`).toBe(true);
+  }
 }
 
 /** Two separate 44px targets that do not overlap, and no sideways scroll. */
@@ -276,6 +305,25 @@ test.describe("059B B3: badge tips by mouse and keyboard", () => {
         await expect(page).toHaveURL(`/${locale}`);
       });
     }
+  }
+});
+
+test.describe("061D U3.2a: one tip when mouse and keyboard point at different marks", () => {
+  for (const locale of ["en", "he"] as const) {
+    test(`${locale} at 390px: the mark focused last shows its tip alone`, async ({ page, request }) => {
+      await resetApi(request, { disclosure: "audi" });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(`/${locale}`);
+      const region = masthead(page, locale);
+      await hoverAt(page, badgeButton(region, "seller"));
+      await expectOnlyTip(region, locale, "seller");
+      await badgeButton(region, "car").focus();
+      await expectOnlyTip(region, locale, "car");
+      await hoverAt(page, badgeButton(region, "car"));
+      await hoverAt(page, badgeButton(region, "seller"));
+      await expectOnlyTip(region, locale, "seller");
+    });
   }
 });
 
