@@ -18,6 +18,10 @@ import { AwaitingReplies } from "./AwaitingReplies";
 import { CarQuestions } from "./CarQuestions";
 import { QuestionsSection } from "./QuestionsSection";
 
+// These tests count and order the page's requests for replies and removals. The seller's read of
+// their private suggestions has its own tests in BuyerAnswers.test.tsx (059D BA-4).
+vi.mock("./useSellerSuggestions", () => ({ useSellerSuggestions: () => new Map() }));
+
 const NOW = Date.parse("2026-12-05T10:00:00Z");
 const LISTING = liveListing(NOW);
 const BUYER: UserOut = { id: "7d1c3f3e-0000-4000-8000-000000000002", display_name: "Avi Buyer", locale: "en" };
@@ -123,13 +127,12 @@ describe("the Q&A list (Q-5.a)", () => {
     expect(document.querySelector("b, img")).toBeNull();
   });
 
-  it("AC-31: not provided is worded in the question's language, with the document that would answer", () => {
+  it("AC-31 / 059D D3: not provided is worded in the question's language, without the document that would answer", () => {
     renderSection({ locale: "en" });
     const notProvided = itemOf(QUESTION_IDS.notProvided).querySelector<HTMLElement>("[lang]");
     expect(notProvided).toHaveAttribute("lang", "he");
     expect(notProvided).toHaveAttribute("dir", "rtl");
-    expect(notProvided).toHaveTextContent("המסמכים של המודעה לא עונים על זה. השאלה נשלחה למוכר.");
-    expect(notProvided).toHaveTextContent("מסמך שיענה על השאלה: דוח תביעות ביטוח.");
+    expect(notProvided?.textContent).toBe("אין מידע במודעה. נשלח למוכר.");
   });
 
   it("AC-31: an English question on the Hebrew page is worded in English", () => {
@@ -137,14 +140,12 @@ describe("the Q&A list (Q-5.a)", () => {
     renderSection({ questions: [english], locale: "he" });
     const notProvided = questionItems()[0].querySelector<HTMLElement>("[lang]");
     expect(notProvided).toHaveAttribute("lang", "en");
-    expect(notProvided).toHaveTextContent(
-      "This listing's documents do not answer this. The question was sent to the seller. A document that would answer it: Inspection report.",
-    );
+    expect(notProvided?.textContent).toBe("This listing doesn't say. Sent to the seller.");
   });
 
   it("AC-31: without a suggested document, only that it was sent to the seller", () => {
     renderSection({ questions: [askedQuestion("not_provided")] });
-    expect(questionItems()[0]).toHaveTextContent("The question was sent to the seller.");
+    expect(questionItems()[0]).toHaveTextContent("Sent to the seller.");
     expect(questionItems()[0]).not.toHaveTextContent("would answer");
   });
 
@@ -159,8 +160,8 @@ describe("the Q&A list (Q-5.a)", () => {
 
 describe.each(["en", "he"] as const)("document suggestions on the %s listing page (spec 008 QA-9)", (locale) => {
   it.each([
-    ["not_provided", "en", "This listing's documents do not answer this. The question was sent to the seller."],
-    ["not_provided", "he", "המסמכים של המודעה לא עונים על זה. השאלה נשלחה למוכר."],
+    ["not_provided", "en", "This listing doesn't say. Sent to the seller."],
+    ["not_provided", "he", "אין מידע במודעה. נשלח למוכר."],
     ["partly_answered", "en", "The part not answered was sent to the seller."],
     ["partly_answered", "he", "החלק שלא נענה נשלח למוכר."],
     ["accepted_by_seller", "en", "The seller did not add an answer to this part."],
@@ -564,10 +565,9 @@ describe("a question the sources answer in part (spec 031)", () => {
     const note = within(item).getByTestId("unanswered-note");
     expect(note).toHaveTextContent("Assistant's note");
     expect(within(note).getByText(NOTE)).toHaveAttribute("lang", "en");
-    expect(item).toHaveTextContent(
-      "The part not answered was sent to the seller. A document that would answer it: Inspection report.",
-    );
-    expect(item).not.toHaveTextContent("do not answer this");
+    expect(item).toHaveTextContent("The part not answered was sent to the seller.");
+    expect(item).not.toHaveTextContent("would answer");
+    expect(item).not.toHaveTextContent("doesn't say");
     const text = item.textContent ?? "";
     expect(text.indexOf("rear bumper")).toBeLessThan(text.indexOf(NOTE));
     expect(text.indexOf(NOTE)).toBeLessThan(text.indexOf("The part not answered"));
@@ -976,9 +976,8 @@ describe("publishing a partial answer as it is (spec 034)", () => {
     const [item] = questionItems();
     expect(item.querySelector("li[data-kind=document]")).toHaveTextContent("Insurance claims report, page 2");
     expect(within(item).getByTestId("unanswered-note")).toHaveTextContent("Assistant's note");
-    expect(item).toHaveTextContent(
-      "The seller did not add an answer to this part. A document that would answer it: Inspection report.",
-    );
+    expect(item).toHaveTextContent("The seller did not add an answer to this part.");
+    expect(item).not.toHaveTextContent("would answer");
     expect(within(item).queryByRole("button")).toBeNull();
     expect(within(item).queryByRole("textbox")).toBeNull();
   });
@@ -1012,7 +1011,7 @@ describe("publishing a partial answer as it is (spec 034)", () => {
     renderSection();
     expect(within(itemOf(QUESTION_IDS.answered)).getByTestId("cited-answer")).not.toHaveClass("bg-verified-tint");
     expect(screen.queryByTestId("unanswered-part")).toBeNull();
-    const notice = within(itemOf(QUESTION_IDS.notProvided)).getByText(/השאלה נשלחה למוכר/);
+    const notice = within(itemOf(QUESTION_IDS.notProvided)).getByText(/נשלח למוכר/);
     expect(notice).toHaveAttribute("data-slot", "alert");
   });
 

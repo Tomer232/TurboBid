@@ -26,7 +26,7 @@ interface QuestionsSectionProps {
 export function QuestionsSection({ sellerId, documents, facts }: QuestionsSectionProps) {
   const t = useTranslations("questions");
   const { user } = useSession();
-  const { questions, replaceQuestion, dropQuestion, live } = useListingQuestions();
+  const { questions, replaceQuestion, dropQuestion, live, sellerSuggestions } = useListingQuestions();
   const [step, setStep] = useState(0);
   const factSources = indexFactSources(documents, facts);
   const isSeller = user?.id === sellerId;
@@ -59,6 +59,7 @@ export function QuestionsSection({ sellerId, documents, facts }: QuestionsSectio
               key={question.id}
               question={question}
               factSources={factSources}
+              suggestedDocumentType={sellerSuggestions.get(question.id) ?? null}
               canReply={isSeller}
               canEditReply={isSeller && live}
               canRemove={mayRemove(question)}

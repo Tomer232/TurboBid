@@ -1160,6 +1160,7 @@
     "asked_by": "Asked by <foreign>{name}</foreign>, <ltr>{date}</ltr>",
     "answered_from_sources": "Answered from this listing's sources",
     "assistant_note": "Assistant's note",
+    "seller_suggestion": "Only you see this. A document that would answer it: {type}.",
     "seller_statement": "Seller's statement, not verified",
     "source_document_unknown": "The seller's document",
     "source_badge": "TurboBid's checks",
@@ -1202,10 +1203,10 @@
     "fewer_sources": "Fewer sources"
   },
   "question_language": {
-    "not_provided": "This listing's documents do not answer this. The question was sent to the seller.",
+    "not_provided": "This listing doesn't say.",
     "rest_sent_to_seller": "The part not answered was sent to the seller.",
     "seller_added_nothing": "The seller did not add an answer to this part.",
-    "would_answer": "A document that would answer it: {type}."
+    "sent_to_seller": "Sent to the seller."
   },
   "document_facts": {
     "groups": {

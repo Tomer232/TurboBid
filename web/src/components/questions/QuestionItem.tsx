@@ -7,11 +7,12 @@ import { BIDI_TAGS } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
-import type { QuestionOut } from "@/lib/api/types";
+import type { DocumentType, QuestionOut } from "@/lib/api/types";
 import { Answer } from "./Answer";
 import { EditReplyForm } from "./EditReplyForm";
 import { NotProvided } from "./NotProvided";
 import { RemoveQuestion } from "./RemoveQuestion";
+import { SellerSuggestion } from "./SellerSuggestion";
 import { ReplyForm } from "./ReplyForm";
 import { SellerReply } from "./SellerReply";
 import { TranslatableText } from "./TranslatableText";
@@ -25,6 +26,9 @@ export function questionAnchor(questionId: string): string {
 interface QuestionItemProps {
   question: QuestionOut;
   factSources: Map<string, FactSource>;
+  /** 059D BA-4: the document that would answer, from the seller's private awaiting-reply
+   * route; the public question always carries null. */
+  suggestedDocumentType: DocumentType | null;
   /** True for the listing's seller: a question waiting for a reply gets a reply box. */
   canReply: boolean;
   /** Spec 033 QM-10: true for the seller of a live listing; their reply gets Edit reply. */
@@ -45,10 +49,13 @@ interface QuestionItemProps {
  * cited sentences and the note on what is still unanswered, then, once the seller replies,
  * the cited sentences and the reply. Spec 033: the seller edits their reply in place, and the
  * seller or the asker removes the question. Spec 034: the seller may publish a partly answered
- * question as it is; the cited part and the unanswered part are then told apart by colour. */
+ * question as it is; the cited part and the unanswered part are then told apart by colour.
+ * 059D BA-4: only the seller, on a question waiting for a reply, sees which document would
+ * answer it. */
 export function QuestionItem({
   question,
   factSources,
+  suggestedDocumentType,
   canReply,
   canEditReply,
   canRemove,
@@ -101,13 +108,13 @@ export function QuestionItem({
           <UnansweredNote
             note={question.unanswered_note}
             language={question.language}
-            suggestedDocumentType={question.suggested_document_type}
             publishedAsIs={question.status === "accepted_by_seller"}
           />
         )}
         {question.status === "not_provided" && (
-          <NotProvided language={question.language} suggestedDocumentType={question.suggested_document_type} />
+          <NotProvided language={question.language} />
         )}
+        {awaitingReply && canReply && <SellerSuggestion documentType={suggestedDocumentType} />}
         {awaitingReply && canReply && (
           <ReplyForm
             questionId={question.id}

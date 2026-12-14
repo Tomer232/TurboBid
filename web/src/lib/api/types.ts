@@ -566,6 +566,8 @@ export interface QuestionOut {
   created_at: string;
   status: QuestionStatus;
   sentences: SentenceOut[];
+  /** 059D BA-4: the seller's private guidance; null on every route a buyer reads, and an old
+   * value is never shown to a buyer. */
   suggested_document_type: DocumentType | null;
   /** `partly_answered` (spec 031 PA-2), kept after a reply or after publishing as is (spec 034):
    * what is still unanswered, in the assistant's words. */
