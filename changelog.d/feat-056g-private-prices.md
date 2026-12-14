@@ -1,0 +1,3 @@
+### Changed
+
+- My bids, My listings and the seller view show each auction's current bid, or its opening price before the first bid, with the number of bids, and how it ended once closed (056 Demo G). A bid or closure from the live feed moves them at once, without another read; a read that started earlier never moves a price back or reopens an auction. Each new price turns green for 500 ms and scales briefly (a still highlight with reduced motion), and screen readers hear the new amount. My bids hides a standing until the private read has seen the latest bid instead of guessing. The pages say when they are reconnecting, or when two reads in a row failed.

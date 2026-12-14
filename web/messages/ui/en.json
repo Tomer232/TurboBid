@@ -1266,6 +1266,11 @@
       "lost": "Lost"
     }
   },
+  "private_auction": {
+    "reconnecting": "Reconnecting. Prices may be a few seconds behind.",
+    "stale": "Prices could not be refreshed and may be out of date.",
+    "new_price": "New bid: {amount}"
+  },
   "auctionAnswer": {
     "source": "This auction · Private snapshot as of {time} (Israel time)",
     "current": "Current price",
