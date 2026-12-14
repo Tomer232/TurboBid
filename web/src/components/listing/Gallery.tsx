@@ -1,13 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import Image from "next/image";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { PHOTO_BAND_WIDTH, PhotoCollage } from "@/components/PhotoCollage";
 import { Button } from "@/components/ui/button";
 import { photoSource } from "@/lib/api/listing-browser";
 import type { PhotoRef } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { GalleryPhoto } from "./GalleryPhoto";
 import { PhotoViewer } from "./PhotoViewer";
 
 // Contrast comes from the two colours against each other, regardless of the photo beneath.
@@ -18,10 +18,13 @@ const PHOTO_BUTTON =
   "focus-visible:after:outline-2 focus-visible:after:outline-solid focus-visible:after:-outline-offset-4 focus-visible:after:outline-ink " +
   "forced-colors:after:hidden";
 
-/** CP-2, CP-3: any photo or "All photos" opens the viewer and gets focus back on close. */
+/** CP-2, CP-3: any photo or "All photos" opens the viewer and gets focus back on close. 061E
+ * U4.2b: a photo that fails keeps its place and its button, so the viewer still reaches the
+ * photos that work; a later visit tries it again. */
 export function Gallery({ photos }: { photos: PhotoRef[] }) {
   const t = useTranslations("listing");
   const [shown, setShown] = useState<number | null>(null);
+  const [failedSources, setFailedSources] = useState<ReadonlySet<string>>(() => new Set());
   const openerRef = useRef<HTMLButtonElement | null>(null);
   const count = photos.length;
 
@@ -29,6 +32,10 @@ export function Gallery({ photos }: { photos: PhotoRef[] }) {
     openerRef.current = opener;
     setShown(index);
   }
+
+  const photoFailed = useCallback((source: string) => {
+    setFailedSources((failed) => (failed.has(source) ? failed : new Set(failed).add(source)));
+  }, []);
 
   function returnFocus() {
     openerRef.current?.focus();
@@ -49,12 +56,12 @@ export function Gallery({ photos }: { photos: PhotoRef[] }) {
               className={cn(className, PHOTO_BUTTON)}
               onClick={(event) => open(index, event.currentTarget)}
             >
-              <Image
-                src={photoSource(photo.url)}
+              <GalleryPhoto
+                source={photoSource(photo.url)}
                 alt={t("photo_alt", { number: index + 1, count })}
-                fill
+                failed={failedSources.has(photoSource(photo.url))}
+                onFail={photoFailed}
                 preload={index === 0}
-                unoptimized
                 className="object-cover transition-opacity group-hover:opacity-92"
               />
             </Button>
@@ -73,7 +80,15 @@ export function Gallery({ photos }: { photos: PhotoRef[] }) {
         )}
       </div>
       {count > 0 && (
-        <PhotoViewer photos={photos} shown={shown} onShow={setShown} onClose={() => setShown(null)} returnFocus={returnFocus} />
+        <PhotoViewer
+          photos={photos}
+          shown={shown}
+          onShow={setShown}
+          onClose={() => setShown(null)}
+          returnFocus={returnFocus}
+          failedSources={failedSources}
+          onPhotoFailed={photoFailed}
+        />
       )}
     </>
   );

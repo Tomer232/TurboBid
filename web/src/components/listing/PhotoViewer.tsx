@@ -2,13 +2,13 @@
 
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import Image from "next/image";
 import type { KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DIRECTIONS } from "@/i18n/routing";
 import { photoSource } from "@/lib/api/listing-browser";
 import type { PhotoRef } from "@/lib/api/types";
+import { GalleryPhoto } from "./GalleryPhoto";
 
 // Each photo slides in from the right as it comes, unless the visitor asks for less motion.
 const SLIDE_IN =
@@ -24,17 +24,29 @@ interface PhotoViewerProps {
   onClose: () => void;
   /** Called once the viewer has closed, to put focus back on what opened it. */
   returnFocus: () => void;
+  /** Photo sources that failed during this visit, shared with the gallery band. */
+  failedSources: ReadonlySet<string>;
+  onPhotoFailed: (source: string) => void;
 }
 
 /** CP-3: every photo, one at a time, over the whole window, in a modal dialog: previous and
  * next (also with the arrow keys, mirrored in Hebrew), the count, and Escape or the close
  * button to leave. Focus stays inside while it is open. */
-export function PhotoViewer({ photos, shown, onShow, onClose, returnFocus }: PhotoViewerProps) {
+export function PhotoViewer({
+  photos,
+  shown,
+  onShow,
+  onClose,
+  returnFocus,
+  failedSources,
+  onPhotoFailed,
+}: PhotoViewerProps) {
   const t = useTranslations("listing");
   const rightToLeft = DIRECTIONS[useLocale()] === "rtl";
   const count = photos.length;
 
   const index = shown ?? 0;
+  const source = photoSource(photos[index].url);
   const previous = () => onShow((index - 1 + count) % count);
   const next = () => onShow((index + 1) % count);
 
@@ -74,7 +86,14 @@ export function PhotoViewer({ photos, shown, onShow, onClose, returnFocus }: Pho
         </div>
         {shown !== null && (
           <div key={photos[index].id} className={SLIDE_IN}>
-            <Image src={photoSource(photos[index].url)} alt="" fill sizes="100vw" unoptimized className="object-contain" />
+            <GalleryPhoto
+              source={source}
+              alt=""
+              failed={failedSources.has(source)}
+              onFail={onPhotoFailed}
+              sizes="100vw"
+              className="object-contain"
+            />
           </div>
         )}
         {count > 1 && (

@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { devices, expect, test, type Page, type Request } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
 import { readCatalogue } from "../scripts/check-catalogues.mjs";
 import { LOCALES, MOCK_API_PORT, openSignedIn, resetApi, signUpNewBidder } from "./helpers";
@@ -106,23 +106,40 @@ for (const locale of LOCALES) {
   });
 }
 
-/** Records when the click lands and when an opening mark first appears, in page time. */
+interface OpeningTimes {
+  clickedAt: number | null;
+  /** When the mark entered the page, hidden until its quiet time has passed. */
+  placedAt: number | null;
+  /** The first frame the mark was visible. */
+  markAt: number | null;
+}
+
+/** Records when the click lands and when an opening mark is placed and first visible, in page time. */
 async function watchOpening(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const record = window as unknown as { clickedAt: number | null; markAt: number | null };
+    const record = window as unknown as OpeningTimes;
     record.clickedAt = null;
+    record.placedAt = null;
     record.markAt = null;
     document.addEventListener("click", () => (record.clickedAt ??= performance.now()), { capture: true });
     new MutationObserver(() => {
-      if (record.markAt === null && document.querySelector("[data-card-opening]")) record.markAt = performance.now();
+      if (record.placedAt === null && document.querySelector("[data-card-opening]")) record.placedAt = performance.now();
     }).observe(document.body, { subtree: true, childList: true });
+    const watchFrame = () => {
+      const mark = document.querySelector("[data-card-opening]");
+      if (record.markAt === null && mark?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
+        record.markAt = performance.now();
+      }
+      requestAnimationFrame(watchFrame);
+    };
+    requestAnimationFrame(watchFrame);
   });
 }
 
-async function openingTimes(page: Page): Promise<{ clickedAt: number | null; markAt: number | null }> {
+async function openingTimes(page: Page): Promise<OpeningTimes> {
   return page.evaluate(() => {
-    const { clickedAt, markAt } = window as unknown as { clickedAt: number | null; markAt: number | null };
-    return { clickedAt, markAt };
+    const { clickedAt, placedAt, markAt } = window as unknown as OpeningTimes;
+    return { clickedAt, placedAt, markAt };
   });
 }
 
@@ -204,6 +221,38 @@ for (const locale of LOCALES) {
     await expect(mark).toHaveCount(0);
   });
 }
+
+// The card's quiet time before its opening mark shows (CardOpening's OPENING_QUIET_MS).
+const OPENING_QUIET_MS = 100;
+
+// The 062F phone profile: touch, a phone screen and, in the test, a CPU four times slower.
+const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices["Pixel 7"];
+
+test.describe("U4.5 on a slow phone", () => {
+  test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch });
+
+  for (const locale of LOCALES) {
+    // On a slow phone the router renders the arriving car page ahead of any later state update,
+    // so a mark that waited for one never appeared on a fast open (062F repeat, 0 of 20).
+    test(`U4.5: ${locale}: a fast tap marks the card before the car page arrives, never inside the quiet time`, async ({ page }) => {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await openHome(page, locale);
+      const link = page.locator(`main article a[href="/${locale}/listings/${LISTING_IDS.live}"]`).last();
+      await link.scrollIntoViewIfNeeded();
+      await page.waitForLoadState("networkidle");
+      await watchOpening(page);
+      await link.tap();
+      await expect(page).toHaveURL(new RegExp(`/listings/${LISTING_IDS.live}$`));
+      const arrivedAt = await page.evaluate(() => performance.now());
+      const { clickedAt, placedAt, markAt } = await openingTimes(page);
+      // Placed with the press itself, so its reveal needs no later render.
+      expect(placedAt! - clickedAt!).toBeLessThan(OPENING_QUIET_MS);
+      if (arrivedAt - clickedAt! > 300) expect(markAt! - clickedAt!).toBeLessThan(arrivedAt - clickedAt!);
+      if (markAt !== null) expect(markAt - clickedAt!).toBeGreaterThanOrEqual(OPENING_QUIET_MS);
+    });
+  }
+});
 
 test("U4.5: a bid placed after the card rendered shows on the car page, read when it opens", async ({ page, request }) => {
   await openHome(page, "en");
@@ -542,3 +591,52 @@ test("061H U7.1: at 320px a two-line notice raises the scroll padding and the pa
   const lastCard = page.locator("#all-auctions article").last();
   expect((await lastCard.boundingBox())!.y + (await lastCard.boundingBox())!.height).toBeLessThanOrEqual(top);
 });
+
+const FAILED_PHOTO = {
+  "404": { status: 404, contentType: "application/problem+json", body: "{}" },
+  "decode failure": { status: 200, contentType: "image/png", body: "not an image" },
+} as const;
+
+/** Images on screen that the browser tried and could not show: a broken icon. */
+function visibleBrokenImages(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll("img")]
+      .filter((image) => image.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+      .filter((image) => image.complete && image.naturalWidth === 0)
+      .map((image) => image.src),
+  );
+}
+
+for (const locale of LOCALES) {
+  for (const [failure, answer] of Object.entries(FAILED_PHOTO)) {
+    test(`U4.2b: ${locale}: a cover that fails (${failure}) beside working photos shows the fallback once; the viewer reaches the rest`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const photoRequests = new Map<string, number>();
+      let failedCover = "";
+      await page.route("**/listings/*/photos/**", (route) => {
+        const url = new URL(route.request().url()).pathname;
+        photoRequests.set(url, (photoRequests.get(url) ?? 0) + 1);
+        failedCover ||= url;
+        return url === failedCover ? route.fulfill(answer) : route.continue();
+      });
+      await page.goto(`/${locale}/listings/${LISTING_IDS.live}`);
+      await page.waitForLoadState("networkidle");
+
+      const fallback = text(locale, "card.no_photo");
+      const cover = page.getByRole("button", { name: `${text(locale, "listing.photo_alt").replace("{number}", "1").replace("{count}", "5")} ${fallback}` });
+      await expect(cover).toBeVisible();
+      expect(await visibleBrokenImages(page)).toEqual([]);
+      await expect(page.locator("main button img")).toHaveCount(4);
+
+      await cover.click();
+      const viewer = page.getByRole("dialog");
+      await expect(viewer.getByText(fallback)).toBeVisible();
+      await page.keyboard.press(locale === "he" ? "ArrowLeft" : "ArrowRight");
+      await expect(viewer.locator("img")).toBeVisible();
+      expect(await visibleBrokenImages(page)).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(cover).toBeFocused();
+      expect(photoRequests.get(failedCover)).toBe(1);
+    });
+  }
+}
