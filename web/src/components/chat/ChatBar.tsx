@@ -253,10 +253,15 @@ export function ChatBar({
         {tools}
         {/* Enter in the input presses this button, so Enter does nothing while it is disabled.
             Before hydration the form has no handler, and Enter would reload the page with the
-            text in its URL. */}
+            text in its URL. Its colours change without a transition: it turns from disabled to
+            enabled on hydration and after every answer, and a fade between the two swaps text and
+            fill through a frame whose contrast is below 2:1 (AC-17). */}
         <Button
           type="submit"
-          className={cn("h-11 flex-none px-6 max-md:h-10.5 max-md:px-3", tools && "max-xs:min-w-11 max-xs:px-1.5")}
+          className={cn(
+            "h-11 flex-none px-6 transition-none max-md:h-10.5 max-md:px-3",
+            tools && "max-xs:min-w-11 max-xs:px-1.5",
+          )}
           disabled={disabled || pending || !hydrated}
         >
           {submitLabel}
