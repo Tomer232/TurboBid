@@ -35,6 +35,12 @@ Use a discriminated `intake` or `listing` reference shared by F–I. Error polic
 4. **F4** Lost response with replay, stale tab, two competing mutations, repeated deletion and deletion after transfer. One effective change. Newer server state wins and can be recovered without guessing. No mutation for a foreign session.
 5. **F5** Upgrade a populated test database and verify existing listings, uniqueness, reads, historic records, submission and deletion. Confirm old web behavior with new intake creation disabled. Rollback keeps private records retrievable via a compatible reader.
 
+### Integration with 059E and 059G
+
+The listing contract and migration 0037 at `56ec905` are the dependency for F. Reuse the title derivation and independent overrides there. F owns migration 0038, listing-service, its OpenAPI snapshot, local disabled-by-default configuration, service tests, contract fixtures and a separate changelog fragment. Leave web consumers and the web mock to their owners. The E editor correction can proceed separately. Verify the combined tree before starting J2.
+
+Keep the same UUID on promotion. Test converted references and stale mutations with a conversion fixture. The attachment transfer and promotion transaction belong to G. While creation is disabled, keep authenticated recovery reads available. Verify rollback by switching off new writes and reading existing records with the compatible reader. Never drop populated private drafts as routine rollback. Test two sessions for one owner and a separate owner at the HTTP boundary. UI and device journeys remain with H, I and J.
+
 ## Bounds and rollout
 
 p95 ≤500 ms for owner reads/writes excluding file transfers, no model call for storing values, no raw plate or file data in telemetry. Additive migration. Keep new writes disabled until G and I are compatible. Builder owns storage layout, transaction granularity and idempotency ledger. No frontend redesign or changes to auction facts.

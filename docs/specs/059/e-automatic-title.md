@@ -28,6 +28,13 @@ The publication payload in `services/listing/src/listing/public_events.py` reads
 
 For new automatic and edited titles, compare the localized heading with the stored title, notification and event. Check the listing page's separate seller text block too. A title already shown as the heading must not appear again above the description. Keep the description intact. For unchanged legacy listings, AT-3 and ADR 013 preserve the 026 heading, which can differ from the seller text. Include a fixture with two deliberately different values. Verify the legacy heading independently and compare the existing stored title fields across the detail response, notification and event. Keep the personal import case. This check requires no rewrite of old titles, notifications or event snapshots.
 
+### E3 editor corrections after review of `56ec905`
+
+1. Restoring one language sends only its null override. If the other language has an unsaved change, keep the editor open with that exact text, including invalid text. Refresh the restored value and source. Save must then send only the outstanding edit. Cancel discards it without undoing the completed restore. With no other edits the existing collapse behavior can stay. Give the two restore actions distinct accessible names that include their language in both locales.
+2. Prevent input loss while a save or restore is pending. Lock both fields and mutation controls until completion, preserve input on failure and permit retry. A delayed result must never bring a previous draft back after reset or replace a different listing. Scope the editor and response to the draft. Preserve newer unrelated chat changes.
+3. Compare normalized values on both sides. Open and Save without changes must send no PATCH, even for a legacy title with repeated spaces. An edit to one language must preserve the other's exact stored text and source. Count normalized Unicode code points as the API does at the 5 and 120 boundaries.
+4. Exercise both locale orders, both preview surfaces, success, failure, cancellation, a held response and switching away. Check actual PATCH bodies and the visible values after reopening. Keep all existing valid assertions. No API or schema change.
+
 ## Bounds and decisions
 
 Local derivation ≤20 ms per title in fixture tests. No new network call or live history rewrite. Preserve the existing edit policy after publication. Builder owns migration representation and reusable normalization. The seller can always decline editing and continue.
