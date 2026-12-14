@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
 import { blockGoogle, googleButton, useFakeGoogle } from "./google";
 import { bidCalls, BUYER_ACCOUNT, LOCALES, MOCK_API_PORT, resetApi, SELLER_ACCOUNT, submitSignIn } from "./helpers";
@@ -431,11 +431,15 @@ test("Google off: the sign-in page shows only email, with no Google request and 
 const FOLLOW_UP = {
   en: {
     registrationNotice: "New to TurboBid? We'll send one confirmation email from AWS Notifications. Click its link once to get TurboBid emails.",
+    signUpNotice: "We'll send a confirmation email from AWS Notifications. Click its link once to get TurboBid emails.",
+    email: "Email",
     saveRetry: "Try again",
     or: "or",
   },
   he: {
     registrationNotice: "חדשים בטורבוביד? נשלח אליך מייל אישור אחד מ-AWS Notifications. יש ללחוץ על הקישור שבו פעם אחת כדי לקבל מיילים מטורבוביד.",
+    signUpNotice: "נשלח אליך מייל אישור מ-AWS Notifications. יש ללחוץ על הקישור שבו פעם אחת כדי לקבל מיילים מטורבוביד.",
+    email: "אימייל",
     saveRetry: "לנסות שוב",
     or: "או",
   },
@@ -484,6 +488,29 @@ function recordPageErrors(page: Page): string[] {
  * each explanation, in both languages). */
 async function confirmationExplanations(page: Page): Promise<number> {
   return (await page.locator("main").innerText()).split("AWS Notifications").length - 1;
+}
+
+/** Whether `earlier` comes before `later` in the page's DOM, which is also its reading order. */
+async function precedes(earlier: Locator, later: Locator): Promise<boolean> {
+  const laterElement = await later.elementHandle();
+  return earlier.evaluate(
+    (first, second) => Boolean(second && first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING),
+    laterElement,
+  );
+}
+
+/** N-6: the sign-up page explains the confirmation email once, before either way to register,
+ * and Tab from that notice reaches `firstControl` next. */
+async function expectSignUpNoticeFirst(page: Page, text: (typeof FOLLOW_UP)[keyof typeof FOLLOW_UP], firstControl: Locator) {
+  const signUpNotice = page.locator("main").getByText(text.signUpNotice, { exact: true });
+  const email = page.getByLabel(text.email, { exact: true });
+  await expect(signUpNotice).toBeVisible();
+  expect(await confirmationExplanations(page)).toBe(1);
+  expect(await precedes(signUpNotice, page.locator("main form"))).toBe(true);
+  await expect(email).toHaveAccessibleDescription(text.signUpNotice);
+  await signUpNotice.click();
+  await page.keyboard.press("Tab");
+  await expect(firstControl).toBeFocused();
 }
 
 async function askSignedOut(page: Page, question: string) {
@@ -570,12 +597,35 @@ for (const locale of LOCALES) {
     expect(await authCounts(request)).toMatchObject({ googleSignIns: 1, returnsKept: 0, returnsRedeemed: 0 });
   });
 
-  test(`notice: /${locale} sign-in explains the confirmation email once, sign-up keeps its own hint, linking says nothing`, async ({ page }) => {
-    await useFakeGoogle(page, SELLER_ACCOUNT.email);
+  test(`notice: /${locale} sign-up explains the confirmation email once, before Google and the form`, async ({ page }) => {
+    await useFakeGoogle(page);
     await open(page, `/${locale}/sign-up`);
     await expect(googleButton(page)).toBeVisible();
     await expect(page.getByText(text.registrationNotice)).toHaveCount(0);
-    expect(await confirmationExplanations(page)).toBe(1); // the email field's hint
+    await expectSignUpNoticeFirst(page, text, googleButton(page));
+    expect(await precedes(page.locator("main").getByText(text.signUpNotice), page.getByTestId("google-sign-in"))).toBe(true);
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel(text.email, { exact: true })).toBeFocused();
+  });
+
+  test(`notice: /${locale} sign-up keeps the notice before the form when Google is off`, async ({ page, request }) => {
+    await resetApi(request);
+    await useFakeGoogle(page);
+    await open(page, `/${locale}/sign-up`);
+    await expect(page.getByTestId("google-sign-in")).toHaveCount(0);
+    await expectSignUpNoticeFirst(page, text, page.getByLabel(text.email, { exact: true }));
+  });
+
+  test(`notice: /${locale} sign-up keeps the notice once when Google is blocked`, async ({ page }) => {
+    await blockGoogle(page);
+    await open(page, `/${locale}/sign-up`);
+    await expect(page.getByTestId("google-sign-in")).toBeVisible();
+    await expect(googleButton(page)).toHaveCount(0);
+    await expectSignUpNoticeFirst(page, text, page.getByTestId("google-sign-in").getByRole("link"));
+  });
+
+  test(`notice: /${locale} sign-in explains the confirmation email once, linking says nothing`, async ({ page }) => {
+    await useFakeGoogle(page, SELLER_ACCOUNT.email);
     await open(page, `/${locale}/sign-in`);
     await expect(googleButton(page)).toBeVisible();
     await expect(page.getByText(text.registrationNotice)).toBeVisible();
