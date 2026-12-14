@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
-import { BUYER_ACCOUNT, LOCALES, openBadgeRows, PAGES, resetApi, signIn, signUpNewBidder } from "./helpers";
+import { BUYER_ACCOUNT, LOCALES, openBadgeRows, PAGES, resetApi, signIn, signUpNewBidder, waitForSteadyColours } from "./helpers";
 
 test.beforeEach(async ({ request }) => {
   await resetApi(request);
@@ -82,6 +82,7 @@ test.describe("AC-17: accessibility", () => {
       test(`axe finds nothing serious on /${locale}${path}`, async ({ page }) => {
         await page.goto(`/${locale}${path}`);
         await openEveryPanel(page);
+        await waitForSteadyColours(page);
         const results = await new AxeBuilder({ page }).analyze();
         const serious = results.violations.filter((violation) =>
           ["serious", "critical"].includes(violation.impact ?? ""),

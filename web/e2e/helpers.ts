@@ -146,6 +146,22 @@ export async function openBadgeRows(page: Page): Promise<void> {
   while ((await closed.count()) > 0) await closed.first().click();
 }
 
+/** AC-17: axe measures colours as drawn at that instant. The chat bar's send button arrives
+ * disabled in the server's HTML and is enabled once the page hydrates; its 150 ms colour
+ * transition passes frames near 2.6:1. Wait until the bar can send and colour changes end. */
+export async function waitForSteadyColours(page: Page): Promise<void> {
+  const send = page.locator('#chat-bar button[type="submit"]');
+  if ((await send.count()) > 0) await expect(send).toBeEnabled();
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+}
+
 // A message key as it would show if a string were missing: `section.key`.
 export const RAW_KEY = /\b[a-z]+(?:_[a-z]+)*\.[a-z_]+(?:\.[a-z_0-9]+)*\b/;
 
