@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Batch 3 browser accepted locally
+
+Combined the discarded return fix `47d5915` and shared notice `e0f17a4` with `96b935a`. The resulting local candidate is `c994fed`, tree `e8b8b0e1e2190aabcb5928cefd7d8a398b4b0665`. All ten changed files are under web. Services, libraries and contracts are unchanged.
+
+One localized explanation precedes both sign-up options. The email field references it with `aria-describedby` and retains its validation message. The browser checks cover Google enabled, disabled and blocked, Tab order, one notice, linking, unsent drafts, account changes, recovery, registration and sign-out. The separate provider outage and error cases ran in unit tests.
+
+The Builder used webpack after a missing stylesheet error. On a fresh local archive under a path with a space, Node 22.23.2 and the locked dependencies, the standard `npm run build` generated the stylesheet and Next 16.5.0 Turbopack built successfully. The stylesheet SHA-256 matched the Builder's copy. The original failure remains unexplained. Catalogue and style checks passed. Independent results were 135 tests across ten unit files and 62 Chromium cases against the mock with retries disabled. Real Google, device and CI checks remain separate. Server log verification still gates Batch 3.
+
 ### 14 December · Discarded return correction
 
 Accepted `47d5915` locally on `fb57960`. Only the return helper and its unit tests changed. Independently reran all three failures below with the same TypeScript helper and stub API. Each produced zero redemption requests and no readable pointer after recovery. The six affected unit files passed 101 tests. A new verified save clears the page-level block. If storage refuses both removal and overwrite, reloading loses that in-memory block. Server-side account binding, one-use redemption and ten-minute expiry still apply. Recheck the combined browser build after the sign-up adjustment.
