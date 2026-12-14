@@ -26,6 +26,8 @@ Request 8. Course §§3, 5, 6, 8, 9. L-1/15/17, W-1–4/11, I-1–13, NF-1/24/26
 
 The publication payload in `services/listing/src/listing/public_events.py` reads both stored titles. Compare the title on the published detail with the two language values in `listing.live`, replay and the recent publications list for the same revision. Exercise an automatic title, a single-language override, restoration before publication and a legacy title. Keep the event snapshot stable on replay. Verify that the match fields still come from registry facts when the seller changes the title. Run the affected live event and match tests alongside E4.
 
+For new automatic and edited titles, compare the localized heading with the stored title, notification and event. Check the listing page's separate seller text block too. A title already shown as the heading must not appear again above the description. Keep the description intact. For unchanged legacy listings, AT-3 and ADR 013 preserve the 026 heading, which can differ from the seller text. Include a fixture with two deliberately different values. Verify the legacy heading independently and compare the existing stored title fields across the detail response, notification and event. Keep the personal import case. This check requires no rewrite of old titles, notifications or event snapshots.
+
 ## Bounds and decisions
 
 Local derivation ≤20 ms per title in fixture tests. No new network call or live history rewrite. Preserve the existing edit policy after publication. Builder owns migration representation and reusable normalization. The seller can always decline editing and continue.
