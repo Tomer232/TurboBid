@@ -382,7 +382,7 @@ test("AC-21, AC-25, AC-27 (SW-8, SW-13, SW-15), 059E E1, E3: the summary creates
   await expect(page.getByText("Title: Mazda 3 2019")).toBeVisible();
   await expect(page.getByLabel("Title in English")).toHaveCount(0);
   await page.getByRole("button", { name: "Edit title" }).click();
-  await page.getByLabel("Title in English").fill("Mazda");
+  await page.getByLabel("Title in English").fill("Maz3");
   await page.getByRole("button", { name: "Save title" }).click();
   await expect(page.getByLabel("Title in English")).toHaveAccessibleDescription(/This is too short\./);
   await page.getByLabel("Title in English").fill("Mazda 3, one careful owner");
