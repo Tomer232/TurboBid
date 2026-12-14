@@ -439,6 +439,17 @@ async function find(page: Page, locale: string, text: string) {
   await input.press("Enter");
 }
 
+/** 061H U7.1c: the home bar's two tools and its submit button, side by side. */
+async function expectChatBarToolsApart(page: Page, copy: (typeof CATALOGUE)["en"]) {
+  await page.waitForLoadState("networkidle");
+  const bar = page.locator("#chat-bar");
+  await expectTargets(page, [
+    bar.getByRole("button", { name: copy.sell_chat.attach }),
+    bar.getByRole("button", { name: copy.sell_chat.camera }),
+    bar.getByRole("button", { name: copy.find.submit }),
+  ]);
+}
+
 // U2.3 follow-up: buttons drawn at the inline size that stand alone, such as an 18px close icon or a
 // one-digit bid count, take the same 44 x 44 tap as every other size.
 for (const locale of LOCALES) {
@@ -546,6 +557,20 @@ for (const locale of LOCALES) {
           filters.filter((_, index) => index !== 1),
         );
       });
+
+      test("061H: the chat bar's Attach, Camera and Find keep their 44px taps apart", async ({ page }) => {
+        await page.goto(`/${locale}`);
+        await expectChatBarToolsApart(page, copy);
+      });
+
+      test("061H: See all and the registry details each take a 44px tap", async ({ page }) => {
+        await page.goto(`/${locale}`);
+        await expectStandaloneTarget(page, page.getByRole("link", { name: new RegExp(`^${copy.browse.see_all}`) }).first());
+        await page.goto(`/${locale}${LIVE_LISTING}`);
+        const summaries = page.locator("main details > summary");
+        await expect(summaries).not.toHaveCount(0);
+        for (const summary of await summaries.all()) await expectStandaloneTarget(page, summary);
+      });
     });
   }
 
@@ -558,5 +583,11 @@ for (const locale of LOCALES) {
     expect(rows.size).toBeGreaterThan(1);
     for (const remove of await chips.getByRole("button").all()) await expectStandaloneTarget(page, remove);
     expect(await horizontalOverflow(page)).toBe(0);
+  });
+
+  test(`${locale} at 320: 061H the chat bar's Attach, Camera and Find keep their 44px taps apart`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto(`/${locale}`);
+    await expectChatBarToolsApart(page, CATALOGUE[locale]);
   });
 }

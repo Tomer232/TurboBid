@@ -239,9 +239,10 @@
   }
 
   /* 061E: keyboard focus, opened panels and in-page jumps stop clear of the floating chat bar
-     and its haze (CB-3), so nothing they bring into view lands under it. */
+     and its haze (CB-3), so nothing they bring into view lands under it. 061H: the dock sets
+     its height, which grows with wrapped suggestions or a notice; 132px is the haze alone. */
   html:has([data-chat-dock]) {
-    scroll-padding-block-end: 144px;
+    scroll-padding-block-end: calc(var(--chat-dock-clearance, 132px) + 12px);
   }
 
   /* Labels are mono capitals in English; Hebrew has no capitals, so it reads in Heebo. */

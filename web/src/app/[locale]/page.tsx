@@ -15,6 +15,7 @@ import { SortMenu } from "@/components/home/SortMenu";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import { fetchListings } from "@/lib/api/listing-server";
+import { CHAT_DOCK_ROOM } from "@/components/chat/chat-dock";
 import { problemOf } from "@/lib/api/request";
 import type { ListingPage, Problem } from "@/lib/api/types";
 import { browseQuery, countPanelFilters, pageQuery } from "@/lib/browse-query";
@@ -142,9 +143,9 @@ export default async function HomePage({ params, searchParams }: HomePageProps) 
       </div>
     );
   }
-  // SH-3: room for the last content to scroll clear of the chat bar.
+  // SH-3: room for the last content to scroll clear of the chat bar, as tall as it has grown.
   return (
-    <div className={cn(PAGE, "pb-40")}>
+    <div className={cn(PAGE, CHAT_DOCK_ROOM)}>
       <LiveAuctions query={query} />
     </div>
   );

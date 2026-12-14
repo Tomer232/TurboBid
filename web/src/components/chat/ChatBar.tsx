@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
+import { CHAT_DOCK_CLEARANCE } from "./chat-dock";
 import { CHAT_BAR_ID, CHAT_INPUT_ID } from "./chat-ids";
 
 // CB-3: a layer of its own behind the bar, from the window's bottom to 48px above the 60px
@@ -264,7 +265,7 @@ export function ChatBar({
           type="submit"
           className={cn(
             "h-11 flex-none px-6 transition-none max-md:h-10.5 max-md:px-3",
-            tools && "max-xs:min-w-11 max-xs:px-1.5",
+            tools && "max-xs:min-w-11 max-xs:px-1",
           )}
           disabled={disabled || pending || !hydrated}
         >
@@ -286,11 +287,39 @@ export function ChatBar({
     );
   }
 
+  return <FloatingDock className={cn(DOCK, tools && "max-xs:w-[calc(100%-2*var(--space-2))]")}>{dock}</FloatingDock>;
+}
+
+/** The dock at the window's foot and its haze. Wrapped suggestions, a notice or the context line
+ * make it taller than the haze, so it publishes the height it takes from the window's bottom. */
+function FloatingDock({ className, children }: { className: string; children: ReactNode }) {
+  const dock = useRef<HTMLDivElement>(null);
+  const haze = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const dockElement = dock.current!;
+    const hazeElement = haze.current!;
+    const root = document.documentElement;
+    function publish() {
+      const dockHeight = dockElement.getBoundingClientRect().height + parseFloat(getComputedStyle(dockElement).bottom);
+      root.style.setProperty(CHAT_DOCK_CLEARANCE, `${Math.ceil(Math.max(dockHeight, hazeElement.getBoundingClientRect().height))}px`);
+    }
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(dockElement);
+    window.addEventListener("resize", publish);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", publish);
+      root.style.removeProperty(CHAT_DOCK_CLEARANCE);
+    };
+  }, []);
+
   return (
     <>
-      <div className={HAZE} aria-hidden="true" />
-      <div data-chat-dock="" className={cn(DOCK, tools && "max-xs:w-[calc(100%-2*var(--space-2))]")}>
-        {dock}
+      <div ref={haze} className={HAZE} aria-hidden="true" />
+      <div ref={dock} data-chat-dock="" className={className}>
+        {children}
       </div>
     </>
   );

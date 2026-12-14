@@ -661,3 +661,64 @@ test("AC-27 (SW-15): at the limit, Submit in the chat says why", async ({ page, 
   );
   await expect(page).toHaveURL("/en");
 });
+
+// 061H G-7: the sell chat opens at the auctions' own address; while it is open neither auction
+// link is current, and the right one comes back however the chat ends. The closed list has no
+// bar, so selling starts from Auctions only.
+
+const SITE_LINKS = {
+  en: { menu: "Menu", nav: "Main", auctions: "Auctions", closed: "Closed auctions", back: "Back to all auctions" },
+  he: { menu: "תפריט", nav: "ניווט ראשי", auctions: "מכירות", closed: "מכירות שהסתיימו", back: "חזרה לכל המכירות" },
+} as const;
+
+/** The site links marked current; on a phone they sit behind the menu, which is closed again. */
+async function currentSiteLinks(page: Page, locale: "en" | "he", phone: boolean): Promise<string[]> {
+  const names = SITE_LINKS[locale];
+  const menu = page.locator("header").getByRole("button", { name: names.menu });
+  if (phone) await menu.click();
+  const links = page.locator("header").getByRole("navigation", { name: names.nav }).getByRole("link");
+  await expect(links).toHaveCount(3);
+  const current = await links.evaluateAll((items) =>
+    items.filter((item) => item.getAttribute("aria-current") === "page").map((item) => item.textContent ?? ""),
+  );
+  if (phone) await menu.click();
+  return current;
+}
+
+async function startSelling(page: Page, locale: "en" | "he") {
+  await say(page, "I want to sell my car");
+  await expect(page.getByRole("button", { name: SITE_LINKS[locale].back })).toBeVisible();
+}
+
+for (const locale of LOCALES) {
+  for (const { label, width, height } of [
+    { label: "desktop", width: 1440, height: 900 },
+    { label: "phone", width: 390, height: 844 },
+  ]) {
+    test(`061H G-7: ${locale} on ${label}, selling marks no auction link; Back, the logo and the links restore it`, async ({ page }) => {
+      const names = SITE_LINKS[locale];
+      const phone = label === "phone";
+      await page.setViewportSize({ width, height });
+      await signIn(page, SELLER_ACCOUNT, locale);
+      await openHome(page, locale);
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.auctions]);
+
+      await startSelling(page, locale);
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([]);
+      await page.getByRole("button", { name: names.back }).click();
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.auctions]);
+
+      await startSelling(page, locale);
+      await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
+      await expect(page.getByRole("button", { name: names.back })).toHaveCount(0);
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.auctions]);
+
+      await startSelling(page, locale);
+      if (phone) await page.locator("header").getByRole("button", { name: names.menu }).click();
+      await page.locator("header").getByRole("link", { name: names.closed }).click();
+      await expect(page).toHaveURL(/status=closed/);
+      await expect(page.getByRole("button", { name: names.back })).toHaveCount(0);
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.closed]);
+    });
+  }
+}
