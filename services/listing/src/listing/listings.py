@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Path, Query, Request
+from fastapi import APIRouter, Path, Query, Request, Response
 from sqlalchemy import Select, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -813,6 +813,7 @@ def get_listing(
     db: DB,
     clock: Clock,
     request: Request,
+    response: Response,
 ) -> ListingDetailOut | SellerListingDetailOut:
     """Read one public auction's car card, badge reasons and coverage, and registry date.
 
@@ -833,7 +834,11 @@ def get_listing(
     if listing.status not in PUBLIC_STATUSES and not is_seller:
         raise ProblemError(404, "listing_not_found", "No such listing.")
     stale_days = request.app.state.settings.registry_stale_days
-    return detail_view(db, listing, seller, viewer, clock(), stale_days, winner_of(db, listing))
+    detail = detail_view(db, listing, seller, viewer, clock(), stale_days, winner_of(db, listing))
+    if isinstance(detail, SellerListingDetailOut) and detail.gallery_review is not None:
+        # 056 J2: the owner's private review is never kept by a browser or a proxy.
+        response.headers["Cache-Control"] = "private, no-store"
+    return detail
 
 
 PageNo = Annotated[int, Query(ge=1, le=10_000)]

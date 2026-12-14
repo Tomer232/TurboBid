@@ -1,8 +1,9 @@
 """056 J2 routes: the worker's review run, and the seller's retry and reorder.
 
-A review run reads the gallery under the listing lock, marks the revision `reviewing` and
-commits, calls J1 with no lock held, then locks again and stores the decisions only if the
-gallery is still that revision. A late or duplicate result changes nothing.
+A review run reads the gallery under the listing lock, marks the revision `reviewing` as a
+numbered attempt and commits, calls J1 with no lock held, then locks again and stores the
+decisions only if the gallery is still that revision and the attempt still owns the job. A
+late, duplicate or superseded result changes nothing.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import logging
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
@@ -19,18 +20,19 @@ from tb_common.openapi import errors
 from listing.agent_client import AgentUnavailable
 from listing.auth import DB, CurrentUser
 from listing.check_attempts import CheckAttempt, require_current_attempt
-from listing.clock import Clock
+from listing.clock import Clock, ClockFn
 from listing.gallery_decisions import decide_photos, reply_is_consistent, reusable_paint
 from listing.gallery_gate import (
-    GALLERY_EDITABLE,
     RETRY_AFTER,
     REVIEW_LEASE,
     GalleryState,
     current_row,
+    gallery_open,
     gallery_state,
     owner_view,
     paint_inputs,
     promote,
+    publish_decision,
     request_review,
     review_request,
     start_proposal,
@@ -53,6 +55,8 @@ log = logging.getLogger("listing.gallery_routes")
 
 PHOTOS_PATH = "/listings/{listing_id}/photos"
 CHECKING = ListingStatus.checking.value
+# Owner responses carry the private review: never kept by a browser or a proxy.
+OWNER_CACHE = "private, no-store"
 
 
 def _gate_out(state: GalleryState, enabled: bool) -> GalleryGateOut:
@@ -63,6 +67,10 @@ def _gate_out(state: GalleryState, enabled: bool) -> GalleryGateOut:
     return GalleryGateOut(
         revision=state.revision, ready=block is None, code=code, photo_ids=block[1] if block else []
     )
+
+
+def _open_for_review(listing: Listing, now: datetime) -> bool:
+    return listing.status == CHECKING or gallery_open(listing, now)
 
 
 def _gallery_changed() -> ProblemError:
@@ -93,6 +101,22 @@ def _review_needed(row: GalleryReview, revision: str, now: datetime) -> bool:
     if row.state == GalleryJobState.failed.value:
         return now - row.attempted_at >= RETRY_AFTER
     return True
+
+
+def _start_attempt(row: GalleryReview, revision: str, now: datetime) -> int:
+    row.requested_revision, row.state = revision, GalleryJobState.reviewing.value
+    row.attempted_at, row.attempts = now, row.attempts + 1
+    return row.attempts
+
+
+def _owns_job(row: GalleryReview, revision: str, attempt: int) -> bool:
+    """False once a newer attempt started, a retry queued the job again, or another
+    delivery finished it: only the current attempt writes a result or a failure."""
+    return (
+        row.requested_revision == revision
+        and row.state == GalleryJobState.reviewing.value
+        and row.attempts == attempt
+    )
 
 
 def _store_result(
@@ -133,17 +157,15 @@ def run_gallery_review(
 ) -> GalleryGateOut:
     """One review of the current gallery, for a `listing.gallery_review_requested` delivery
     (its revision) or a listing check (null). Repeats and late results make no extra call."""
-    settings = request.app.state.settings
-    enabled = settings.gallery_review_enabled
-    now = clock()
+    enabled = request.app.state.settings.gallery_review_enabled
     listing = load_for_update(db, listing_id)
-    if check_attempt is not None:
-        require_current_attempt(listing, check_attempt)
+    now = clock()  # after the lock: waiting for it can take the auction past its end
+    require_current_attempt(listing, check_attempt)
     row = current_row(db, listing.id)
     if row is None and not enabled:
         db.rollback()
         return GalleryGateOut(revision=None, ready=True, code=None, photo_ids=[])
-    if listing.status not in (*GALLERY_EDITABLE, CHECKING):
+    if not _open_for_review(listing, now):
         raise _not_editable(listing)
     if row is None:
         row = start_proposal(db, listing, now)
@@ -156,31 +178,38 @@ def run_gallery_review(
         _delete_objects(request, keys)
         return _gate_out(state, enabled)
     gallery = review_request(db, listing, state, request.app.state.file_store.bucket)
-    row.requested_revision, row.state = state.revision, GalleryJobState.reviewing.value
-    row.attempted_at, row.attempts = now, row.attempts + 1
+    attempt = _start_attempt(row, state.revision, now)
     db.commit()
 
     try:
         reply: J1Reply | None = request.app.state.agent_client.review_gallery(gallery)
     except AgentUnavailable:
         reply = None
-    finished = clock()
 
     listing = load_for_update(db, listing_id)
+    finished = clock()
+    require_current_attempt(listing, check_attempt)
     row = current_row(db, listing.id)
     latest = gallery_state(db, listing, row, finished)
     if latest.revision != state.revision:
         db.rollback()
         log.info("late gallery review discarded", extra={"listing_id": str(listing_id)})
         raise _gallery_changed()
-    if listing.status not in (*GALLERY_EDITABLE, CHECKING):
+    if not _owns_job(row, state.revision, attempt):
+        db.rollback()
+        log.info("superseded gallery review discarded", extra={"listing_id": str(listing_id)})
+        return _gate_out(latest, enabled)
+    if not _open_for_review(listing, finished):
         db.rollback()
         raise _not_editable(listing)
+    enabled = request.app.state.settings.gallery_review_enabled
     keys: list[str] = []
-    if _store_result(db, listing, row, state, reply):
+    if not enabled:
+        # Switched off during the call: nothing is applied, and the seller can retry later.
+        row.state = GalleryJobState.failed.value
+    elif _store_result(db, listing, row, state, reply):
         latest = gallery_state(db, listing, row, finished)
-        if latest.block is None:
-            keys = promote(db, listing, row, finished)
+        keys = publish_decision(db, listing, row, latest.block is None, finished)
     db.commit()
     _delete_objects(request, keys)
     log.info(
@@ -195,13 +224,17 @@ def run_gallery_review(
     return _gate_out(latest, enabled)
 
 
-def _owned_gallery(db: Session, listing_id: uuid.UUID, user, request: Request) -> Listing:
+def _owned_gallery(
+    db: Session, listing_id: uuid.UUID, user, request: Request, clock: ClockFn
+) -> tuple[Listing, datetime]:
+    """The seller's listing, locked, and the time read after the lock."""
     if not request.app.state.settings.gallery_review_enabled:
         raise ProblemError(409, "photo_review_unavailable", "Photo review is switched off.")
     listing = owned_for_update(db, listing_id, user)
-    if listing.status not in GALLERY_EDITABLE:
+    now = clock()
+    if not gallery_open(listing, now):
         raise _not_editable(listing)
-    return listing
+    return listing, now
 
 
 @router.post(
@@ -223,11 +256,13 @@ def retry_gallery_review(
     db: DB,
     clock: Clock,
     request: Request,
+    response: Response,
 ) -> GalleryReviewOut:
     """Ask again for the review of this revision. Idempotent: an outstanding or finished
     review of the same revision is answered as it is, with no second job."""
-    listing = _owned_gallery(db, listing_id, user, request)
-    now = clock()
+    # A review nobody will finish (`job_lost`) is queued again by `request_review`, once.
+    response.headers["Cache-Control"] = OWNER_CACHE
+    listing, now = _owned_gallery(db, listing_id, user, request, clock)
     row = start_proposal(db, listing, now)
     state = gallery_state(db, listing, row, now)
     if body.revision != state.revision:
@@ -261,12 +296,13 @@ def reorder_gallery(
     db: DB,
     clock: Clock,
     request: Request,
+    response: Response,
 ) -> GalleryReviewOut:
     """Set the display order of the whole proposed gallery. The order is versioned apart
     from the evidence: it never changes an image or asks for a review. An accepted gallery
     takes the new order at once, publicly too for a live listing."""
-    listing = _owned_gallery(db, listing_id, user, request)
-    now = clock()
+    response.headers["Cache-Control"] = OWNER_CACHE
+    listing, now = _owned_gallery(db, listing_id, user, request, clock)
     row = start_proposal(db, listing, now)
     state = gallery_state(db, listing, row, now)
     if body.revision != state.revision or body.order_revision != row.order_revision:
