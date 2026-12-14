@@ -17,6 +17,16 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Gallery service review
+
+The initial service revision `07c346db57ecced12c2398a724aae2d58c109cd2` and browser revision `2cbd7694` combined cleanly as preview tree `2f13f154157b6296c1d1dde6128423841b7d5ffc`. The Builder reported 254 listing passes and 213 worker passes with one skip. Independent local runs on the preview passed 43 listing and migration tests plus 11 worker tests. Listing OpenAPI matched and all 80 fragments passed. Local PostgreSQL 16 with pgvector, fake reviewer and mocked storage only. Both test servers stopped. Main `6eb15dd` and course `9c2c6ec` unchanged.
+
+- **Attempt ownership** · A replacement attempt at 61 seconds rejected the photo. The superseded success then changed it to accepted and submit returned 202. In a separate live case the auction expired during review, before the close worker ran. The new ID became public.
+- **Evidence and recovery** · Removing a verified licence changed the evidence revision and invalidated the prior result. The prior reply returned 409 and the public set stayed intact, but zero replacement jobs were scheduled. Removing it mid-review also left every item unavailable. Delivering while disabled and re-enabling eight minutes later left queued items with zero jobs added on retry.
+- **Reply checks** · A detail supported by an invented reference outside the sent IDs passed. A readable plate without digits and a partial plate with mismatched digits each passed too. Each direct submission returned 202. These were scripted inconsistent responses. They establish a validation gap and say nothing about its frequency with a real provider.
+- **Cache and interface** · The public photo advertised 86,400 seconds of freshness. Owner detail and order returned no cache directive. The web and service fields for the review, each item and order input agree. Both route verbs and direct reply shapes agree. The mock increments order version only on reorder, while service also increments it on membership changes. Mock submit prioritizes missing references ahead of rejected items, opposite the service. The mock also collapses unavailable and missing-reference cover refusals into replacement. Align those cases with the corrected service when the browser work returns and replay the fixtures on the combined revision.
+- **Action** · Two isolated Opus 5.5 medium assignments from the service revision follow [the correction brief](specs/056/J2-gallery-gate.md#service-corrections-after-independent-review-of-07c346db) at `f6619b4c`. One owns lifecycle, deadline and caching. The other owns J1 reply checks. Browser corrections continue separately. Keep batch 5 as the accepted base and reviews disabled. No push, PR, live image or deployment work.
+
 ### 14 December · Gallery browser review
 
 The J2 web Builder delivered `ca1d0afa` and `2cbd7694daf18a197be4acd875db49182d73b03b` on batch 5. The Builder reported 998 unit, 10 gallery and 233 related browser passes. The Hebrew header still overflows at 320 px. Carry that issue into 061D. Replacement appends the new photo and the seller can reorder it.
