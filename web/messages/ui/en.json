@@ -1334,6 +1334,41 @@
     "seller_added_nothing": "The seller did not add an answer to this part.",
     "sent_to_seller": "Sent to the seller."
   },
+  "watch": {
+    "heading": "Matches only",
+    "intro": "Get new-listing banners only for the cars you want, during this visit.",
+    "scope": "Matches only filters the new-listing banners. Just listed and search still show every car.",
+    "start": "Choose what to watch",
+    "question": "What are you looking for?",
+    "placeholder": "For example: Audi SUV from 2024 up to ₪150,000",
+    "submit": "Watch these cars",
+    "cancel": "Cancel",
+    "checking": "Checking what to watch…",
+    "review_heading": "Banners will show only new cars that are:",
+    "confirm": "Turn on Matches only",
+    "edit": "Edit",
+    "show_all": "Show all new listings",
+    "active_heading": "Watching during this visit",
+    "chips_label": "Watched conditions",
+    "clear": "Clear watch",
+    "enabled": "Matches only is on.",
+    "cleared": "Watch cleared. Banners show all new listings.",
+    "previous_kept": "Your banners stay as they were.",
+    "refusals": {
+      "ambiguous": "That could mean more than one thing.",
+      "unsupported": "Part of that can't be watched, so nothing was changed.",
+      "unknown_make": "That make isn't one the alert knows.",
+      "contradictory": "No car could match all of that.",
+      "empty": "There's nothing to watch in that yet."
+    },
+    "rate_limited": "You have searched many times in the last hour. Try again later.",
+    "rate_limited_wait": "You have searched many times in the last hour. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+    "unavailable": "Checking what to watch is unavailable right now. Try again in a moment.",
+    "failed": "That couldn't be checked. Try again.",
+    "retry": "Try again",
+    "watch_this_search": "Watch this search",
+    "watch_this_search_hint": "Get a banner during this visit when a new car like these is listed."
+  },
   "document_facts": {
     "groups": {
       "identity": "Vehicle identity",

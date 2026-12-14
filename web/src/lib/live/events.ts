@@ -85,16 +85,16 @@ export interface RecentPublications {
 export const DOMAIN_EVENT_TYPES = ["listing.live", "bid.accepted", "auction.closed"] as const;
 export const CONTROL_EVENT_TYPES = ["ready", "reset", "heartbeat"] as const;
 
-const BODY_TYPES: readonly BodyType[] = [
+export const BODY_TYPES: readonly BodyType[] = [
   "sedan", "hatchback", "station", "suv", "mpv", "coupe", "convertible", "pickup", "van", "other",
 ];
-const FUELS: readonly Fuel[] = ["petrol", "diesel", "electric", "hybrid_petrol", "hybrid_diesel", "lpg"];
+export const FUELS: readonly Fuel[] = ["petrol", "diesel", "electric", "hybrid_petrol", "hybrid_diesel", "lpg"];
 const OUTCOMES: readonly Outcome[] = ["sold", "reserve_not_met", "no_bids"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Python's isoformat(): a date, a time and, for these UTC values, an offset or Z.
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
-const MAKE_CODE = /^[0-9a-z_]+$/;
-const MODEL_FAMILY_CODE = /^[0-9A-Z]+$/;
+export const MAKE_CODE = /^[0-9a-z_]+$/;
+export const MODEL_FAMILY_CODE = /^[0-9A-Z]+$/;
 
 type Fields = Record<string, unknown>;
 

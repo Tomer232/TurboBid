@@ -2,9 +2,9 @@ import { useEffect, useRef } from "react";
 import { useSession } from "@/components/session/SessionProvider";
 import type { AnnouncementAction, AnnouncementState, PersonalChoices } from "./announcement-state";
 
-/** The banner choices (mode, closed cars) made in this page, and whose they are. Kept in the
- * page's memory only: they outlive a remount of the provider (a locale change, a sign-in) and
- * are gone after a full reload, when nothing can prove who made them. */
+/** The banner choices (mode, closed cars, 056I's watch) made in this page, and whose they are.
+ * Kept in the page's memory only: they outlive a remount of the provider (a locale change, a
+ * sign-in) and are gone after a full reload, when nothing can prove who made them. */
 export interface TabChoices {
   /** Records the account now using the tab (null for a guest) and returns the one that made the
    * choices: undefined when no session check has answered in this page yet. */
@@ -84,8 +84,8 @@ export function useTabChoices(
     void recover(false);
   }, [accountId, record, dispatch, recover]);
 
-  const { mode, closed } = state;
+  const { mode, closed, watch } = state;
   useEffect(() => {
-    if (settled.current) (record ?? documentTabChoices()).remember({ mode, closed });
-  }, [record, mode, closed]);
+    if (settled.current) (record ?? documentTabChoices()).remember({ mode, closed, watch });
+  }, [record, mode, closed, watch]);
 }

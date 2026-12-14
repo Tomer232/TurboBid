@@ -1,4 +1,5 @@
-import { isMatchFactsV1, type ListingLiveEvent, type MatchFactsV1 } from "@/lib/live/events";
+import { isMatchFactsV1, type ListingLiveEvent } from "@/lib/live/events";
+import { watchAdmits, type TabWatch } from "@/lib/watch/watch";
 
 /** The new-listing announcements of one tab (056 Demo H, ADR 015): which first publications
  * this tab has seen, which are still worth listing under "Just listed", and what the banner
@@ -6,11 +7,6 @@ import { isMatchFactsV1, type ListingLiveEvent, type MatchFactsV1 } from "@/lib/
 
 /** NEW-2: All by default. Matches only needs I's watch; Mute silences banners, not the list. */
 export type AnnouncementMode = "all" | "matches" | "mute";
-
-/** What I's one-question watch must provide (ADR 015 "Watch"): a check of match facts v1. */
-export interface ListingWatch {
-  matches(facts: MatchFactsV1): boolean;
-}
 
 export const BANNER_VISIBLE_MS = 8_000;
 /** Publications this close to the banner's first one join it as a count. */
@@ -53,6 +49,10 @@ export interface AnnouncementState {
   holding: boolean;
   /** Counts the publications and reads applied, so a read knows what arrived after it began. */
   epoch: number;
+  /** 056I: the one-question watch for this visit, or null. Typed criteria only, never words. */
+  watch: TabWatch | null;
+  /** Counts the people who used this tab: a watch asked for by an earlier one is refused. */
+  person: number;
 }
 
 export const INITIAL_STATE: AnnouncementState = {
@@ -65,22 +65,21 @@ export const INITIAL_STATE: AnnouncementState = {
   held: [],
   holding: false,
   epoch: 0,
+  watch: null,
+  person: 0,
 };
 
 /** Whether a new publication may raise a banner in this mode. Matches only without a watch
- * behaves as All; a projection this client cannot read never counts as a match. */
-export function passesFilter(
-  event: ListingLiveEvent,
-  mode: AnnouncementMode,
-  watch: ListingWatch | null,
-): boolean {
+ * behaves as All; a projection this client cannot read never counts as a match. 056I: a watch
+ * is judged at publication by the opening price, so later bids never retract a banner. */
+export function passesFilter(event: ListingLiveEvent, mode: AnnouncementMode, watch: TabWatch | null): boolean {
   if (mode === "mute") return false;
   if (mode === "all" || watch === null) return true;
-  return isMatchFactsV1(event.match) && watch.matches(event.match);
+  return isMatchFactsV1(event.match) && watchAdmits(watch.criteria, event.match, event.opening_price);
 }
 
-/** Whether a new publication may raise a banner in the tab's current mode. */
-export type Wanted = (event: ListingLiveEvent, mode: AnnouncementMode) => boolean;
+/** Whether a new publication may raise a banner in the tab's current mode and watch. */
+export type Wanted = (event: ListingLiveEvent, mode: AnnouncementMode, watch: TabWatch | null) => boolean;
 
 /**
  * What a read of the recent list does with unseen cars:
@@ -112,6 +111,9 @@ export type AnnouncementAction =
   /** The listing stays under Just listed but raises no banner (the seller's own success). */
   | { type: "silence"; listingId: string }
   | { type: "setMode"; mode: AnnouncementMode }
+  /** 056I: the visitor approved a watch's chips; `person` is the state's when they asked. */
+  | { type: "watchSet"; watch: TabWatch; person: number }
+  | { type: "watchCleared" }
   | { type: "hold"; holding: boolean; now: number }
   /** Drops entries past 30 minutes or past their auction's end, by the server's clock. */
   | { type: "expire"; now: number; serverNow: number }
@@ -131,7 +133,7 @@ export function announcementsReducer(
       const events = action.events.filter((event) => isCurrent(event, action.serverNow));
       const fresh = unseen(state, events);
       const next = remember(state, events, action.now, action.events.at(-1)?.cursor ?? state.cursor);
-      return announce(next, wantedIds(fresh, action.wanted, state.mode), action.now, false);
+      return announce(next, wantedIds(fresh, action.wanted, state), action.now, false);
     }
     case "recovered":
       return recovered(state, action);
@@ -152,13 +154,18 @@ export function announcementsReducer(
       };
     case "setMode":
       return { ...state, mode: action.mode, banner: action.mode === "mute" ? null : state.banner };
+    case "watchSet":
+      // An answer that arrives after a sign-out or an account switch belongs to no one here.
+      return action.person === state.person ? { ...state, watch: action.watch, mode: "matches" } : state;
+    case "watchCleared":
+      return { ...state, watch: null, mode: state.mode === "matches" ? "all" : state.mode };
     case "hold":
       return action.holding ? startHolding(state) : releaseHeld(state, action.now);
     case "expire":
       return expire(state, action.now, action.serverNow);
     case "accountChanged":
       // Entries the last person closed come back with the next read of the recent list.
-      return { ...state, mode: "all", closed: [], banner: null, held: [] };
+      return { ...state, mode: "all", closed: [], banner: null, held: [], watch: null, person: state.person + 1 };
     case "progressRestored":
       return {
         ...state,
@@ -174,7 +181,13 @@ export function announcementsReducer(
 function withChoices(state: AnnouncementState, choices: PersonalChoices): AnnouncementState {
   const closed = [...new Set([...choices.closed, ...state.closed])].slice(-MAX_REMEMBERED_LISTINGS);
   const narrowed = keepOnly(state, state.entries.filter((entry) => !closed.includes(entry.event.listing_id)));
-  return { ...narrowed, mode: choices.mode, closed, banner: choices.mode === "mute" ? null : narrowed.banner };
+  return {
+    ...narrowed,
+    mode: choices.mode,
+    closed,
+    watch: choices.watch,
+    banner: choices.mode === "mute" ? null : narrowed.banner,
+  };
 }
 
 function recovered(
@@ -188,7 +201,7 @@ function recovered(
   const fresh = unseen(base, items);
   const next = remember(base, items, action.now, overtaken ? state.cursor : action.cursor);
   if (action.announce === "none") return next;
-  return announce(next, wantedIds(fresh, action.wanted, state.mode), action.now, action.announce === "summary");
+  return announce(next, wantedIds(fresh, action.wanted, state), action.now, action.announce === "summary");
 }
 
 /** Still worth listing by the service's clock: the auction runs and it is under 30 minutes
@@ -215,8 +228,8 @@ function unseen(state: AnnouncementState, events: ListingLiveEvent[]): ListingLi
   return [...fresh.values()];
 }
 
-function wantedIds(events: ListingLiveEvent[], wanted: Wanted, mode: AnnouncementMode): string[] {
-  return events.filter((event) => wanted(event, mode)).map((event) => event.listing_id);
+function wantedIds(events: ListingLiveEvent[], wanted: Wanted, state: AnnouncementState): string[] {
+  return events.filter((event) => wanted(event, state.mode, state.watch)).map((event) => event.listing_id);
 }
 
 /** Lists every still-recent publication not yet listed or closed, and marks all as seen. */
@@ -327,6 +340,7 @@ function withoutListing(banner: Banner | null, listingId: string): Banner | null
 export interface PersonalChoices {
   mode: AnnouncementMode;
   closed: string[];
+  watch: TabWatch | null;
 }
 
 /** NEW-4: the only things kept in tab storage: the cursor and the listing IDs already seen.

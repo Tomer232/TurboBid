@@ -12,9 +12,9 @@ import {
   takeSavedAnnouncements,
   type AnnouncementAction,
   type AnnouncementState,
-  type ListingWatch,
   type Wanted,
 } from "./announcement-state";
+import { tabWatch } from "@/lib/watch/testkit";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -97,7 +97,7 @@ describe("announcements: grouping (NEW-2)", () => {
 });
 
 describe("announcements: modes (NEW-2, ADR 015 watch)", () => {
-  const audiOnly: ListingWatch = { matches: (facts) => facts.make_code === "audi" };
+  const audiOnly = tabWatch({ make_code: ["audi"] });
 
   it("Mute lists new cars but raises no banner", () => {
     const state = run({ ...INITIAL_STATE, mode: "mute" }, publish([A], T0));
@@ -332,5 +332,37 @@ describe("announcements: tab storage (NEW-4)", () => {
     } as unknown as Storage;
     expect(takeSavedAnnouncements(blocked)).toBeNull();
     expect(() => saveAnnouncements(blocked, INITIAL_STATE)).not.toThrow();
+  });
+});
+
+describe("announcements: 056I watch (MATCH-1, I5)", () => {
+  const audi = tabWatch({ make_code: ["audi"] });
+
+  it("an approved watch turns on Matches only; clearing it falls back to All", () => {
+    const watching = run(INITIAL_STATE, { type: "watchSet", watch: audi, person: 0 });
+    expect(watching).toMatchObject({ watch: audi, mode: "matches" });
+    expect(run(watching, { type: "watchCleared" })).toMatchObject({ watch: null, mode: "all" });
+    const muted = run(watching, { type: "setMode", mode: "mute" }, { type: "watchCleared" });
+    expect(muted).toMatchObject({ watch: null, mode: "mute" });
+  });
+
+  it("another person in the tab loses the watch, and a late answer for the last one is refused", () => {
+    const watching = run(INITIAL_STATE, { type: "watchSet", watch: audi, person: 0 });
+    const switched = run(watching, { type: "accountChanged" });
+    expect(switched).toMatchObject({ watch: null, mode: "all", person: 1 });
+    expect(run(switched, { type: "watchSet", watch: audi, person: 0 })).toBe(switched);
+  });
+
+  it("restored choices bring the watch back with its mode", () => {
+    const restored = run(INITIAL_STATE, { type: "choicesRestored", choices: { mode: "matches", closed: [], watch: audi } });
+    expect(restored).toMatchObject({ watch: audi, mode: "matches" });
+  });
+
+  it("filters only banners: every new car is still listed under Just listed", () => {
+    const mazda = live(B, { match: { ...listingLiveEvent().match, make_code: "mazda" } });
+    const watching = run(INITIAL_STATE, { type: "watchSet", watch: audi, person: 0 });
+    const state = run(watching, { type: "published", events: [mazda], now: T0, serverNow: T0, wanted: passesFilter });
+    expect(state.banner).toBeNull();
+    expect(state.entries.map((entry) => entry.event.listing_id)).toEqual([B]);
   });
 });

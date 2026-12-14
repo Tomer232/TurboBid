@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
+import { WatchThisSearch } from "@/components/announcements/WatchThisSearch";
 import { listingGrid } from "@/components/card/listing-grid";
 import { ListingCard } from "@/components/card/ListingCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
@@ -122,6 +123,7 @@ export function SearchResults({ search, onChoose, onRemoveFilter, onBack, onShow
       {search.kind === "found" ? (
         <>
           <SearchGuidance answer={search.answer} onChoose={onChoose} />
+          <WatchThisSearch watch={search.answer.watch} />
           <FoundCars answer={search.answer} expanded={search.expanded === true} onShowMore={onShowMore} />
         </>
       ) : (
