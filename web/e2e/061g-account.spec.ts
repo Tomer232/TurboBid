@@ -21,6 +21,36 @@ function sidewaysOverflow(page: Page): Promise<number> {
   return page.locator("html").evaluate((root) => root.scrollWidth - root.clientWidth);
 }
 
+/** Every auction figure value that breaks over lines or crosses its own figure's edge. */
+function brokenFigures(page: Page): Promise<string[]> {
+  return page.locator("main").evaluate((main) =>
+    Array.from(main.querySelectorAll("[data-testid=auction-figures] dd > *")).flatMap((value) => {
+      const range = document.createRange();
+      range.selectNodeContents(value);
+      const lines = new Set(Array.from(range.getClientRects()).filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)));
+      const own = value.getBoundingClientRect();
+      const figure = value.closest("dd")!.parentElement!.getBoundingClientRect();
+      const fits = own.left >= figure.left - 0.5 && own.right <= figure.right + 0.5;
+      return lines.size === 1 && fits ? [] : [`${value.textContent} (${lines.size} lines)`];
+    }),
+  );
+}
+
+/** Row titles whose tap area, hit-tested 22px above and below their middle, misses the link:
+ * the 44px every title must take, its pseudo-element included. */
+function shortTitleTargets(page: Page): Promise<string[]> {
+  return page.locator("main").evaluate((main) =>
+    Array.from(main.querySelectorAll<HTMLElement>("article h2 a")).flatMap((link) => {
+      link.scrollIntoView({ block: "center" });
+      const box = link.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const middle = box.top + box.height / 2;
+      const hits = (y: number) => link.contains(document.elementFromPoint(x, y));
+      return hits(middle - 21.5) && hits(middle + 21.5) ? [] : [link.textContent ?? ""];
+    }),
+  );
+}
+
 /** The JSON of the page's first answer from `path`, read as it arrives, never changed. */
 function firstAnswer<T>(page: Page, path: string): Promise<T> {
   return page
@@ -67,9 +97,29 @@ for (const locale of LOCALES) {
       }
       await expectPhotoAtInlineStart(page, locale);
 
-      for (const width of [390, 320]) {
+      for (const width of [390, 375, 360, 320]) {
         await page.setViewportSize({ width, height: 844 });
         expect(await sidewaysOverflow(page), `${width}px`).toBe(0);
+        expect(await brokenFigures(page), `${width}px`).toEqual([]);
+      }
+    });
+
+    test("U6.2: My bids and My listings keep maximum figures whole and every title a 44px tap", async ({ page, request }) => {
+      await resetApi(request, { longAuctionFigures: true });
+      await page.setViewportSize({ width: 1280, height: 900 });
+      for (const [account, path] of [[BUYER_ACCOUNT, "/me/bids"], [SELLER_ACCOUNT, "/me/listings"]] as const) {
+        await openSignedIn(page, account, locale, path);
+        await expect(page.getByTestId("auction-price").first()).toContainText(grouped(123_456_789));
+        for (const row of await page.locator("main article").all()) {
+          const href = await row.locator("h2 a").getAttribute("href");
+          await expect(row.locator(`a[href="${href}"]`), "the title is the row's one link to it").toHaveCount(1);
+        }
+        for (const width of [320, 360, 375, 390, 414, 768, 1024, 1280]) {
+          await page.setViewportSize({ width, height: 844 });
+          expect(await sidewaysOverflow(page), `${path} ${width}px`).toBe(0);
+          expect(await brokenFigures(page), `${path} ${width}px`).toEqual([]);
+          expect(await shortTitleTargets(page), `${path} ${width}px`).toEqual([]);
+        }
       }
     });
 
@@ -104,9 +154,10 @@ for (const locale of LOCALES) {
       await expect(rows).toHaveCount(items.length);
       expect(deletes).toEqual([]);
 
-      for (const width of [390, 320]) {
+      for (const width of [390, 375, 360, 320]) {
         await page.setViewportSize({ width, height: 844 });
         expect(await sidewaysOverflow(page), `${width}px`).toBe(0);
+        expect(await brokenFigures(page), `${width}px`).toEqual([]);
       }
     });
 

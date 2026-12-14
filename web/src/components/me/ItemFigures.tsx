@@ -40,7 +40,9 @@ export function ItemFigures({ figures, pulseKey, children }: ItemFiguresProps) {
 
   return (
     <div data-testid="auction-figures" className="mt-auto">
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-2 border-t border-line pt-2 min-[360px]:grid-cols-2 md:grid-cols-4">
+      {/* The figures share each line equally and wrap to the next as soon as one would not fit
+          whole, at any width, in either direction. */}
+      <dl className="flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-2">
         <ItemFigure label={label}>
           {ended !== "no_bids" && (
             <span

@@ -34,7 +34,8 @@ export function ItemRow({ href, title, photoPath, status, children }: ItemRowPro
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <h2 className="type-card-title wrap-anywhere">
-              <Link href={href} dir="auto" className="foreign text-ink no-underline hover:text-brand">
+              {/* The row's only link, so a one-line title still takes a 44px tap. */}
+              <Link href={href} dir="auto" className="foreign touch-target relative inline-block text-ink no-underline hover:text-brand">
                 {title}
               </Link>
             </h2>
@@ -63,12 +64,14 @@ export function ItemFacts({ listing, plate }: { listing: ListingOut; plate?: Rea
   );
 }
 
-/** One figure of a row: a label and its value. */
+/** One figure of a row: a label and its value. A value never breaks or shrinks: an exact price,
+ * date or time left reads as one unit, so the figure takes at least its value's width and the
+ * row moves it to the next line instead (ItemFigures). */
 export function ItemFigure({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col">
+    <div className="flex flex-1 flex-col">
       <dt className="text-[13px] leading-[18px] text-ink-muted">{label}</dt>
-      <dd>{children}</dd>
+      <dd className="whitespace-nowrap">{children}</dd>
     </div>
   );
 }
