@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { LISTING_IDS } from "../test/fixtures.mjs";
 import { blockGoogle, googleButton, useFakeGoogle } from "./google";
 import { bidCalls, BUYER_ACCOUNT, LOCALES, MOCK_API_PORT, resetApi, SELLER_ACCOUNT, submitSignIn } from "./helpers";
+import { resetWithLiveFeed } from "./live-feed";
 
 // 056 Demo B: Continue with Google beside email, the session check (ADR 015, Demo L F12) and
 // the return to a protected action (AUTH-2, AUTH-3, B3, Demo L F7 and F8). Google is the fake
@@ -522,7 +523,8 @@ test("ADR 015: a failed session check is not shown as a guest, and sign-in stays
 });
 
 test("Google off: the sign-in page shows only email, with no Google request and no 503", async ({ page, request }) => {
-  await resetApi(request);
+  // The shared live feed (056 Demo H) runs on every page, so this console check needs it on.
+  await resetWithLiveFeed(request);
   await useFakeGoogle(page);
   const googleRequests: string[] = [];
   page.on("request", (sent) => {
