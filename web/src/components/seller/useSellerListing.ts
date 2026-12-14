@@ -5,6 +5,7 @@ import { getSellerListing } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type {
   DocumentCheckStatus,
+  GalleryReview,
   ListingDetailOut,
   Problem,
   SellerListingDetailOut,
@@ -28,6 +29,24 @@ interface OwnerReads {
   current: AbortController | null;
   closed: boolean;
   removedDocuments: Set<string>;
+  /** Owner reads started so far, so a snapshot can say how recent it is. */
+  started: number;
+}
+
+/** 056J2: one photo write (upload, removal, retry or order), bound to the listing and account
+ * that started it. Once either changes, its answer is dropped. */
+export interface GalleryWrite {
+  isCurrent: () => boolean;
+  /** Applies the write's gallery answer, if any, then reads the owner snapshot again.
+   * Returns the number of that read, or -1 for a dropped write. */
+  finish: (review?: GalleryReview | null) => number;
+}
+
+interface Snapshot {
+  listing: SellerListingDetailOut | ListingDetailOut;
+  userId: string;
+  /** The number of the read that produced it. */
+  read: number;
 }
 
 export function documentCheckActive(document: SellerListingDocumentOut): boolean {
@@ -50,7 +69,7 @@ function changedDocuments(documents: SellerListingDocumentOut[], change: Documen
 
 /** W-3, NF-24.a: one owner snapshot for documents and their evaluated evidence. */
 export function useSellerListing(listingId: string, user: UserOut | undefined) {
-  const [snapshot, setSnapshot] = useState<{ listing: SellerListingDetailOut | ListingDetailOut; userId: string } | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const reads = useRef<OwnerReads | null>(null);
   const userId = user?.id;
@@ -61,10 +80,11 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
     owner.current?.abort();
     const read = new AbortController();
     owner.current = read;
+    const number = ++owner.started;
     return getSellerListing(listingId, read.signal).then(
       (fresh) => {
         if (read.signal.aborted) return;
-        setSnapshot({ listing: fresh, userId });
+        setSnapshot({ listing: fresh, userId, read: number });
         setProblem(null);
       },
       (error: unknown) => {
@@ -75,7 +95,7 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
 
   useEffect(() => {
     if (!userId) return;
-    const owner: OwnerReads = { listingId, userId, current: null, closed: false, removedDocuments: new Set() };
+    const owner: OwnerReads = { listingId, userId, current: null, closed: false, removedDocuments: new Set(), started: 0 };
     reads.current = owner;
     void reload();
     return () => {
@@ -131,5 +151,34 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
     if (live || (listing && isSellerView(listing) && listing.mileage_review)) void reload();
   }
 
-  return { listing, problem, reload, recordDocument };
+  function startGalleryWrite(): GalleryWrite {
+    const owner = reads.current;
+    const isCurrent = () => owner !== null && !owner.closed && reads.current === owner;
+    return {
+      isCurrent,
+      finish(review) {
+        if (!owner || !isCurrent()) return -1;
+        if (review) {
+          // A read started before the write cannot overwrite its answer.
+          owner.current?.abort();
+          setSnapshot((current) =>
+            current && current.userId === owner.userId && current.listing.id === owner.listingId && isSellerView(current.listing)
+              ? { ...current, listing: { ...current.listing, gallery_review: review } }
+              : current,
+          );
+        }
+        void reload();
+        return owner.started;
+      },
+    };
+  }
+
+  return {
+    listing,
+    problem,
+    reload,
+    recordDocument,
+    startGalleryWrite,
+    snapshotRead: snapshot?.read ?? 0,
+  };
 }

@@ -12,13 +12,20 @@ import { useSellerListing } from "./useSellerListing";
 export function SellerListingView({ listingId }: { listingId: string }) {
   const t = useTranslations("seller");
   const user = useSignedInUser();
-  const { listing, problem, reload, recordDocument } = useSellerListing(listingId, user);
+  const { listing, problem, reload, recordDocument, startGalleryWrite, snapshotRead } = useSellerListing(listingId, user);
   if (!user) return null;
 
   return (
     <AccountPage>
       {listing && isSellerView(listing) ? (
-        <SellerListing listing={listing} reload={reload} refreshProblem={problem} recordDocument={recordDocument} />
+        <SellerListing
+          listing={listing}
+          reload={reload}
+          refreshProblem={problem}
+          recordDocument={recordDocument}
+          startGalleryWrite={startGalleryWrite}
+          snapshotRead={snapshotRead}
+        />
       ) : listing ? (
         <ProblemMessage problem={NOT_OWNER} />
       ) : problem ? (

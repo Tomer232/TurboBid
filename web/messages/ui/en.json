@@ -690,7 +690,12 @@
     "provider_unavailable": "Google sign-in isn't available right now. Sign in with email.",
     "identity_taken": "This Google account is already linked to another TurboBid account.",
     "identity_already_linked": "This account is already linked to a different Google account.",
-    "origin_rejected": "This request didn't come from TurboBid. Reload the page and try again."
+    "origin_rejected": "This request didn't come from TurboBid. Reload the page and try again.",
+    "photo_review_pending": "The photos are still being checked. Wait for the check to finish.",
+    "photo_review_unavailable": "The photo check is unavailable right now. Try the photo check again.",
+    "photo_reference_required": "Add a clear photo of the whole outside of the car, then send again.",
+    "photo_replacement_required": "Replace the photos marked here, then send again.",
+    "gallery_changed": "The photos changed in the meantime. The latest version is shown."
   },
   "field_errors": {
     "invalid": "This value is not valid.",
@@ -1060,7 +1065,8 @@
       "required": "Required",
       "recommended": "Recommended",
       "done": "Done",
-      "to_do": "To do"
+      "to_do": "To do",
+      "photos_passed": "Every photo passes the photo check"
     },
     "checking_intro": "The documents are being checked against the registry. This page updates on its own.",
     "live_intro": "Your listing is live. Buyers see these checks.",
@@ -1214,6 +1220,73 @@
       "blocking": "This blocks publication. Correct it or upload a replacement; no choice here can lift it.",
       "stale": "This item changed after a newer check. Review the updated preview and choose again.",
       "failed": "Your choice was not saved. Try again."
+    },
+    "gallery": {
+      "cover": "Cover",
+      "legacy": "Published before photo checks",
+      "legacy_note": "These photos were published before photo checks, so they are not marked as checked. Changing them starts a check.",
+      "live_note": "Buyers keep seeing the current photos until every new photo passes the check.",
+      "summary_pending": "Checking photos: {done} of {total} done.",
+      "summary_ready": "All photos passed. The first photo is the cover buyers see.",
+      "summary_attention": "{count, plural, one {# photo needs} other {# photos need}} attention before you can send the listing.",
+      "summary_unavailable": "The photo check is unavailable right now. Your photos are kept.",
+      "summary_cover": "Move an outside photo that passed to the front: it becomes the cover.",
+      "retry": "Try the photo check again",
+      "stalled": "The photo check is taking longer than usual.",
+      "look_again": "Refresh photo check",
+      "moved": "Photo moved to position {position} of {total}.",
+      "refused": "This photo stopped the listing from being sent.",
+      "replace": "Replace",
+      "replace_photo": "Replace photo {number}",
+      "retake": "Retake",
+      "retake_photo": "Retake photo {number}",
+      "make_cover": "Make cover",
+      "make_cover_photo": "Make cover: photo {number}",
+      "move_earlier": "Earlier",
+      "move_earlier_photo": "Move photo {number} earlier",
+      "move_later": "Later",
+      "move_later_photo": "Move photo {number} later",
+      "submit_refresh": "The latest photo check could not be loaded. Refresh before sending.",
+      "submit_unavailable": "Try the photo check again before sending.",
+      "submit_pending": "Wait for the photo check to finish.",
+      "submit_attention": "Fix the photos marked here to send the listing.",
+      "status": {
+        "queued": "Waiting for the photo check",
+        "reviewing": "Checking this photo",
+        "accepted": "Passed the photo check",
+        "needs_reference": "Needs an outside photo of the car",
+        "unclear": "Needs a clearer photo",
+        "rejected": "Can’t be used in the gallery",
+        "unavailable": "The check couldn’t run"
+      },
+      "role": {
+        "reference": "Main outside photo",
+        "exterior": "Outside",
+        "detail": "Detail"
+      },
+      "action": {
+        "replace": "Replace this photo with one of this car.",
+        "retake": "Take this photo again in good light, with the car clearly in frame.",
+        "add_reference": "Add a clear photo of the whole outside of the car."
+      },
+      "reason": {
+        "non_vehicle_content": "This doesn’t look like a photo of a car.",
+        "screenshot_or_document": "This looks like a screenshot or a document. Add documents under Documents.",
+        "unclear_subject": "It isn’t clear what this photo shows.",
+        "poor_image": "The photo is too dark, blurry or cropped.",
+        "multiple_vehicles": "More than one car is in the photo.",
+        "make_conflict": "The car in this photo looks like a different make.",
+        "model_conflict": "The car in this photo looks like a different model.",
+        "paint_conflict": "The car’s colour in this photo doesn’t match the registry.",
+        "colour_change_review": "The colour differs from the registry and needs a clearer photo to confirm.",
+        "insufficient_support": "This photo doesn’t show enough to connect it to this car.",
+        "reference_required": "There is no clear outside photo of the car yet.",
+        "no_connecting_evidence": "Nothing in this photo connects it to an outside photo of this car.",
+        "contradictory_cues": "This photo doesn’t agree with another photo in the gallery.",
+        "plate_check_required": "An outside photo with the plate readable is needed for this car.",
+        "image_unreadable": "This file couldn’t be opened as a photo.",
+        "plate_conflict": "The plate in this photo isn’t this car’s plate."
+      }
     }
   },
   "my_listings": {

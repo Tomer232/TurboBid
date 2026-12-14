@@ -11,7 +11,7 @@ import { DocumentRefreshProblem } from "./DocumentRefreshProblem";
 import { ListingFiles } from "./ListingFiles";
 import { StatusPill } from "./StatusPill";
 import { TitleEditor } from "./TitleEditor";
-import type { DocumentChange } from "./useSellerListing";
+import type { GalleryWrite, DocumentChange } from "./useSellerListing";
 
 /** The documents a badge reason can cite: those that were read as a known type. */
 function evidenceDocuments(documents: SellerListingDocumentOut[]): EvidenceDocument[] {
@@ -23,13 +23,22 @@ interface SellerListingProps {
   reload: () => Promise<void>;
   refreshProblem: Problem | null;
   recordDocument: (change: DocumentChange) => void;
+  startGalleryWrite: () => GalleryWrite;
+  snapshotRead: number;
 }
 
 /** W-3, second half: the listing's status and what the seller can do in it. A draft or a
  * failed check, its title as buyers will read it with Edit title (059E AT-5), and what is
  * still missing (W-12). Checking, each document's progress (C-15).
  * Live, the badges exactly as buyers see them (W-2) and the nudges or private actions (C-13). */
-export function SellerListing({ listing, reload, refreshProblem, recordDocument }: SellerListingProps) {
+export function SellerListing({
+  listing,
+  reload,
+  refreshProblem,
+  recordDocument,
+  startGalleryWrite,
+  snapshotRead,
+}: SellerListingProps) {
   const t = useTranslations("seller");
   const locale = useLocale();
   const { status } = listing;
@@ -72,6 +81,9 @@ export function SellerListing({ listing, reload, refreshProblem, recordDocument 
           onSubmitted={reload}
           reload={reload}
           recordDocument={recordDocument}
+          refreshFailed={refreshProblem !== null}
+          startGalleryWrite={startGalleryWrite}
+          snapshotRead={snapshotRead}
         />
       )}
     </>

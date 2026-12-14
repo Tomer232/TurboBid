@@ -26,7 +26,10 @@ export function ChatListingFiles({ listingId, filesRef, onDocumentTarget }: Chat
   const t = useTranslations("seller");
   const router = useRouter();
   const { user } = useSession();
-  const { listing, problem, reload, recordDocument } = useSellerListing(listingId, user ?? undefined);
+  const { listing, problem, reload, recordDocument, startGalleryWrite, snapshotRead } = useSellerListing(
+    listingId,
+    user ?? undefined,
+  );
   const ownerListing = listing && isSellerView(listing) ? listing : null;
   const attachable = canAttachDocuments(ownerListing);
   useEffect(() => {
@@ -50,6 +53,9 @@ export function ChatListingFiles({ listingId, filesRef, onDocumentTarget }: Chat
             onSubmitted={async () => router.push(`/sell/${listingId}`)}
             reload={reload}
             recordDocument={recordDocument}
+            refreshFailed={problem !== null}
+            startGalleryWrite={startGalleryWrite}
+            snapshotRead={snapshotRead}
           />
         )}
       </>
