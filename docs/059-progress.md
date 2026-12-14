@@ -17,6 +17,18 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Gallery refresh and parallel work
+
+Batch 5 remains the last accepted local integration. Two J2 corrections are under review. No feature flag was enabled.
+
+Independent verification on `6f8df174` passed 138 reply, fixture and gallery gate cases on isolated PostgreSQL 16 with pgvector. One Pydantic warning. The listing contract check and all 80 changelog fragments passed. The private database was stopped.
+
+- **Browser** · Independently passed 165 seller and chat unit checks, 16 gallery Chromium cases and six repeats of the removal case at `5abebd97`. Forcing the person photo to finish before the side photo put the refused item second. Removing that ID worked. The original intermittent failure had no trace, so its cause remains unconfirmed.
+- **Blocked submission** · After a successful removal, hold the owner read and upload a PDF. The server accepted the PDF and marked the photos ready. The browser cancelled the only read and still showed loading with Submit disabled after 6.8 seconds. [Correction and mock checks](specs/056/J2-gallery-gate.md#browser-and-service-agreement-after-5abebd97) cover this sequence, both upload orders, order revisions, refusal codes, closure and private bytes.
+- **Service** · The Builder reproduced 56 contradictory approvals on the previous code. Revision `6f8df174` refuses accepted photos with field conflicts or non-advisory reasons. Independently serialized 456 J1 decisions into the new validator with zero unexpected refusals. These use scripted observations. Real-image quality is unknown.
+- **Integration preview** · The gallery browser and reply validator combine cleanly in a merge preview. Review lifecycle work is still outstanding. Separately, `eeb265e4` contains shared UI, live bids, announcements and watches based on `5b8107f4`. It merges cleanly with the service alone. A preview with the browser found five conflicts. Check the latest revision and coordinate with the existing owner before combining.
+- **Browser reconciliation** · Keep both sets of mock controls in `mock-api.mjs`. In `useSellerListing`, preserve per-account access loss, the required read after writes and live figure updates. Check a bid and a closure during a held gallery read. Pass both sets of props through `SellerListingView` and `SellerListing`. Preserve suppression of the seller's own publication and hold announcements while `SubmitListing` is waiting. Repeat the sale, chat, gallery, bid and announcement journeys in both languages.
+
 ### 14 December · Gallery reply validation
 
 The reply correction at `be4662518ed70addfcf80ed1caff2219b039c44a` changes listing validation, one test file and a fragment. The Builder reported 28 failures and eight passes before the correction. The independent run passed 78 gallery and fixture tests on isolated PostgreSQL 16 with pgvector. Listing OpenAPI matched and all 80 fragments passed. One Pydantic deprecation warning. Main and course remain at `6eb15dd` and `9c2c6ec`.
