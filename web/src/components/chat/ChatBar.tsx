@@ -155,6 +155,24 @@ function subscribeToNothing(): () => void {
   return () => {};
 }
 
+// CB-4.a: under 360px the agent mark and the home bar's two tools leave the input about 116px,
+// short of either locale's full find prompt.
+const NARROW_SCREEN = "(max-width: 359.98px)";
+
+function subscribeToNarrowScreen(onChange: () => void): () => void {
+  const query = window.matchMedia(NARROW_SCREEN);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function useNarrowScreen(): boolean {
+  return useSyncExternalStore(
+    subscribeToNarrowScreen,
+    () => window.matchMedia(NARROW_SCREEN).matches,
+    () => false,
+  );
+}
+
 /** False in the server's HTML and while React hydrates it, true from then on. */
 function useHydrated(): boolean {
   return useSyncExternalStore(subscribeToNothing, () => true, () => false);
@@ -164,6 +182,8 @@ interface ChatBarProps {
   /** The input's visually hidden label. */
   label: string;
   placeholder: string;
+  /** CB-4.a: a shorter prompt for screens under 360px, where the full one would be cut. */
+  narrowPlaceholder?: string;
   submitLabel: string;
   maxLength: number;
   text: string;
@@ -194,6 +214,7 @@ interface ChatBarProps {
 export function ChatBar({
   label,
   placeholder,
+  narrowPlaceholder,
   submitLabel,
   maxLength,
   text,
@@ -212,6 +233,7 @@ export function ChatBar({
 }: ChatBarProps) {
   const t = useTranslations("chat");
   const hydrated = useHydrated();
+  const narrow = useNarrowScreen();
   const { composerSlot } = useConversation();
   const form = useRef<HTMLFormElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -276,7 +298,7 @@ export function ChatBar({
           autoComplete="off"
           enterKeyHint="send"
           maxLength={maxLength}
-          placeholder={placeholder}
+          placeholder={(narrow && narrowPlaceholder) || placeholder}
           disabled={disabled}
           value={text}
           onChange={(event) => onTextChange(event.target.value)}

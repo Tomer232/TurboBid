@@ -318,6 +318,7 @@ function HomeView({ children }: { children: ReactNode }) {
       <ChatBar
         label={t(`${bar}.label`)}
         placeholder={t(`${bar}.placeholder`)}
+        narrowPlaceholder={selling ? undefined : t("find.placeholder_short")}
         submitLabel={t(`${bar}.submit`)}
         maxLength={FIND_LIMITS.max}
         text={text}

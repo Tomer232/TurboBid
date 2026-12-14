@@ -228,6 +228,7 @@
   "find": {
     "label": "Describe the car you need",
     "placeholder": "Type your search here",
+    "placeholder_short": "Find a car",
     "submit": "Find",
     "finding": "Looking for cars that match",
     "searched_for": "What we searched for",

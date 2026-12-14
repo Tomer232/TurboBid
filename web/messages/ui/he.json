@@ -228,6 +228,7 @@
   "find": {
     "label": "תיאור הרכב שמחפשים",
     "placeholder": "איזה רכב מחפשים?",
+    "placeholder_short": "חיפוש רכב",
     "submit": "חיפוש",
     "finding": "מחפשים רכבים מתאימים",
     "searched_for": "לפי מה חיפשנו",

@@ -5,9 +5,16 @@ import { BUYER_ACCOUNT, LOCALES, resetApi, signIn } from "./helpers";
 // Spec 020 CB-4.a: on a phone the bar's whole placeholder is visible, and an empty input
 // follows the page's direction so a Hebrew placeholder is never cut at its start.
 
-const PHONE_WIDTHS = [360, 390];
+const PHONE_WIDTHS = [320, 360, 390];
 
 const SELL_PLACEHOLDER = { en: "Your answer", he: "התשובה שלכם" };
+
+// Under 360px the full find prompt is cut beside the bar's two tools, so 059 PT-1's short buyer
+// hint takes its place there; the input's accessible name stays the full description.
+const FIND_PROMPT = {
+  en: { full: "Type your search here", short: "Find a car", name: "Describe the car you need" },
+  he: { full: "איזה רכב מחפשים?", short: "חיפוש רכב", name: "תיאור הרכב שמחפשים" },
+};
 
 test.beforeEach(async ({ request }) => {
   await resetApi(request);
@@ -84,4 +91,18 @@ for (const width of PHONE_WIDTHS) {
       });
     });
   }
+}
+
+for (const locale of LOCALES) {
+  test(`CB-4.a on /${locale}: home's find prompt is the short one under 360px and the full one from 360px`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto(`/${locale}`);
+    const input = page.getByRole("textbox", { name: FIND_PROMPT[locale].name, exact: true });
+    await expect(input).toHaveAttribute("placeholder", FIND_PROMPT[locale].short);
+    await expectPlaceholderFits(page, locale);
+
+    await page.setViewportSize({ width: 360, height: 844 });
+    await expect(input).toHaveAttribute("placeholder", FIND_PROMPT[locale].full);
+    await expectPlaceholderFits(page, locale);
+  });
 }

@@ -24,6 +24,10 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
+// Nor matchMedia; with no screen, no media query matches. Tests that need one stub their own.
+window.matchMedia ??= (query: string) =>
+  ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+
 afterEach(() => {
   cleanup();
   // The sell form saves itself for the tab (spec 021 WS-5); each test starts with an empty one.
