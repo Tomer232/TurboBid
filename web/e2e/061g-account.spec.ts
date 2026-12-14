@@ -92,8 +92,17 @@ for (const locale of LOCALES) {
         await expect(row.getByTestId("auction-figures")).toContainText(grouped(bid.my_highest_bid));
         const price = closed && bid.listing.outcome === "sold" ? bid.listing.final_price : bid.listing.current_price;
         await expect(row.getByTestId("auction-price")).toContainText(grouped(price ?? bid.listing.starting_price));
-        const bidAgain = row.getByRole("link", { name: copy(locale, "my_bids").bid_again, exact: true });
-        await expect(bidAgain).toHaveCount(standing === "outbid" ? 1 : 0);
+        // Bid again is read with the car it bids on, and shows only on a live car the buyer lost the lead on.
+        const myBids = copy(locale, "my_bids");
+        const bidAgainName = myBids.bid_again_named.replace("{title}", bid.listing.title[locale]);
+        const bidAgain = row.getByRole("link").filter({ hasText: myBids.bid_again });
+        if (standing === "outbid" && bid.listing.status === "live") {
+          await expect(bidAgain).toHaveCount(1);
+          await expect(bidAgain).toHaveAccessibleName(bidAgainName);
+          await expect(bidAgain).toHaveText(myBids.bid_again);
+        } else {
+          await expect(bidAgain).toHaveCount(0);
+        }
       }
       await expectPhotoAtInlineStart(page, locale);
 

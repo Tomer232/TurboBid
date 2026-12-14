@@ -18,10 +18,6 @@ import { isEditable, type SellConversation } from "./useSellChat";
 
 const FIXED_DURATIONS = DURATIONS.filter((duration): duration is FixedDuration => duration !== "custom");
 
-// 061F U5.4a: room kept under what the seller answers next, so scrolling to it, or tabbing to
-// it, leaves it clear of the fixed composer and the 132px fade above it.
-const CLEAR_OF_COMPOSER = "scroll-mb-40";
-
 // Each line of the log comes into view below the sticky desktop header (77px).
 const CLEAR_OF_HEADER = "[&>li]:scroll-mt-4 md:[&>li]:scroll-mt-24";
 
@@ -29,7 +25,7 @@ const CLEAR_OF_HEADER = "[&>li]:scroll-mt-4 md:[&>li]:scroll-mt-24";
 function DurationButtons({ disabled, onChoose }: { disabled: boolean; onChoose: (duration: FixedDuration) => void }) {
   const t = useTranslations();
   return (
-    <div role="group" aria-label={t("sell_chat.durations_label")} className={cn("flex flex-wrap gap-2", CLEAR_OF_COMPOSER)}>
+    <div role="group" aria-label={t("sell_chat.durations_label")} className="flex flex-wrap gap-2">
       {FIXED_DURATIONS.map((duration) => (
         <Button key={duration} type="button" variant="secondary" disabled={disabled} onClick={() => onChoose(duration)}>
           {t(`sell.durations.${duration}`)}
@@ -125,7 +121,9 @@ export function SellChat({ chat, onBack, onProblem }: SellChatProps) {
         </ol>
       </div>
       <NextStep chat={chat} onProblem={onProblem} />
-      <div ref={endRef} aria-hidden="true" className={CLEAR_OF_COMPOSER} />
+      {/* No scroll margin of its own: the page's scroll padding for the chat dock (globals.css)
+          already keeps what comes into view clear of the composer and its fade (061F U5.4a). */}
+      <div ref={endRef} aria-hidden="true" />
     </div>
   );
 }

@@ -5,7 +5,8 @@ import { useEffect, useRef } from "react";
 /** 061F U5.4a: when a line joins the log, the question under it comes into view above the fixed
  * composer and its fade. A turn taller than the room left, such as the registry card with the
  * model's figures on a phone, keeps its own start in view instead, below the sticky header.
- * The clearances are the scroll margins of the log's lines and of the end marker. */
+ * The header clearance is the log lines' scroll margin; the composer clearance is the page's
+ * scroll padding while the chat dock is shown. */
 export function useRevealNewest(lineCount: number) {
   const logRef = useRef<HTMLOListElement>(null);
   const endRef = useRef<HTMLDivElement>(null);

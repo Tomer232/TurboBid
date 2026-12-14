@@ -25,6 +25,18 @@ async function say(page: Page, text: string) {
   await input.press("Enter");
 }
 
+/** The page's own clearance for the chat dock, and any element of the sell view that adds a
+ * bottom scroll margin on top of it, which would double the room left above the composer. */
+function bottomClearances(page: Page): Promise<{ page: number; stacked: string[] }> {
+  return page.getByRole("log").evaluate((log) => {
+    const view = log.parentElement!;
+    const stacked = [view, ...view.querySelectorAll("*")]
+      .filter((element) => parseFloat(getComputedStyle(element).scrollMarginBottom) > 0)
+      .map((element) => element.outerHTML.slice(0, 80));
+    return { page: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockEnd) || 0, stacked };
+  });
+}
+
 /** How far the box's bottom sits above the top of the composer's fade; negative is covered. */
 function clearanceAboveFade(page: Page, selector: string, fade: number): Promise<number> {
   return page.locator(selector).evaluate((element, fadeHeight) => {
@@ -51,6 +63,12 @@ for (const size of [LAPTOP, PHONE]) {
       await expect(lengths).toBeInViewport({ ratio: 1 });
       const group = `[role="group"][aria-label="${AUCTION_LENGTH[locale]}"]`;
       expect(await clearanceAboveFade(page, group, FADE[size.width])).toBeGreaterThanOrEqual(0);
+
+      // The clearance comes from one place: the page's padding for the dock covers the fade, and
+      // no seller element adds a margin of its own on top of it.
+      const clearances = await bottomClearances(page);
+      expect(clearances.page).toBeGreaterThanOrEqual(FADE[size.width]);
+      expect(clearances.stacked).toEqual([]);
 
       // Every length is a 44px target, and keyboard focus keeps each clear of the composer.
       for (const button of await lengths.getByRole("button").all()) {
