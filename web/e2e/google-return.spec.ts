@@ -36,6 +36,7 @@ const TEXT = {
     missing: "This car is no longer available. Nothing was sent.",
     checkFailed: "We couldn't check this car's latest bid. Nothing was sent.",
     checkAgain: "Check again",
+    placeBid: "Place bid",
     yourListing: "This is your listing.",
     saveFailed: "We couldn't keep this for after you sign in. What you entered is still here.",
     saveSkip: "Sign in without it",
@@ -60,6 +61,7 @@ const TEXT = {
     missing: "הרכב הזה כבר לא זמין. שום דבר לא נשלח.",
     checkFailed: "לא הצלחנו לבדוק את ההצעה האחרונה על הרכב. שום דבר לא נשלח.",
     checkAgain: "בדיקה חוזרת",
+    placeBid: "הגשת הצעה",
     yourListing: "זו המודעה שלך.",
     saveFailed: "לא הצלחנו לשמור את זה לאחרי הכניסה. מה שהזנת עדיין כאן.",
     saveSkip: "להיכנס בלי זה",
@@ -118,6 +120,11 @@ async function answerCarReads(page: Page, status: number): Promise<() => Promise
       : route.fallback(),
   );
   return () => page.unroute(isCar);
+}
+
+/** The bar's Place bid, which opens the bid form; the form's own submit is another button. */
+function placeBidButton(page: Page, name: string): Locator {
+  return page.locator('button[aria-controls="bid-panel"]', { hasText: name });
 }
 
 async function signOutFromHeader(page: Page, account: { display_name: string }, signOut: string) {
@@ -294,6 +301,7 @@ for (const locale of LOCALES) {
     await expect(page).toHaveURL(`/${locale}${CAR}`);
     await expect(page.getByTestId("bid-return-notice")).toHaveText(text.closed);
     await expect(page.getByTestId("returned-bid")).toHaveCount(0);
+    await expect(placeBidButton(page, text.placeBid)).toHaveCount(0);
     expect(writes).toEqual([]);
   });
 
@@ -383,6 +391,38 @@ for (const locale of LOCALES) {
     await expect(page.getByTestId("bid-return-notice")).toHaveText(text.missing);
     await expect(page.getByTestId("returned-bid")).toHaveCount(0);
     await expect(page.getByRole("button", { name: text.checkAgain })).toHaveCount(0);
+    // The page's copy still looks live, but it takes no bid, and the history toggle keeps the notice.
+    await expect(placeBidButton(page, text.placeBid)).toBeDisabled();
+    await expect(placeBidButton(page, text.placeBid)).toHaveAccessibleDescription(text.missing);
+    const historyToggle = page.getByTestId("bid-count");
+    await historyToggle.click();
+    await historyToggle.click();
+    await expect(page.getByTestId("bid-return-notice")).toHaveText(text.missing);
+    await expect(page.locator("#bid-panel").getByLabel(text.amount)).toBeHidden();
+    expect(writes).toEqual([]);
+    expect(await bidCalls(request)).toEqual([]);
+  });
+
+  test(`B3 bid: /${locale} Place bid waits for the car's check to answer`, async ({ page, request }) => {
+    const writes = recordWrites(page);
+    await open(page, `/${locale}${CAR}`);
+    await page.getByRole("link", { name: text.signInToBid }).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in`));
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const isCar = (url: URL) => url.pathname === `/api/listing${CAR}`;
+    await page.route(isCar, async (route) => {
+      await answered;
+      await route.fallback();
+    });
+    // A buyer who does not lead the car, so nothing else holds Place bid off.
+    await submitSignIn(page, HEBREW_BUYER);
+    await expect(page).toHaveURL(`/${locale}${CAR}`);
+    await expect(placeBidButton(page, text.placeBid)).toBeDisabled();
+    answer();
+    await expect(page.getByTestId("returned-bid")).toHaveText(text.bidReturned);
+    await expect(placeBidButton(page, text.placeBid)).toBeEnabled();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(writes).toEqual([]);
     expect(await bidCalls(request)).toEqual([]);
   });
@@ -397,10 +437,19 @@ for (const locale of LOCALES) {
     await expect(page).toHaveURL(`/${locale}${CAR}`);
     await expect(page.getByTestId("bid-return-notice")).toContainText(text.checkFailed);
     await expect(page.getByTestId("returned-bid")).toHaveCount(0);
+    await expect(placeBidButton(page, text.placeBid)).toBeDisabled();
+    // Still refused: Check again stays where the keyboard left it, and still nothing opens.
+    await page.getByRole("button", { name: text.checkAgain }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("bid-return-notice")).toContainText(text.checkFailed);
+    await expect(page.getByRole("button", { name: text.checkAgain })).toBeFocused();
+    await expect(placeBidButton(page, text.placeBid)).toBeDisabled();
     await answerAgain();
-    await page.getByRole("button", { name: text.checkAgain }).click();
+    await page.keyboard.press("Enter");
     await expect(page.getByTestId("returned-bid")).toHaveText(text.bidReturned);
     await expect(page.getByTestId("bid-return-notice")).toHaveCount(0);
+    await expect(placeBidButton(page, text.placeBid)).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#bid-panel").getByLabel(text.amount)).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(writes).toEqual([]);
     expect(await bidCalls(request)).toEqual([]);
