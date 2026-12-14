@@ -75,8 +75,12 @@ async function oneStream(request: APIRequestContext): Promise<void> {
 }
 
 async function arrive(page: Page, request: APIRequestContext, locale: Locale, path = ""): Promise<void> {
+  // The first read of the recent list is history, not news: a car published before its answer
+  // would join the list without a banner, so no test publishes until that read is in.
+  const firstRead = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/live/publications"));
   await page.goto(`/${locale}${path}`);
   await oneStream(request);
+  await (await firstRead).finished();
   await expect(trigger(page)).toBeVisible();
 }
 
