@@ -103,6 +103,28 @@ describe("one connection per visible tab (ADR 015: one cursor per tab, no stream
     expect(sources).toHaveLength(1);
   });
 
+  it("tells a subscriber the cursor it starts at, and gives no cursor with any other reason", async () => {
+    const starts: [RecoveryReason, string | null | undefined][] = [];
+    const listener = (): FeedListener => ({
+      onEvents: () => {},
+      onRecover: (reason, cursor) => starts.push([reason, cursor]),
+    });
+    feed.subscribe(PUBLICATIONS, listener());
+    latestSource().send("ready", control("40"));
+    latestSource().send("listing.live", listingLiveEvent({ cursor: "41" }));
+
+    // A later subscriber starts where the stream stands now, after what it already delivered.
+    feed.subscribe(LISTING_A, listener());
+    await Promise.resolve();
+    latestSource().send("reset", control("50"));
+    expect(starts).toEqual([
+      ["start", "40"],
+      ["start", "41"],
+      ["reset", undefined],
+      ["reset", undefined],
+    ]);
+  });
+
   it("keeps the connection across a route change and closes it after the last page leaves", () => {
     const unsubscribeList = feed.subscribe(PUBLICATIONS, recorder().listener);
     latestSource().send("ready", control("40"));
