@@ -2,7 +2,7 @@
 
 import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useBadgeTip, useSpokenBadge } from "@/components/badges/badge-headline";
 import { BadgeTip } from "@/components/badges/BadgeTip";
 import { CarMark } from "@/components/badges/CarMark";
@@ -141,66 +141,108 @@ interface MastheadBadgesProps extends Pick<ListingOut, "badges"> {
  * mark and its caption together are as tall as a Figure, so the captions add no height.
  * RC-4: each mark is its own button, at least 44px, whose tip lists only that badge's earned
  * groups, conflict or finding. Each mark sits at its button's inline end, so the button's start
- * padding is most of the gap between the marks and the last mark still ends the row. */
+ * padding is most of the gap between the marks and the last mark still ends the row.
+ * U3.2a: one tip is open at a time, whichever input opened it last, and it takes its own line
+ * under the figures, so it never covers the facts and name above or the two ways in below. */
 function MastheadBadges({ badges, onTipOpenChange }: MastheadBadgesProps) {
   const t = useTranslations();
   const spoken = useSpokenBadge();
   const tip = useBadgeTip();
+  const tipId = useId();
+  const [openBadge, setOpenBadge] = useState<BadgeName | null>(null);
+  const setOpen = (name: BadgeName) => (open: boolean) =>
+    setOpenBadge((current) => (open ? name : current === name ? null : current));
+
+  // The open tip holds the carousel, and releases it when it closes or leaves with its car.
+  const holdCarousel = useRef(onTipOpenChange);
+  useEffect(() => {
+    holdCarousel.current = onTipOpenChange;
+  });
+  useEffect(() => {
+    if (openBadge === null) return;
+    holdCarousel.current(openBadge, true);
+    return () => holdCarousel.current(openBadge, false);
+  }, [openBadge]);
+
+  // WCAG 1.4.13: the pointer can move from a mark onto its tip; leaving both closes it.
+  const closeOnMouseLeave = (event: PointerEvent) => {
+    if (event.pointerType === "mouse") setOpenBadge(null);
+  };
+
   return (
-    <div
-      data-badge-pair
-      className="ms-auto flex shrink-0 items-end gap-[max(0px,min(3.2cqi,16px)_-_8px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]"
-    >
-      {BADGE_ORDER.map((name) => {
-        const badge = badges.find((item) => item.badge === name);
-        const colour = badge?.colour ?? "grey";
-        const status = badge ? spoken(badge) : t("card.badge_colour", {
-          badge: t(`badges.${name}`), colour: t("card.not_checked"),
-        });
-        const label = badge?.has_notice ? `${status}. ${t("badges.notice_heading")}` : status;
-        return (
-          <BadgeTip
+    <div className="contents" onPointerLeave={closeOnMouseLeave}>
+      <div
+        data-badge-pair
+        className="ms-auto flex shrink-0 items-end gap-[max(0px,min(3.2cqi,16px)_-_8px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]"
+      >
+        {BADGE_ORDER.map((name) => {
+          const badge = badges.find((item) => item.badge === name);
+          const colour = badge?.colour ?? "grey";
+          const status = badge ? spoken(badge) : t("card.badge_colour", {
+            badge: t(`badges.${name}`), colour: t("card.not_checked"),
+          });
+          const label = badge?.has_notice ? `${status}. ${t("badges.notice_heading")}` : status;
+          return (
+            <BadgeTip
+              key={name}
+              open={openBadge === name}
+              onOpenChange={setOpen(name)}
+              tipId={`${tipId}-${name}`}
+              buttonClassName="flex min-h-11 min-w-11 justify-end ps-2"
+            >
+              <span
+                role="img"
+                aria-label={label}
+                data-badge-mark={name}
+                data-colour={colour}
+                className={cn(
+                  "flex flex-col items-center gap-0.5",
+                  MARK_TONES[colour],
+                  name === "seller" ? "[&_svg]:h-[min(7.6cqi,36px)] [&_svg]:w-auto" : "[&_svg]:size-[min(8.4cqi,40px)]",
+                )}
+              >
+                <span className="flex h-10 items-center">
+                  {name === "seller" ? (
+                    <ShieldMark level={badge?.seller_level} groups={undefined} colour={colour} size="masthead" />
+                  ) : (
+                    <CarMark colour={colour} size={48} />
+                  )}
+                </span>
+                {/* The status above is what a screen reader hears; the caption only names the mark.
+                    In a narrow column the Hebrew caption drops to the English label size, leaving
+                    room for a long Hebrew countdown. */}
+                <span
+                  aria-hidden="true"
+                  data-badge-caption
+                  className="type-label whitespace-nowrap text-ink-muted @max-[340px]:rtl:text-[11px]"
+                >
+                  {t(`masthead.badge_captions.${name}`)}
+                </span>
+              </span>
+            </BadgeTip>
+          );
+        })}
+      </div>
+      {/* The tips' line under the figures, shown only while a tip is open. Its empty part lets a
+          click through to the car's link; the tip itself takes the click, so a tap on it opens
+          nothing, and its edge above bridges the gap from the marks. */}
+      <div hidden={openBadge === null} data-badge-tips className="pointer-events-none flex basis-full justify-end">
+        {BADGE_ORDER.map((name) => (
+          <span
             key={name}
-            onOpenChange={(open) => onTipOpenChange(name, open)}
-            buttonClassName="flex min-h-11 min-w-11 justify-end ps-2"
-            tip={tip(badge).map((item) => (
+            id={`${tipId}-${name}`}
+            role="tooltip"
+            hidden={openBadge !== name}
+            className="type-body-sm pointer-events-auto relative w-max max-w-[min(100%,16rem)] rounded-sm border border-ink bg-surface-0 px-2.5 py-1.5 text-start text-ink shadow-float before:absolute before:inset-x-0 before:bottom-full before:h-2"
+          >
+            {tip(badges.find((item) => item.badge === name)).map((item) => (
               <span key={item} className="block">
                 {item}
               </span>
             ))}
-          >
-            <span
-              role="img"
-              aria-label={label}
-              data-badge-mark={name}
-              data-colour={colour}
-              className={cn(
-                "flex flex-col items-center gap-0.5",
-                MARK_TONES[colour],
-                name === "seller" ? "[&_svg]:h-[min(7.6cqi,36px)] [&_svg]:w-auto" : "[&_svg]:size-[min(8.4cqi,40px)]",
-              )}
-            >
-              <span className="flex h-10 items-center">
-                {name === "seller" ? (
-                  <ShieldMark level={badge?.seller_level} groups={undefined} colour={colour} size="masthead" />
-                ) : (
-                  <CarMark colour={colour} size={48} />
-                )}
-              </span>
-              {/* The status above is what a screen reader hears; the caption only names the mark.
-                  In a narrow column the Hebrew caption drops to the English label size, leaving
-                  room for a long Hebrew countdown. */}
-              <span
-                aria-hidden="true"
-                data-badge-caption
-                className="type-label whitespace-nowrap text-ink-muted @max-[340px]:rtl:text-[11px]"
-              >
-                {t(`masthead.badge_captions.${name}`)}
-              </span>
-            </span>
-          </BadgeTip>
-        );
-      })}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
