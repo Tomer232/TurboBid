@@ -1,12 +1,14 @@
 import { expect, test, type APIRequestContext, type Page, type Request, type Route } from "@playwright/test";
 import { readCatalogue } from "../scripts/check-catalogues.mjs";
-import { listingReads, LOCALES, MOCK_API_PORT, resetApi, SELLER_ACCOUNT } from "./helpers";
+import { listingReads, LOCALES, MOCK_API_PORT, SELLER_ACCOUNT } from "./helpers";
+import { resetWithLiveFeed } from "./live-feed";
 
 // Spec 056G G3a: Back restores the home page the router cached, which can still hold a car the
 // seller removed meanwhile. The restored page catches up through its own three public lists. A
 // removal it has seen stays seen: a stale answer, a failed read, a second Back to the same cached
 // page and an offline device never bring the car back. The J2 journey with car seven is in
-// ranked-ask-journey.spec.ts.
+// ranked-ask-journey.spec.ts. The live feed is on and healthy, so the counted reads are the
+// catch-up alone: the feed's start shares the return's round, and no fallback poll runs.
 
 type Locale = (typeof LOCALES)[number];
 
@@ -91,7 +93,7 @@ function recordApiCalls(page: Page): string[] {
 
 for (const locale of LOCALES) {
   test(`G3a ${locale}: a removal the restored page has seen survives a stale answer, failed reads, a second Back and going offline`, async ({ page, request }) => {
-    await resetApi(request, { extraLive: 7 });
+    await resetWithLiveFeed(request, { extraLive: 7 });
     const before = await rankedIds(request);
     const removed = before[2];
     const staleAnswers = await listAnswers(request);
@@ -147,7 +149,7 @@ for (const locale of LOCALES) {
   });
 
   test(`G3a ${locale}: when the car asked about was removed, a press held on its Ask opens no other car`, async ({ page, request }) => {
-    await resetApi(request, { extraLive: 7 });
+    await resetWithLiveFeed(request, { extraLive: 7 });
     const before = await rankedIds(request);
     const carSeven = before[6];
     await page.goto(`/${locale}`);
@@ -185,7 +187,7 @@ for (const locale of LOCALES) {
   });
 
   test(`G3a ${locale}: catching up keeps the scroll position, the search on show and the chat bar's draft`, async ({ page, request }) => {
-    await resetApi(request, { extraLive: 7 });
+    await resetWithLiveFeed(request, { extraLive: 7 });
     const before = await rankedIds(request);
     await leaveHomeForFirstCar(page, locale);
     await removeListing(request, before[2]);
@@ -220,7 +222,7 @@ for (const locale of LOCALES) {
   });
 
   test(`G3a ${locale}: every page the list has loaded catches up, with no gap, no duplicate and no removed car`, async ({ page, request }) => {
-    await resetApi(request, { extraLive: 25 });
+    await resetWithLiveFeed(request, { extraLive: 25 });
     const before = await rankedIds(request, 100);
     expect(before.length).toBeGreaterThanOrEqual(25);
     await page.goto(`/${locale}`);
@@ -250,7 +252,7 @@ for (const locale of LOCALES) {
   });
 
   test(`G3a ${locale}: after the last cars leave, a second Back to the cached page that shows them keeps them out`, async ({ page, request }) => {
-    await resetApi(request);
+    await resetWithLiveFeed(request);
     const before = await rankedIds(request);
     await leaveHomeForFirstCar(page, locale);
     for (const listingId of before) await removeListing(request, listingId);

@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Request, type Route } from "@playwright/test";
 import { readCatalogue } from "../scripts/check-catalogues.mjs";
-import { BUYER_ACCOUNT, LOCALES, MOCK_API_PORT, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
+import { BUYER_ACCOUNT, LOCALES, MOCK_API_PORT, SELLER_ACCOUNT, signIn } from "./helpers";
+import { resetWithLiveFeed } from "./live-feed";
 
 // Spec 059J J2 (062A X2): one journey from nine ranked candidates to a service answer about the
 // seventh car on show. The mock API ranks its live cars in fixture order; its extra cars share
@@ -8,6 +9,8 @@ import { BUYER_ACCOUNT, LOCALES, MOCK_API_PORT, resetApi, SELLER_ACCOUNT, signIn
 // seventh, through the seller's own DELETE, moves it up one rank on the server.
 // 056G G3a: Back restores the home page the Ask left, and that page then catches up with the
 // server's public lists: the removed car leaves, the next car fills the gap, car seven stays.
+// The live feed is on and healthy, as on the demo, so the return's one round of reads is the
+// whole budget: the feed's start shares it, and no fallback poll runs.
 
 type Locale = (typeof LOCALES)[number];
 
@@ -97,7 +100,7 @@ async function answerFromServersListing(route: Route, request: APIRequestContext
 
 for (const locale of LOCALES) {
   test(`059J J2 ${locale}: car seven of nine, Ask at the turn, 30 s, a rank change, then a service answer about it alone`, async ({ page, request }) => {
-    await resetApi(request, { extraLive: 7 });
+    await resetWithLiveFeed(request, { extraLive: 7 });
     const candidates = await rankedCars(request, 20);
     expect(candidates).toHaveLength(9);
     const featured = candidates.slice(0, 7);

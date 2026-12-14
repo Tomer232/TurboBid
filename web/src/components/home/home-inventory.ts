@@ -31,6 +31,8 @@ const offeredSnapshots = new WeakSet<ListingPage>();
 let roundScheduled = false;
 let roundRunning = false;
 let roundAgain = false;
+/** How many rounds have sent their reads in this tab. */
+let roundsBegun = 0;
 /** The page the browser's last Back or Forward returned to, until a list there catches up. */
 let returnedTo: string | null = null;
 
@@ -101,6 +103,7 @@ export function refreshShownLists(): void {
   queueMicrotask(async () => {
     roundScheduled = false;
     roundRunning = true;
+    roundsBegun += 1;
     await readShownLists();
     roundRunning = false;
     if (roundAgain) {
@@ -108,6 +111,19 @@ export function refreshShownLists(): void {
       refreshShownLists();
     }
   });
+}
+
+/** A mark for `refreshShownListsAfter`: the rounds begun so far. */
+export function listRoundsBegun(): number {
+  return roundsBegun;
+}
+
+/** Reads every list on show unless a round has begun since `listRoundsBegun` returned `mark`.
+ * Such a round sent its reads after the moment the caller marked, so it already holds whatever
+ * the server had committed by then: the live feed's start and a Back's catch-up share it. */
+export function refreshShownListsAfter(mark: number): void {
+  if (roundsBegun > mark) return;
+  refreshShownLists();
 }
 
 function refreshWhenVisible(): void {
