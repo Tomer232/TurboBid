@@ -349,9 +349,10 @@ export function liveListingBids(nowMs) {
 export function asCard(listing) {
   const card = {
     ...listing,
-    badges: listing.badges.map(({ badge, colour, reasons, seller_level, headline_code }) => ({
+    badges: listing.badges.map(({ badge, colour, reasons, seller_level, headline_code, completed_groups }) => ({
       badge, colour, has_notice: reasons.some((reason) => reason.level === "notice"),
       ...(seller_level === undefined ? {} : { seller_level, headline_code }),
+      ...(completed_groups === undefined ? {} : { completed_groups }),
     })),
   };
   delete card.documents;

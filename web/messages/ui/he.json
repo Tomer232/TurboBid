@@ -142,7 +142,8 @@
     "badge_captions": {
       "seller": "שקיפות",
       "car": "הרכב"
-    }
+    },
+    "position": "רכב {current} מתוך {total}"
   },
   "chat": {
     "close": "סגירה",
@@ -413,7 +414,44 @@
         "station_not_licensed": "רישיון מכון הבדיקה לא אומת"
       }
     },
-    "source_verified": "ראיה מאומתת"
+    "source_verified": "ראיה מאומתת",
+    "tip": {
+      "groups": {
+        "basics": "רישיון וקילומטראז׳",
+        "service": "תיעוד טיפולים",
+        "claims": "היסטוריית תביעות"
+      },
+      "conflict": "סתירה בנתונים",
+      "unverified": "טרם אומת",
+      "level": "רמת גילוי {level}",
+      "pending": "בדיקה בתהליך",
+      "notices": "הערות",
+      "car": {
+        "no_history": "אין מספיק מידע",
+        "partial_history": "היסטוריה חלקית",
+        "clear_period": "התקופה שנבדקה תקינה",
+        "collision_documented": "תאונה מתועדת",
+        "claim_extent_unknown": "נרשמה תביעה",
+        "service_gap": "אין טיפול עדכני",
+        "missed_service": "טיפול לא בוצע",
+        "safety_repair": "נזק בטיחותי תוקן",
+        "mileage_reversal": "ירידה בקילומטראז׳",
+        "serious_damage": "נזק חמור",
+        "total_loss_or_theft": "אובדן או גניבה",
+        "safety_fault": "ליקוי בטיחותי",
+        "safety_recall_open": "קריאת בטיחות פתוחה",
+        "significant_damage": "נזק משמעותי",
+        "body_repair_unresolved": "תיקון מרכב נרשם",
+        "minor_findings": "ממצאים קלים",
+        "cosmetic_repair": "תיקון קוסמטי",
+        "registry_modification": "שינוי במרשם",
+        "personal_import": "יבוא אישי",
+        "commercial_origin": "מקור מסחרי",
+        "service_recall_open": "קריאת שירות פתוחה",
+        "inspection_expired": "אין בדיקה עדכנית",
+        "station_not_licensed": "מכון לא אומת"
+      }
+    }
   },
   "document_types": {
     "registry": "מאגר משרד התחבורה",
