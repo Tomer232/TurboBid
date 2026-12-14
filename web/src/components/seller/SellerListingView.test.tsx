@@ -250,6 +250,206 @@ describe("submit and the check (AC-23)", () => {
   });
 });
 
+/** The listing service's submit (listings.py): a draft or failed listing is stored as checking
+ * before the answer is written; any other status is refused as invalid_transition. */
+interface SubmitServer {
+  listing: SellerListingDetailOut;
+  /** Stored submissions: one listing.created event each. */
+  stored: number;
+  /** Stores the submit, then the answer never arrives. */
+  loseAnswer: boolean;
+  /** Owner reads fail with a 500. */
+  readsFail: boolean;
+  /** Answers held until the test releases them. */
+  held: Array<() => void>;
+  hold: boolean;
+}
+
+function submitServer(listing: SellerListingDetailOut = draftListing(NOW)): SubmitServer {
+  return { listing, stored: 0, loseAnswer: false, readsFail: false, held: [], hold: false };
+}
+
+function stubSubmitServer(server: SubmitServer) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    if (!String(input).endsWith("/submit")) {
+      return server.readsFail
+        ? jsonResponse(500, { status: 500, code: "internal_error", request_id: "r-read" })
+        : jsonResponse(200, server.listing);
+    }
+    const answer = (): Response => {
+      if (server.listing.status !== "draft" && server.listing.status !== "check_failed") {
+        return jsonResponse(409, { status: 409, code: "invalid_transition", request_id: "r-it" });
+      }
+      server.listing = { ...server.listing, status: "checking" };
+      server.stored += 1;
+      if (server.loseAnswer) throw new TypeError("Failed to fetch");
+      return jsonResponse(202, server.listing);
+    };
+    if (server.hold) return new Promise<Response>((resolve) => server.held.push(() => resolve(answer())));
+    return answer();
+  });
+}
+
+function submitCalls(fetchMock: ReturnType<typeof stubSubmitServer>): number {
+  return fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/submit")).length;
+}
+
+const statusPill = () => document.querySelector("[data-status]")?.textContent;
+
+describe("J9: a submit whose outcome the page cannot see", () => {
+  it("J9: a stored submit whose answer is lost shows Checking and polls, without sending again", async () => {
+    const server = submitServer();
+    const fetchMock = stubSubmitServer(server);
+    renderSellerPage(server.listing);
+    await settle();
+
+    server.loseAnswer = true;
+    fireEvent.click(screen.getByRole("button", { name: "Send for checks" }));
+    await settle();
+
+    expect(statusPill()).toBe("Checking");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send for checks" })).toBeNull();
+    const reads = listingReads(fetchMock);
+    await act(() => vi.advanceTimersByTimeAsync(2 * CHECKING_POLL_INTERVAL_MS));
+    expect(listingReads(fetchMock)).toBe(reads + 2);
+    expect(submitCalls(fetchMock)).toBe(1);
+    expect(server.stored).toBe(1);
+  });
+
+  it("J9: invalid_transition from a page that still showed Draft reads the status instead of refusing", async () => {
+    const server = submitServer();
+    const fetchMock = stubSubmitServer(server);
+    renderSellerPage(server.listing);
+    await settle();
+    // Another tab sent it meanwhile.
+    server.listing = { ...server.listing, status: "checking" };
+
+    fireEvent.click(screen.getByRole("button", { name: "Send for checks" }));
+    await settle();
+
+    expect(statusPill()).toBe("Checking");
+    expect(screen.queryByText("This listing cannot be sent for checks now.")).toBeNull();
+    expect(submitCalls(fetchMock)).toBe(1);
+    expect(server.stored).toBe(0);
+  });
+
+  it("J9: two clicks before the page re-renders send one submit", async () => {
+    const server = submitServer();
+    const fetchMock = stubSubmitServer(server);
+    renderSellerPage(server.listing);
+    await settle();
+
+    server.hold = true;
+    const button = screen.getByRole("button", { name: "Send for checks" });
+    await act(async () => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => server.held.forEach((release) => release()));
+    await settle();
+
+    expect(submitCalls(fetchMock)).toBe(1);
+    expect(server.stored).toBe(1);
+    expect(statusPill()).toBe("Checking");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("J9: a genuine refusal is shown as it came, with no extra read", async () => {
+    const state: ApiState = { listing: draftListing(NOW) };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).endsWith("/submit")
+        ? jsonResponse(409, { status: 409, code: "plate_already_listed", request_id: "r-409" })
+        : jsonResponse(200, state.listing),
+    );
+    renderSellerPage(state.listing);
+    await settle();
+    const reads = listingReads(fetchMock);
+
+    fireEvent.click(screen.getByRole("button", { name: "Send for checks" }));
+    await settle();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("This car already has a listing that is being checked or is live.");
+    expect(listingReads(fetchMock)).toBe(reads);
+    expect(statusPill()).toBe("Draft");
+  });
+
+  it("J9: when the status read fails too, the failure stays and a retry finds the stored submit", async () => {
+    const server = submitServer();
+    const fetchMock = stubSubmitServer(server);
+    renderSellerPage(server.listing);
+    await settle();
+
+    server.loseAnswer = true;
+    server.readsFail = true;
+    fireEvent.click(screen.getByRole("button", { name: "Send for checks" }));
+    await settle();
+
+    expect(statusPill()).toBe("Draft");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not reach TurboBid");
+    expect(screen.getByRole("button", { name: "Send for checks" })).toBeEnabled();
+
+    server.loseAnswer = false;
+    server.readsFail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Send for checks" }));
+    await settle();
+
+    expect(statusPill()).toBe("Checking");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(submitCalls(fetchMock)).toBe(2);
+    expect(server.stored).toBe(1);
+  });
+
+  it("J9: a failure before anything was stored keeps Draft and lets the seller send again", async () => {
+    const server = submitServer();
+    const fetchMock = stubSubmitServer(server);
+    renderSellerPage(server.listing);
+    await settle();
+
+    fetchMock.mockImplementationOnce(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send for checks" }));
+    await settle();
+
+    expect(statusPill()).toBe("Draft");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not reach TurboBid");
+    expect(server.stored).toBe(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Send for checks" }));
+    await settle();
+
+    expect(statusPill()).toBe("Checking");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(server.stored).toBe(1);
+  });
+
+  it("J9: opening the page again after a lost answer shows Checking and keeps polling", async () => {
+    const server = submitServer();
+    const fetchMock = stubSubmitServer(server);
+    const first = renderSellerPage(server.listing);
+    await settle();
+    server.loseAnswer = true;
+    server.readsFail = true;
+    fireEvent.click(screen.getByRole("button", { name: "Send for checks" }));
+    await settle();
+    first.unmount();
+
+    server.readsFail = false;
+    renderSellerPage(server.listing);
+    await settle();
+
+    expect(statusPill()).toBe("Checking");
+    expect(screen.queryByRole("button", { name: "Send for checks" })).toBeNull();
+    const reads = listingReads(fetchMock);
+    server.listing = { ...sellerLiveListing(NOW), id: LISTING_IDS.draft };
+    await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS));
+    expect(listingReads(fetchMock)).toBe(reads + 1);
+    expect(statusPill()).toBe("Live");
+    expect(server.stored).toBe(1);
+  });
+});
+
 describe("the live listing, as its seller sees it (AC-24, C-13, NF-24.a)", () => {
   it("AC-24: shows the two badges as on the listing page, with each reason's sources", async () => {
     stubApi({ listing: sellerLiveListing(NOW) });

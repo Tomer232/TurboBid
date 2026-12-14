@@ -231,6 +231,7 @@ export function ListingFiles({
           hasPhoto={hasPhoto}
           uploading={uploading}
           onSubmitted={onSubmitted}
+          recheckStatus={reload}
           galleryBlock={block && { message: block === "refused" ? null : t(`submit_${block}`) }}
           galleryRefusalActive={review === null || refusal !== null}
           onGalleryRefusal={recordRefusal}
