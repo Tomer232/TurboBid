@@ -312,7 +312,12 @@ def preference_limits(raw_bounds: list[Any], dropped: list[DroppedFilter]) -> di
 
 
 def valid_fields(
-    model: type[BaseModel], values: dict[str, Any], prefix: str, dropped: list[DroppedFilter]
+    model: type[BaseModel],
+    values: dict[str, Any],
+    prefix: str,
+    dropped: list[DroppedFilter],
+    *,
+    log_values: bool,
 ) -> dict[str, Any]:
     """The values `model` accepts one by one; each other value is dropped and named."""
     kept: dict[str, Any] = {}
@@ -322,7 +327,8 @@ def valid_fields(
         try:
             model.model_validate({name: value})
         except ValidationError:
-            log.warning("find value dropped", extra={"field": f"{prefix}{name}", "value": value})
+            details = {"field": f"{prefix}{name}"} | ({"value": value} if log_values else {})
+            log.warning("find value dropped", extra=details)
             dropped.append(DroppedFilter(field=f"{prefix}{name}", value=value))
             continue
         kept[name] = value
@@ -373,7 +379,9 @@ def _list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else []
 
 
-def interpretation_of_reply(output: dict[str, Any]) -> Interpretation:
+def interpretation_of_reply(output: dict[str, Any], *, log_values: bool = True) -> Interpretation:
+    """`log_values` False keeps the reply's values out of the logs: a watch's reply can
+    echo its words (056I)."""
     dropped: list[DroppedFilter] = []
     unsupported = _unsupported(output.get("unsupported"), dropped)
     limits = bound_limits(_list(output.get("bounds")), dropped, unsupported)
@@ -383,7 +391,7 @@ def interpretation_of_reply(output: dict[str, Any]) -> Interpretation:
         name: limit for (part, name), limit in limits.items() if part == "constraints"
     }
     constraints = FindConstraints.model_validate(
-        valid_fields(FindConstraints, constraint_values, "", dropped)
+        valid_fields(FindConstraints, constraint_values, "", dropped, log_values=log_values)
     )
     numeric_filters = {name: limit for (part, name), limit in limits.items() if part == "filters"}
 
@@ -391,7 +399,7 @@ def interpretation_of_reply(output: dict[str, Any]) -> Interpretation:
     preference_values = {name: value for name, value in prefer.items() if name != "bounds"}
     preference_values |= preference_limits(_list(prefer.get("bounds")), dropped)
     preferences = FindPreferences.model_validate(
-        valid_fields(FindPreferences, preference_values, "prefer.", dropped)
+        valid_fields(FindPreferences, preference_values, "prefer.", dropped, log_values=log_values)
     )
     ambiguity = _ambiguity(output.get("ambiguity"), dropped)
     if any(not entry.field.startswith(_SOFT_PARTS) for entry in dropped):
