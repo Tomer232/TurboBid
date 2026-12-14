@@ -54,6 +54,7 @@ function holdRequests() {
   const to = (path: string) => held.filter((request) => request.path === path);
   return {
     to,
+    answer: (path: string, index: number, response: Response) => act(async () => to(path)[index].answer(response)),
     answerLast: (path: string, response: Response) => act(async () => to(path).at(-1)!.answer(response)),
   };
 }
@@ -231,6 +232,18 @@ describe("Demo L, 061F: what the sell chat keeps, and for how long", () => {
     expect(screen.getByTestId("selling")).toHaveTextContent("false");
   });
 
+  it("keeps words typed while a message is on its way when its answer comes", async () => {
+    const requests = holdRequests();
+    await openSellChat("en", requests);
+    type(NEXT_WORDS);
+    submit();
+    type(DRAFT);
+
+    await requests.answerLast("/api/listing/sell/turns", jsonResponse(200, { ...ASKS_MILEAGE, missing: ["starting_price"] }));
+    expect(screen.getByRole("log")).toHaveTextContent(NEXT_WORDS);
+    expect(bar()).toHaveValue(DRAFT);
+  });
+
   it("keeps nothing for another account", async () => {
     const requests = holdRequests();
     const view = await openSellChat("en", requests);
@@ -250,5 +263,110 @@ describe("Demo L, 061F: what the sell chat keeps, and for how long", () => {
     view.rerender(app("he", null));
     expect(screen.getByText(BROWSING)).toBeInTheDocument();
     expect(bar()).toHaveValue("");
+  });
+});
+
+describe("061F: a step on its way when the seller goes back to all auctions", () => {
+  const back = () => fireEvent.click(screen.getByRole("button", { name: (MESSAGES.en.find as Record<string, string>).back }));
+  const refused = () => jsonResponse(503, { status: 503, code: "sell_unavailable", request_id: "r-1" });
+
+  /** After back, the same first words open a new sell chat, whose first turn is held. */
+  async function startNewChat(requests: ReturnType<typeof holdRequests>) {
+    type(FIRST_WORDS);
+    submit();
+    await requests.answerLast("/api/listing/listings/find", jsonResponse(200, { ...findAnswer(NOW, "en"), intent: "sell" }));
+  }
+
+  it("a late answer leaves the browsing view and the words typed since", async () => {
+    const requests = holdRequests();
+    await openSellChat("en", requests);
+    type(NEXT_WORDS);
+    submit();
+    back();
+    type(DRAFT);
+
+    await requests.answer("/api/listing/sell/turns", 1, jsonResponse(200, READY));
+    expect(screen.getByText(BROWSING)).toBeInTheDocument();
+    expect(bar()).toHaveValue(DRAFT);
+    expect(screen.getByTestId("selling")).toHaveTextContent("false");
+  });
+
+  it("a late refusal shows nothing and leaves the words typed since", async () => {
+    const requests = holdRequests();
+    await openSellChat("en", requests);
+    type(NEXT_WORDS);
+    submit();
+    back();
+    type(DRAFT);
+
+    await requests.answer("/api/listing/sell/turns", 1, refused());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(bar()).toHaveValue(DRAFT);
+  });
+
+  it("a late answer stays out of the next chat and leaves its message locked", async () => {
+    const requests = holdRequests();
+    await openSellChat("en", requests);
+    type(NEXT_WORDS);
+    submit();
+    back();
+    await startNewChat(requests);
+
+    await requests.answer("/api/listing/sell/turns", 1, jsonResponse(200, READY));
+    expect(screen.getByRole("log")).not.toHaveTextContent(NEXT_WORDS);
+    expect(sendButton("en")).toBeDisabled();
+
+    await requests.answer("/api/listing/sell/turns", 2, jsonResponse(200, ASKS_MILEAGE));
+    expect(screen.getByRole("log")).toHaveTextContent(FIRST_WORDS);
+    expect(screen.getByRole("log")).not.toHaveTextContent(NEXT_WORDS);
+    expect(sendButton("en")).toBeEnabled();
+  });
+
+  it("a late refusal of the first message leaves the next chat's words and shows nothing", async () => {
+    const requests = holdRequests();
+    render(app("en"));
+    type(FIRST_WORDS);
+    submit();
+    await requests.answerLast("/api/listing/listings/find", jsonResponse(200, { ...findAnswer(NOW, "en"), intent: "sell" }));
+    back();
+    type(DRAFT);
+
+    await requests.answer("/api/listing/sell/turns", 0, refused());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(bar()).toHaveValue(DRAFT);
+  });
+
+  /** A create on its way, then back, then a new chat ready to create its own draft. */
+  async function createThenNewReadyChat(requests: ReturnType<typeof holdRequests>) {
+    await openSellChat("en", requests);
+    type(NEXT_WORDS);
+    submit();
+    await requests.answerLast("/api/listing/sell/turns", jsonResponse(200, READY));
+    fireEvent.click(screen.getByRole("button", { name: sellForm("en").create }));
+    back();
+    await startNewChat(requests);
+    await requests.answerLast("/api/listing/sell/turns", jsonResponse(200, READY));
+  }
+
+  it("a late create lands in no chat and leaves the next chat's Create draft free", async () => {
+    const requests = holdRequests();
+    await createThenNewReadyChat(requests);
+    expect(screen.getByRole("button", { name: sellForm("en").create })).toBeEnabled();
+
+    await requests.answer("/api/listing/listings", 0, jsonResponse(201, draftListing(NOW)));
+    expect(screen.queryByText(sellChat("en").created)).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: sellChat("en").summary_heading })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: sellForm("en").create })).toBeEnabled();
+  });
+
+  it("a late refusal of a create shows nothing in the next chat", async () => {
+    const requests = holdRequests();
+    await createThenNewReadyChat(requests);
+    fireEvent.click(screen.getByRole("button", { name: sellForm("en").create }));
+
+    await requests.answer("/api/listing/listings", 0, refused());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: sellForm("en").creating })).toBeDisabled();
+    expect(requests.to("/api/listing/listings")).toHaveLength(2);
   });
 });

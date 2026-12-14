@@ -86,6 +86,8 @@ export class SellChatMemory {
   /** The plate whose registry card the log last showed. */
   shownPlate: string | null = null;
   private nextId = 0;
+  /** Counts resets: a step that answers after one belongs to a chat that is gone. */
+  private chat = 0;
   private photoUrls: string[] = [];
   /** One description per plate and mileage, so a remounted summary does not ask again. */
   private texts = new Map<string, Promise<ListingTextOut>>();
@@ -110,6 +112,12 @@ export class SellChatMemory {
     this.update({ entries: [...this.state.entries, ...added] });
   }
 
+  /** Marks the chat a step starts in; the returned check says whether it is still this one. */
+  claimChat = (): (() => boolean) => {
+    const chat = this.chat;
+    return () => this.chat === chat;
+  };
+
   showPlate(plate: string | null): void {
     this.shownPlate = plate;
   }
@@ -132,8 +140,10 @@ export class SellChatMemory {
     return text;
   };
 
-  /** Back to an empty chat; the document target belongs to the files view on screen. */
+  /** Back to an empty chat; the document target belongs to the files view on screen. A step
+   * still on its way then changes nothing: not the log, the draft, the lock or the bar. */
   clear = (): void => {
+    this.chat += 1;
     this.photoUrls.forEach((url) => URL.revokeObjectURL(url));
     this.photoUrls = [];
     this.shownPlate = null;
@@ -168,62 +178,74 @@ export function useSellChat(kept?: SellChatMemory) {
 
   /** One turn with the draft as it stands, or with `draft` in its place. The seller's own
    * `lines` go into the log before the answer, and only once the answer is there. */
-  async function takeTurn(text: string, lines: ChatLine[], draft?: SellDraft) {
+  async function takeTurn(isCurrent: () => boolean, text: string, lines: ChatLine[], draft?: SellDraft) {
     const { turn, listing } = memory.state;
     const answer = await sendSellTurn({ text, draft: draft ?? turn?.draft ?? {}, asked: turn?.missing ?? [], listing_id: listing?.id });
+    if (!isCurrent()) return;
     const line = lineFor(answer, text, turn, listing);
     if (line) lines.push(line);
     memory.addLines(lines);
     memory.update({ turn: answer, listing: answer.listing, writeProblem: null });
   }
 
-  /** Runs one step of the chat with the bar showing `kind` meanwhile; a failure is returned. */
-  async function whilePending(kind: Exclude<SellPending, null>, step: () => Promise<void>): Promise<Problem | null> {
+  /** Runs one step of the chat with the bar showing `kind` meanwhile; a failure is returned,
+   * unless a reset came first. */
+  async function whilePending(
+    kind: Exclude<SellPending, null>,
+    step: (isCurrent: () => boolean) => Promise<void>,
+  ): Promise<Problem | null> {
+    const isCurrent = memory.claimChat();
     memory.update({ pending: kind });
     try {
-      await step();
+      await step(isCurrent);
       return null;
     } catch (error) {
-      return problemOf(error);
+      return isCurrent() ? problemOf(error) : null;
     } finally {
-      memory.update({ pending: null });
+      if (isCurrent()) memory.update({ pending: null });
     }
   }
 
   function sendMessage(text: string): Promise<Problem | null> {
-    return whilePending("message", () => takeTurn(text, [{ kind: "message", text }]));
+    return whilePending("message", (isCurrent) => takeTurn(isCurrent, text, [{ kind: "message", text }]));
   }
 
   /** SW-3: a photo goes at once, with whatever text is in the bar; a plate read from it is
    * the draft's plate for the turn that follows. */
   function sendPhoto(photo: File, text: string): Promise<Problem | null> {
-    return whilePending("photo", async () => {
+    return whilePending("photo", async (isCurrent) => {
       const { plate } = await readPlatePhoto(photo);
+      if (!isCurrent()) return;
       const url = memory.photoUrl(photo);
       const lines: ChatLine[] = [{ kind: "photo", url }];
       if (text) lines.push({ kind: "message", text });
       lines.push({ kind: "plate_read", plate });
       if (plate === null && text === "") return memory.addLines(lines);
       const { turn } = memory.state;
-      await takeTurn(text, lines, plate === null ? turn?.draft : { ...turn?.draft, plate });
+      await takeTurn(isCurrent, text, lines, plate === null ? turn?.draft : { ...turn?.draft, plate });
     });
   }
 
   /** SW-7: a duration button is a turn with no text, so no model call. */
   function chooseDuration(duration: FixedDuration): Promise<Problem | null> {
-    return whilePending("message", () => takeTurn("", [{ kind: "duration", duration }], { ...memory.state.turn?.draft, duration }));
+    return whilePending("message", (isCurrent) =>
+      takeTurn(isCurrent, "", [{ kind: "duration", duration }], { ...memory.state.turn?.draft, duration }),
+    );
   }
 
-  /** SW-8, SW-10: creates or saves the draft once at a time; a refusal stays for the view on screen. */
+  /** SW-8, SW-10: creates or saves the draft once at a time; a refusal stays for the view on
+   * screen. After a reset the answer belongs to no chat, and the new one's lock stays its own. */
   async function write<T>(request: () => Promise<T>, done: (result: T) => void): Promise<void> {
     if (memory.state.writing) return;
+    const isCurrent = memory.claimChat();
     memory.update({ writing: true, writeProblem: null });
     try {
-      done(await request());
+      const result = await request();
+      if (isCurrent()) done(result);
     } catch (error) {
-      memory.update({ writeProblem: problemOf(error) });
+      if (isCurrent()) memory.update({ writeProblem: problemOf(error) });
     } finally {
-      memory.update({ writing: false });
+      if (isCurrent()) memory.update({ writing: false });
     }
   }
 
