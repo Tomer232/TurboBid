@@ -417,6 +417,62 @@ describe("recovery without a read per card (056 Demo G, G3a)", () => {
     expect(screen.getAllByText("₪151,000").length).toBeGreaterThan(0);
   });
 
+  /** Holds the next round of list reads until the test answers it with these pages; later
+   * rounds get the same pages at once. */
+  function holdNextRound(rankedQuery: string, ranked: ListingOut[], ending: ListingOut[]): () => Promise<void> {
+    const pageFor = (query: URLSearchParams) => pageOf(query.toString() === rankedQuery ? ranked : ending);
+    const held: (() => void)[] = [];
+    getListings.mockImplementation(
+      (query: URLSearchParams) => new Promise((resolve) => held.push(() => resolve(pageFor(query)))),
+    );
+    return async () => {
+      getListings.mockImplementation(async (query: URLSearchParams) => pageFor(query));
+      await act(async () => held.forEach((answer) => answer()));
+      await act(async () => {});
+    };
+  }
+
+  it("G3: a bid on a newly shown car between its list snapshot and its card subscribing still shows, silently", async () => {
+    const { rankedQuery, endingQuery } = renderHome([car(KIA, 1)], [car(KIA, 1)]);
+    goLive();
+    await act(async () => {});
+    getListings.mockClear();
+    const answer = holdNextRound(rankedQuery, [car(KIA, 1, LATER)], [car(KIA, 1, LATER), car(HYUNDAI, 2, LATER)]);
+
+    send("reset", control("7"));
+    // The server read Hyundai at two bids; a third is accepted before its card subscribes.
+    bid(HYUNDAI, 3);
+    await answer();
+
+    const hyundai = screen.getAllByRole("article").find((card) => card.textContent?.includes("i20"));
+    expect(hyundai).toHaveTextContent("₪151,000");
+    expect(listReads()).toEqual([endingQuery, rankedQuery].toSorted());
+    expect(getListing).not.toHaveBeenCalled();
+    expect(getBids).not.toHaveBeenCalled();
+    expect(pulsing()).toHaveLength(0);
+    expect(announcements()).toEqual([]);
+
+    // The next bid is a bid seen arriving, and pulses once.
+    bid(HYUNDAI, 4);
+    expect(hyundai).toHaveTextContent("₪151,500");
+    expect(pulsing()).toHaveLength(1);
+  });
+
+  it("G3: a closure of a newly shown car between its list snapshot and its card subscribing still shows", async () => {
+    const { rankedQuery } = renderHome([car(KIA, 1)], [car(KIA, 1)]);
+    goLive();
+    await act(async () => {});
+    const answer = holdNextRound(rankedQuery, [car(KIA, 1, LATER)], [car(KIA, 1, LATER), car(HYUNDAI, 2, LATER)]);
+
+    send("reset", control("7"));
+    send("auction.closed", closedEvent(3, { listing_id: HYUNDAI }));
+    await answer();
+
+    const hyundai = screen.getAllByRole("article").find((card) => card.textContent?.includes("i20"));
+    expect(hyundai?.querySelector("p")).toHaveTextContent(/^Sold$/);
+    expect(pulsing()).toHaveLength(0);
+  });
+
   it("G3a: a Back to the home page while the feed is live reads its lists in one round, the start included", async () => {
     getListings.mockImplementation(async () => pageOf([car(KIA, 1, LATER)]));
     const first = renderHome([car(KIA, 1)], [car(KIA, 1)]);

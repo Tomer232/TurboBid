@@ -26,6 +26,10 @@ import type { ListingEvent } from "@/lib/live/events";
  * - Recovery and the fallback poll read the page's public lists again, all in one round
  *   (home-inventory): never a read per card and never a search. Only the home page's lists
  *   are read, so a card elsewhere follows the feed's events but no recovery.
+ * - A car that comes on show while the feed is live was drawn from a list read the feed may
+ *   have overtaken: a bid or closure in between was delivered before the car subscribed. The
+ *   feed's latest events for it are merged silently on subscribe; those the read already
+ *   holds change nothing.
  * - Nothing reorders or removes a card: the lists decide which cars show and where. */
 
 export interface LiveCard {
@@ -108,6 +112,7 @@ function openEntry(listing: ListingOut): Entry {
   if (listing.status === "live") {
     entry.stopListening = liveFeed().subscribe(listing.id, {
       onEvents: (events) => receiveEvents(entry, events),
+      onEarlierEvents: (events) => setAuction(entry, applyFeedEvents(entry.auction, events), null),
       onRecover: recover,
       onStatus: setFeedStatus,
     });

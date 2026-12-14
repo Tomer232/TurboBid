@@ -25,6 +25,8 @@ export const LINGER_MS = 10_000;
 export const REOPEN_DELAYS_MS = [5_000, 10_000, 20_000, 30_000] as const;
 /** A replay is delivered in one batch once caught up, or in batches of this size. */
 export const MAX_BUFFERED_EVENTS = 500;
+/** The latest events delivered, across topics, kept for a subscriber that joins after them. */
+export const RECENT_EVENTS_KEPT = 500;
 
 /**
  * - `idle`: no subscriber, no connection.
@@ -52,6 +54,10 @@ export interface FeedListener<Topic extends string = string> {
   /** Events for this topic in commit order. A replay after a reconnect comes as one batch. */
   onEvents(events: TopicEvents<Topic>): void;
   onRecover?(reason: RecoveryReason): void;
+  /** Called once on subscribe with this topic's events among the latest the feed delivered
+   * before it, oldest first, if there are any. A read sent before subscribing may predate some
+   * of them and already hold others, so they say what changed, not what just happened. */
+  onEarlierEvents?(events: TopicEvents<Topic>): void;
   /** Called with the current status on subscribe, then on every change. */
   onStatus?(status: FeedStatus): void;
 }
@@ -83,6 +89,10 @@ interface Subscriber {
   started: boolean;
 }
 
+function topicOf(event: DomainEvent): string {
+  return event.type === "listing.live" ? PUBLICATIONS : event.listing_id;
+}
+
 function report(error: unknown): void {
   // One subscriber's failure must not stop the others from hearing the event.
   queueMicrotask(() => {
@@ -98,6 +108,8 @@ export class LiveFeed {
   /** From opening a stream until its `ready`: events wait here to be delivered together. */
   private catchingUp = false;
   private buffered: DomainEvent[] = [];
+  /** The latest delivered events, oldest first, at most RECENT_EVENTS_KEPT. */
+  private recent: DomainEvent[] = [];
   private failedOpens = 0;
   private deadStreamTimer: ReturnType<typeof setTimeout> | undefined;
   private lingerTimer: ReturnType<typeof setTimeout> | undefined;
@@ -119,6 +131,10 @@ export class LiveFeed {
     subscribers.add(subscriber);
     this.topics.set(topic, subscribers);
     listener.onStatus?.(this.status);
+    const earlier = this.recent.filter((event) => topicOf(event) === topic);
+    if (earlier.length > 0 && listener.onEarlierEvents) {
+      this.notify(() => listener.onEarlierEvents?.(earlier as TopicEvents<Topic>));
+    }
     if (this.status === "live") {
       // An open stream says `ready` only once; a later subscriber starts on its own.
       queueMicrotask(() => {
@@ -257,6 +273,7 @@ export class LiveFeed {
     // A later subscriber reads canonical data on `start`, so replaying from here would only
     // repeat what that read already holds.
     this.cursor = null;
+    this.recent = [];
     this.failedOpens = 0;
     this.setStatus("idle");
   }
@@ -277,9 +294,10 @@ export class LiveFeed {
   }
 
   private deliver(events: DomainEvent[]): void {
+    this.recent = [...this.recent, ...events].slice(-RECENT_EVENTS_KEPT);
     const byTopic = new Map<string, DomainEvent[]>();
     for (const event of events) {
-      const topic = event.type === "listing.live" ? PUBLICATIONS : event.listing_id;
+      const topic = topicOf(event);
       const topicEvents = byTopic.get(topic) ?? [];
       topicEvents.push(event);
       byTopic.set(topic, topicEvents);
