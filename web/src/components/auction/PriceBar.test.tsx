@@ -306,6 +306,8 @@ describe("056 Demo B: a bid kept through sign-in (AUTH-2, B3)", () => {
         calls.push("bid");
         return jsonResponse(201, {});
       }
+      // 056 Demo G: the signed-in buyer's own standing, read apart from the car.
+      if (url.includes("/users/me/bids")) return jsonResponse(200, { items: [], total: 0 });
       if (url.endsWith("/bids")) return jsonResponse(200, { items: [], total: 0 });
       calls.push("listing");
       return (listingAnswers.length > 1 ? listingAnswers.shift()! : listingAnswers[0])();
@@ -378,6 +380,40 @@ describe("056 Demo B: a bid kept through sign-in (AUTH-2, B3)", () => {
     await settle();
     expect(amountInput()).toHaveValue(LISTING.minimum_bid);
     expect(screen.queryByTestId("bid-return-notice")).toBeNull();
+    expect(calls).not.toContain("bid");
+  });
+
+  it("treats a car past its deadline by the server's clock as closed, before the close arrives", async () => {
+    const pastDeadline = { ...LISTING, ends_at: new Date(NOW - 1_000).toISOString(), server_time: new Date(NOW).toISOString() };
+    const { calls } = stubReturn(() => jsonResponse(200, pastDeadline));
+    renderBar(LISTING);
+    await settle();
+    await settle();
+    expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("This auction closed while you were signing in. Nothing was sent.");
+    expect(screen.queryByTestId("returned-bid")).toBeNull();
+    expect(calls).not.toContain("bid");
+  });
+
+  it("a refused check is a failed check, not a missing car, and sends nothing", async () => {
+    const { calls } = stubReturn(() => jsonResponse(403, { status: 403, code: "forbidden" }));
+    renderBar(LISTING);
+    await settle();
+    await settle();
+    expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("We couldn't check this car's latest bid. Nothing was sent.");
+    expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+    expect(calls).not.toContain("bid");
+  });
+
+  it("in Hebrew, shows the new minimum beside the amount chosen, and Confirm still waits for the buyer", async () => {
+    const raised = { ...LISTING, current_price: LISTING.minimum_bid + 500, minimum_bid: LISTING.minimum_bid + 1000 };
+    const { calls } = stubReturn(() => jsonResponse(200, raised));
+    renderBar(LISTING, BUYER, "he");
+    await settle();
+    await settle();
+    const notice = screen.getByTestId("returned-bid");
+    expect(notice).toHaveTextContent(`ההצעה המינימלית עכשיו ₪${raised.minimum_bid.toLocaleString("he")}`);
+    expect(notice).toHaveTextContent(`לפני הכניסה בחרת ₪${LISTING.minimum_bid.toLocaleString("he")}`);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(calls).not.toContain("bid");
   });
 
