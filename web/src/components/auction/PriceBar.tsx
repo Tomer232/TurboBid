@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { ReturnLink } from "@/components/auth/ReturnLink";
 import { TimeLeftText } from "@/components/listing/TimeLeftText";
 import { useSession } from "@/components/session/SessionProvider";
@@ -19,6 +19,7 @@ import { AuctionOutcome } from "./AuctionOutcome";
 import { bidBlock, type BidBlock } from "./bid-controls";
 import type { BidStanding } from "./bid-standing";
 import { BidForm } from "./BidForm";
+import { GuestBidAmount } from "./GuestBidAmount";
 import { BidHistory } from "./BidHistory";
 import type { PricePulse } from "./live-listing-state";
 import { useLiveListing, type LiveListing } from "./useLiveListing";
@@ -73,13 +74,16 @@ interface PlaceBidProps {
   noticeId: string | undefined;
   expanded: boolean;
   onToggle: () => void;
+  /** Where focus goes back when a visitor cancels their own amount. */
+  chooseAmountRef: RefObject<HTMLButtonElement | null>;
 }
 
 /** CP-8, B-6.a: "Place bid" for a signed-in buyer; a way back here for a visitor; nothing to
  * bid with for the seller. 056 Demo B: the visitor's way back keeps the bid it saw (the minimum)
- * and reopens it here for review after sign-in. 056 Demo G: disabled while the bar says why,
- * and while the returned bid's check has not found the car still taking bids. */
-function PlaceBid({ listing, block, awaitingCheck, noticeId, expanded, onToggle }: PlaceBidProps) {
+ * and reopens it here for review after sign-in; "Choose amount" opens the panel to keep another
+ * amount instead. 056 Demo G: disabled while the bar says why, and while the returned bid's
+ * check has not found the car still taking bids. */
+function PlaceBid({ listing, block, awaitingCheck, noticeId, expanded, onToggle, chooseAmountRef }: PlaceBidProps) {
   const t = useTranslations("auction");
   const locale = useLocale();
   const { user } = useSession();
@@ -89,11 +93,24 @@ function PlaceBid({ listing, block, awaitingCheck, noticeId, expanded, onToggle 
     if (block !== null) return null;
     const intent = { action: "bid", locale, listing_id: listing.id, amount: listing.minimum_bid } as const;
     return (
-      <Button asChild className={PLACE_BID}>
-        <ReturnLink intent={intent} next={`/listings/${listing.id}`}>
-          {t("sign_in_to_bid")}
-        </ReturnLink>
-      </Button>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button asChild className={PLACE_BID}>
+          <ReturnLink intent={intent} next={`/listings/${listing.id}`}>
+            {t("sign_in_to_bid")}
+          </ReturnLink>
+        </Button>
+        <Button
+          ref={chooseAmountRef}
+          type="button"
+          variant="quiet"
+          className="min-h-11"
+          aria-expanded={expanded}
+          aria-controls={PANEL_ID}
+          onClick={onToggle}
+        >
+          {t("choose_amount")}
+        </Button>
+      </div>
     );
   }
   if (user.id === listing.seller.id) return <p className="text-ink-muted">{t("your_listing")}</p>;
@@ -189,12 +206,14 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
   const [checkingReturn, setCheckingReturn] = useState(false);
   // Each check of the car for a returned bid; a later one, or the owner leaving, outdates it.
   const returnCheck = useRef(0);
+  const chooseAmount = useRef<HTMLButtonElement>(null);
   const isLive = listing.status === "live";
   const left = isLive && listing.ends_at ? timeLeft(listing.ends_at, nowMs) : null;
   const block = isLive ? bidBlock(hasEnded, listing.minimum_bid, standing) : null;
   const awaitingCheck = blocksStaleBid(returnNotice, checkingReturn);
   // Kept mounted while the panel is closed, so a typed amount and an unsettled bid survive.
   const canHoldBidForm = isLive && user !== undefined && user !== null && user.id !== listing.seller.id;
+  const choosingGuestAmount = isLive && user === null && block === null && panel === "bid";
 
   /** The page may be an old copy: the bid opens for review only once the car, as it is now,
    * still takes bids from this account. The amount stays as chosen, even below a new minimum. */
@@ -240,6 +259,11 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
 
   function toggle(wanted: Panel) {
     setPanel((open) => (open === wanted ? null : wanted));
+  }
+
+  function cancelGuestAmount() {
+    setPanel(null);
+    chooseAmount.current?.focus();
   }
 
   function onBidPlaced(placed: BidPlacedOut) {
@@ -301,6 +325,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
               noticeId={awaitingCheck && returnNotice !== null ? RETURN_NOTICE_ID : undefined}
               expanded={panel === "bid"}
               onToggle={() => toggle("bid")}
+              chooseAmountRef={chooseAmount}
             />
           ) : (
             <AuctionOutcome listing={listing} />
@@ -343,6 +368,10 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
               canBidAfter={live.canBidAfter}
             />
           </div>
+        )}
+        {/* Mounted only while open: Cancel or closing the panel forgets the visitor's amount. */}
+        {choosingGuestAmount && (
+          <GuestBidAmount listingId={listing.id} minimumBid={listing.minimum_bid} onCancel={cancelGuestAmount} />
         )}
         <BidHistory bids={bids} />
       </Card>

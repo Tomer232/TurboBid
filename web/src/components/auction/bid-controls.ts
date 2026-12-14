@@ -21,6 +21,17 @@ export function bidBlock(hasEnded: boolean, minimumBid: number, standing: BidSta
   return null;
 }
 
+/** Why an amount cannot be bid (spec 044), or null when it can: a bid is a whole number of
+ * shekels from the minimum up to the cap. */
+export type AmountProblem = "below-minimum" | "above-maximum";
+
+export function amountProblem(amount: string, minimumBid: number): AmountProblem | null {
+  const value = Number(amount);
+  if (amount === "" || !Number.isInteger(value) || value < minimumBid) return "below-minimum";
+  if (value > MAXIMUM_BID) return "above-maximum";
+  return null;
+}
+
 /**
  * Whether a failed bid request may still have been accepted: no answer at all, a server
  * error, or an answer that cannot be read. A 4xx carrying a structured code is a known
