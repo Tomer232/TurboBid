@@ -8,7 +8,7 @@ import { SessionContext } from "@/components/session/SessionProvider";
 import { TIME_ZONE } from "@/i18n/format";
 import { MESSAGES, QUESTION_LANGUAGE_MESSAGES } from "@/i18n/messages";
 import type { Locale } from "@/i18n/routing";
-import type { MyBidPage, SellerListingDetailOut, UserOut } from "@/lib/api/types";
+import type { GalleryReviewItem, MyBidPage, SellerListingDetailOut, UserOut } from "@/lib/api/types";
 import { LiveFeed } from "@/lib/live/feed";
 import { FakeEventSource, FakeTab, bidEvent, closedEvent, control } from "@/lib/live/testkit";
 import {
@@ -383,6 +383,89 @@ describe("the seller view follows its auction's closure (056 G1, W-3)", () => {
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     expect(reads(`/listings/${LIVE_ID}`)).toBe(before + 1);
   });
+});
+
+describe("bids and a closure during the seller's held gallery read (056J2 with Demo G)", () => {
+  const photo = (index: number) => {
+    const id = `a0000000-0000-4000-8000-00000000000${index}`;
+    return { id, url: `/api/v1/listings/${LIVE_ID}/photos/${id}` };
+  };
+  const accepted = (index: number, role: "reference" | "exterior"): GalleryReviewItem =>
+    ({ ...photo(index), status: "accepted", role, reasons: [], action: "none" });
+  function liveWithGallery(indexes: number[]): SellerListingDetailOut {
+    const items = indexes.map((index) => accepted(index, index === 1 ? "reference" : "exterior"));
+    return {
+      ...sellerLiveListing(NOW),
+      photos: indexes.map(photo),
+      gallery_review: { revision: `rev-${indexes.length}`, order_revision: 0, ready: true, legacy: false, items },
+    };
+  }
+  const gallery = (locale: Locale) =>
+    (MESSAGES[locale] as unknown as { seller: { gallery: Record<string, string>; delete_file: string } }).seller;
+  const photosStatus = () => document.querySelector("[data-testid=gallery-photo]")!.closest("section")!.querySelector("[role=status]");
+  const deleteSecondPhoto = (locale: Locale) => {
+    const prefix = gallery(locale).delete_file.split("{name}")[0];
+    const second = screen.getAllByTestId("gallery-photo")[1];
+    const button = within(second).getAllByRole("button").find((candidate) => candidate.getAttribute("aria-label")?.startsWith(prefix));
+    fireEvent.click(button!);
+  };
+
+  for (const locale of ["en", "he"] as const) {
+    it(`${locale}: a bid moves the figures while the gallery waits for its read; the read then settles the gallery`, async () => {
+      service.seller = liveWithGallery([1, 2]);
+      render(<App user={SELLER_USER} locale={locale}><SellerListingView listingId={LIVE_ID} /></App>);
+      await settle();
+      await sendLive("ready", control("40"));
+      expect(photosStatus()).toHaveTextContent(gallery(locale).gallery.summary_ready);
+
+      service.hold = true;
+      deleteSecondPhoto(locale);
+      await settle();
+      expect(requests.filter(({ method }) => method === "DELETE")).toHaveLength(1);
+      expect(photosStatus()).toHaveTextContent(gallery(locale).gallery.summary_syncing);
+      const readsBeforeBid = reads(`/listings/${LIVE_ID}`);
+
+      await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+      expect(priceText()).toContain("151,000");
+      expect(figuresText()).toContain(BID_COUNTS[locale][3]);
+      // The bid neither reads again nor settles the gallery against the old set.
+      expect(reads(`/listings/${LIVE_ID}`)).toBe(readsBeforeBid);
+      expect(photosStatus()).toHaveTextContent(gallery(locale).gallery.summary_syncing);
+
+      service.seller = liveWithGallery([1]);
+      await releaseHeld();
+      expect(photosStatus()).toHaveTextContent(gallery(locale).gallery.summary_ready);
+      expect(screen.getAllByTestId("gallery-photo")).toHaveLength(1);
+      // The owner read holds the price the feed already showed, so the figures stay put.
+      expect(priceText()).toContain("151,000");
+    });
+
+    it(`${locale}: a closure during the held read reads again; only the read started after it settles the page`, async () => {
+      service.seller = liveWithGallery([1, 2]);
+      render(<App user={SELLER_USER} locale={locale}><SellerListingView listingId={LIVE_ID} /></App>);
+      await settle();
+      await sendLive("ready", control("40"));
+
+      service.hold = true;
+      deleteSecondPhoto(locale);
+      await settle();
+      const readsBeforeClosure = reads(`/listings/${LIVE_ID}`);
+
+      service.seller = { ...liveWithGallery([1, 2]), status: "closed", outcome: "sold" };
+      await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "42" }));
+      expect(reads(`/listings/${LIVE_ID}`)).toBe(readsBeforeClosure + 1);
+      expect(figuresText()).toContain(ui(locale).card.outcome.sold);
+
+      await releaseHeld();
+      expect(screen.getByRole("heading", { level: 1 }).parentElement?.querySelector("[data-status]")).toHaveTextContent(
+        ui(locale).listing_status.closed,
+      );
+      // A closed car offers no gallery edits, and nothing waits for the dropped read.
+      expect(screen.queryAllByTestId("gallery-photo")).toHaveLength(0);
+      expect(document.body).not.toHaveTextContent(gallery(locale).gallery.summary_syncing);
+      expect(requests.filter(({ method }) => method !== "GET").map(({ method }) => method)).toEqual(["DELETE"]);
+    });
+  }
 });
 
 describe("private rows show the auction's price as it changes (056 G1, G3, G4)", () => {

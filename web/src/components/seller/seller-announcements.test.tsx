@@ -19,6 +19,7 @@ import { SaveChanges } from "@/components/sell-chat/OwnListing";
 import type { SellerListingDetailOut, SellerListingOut, UserOut } from "@/lib/api/types";
 import { uploadFile } from "@/lib/api/upload";
 import { LISTING_IDS, SELLER, asCard, draftListing, serviceGapAction } from "../../../test/fixtures.mjs";
+import { MESSAGES } from "@/i18n/messages";
 import { jsonResponse } from "../../../test/render";
 import { BadgeActions } from "./BadgeActions";
 import { MileageEditor } from "./MileageEditor";
@@ -247,6 +248,94 @@ describe("the seller's own publication (NEW-2, H1)", () => {
     await sendLive(harness, { ...ownPublication(draft), revision: 2 });
     expect(banners()).toHaveLength(0);
   });
+});
+
+describe("announcements around a held gallery read (NEW-2 with 056J2)", () => {
+  const photo = (index: number) => {
+    const id = `00000561-0000-4000-8000-00000000000${index}`;
+    return { id, url: `/api/v1/listings/${LISTING_IDS.draft}/photos/${id}` };
+  };
+  function draftWithGallery(indexes: number[]): SellerListingDetailOut {
+    const items = indexes.map((index) => ({
+      ...photo(index),
+      status: "accepted" as const,
+      role: index === 1 ? ("reference" as const) : ("exterior" as const),
+      reasons: [],
+      action: "none" as const,
+    }));
+    return {
+      ...draftListing(NOW),
+      photos: indexes.map(photo),
+      gallery_review: { revision: `rev-${indexes.length}`, order_revision: 0, ready: true, legacy: false, items },
+    };
+  }
+  const text = (locale: "en" | "he") =>
+    MESSAGES[locale] as unknown as { seller: { submit: string; delete_file: string }; announcements: { banner_label: string; dismiss: string } };
+  const localBanners = (locale: "en" | "he") => screen.queryAllByRole("complementary", { name: text(locale).announcements.banner_label });
+
+  for (const locale of ["en", "he"] as const) {
+    it(`${locale}: banners show during the read after a photo removal, then the submission holds them and the seller's car is never announced`, async () => {
+      const api: SellerApi = { listing: draftWithGallery([1, 2]) };
+      const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url.startsWith("/api/listing/live/publications")) return Response.json(recentBody([]));
+        if (method === "DELETE") return new Response(null, { status: 204 });
+        if (url.endsWith("/submit")) {
+          await api.submitGate;
+          return jsonResponse(202, { ...api.listing, status: "checking" });
+        }
+        await api.readGate;
+        return jsonResponse(200, api.listing);
+      });
+      renderAnnouncements(harness, { user: { ...SELLER_USER, locale }, locale, children: sellerPage() });
+      await streamReady(harness);
+      const submit = () => screen.getByRole("button", { name: text(locale).seller.submit });
+      expect(submit()).toBeEnabled();
+
+      const read = gate();
+      api.readGate = read.promise;
+      const deleteSecond = text(locale).seller.delete_file.split("{name}")[0];
+      const second = screen.getAllByTestId("gallery-photo")[1];
+      await act(async () => {
+        fireEvent.click(within(second).getAllByRole("button").find((button) => button.getAttribute("aria-label")?.startsWith(deleteSecond))!);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(submit()).toBeDisabled();
+      // A held read is not an upload: another seller's car is announced as usual.
+      await sendLive(harness, published(MAZDA));
+      expect(localBanners(locale)).toHaveLength(1);
+      fireEvent.click(within(localBanners(locale)[0]).getByRole("button", { name: text(locale).announcements.dismiss }));
+      await advance(10_000);
+
+      api.listing = draftWithGallery([1]);
+      await act(async () => {
+        read.open();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(submit()).toBeEnabled();
+
+      const submission = gate();
+      api.submitGate = submission.promise;
+      await act(async () => {
+        fireEvent.click(submit());
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await sendLive(harness, ownPublication(api.listing));
+      await sendLive(harness, published(KIA));
+      expect(localBanners(locale)).toHaveLength(0);
+      await act(async () => {
+        submission.open();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(localBanners(locale)).toHaveLength(1);
+      expect(localBanners(locale)[0]).not.toHaveTextContent(OWN_TITLE);
+      expect(writes(fetchMock as ReturnType<typeof stubApi>)).toEqual([
+        `DELETE /api/listing/listings/${LISTING_IDS.draft}/photos/${photo(2).id}`,
+        `POST /api/listing/listings/${LISTING_IDS.draft}/submit`,
+      ]);
+    });
+  }
 });
 
 describe("guests and other accounts keep the ordinary banners", () => {
