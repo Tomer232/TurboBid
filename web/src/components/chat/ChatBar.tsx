@@ -3,12 +3,14 @@
 import { CircleAlert, MessagesSquare, ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
+  useCallback,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
   type FormEvent,
   type ReactNode,
   type Ref,
+  type RefCallback,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
@@ -127,6 +129,25 @@ function useComposerFocus(form: RefObject<HTMLFormElement | null>, toggle: RefOb
   };
 }
 
+/** U7.1b: crossing 1200px with the conversation open moves the bar between the chat column and the
+ * window's foot, and the browser drops focus from the input it removes. React lets go of the old
+ * input's ref before removing it, so a focused input hands its focus to the one that replaces it. */
+function useFocusKeptAcrossMoves(inputRef: RefObject<HTMLInputElement | null> | undefined): RefCallback<HTMLInputElement> {
+  const refocus = useRef(false);
+  return useCallback(
+    (input: HTMLInputElement) => {
+      if (inputRef) inputRef.current = input;
+      if (refocus.current) input.focus();
+      refocus.current = false;
+      return () => {
+        refocus.current = document.activeElement === input;
+        if (inputRef) inputRef.current = null;
+      };
+    },
+    [inputRef],
+  );
+}
+
 // CB-7: the thin card. DR-3: the bar and this card are the only surfaces with a shadow.
 const THIN_CARD = "type-body-sm flex-row items-start gap-2 rounded-lg border-ink bg-surface-0 px-4 py-2.5 shadow-float";
 
@@ -158,7 +179,7 @@ interface ChatBarProps {
   error: boolean;
   onCloseNotice: () => void;
   /** For a page that moves focus to the input. */
-  inputRef?: Ref<HTMLInputElement>;
+  inputRef?: RefObject<HTMLInputElement | null>;
   /** Spec 024 SW-1: buttons between the input and the submit button (home only). */
   tools?: ReactNode;
   onCompare?: (label: string) => void;
@@ -195,6 +216,7 @@ export function ChatBar({
   const form = useRef<HTMLFormElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const keepToggleFocus = useComposerFocus(form, toggle);
+  const trackInput = useFocusKeptAcrossMoves(inputRef);
 
   // The browser can accept typing before React attaches the input's change handler.
   useLayoutEffect(() => {
@@ -245,7 +267,7 @@ export function ChatBar({
         {/* CB-4.a: an empty dir="auto" input is left to right, which cut a Hebrew placeholder
             at its start; empty, it takes the page's direction instead. */}
         <Input
-          ref={inputRef}
+          ref={trackInput}
           id={CHAT_INPUT_ID}
           className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent px-1 py-0 text-[17px] placeholder:text-ink-muted placeholder:opacity-100 hover:border-0 focus-visible:outline-none max-md:px-0 max-md:text-[16px]"
           name="text"

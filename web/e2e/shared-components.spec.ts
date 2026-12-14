@@ -216,5 +216,28 @@ test.describe("061D U3.3: one composer whatever the mode", () => {
         await expect(input, `${width}px`).toHaveValue("family car under 90k");
       }
     });
+
+    // 061H U7.1b: from the split, 1199px shows the results pane and the bar returns to the
+    // window's foot; coming back puts it in the chat column again. Each move keeps the focus.
+    test(`/${locale}: 061H the open conversation's input keeps focus and its draft across 1199 and 1200px`, async ({ page, request }) => {
+      await resetApi(request);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/${locale}`);
+      await page.waitForLoadState("networkidle");
+      const input = page.locator(COMPOSER);
+      await input.fill("family car");
+      await input.press("Enter");
+      await page.waitForLoadState("networkidle");
+      await page.locator("#chat-bar [data-agent-toggle]").click();
+      await expect(page.getByTestId("conversation")).toBeVisible();
+      await input.fill("unsent draft");
+      await input.focus();
+      for (const width of [1199, 1200, 1199, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(page.locator("[data-chat-dock]"), `${width}px`).toHaveCount(width < 1200 ? 1 : 0);
+        await expect(input, `${width}px`).toBeFocused();
+        await expect(input, `${width}px`).toHaveValue("unsent draft");
+      }
+    });
   }
 });
