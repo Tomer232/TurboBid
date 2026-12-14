@@ -97,7 +97,12 @@ describe("061F U5.4a: the next question comes into view clear of the composer", 
     await takeTurn(PLATE_ONLY);
     await screen.findByText(/Still needed: the plate number/);
     const reveals = vi.mocked(Element.prototype.scrollIntoView).mock.contexts as Element[];
-    expect(reveals.at(-1)).toHaveClass("scroll-mb-40");
+    // The end marker is what comes into view, and it adds no scroll margin of its own: the
+    // page's scroll padding for the chat dock is the one allowance under it.
+    const endMarker = reveals.at(-1)!;
+    expect(endMarker).toHaveAttribute("aria-hidden", "true");
+    expect(endMarker.parentElement?.lastElementChild).toBe(endMarker);
+    expect(endMarker.className).not.toMatch(/\bscroll-m/);
     expect(Element.prototype.scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
   });
 });
