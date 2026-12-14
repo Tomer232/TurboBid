@@ -41,6 +41,7 @@ interface FormProps {
   minimumBid?: number;
   bidCount?: number;
   blocked?: boolean;
+  awaitingStanding?: boolean;
   returnedAmount?: number | null;
   recoverBid?: () => Promise<BidRecovery>;
   canBidAfter?: (recovery: BidRecovery) => boolean;
@@ -50,6 +51,7 @@ function form({
   minimumBid: minimum = minimumBid,
   bidCount = 0,
   blocked = false,
+  awaitingStanding = false,
   returnedAmount = null,
   recoverBid = () => Promise.resolve(unverified("failed")),
   canBidAfter = () => false,
@@ -60,6 +62,7 @@ function form({
       minimumBid={minimum}
       bidCount={bidCount}
       blocked={blocked}
+      awaitingStanding={awaitingStanding}
       returnedAmount={returnedAmount}
       onBidPlaced={vi.fn()}
       recoverBid={recoverBid}
@@ -481,5 +484,34 @@ describe("056 Demo B with G: the bid back from sign-in", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent(englishMessage);
     expect(placeBid).not.toHaveBeenCalled();
+  });
+});
+
+describe("056 Demo G: the viewer's standing is still being read", () => {
+  it("Bid is off and nothing is sent until the standing arrives", () => {
+    renderLiveForm({ awaitingStanding: true });
+    expect(screen.getByRole("button", { name: "Bid" })).toBeDisabled();
+    fireEvent.submit(amountField().closest("form")!);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => changeProps({ awaitingStanding: false }));
+    expect(screen.getByRole("button", { name: "Bid" })).toBeEnabled();
+  });
+
+  it("an open review stays open with Confirm off, then sends once on a fresh Confirm", async () => {
+    vi.mocked(placeBid).mockResolvedValue(placed(30_000));
+    renderLiveForm();
+    bidWith("30000");
+    act(() => changeProps({ awaitingStanding: true }));
+    const confirm = screen.getByRole("button", { name: "Confirm" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(placeBid).not.toHaveBeenCalled();
+
+    act(() => changeProps({ awaitingStanding: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await act(async () => {});
+    expect(placeBid).toHaveBeenCalledTimes(1);
+    expect(placeBid).toHaveBeenCalledWith("listing", 30_000);
   });
 });
