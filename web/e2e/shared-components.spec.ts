@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { LISTING_IDS } from "../test/fixtures.mjs";
+import { LISTING_IDS, PLATES } from "../test/fixtures.mjs";
 import { BUYER_ACCOUNT, openSignedIn, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
+import { createLegacyDraft, TITLE_EDITOR } from "./title-editor";
 
 // Spec 061D: the shared header, the cards' covers and the one composer.
 
@@ -60,6 +61,31 @@ test.describe("061D U3.4 (F11): the signed-in header fits a 320px phone", () => 
         }
       });
     }
+  }
+});
+
+test.describe("061D U3.4 (F11): the seller's draft page fits 320px with Edit title open", () => {
+  for (const locale of LOCALES) {
+    test(`/${locale}: no sideways scroll before or after opening the editor, with reduced motion`, async ({ page, request }) => {
+      await resetApi(request);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width: 320, height: 740 });
+      await signIn(page, SELLER_ACCOUNT, locale);
+      const draftId = await createLegacyDraft(page, PLATES.ok);
+      await page.goto(`/${locale}/sell/${draftId}`);
+      await page.waitForLoadState("networkidle");
+      expect(await sidewaysOverflow(page), "editor closed").toBe(0);
+
+      await page.getByRole("button", { name: TITLE_EDITOR[locale].edit }).click();
+      const save = page.getByRole("button", { name: TITLE_EDITOR[locale].save });
+      await expect(save).toBeVisible();
+      expect(await sidewaysOverflow(page), "editor open").toBe(0);
+      for (const control of [save, page.getByRole("button", { name: TITLE_EDITOR[locale].cancel, exact: true })]) {
+        const box = (await control.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(320);
+      }
+    });
   }
 });
 
