@@ -17,6 +17,15 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Automatic title review and private intake dispatch
+
+Reviewed `56ec9053751731aad57526678fb9632444c2d01e` on `8b9a9f1`. The Builder reported 299 backend tests, 940 web unit tests and 102 Chromium cases passing. The listing interface is ready for [059F](specs/059/f-private-drafts.md). The [059E editor](specs/059/e-automatic-title.md) needs correction.
+
+- **Independent local results** · 44 title and 0037 migration tests passed on isolated Postgres, including upgrade from existing data, rollback preserving edits and event snapshots. Listing OpenAPI and all 77 fragments passed. On the archived web tree, 80 focused unit checks, the standard production build and six Chromium cases selected by 059E passed against the local mock. The servers were stopped.
+- **E3 failures** · In the seller dashboard fixture, restoring English sent just the English null override but discarded an unsaved Hebrew edit. Reopening after typing into Hebrew during a delayed English save also lost the new text. A helper check showed that even a no-op save could convert a repeated-space legacy title into a manual one. The client counted a non-BMP character twice at both length boundaries. Repeat these checks and guard against stale chat callbacks.
+- **Layout** · Opened the editor by keyboard with reduced motion in HE and EN. At 320, 390, 1199, 1200 and 1366 px all editor inputs and buttons fit, including with a 120-character value. The signed-in HE page overflowed by 7 px at 320. [061D U3.4](specs/061/D-shared.md) retains F11. Touch, physical devices and live services remain unverified.
+- **Next** · Two isolated Opus 5.5 medium Builders started from `56ec905` using the briefs at `27b338a`. E owns web and its existing fragment. F owns private storage, migration 0038, contract and service fixtures. Keep the planning history separate. Check both heads independently, combine once and verify the web tree matches the approved E correction and listing matches F. J2 waits for this review.
+
 ### 14 December · Batch 3 accepted locally and 059E started
 
 Combined `a0878fb` with `c994fed` as `8b9a9f102cfcd7fbf5dec852ec12436d700b9b9e` on local `integrate/demo-batch-3`. Web tree `2772280ad75c30c9f5f862bc92cf3017ac7f09bd` is unchanged. Every file outside web matches the server revision. No planning history or deployment. Main `6eb15dd` and course `9c2c6ec` remain unchanged.
