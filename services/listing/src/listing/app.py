@@ -39,6 +39,7 @@ from listing import (
     registry_routes,
     return_intents,
     sell_chat,
+    seller_drafts,
     users,
 )
 from listing.agent_client import AgentClient
@@ -172,6 +173,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(find.router, prefix=API_PREFIX)
     app.include_router(listing_text.router, prefix=API_PREFIX)
     app.include_router(sell_chat.router, prefix=API_PREFIX)
+    app.include_router(seller_drafts.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
     app.include_router(badge_action_routes.router, prefix=API_PREFIX)
     app.include_router(auction.router, prefix=API_PREFIX)

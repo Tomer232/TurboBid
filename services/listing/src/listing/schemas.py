@@ -2048,6 +2048,118 @@ class PlatePhotoOut(BaseModel):
     plate: str | None = Field(description="Digits only; null when no plate could be read")
 
 
+# ---------- 059F: private seller drafts before a listing exists ----------
+
+DraftStepCode = Literal[
+    "photos", "mileage", "starting_price", "reserve_price", "duration", "documents"
+]
+NextDraftStep = Literal[
+    "photos", "mileage", "starting_price", "reserve_price", "duration", "documents", "review"
+]
+MissingDraftTerm = Literal["mileage", "starting_price", "duration", "custom_ends_at"]
+DraftTitleSource = Literal["automatic", "manual"]
+
+
+class SellDraftStartIn(RequestModel):
+    plate: Annotated[StrictStr, Field(description="7 or 8 digits; dashes and spaces are ignored")]
+    operation_id: uuid.UUID = Field(description="New for each Sell this car; reused on retry")
+
+
+class SellDraftPatchIn(RequestModel):
+    """PD-3: only the fields sent change. Null clears a value; plate and owner never change."""
+
+    expected_revision: Annotated[StrictInt, Field(ge=1)]
+    operation_id: uuid.UUID = Field(description="New for each change; reused on retry")
+    mileage: Mileage | None = None
+    starting_price: Price | None = None
+    reserve_price: Price | None = None
+    duration: DurationCode | None = None
+    custom_ends_at: CustomEnd | None = None
+    title_overrides: TitleOverridesIn | None = Field(
+        default=None, description="Per language; null for one language restores the automatic"
+    )
+    description: LocalizedDescriptionIn | None = None
+    deferred_steps: (
+        Annotated[list[DraftStepCode], Field(max_length=6, description="Replaces the set")] | None
+    ) = None
+
+    @field_validator("deferred_steps")
+    @classmethod
+    def _distinct_steps(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None and len(set(value)) != len(value):
+            raise ValueError("duplicate_step")
+        return value
+
+
+class SellDraftTerms(BaseModel):
+    """The auction terms the seller has given. A term not given yet is left out."""
+
+    mileage: int | None = None
+    starting_price: int | None = None
+    reserve_price: int | None = None
+    duration: DurationCode | None = None
+    custom_ends_at: datetime | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unknown_terms(self, handler: SerializerFunctionWrapHandler):
+        return {name: value for name, value in handler(self).items() if value is not None}
+
+
+class DraftTitleSources(BaseModel):
+    he: DraftTitleSource
+    en: DraftTitleSource
+
+
+class SellDraftOut(BaseModel):
+    """PD-4: the owner's private draft. Never shown to anyone else."""
+
+    kind: Literal["intake"] = "intake"
+    id: uuid.UUID
+    revision: int
+    state: Literal["open"] = "open"
+    car: CarCard | PersonalImportCard = Field(description="The registry card, without the VIN")
+    title: LocalizedText
+    title_source: DraftTitleSources
+    title_automatic: LocalizedText
+    terms: SellDraftTerms
+    description: LocalizedText | None = Field(description="Null until the seller writes one")
+    deferred_steps: list[DraftStepCode] = Field(description="Steps the seller chose Later for")
+    missing: list[MissingDraftTerm] = Field(description="Terms a listing still needs")
+    next_step: NextDraftStep = Field(
+        description="The first step neither done nor deferred; review when none is left"
+    )
+    created_at: datetime
+    saved_at: datetime
+    server_time: datetime
+
+
+class ListingDestinationOut(BaseModel):
+    """The seller's own listing that a draft became, or that already covers this car."""
+
+    kind: Literal["listing"] = "listing"
+    id: uuid.UUID
+    status: StatusCode
+
+
+SellDraftDestination = Annotated[SellDraftOut | ListingDestinationOut, Field(discriminator="kind")]
+
+
+class SellDraftSummary(BaseModel):
+    id: uuid.UUID
+    car_name: LocalizedText
+    revision: int
+    saved_at: datetime
+    next_step: NextDraftStep
+    missing: list[MissingDraftTerm]
+
+
+class SellDraftPage(BaseModel):
+    items: list[SellDraftSummary] = Field(description="Newest change first")
+    page: int
+    page_size: int
+    total: int
+
+
 # ---------- the calls to agent-service for selling (spec 024, section 4) ----------
 
 

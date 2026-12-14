@@ -1,5 +1,5 @@
 """The two rules on what one seller may list (spec 024 SL-1, SL-2), shared by the sell form's
-routes and the sell chat.
+routes, the sell chat and private seller drafts (059F PD-2).
 
 A route that may break a rule takes `lock_seller` first, in the transaction that then counts
 and writes, so two requests from one seller cannot both pass.
@@ -13,7 +13,13 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 
-from listing.models import PLATE_LOCKING_STATUSES, Listing, ListingStatus
+from listing.models import (
+    PLATE_LOCKING_STATUSES,
+    Listing,
+    ListingStatus,
+    SellerDraft,
+    SellerDraftState,
+)
 from listing.rate_limit import lock_requester
 
 # SL-1: the statuses that count towards the limit.
@@ -87,4 +93,28 @@ def require_car_not_already_yours(db: Session, seller_id: uuid.UUID, plate: str)
     if own_open_listing_for_plate(db, seller_id, plate) is not None:
         raise ProblemError(
             409, "car_already_yours", "You already have an open listing for this car."
+        )
+
+
+def own_open_draft_for_plate(db: Session, seller_id: uuid.UUID, plate: str) -> SellerDraft | None:
+    """059F PD-2: the seller's private draft of this car, while it is not yet a listing."""
+    return db.scalar(
+        select(SellerDraft).where(
+            SellerDraft.owner_id == seller_id,
+            SellerDraft.plate == plate,
+            SellerDraft.state == SellerDraftState.open.value,
+        )
+    )
+
+
+def require_no_open_draft(db: Session, seller_id: uuid.UUID, plate: str) -> None:
+    """059F PD-2: a car with a private draft is continued there, never listed a second way.
+    The answer names the draft so the seller's own client can resume it."""
+    draft = own_open_draft_for_plate(db, seller_id, plate)
+    if draft is not None:
+        raise ProblemError(
+            409,
+            "draft_exists",
+            "You already have a saved draft for this car.",
+            extra={"destination": {"kind": "intake", "id": str(draft.id)}},
         )
