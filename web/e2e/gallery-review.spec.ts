@@ -334,8 +334,9 @@ test("J2.2: an unrelated account cannot read, retry or reorder the seller's gall
 
 for (const locale of ["en", "he"] as const) {
   test(`narrow screens and accessibility (${locale}): the gallery fits 320 px and passes axe`, async ({ page }) => {
-    // The gallery itself is measured: the header's account name overflows at 320 px in Hebrew
-    // with or without gallery reviews, which is outside this change.
+    // The page must not scroll sideways, and no gallery element may leave the screen. Outside
+    // the gallery, only the header's truncated account name and a one-pixel visually hidden
+    // label have boxes past the edge; both are clipped and add no scroll width.
     await page.setViewportSize({ width: 320, height: 800 });
     await openDraft(page, locale);
     const photos = photosRegion(page, locale === "en" ? "Photos" : "תמונות");
@@ -349,6 +350,7 @@ for (const locale of ["en", "he"] as const) {
       }).length;
     });
     expect(outside).toBe(0);
+    expect(await page.locator("html").evaluate((root) => root.scrollWidth - root.clientWidth)).toBe(0);
     const results = await new AxeBuilder({ page }).include("main").analyze();
     expect(results.violations).toEqual([]);
   });
