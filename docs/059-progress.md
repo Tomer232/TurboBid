@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Gallery reply validation
+
+The reply correction at `be4662518ed70addfcf80ed1caff2219b039c44a` changes listing validation, one test file and a fragment. The Builder reported 28 failures and eight passes before the correction. The independent run passed 78 gallery and fixture tests on isolated PostgreSQL 16 with pgvector. Listing OpenAPI matched and all 80 fragments passed. One Pydantic deprecation warning. Main and course remain at `6eb15dd` and `9c2c6ec`.
+
+- **Direct comparison** · Ran the same two-photo draft through the service on `07c346db` and `be466251`. A detail supported by a nonexistent reference, a readable plate without digits and a partial plate with digits each allowed submit at 202 before the change. All three now mark both items unavailable and return 409 `photo_review_unavailable`. A valid linked detail and reference still submitted at 202 on both revisions.
+- **Compatibility** · Passed 456 combinations of scripted observations through the J1 parser and decision code, serialized the replies and checked them against the J2 validator. All 456 were consistent. The second photo was unclear in 260, rejected in 144, an accepted detail in 36, a reference in eight and an accepted secondary exterior in eight. This checks compatibility of code paths with mocked observations. Live image accuracy remains unmeasured.
+- **Remaining gap** · Separately changing an accepted record to report a make conflict or a non-vehicle reason left both items accepted and allowed 202 on both revisions. One Opus 5.5 medium follow-up from `be466251` addresses [these contradictions](specs/056/J2-gallery-gate.md#contradictory-accepted-decisions-on-be466251) under brief `8341b328`. Check the corrected validator with the lifecycle and browser changes before accepting batch 6.
+
 ### 14 December · Gallery service review
 
 The initial service revision `07c346db57ecced12c2398a724aae2d58c109cd2` and browser revision `2cbd7694` combined cleanly as preview tree `2f13f154157b6296c1d1dde6128423841b7d5ffc`. The Builder reported 254 listing passes and 213 worker passes with one skip. Independent local runs on the preview passed 43 listing and migration tests plus 11 worker tests. Listing OpenAPI matched and all 80 fragments passed. Local PostgreSQL 16 with pgvector, fake reviewer and mocked storage only. Both test servers stopped. Main `6eb15dd` and course `9c2c6ec` unchanged.
