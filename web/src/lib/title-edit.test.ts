@@ -14,6 +14,11 @@ describe("059E AT-4, AT-5: Edit title", () => {
     ["x".repeat(121), "string_too_long"],
     ["Audi Q3", null],
     ["x".repeat(120), null],
+    // E3: listing-service counts Unicode code points; a car emoji is one, not two UTF-16 units.
+    ["abc\u{1F697}", "string_too_short"],
+    ["abcd\u{1F697}", null],
+    ["x".repeat(119) + "\u{1F697}", null],
+    ["x".repeat(120) + "\u{1F697}", "string_too_long"],
   ])("checks %j", (typed, problem) => {
     expect(titleProblem(typed)).toBe(problem);
   });
@@ -23,6 +28,18 @@ describe("059E AT-4, AT-5: Edit title", () => {
     expect(changedOverrides({ he: "Audi Q3 2024 ", en: "Audi Q3 2024" }, current)).toEqual({});
     expect(changedOverrides({ he: "אאודי  שמורה", en: "Audi Q3 2024" }, current)).toEqual({ he: "אאודי שמורה" });
     expect(changedOverrides({ he: "אאודי שמורה", en: "My Audi" }, current)).toEqual({ he: "אאודי שמורה", en: "My Audi" });
+  });
+
+  it("E3: compares normalized text on both sides, so an untouched legacy title is not an edit", () => {
+    const legacy = { he: "קיה  פיקנטו   2018", en: "Kia  Picanto   2018" };
+    expect(changedOverrides({ ...legacy }, legacy)).toEqual({});
+    expect(changedOverrides({ ...legacy, en: "Kia Picanto 2018" }, legacy)).toEqual({});
+    expect(changedOverrides({ ...legacy, en: "Kia Picanto, city car" }, legacy)).toEqual({ en: "Kia Picanto, city car" });
+  });
+
+  it("E3: collapses the whitespace Python's str.split() does, and no other", () => {
+    expect(normalizedTitle("\u00a0Audi\u3000Q3\u2028\u001f2024\u0085")).toBe("Audi Q3 2024");
+    expect(normalizedTitle("Audi\ufeffQ3")).toBe("Audi\ufeffQ3");
   });
 
   it("places listing-service's override problems on their language", () => {

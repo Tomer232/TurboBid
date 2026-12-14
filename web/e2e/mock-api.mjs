@@ -573,10 +573,10 @@ function normalizedTitle(text) {
   return String(text).trim().replace(/\s+/g, " ");
 }
 
-/** 059E AT-4: each override within 5 to 120 characters, as listing-service checks it. */
+/** 059E AT-4: each override within 5 to 120 code points, as listing-service (Python) counts them. */
 function titleOverrideErrors(overrides) {
   return TITLE_LANGUAGES.filter((language) => typeof overrides[language] === "string").flatMap((language) => {
-    const length = normalizedTitle(overrides[language]).length;
+    const length = [...normalizedTitle(overrides[language])].length;
     if (length >= 5 && length <= 120) return [];
     return [{ field: `title_overrides.${language}`, message: length < 5 ? "string_too_short" : "string_too_long" }];
   });
