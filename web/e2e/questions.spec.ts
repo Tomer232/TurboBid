@@ -341,6 +341,11 @@ for (const locale of LOCALES) {
   });
 }
 
+/** 061E: Remove is named by its word and the question it removes. */
+function removeName(word: string): RegExp {
+  return new RegExp(`^${word} (?!question$)`);
+}
+
 /** Spec 033: the controls and dialog in each language. */
 const MANAGE = {
   en: {
@@ -379,12 +384,12 @@ for (const locale of LOCALES) {
   test(`spec 033 AC-9: the seller removes a question after confirming, and cancel keeps it, in ${locale}`, async ({ page }) => {
     await openSignedIn(page, SELLER_ACCOUNT, locale, LIVE_LISTING);
     const answered = questionItem(page, ANSWERED_QUESTION);
-    await answered.getByRole("button", { name: words.remove, exact: true }).click();
+    await answered.getByRole("button", { name: removeName(words.remove) }).click();
     await page.getByRole("dialog", { name: words.dialog }).getByRole("button", { name: words.cancel }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(answered).toBeVisible();
 
-    await answered.getByRole("button", { name: words.remove, exact: true }).click();
+    await answered.getByRole("button", { name: removeName(words.remove) }).click();
     await page.getByRole("dialog", { name: words.dialog }).getByRole("button", { name: words.confirm }).click();
     await expect(answered).toHaveCount(0);
     await expect(page.locator("li[data-question-status]")).toHaveCount(2);
@@ -397,14 +402,14 @@ for (const locale of LOCALES) {
     page,
   }) => {
     await openSignedIn(page, BUYER_ACCOUNT, locale, LIVE_LISTING);
-    await expect(questionItem(page, ANSWERED_QUESTION).getByRole("button", { name: words.remove, exact: true })).toBeVisible();
-    await expect(questionItem(page, OTHER_ASKERS_QUESTION).getByRole("button", { name: words.remove, exact: true })).toHaveCount(0);
+    await expect(questionItem(page, ANSWERED_QUESTION).getByRole("button", { name: removeName(words.remove) })).toBeVisible();
+    await expect(questionItem(page, OTHER_ASKERS_QUESTION).getByRole("button", { name: removeName(words.remove) })).toHaveCount(0);
     await expect(page.getByRole("button", { name: words.editReply })).toHaveCount(0);
 
     await page.context().clearCookies();
     await page.goto(`/${locale}${LIVE_LISTING}`);
     await expect(page.locator("li[data-question-status]").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: words.remove, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: removeName(words.remove) })).toHaveCount(0);
     await expect(page.getByRole("button", { name: words.editReply })).toHaveCount(0);
   });
 
@@ -427,7 +432,7 @@ for (const locale of LOCALES) {
     await openSignedIn(page, SELLER_ACCOUNT, locale, "/me/listings");
     const waiting = page.getByRole("region", { name: words.awaiting });
     const question = waiting.locator("li[data-question-status]").filter({ hasText: WAITING_QUESTION });
-    await question.getByRole("button", { name: words.remove, exact: true }).click();
+    await question.getByRole("button", { name: removeName(words.remove) }).click();
     await page.getByRole("dialog", { name: words.dialog }).getByRole("button", { name: words.confirm }).click();
     await expect(question).toHaveCount(0);
     await expect(waiting).toContainText(words.awaitingEmpty);

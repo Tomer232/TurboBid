@@ -234,7 +234,8 @@ for (const locale of LOCALES) {
       const link = await askOnCarA(page, locale);
       await paneButton(page, locale, "pane_car").click();
       const asked = listedQuestions(page).filter({ hasText: QUESTION[locale] });
-      await asked.getByRole("button", { name: words(locale, "questions").remove, exact: true }).click();
+      await // 061E: Remove is named by its word and the question it removes.
+      asked.getByRole("button", { name: new RegExp(`^${words(locale, "questions").remove} `) }).click();
       await page.getByRole("button", { name: words(locale, "questions").remove_confirm }).click();
       await expect(asked).toHaveCount(0);
       await paneButton(page, locale, "pane_chat").click();

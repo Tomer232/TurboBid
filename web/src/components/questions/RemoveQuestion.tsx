@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,12 +20,15 @@ import { QuestionProblem } from "./QuestionProblem";
 interface RemoveQuestionProps {
   questionId: string;
   onRemoved: (questionId: string) => void;
+  /** The question's text, which names the button with its word, so each Remove is told apart (061E). */
+  questionTextId: string;
 }
 
 /** Spec 033 QM-11, QM-13: Remove, asked again in a dialog that says it cannot be undone.
  * Cancel leaves the question; a refusal is shown in the dialog. */
-export function RemoveQuestion({ questionId, onRemoved }: RemoveQuestionProps) {
+export function RemoveQuestion({ questionId, onRemoved, questionTextId }: RemoveQuestionProps) {
   const t = useTranslations("questions");
+  const labelId = useId();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -51,8 +54,8 @@ export function RemoveQuestion({ questionId, onRemoved }: RemoveQuestionProps) {
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="secondary">
-          {t("remove")}
+        <Button type="button" variant="secondary" aria-labelledby={`${labelId} ${questionTextId}`}>
+          <span id={labelId}>{t("remove")}</span>
         </Button>
       </DialogTrigger>
       <DialogContent aria-busy={pending}>

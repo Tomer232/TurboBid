@@ -510,10 +510,10 @@ for (const locale of LOCALES) {
         await page.route("**/api/listing/questions/*/translation", (route) => route.fulfill({ json: { text: "Translated text" } }));
         await signIn(page, BUYER_ACCOUNT, locale);
         await page.goto(`/${locale}${LIVE_LISTING}`);
-        const translate = page.getByRole("button", { name: copy.questions.translate, exact: true }).first();
+        const translate = page.getByRole("button", { name: new RegExp(`^${copy.questions.translate} `) }).first();
         await expectStandaloneTarget(page, translate);
         await clickEdge(page, translate);
-        const original = page.getByRole("button", { name: copy.questions.show_original, exact: true });
+        const original = page.getByRole("button", { name: new RegExp(`^${copy.questions.show_original} `) });
         await expect(original).toHaveCount(1);
         await expect(page.getByText("Translated text")).toBeVisible();
         await expectStandaloneTarget(page, original);

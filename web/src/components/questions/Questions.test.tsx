@@ -18,6 +18,9 @@ import { AwaitingReplies } from "./AwaitingReplies";
 import { CarQuestions } from "./CarQuestions";
 import { QuestionsSection } from "./QuestionsSection";
 
+// 061E: each Remove is named by its word and the question it removes, apart from the dialog's "Remove question".
+const REMOVE = /^Remove (?!question$)/;
+
 // These tests count and order the page's requests for replies and removals. The seller's read of
 // their private suggestions has its own tests in BuyerAnswers.test.tsx (059D BA-4).
 vi.mock("./useSellerSuggestions", () => ({ useSellerSuggestions: () => new Map() }));
@@ -623,7 +626,7 @@ describe("removing a question and editing a reply (spec 033)", () => {
   const REPLIED_ITEM = () => itemOf(QUESTION_IDS.answeredBySeller);
 
   function removeButtons(): HTMLElement[] {
-    return screen.queryAllByRole("button", { name: "Remove" });
+    return screen.queryAllByRole("button", { name: REMOVE });
   }
 
   it("AC-9 / QM-10: signed out, and as another user, no control shows", () => {
@@ -634,8 +637,8 @@ describe("removing a question and editing a reply (spec 033)", () => {
 
   it("AC-9 / QM-10: the asker sees Remove on their own questions only, and no Edit reply", () => {
     renderSection({ user: BUYER });
-    expect(within(ANSWERED_ITEM()).getByRole("button", { name: "Remove" })).toBeInTheDocument();
-    expect(within(REPLIED_ITEM()).queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(within(ANSWERED_ITEM()).getByRole("button", { name: REMOVE })).toBeInTheDocument();
+    expect(within(REPLIED_ITEM()).queryByRole("button", { name: REMOVE })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit reply" })).toBeNull();
   });
 
@@ -656,7 +659,7 @@ describe("removing a question and editing a reply (spec 033)", () => {
   it("AC-9 / QM-11: Remove asks first, saying it cannot be undone; cancel keeps the question with no request", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
     renderSection({ user: SELLER_USER });
-    fireEvent.click(within(ANSWERED_ITEM()).getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(ANSWERED_ITEM()).getByRole("button", { name: REMOVE }));
     const dialog = screen.getByRole("dialog", { name: "Remove this question?" });
     expect(dialog).toHaveTextContent("This cannot be undone.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -669,7 +672,7 @@ describe("removing a question and editing a reply (spec 033)", () => {
   it("AC-9 / QM-11: confirmed, the card leaves the list without a reload and the count drops by one", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
     renderSection({ user: SELLER_USER, locale: "he" });
-    fireEvent.click(within(ANSWERED_ITEM()).getByRole("button", { name: "הסרה" }));
+    fireEvent.click(within(ANSWERED_ITEM()).getByRole("button", { name: /^הסרה / }));
     const dialog = screen.getByRole("dialog", { name: "להסיר את השאלה?" });
     expect(dialog).toHaveTextContent("אי אפשר לבטל את הפעולה.");
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "הסרת השאלה" })));
@@ -686,7 +689,7 @@ describe("removing a question and editing a reply (spec 033)", () => {
       jsonResponse(409, { status: 409, code: "listing_closed", request_id: "r-4" }),
     );
     renderSection({ user: BUYER });
-    fireEvent.click(within(ANSWERED_ITEM()).getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(ANSWERED_ITEM()).getByRole("button", { name: REMOVE }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove question" })));
 
     expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
@@ -732,7 +735,7 @@ describe("removing a question and editing a reply (spec 033)", () => {
     renderSection({ user: SELLER_USER, locale: "he", questions: [edited] });
     expect(screen.getByTestId("reply-edited")).toHaveTextContent(/^נערכה /);
     expect(screen.getByRole("button", { name: "עריכת התשובה" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "הסרה" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^הסרה / })).toBeInTheDocument();
   });
 });
 
@@ -878,7 +881,7 @@ describe("questions waiting on my listings (Q-4.b)", () => {
       );
     renderInApp(<AwaitingReplies />, { user: SELLER_USER });
     await screen.findByText("Oldest question");
-    fireEvent.click(within(questionItems()[0]).getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(questionItems()[0]).getByRole("button", { name: REMOVE }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove question" })));
 
     expect(String(fetchMock.mock.calls[1][0])).toBe(`/api/listing/questions/${waiting[0].id}`);
@@ -891,7 +894,7 @@ describe("questions waiting on my listings (Q-4.b)", () => {
     );
     renderInApp(<AwaitingReplies />, { user: SELLER_USER });
     await screen.findByText("Oldest question");
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: REMOVE }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove question" })));
     expect(screen.getByText("No questions are waiting for your reply.")).toBeInTheDocument();
   });

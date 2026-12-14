@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { FactSource } from "@/components/badges/ReasonSources";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,7 @@ export function QuestionItem({
   context,
 }: QuestionItemProps) {
   const t = useTranslations("questions");
+  const questionTextId = useId();
   const formats = useFormats();
   const locale = useLocale();
   const [editing, setEditing] = useState(false);
@@ -94,6 +95,7 @@ export function QuestionItem({
         <TranslatableText
           questionId={question.id}
           part="question"
+          textId={questionTextId}
           text={question.text}
           mayNeedTranslation={question.language !== locale}
           className="foreign w-fit max-w-[88%] rounded-[10px] rounded-ee-[2px] bg-surface-3 px-3.5 py-2.5 font-semibold whitespace-pre-line wrap-anywhere max-md:max-w-full"
@@ -141,7 +143,7 @@ export function QuestionItem({
                 {t("edit_reply")}
               </Button>
             )}
-            {canRemove && <RemoveQuestion questionId={question.id} onRemoved={onRemoved} />}
+            {canRemove && <RemoveQuestion questionId={question.id} onRemoved={onRemoved} questionTextId={questionTextId} />}
           </div>
         )}
       </Card>

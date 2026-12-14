@@ -46,7 +46,7 @@ function item(questionId: string): HTMLElement {
 }
 
 function translateButton(questionId: string) {
-  return within(item(questionId)).getByRole("button", { name: "Translate" });
+  return within(item(questionId)).getByRole("button", { name: /^Translate / });
 }
 
 describe("Translate on user-written text (spec 040b)", () => {
@@ -55,7 +55,7 @@ describe("Translate on user-written text (spec 040b)", () => {
 
     expect(translateButton(HEBREW_QUESTION.id)).toBeInTheDocument();
     const english = item(ENGLISH_QUESTION.id);
-    const buttons = within(english).getAllByRole("button", { name: "Translate" });
+    const buttons = within(english).getAllByRole("button", { name: /^Translate / });
     expect(buttons).toHaveLength(1);
     expect(within(english).getByTestId("seller-reply")).toContainElement(buttons[0]);
   });
@@ -63,7 +63,7 @@ describe("Translate on user-written text (spec 040b)", () => {
   it("TR-AC-3: signed out, no Translate is shown", () => {
     renderSection(null);
 
-    expect(screen.queryByRole("button", { name: "Translate" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Translate / })).toBeNull();
   });
 
   it("TR-AC-3: a question waiting for the seller's reply offers Translate", async () => {
@@ -91,7 +91,7 @@ describe("Translate on user-written text (spec 040b)", () => {
     expect(shown.getByText(TRANSLATED)).toBeInTheDocument();
     expect(shown.queryByText(HEBREW_QUESTION.text)).toBeNull();
 
-    fireEvent.click(shown.getByRole("button", { name: "Show original" }));
+    fireEvent.click(shown.getByRole("button", { name: /^Show original / }));
 
     expect(shown.getByText(HEBREW_QUESTION.text)).toBeInTheDocument();
     expect(shown.queryByText(TRANSLATED)).toBeNull();
@@ -105,7 +105,7 @@ describe("Translate on user-written text (spec 040b)", () => {
 
     fireEvent.click(translateButton(HEBREW_QUESTION.id));
 
-    expect(within(item(HEBREW_QUESTION.id)).getByRole("button", { name: "Translating" })).toBeDisabled();
+    expect(within(item(HEBREW_QUESTION.id)).getByRole("button", { name: /^Translating / })).toBeDisabled();
     await act(async () => answer(jsonResponse(200, { text: TRANSLATED })));
   });
 
