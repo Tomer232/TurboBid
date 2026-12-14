@@ -437,17 +437,24 @@ describe("056 Demo G: a minimum that moves under the person", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Your bid of ₪22,000 is the highest.");
   });
 
-  it("no stale claim: once another bid moves the count, 'is the highest' goes", async () => {
+  it("no stale claim: once another bid moves the count, 'is the highest' is hidden and keeps its place", async () => {
     vi.mocked(placeBid).mockResolvedValue({ ...placed(30000), bid_count: 1 });
     renderLiveForm({ bidCount: 0 });
     bidWith("30000");
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await act(async () => {});
     act(() => changeProps({ bidCount: 1, minimumBid: 30500 }));
-    expect(screen.getByRole("status")).toHaveTextContent("is the highest");
+    const claim = screen.getByTestId("bid-placed");
+    expect(claim).toHaveTextContent("is the highest");
+    expect(claim).not.toHaveClass("invisible");
+    expect(claim).not.toHaveAttribute("aria-hidden");
 
     act(() => changeProps({ bidCount: 2, minimumBid: 31000 }));
-    expect(screen.getByRole("status")).not.toHaveTextContent("is the highest");
+    // Neither seen nor read out; still laid out, so the history under it does not move up.
+    expect(screen.getByTestId("bid-placed")).toBe(claim);
+    expect(claim).toHaveClass("invisible");
+    expect(claim).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByRole("status", { name: /is the highest/ })).toBeNull();
   });
 });
 

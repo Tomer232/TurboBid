@@ -169,24 +169,59 @@ interface AuctionNoticesProps {
   live: LiveListing;
   block: BidBlock | null;
   standing: BidStanding | null;
+  /** The viewer's standing at the current count is still being read. */
+  awaitingStanding: boolean;
+}
+
+type StandingLine = "leading" | "outbid";
+
+/** The standing line to hold in place while a new bid waits for the viewer's own read: the
+ * line shown before is no longer known to be true, and the next one usually takes the same
+ * place. Without it the panel under the notices jumps up and back down each time the viewer
+ * is outbid. */
+function useHeldStandingLine(shown: StandingLine | null, awaitingStanding: boolean): StandingLine | null {
+  const [shownWhenSettled, setShownWhenSettled] = useState(shown);
+  if (!awaitingStanding && shownWhenSettled !== shown) setShownWhenSettled(shown);
+  return awaitingStanding ? shownWhenSettled : null;
 }
 
 /** 056 Demo G: the viewer's verified standing, why bidding is off, and whether the figures
  * are live, in words, never colour or motion alone. Polite, so nothing steals focus. */
-function AuctionNotices({ live, block, standing }: AuctionNoticesProps) {
+function AuctionNotices({ live, block, standing, awaitingStanding }: AuctionNoticesProps) {
   const t = useTranslations("auction");
   const formats = useFormats();
+  const standingText = (line: StandingLine) =>
+    line === "leading"
+      ? t("standing_leading")
+      : t.rich("outbid_next", { amount: formats.price(live.listing.minimum_bid), ...BIDI_TAGS });
+  let shown: StandingLine | null = null;
+  if (standing === "leading" && block !== "closing") shown = "leading";
+  if (standing === "outbid" && block === null) shown = "outbid";
+  const held = useHeldStandingLine(shown, awaitingStanding);
   const lines: ReactNode[] = [];
   if (block === "closing") lines.push(t("bidding_closing"));
   if (block === "capped") lines.push(t.rich("bidding_capped", { amount: formats.price(MAXIMUM_BID), ...BIDI_TAGS }));
-  if (standing === "leading" && block !== "closing") lines.push(t("standing_leading"));
-  if (standing === "outbid" && block === null) {
-    lines.push(t.rich("outbid_next", { amount: formats.price(live.listing.minimum_bid), ...BIDI_TAGS }));
+  if (shown !== null) lines.push(standingText(shown));
+  // The same words keep the line's exact height, Hebrew line box included; hidden from sight
+  // and from screen readers, they claim nothing and announce nothing.
+  if (held !== null && block !== "closing") {
+    lines.push(
+      <span className="invisible" aria-hidden="true" data-testid="standing-placeholder">
+        {standingText(held)}
+      </span>,
+    );
   }
   if (live.stale) lines.push(t("live_stale"));
   else if (live.connection === "reconnecting") lines.push(t("live_reconnecting"));
   return (
-    <div aria-live="polite" className="type-body-sm flex flex-col gap-1 empty:hidden" data-testid="auction-notices">
+    // In Hebrew a mono amount makes its line 1px taller (Plex Mono beside Heebo), so Outbid
+    // would nudge the panel when it replaces the leading line; a tight line height on the
+    // amount keeps every line at the text's own height.
+    <div
+      aria-live="polite"
+      className="type-body-sm flex flex-col gap-1 empty:hidden [&_.number]:leading-none"
+      data-testid="auction-notices"
+    >
       {lines.map((line, index) => (
         <p key={index}>{line}</p>
       ))}
@@ -350,7 +385,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
       <p className="sr-only" aria-live="polite" data-testid="price-announcement">
         {announced !== null && t("price_announcement", { amount: formats.price(announced.price) })}
       </p>
-      {isLive && <AuctionNotices live={live} block={block} standing={standing} />}
+      {isLive && <AuctionNotices live={live} block={block} standing={standing} awaitingStanding={awaitingStanding} />}
       {returnNotice && (
         <div
           id={RETURN_NOTICE_ID}

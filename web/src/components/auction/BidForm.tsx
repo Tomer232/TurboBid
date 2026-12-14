@@ -21,6 +21,7 @@ import { placeBid } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { BidPlacedOut, Problem } from "@/lib/api/types";
 import { MAXIMUM_BID } from "@/lib/price-limits";
+import { cn } from "@/lib/utils";
 import { amountProblem, isUnknownOutcome, outcomeNotice } from "./bid-controls";
 import type { BidRecovery } from "./bid-recovery";
 import { useBidOutcomeCheck } from "./useBidOutcomeCheck";
@@ -247,9 +248,18 @@ export function BidForm({
         {t.rich("minimum", { amount: formats.price(minimumBid), ...BIDI_TAGS })}
       </p>
       <div role="status" className="type-body-sm">
-        {feedback?.kind === "placed" &&
-          bidCount <= feedback.bidCount &&
-          t.rich("bid_placed", { amount: formats.price(feedback.amount), ...BIDI_TAGS })}
+        {feedback?.kind === "placed" && (
+          // Once another bid moves the count, "highest" is no longer true: the words stay only
+          // to keep their place, hidden from sight and screen readers, so the history under
+          // them does not jump.
+          <span
+            className={cn(bidCount > feedback.bidCount && "invisible")}
+            aria-hidden={bidCount > feedback.bidCount || undefined}
+            data-testid="bid-placed"
+          >
+            {t.rich("bid_placed", { amount: formats.price(feedback.amount), ...BIDI_TAGS })}
+          </span>
+        )}
         {notice !== null && <span data-testid="bid-outcome">{t(OUTCOME_TEXT[notice])}</span>}
       </div>
       {notice === "unverified" && (

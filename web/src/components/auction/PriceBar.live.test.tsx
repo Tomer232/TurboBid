@@ -245,6 +245,59 @@ describe("G1: the viewer's verified standing", () => {
     expect(placeBidButton()).toBeEnabled();
   });
 
+  for (const locale of ["en", "he"] as const) {
+    it(`${locale}: outbid while the private read is slow, the standing line keeps its place blank, then says Outbid`, async () => {
+      const text = {
+        en: { leading: "You have the highest bid.", outbid: "Outbid · Next bid" },
+        he: { leading: "ההצעה שלך היא הגבוהה ביותר.", outbid: "עקפו אותך · ההצעה הבאה" },
+      }[locale];
+      const view = renderBar(BUYER, locale);
+      await sendLive("ready", control("40"));
+      await settle();
+      const toggle = view.container.querySelector<HTMLButtonElement>('button[aria-controls="bid-panel"]:not([data-testid="bid-count"])');
+      fireEvent.click(toggle!);
+      const form = view.container.querySelector("form")!;
+      fireEvent.submit(form);
+      service.leading = true;
+      fireEvent.click(screen.getByRole("button", { name: locale === "en" ? "Confirm" : "אישור" }));
+      await acceptBid(2, "41");
+      expect(notices()).toHaveTextContent(text.leading);
+      const field = screen.getByRole("spinbutton");
+      field.focus();
+
+      service.leading = false;
+      service.holdPrivate = true;
+      await acceptBid(3, "42");
+
+      // The count moved, so "highest" is no longer known: its words only hold the line's place,
+      // neither seen nor read out, and nothing else is claimed.
+      const placeholder = screen.getByTestId("standing-placeholder");
+      expect(placeholder).toHaveClass("invisible");
+      expect(placeholder).toHaveAttribute("aria-hidden", "true");
+      expect(notices().textContent).toBe(placeholder.textContent);
+      expect(toggle).toBeDisabled();
+      expect(document.activeElement).toBe(field);
+
+      for (const release of heldPrivate) release();
+      await settle();
+      expect(screen.queryByTestId("standing-placeholder")).toBeNull();
+      expect(notices()).toHaveTextContent(text.outbid);
+      expect(notices()).toHaveTextContent("151,500");
+      expect(notices()).not.toHaveTextContent(text.leading);
+      expect(toggle).toBeEnabled();
+      expect(document.activeElement).toBe(field);
+    });
+  }
+
+  it("a viewer with no standing line gets no held line while their read catches up", async () => {
+    await openLive();
+    await settle();
+    service.holdPrivate = true;
+    await acceptBid(2, "41");
+    expect(screen.queryByTestId("standing-placeholder")).toBeNull();
+    expect(notices()).toBeEmptyDOMElement();
+  });
+
   it("a same-name bid row never makes the viewer the leader", async () => {
     await openLive();
     await acceptBid(2, "41");
