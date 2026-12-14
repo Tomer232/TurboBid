@@ -17,6 +17,15 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Gallery browser review
+
+The J2 web Builder delivered `ca1d0afa` and `2cbd7694daf18a197be4acd875db49182d73b03b` on batch 5. The Builder reported 998 unit, 10 gallery and 233 related browser passes. The Hebrew header still overflows at 320 px. Carry that issue into 061D. Replacement appends the new photo and the seller can reorder it.
+
+- **Independent verification** · A clean archive of the browser revision passed 147 seller and chat unit checks, the production build and all 10 gallery Chromium cases with no retries against the local mock. Both catalogues matched all 16 J1 reason codes. Main `6eb15dd` and course `9c2c6ec` were unchanged.
+- **Additional Chromium checks** · With two approved photos, removing the cover left Submit enabled until the held owner read returned. Losing the response after a successful 201 upload left Submit enabled with a success summary while the server reported ready false. Dropping the review field from the next owner response after upload restored the old uploader and enabled Submit. A simulated 409 outage followed by successful retry on the same revision left Submit disabled alongside a success summary and the obsolete error.
+- **Account change** · While an upload response was held, a second tab signed in as the other fixture account. Its login returned 200. The first tab then received 404 on its own refresh but kept the draft heading and both private rows visible. This reproduced on the existing seller page. The test observed retained browser content, with no successful unauthorized service read.
+- **Action** · A separate Opus 5.5 medium correction assignment uses [the browser brief](specs/056/J2-gallery-gate.md#browser-correction-after-independent-review-of-2cbd7694) at `be757c07`. Keep batch 5 as the accepted base. Repeat the failure cases and verify the service contract against the mock before moving on. All verification was offline with fixture data.
+
 ### 14 December · Batch 5 accepted locally and batch 6 started
 
 Local `integrate/demo-batch-5` at `5b8107f4c8a26311838a38a7e40b4f1298eaca6a` combines the title editor at `442ec8d` with corrected [private intake](specs/059/f-private-drafts.md) at `b4be07002c63af0579f21ba7591f1f71b722b430`. Tree `f1785337e3c8a1949efa14aa87d93620e737472d` matches the exact archive tested. Web matches the editor parent and services match the intake parent. Only web and the title fragment differ from the intake parent. Planning history stays separate.
