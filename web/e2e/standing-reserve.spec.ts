@@ -52,13 +52,15 @@ const toggleStates = (page: Page) => page.evaluate(() => (window as unknown as {
 /** Holds the viewer's own bids until `release`: the standing arrives as late as the test likes. */
 async function holdMyBids(context: BrowserContext): Promise<{ release: () => Promise<void>; held: () => number }> {
   const waiting: Route[] = [];
-  await context.route("**/users/me/bids*", (route) => {
-    waiting.push(route);
+  let released = false;
+  await context.route("**/users/me/bids*", async (route) => {
+    if (released) await route.continue();
+    else waiting.push(route);
   });
   return {
     held: () => waiting.length,
     release: async () => {
-      await context.unroute("**/users/me/bids*");
+      released = true;
       await Promise.all(waiting.splice(0).map((route) => route.continue()));
     },
   };
