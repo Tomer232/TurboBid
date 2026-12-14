@@ -177,6 +177,31 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     expect(shownName()).toBe("Mazda 3 Sport 2019");
   });
 
+  it.each([
+    ["en", "Pause the rotation", "Resume the rotation"],
+    ["he", "עצירת המעבר האוטומטי", "המשך המעבר האוטומטי"],
+  ] as const)("061E U4.4, A1 (%s): the visitor pauses the turn and resumes it, keeping the car on show", (locale, pause, resume) => {
+    renderInApp(<Masthead listings={TWO_CARS} />, { locale });
+    const first = shownName();
+    fireEvent.click(screen.getByRole("button", { name: pause }));
+    // Focus left the carousel, so only the pause holds it.
+    act(() => (document.activeElement as HTMLElement).blur());
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(shownName()).toBe(first);
+    fireEvent.click(screen.getByRole("button", { name: resume }));
+    act(() => (document.activeElement as HTMLElement).blur());
+    act(() => vi.advanceTimersByTime(5000));
+    expect(shownName()).not.toBe(first);
+  });
+
+  it("061E U4.4, A1: the pause switch is a 44px target, not offered under reduced motion, and absent for one car", () => {
+    const { unmount } = renderInApp(<Masthead listings={TWO_CARS} />);
+    expect(screen.getByRole("button", { name: "Pause the rotation" })).toHaveClass("size-11", "motion-reduce:hidden");
+    unmount();
+    renderInApp(<Masthead listings={[MAZDA]} />);
+    expect(screen.queryByRole("button", { name: "Pause the rotation" })).toBeNull();
+  });
+
   it("RV-4: the cross-fade is off under reduced motion", () => {
     renderInApp(<Masthead listings={TWO_CARS} />);
     expect(photoBox().querySelector("img")).toHaveClass(

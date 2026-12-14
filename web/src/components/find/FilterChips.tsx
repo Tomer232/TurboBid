@@ -40,6 +40,42 @@ function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, fo
   return chips;
 }
 
+/** The chips for the filters that were set, then the criteria the server read beside them. */
+function useChips(filters: FindFilters, criteria: FindGuidance["criteria"]): Chip[] {
+  const t = useTranslations();
+  const formats = useFormats();
+  const chips = chipsOf(filters, t, formats);
+  for (const { key, label } of criteria ?? []) {
+    chips.push({ filter: key, label: <bdi dir="auto" className="foreign wrap-anywhere">{label}</bdi> });
+  }
+  return chips;
+}
+
+// G-12: what a turn of the conversation understood, small and quiet inside its lilac answer.
+const UNDERSTOOD_CHIP =
+  "inline-flex max-w-full items-center rounded-[2px] bg-surface-1 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-agent-ink rtl:font-sans rtl:text-[12px]";
+
+/** G-12: the same chips as the results show, without their remove controls, labelled as what
+ * the agent understood. Nothing when no filter was set. */
+export function UnderstoodChips({ filters, criteria }: { filters: FindFilters | null; criteria?: FindGuidance["criteria"] }) {
+  const t = useTranslations("conversation");
+  const id = useId();
+  const chips = useChips(filters ?? {}, criteria);
+  if (chips.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <p id={id} className="sr-only">{t("understood")}</p>
+      <ul className="flex flex-wrap gap-1.5" aria-labelledby={id} data-understood>
+        {chips.map(({ filter, label }) => (
+          <li key={filter} className={UNDERSTOOD_CHIP} data-filter={filter}>
+            {label}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 interface FilterChipsProps {
   criteria?: FindGuidance["criteria"];
   filters: FindFilters;
@@ -50,12 +86,8 @@ interface FilterChipsProps {
  * with a remove control named after its chip. Nothing when no filter was set. */
 export function FilterChips({ filters, criteria, onRemove }: FilterChipsProps) {
   const t = useTranslations();
-  const formats = useFormats();
   const id = useId();
-  const chips = chipsOf(filters, t, formats);
-  for (const { key, label } of criteria ?? []) {
-    chips.push({ filter: key, label: <bdi dir="auto" className="foreign wrap-anywhere">{label}</bdi> });
-  }
+  const chips = useChips(filters, criteria);
   if (chips.length === 0) return null;
 
   return (

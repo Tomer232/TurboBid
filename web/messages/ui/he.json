@@ -175,7 +175,9 @@
       "seller": "שקיפות",
       "car": "הרכב"
     },
-    "position": "רכב {current} מתוך {total}"
+    "position": "רכב {current} מתוך {total}",
+    "pause": "עצירת המעבר האוטומטי",
+    "resume": "המשך המעבר האוטומטי"
   },
   "chat": {
     "suggestions": {
@@ -190,6 +192,7 @@
     "skip_to_question_bar": "דילוג לשורת השאלות"
   },
   "conversation": {
+    "understood": "כך הבנו את הבקשה",
     "heading": "שיחה",
     "collapse": "הסתרת השיחה",
     "reopen": "{count, plural, one {הצגת השיחה (הודעה אחת)} other {הצגת השיחה (# הודעות)}}",

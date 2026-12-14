@@ -6,7 +6,7 @@ import { WatchThisSearch } from "@/components/announcements/WatchThisSearch";
 import { listingGrid } from "@/components/card/listing-grid";
 import { ListingCard } from "@/components/card/ListingCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import { SearchGuidance } from "@/components/find/SearchGuidance";
+import { AgentAnswer, hasGuidance, SearchGuidance } from "@/components/find/SearchGuidance";
 import type { Search } from "@/lib/conversation";
 import { FilterChips } from "@/components/find/FilterChips";
 import { Button } from "@/components/ui/button";
@@ -122,7 +122,11 @@ export function SearchResults({ search, onChoose, onRemoveFilter, onBack, onShow
       </div>
       {search.kind === "found" ? (
         <>
-          <SearchGuidance answer={search.answer} onChoose={onChoose} />
+          {hasGuidance(search.answer) && (
+            <AgentAnswer className="max-w-[880px] self-start">
+              <SearchGuidance answer={search.answer} onChoose={onChoose} />
+            </AgentAnswer>
+          )}
           <WatchThisSearch watch={search.answer.watch} />
           <FoundCars answer={search.answer} expanded={search.expanded === true} onShowMore={onShowMore} />
         </>

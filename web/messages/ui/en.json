@@ -175,7 +175,9 @@
       "seller": "Seller",
       "car": "Vehicle"
     },
-    "position": "Car {current} of {total}"
+    "position": "Car {current} of {total}",
+    "pause": "Pause the rotation",
+    "resume": "Resume the rotation"
   },
   "chat": {
     "suggestions": {
@@ -190,6 +192,7 @@
     "skip_to_question_bar": "Skip to the question bar"
   },
   "conversation": {
+    "understood": "Understood as",
     "heading": "Conversation",
     "collapse": "Hide conversation",
     "reopen": "{count, plural, one {Show conversation (# message)} other {Show conversation (# messages)}}",
