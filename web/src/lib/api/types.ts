@@ -744,6 +744,54 @@ export interface FindOut extends FindGuidance {
   /** Q-16 (spec 024 SL-3): `sell` when the words were about selling a car of one's own; then
    * nothing was searched. */
   intent: "find" | "sell";
+  /** 056I: always set for `purpose=watch`; on a search, only when the search is a watch as it
+   * stands (`ready`), so Watch this search needs no second model call. */
+  watch?: FindWatch | null;
+}
+
+// ---------- new-listing watch (056I) ----------
+
+/** 056I: a new-listing watch, version 1, over `listing.live`'s `opening_price` and `match`
+ * facts only. Unset fields are absent. Dimensions are ANDed; a list means "any of", an
+ * `exclude_` list "none of". A fact the event leaves null never satisfies a set field. */
+export interface WatchCriteria {
+  version: 1;
+  body_type?: BodyType[];
+  exclude_body_type?: BodyType[];
+  make_code?: string[];
+  exclude_make_code?: string[];
+  /** `match.model_family_code` starts with one of these and no digit follows. */
+  model_family_code?: string[];
+  min_year?: number;
+  max_year?: number;
+  /** `match.fuel` or `match.also_matches_fuel` is one of these. */
+  fuel?: Fuel[];
+  /** Already widened by the API: excluding petrol lists `hybrid_petrol` too. */
+  exclude_fuel?: Fuel[];
+  gearbox?: "automatic" | "manual";
+  min_seats?: number;
+  /** Whole NIS of the opening price, inclusive. */
+  min_price?: number;
+  max_price?: number;
+}
+
+export interface WatchChip {
+  /** The `WatchCriteria` field it shows. */
+  key: string;
+  label: string;
+}
+
+export type WatchRefusal = "ambiguous" | "unsupported" | "unknown_make" | "contradictory" | "empty";
+
+export interface FindWatch {
+  status: "ready" | "refused";
+  criteria?: WatchCriteria | null;
+  chips?: { he: WatchChip[]; en: WatchChip[] } | null;
+  reason?: WatchRefusal | null;
+  /** Each condition key a watch cannot hold, such as `max_mileage_km` or `intent.sell`. */
+  unsupported?: string[];
+  /** Why it was refused, in the request's language. */
+  message?: string | null;
 }
 
 // ---------- sell in chat (spec 024) ----------

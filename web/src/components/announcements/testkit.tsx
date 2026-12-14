@@ -1,6 +1,6 @@
 import { act, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, useEffect, useRef, type ReactNode } from "react";
 import { vi } from "vitest";
 import { SessionContext } from "@/components/session/SessionProvider";
 import { TIME_ZONE } from "@/i18n/format";
@@ -9,8 +9,8 @@ import type { Locale } from "@/i18n/routing";
 import type { UserOut } from "@/lib/api/types";
 import { LiveFeed, type Feed } from "@/lib/live/feed";
 import { FakeEventSource, FakeTab, control, listingLiveEvent } from "@/lib/live/testkit";
-import type { ListingWatch } from "./announcement-state";
-import { AnnouncementsProvider } from "./AnnouncementsProvider";
+import type { TabWatch } from "@/lib/watch/watch";
+import { AnnouncementsProvider, useAnnouncements } from "./AnnouncementsProvider";
 import { JustListedMenu } from "./JustListedMenu";
 import { NewListingBanner } from "./NewListingBanner";
 import { newTabChoices, type TabChoices } from "./tab-choices";
@@ -174,7 +174,8 @@ interface AppOptions {
   locale?: Locale;
   /** A guest by default; undefined while the session check has not answered. */
   user?: UserOut | null;
-  watch?: ListingWatch | null;
+  /** A watch the visitor approved before the test begins (056I). */
+  watch?: TabWatch | null;
   /** Another feed than the harness's LiveFeed, such as a StreamlessFeed. */
   feed?: Feed;
   /** Renders under React's StrictMode, which mounts every effect twice. */
@@ -197,9 +198,9 @@ function App({
         <AnnouncementsProvider
           feed={feed ?? harness.feed}
           visibility={harness.tab}
-          watch={watch}
           tabChoices={harness.tabChoices}
         >
+          {watch && <ApprovedWatch watch={watch} />}
           <JustListedMenu />
           <NewListingBanner />
           {children}
@@ -208,6 +209,19 @@ function App({
     </NextIntlClientProvider>
   );
   return strict ? <StrictMode>{app}</StrictMode> : app;
+}
+
+/** Approves `watch` once, as WatchControls does after the visitor confirms its chips. Once
+ * only: approving again on every state change would undo Mute, Clear and account switches. */
+function ApprovedWatch({ watch }: { watch: TabWatch }) {
+  const announcements = useAnnouncements();
+  const approved = useRef(false);
+  useEffect(() => {
+    if (announcements === null || approved.current) return;
+    approved.current = true;
+    announcements.setWatch(watch, announcements.state.person);
+  }, [announcements, watch]);
+  return null;
 }
 
 /** Renders the shell's announcement parts; `rerender` keeps the same tab, like a navigation. */
