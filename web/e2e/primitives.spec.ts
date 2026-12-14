@@ -56,6 +56,45 @@ function overlaps(a: Box, b: Box): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
+/** Pauses the menu's entry animation in the same task that starts it, before any frame is drawn, so
+ * a slow frame cannot let the 100 ms animation finish before it is measured. Radix keeps the menu's
+ * animation at none until it has positioned the menu, so this waits for the style change, not the
+ * insertion. */
+function holdMenuEntryAtStart(): void {
+  const observer = new MutationObserver(() => {
+    const entry = document
+      .querySelector("[role=menu]")
+      ?.getAnimations()
+      .filter((animation) => animation instanceof CSSAnimation);
+    if (!entry?.length) return;
+    observer.disconnect();
+    for (const animation of entry) animation.pause();
+  });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+}
+
+/** Seeks the held entry animation to each fraction of its duration and measures the menu's opacity
+ * and its shortest item as drawn, transforms included; then lets the animation finish and measures
+ * the settled menu. */
+async function seekMenuEntry(progresses: number[]) {
+  const menu = document.querySelector<HTMLElement>("[role=menu]")!;
+  const animations = menu.getAnimations().filter((animation) => animation instanceof CSSAnimation);
+  const held = animations.map(({ animationName, playState, currentTime }) => ({ name: animationName, playState, currentTime }));
+  const measure = () => ({
+    opacity: Number(getComputedStyle(menu).opacity),
+    height: Math.min(...[...menu.querySelectorAll("[role=menuitem]")].map((item) => item.getBoundingClientRect().height)),
+  });
+  const frames = progresses.map((progress) => {
+    for (const animation of animations) {
+      animation.currentTime = progress * Number(animation.effect!.getComputedTiming().duration);
+    }
+    return { progress, ...measure() };
+  });
+  for (const animation of animations) animation.play();
+  await Promise.all(animations.map((animation) => animation.finished));
+  return { animations: held, frames, settled: measure() };
+}
+
 /** U2.3 for a row of adjacent controls: each takes a 44 x 44 tap and none takes another's. */
 async function expectTargets(page: Page, controls: Locator[]) {
   const areas: Box[] = [];
@@ -261,35 +300,29 @@ for (const locale of LOCALES) {
       await expect(trigger).toBeFocused();
     });
 
-    test("the account menu items keep their 44px height on every frame of the entry animation", async ({ page }) => {
+    test("the account menu items keep their 44px height through the entry animation", async ({ page }) => {
       await signIn(page, SELLER_ACCOUNT, locale);
       await page.goto(`/${locale}`);
       const trigger = page.locator("header").getByRole("button", { name: SELLER_ACCOUNT.display_name });
       await trigger.focus();
-      // Each frame, from before the key press until the menu has settled: its opacity and the
-      // smallest drawn item height, transforms included.
-      const frames = page.evaluate(
-        () =>
-          new Promise<{ opacity: number; height: number }[]>((resolve) => {
-            const seen: { opacity: number; height: number }[] = [];
-            const sample = () => {
-              const menu = document.querySelector<HTMLElement>("[role=menu]");
-              if (menu) {
-                const heights = [...menu.querySelectorAll("[role=menuitem]")].map((item) => item.getBoundingClientRect().height);
-                seen.push({ opacity: Number(getComputedStyle(menu).opacity), height: Math.min(...heights) });
-                if (menu.getAnimations().length === 0) return resolve(seen);
-              }
-              requestAnimationFrame(sample);
-            };
-            requestAnimationFrame(sample);
-          }),
-      );
+      await page.evaluate(holdMenuEntryAtStart);
       await page.keyboard.press("Enter");
-      const entry = await frames;
-      // The fade was caught part way, so the frames cover the animation and not only its end.
-      expect(entry.some((frame) => frame.opacity < 1)).toBe(true);
-      for (const frame of entry) expect(frame.height).toBeGreaterThanOrEqual(44);
-      await expect(page.getByRole("menuitem").first()).toBeFocused();
+      const items = page.getByRole("menu").getByRole("menuitem");
+      // The menu takes focus and arrow keys while it is still animating in.
+      await expect(items.first()).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(items.nth(1)).toBeFocused();
+
+      const entry = await page.evaluate(seekMenuEntry, [0, 0.25, 0.5, 0.75]);
+      expect(entry.animations).toEqual([{ name: "enter", playState: "paused", currentTime: 0 }]);
+      for (const frame of entry.frames) expect(frame.height, `at ${frame.progress}`).toBeGreaterThanOrEqual(44);
+      for (const frame of entry.frames.filter(({ progress }) => progress > 0)) {
+        expect(frame.opacity, `at ${frame.progress}`).toBeGreaterThan(0);
+        expect(frame.opacity, `at ${frame.progress}`).toBeLessThan(1);
+      }
+      expect(entry.settled.opacity).toBe(1);
+      expect(entry.settled.height).toBeGreaterThanOrEqual(44);
+      await expect(items.nth(1)).toBeFocused();
     });
 
     test("the delete dialog is named, round at 8px over 45% ink, and gives focus back on Escape", async ({ page }) => {
