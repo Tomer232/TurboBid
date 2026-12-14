@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import { Field, TextField } from "@/components/form/TextField";
+import { Field } from "@/components/form/TextField";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,24 +13,23 @@ import { problemOf } from "@/lib/api/request";
 import type { ListingTextOut, LocalizedText, Problem } from "@/lib/api/types";
 import type { Language } from "@/lib/listing-fields";
 
-export type TextPart = "title" | "description";
-
 interface ListingTextProps {
   plate: string;
   /** The mileage to write for, or null while the mileage field is not valid. */
   mileage: number | null;
-  text: ListingTextOut;
+  description: LocalizedText;
   /** What the model last wrote, to tell whether the seller has changed it since. */
   generated: ListingTextOut | null;
-  /** Whether the title and description fields are shown. */
+  /** Whether the description fields are shown. */
   open: boolean;
   language: Language;
-  /** The sentence for each field's error, by part and language. */
-  errors: Record<TextPart, Partial<Record<Language, string>>>;
+  /** The sentence for each language's error. */
+  errors: Partial<Record<Language, string>>;
   onLanguage: (language: Language) => void;
-  onEdit: (part: TextPart, language: Language, value: string) => void;
+  onEdit: (language: Language, value: string) => void;
+  /** 059E: the form keeps only the description; the written title is not used. */
   onWritten: (text: ListingTextOut) => void;
-  /** No text came back: the fields open so the seller can type it (WS-4). */
+  /** No text came back: the fields open so the seller can type it, or leave it (WS-4). */
   onOpen: () => void;
   /** The text route refused the mileage (LS-8): the mileage field says why. */
   onMileageProblem: (problem: Problem) => void;
@@ -42,18 +41,18 @@ function sameText(first: LocalizedText, second: LocalizedText): boolean {
   return first.he === second.he && first.en === second.en;
 }
 
-/** AC-24: text the seller would lose by writing again: typed by hand, or changed since the model wrote it. */
-function hasOwnChanges(text: ListingTextOut, generated: ListingTextOut | null): boolean {
-  const typedAnything = [text.title, text.description].some((part) => part.he !== "" || part.en !== "");
-  if (!typedAnything) return false;
-  return generated === null || !sameText(text.title, generated.title) || !sameText(text.description, generated.description);
+/** AC-24: a description the seller would lose by writing again: typed by hand, or changed
+ * since the model wrote it. */
+function hasOwnChanges(description: LocalizedText, generated: ListingTextOut | null): boolean {
+  if (description.he === "" && description.en === "") return false;
+  return generated === null || !sameText(description, generated.description);
 }
 
-/** L-15, WS-3, WS-4: the model writes the title and description in both languages; the seller
- * edits either language in its own tab, the page's language first, or types them when no text
- * comes back. */
+/** L-15, WS-3, WS-4, 059E AT-5: the model can write an optional description in both
+ * languages; the seller edits either language in its own tab, the page's language first, types
+ * it, or leaves it empty. Its failure never stops the draft, and the title is never typed here. */
 export function ListingText(props: ListingTextProps) {
-  const { plate, mileage, text, generated, open, onWritten, onOpen, onMileageProblem } = props;
+  const { plate, mileage, description, generated, open, onWritten, onOpen, onMileageProblem } = props;
   const t = useTranslations("sell.text");
   const [writing, setWriting] = useState<Writing>({ kind: "idle" });
 
@@ -76,7 +75,7 @@ export function ListingText(props: ListingTextProps) {
   }
 
   function askToWrite() {
-    if (hasOwnChanges(text, generated)) setWriting({ kind: "confirming" });
+    if (hasOwnChanges(description, generated)) setWriting({ kind: "confirming" });
     else void write();
   }
 
@@ -128,10 +127,10 @@ function tabOrder(locale: string): Language[] {
   return locale === "en" ? ["en", "he"] : ["he", "en"];
 }
 
-/** Two tabs, one per language, each with that language's title and description. Only the
- * chosen language's fields are on the page; the other's text is kept by the form. The arrow
- * keys move between the tabs. */
-function LanguageTabs({ text, language, errors, onLanguage, onEdit }: ListingTextProps) {
+/** Two tabs, one per language, each with that language's description. Only the chosen
+ * language's field is on the page; the other's text is kept by the form. The arrow keys move
+ * between the tabs. */
+function LanguageTabs({ description, language, errors, onLanguage, onEdit }: ListingTextProps) {
   const t = useTranslations();
   const order = tabOrder(useLocale());
   return (
@@ -145,17 +144,7 @@ function LanguageTabs({ text, language, errors, onLanguage, onEdit }: ListingTex
       </TabsList>
       {order.map((tab) => (
         <TabsContent key={tab} value={tab} className="flex flex-col gap-4">
-          <TextField
-            label={t("sell.listing_title")}
-            hint={t("sell.listing_title_hint")}
-            name={`title.${tab}`}
-            lang={tab}
-            dir={tab === "he" ? "rtl" : "ltr"}
-            value={text.title[tab]}
-            onChange={(event) => onEdit("title", tab, event.target.value)}
-            error={errors.title[tab]}
-          />
-          <Field label={t("sell.description")} hint={t("sell.text.copy_hint")} error={errors.description[tab]}>
+          <Field label={t("sell.description")} hint={t("sell.text.copy_hint")} error={errors[tab]}>
             {(control) => (
               <Textarea
                 {...control}
@@ -163,8 +152,8 @@ function LanguageTabs({ text, language, errors, onLanguage, onEdit }: ListingTex
                 lang={tab}
                 dir={tab === "he" ? "rtl" : "ltr"}
                 rows={5}
-                value={text.description[tab]}
-                onChange={(event) => onEdit("description", tab, event.target.value)}
+                value={description[tab]}
+                onChange={(event) => onEdit(tab, event.target.value)}
               />
             )}
           </Field>

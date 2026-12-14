@@ -155,6 +155,11 @@ export function useSellChat() {
     setListing(draft);
   }
 
+  /** 059E AT-5: a title saved or restored in the preview; the chat's own values are untouched. */
+  function retitled(draft: SellerListingOut) {
+    setListing(draft);
+  }
+
   function reset() {
     photoUrls.current.forEach((url) => URL.revokeObjectURL(url));
     photoUrls.current = [];
@@ -167,7 +172,7 @@ export function useSellChat() {
 
   return {
     entries, turn, listing, pending, files, documentTarget, setDocumentTarget,
-    sendMessage, sendPhoto, chooseDuration, created, saved, reset,
+    sendMessage, sendPhoto, chooseDuration, created, saved, retitled, reset,
   };
 }
 

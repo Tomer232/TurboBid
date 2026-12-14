@@ -23,15 +23,16 @@ describe("spec 024 SW-10: Save changes sends only what the chat changed", () => 
 describe("spec 024 SW-9: Continue in the form fills the sell form's session store", () => {
   beforeEach(() => sessionStorage.clear());
 
-  it("saves the plate with its lookup, the values and the written text", () => {
+  it("saves the plate with its lookup, the values and the written description, never the written title (059E)", () => {
     const lookup = plateLookup(PLATES.ok);
     saveFromChat(lookup, { plate: PLATES.ok, mileage: 90000, starting_price: 60000, duration: "24h" }, GENERATED_TEXT);
 
     expect(readSavedPlate()).toEqual({ typed: PLATES.ok, result: lookup });
     expect(readSavedListing(PLATES.ok)).toMatchObject({
-      fields: { mileage: "90000", starting_price: "60000", reserve_price: "", duration: "24h", title: GENERATED_TEXT.title },
+      fields: { mileage: "90000", starting_price: "60000", reserve_price: "", duration: "24h", description: GENERATED_TEXT.description },
       generated: GENERATED_TEXT,
     });
+    expect(readSavedListing(PLATES.ok)?.fields).not.toHaveProperty("title");
   });
 
   it("a mileage not given yet starts at the registry's reading, as the form does", () => {

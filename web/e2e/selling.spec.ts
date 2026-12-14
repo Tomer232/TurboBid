@@ -35,7 +35,7 @@ async function revealListingForm(page: Page) {
   await expect(page.locator('input[name="mileage"]')).toBeVisible();
 }
 
-test("AC-22, AC-23: a draft from its plate, three photos, submit, then live", async ({ page }) => {
+test("AC-22, AC-23, 059E E1, E3: a draft from its plate with its automatic title, Edit title, three photos, submit, then live", async ({ page }) => {
   await signIn(page, SELLER_ACCOUNT, "en");
   await page.goto("/en/sell");
   await page.getByLabel("Plate number").fill("12-345-678");
@@ -43,14 +43,23 @@ test("AC-22, AC-23: a draft from its plate, three photos, submit, then live", as
   await expect(page.getByLabel("Current mileage (km)")).toHaveValue(String(REGISTRY_MILEAGE.km));
   await page.getByLabel("Current mileage (km)").fill("86400");
   await page.getByLabel("Starting price (NIS)").fill("60000");
-  await page.getByRole("button", { name: "Write my listing" }).click();
-  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(GENERATED_TEXT.title.en);
-  await page.getByLabel("Title", { exact: true }).fill("Mazda 3, one careful owner");
+  await expect(page.getByLabel("Title", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Create draft" }).click();
 
   await expect(page).toHaveURL(/\/en\/sell\/0b5e7a10-0000-4000-8000-\d{12}$/);
   await expect(page.locator("[data-status]")).toHaveText("Draft");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mazda 3, one careful owner");
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("Mazda 3 2019");
+  await page.getByRole("button", { name: "Edit title" }).click();
+  await page.getByLabel("Title in English").fill("Mazda 3, one careful owner");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(heading).toHaveText("Mazda 3 2019");
+  await page.getByRole("button", { name: "Edit title" }).click();
+  await page.getByLabel("Title in English").fill("Mazda 3, one careful owner");
+  await page.getByRole("button", { name: "Save title" }).click();
+  await expect(heading).toHaveText("Mazda 3, one careful owner");
+  await page.reload();
+  await expect(heading).toHaveText("Mazda 3, one careful owner");
   await expect(page.getByRole("region", { name: "Your listing is saved as a draft" })).toContainText("Buyers cannot see it yet.");
   await chooseFiles(page, "Add photos", [
     { name: "front.png", mimeType: "image/png" },
@@ -69,6 +78,14 @@ test("AC-22, AC-23: a draft from its plate, three photos, submit, then live", as
   await expect(page.locator("[data-status]")).toHaveText("Checking");
   await expect(page.locator("[data-status]")).toHaveText("Live", { timeout: 10_000 });
   await expect(page.locator("[data-badge]")).toHaveCount(2);
+
+  // The buyer page shows the saved title once, as its heading; Hebrew keeps its automatic title.
+  await page.getByRole("link", { name: "See the public page" }).click();
+  await expect(heading).toHaveText("Mazda 3, one careful owner");
+  await expect(page).toHaveTitle(/Mazda 3, one careful owner/);
+  await expect(page.getByRole("region", { name: "From the seller" })).not.toContainText("Mazda 3, one careful owner");
+  await page.goto(page.url().replace("/en/", "/he/"));
+  await expect(heading).toHaveText("Mazda 3 2019");
 });
 
 test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without a reading, with Seller yellow and mileage nudges", async ({ page }) => {
@@ -79,7 +96,7 @@ test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without
   await expect(page.getByLabel("Current mileage (km)")).toHaveValue("");
   await page.getByLabel("Current mileage (km)").fill("18500");
   await page.getByLabel("Starting price (NIS)").fill("120000");
-  await page.getByRole("button", { name: "Write my listing" }).click();
+  await page.getByRole("button", { name: "Write my description" }).click();
   await expect(page.getByRole("tablist")).toBeVisible();
   await page.getByRole("button", { name: "Create draft" }).click();
 
@@ -113,7 +130,7 @@ test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without
   }
 });
 
-test("AC-26 (spec 021): switching language keeps the sell form, in both directions", async ({ page }) => {
+test("AC-26 (spec 021): switching language keeps the sell form and its description, in both directions", async ({ page }) => {
   await signIn(page, SELLER_ACCOUNT, "he");
   await page.goto("/he/sell");
   await page.getByLabel("מספר רכב").fill(PLATES.ok);
@@ -121,8 +138,8 @@ test("AC-26 (spec 021): switching language keeps the sell form, in both directio
   await page.getByLabel("קילומטראז׳ נוכחי").fill("90000");
   await page.getByLabel("מחיר פתיחה (ש״ח)").fill("60000");
   await page.getByLabel("משך המכירה").selectOption("30d");
-  await page.getByRole("button", { name: "כתבו לי את המודעה" }).click();
-  await page.getByLabel("כותרת", { exact: true }).fill("מאזדה 3, מטופלת ושמורה");
+  await page.getByRole("button", { name: "כתבו לי תיאור" }).click();
+  await page.getByLabel("תיאור, לא חובה").fill("מאזדה 3, מטופלת ושמורה");
 
   await page.getByRole("link", { name: "English" }).click();
   await expect(page).toHaveURL("/en/sell");
@@ -131,18 +148,18 @@ test("AC-26 (spec 021): switching language keeps the sell form, in both directio
   await expect(page.getByLabel("Current mileage (km)")).toHaveValue("90000");
   await expect(page.getByLabel("Starting price (NIS)")).toHaveValue("60000");
   await expect(page.getByLabel("Auction length")).toHaveValue("30d");
-  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(GENERATED_TEXT.title.en);
+  await expect(page.getByLabel("Description, optional")).toHaveValue(GENERATED_TEXT.description.en);
   await page.getByRole("tab", { name: "Hebrew" }).click();
-  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("מאזדה 3, מטופלת ושמורה");
+  await expect(page.getByLabel("Description, optional")).toHaveValue("מאזדה 3, מטופלת ושמורה");
   await page.getByRole("tab", { name: "English" }).click();
-  await page.getByLabel("Title", { exact: true }).fill("Mazda 3, kept in one family");
+  await page.getByLabel("Description, optional").fill("Mazda 3, kept in one family");
 
   await page.getByRole("link", { name: "עברית" }).click();
   await expect(page).toHaveURL("/he/sell");
   await expect(page.getByLabel("קילומטראז׳ נוכחי")).toHaveValue("90000");
-  await expect(page.getByLabel("כותרת", { exact: true })).toHaveValue("מאזדה 3, מטופלת ושמורה");
+  await expect(page.getByLabel("תיאור, לא חובה")).toHaveValue("מאזדה 3, מטופלת ושמורה");
   await page.getByRole("tab", { name: "אנגלית" }).click();
-  await expect(page.getByLabel("כותרת", { exact: true })).toHaveValue("Mazda 3, kept in one family");
+  await expect(page.getByLabel("תיאור, לא חובה")).toHaveValue("Mazda 3, kept in one family");
 });
 
 test("037c AC-9 (TB-8): a listing with no claims report nudges its seller for one", async ({ page, request }) => {
