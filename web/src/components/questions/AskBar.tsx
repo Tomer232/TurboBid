@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { ReturnLink } from "@/components/auth/ReturnLink";
 import { ChatBar } from "@/components/chat/ChatBar";
@@ -104,21 +104,60 @@ interface AskBarProps {
   onAsked: (question: QuestionOut) => void;
 }
 
-/** Where a reply may show when it comes back: nowhere on this page once the buyer has left it
- * (spec 049 §6), and not in the thin card while the conversation beside the bar shows it. */
-function useReplyPlace(inConversation: boolean) {
-  const place = useRef({ onScreen: false, inConversation });
-  useEffect(() => {
-    const current = place.current;
-    current.onScreen = true;
+/** The bar on screen, which takes what comes back for a question sent before it remounted. */
+interface MountedBar {
+  setText: Dispatch<SetStateAction<string>>;
+  setPending: (pending: boolean) => void;
+  showReply: (reply: Notice) => void;
+  onAsked: (question: QuestionOut) => void;
+}
+
+/** 059J J4: what the bar holds for one visit to a car. A language switch remounts the page within
+ * the visit, and the new bar carries on with the same draft and the same question on its way, so
+ * that question still locks the bar and its reply arrives once. Leaving the car's page ends the
+ * visit, and a reply that comes back after that shows nowhere on the page (spec 049 §6). It lives
+ * in the tab's memory only, under the conversation's visit, which ends with the account too. */
+class ListingComposer {
+  text = "";
+  pending = false;
+  /** The bar on screen, or null between a remount's two bars and after the buyer left. */
+  bar: MountedBar | null = null;
+
+  constructor(readonly listingId: string) {}
+
+  /** Keeps the bar's draft and lock for a bar that remounts in its place. */
+  keep(text: string, pending: boolean): void {
+    this.text = text;
+    this.pending = pending;
+  }
+
+  /** The bar on screen from now on; the returned function lets it go. */
+  attach(bar: MountedBar): () => void {
+    this.bar = bar;
     return () => {
-      current.onScreen = false;
+      if (this.bar === bar) this.bar = null;
     };
-  }, []);
-  useEffect(() => {
-    place.current.inConversation = inConversation;
-  }, [inConversation]);
-  return place;
+  }
+
+  /** The question came back: unlock the bar, and empty it of the sent text when `delivered`,
+   * unless a new question was typed meanwhile. */
+  settle(sentText: string, delivered: boolean): void {
+    this.pending = false;
+    this.bar?.setPending(false);
+    if (!delivered) return;
+    if (this.text === sentText) this.text = "";
+    this.bar?.setText((current) => (current === sentText ? "" : current));
+  }
+}
+
+const composersOfVisits = new WeakMap<object, ListingComposer>();
+
+function composerFor(visit: object | null, listingId: string): ListingComposer {
+  const kept = visit && composersOfVisits.get(visit);
+  if (kept?.listingId === listingId) return kept;
+  const composer = new ListingComposer(listingId);
+  if (visit) composersOfVisits.set(visit, composer);
+  return composer;
 }
 
 /** CP-13, CP-14, Q-1.a: the car page's chat bar. It sends the question to the listing's
@@ -132,9 +171,9 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
   const t = useTranslations("questions");
   const { user, setUser } = useSession();
   const conversation = useConversation();
-  const replyPlace = useReplyPlace(conversation.composerSlot !== null);
-  const [text, setText] = useState("");
-  const [pending, setPending] = useState(false);
+  const [composer] = useState(() => composerFor(conversation.pageVisit, listingId));
+  const [text, setText] = useState(composer.text);
+  const [pending, setPending] = useState(composer.pending);
   const { notice, setNotice, error } = useComposerNotice<Notice>(
     (item) => item.kind === "text" || item.kind === "refused" || (item.kind === "private" && item.outcome === "failed"),
   );
@@ -163,12 +202,17 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
     setNotice({ kind: "returned" });
   }
 
-  /** The reply in the thin card, unless the buyer has left this car or the conversation shows it. */
-  function showReply(reply: Notice) {
-    const { onScreen, inConversation } = replyPlace.current;
-    if (!onScreen || (inConversation && (reply.kind === "auction" || reply.kind === "answer" || reply.kind === "private"))) return;
-    setNotice(reply);
-  }
+  useEffect(() => composer.keep(text, pending), [composer, text, pending]);
+
+  const inConversation = conversation.composerSlot !== null;
+  useEffect(() => {
+    /** The reply in the thin card, unless the conversation beside the bar shows it. */
+    function showReply(reply: Notice) {
+      if (inConversation && (reply.kind === "auction" || reply.kind === "answer" || reply.kind === "private")) return;
+      setNotice(reply);
+    }
+    return composer.attach({ setText, setPending, showReply, onAsked });
+  }, [composer, inConversation, setNotice, onAsked]);
 
   function compare(words: string) {
     const { turn, inChat } = conversation.compare(words);
@@ -209,32 +253,34 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
     };
     conversation.addTurn(turn);
     setPending(true);
+    // From here on the bar on screen may be a remounted one, or none: `composer.bar`.
+    let delivered = false;
     try {
       const asked = await askQuestion(listingId, turn.text);
       const status = asked.status;
       if (asked.listing_id !== listingId) throw new Error("Unexpected listing");
       if (status === "auction") {
         conversation.updateTurn(turn.id, () => ({ ...turn, status: "private", auction: asked }));
-        showReply({ kind: "auction", answer: asked, text: turn.text });
+        composer.bar?.showReply({ kind: "auction", answer: asked, text: turn.text });
       } else if (isPrivateOutcome(status)) {
         conversation.updateTurn(turn.id, () => ({ ...turn, status: "private", privateOutcome: status }));
-        showReply({ kind: "private", outcome: status });
+        composer.bar?.showReply({ kind: "private", outcome: status });
       } else {
         conversation.updateTurn(turn.id, () => ({ ...turn, status: "answered", question: asked }));
-        if (replyPlace.current.onScreen) onAsked(asked);
-        showReply({ kind: "answer", question: asked });
+        composer.bar?.onAsked(asked);
+        composer.bar?.showReply({ kind: "answer", question: asked });
       }
       // `text` is the question as sent; a new one typed while waiting stays in the bar.
-      if (asked.status !== "failed") setText((current) => (current === text ? "" : current));
+      delivered = asked.status !== "failed";
     } catch (error) {
       const problem = problemOf(error);
       const textError = textErrorOf(problem);
       conversation.updateTurn(turn.id, () => ({ ...turn, status: "refused", problem }));
-      if (problem.code === "not_authenticated") showReply({ kind: "sign_in", text: turn.text });
-      else if (textError) showReply({ kind: "text", problemKey: textError });
-      else showReply({ kind: "refused", problem });
+      if (problem.code === "not_authenticated") composer.bar?.showReply({ kind: "sign_in", text: turn.text });
+      else if (textError) composer.bar?.showReply({ kind: "text", problemKey: textError });
+      else composer.bar?.showReply({ kind: "refused", problem });
     } finally {
-      setPending(false);
+      composer.settle(text, delivered);
     }
   }
 

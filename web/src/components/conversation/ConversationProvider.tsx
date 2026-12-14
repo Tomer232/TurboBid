@@ -80,6 +80,10 @@ export interface Conversation extends QuestionSource {
   requestListingChat: (listingId: string) => void;
   /** CC-2: changes each time a requested listing conversation opens with a composer to focus. */
   composerFocusRequest: number;
+  /** 059J J4: one object per visit to a page. A language switch keeps the visit, as the address
+   * past its language prefix stays the same; going to another page starts a new one. Null with no
+   * provider, where nothing outlives a mount. */
+  pageVisit: object | null;
 }
 
 function doNothing(): void {}
@@ -111,6 +115,7 @@ const NO_CONVERSATION: Conversation = {
   compare: (text) => ({ turn: { kind: "comparison", id: "", text, cars: null }, inChat: false }),
   requestListingChat: doNothing,
   composerFocusRequest: 0,
+  pageVisit: null,
   questionSource: null,
   showQuestionSource: doNothing,
   endQuestionSource: doNothing,
@@ -238,6 +243,8 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
   const searchRestorerRef = useRef<((turn: SearchAction) => void) | null>(null);
   const [activeView, setActiveView] = useState(0);
   const activeViewRef = useRef(0);
+  const [visit, setVisit] = useState({ route: pathname, key: {} });
+  if (visit.route !== pathname) setVisit({ route: pathname, key: {} });
 
   // §3: a newly visited page opens on its own pane.
   const pane = paneOfRoute.route === pathname ? paneOfRoute.pane : "page";
@@ -338,11 +345,12 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
       compare,
       requestListingChat,
       composerFocusRequest,
+      pageVisit: visit.key,
       questionSource,
       showQuestionSource,
       endQuestionSource,
     }),
-    [history, search, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, resetActiveView, activeView, claimActiveView, viewCar, restoreSearch, compare, registerSubject, requestListingChat, composerFocusRequest, questionSource, showQuestionSource, endQuestionSource],
+    [history, search, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, resetActiveView, activeView, claimActiveView, viewCar, restoreSearch, compare, registerSubject, requestListingChat, composerFocusRequest, visit, questionSource, showQuestionSource, endQuestionSource],
   );
 
   return <ConversationContext.Provider value={conversation}>{children}</ConversationContext.Provider>;
