@@ -108,10 +108,11 @@ def test_ac13_one_language_is_copied_into_the_other(client, add_vehicle, db):
     assert both["title"] == {"he": "קיה נירו 2018", "en": "Kia Niro 2018"}
 
 
-def test_ac13_a_title_is_required_in_one_language(client, add_vehicle):
+def test_ac13_a_typed_legacy_title_is_still_validated(client, add_vehicle):
+    # 059E E4: a blank title now means "use the automatic one"; text that is typed must still fit.
     add_vehicle(PLATE)
     sign_up(client)
-    for title in ({}, {"he": "", "en": ""}, {"he": "abcd"}, {"en": "x" * 121}, "A plain string"):
+    for title in ({"he": "abcd"}, {"en": "x" * 121}, "A plain string"):
         resp = client.post("/api/v1/listings", json=listing_body(title=title))
         assert resp.status_code == 422, title
         assert resp.json()["code"] == "validation_error"
