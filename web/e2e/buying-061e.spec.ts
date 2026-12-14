@@ -1,4 +1,4 @@
-import { devices, expect, test, type Page, type Request } from "@playwright/test";
+import { devices, expect, test, type Browser, type Page, type Request } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
 import { readCatalogue } from "../scripts/check-catalogues.mjs";
 import { LOCALES, MOCK_API_PORT, openSignedIn, resetApi, signUpNewBidder } from "./helpers";
@@ -251,8 +251,96 @@ test.describe("U4.5 on a slow phone", () => {
       if (arrivedAt - clickedAt! > 300) expect(markAt! - clickedAt!).toBeLessThan(arrivedAt - clickedAt!);
       if (markAt !== null) expect(markAt - clickedAt!).toBeGreaterThanOrEqual(OPENING_QUIET_MS);
     });
+
+    // A slow phone parses the arriving car page in one long task from about 100ms after a warm
+    // tap (062F repeat: 85-130ms long). A reveal that waited for the main thread came after it,
+    // so the first sign of the open was the car page itself, past 200ms. Read from the screen,
+    // since the page's own frame callbacks are held up by the same task.
+    test(`U4.5: ${locale}: the mark is on screen within 200ms while the phone is busy with the car page`, async ({ page, browser }) => {
+      await slowCarPage(page, LISTING_IDS.live, 1500);
+      await openHome(page, locale);
+      const link = page.locator(`main article a[href="/${locale}/listings/${LISTING_IDS.live}"]`).last();
+      await link.scrollIntoViewIfNeeded();
+      await page.waitForLoadState("networkidle");
+      await watchOpening(page);
+      await page.evaluate(() =>
+        document.addEventListener(
+          "click",
+          () => setTimeout(() => {
+            const end = performance.now() + 250;
+            while (performance.now() < end);
+          }, 50),
+          { capture: true, once: true },
+        ),
+      );
+      const frames = await recordScreen(page);
+      await link.tap();
+      const mark = page.locator("[data-card-opening]");
+      await expect(mark).toHaveCount(1);
+      const box = (await mark.boundingBox())!;
+      const { clickedAt } = await openingTimes(page);
+      const clickedWallTime = (await page.evaluate(() => performance.timeOrigin)) + clickedAt!;
+      const shownAt = (await firstChangeInBox(browser, await frames.stop(), box, clickedWallTime)) - clickedWallTime;
+      expect(shownAt).toBeGreaterThanOrEqual(OPENING_QUIET_MS);
+      expect(shownAt).toBeLessThanOrEqual(200);
+    });
   }
 });
+
+interface ScreenFrame {
+  /** When the frame was drawn, in wall-clock milliseconds. */
+  at: number;
+  png: string;
+}
+
+/** Records every frame the browser draws for the page until `stop`. */
+async function recordScreen(page: Page): Promise<{ stop: () => Promise<ScreenFrame[]> }> {
+  const cdp = await page.context().newCDPSession(page);
+  const frames: ScreenFrame[] = [];
+  cdp.on("Page.screencastFrame", (frame) => {
+    frames.push({ at: frame.metadata.timestamp! * 1000, png: frame.data });
+    void cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(() => undefined);
+  });
+  const width = page.viewportSize()!.width;
+  await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1, maxWidth: width * 2, maxHeight: 2000 });
+  // Let the first frame, the screen before the press, arrive.
+  await page.waitForTimeout(200);
+  return {
+    stop: async () => {
+      await page.waitForTimeout(300);
+      await cdp.send("Page.stopScreencast");
+      return frames;
+    },
+  };
+}
+
+/** When the first frame after `since` changed the brightness inside `box` against the last frame before it. */
+async function firstChangeInBox(browser: Browser, frames: ScreenFrame[], box: { x: number; y: number; width: number; height: number }, since: number): Promise<number> {
+  const decoder = await (await browser.newContext()).newPage();
+  const brightness = (frame: ScreenFrame) =>
+    decoder.evaluate(
+      async ({ png, box, viewportWidth }) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const context = canvas.getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        const scale = image.width / viewportWidth;
+        const { data } = context.getImageData(box.x * scale, box.y * scale, box.width * scale, box.height * scale);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 4) sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+        return sum / (data.length / 4);
+      },
+      { png: frame.png, box, viewportWidth: viewport.width },
+    );
+  const before = frames.filter((frame) => frame.at < since).at(-1)!;
+  const baseline = await brightness(before);
+  for (const frame of frames.filter((frame) => frame.at >= since)) {
+    if (Math.abs((await brightness(frame)) - baseline) > 25) return frame.at;
+  }
+  return Infinity;
+}
 
 test("U4.5: a bid placed after the card rendered shows on the car page, read when it opens", async ({ page, request }) => {
   await openHome(page, "en");

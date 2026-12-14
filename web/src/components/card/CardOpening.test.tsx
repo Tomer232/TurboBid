@@ -35,72 +35,75 @@ function openingMark(): HTMLElement | null {
   return document.querySelector("[data-card-opening]");
 }
 
-/** The mark is in the page but hidden until the quiet time has passed. */
-function shownMark(): HTMLElement | null {
-  return document.querySelector("[data-card-opening][data-shown]");
+/** The browser's animation of each mark, as the jsdom stand-in for Element.animate saw it. */
+interface Hold {
+  mark: Element;
+  keyframes: Keyframe[] | PropertyIndexedKeyframes | null;
+  options: KeyframeAnimationOptions;
+  cancelled: boolean;
 }
+let holds: Hold[] = [];
 
 describe("061E U4.5: the card's opening mark", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
     linkStatus.pending = false;
+    holds = [];
+    Element.prototype.animate = function (this: Element, keyframes, options) {
+      const hold: Hold = { mark: this, keyframes, options: options as KeyframeAnimationOptions, cancelled: false };
+      holds.push(hold);
+      const animation: Pick<Animation, "cancel"> = { cancel: () => void (hold.cancelled = true) };
+      return animation as Animation;
+    };
   });
 
   afterEach(() => {
-    vi.useRealTimers();
+    delete (Element.prototype as Partial<Element>).animate;
   });
 
   it("shows nothing while the card is at rest", () => {
     renderInApp(<CardOpening />);
-    act(() => vi.advanceTimersByTime(1000));
     expect(openingMark()).toBeNull();
+    expect(holds).toHaveLength(0);
   });
 
   it.each([
     ["en", "Opening…"],
     ["he", "נפתח…"],
-  ] as const)("%s: a slow open shows the localized mark after the quiet time, well inside 200ms", (locale, text) => {
+  ] as const)("%s: a pending open places the localized mark", (locale, text) => {
     linkStatus.pending = true;
     renderInApp(<CardOpening />, { locale });
-    act(() => vi.advanceTimersByTime(OPENING_QUIET_MS - 1));
-    expect(shownMark()).toBeNull();
-    act(() => vi.advanceTimersByTime(1));
-    expect(screen.getByText(text)).toBe(shownMark());
+    expect(screen.getByText(text)).toBe(openingMark());
+  });
+
+  // A slow phone is busy parsing the arriving car page when the quiet time ends, so the reveal
+  // runs on the compositor: transparent for the whole quiet time, then shown in one step.
+  it("is placed with the pending state and held transparent for the quiet time by the compositor", () => {
+    linkStatus.pending = true;
+    renderInApp(<CardOpening />);
+    expect(holds).toHaveLength(1);
+    expect(holds[0].mark).toBe(openingMark());
+    expect(holds[0].keyframes).toEqual({ opacity: [0, 1] });
+    expect(holds[0].options).toEqual({ duration: OPENING_QUIET_MS, easing: "step-end" });
     expect(OPENING_QUIET_MS).toBeLessThan(200);
   });
 
-  // A phone renders the arriving car page ahead of any state update the timer could make, so
-  // the mark is in place from the press and only its reveal waits.
-  it("is placed with the pending state and revealed without another render", () => {
+  it("a fast open that settles inside the quiet time removes the mark and its hold", () => {
     linkStatus.pending = true;
     renderInApp(<CardOpening />);
-    const placed = openingMark();
-    expect(placed).not.toBeNull();
-    expect(placed!.className).toContain("not-data-shown:invisible");
-    act(() => vi.advanceTimersByTime(OPENING_QUIET_MS));
-    expect(shownMark()).toBe(placed);
-  });
-
-  it("a fast open that settles inside the quiet time never shows the mark", () => {
-    linkStatus.pending = true;
-    renderInApp(<CardOpening />);
-    act(() => vi.advanceTimersByTime(OPENING_QUIET_MS - 20));
     setPending(false);
-    act(() => vi.advanceTimersByTime(1000));
     expect(openingMark()).toBeNull();
+    expect(holds[0].cancelled).toBe(true);
   });
 
   it("clears when the open ends, and a later open waits the quiet time again", () => {
     linkStatus.pending = true;
     renderInApp(<CardOpening />);
-    act(() => vi.advanceTimersByTime(OPENING_QUIET_MS));
-    expect(shownMark()).not.toBeNull();
     // Arrived, failed, replaced by another navigation or Back: the link is no longer pending.
     setPending(false);
     expect(openingMark()).toBeNull();
     setPending(true);
-    expect(shownMark()).toBeNull();
-    act(() => vi.advanceTimersByTime(OPENING_QUIET_MS));
-    expect(shownMark()).not.toBeNull();
+    expect(holds).toHaveLength(2);
+    expect(holds[1].mark).toBe(openingMark());
+    expect(holds[1].cancelled).toBe(false);
   });
 });
