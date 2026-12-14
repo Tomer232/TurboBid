@@ -241,7 +241,8 @@
   }
 
   /* Prices line up digit under digit when they change or stack. */
-  .type-price {
+  .type-price,
+  .type-bid-confirm {
     font-variant-numeric: tabular-nums;
   }
 

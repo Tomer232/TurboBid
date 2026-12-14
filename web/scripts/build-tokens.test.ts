@@ -36,6 +36,12 @@ describe("design tokens as CSS (UI-2)", () => {
     expect(css).toContain(".type-display {\n  font-family: var(--face-display);");
   });
 
+  it("061E U4.2c: the bid confirmation amount is IBM Plex Mono 500 at 40/44 with -0.04em", () => {
+    expect(css).toContain(
+      ".type-bid-confirm {\n  font-family: var(--face-mono);\n  font-size: 40px;\n  line-height: 44px;\n  font-weight: 500;\n  letter-spacing: -0.04em;\n}",
+    );
+  });
+
   it("061C: pills are mono labels and field labels are Barlow 600 14/20", () => {
     expect(css).toContain(
       ".type-label {\n  font-family: var(--face-mono);\n  font-size: 11px;\n  line-height: 16px;\n  font-weight: 500;\n  letter-spacing: 0.08em;\n}",
