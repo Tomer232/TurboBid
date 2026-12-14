@@ -12,6 +12,7 @@ import { inLocale } from "@/lib/localized-text";
 import { CheckProgress } from "./CheckProgress";
 import { DocumentRefreshProblem } from "./DocumentRefreshProblem";
 import { ListingFiles } from "./ListingFiles";
+import { STANDALONE_LINK } from "./standalone-link";
 import { StatusPill } from "./StatusPill";
 import { TitleEditor } from "./TitleEditor";
 import type { GalleryWrite, DocumentChange } from "./useSellerListing";
@@ -91,7 +92,7 @@ export function SellerListing({
             view="seller"
           />
           <p>
-            <Link href={`/listings/${listing.id}`}>{t("public_page")}</Link>
+            <Link href={`/listings/${listing.id}`} className={STANDALONE_LINK}>{t("public_page")}</Link>
           </p>
         </>
       )}

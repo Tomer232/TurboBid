@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useUnsavedChanges } from "@/components/announcements/AnnouncementsProvider";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { StatusPill } from "@/components/seller/StatusPill";
+import { STANDALONE_LINK } from "@/components/seller/standalone-link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Link } from "@/i18n/navigation";
@@ -42,11 +43,11 @@ export function OwnListing({ listing, draft }: OwnListingProps) {
       {editable && <DraftValues draft={{ ...draft, plate: listing.plate }} />}
       <p className={LINK_ROW}>
         {editable ? (
-          <Link href={`/sell/${listing.id}`}>{t("open_draft")}</Link>
+          <Link href={`/sell/${listing.id}`} className={STANDALONE_LINK}>{t("open_draft")}</Link>
         ) : (
           <>
-            <Link href={`/listings/${listing.id}`}>{t("car_page")}</Link>
-            <Link href={`/sell/${listing.id}`}>{t("seller_page")}</Link>
+            <Link href={`/listings/${listing.id}`} className={STANDALONE_LINK}>{t("car_page")}</Link>
+            <Link href={`/sell/${listing.id}`} className={STANDALONE_LINK}>{t("seller_page")}</Link>
           </>
         )}
       </p>
