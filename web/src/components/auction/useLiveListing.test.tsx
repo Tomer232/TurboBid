@@ -42,6 +42,13 @@ interface Service {
   listing: ListingDetailOut;
   bids: BidOut[];
   myBids: MyBidPage;
+  /** When set, `GET /users/me/bids?page=N` answers with entry N - 1 (or fails past the end),
+   * in place of `myBids`. */
+  myBidPages: MyBidPage[] | null;
+  /** Only this page of the viewer's bids waits in `held`. */
+  holdMyBidPage: number | null;
+  /** Only this page of the viewer's bids fails as a network error. */
+  downMyBidPage: number | null;
   /** Every request fails as a network error. */
   down: boolean;
   /** Public reads wait in `held` until the test releases them. */
@@ -87,6 +94,21 @@ function myBids(listing: ListingDetailOut, standing: { leading: boolean; winner?
   return { items: [item], total: 1 };
 }
 
+/** The viewer's bids on 150 listings over two pages of 100, `mine` (this listing, if given)
+ * on the second. */
+function twoPagesOfBids(mine: MyBidPage["items"][number] | null): MyBidPage[] {
+  const elsewhere = (index: number) => ({
+    ...myBids(listingAt(1, T0, { id: `other-${index}` }), { leading: false }).items[0],
+  });
+  const first = Array.from({ length: 100 }, (_, index) => elsewhere(index));
+  const second = Array.from({ length: mine === null ? 50 : 49 }, (_, index) => elsewhere(100 + index));
+  if (mine !== null) second.splice(10, 0, mine);
+  return [
+    { items: first, total: 150 },
+    { items: second, total: 150 },
+  ];
+}
+
 function serveListingService() {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = String(input);
@@ -96,8 +118,15 @@ function serveListingService() {
     // The answer as of the moment the request arrives; it may be delivered much later.
     const isOther = url.includes(LISTING_B);
     let body: unknown = isOther ? OTHER_LISTING : service.listing;
-    if (url.includes("/users/me/bids")) body = service.myBids;
-    else if (url.endsWith("/bids")) body = isOther ? { items: [], total: 0 } : { items: service.bids, total: service.bids.length };
+    const myBidPage = Number(new URL(url, "http://local").searchParams.get("page") ?? "1");
+    if (url.includes("/users/me/bids")) {
+      if (myBidPage === service.downMyBidPage) throw new TypeError("Failed to fetch");
+      body = service.myBidPages === null ? service.myBids : service.myBidPages[myBidPage - 1];
+      if (body === undefined) throw new TypeError("Failed to fetch");
+      if (myBidPage === service.holdMyBidPage) {
+        return new Promise<Response>((resolve) => held.push(() => resolve(jsonResponse(200, body))));
+      }
+    } else if (url.endsWith("/bids")) body = isOther ? { items: [], total: 0 } : { items: service.bids, total: service.bids.length };
     if (isPrivate ? service.holdPrivateReads : service.holdPublicReads) {
       return new Promise<Response>((resolve) => held.push(() => resolve(jsonResponse(200, body))));
     }
@@ -107,6 +136,7 @@ function serveListingService() {
 
 const publicReads = () => requests.filter((url) => url.endsWith(`/listings/${LISTING_A}`)).length;
 const privateReads = () => requests.filter((url) => url.includes("/users/me/")).length;
+const laterPageReads = () => requests.filter((url) => url.includes("/users/me/bids?page=")).length;
 const historyReads = () => requests.filter((url) => url.endsWith(`/listings/${LISTING_A}/bids`)).length;
 const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
 
@@ -147,6 +177,9 @@ beforeEach(() => {
     listing: listingAt(1, T0),
     bids: [bidRow(1)],
     myBids: { items: [], total: 0 },
+    myBidPages: null,
+    holdMyBidPage: null,
+    downMyBidPage: null,
     down: false,
     holdPublicReads: false,
     privateDown: false,
@@ -873,6 +906,47 @@ describe("recovering from a bid request with an unknown outcome (G2 lost 201)", 
     expect(result.current.canBidAfter(recovery)).toBe(false);
   });
 
+  it("lost 201 accepted, the listing on page 2 of the viewer's bids: leading, no new attempt", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.listing = listingAt(2, T0);
+    service.bids = [bidRow(2), bidRow(1)];
+    service.myBidPages = twoPagesOfBids(myBids(service.listing, { leading: true }).items[0]);
+
+    const recovery = await recover(result);
+    expect(recovery).toMatchObject({ status: "leading", bidCount: 2 });
+    expect(result.current.canBidAfter(recovery)).toBe(false);
+    expect(result.current.standing).toBe("leading");
+  });
+
+  it("lost 201 not accepted, absent from every page: clear for a fresh confirmation, and no bid is posted", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.myBidPages = twoPagesOfBids(null);
+    const postsBefore = posts();
+
+    const recovery = await recover(result);
+    expect(recovery).toMatchObject({ status: "clear", bidCount: 1 });
+    expect(result.current.canBidAfter(recovery)).toBe(true);
+    expect(posts()).toBe(postsBefore);
+  });
+
+  it("lost 201 with a failed or inconsistent page 2: unverified, never clear", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    service.myBidPages = twoPagesOfBids(null);
+    service.downMyBidPage = 2;
+    expect(await recover(result)).toEqual({ status: "unverified", reason: "failed" });
+
+    service.downMyBidPage = null;
+    const [first] = twoPagesOfBids(null);
+    // A bid on another listing meanwhile: page 2 counts one more than page 1 did.
+    service.myBidPages = [first, { items: twoPagesOfBids(null)[1].items, total: 151 }];
+    const recovery = await recover(result);
+    expect(recovery).toEqual({ status: "unverified", reason: "incomplete" });
+    expect(result.current.canBidAfter(recovery)).toBe(false);
+  });
+
   it("a bid seen on the stream during the recovery makes its answer unverified", async () => {
     const { result } = renderLive();
     await sendLive("ready", control("40"));
@@ -1089,17 +1163,69 @@ describe("standing settled before bidding (056 Demo G, B: leader)", () => {
     expect(result.current).toMatchObject({ standingSettled: true, standing: null });
   });
 
-  it("a page of bids that cannot place this listing settles it, at that count only", async () => {
-    service.myBids = { items: [], total: 101 };
+  for (const leading of [true, false]) {
+    it(`this listing on page 2 of the viewer's bids: unsettled until page 2 answers, then ${leading ? "leading" : "outbid"}`, async () => {
+      service.myBidPages = twoPagesOfBids(myBids(service.listing, { leading }).items[0]);
+      service.holdMyBidPage = 2;
+      const { result } = renderLive();
+      await sendLive("ready", control("40"));
+      expect(laterPageReads()).toBe(1);
+      expect(result.current).toMatchObject({ standingSettled: false, standing: null });
+
+      await releaseHeld();
+      expect(result.current).toMatchObject({ standingSettled: true, standing: leading ? "leading" : "outbid" });
+    });
+  }
+
+  it("absent from every page: settled as no bid, so an eligible buyer can bid", async () => {
+    service.myBidPages = twoPagesOfBids(null);
     const { result } = renderLive();
     await sendLive("ready", control("40"));
+    // Every search read both pages, and no more.
+    expect(laterPageReads()).toBeGreaterThan(0);
+    expect(privateReads()).toBe(2 * laterPageReads());
     expect(result.current).toMatchObject({ standingSettled: true, standing: null });
+  });
 
-    service.holdPrivateReads = true;
-    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+  it("a failed later page is unknown, not no bid, and its retry settles it", async () => {
+    service.myBidPages = twoPagesOfBids(myBids(service.listing, { leading: true }).items[0]);
+    service.downMyBidPage = 2;
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
     expect(result.current.standingSettled).toBe(false);
+
+    service.downMyBidPage = null;
+    await act(() => vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[0]));
+    expect(result.current).toMatchObject({ standingSettled: true, standing: "leading" });
+  });
+
+  it("pages that disagree stay unsettled, and their retries are bounded", async () => {
+    const [first] = twoPagesOfBids(null);
+    // Page 2 repeats page 1's last listing, as when a bid meanwhile reorders the pages.
+    service.myBidPages = [first, { items: [...first.items.slice(99), ...first.items.slice(0, 49)], total: 150 }];
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    expect(result.current).toMatchObject({ standingSettled: false, standing: null });
+
+    await advanceHealthy(RECOVERY_DELAYS_MS.reduce((sum, delay) => sum + delay, 0) + 60_000);
+    expect(result.current.standingSettled).toBe(false);
+    const readsAfterRetries = privateReads();
+    expect(readsAfterRetries).toBeLessThanOrEqual(2 * (1 + RECOVERY_DELAYS_MS.length) * 2);
+    await advanceHealthy(120_000);
+    expect(privateReads()).toBe(readsAfterRetries);
+  });
+
+  it("a bid seen before page 2 is asked for stops that search; the next read settles the new count", async () => {
+    service.myBidPages = twoPagesOfBids(null);
+    service.holdPrivateReads = true;
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    service.holdPrivateReads = false;
     await releaseHeld();
-    expect(result.current.standingSettled).toBe(true);
+    // The search that saw count 1 asked for no second page; the read for count 2 did.
+    expect(laterPageReads()).toBe(1);
+    expect(result.current).toMatchObject({ standingSettled: true, standing: null });
   });
 
   it("an answer for the previous account does not settle the next one", async () => {
@@ -1117,6 +1243,25 @@ describe("standing settled before bidding (056 Demo G, B: leader)", () => {
     expect(result.current.standingSettled).toBe(false);
     await releaseHeld();
     expect(result.current.standingSettled).toBe(true);
+  });
+
+  it("a page 2 answered for the previous account does not settle the next one", async () => {
+    service.myBidPages = twoPagesOfBids(null);
+    service.holdMyBidPage = 2;
+    const initial = { listing: service.listing, bids: service.bids };
+    const { result, rerender } = renderLive();
+    await settle();
+    const lateForBuyer = held;
+    held = [];
+    service.myBidPages = twoPagesOfBids(myBids(service.listing, { leading: true }).items[0]);
+    sessionUser = { id: "buyer-2", display_name: "Dana", locale: "he" };
+    rerender({ initial });
+    await settle();
+    for (const release of lateForBuyer) release();
+    await settle();
+    expect(result.current).toMatchObject({ standingSettled: false, standing: null });
+    await releaseHeld();
+    expect(result.current).toMatchObject({ standingSettled: true, standing: "leading" });
   });
 
   it("guests and the seller have nothing to wait for", () => {

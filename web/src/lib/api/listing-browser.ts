@@ -198,15 +198,18 @@ export function chooseBadgeAction(listingId: string, actionId: string, choice: B
   });
 }
 
-/** One page is enough for a person's own listings and bids: the API's largest. */
+/** The API's largest page. One is enough for a person's own listings and the My bids page;
+ * the car page reads further pages of bids to find one listing (findMyBid). */
 const LARGEST_PAGE = "page_size=100";
 
 export function getMyListings(): Promise<SellerListingPage> {
   return apiRequest(`${BASE}/users/me/listings?${LARGEST_PAGE}`, { cache: "no-store" });
 }
 
-export function getMyBids(): Promise<MyBidPage> {
-  return apiRequest(`${BASE}/users/me/bids?${LARGEST_PAGE}`, { cache: "no-store" });
+/** One page of my bids, most recently bid on first; the first page by default. */
+export function getMyBids(page = 1): Promise<MyBidPage> {
+  const pageParam = page === 1 ? "" : `page=${page}&`;
+  return apiRequest(`${BASE}/users/me/bids?${pageParam}${LARGEST_PAGE}`, { cache: "no-store" });
 }
 
 const MY_NOTIFICATIONS = `${BASE}/users/me/notifications`;

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { ListingOut, MyBidPage } from "@/lib/api/types";
-import { LISTING_A, LISTING_B, listingAt } from "@/lib/live/testkit";
+import type { ListingOut } from "@/lib/api/types";
+import { LISTING_A, listingAt } from "@/lib/live/testkit";
 import {
   confirmedStanding,
   needsStandingCheck,
   newerStanding,
   standingFromMyBids,
   standingFromOwnBid,
+  type MyBidLookup,
   type StandingRecord,
 } from "./bid-standing";
 
@@ -15,12 +16,12 @@ const T0 = "2026-12-16T09:30:00+00:00";
 /** The auction as the browser saw it when a read of the viewer's bids started. */
 const SEEN = { id: LISTING_A, bid_count: 2, status: "live" as const };
 
-function page(count: number, leading: boolean, overrides: Partial<ListingOut> = {}, total = 1): MyBidPage {
+function found(count: number, leading: boolean, overrides: Partial<ListingOut> = {}): MyBidLookup {
   const listing = { ...listingAt(count, T0), ...overrides } as unknown as ListingOut;
   const isClosed = listing.status === "closed";
   return {
-    items: [{ listing, my_highest_bid: 1, my_last_bid_at: T0, is_highest_bidder: leading, is_winner: isClosed ? leading : null }],
-    total,
+    kind: "found",
+    item: { listing, my_highest_bid: 1, my_last_bid_at: T0, is_highest_bidder: leading, is_winner: isClosed ? leading : null },
   };
 }
 
@@ -30,16 +31,16 @@ function record(standing: StandingRecord["standing"], bidCount: number, closed =
 
 describe("standing from authorized answers (056 Demo G)", () => {
   it("reads leading, outbid, won and lost from the viewer's bids", () => {
-    expect(standingFromMyBids(page(2, true), VIEWER, SEEN)?.standing).toBe("leading");
-    expect(standingFromMyBids(page(2, false), VIEWER, SEEN)?.standing).toBe("outbid");
-    expect(standingFromMyBids(page(2, true, { status: "closed" }), VIEWER, SEEN)).toMatchObject({ standing: "won", closed: true });
-    expect(standingFromMyBids(page(2, false, { status: "closed" }), VIEWER, SEEN)?.standing).toBe("lost");
+    expect(standingFromMyBids(found(2, true), VIEWER, SEEN)?.standing).toBe("leading");
+    expect(standingFromMyBids(found(2, false), VIEWER, SEEN)?.standing).toBe("outbid");
+    expect(standingFromMyBids(found(2, true, { status: "closed" }), VIEWER, SEEN)).toMatchObject({ standing: "won", closed: true });
+    expect(standingFromMyBids(found(2, false, { status: "closed" }), VIEWER, SEEN)?.standing).toBe("lost");
   });
 
-  it("a listing missing from a complete page means no bid as of the auction seen; from a partial page, unknown", () => {
-    expect(standingFromMyBids({ items: [], total: 0 }, VIEWER, SEEN)).toEqual(record(null, 2));
-    expect(standingFromMyBids({ items: [], total: 0 }, VIEWER, { ...SEEN, status: "closed" })).toEqual(record(null, 2, true));
-    expect(standingFromMyBids(page(2, true, { id: LISTING_B }, 150), VIEWER, SEEN)).toBeNull();
+  it("a listing absent from every page means no bid as of the auction seen; incomplete pages, unknown", () => {
+    expect(standingFromMyBids({ kind: "absent" }, VIEWER, SEEN)).toEqual(record(null, 2));
+    expect(standingFromMyBids({ kind: "absent" }, VIEWER, { ...SEEN, status: "closed" })).toEqual(record(null, 2, true));
+    expect(standingFromMyBids({ kind: "incomplete" }, VIEWER, SEEN)).toBeNull();
   });
 
   it("keeps the answer that has seen more bids, whatever order they arrive in", () => {

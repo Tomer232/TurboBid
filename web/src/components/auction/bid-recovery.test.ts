@@ -1,20 +1,21 @@
 import { describe, expect, it } from "vitest";
-import type { ListingOut, MyBidPage } from "@/lib/api/types";
+import type { ListingOut } from "@/lib/api/types";
 import { LISTING_A, LISTING_B, listingAt } from "@/lib/live/testkit";
 import { allowsNewAttempt, decideRecovery, type BidRecovery } from "./bid-recovery";
+import type { MyBidLookup } from "./bid-standing";
 
 /** 056 Demo G2 lost 201: what a fresh listing read, then the viewer's bids, decide. */
 
 const VIEWER = "buyer-1";
 const T0 = "2026-12-16T09:30:00+00:00";
-const NO_BIDS: MyBidPage = { items: [], total: 0 };
+const NO_BIDS: MyBidLookup = { kind: "absent" };
 
-function myBidsAt(count: number, leading: boolean, overrides: Partial<ListingOut> = {}): MyBidPage {
+function myBidsAt(count: number, leading: boolean, overrides: Partial<ListingOut> = {}): MyBidLookup {
   const listing = { ...listingAt(count, T0), ...overrides } as unknown as ListingOut;
   const closed = listing.status === "closed";
   return {
-    items: [{ listing, my_highest_bid: 1, my_last_bid_at: T0, is_highest_bidder: leading, is_winner: closed ? leading : null }],
-    total: 1,
+    kind: "found",
+    item: { listing, my_highest_bid: 1, my_last_bid_at: T0, is_highest_bidder: leading, is_winner: closed ? leading : null },
   };
 }
 
@@ -35,9 +36,8 @@ describe("decideRecovery", () => {
     expect(decideRecovery(listingAt(3, T0), myBidsAt(3, false), VIEWER)).toEqual(decided("clear", 3));
   });
 
-  it("a missing listing on an incomplete page is unverified, never 'no bid'", () => {
-    const otherListingOnly = { ...myBidsAt(4, false, { id: LISTING_B }), total: 101 };
-    expect(decideRecovery(listingAt(1, T0), otherListingOnly, VIEWER)).toEqual({
+  it("a listing not found in pages that could not all be read is unverified, never 'no bid'", () => {
+    expect(decideRecovery(listingAt(1, T0), { kind: "incomplete" }, VIEWER)).toEqual({
       status: "unverified",
       reason: "incomplete",
     });

@@ -1,4 +1,4 @@
-import type { BidPlacedOut, ListingDetailOut, MyBidPage } from "@/lib/api/types";
+import type { BidPlacedOut, ListingDetailOut, MyBidOut } from "@/lib/api/types";
 
 /** Where the signed-in viewer stands in one auction (056 Demo G). It comes only from the
  * viewer's own authorized answers, `GET /users/me/bids` and their own 201, never from a bid
@@ -19,21 +19,25 @@ export interface StandingRecord {
   closed: boolean;
 }
 
-/** The record for one listing in the viewer's bids, or null when the page cannot tell:
- * the listing is not on it, but the viewer has more bids than one page holds. `seen` is the
- * auction as this browser knew it when the read started: a viewer missing from the page had
- * not bid by then, so a later bid, theirs from another tab included, calls for a new read. */
+/** What every page of the viewer's bids says about one listing: their entry for it, no entry
+ * on any page, or pages that could not all be read consistently (see findMyBid). */
+export type MyBidLookup = { kind: "found"; item: MyBidOut } | { kind: "absent" } | { kind: "incomplete" };
+
+/** The record for one listing in the viewer's bids, or null when the pages cannot tell.
+ * `seen` is the auction as this browser knew it when the read started: a viewer absent from
+ * every page had not bid by then, so a later bid, theirs from another tab included, calls for
+ * a new read. */
 export function standingFromMyBids(
-  page: MyBidPage,
+  lookup: MyBidLookup,
   viewerId: string,
   seen: AuctionPosition,
 ): StandingRecord | null {
   const listingId = seen.id;
-  const item = page.items.find((candidate) => candidate.listing.id === listingId);
-  if (item === undefined) {
-    if (page.total > page.items.length) return null;
+  if (lookup.kind === "incomplete") return null;
+  if (lookup.kind === "absent") {
     return { viewerId, listingId, standing: null, bidCount: seen.bid_count, closed: seen.status === "closed" };
   }
+  const { item } = lookup;
   const closed = item.listing.status === "closed";
   const live: BidStanding = item.is_highest_bidder ? "leading" : "outbid";
   return {

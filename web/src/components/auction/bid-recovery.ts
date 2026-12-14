@@ -1,5 +1,5 @@
-import type { ListingDetailOut, MyBidPage } from "@/lib/api/types";
-import { standingFromMyBids, type AuctionPosition } from "./bid-standing";
+import type { ListingDetailOut } from "@/lib/api/types";
+import { standingFromMyBids, type AuctionPosition, type MyBidLookup } from "./bid-standing";
 
 /**
  * What a fresh read says after a bid request whose outcome is unknown (056 Demo G, G2 lost
@@ -44,7 +44,8 @@ export interface UnverifiedRecovery {
 
 /**
  * - `failed`: a read failed.
- * - `incomplete`: the viewer's bids span more than one page and this listing is not on it.
+ * - `incomplete`: the viewer's bids could not all be read consistently (more pages than one
+ *   search reads, or pages reordered by a bid placed meanwhile) and this listing was not found.
  * - `moved`: the auction moved on while it was being read.
  * - `superseded`: the account or listing changed, or the page closed, during the read.
  * - `no_viewer`: nobody who can bid is signed in.
@@ -57,9 +58,9 @@ export function unverified(reason: UnverifiedReason): UnverifiedRecovery {
 
 /**
  * Decides from a listing read and the viewer's bids read after it. Read in that order, a
- * viewer missing from a complete page had no bid among the listing's `bid_count` bids.
+ * viewer absent from every page had no bid among the listing's `bid_count` bids.
  */
-export function decideRecovery(listing: ListingDetailOut, myBids: MyBidPage, viewerId: string): BidRecovery {
+export function decideRecovery(listing: ListingDetailOut, myBids: MyBidLookup, viewerId: string): BidRecovery {
   const decided = (status: DecidedRecovery["status"]): DecidedRecovery => ({
     status,
     viewerId,

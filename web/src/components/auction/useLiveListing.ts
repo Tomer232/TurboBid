@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useSession } from "@/components/session/SessionProvider";
-import { getBids, getListing, getMyBids } from "@/lib/api/listing-browser";
+import { getBids, getListing } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
-import type { BidOut, BidPlacedOut, ListingDetailOut, MyBidPage } from "@/lib/api/types";
+import type { BidOut, BidPlacedOut, ListingDetailOut } from "@/lib/api/types";
 import { coalesced } from "@/lib/live/coalesced";
 import { liveFeed, type FeedStatus } from "@/lib/live/feed";
 import { allowsNewAttempt, decideRecovery, unverified, type BidRecovery } from "./bid-recovery";
@@ -18,6 +18,7 @@ import {
   type BidStanding,
 } from "./bid-standing";
 import { bidsUpToPrice, liveListingReducer, openLiveListing, type PricePulse } from "./live-listing-state";
+import { findMyBid, type MyBidSearch } from "./my-bid-search";
 
 /** What a fresh read found: the current listing, a car that is gone, or no answer. */
 export type Refreshed = { kind: "listing"; listing: ListingDetailOut } | { kind: "missing" } | { kind: "failed" };
@@ -60,9 +61,9 @@ export interface LiveListing {
    * has not bid, while a newer bid is being checked, and while the check cannot be read. */
   standing: BidStanding | null;
   /** False while a signed-in bidder's standing at the current count is still unknown: not yet
-   * read, being read again after a bid, or failed. "No bid" is settled. A complete page of
-   * the viewer's bids that cannot place this listing (more than one page of bids) settles it
-   * too, and the service still refuses a bid from the leader. Nobody to read for: true. */
+   * read, being read again after a bid, failed, or not found in pages of the viewer's bids
+   * that could not all be read consistently. "No bid", absent from every page, is settled.
+   * Nobody to read for: true. */
   standingSettled: boolean;
   /** After a bid request with an unknown outcome: reads the listing, its history and then
    * the viewer's bids afresh, never joining a read already in flight, and says whether
@@ -105,10 +106,9 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
   const viewerId = useStandingViewer(listing);
   const reads = useRef<Reads | null>(null);
   const clock = useServerClock(initialListing, setNowMs);
-  // Which viewer and listing the last standing read failed for: that standing is unknown.
+  // Which viewer and listing the last standing read failed or was incomplete for: that
+  // standing is unknown, and retried.
   const [standingFailedFor, setStandingFailedFor] = useState<string | null>(null);
-  // The auction position a read of the viewer's bids could not place this listing at.
-  const [standingInconclusiveAt, setStandingInconclusiveAt] = useState<string | null>(null);
   const standingKey = `${viewerId} ${listingId}`;
   // The auction as it stands when a standing read starts (see standingFromMyBids).
   const seenPosition = useRef<AuctionPosition>(listing);
@@ -132,12 +132,18 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
     const readStanding = coalesced(async () => {
       if (viewerId === null) return;
       const seen = seenPosition.current;
+      // A bid seen meanwhile has already asked for the read that follows this one.
+      const stillWanted = () => active && samePosition(seenPosition.current, seen);
       try {
-        const record = standingFromMyBids(await getMyBids(), viewerId, seen);
-        if (!active) return;
+        const search = await findMyBid(listingId, stillWanted);
+        if (!active || search.kind === "superseded") return;
+        const record = standingFromMyBids(search, viewerId, seen);
+        if (record === null) {
+          setStandingFailedFor(standingKey);
+          return;
+        }
         setStandingFailedFor(null);
-        if (record !== null) dispatch({ type: "standing", record });
-        else setStandingInconclusiveAt(positionKey(viewerId, seen));
+        dispatch({ type: "standing", record });
       } catch {
         // Unknown, never "no bid": retried, and read again on the next bid or tab return.
         if (active) setStandingFailedFor(standingKey);
@@ -170,17 +176,17 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
       clock.observe(fresh.server_time);
       dispatch({ type: "read", listing: fresh, bids: history });
       setFailedRefreshes(0);
-      // Only after the listing read: a bid of theirs counted in it is then on this page.
-      let myBids: MyBidPage;
+      // Only after the listing read: a bid of theirs counted in it is then on these pages.
+      let myBids: MyBidSearch;
       try {
-        myBids = await getMyBids();
+        myBids = await findMyBid(listingId, () => active);
       } catch {
         if (active) setStandingFailedFor(standingKey);
         return unverified(active ? "failed" : "superseded");
       }
-      if (!active) return unverified("superseded");
-      setStandingFailedFor(null);
+      if (!active || myBids.kind === "superseded") return unverified("superseded");
       const record = standingFromMyBids(myBids, viewerId, fresh);
+      setStandingFailedFor(record === null ? standingKey : null);
       if (record !== null) dispatch({ type: "standing", record });
       const recovery = decideRecovery(fresh, myBids, viewerId);
       // An event seen meanwhile is newer than both reads.
@@ -326,9 +332,7 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
     stale: failedRefreshes >= STALE_AFTER_FAILURES,
     pulse,
     standing: confirmedStanding(state.standing, listing, viewerId),
-    standingSettled:
-      isStandingSettled(state.standing, listing, viewerId) ||
-      (viewerId !== null && standingInconclusiveAt === positionKey(viewerId, listing)),
+    standingSettled: isStandingSettled(state.standing, listing, viewerId),
     recoverBid,
     canBidAfter,
   };
@@ -342,8 +346,8 @@ interface Reads {
   recoverBid: () => Promise<BidRecovery>;
 }
 
-function positionKey(viewerId: string, position: AuctionPosition): string {
-  return `${viewerId} ${position.id} ${position.bid_count} ${position.status}`;
+function samePosition(a: AuctionPosition, b: AuctionPosition): boolean {
+  return a.id === b.id && a.bid_count === b.bid_count && a.status === b.status;
 }
 
 /** While `due`, calls `retry` after each of `RECOVERY_DELAYS_MS` in turn, until it is no
