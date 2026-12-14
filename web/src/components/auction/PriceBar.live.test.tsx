@@ -29,6 +29,8 @@ interface Service {
   /** null: the viewer has no bid here. */
   leading: boolean | null;
   publicDown: boolean;
+  /** Reads of the viewer's own bids wait in `heldPrivate` until the test releases them. */
+  holdPrivate: boolean;
   /** What `POST /bids` does. */
   post: () => Promise<Response>;
 }
@@ -36,6 +38,7 @@ interface Service {
 let service: Service;
 let posts: number[];
 let sources: FakeEventSource[];
+let heldPrivate: (() => void)[];
 
 function myBids(): MyBidPage {
   if (service.leading === null) return { items: [], total: 0 };
@@ -62,7 +65,11 @@ function serveListingService() {
       posts.push(JSON.parse(String(init.body)).amount);
       return service.post();
     }
-    if (url.includes("/users/me/bids")) return jsonResponse(200, myBids());
+    if (url.includes("/users/me/bids")) {
+      if (!service.holdPrivate) return jsonResponse(200, myBids());
+      // Answered with the standing as of the release.
+      return new Promise<Response>((resolve) => heldPrivate.push(() => resolve(jsonResponse(200, myBids()))));
+    }
     if (service.publicDown) throw new TypeError("Failed to fetch");
     if (url.endsWith("/bids")) return jsonResponse(200, { items: service.bids, total: service.bids.length });
     return jsonResponse(200, service.listing);
@@ -111,10 +118,12 @@ beforeEach(() => {
     bids: [bidRow(1)],
     leading: null,
     publicDown: false,
+    holdPrivate: false,
     post: async () => jsonResponse(201, created(2)),
   };
   posts = [];
   sources = [];
+  heldPrivate = [];
   feedHarness.feed = new LiveFeed({
     url: "/api/listing/live/events",
     openSource: (url) => {
@@ -249,6 +258,100 @@ describe("G1: the viewer's verified standing", () => {
     expect(screen.getByText("זו המודעה שלך.")).toBeInTheDocument();
     expect(screen.queryByRole("spinbutton", { hidden: true })).toBeNull();
   });
+});
+
+describe("B: no bidding until the viewer's standing is known (fresh page of the leader)", () => {
+  async function releasePrivate() {
+    const waiting = heldPrivate;
+    heldPrivate = [];
+    for (const release of waiting) release();
+    await settle();
+  }
+
+  for (const locale of ["en", "he"] as const) {
+    it(`${locale}: the leader's Place bid is never enabled, before or after the standing arrives`, async () => {
+      service.leading = true;
+      service.holdPrivate = true;
+      const view = renderBar(BUYER, locale);
+      const toggle = () => view.container.querySelector<HTMLButtonElement>('button[aria-controls="bid-panel"]:not([data-testid="bid-count"])');
+      await sendLive("ready", control("40"));
+      expect(toggle()).toBeDisabled();
+      expect(toggle()).toHaveAttribute("aria-busy", "true");
+
+      await releasePrivate();
+      expect(toggle()).toBeDisabled();
+      expect(toggle()).toHaveAttribute("aria-busy", "false");
+      expect(notices()).toHaveTextContent(locale === "en" ? "You have the highest bid." : "ההצעה שלך היא הגבוהה ביותר.");
+    });
+  }
+
+  it("a bidder with no bid here gets Place bid once the read says so, and can bid", async () => {
+    service.holdPrivate = true;
+    await openLive();
+    expect(placeBidButton()).toBeDisabled();
+
+    await releasePrivate();
+    expect(placeBidButton()).toBeEnabled();
+    fireEvent.click(placeBidButton());
+    fireEvent.click(bidButton());
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await settle();
+    expect(posts).toEqual([150_500]);
+  });
+
+  it("another bid during review keeps the dialog open; Confirm waits for the standing, then sends once", async () => {
+    await openLive();
+    fireEvent.click(placeBidButton());
+    fireEvent.change(screen.getByLabelText("Your bid (NIS)"), { target: { value: "170000" } });
+    fireEvent.click(bidButton());
+
+    service.holdPrivate = true;
+    await acceptBid(2, "41");
+    const confirm = screen.getByRole("button", { name: "Confirm" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(posts).toEqual([]);
+
+    await releasePrivate();
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    await settle();
+    expect(posts).toEqual([170_000]);
+  });
+
+  it("the same account leading from another tab: the open review closes and nothing is sent", async () => {
+    await openLive();
+    fireEvent.click(placeBidButton());
+    fireEvent.change(screen.getByLabelText("Your bid (NIS)"), { target: { value: "170000" } });
+    fireEvent.click(bidButton());
+
+    service.holdPrivate = true;
+    service.leading = true;
+    await acceptBid(2, "41");
+    await releasePrivate();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(notices()).toHaveTextContent("You have the highest bid.");
+    expect(posts).toEqual([]);
+  });
+});
+
+describe("AU8: the reserve for everyone watching", () => {
+  for (const [locale, metText, notMetText] of [
+    ["en", "Reserve met", "Reserve not met"],
+    ["he", "הגיע למחיר המינימום", "לא הגיע למחיר המינימום"],
+  ] as const) {
+    it(`${locale}: a guest's reserve badge turns met right after a reserve-meeting bid from the feed`, async () => {
+      service.listing = listingAt(1, T0, { has_reserve: true, reserve_met: false });
+      await openLive(null, locale);
+      expect(screen.getByText(notMetText)).toBeInTheDocument();
+
+      service.listing = listingAt(2, "2026-12-16T09:30:05+00:00", { has_reserve: true, reserve_met: true });
+      await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+      expect(screen.getByText(metText)).toBeInTheDocument();
+      expect(screen.queryByText(notMetText)).toBeNull();
+    });
+  }
 });
 
 describe("G2: when bidding is off", () => {

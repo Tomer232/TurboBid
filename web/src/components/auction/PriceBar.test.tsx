@@ -24,6 +24,8 @@ function stubApi(state: ApiState) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     if (url.endsWith("/bids") && init?.method === "POST") return state.placeBid!();
+    // 056 Demo G: the viewer has no bid here, so bidding opens once this answer arrives.
+    if (url.includes("/users/me/bids")) return jsonResponse(200, { items: [], total: 0 });
     if (url.endsWith("/bids")) return jsonResponse(200, { items: state.bids, total: state.bids.length });
     return jsonResponse(200, state.listing);
   });
@@ -136,9 +138,10 @@ describe("the price bar (CP-7)", () => {
 });
 
 describe("placing a bid (CP-8, B-6)", () => {
-  it("AC-23: Place bid opens the form, pre-filled with the minimum bid, and the history", () => {
+  it("AC-23: Place bid opens the form, pre-filled with the minimum bid, and the history", async () => {
     stubApi({ listing: LISTING, bids: [] });
     renderBar();
+    await settle();
     // 056 Demo G: kept mounted while closed, so a typed amount survives; not shown.
     expect(screen.getByLabelText("Your bid (NIS)")).not.toBeVisible();
     openBidForm();
@@ -160,6 +163,7 @@ describe("placing a bid (CP-8, B-6)", () => {
     };
     stubApi(state);
     renderBar();
+    await settle();
     openBidForm();
 
     fireEvent.click(screen.getByRole("button", { name: "Bid" }));
@@ -181,6 +185,7 @@ describe("placing a bid (CP-8, B-6)", () => {
         jsonResponse(409, { status: 409, code: "bid_too_low", request_id: "r-1", minimum_bid: 75000 }),
     });
     renderBar();
+    await settle();
     openBidForm();
 
     fireEvent.click(screen.getByRole("button", { name: "Bid" }));
