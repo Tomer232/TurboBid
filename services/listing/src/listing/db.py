@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from functools import partial
+from typing import Concatenate
 
 import anyio
 import anyio.to_thread
@@ -54,9 +57,11 @@ def request_session_slots() -> anyio.Semaphore:
         return slots
 
 
-async def get_db(request: Request) -> AsyncIterator[Session]:
-    """The request's session. A request over the limit waits on the event loop, not in a
-    worker thread, so the wait never takes a thread from a request that holds a connection."""
+@asynccontextmanager
+async def admitted_session(request: Request) -> AsyncIterator[Session]:
+    """A session from one of this event loop's slots. A caller over the limit waits on the
+    event loop, not in a worker thread, so the wait never takes a thread from a request that
+    holds a connection."""
     slots = request_session_slots()
     with anyio.fail_after(POOL_TIMEOUT_SECONDS):
         await slots.acquire()
@@ -73,3 +78,20 @@ async def get_db(request: Request) -> AsyncIterator[Session]:
                 await anyio.to_thread.run_sync(session.close, limiter=anyio.CapacityLimiter(1))
     finally:
         slots.release()
+
+
+async def get_db(request: Request) -> AsyncIterator[Session]:
+    """The request's session, held until the response is done."""
+    async with admitted_session(request) as session:
+        yield session
+
+
+async def run_with_session[**P, T](
+    request: Request, work: Callable[Concatenate[Session, P], T], *args: P.args, **kwargs: P.kwargs
+) -> T:
+    """Run one step of database work in a worker thread, with a session of its own that is
+    closed, and its slot freed, as soon as the step ends. A route that also waits on slow
+    work outside the database (056 Demo A's model calls) holds a slot only for each step,
+    never for the whole request."""
+    async with admitted_session(request) as session:
+        return await anyio.to_thread.run_sync(partial(work, session, *args, **kwargs))
