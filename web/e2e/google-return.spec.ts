@@ -33,6 +33,9 @@ const TEXT = {
     blocked: "Google sign-in doesn't work in this browser.",
     minimumChanged: "The minimum bid is now",
     closed: "This auction closed while you were signing in. Nothing was sent.",
+    missing: "This car is no longer available. Nothing was sent.",
+    checkFailed: "We couldn't check this car's latest bid. Nothing was sent.",
+    checkAgain: "Check again",
     yourListing: "This is your listing.",
     saveFailed: "We couldn't keep this for after you sign in. What you entered is still here.",
     saveSkip: "Sign in without it",
@@ -54,6 +57,9 @@ const TEXT = {
     blocked: "הכניסה עם Google לא עובדת בדפדפן הזה.",
     minimumChanged: "ההצעה המינימלית עכשיו",
     closed: "המכרז נסגר בזמן הכניסה. שום דבר לא נשלח.",
+    missing: "הרכב הזה כבר לא זמין. שום דבר לא נשלח.",
+    checkFailed: "לא הצלחנו לבדוק את ההצעה האחרונה על הרכב. שום דבר לא נשלח.",
+    checkAgain: "בדיקה חוזרת",
     yourListing: "זו המודעה שלך.",
     saveFailed: "לא הצלחנו לשמור את זה לאחרי הכניסה. מה שהזנת עדיין כאן.",
     saveSkip: "להיכנס בלי זה",
@@ -100,6 +106,18 @@ async function bidElsewhere(request: APIRequestContext, amount: number) {
   await request.post(`${MOCK_API}/api/v1/sessions`, { data: { email: HEBREW_BUYER.email, password: HEBREW_BUYER.password } });
   const placed = await request.post(`${MOCK_API}/api/v1/listings/${LISTING_IDS.live}/bids`, { data: { amount } });
   expect(placed.status()).toBe(201);
+}
+
+/** Until the returned function is called, the browser's API reads of the car answer `status`.
+ * The server's render of the page does not pass through here. */
+async function answerCarReads(page: Page, status: number): Promise<() => Promise<void>> {
+  const isCar = (url: URL) => url.pathname === `/api/listing${CAR}`;
+  await page.route(isCar, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ status, contentType: "application/problem+json", body: JSON.stringify({ status }) })
+      : route.fallback(),
+  );
+  return () => page.unroute(isCar);
 }
 
 async function signOutFromHeader(page: Page, account: { display_name: string }, signOut: string) {
@@ -336,6 +354,56 @@ for (const locale of LOCALES) {
     await expect(page.getByText(text.question)).toHaveCount(0);
     expect((await authCounts(request)).returnsRedeemed).toBe(1);
     expect(writes).toEqual([]);
+  });
+
+  test(`B3 bid, Google: /${locale} a minimum raised during sign-in shows beside the kept amount`, async ({ page, request }) => {
+    await useFakeGoogle(page);
+    const writes = recordWrites(page);
+    await open(page, `/${locale}${CAR}`);
+    await page.getByRole("link", { name: text.signInToBid }).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in`));
+    await bidElsewhere(request, 73000);
+    await googleButton(page).click();
+    await expect(page).toHaveURL(`/${locale}${CAR}`);
+    await expect(page.getByTestId("returned-bid")).toContainText(text.minimumChanged);
+    await expect(page.locator("#bid-panel").getByLabel(text.amount)).toHaveValue("73000");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(writes).toEqual([]);
+    expect(await bidCalls(request)).toEqual([{ listing_id: LISTING_IDS.live, amount: 73000 }]);
+  });
+
+  test(`B3 bid: /${locale} a car gone during sign-in says so and opens no bid`, async ({ page, request }) => {
+    const writes = recordWrites(page);
+    await open(page, `/${locale}${CAR}`);
+    await page.getByRole("link", { name: text.signInToBid }).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in`));
+    await answerCarReads(page, 404);
+    await submitSignIn(page, MISMATCHED[locale]);
+    await expect(page).toHaveURL(`/${locale}${CAR}`);
+    await expect(page.getByTestId("bid-return-notice")).toHaveText(text.missing);
+    await expect(page.getByTestId("returned-bid")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: text.checkAgain })).toHaveCount(0);
+    expect(writes).toEqual([]);
+    expect(await bidCalls(request)).toEqual([]);
+  });
+
+  test(`B3 bid: /${locale} a refused check offers Check again, then opens the kept bid for review`, async ({ page, request }) => {
+    const writes = recordWrites(page);
+    await open(page, `/${locale}${CAR}`);
+    await page.getByRole("link", { name: text.signInToBid }).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in`));
+    const answerAgain = await answerCarReads(page, 503);
+    await submitSignIn(page, MISMATCHED[locale]);
+    await expect(page).toHaveURL(`/${locale}${CAR}`);
+    await expect(page.getByTestId("bid-return-notice")).toContainText(text.checkFailed);
+    await expect(page.getByTestId("returned-bid")).toHaveCount(0);
+    await answerAgain();
+    await page.getByRole("button", { name: text.checkAgain }).click();
+    await expect(page.getByTestId("returned-bid")).toHaveText(text.bidReturned);
+    await expect(page.getByTestId("bid-return-notice")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(writes).toEqual([]);
+    expect(await bidCalls(request)).toEqual([]);
   });
 
   test(`B3 bid, Google: /${locale} a Google account saved in the other language returns here`, async ({ page, request }) => {
