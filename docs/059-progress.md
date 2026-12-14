@@ -17,6 +17,26 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Discarded return correction
+
+Accepted `47d5915` locally on `fb57960`. Only the return helper and its unit tests changed. Independently reran all three failures below with the same TypeScript helper and stub API. Each produced zero redemption requests and no readable pointer after recovery. The six affected unit files passed 101 tests. A new verified save clears the page-level block. If storage refuses both removal and overwrite, reloading loses that in-memory block. Server-side account binding, one-use redemption and ten-minute expiry still apply. Recheck the combined browser build after the sign-up adjustment.
+
+### 14 December · Batch 3 combined sign-in checks
+
+Combined `114f598` and server `f838dae` into local `358a30c`, then browser `fb57960` into test revision `96b935a`. Its web tree matches the browser revision. Services, libraries and contracts match the server merge. No planning commits came in. The accepted base remains `114f598`.
+
+**B1–3 server** · Reviewed single-browser upsert, first-account binding on email and Google registration and sign-in, invalidation on account change, single redemption, session availability header and the startup and periodic cleanup of expired challenges, intents and quotas. On the combined revision, 196 local Postgres 16 checks passed in 322.71 seconds with one warning. These included migration and rollback, the previous shutdown stalls, guest and handoff cleanup, Google, email, account binding, HTTP conventions and the listing contract. No 300-second shutdown recurred. Listing OpenAPI and all 76 changelog fragments passed. The guest plate concurrency check failed on the system volume with less than 5 GiB free. The loader checks its download volume before fetching the fixtures. The same test passed on F with the threshold unchanged. For this machine, point pytest at a fresh dedicated temporary directory on F. Never reuse an existing directory for `--basetemp` because pytest clears it.
+
+**B1–3 browser** · The first correction at `fb57960` passed 88 focused unit tests and 54 Chromium cases with the local mock and retries off. The helper reported a failed save when access was denied or the write silently disappeared. An ordinary save followed by cancellation made zero redemption requests. Google now requires an explicit enabled header. Inline question and selling drafts are cleared with their account.
+
+**Decisions and remaining work** · Three isolated corrections, all on Opus 5.5 medium. The [B brief](specs/056/B-google.md) includes the reproduction and acceptance criteria for each.
+
+- Registration races returned the expected 409 responses, but Postgres wrote the test address in two unique-key error details. The server owner starts from `358a30c` and handles expected conflicts at insert time. Recheck the isolated database log as well as service logs.
+- The sign-up notice is below Google in the email field hint. The panel owner starts from `fb57960` and puts a single accessible notice before both registration choices.
+- The return helper owner starts from `fb57960` and handles temporary read failures and silent removals. Three in-memory probes each produced one unexpected request to redeem a discarded pointer. They covered reads recovering after a failed save, a read failing while forgetting an earlier save and removal silently doing nothing. No user data or real provider was involved.
+
+Combine and rerun the affected checks before 059E. B4 still requires registered Google access and real phones when live testing resumes.
+
 ### 14 December · Live hub shutdown and the first sign-in corrections
 
 **F2** · Reviewed `114f598` on `849b218`. The hub now observes a stop requested during pruning before it clears its wake or starts another sync. With a 50 ms held prune, an independent probe completed shutdown in 62–63 ms at intervals of 0.2, 0.8, 1.5 and 300 seconds. Before the fix the first three took 260, 866 and 1,578 ms. The Builder saw 12 failures before the patch and four clean runs of 32 lifecycle cases afterwards. One guest cleanup timing assertion failed after load, then passed in isolation and in three reruns of its file. The independent Postgres run passed all 62 cases across lifecycle, load, guest cleanup immediately after load and replay. That includes the 100-bid burst and 20-second soak. All 75 changelog fragments passed. Advanced local `integrate/demo-batch-2` to `114f598`. The 30-minute result below belongs to `849b218`. Repeat on the integrated builds in M8.

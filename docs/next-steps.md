@@ -19,12 +19,12 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-**Current base** · Local `integrate/demo-batch-2` is at `114f598` with F2 and F3. Both [B](specs/056/B-google.md) corrections build on `e3830b2`. Combine them with the accepted F branch at review. [Evidence](059-progress.md).
+**Current base** · Local `integrate/demo-batch-2` is at `114f598` with F2 and F3. [Batch 3](specs/056/B-google.md) combines server `f838dae` and browser `fb57960` on that base for review at `96b935a`. Integrate the three corrections below before 059E. [Evidence](059-progress.md).
 
 | Owner | Remaining acceptance |
 |---|---|
-| B server | Bind the one-use action to the first authenticated account, invalidate on switch, handle racing registrations, clean up expired text and advertise Google availability in the session header. Listing service only. |
-| B browser | First corrections at `31abefd` passed the focused review suites. Handle unavailable tab storage, require explicit provider availability, show the notification notice and clear inline drafts on account changes. Verify with the server changes in both languages. |
+| B server | Account binding, cleanup, availability and typed registration collisions passed. On `358a30c`, handle email collisions without exposing the address in Postgres logs. Verify one winner and a clean database log. |
+| B browser | Accepted the return helper correction `47d5915` after all three storage recovery probes and 101 unit cases passed. The panel owner places one accessible notice before Google and email registration from `fb57960`. Repeat the affected checks together. |
 | F2 | Accepted locally at `114f598`. All 62 independent lifecycle, load, cleanup and replay checks passed. Preserve prompt shutdown during pruning. |
 | F3 and F4 | Strict 30-minute local F3 passed at `849b218`. Repeat delivery and resource checks in M8 on the integrated and redesigned builds. F4 needs the deployed proxy and separate devices when live work resumes. |
 | J1 | Accepted locally at `c79da2b`. The real service handler preserved all 12 request IDs without exposing the digit group elsewhere. J2 still owns the publication gate. |
