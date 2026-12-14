@@ -292,3 +292,130 @@ for (const locale of LOCALES) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 }
+
+// 061E finish: the phone home rows and grid (G-4), the split conversation's lilac answers and
+// question back (G-12, G-13), and the featured car's opening mark, pause and fit (U4.3–U4.5).
+
+function rowList(page: Page, locale: Locale, key: "browse.ending_title" | "browse.ranked_title") {
+  return page.getByRole("region", { name: text(locale, key) }).locator(":scope > ul");
+}
+
+for (const locale of LOCALES) {
+  for (const width of [390, 320]) {
+    test(`G-4: ${locale} at ${width}px the home rows scroll sideways in 168px cards and All auctions has two columns`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await openHome(page, locale);
+      for (const key of ["browse.ending_title", "browse.ranked_title"] as const) {
+        const list = rowList(page, locale, key);
+        expect(await list.evaluate((element) => getComputedStyle(element).overflowX)).toBe("auto");
+        const boxes = await list.locator(":scope > li").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
+        expect(boxes.length).toBeGreaterThanOrEqual(2);
+        for (const box of boxes) {
+          expect(box.width).toBe(168);
+          expect(box.top).toBe(boxes[0].top);
+        }
+      }
+      const cards = page.locator("#all-auctions article");
+      const [first, second] = await cards.evaluateAll((items) => items.slice(0, 2).map((item) => item.getBoundingClientRect().toJSON()));
+      expect(second.top).toBe(first.top);
+      expect(second.left).not.toBe(first.left);
+      // Each card is still one link at least 44px tall, and no text spills out of its card.
+      const spills = await page.locator("#all-auctions article").evaluateAll((articles) =>
+        articles.flatMap((article) => {
+          const box = article.getBoundingClientRect();
+          const inside = [...article.querySelectorAll("p, h3, li")].every((child) => {
+            const own = child.getBoundingClientRect();
+            return own.left >= box.left - 0.5 && own.right <= box.right + 0.5;
+          });
+          return box.height >= 44 && inside ? [] : [article.textContent];
+        }),
+      );
+      expect(spills).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
+  }
+
+  test(`G-12, G-13: ${locale} the split conversation answers in lilac with its chips, and a question back reads the same on the page`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const sports = locale === "he" ? "רכב ספורט" : "sports car";
+    const question = locale === "he" ? "מה הכוונה ב־80?" : "What does 80 mean?";
+    await openHome(page, locale);
+    await send(page, sports);
+    await send(page, "80?");
+    const turns = page.getByRole("list", { name: text(locale, "conversation.heading") });
+    await expect(turns).toBeVisible();
+    const answers = turns.locator("[data-agent-answer]");
+    await expect(answers).toHaveCount(2);
+    const chips = answers.first().getByRole("list", { name: text(locale, "conversation.understood") });
+    await expect(chips.getByRole("listitem").filter({ hasText: sports })).toBeVisible();
+    await expect(chips.getByRole("button")).toHaveCount(0);
+    await expect(answers.nth(1)).toContainText(question);
+    await expect(answers.nth(1).getByRole("button")).toHaveCount(1);
+    // The page shows the same question in the same lilac answer, over the cars kept from before.
+    const onPage = page.locator("main [data-agent-answer]");
+    await expect(onPage).toContainText(question);
+    const colours = await Promise.all([answers.nth(1), onPage].map((answer) => answer.evaluate((element) => getComputedStyle(element).backgroundColor)));
+    expect(colours[0]).toBe(colours[1]);
+    await expect(page.locator("main article")).toHaveCount(2);
+  });
+}
+
+function featuredLink(page: Page) {
+  return page.locator("section[aria-roledescription] h1 a");
+}
+
+for (const locale of LOCALES) {
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`U4.5: ${locale}, ${reducedMotion} motion: the featured car marks its slow open within 200ms and stays the car on show`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 824 });
+      await page.emulateMedia({ reducedMotion });
+      await openHome(page, locale);
+      const link = featuredLink(page);
+      const href = (await link.getAttribute("href"))!;
+      const id = href.split("/").pop()!;
+      await slowCarPage(page, id, 1500);
+      await watchOpening(page);
+      await link.click();
+      const mark = page.locator("section[aria-roledescription] [data-card-opening]");
+      await expect(mark).toHaveText(text(locale, "card.opening"));
+      const { clickedAt, markAt } = await openingTimes(page);
+      expect(markAt! - clickedAt!).toBeLessThanOrEqual(200);
+      await expect(link).toHaveAttribute("href", href);
+      await expect(page).toHaveURL(new RegExp(`/listings/${id}$`));
+      await page.goBack();
+      await expect(featuredLink(page)).toBeVisible();
+      await expect(page.locator("[data-card-opening]")).toHaveCount(0);
+    });
+  }
+
+  test(`U4.3, U4.4: ${locale} at 1440 × 824 the featured car and the bar fit; pause holds the car and resume turns it`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 824 });
+    await openHome(page, locale);
+    const ask = page.locator("[data-ask-listing]");
+    const askBox = (await ask.boundingBox())!;
+    expect(askBox.y + askBox.height).toBeLessThanOrEqual(await dockTop(page));
+    const photo = (await page.locator("[data-masthead-photo]").boundingBox())!;
+    expect(photo.y + photo.height).toBeLessThanOrEqual(824);
+
+    const pause = page.getByRole("button", { name: text(locale, "masthead.pause") });
+    const box = (await pause.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    const shown = await featuredLink(page).getAttribute("href");
+    await pause.click();
+    // Away from the carousel, so only the pause holds it.
+    await page.mouse.move(5, 820);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.waitForTimeout(6000);
+    await expect(featuredLink(page)).toHaveAttribute("href", shown!);
+    await page.getByRole("button", { name: text(locale, "masthead.resume") }).click();
+    await page.mouse.move(5, 820);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect(featuredLink(page)).not.toHaveAttribute("href", shown!, { timeout: 7000 });
+  });
+}
+
+test("U4.4: under reduced motion nothing turns, so no pause is offered", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHome(page, "en");
+  await expect(page.locator("[data-carousel-pause]")).toBeHidden();
+});
