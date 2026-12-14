@@ -28,6 +28,9 @@ export interface LiveListingState {
   /** A full read (listing and history) has seen the auction closed. A closing event alone
    * names no winner and may leave rows unseen, so until then the close is still read for. */
   closureRead: boolean;
+  /** The bid count of the listing read that `reserve_met` was last taken from. No event
+   * carries the reserve, so it lags behind a bid the feed brought until a read sees that bid. */
+  reserveReadAt: number;
 }
 
 export type LiveListingAction =
@@ -47,6 +50,7 @@ export function openLiveListing(listing: ListingDetailOut, bids: BidOut[]): Live
     pulseCount: 0,
     standing: null,
     closureRead: listing.status === "closed",
+    reserveReadAt: listing.bid_count,
   };
 }
 
@@ -56,12 +60,14 @@ export function liveListingReducer(state: LiveListingState, action: LiveListingA
       return openLiveListing(action.listing, action.bids);
     case "read": {
       if (action.listing.id !== state.auction.listing.id) return state;
-      const read = withAuction(state, applyBidHistory(applyListingSnapshot(state.auction, action.listing), action.bids));
+      const merged = withAuction(state, applyBidHistory(applyListingSnapshot(state.auction, action.listing), action.bids));
+      const read = withReadReserve(merged, state, action.listing);
       const closureRead = action.listing.status === "closed";
       return closureRead && !read.closureRead ? { ...read, closureRead } : read;
     }
     case "facts":
-      return withAuction(state, applyListingSnapshot(state.auction, action.listing));
+      if (action.listing.id !== state.auction.listing.id) return state;
+      return withReadReserve(withAuction(state, applyListingSnapshot(state.auction, action.listing)), state, action.listing);
     case "events":
       return withAuction(state, applyFeedEvents(state.auction, action.events));
     case "own_bid":
@@ -84,6 +90,21 @@ function withAuction(state: LiveListingState, auction: LiveAuction<ListingDetail
   if (price === null) return { ...state, auction };
   const key = state.pulseCount + 1;
   return { ...state, auction, pulse: { price, key }, pulseCount: key };
+}
+
+/**
+ * Takes `reserve_met` from a listing read that has seen at least the bids the shown reserve
+ * was read at; a read that started before a later bid keeps the shown one, so a late answer
+ * never turns "met" back to "not met".
+ */
+function withReadReserve(merged: LiveListingState, before: LiveListingState, read: ListingDetailOut): LiveListingState {
+  const isCurrent = read.bid_count >= before.reserveReadAt;
+  const reserveMet = isCurrent ? read.reserve_met : before.auction.listing.reserve_met;
+  const reserveReadAt = isCurrent ? read.bid_count : before.reserveReadAt;
+  const listing = merged.auction.listing;
+  if (listing.reserve_met === reserveMet && merged.reserveReadAt === reserveReadAt) return merged;
+  const auction = listing.reserve_met === reserveMet ? merged.auction : { ...merged.auction, listing: { ...listing, reserve_met: reserveMet } };
+  return { ...merged, auction, reserveReadAt };
 }
 
 /**

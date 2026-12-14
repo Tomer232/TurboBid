@@ -47,6 +47,9 @@ interface BidFormProps {
   bidCount: number;
   /** 056 Demo G: the bar's reason not to bid (closing, capped, leading). The typed amount stays. */
   blocked: boolean;
+  /** 056 Demo G: the viewer's standing at the current count is still being read. Nothing is
+   * sent meanwhile, but an open review stays open: the answer is usually "not leading". */
+  awaitingStanding: boolean;
   /** 056 Demo B: the amount a visitor chose before signing in, to check and confirm again. */
   returnedAmount?: number | null;
   onBidPlaced: (placed: BidPlacedOut) => void;
@@ -67,6 +70,7 @@ export function BidForm({
   minimumBid,
   bidCount,
   blocked,
+  awaitingStanding,
   returnedAmount = null,
   onBidPlaced,
   recoverBid,
@@ -98,7 +102,8 @@ export function BidForm({
   const [seenReturned, setSeenReturned] = useState(returnedAmount);
   const outcome = useBidOutcomeCheck(recoverBid);
   const { notice, blocksBidding } = outcomeNotice(outcome.check, canBidAfter, bidCount);
-  const canSend = !blocked && !blocksBidding;
+  const mayBid = !blocked && !blocksBidding;
+  const canSend = mayBid && !awaitingStanding;
   const amount = typedAmount ?? String(minimumBid);
 
   // The bid a visitor chose comes back after sign-in, once the form is already showing.
@@ -122,7 +127,7 @@ export function BidForm({
   }
 
   // The auction closed, capped or made this viewer the leader while the dialog was open.
-  if (confirming && !pending && !canSend) setConfirming(false);
+  if (confirming && !pending && !mayBid) setConfirming(false);
 
   /** One tap from "Outbid": the new minimum, in the dialog, still waiting for Confirm. */
   function reviewMinimum() {
@@ -252,7 +257,7 @@ export function BidForm({
           {t("check_again")}
         </Button>
       )}
-      {outbid && canSend && (
+      {outbid && mayBid && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="bid-outbid">
           <p className="type-body-sm font-medium">
             {t.rich("outbid_next", { amount: formats.price(minimumBid), ...BIDI_TAGS })}

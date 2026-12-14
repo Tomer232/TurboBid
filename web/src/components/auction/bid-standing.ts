@@ -63,15 +63,32 @@ function describes(record: StandingRecord | null, listing: AuctionPosition, view
   return record !== null && record.viewerId === viewerId && record.listingId === listing.id;
 }
 
+function describesNow(record: StandingRecord | null, listing: AuctionPosition, viewerId: string): record is StandingRecord {
+  return (
+    describes(record, listing, viewerId) &&
+    record.bidCount === listing.bid_count &&
+    record.closed === (listing.status === "closed")
+  );
+}
+
 /** The standing to show, or null while it is unknown or describes an older auction state. */
 export function confirmedStanding(
   record: StandingRecord | null,
   listing: AuctionPosition,
   viewerId: string | null,
 ): BidStanding | null {
-  if (viewerId === null || !describes(record, listing, viewerId)) return null;
-  const sameState = record.bidCount === listing.bid_count && record.closed === (listing.status === "closed");
-  return sameState ? record.standing : null;
+  if (viewerId === null || !describesNow(record, listing, viewerId)) return null;
+  return record.standing;
+}
+
+/** Whether an authorized answer covers the auction as it stands now, "no bid" included: until
+ * then a signed-in bidder's standing is unknown, which is not the same as having no bid. */
+export function isStandingSettled(
+  record: StandingRecord | null,
+  listing: AuctionPosition,
+  viewerId: string | null,
+): boolean {
+  return viewerId === null || describesNow(record, listing, viewerId);
 }
 
 /** Whether to read the viewer's bids again: the answer held is for someone else, or the

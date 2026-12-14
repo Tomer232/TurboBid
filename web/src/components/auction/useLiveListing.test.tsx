@@ -939,3 +939,188 @@ describe("recovering from a bid request with an unknown outcome (G2 lost 201)", 
     expect(second()).toEqual(first());
   });
 });
+
+describe("the reserve after a bid from the feed (056 Demo G, AU8)", () => {
+  const T1 = "2026-12-16T09:30:05+00:00";
+  const notMet = (count: number, serverTime = T0) => listingAt(count, serverTime, { has_reserve: true, reserve_met: false });
+  const met = (count: number, serverTime = T1) => listingAt(count, serverTime, { has_reserve: true, reserve_met: true });
+
+  beforeEach(() => {
+    service.listing = notMet(1);
+  });
+
+  for (const viewer of ["guest", "seller", "another buyer"] as const) {
+    it(`${viewer}: a reserve-meeting bid shows "met" from one listing read, with no history or private read`, async () => {
+      const user = viewer === "guest" ? null : viewer === "seller" ? SELLER : BUYER;
+      const { result } = renderLive(user);
+      await sendLive("ready", control("40"));
+      const [listingReads, history, privateBefore] = [publicReads(), historyReads(), privateReads()];
+
+      service.listing = met(2);
+      await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+
+      expect(result.current.listing.reserve_met).toBe(true);
+      expect(publicReads()).toBe(listingReads + 1);
+      expect(historyReads()).toBe(history);
+      // The other buyer's standing is read once for the new count, as before; nobody else's.
+      expect(privateReads()).toBe(privateBefore + (viewer === "another buyer" ? 1 : 0));
+      expect(result.current.pulse).toEqual({ price: 150_500, key: 1 });
+      await advanceHealthy(FACTS_REFRESH_MS - 10_000);
+      expect(publicReads()).toBe(listingReads + 1);
+    });
+  }
+
+  it("a bid that leaves the reserve unmet is read once, then nothing until the next bid", async () => {
+    const { result } = renderLive(null);
+    await sendLive("ready", control("40"));
+    const listingReads = publicReads();
+    service.listing = notMet(2, T1);
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    expect(result.current.listing.reserve_met).toBe(false);
+    expect(publicReads()).toBe(listingReads + 1);
+    await advanceHealthy(30_000);
+    expect(publicReads()).toBe(listingReads + 1);
+  });
+
+  it("makes no read when there is no reserve or it is already met", async () => {
+    for (const listing of [listingAt(1, T0), met(1, T0)]) {
+      service.listing = listing;
+      const { unmount } = renderLive(null, listing);
+      await sendLive("ready", control("40"));
+      const listingReads = publicReads();
+      await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+      expect(publicReads()).toBe(listingReads);
+      unmount();
+    }
+  });
+
+  it("a read that started before the bid never turns 'met' back to 'not met', and the price never falls", async () => {
+    const { result } = renderLive(null);
+    await sendLive("ready", control("40"));
+    service.holdPublicReads = true;
+    // Answered as of now: one bid, reserve not met; delivered last.
+    act(() => {
+      void result.current.refresh();
+    });
+    service.listing = met(2);
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    await releaseHeld("newest first");
+
+    expect(result.current.listing).toMatchObject({ reserve_met: true, bid_count: 2, current_price: 150_500 });
+  });
+
+  it("a read that has not seen the bid yet is retried until one has", async () => {
+    const { result } = renderLive(null);
+    await sendLive("ready", control("40"));
+    const listingReads = publicReads();
+    // The listing service has not caught up with the event yet.
+    service.listing = notMet(1, T1);
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    expect(result.current.listing.reserve_met).toBe(false);
+
+    service.listing = met(2, "2026-12-16T09:30:09+00:00");
+    await advanceHealthy(RECOVERY_DELAYS_MS[0]);
+    expect(result.current.listing.reserve_met).toBe(true);
+    expect(publicReads()).toBe(listingReads + 2);
+    await advanceHealthy(30_000);
+    expect(publicReads()).toBe(listingReads + 2);
+  });
+
+  it("a failed reserve read is retried, a bounded number of times", async () => {
+    const { result } = renderLive(null);
+    await sendLive("ready", control("40"));
+    service.publicDown = true;
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    const afterFailure = publicReads();
+    await advanceHealthy(RECOVERY_DELAYS_MS[0]);
+    expect(publicReads()).toBe(afterFailure + 1);
+
+    service.publicDown = false;
+    service.listing = met(2);
+    await advanceHealthy(RECOVERY_DELAYS_MS[1]);
+    expect(result.current.listing.reserve_met).toBe(true);
+    expect(publicReads()).toBe(afterFailure + 2);
+  });
+});
+
+describe("standing settled before bidding (056 Demo G, B: leader)", () => {
+  it("a fresh page of the leader is unsettled until the authorized read answers, then leading", async () => {
+    service.myBids = myBids(service.listing, { leading: true });
+    service.holdPrivateReads = true;
+    const { result } = renderLive();
+    await settle();
+    expect(result.current.standingSettled).toBe(false);
+    expect(result.current.standing).toBeNull();
+
+    await releaseHeld();
+    expect(result.current).toMatchObject({ standingSettled: true, standing: "leading" });
+  });
+
+  it("'no bid' is settled; unknown is not", async () => {
+    service.holdPrivateReads = true;
+    const { result } = renderLive();
+    await settle();
+    expect(result.current.standingSettled).toBe(false);
+    await releaseHeld();
+    expect(result.current).toMatchObject({ standingSettled: true, standing: null });
+  });
+
+  it("another bid makes it unsettled until the viewer's bids are read for the new count", async () => {
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    expect(result.current.standingSettled).toBe(true);
+
+    service.holdPrivateReads = true;
+    service.myBids = myBids(listingAt(2, T0), { leading: false });
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    expect(result.current.standingSettled).toBe(false);
+    await releaseHeld();
+    expect(result.current).toMatchObject({ standingSettled: true, standing: "outbid" });
+  });
+
+  it("a failed read stays unsettled and its retry settles it", async () => {
+    service.privateDown = true;
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    expect(result.current.standingSettled).toBe(false);
+
+    service.privateDown = false;
+    await act(() => vi.advanceTimersByTimeAsync(RECOVERY_DELAYS_MS[0]));
+    expect(result.current).toMatchObject({ standingSettled: true, standing: null });
+  });
+
+  it("a page of bids that cannot place this listing settles it, at that count only", async () => {
+    service.myBids = { items: [], total: 101 };
+    const { result } = renderLive();
+    await sendLive("ready", control("40"));
+    expect(result.current).toMatchObject({ standingSettled: true, standing: null });
+
+    service.holdPrivateReads = true;
+    await sendLive("bid.accepted", bidEvent(2, { cursor: "41" }));
+    expect(result.current.standingSettled).toBe(false);
+    await releaseHeld();
+    expect(result.current.standingSettled).toBe(true);
+  });
+
+  it("an answer for the previous account does not settle the next one", async () => {
+    service.holdPrivateReads = true;
+    const initial = { listing: service.listing, bids: service.bids };
+    const { result, rerender } = renderLive();
+    await settle();
+    const lateForBuyer = held;
+    held = [];
+    sessionUser = { id: "buyer-2", display_name: "Dana", locale: "he" };
+    rerender({ initial });
+    await settle();
+    for (const release of lateForBuyer) release();
+    await settle();
+    expect(result.current.standingSettled).toBe(false);
+    await releaseHeld();
+    expect(result.current.standingSettled).toBe(true);
+  });
+
+  it("guests and the seller have nothing to wait for", () => {
+    expect(renderLive(null).result.current.standingSettled).toBe(true);
+    expect(renderLive(SELLER).result.current.standingSettled).toBe(true);
+  });
+});

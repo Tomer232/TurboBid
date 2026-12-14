@@ -10,6 +10,7 @@ import { liveFeed, type FeedStatus } from "@/lib/live/feed";
 import { allowsNewAttempt, decideRecovery, unverified, type BidRecovery } from "./bid-recovery";
 import {
   confirmedStanding,
+  isStandingSettled,
   needsStandingCheck,
   standingFromMyBids,
   standingFromOwnBid,
@@ -58,6 +59,11 @@ export interface LiveListing {
   /** The signed-in viewer's confirmed standing; null for a guest, the seller, a viewer who
    * has not bid, while a newer bid is being checked, and while the check cannot be read. */
   standing: BidStanding | null;
+  /** False while a signed-in bidder's standing at the current count is still unknown: not yet
+   * read, being read again after a bid, or failed. "No bid" is settled. A complete page of
+   * the viewer's bids that cannot place this listing (more than one page of bids) settles it
+   * too, and the service still refuses a bid from the leader. Nobody to read for: true. */
+  standingSettled: boolean;
   /** After a bid request with an unknown outcome: reads the listing, its history and then
    * the viewer's bids afresh, never joining a read already in flight, and says whether
    * another attempt may be offered. Makes no bid. Calls during one recovery share it. */
@@ -101,6 +107,8 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
   const clock = useServerClock(initialListing, setNowMs);
   // Which viewer and listing the last standing read failed for: that standing is unknown.
   const [standingFailedFor, setStandingFailedFor] = useState<string | null>(null);
+  // The auction position a read of the viewer's bids could not place this listing at.
+  const [standingInconclusiveAt, setStandingInconclusiveAt] = useState<string | null>(null);
   const standingKey = `${viewerId} ${listingId}`;
   // The auction as it stands when a standing read starts (see standingFromMyBids).
   const seenPosition = useRef<AuctionPosition>(listing);
@@ -129,11 +137,13 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
         if (!active) return;
         setStandingFailedFor(null);
         if (record !== null) dispatch({ type: "standing", record });
+        else setStandingInconclusiveAt(positionKey(viewerId, seen));
       } catch {
         // Unknown, never "no bid": retried, and read again on the next bid or tab return.
         if (active) setStandingFailedFor(standingKey);
       }
     });
+    // Also the reserve's read after a bid from the feed, which does not carry it.
     const readFacts = coalesced(async () => {
       try {
         const fresh = await getListing(listingId);
@@ -218,6 +228,9 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
   const refresh = useCallback(async () => {
     await reads.current?.refresh();
   }, []);
+  const refreshFacts = useCallback(async () => {
+    await reads.current?.refreshFacts();
+  }, []);
   const checkStanding = useCallback(async () => {
     await reads.current?.checkStanding();
   }, []);
@@ -259,6 +272,14 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
     const refresher = setInterval(() => void reads.current?.refreshFacts(), FACTS_REFRESH_MS);
     return () => clearInterval(refresher);
   }, [connection]);
+
+  // Until a listing read has seen the latest bid, "not met" may be out of date; "met" cannot be.
+  const reserveCheckDue =
+    isLive && listing.has_reserve && listing.reserve_met !== true && state.reserveReadAt < listing.bid_count;
+  useEffect(() => {
+    if (reserveCheckDue) void refreshFacts();
+  }, [reserveCheckDue, listing.bid_count, refreshFacts]);
+  useRetryWhileDue(reserveCheckDue, refreshFacts);
 
   const standingCheckDue = needsStandingCheck(state.standing, listing, viewerId);
   useEffect(() => {
@@ -305,6 +326,9 @@ export function useLiveListing(initialListing: ListingDetailOut, initialBids: Bi
     stale: failedRefreshes >= STALE_AFTER_FAILURES,
     pulse,
     standing: confirmedStanding(state.standing, listing, viewerId),
+    standingSettled:
+      isStandingSettled(state.standing, listing, viewerId) ||
+      (viewerId !== null && standingInconclusiveAt === positionKey(viewerId, listing)),
     recoverBid,
     canBidAfter,
   };
@@ -316,6 +340,10 @@ interface Reads {
   checkStanding: () => Promise<void>;
   refreshFacts: () => Promise<void>;
   recoverBid: () => Promise<BidRecovery>;
+}
+
+function positionKey(viewerId: string, position: AuctionPosition): string {
+  return `${viewerId} ${position.id} ${position.bid_count} ${position.status}`;
 }
 
 /** While `due`, calls `retry` after each of `RECOVERY_DELAYS_MS` in turn, until it is no

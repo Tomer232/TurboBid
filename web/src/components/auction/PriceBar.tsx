@@ -70,6 +70,8 @@ interface PlaceBidProps {
   block: BidBlock | null;
   /** 056 Demo B: a returned bid's check is running, failed or found the car gone or closed. */
   awaitingCheck: boolean;
+  /** 056 Demo G: the viewer's standing at the current count is not known yet. */
+  awaitingStanding: boolean;
   /** The notice that says why, once there is one. */
   noticeId: string | undefined;
   expanded: boolean;
@@ -82,8 +84,18 @@ interface PlaceBidProps {
  * bid with for the seller. 056 Demo B: the visitor's way back keeps the bid it saw (the minimum)
  * and reopens it here for review after sign-in; "Choose amount" opens the panel to keep another
  * amount instead. 056 Demo G: disabled while the bar says why, and while the returned bid's
- * check has not found the car still taking bids. */
-function PlaceBid({ listing, block, awaitingCheck, noticeId, expanded, onToggle, chooseAmountRef }: PlaceBidProps) {
+ * check has not found the car still taking bids, and until the viewer's own bids say they do
+ * not already lead. */
+function PlaceBid({
+  listing,
+  block,
+  awaitingCheck,
+  awaitingStanding,
+  noticeId,
+  expanded,
+  onToggle,
+  chooseAmountRef,
+}: PlaceBidProps) {
   const t = useTranslations("auction");
   const locale = useLocale();
   const { user } = useSession();
@@ -118,7 +130,8 @@ function PlaceBid({ listing, block, awaitingCheck, noticeId, expanded, onToggle,
     <Button
       type="button"
       className={PLACE_BID}
-      disabled={block !== null || awaitingCheck}
+      disabled={block !== null || awaitingCheck || awaitingStanding}
+      aria-busy={awaitingStanding}
       aria-expanded={expanded}
       aria-controls={PANEL_ID}
       aria-describedby={noticeId}
@@ -195,7 +208,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
   const authText = useTranslations("auth");
   const formats = useFormats();
   const live = useLiveListing(initialListing, initialBids);
-  const { listing, bids, nowMs, hasEnded, refresh, readFresh, applyBid, pulse, standing } = live;
+  const { listing, bids, nowMs, hasEnded, refresh, readFresh, applyBid, pulse, standing, standingSettled } = live;
   const announced = useAnnouncedPrice(pulse);
   const { user } = useSession();
   const [panel, setPanel] = useState<Panel>(null);
@@ -211,6 +224,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
   const left = isLive && listing.ends_at ? timeLeft(listing.ends_at, nowMs) : null;
   const block = isLive ? bidBlock(hasEnded, listing.minimum_bid, standing) : null;
   const awaitingCheck = blocksStaleBid(returnNotice, checkingReturn);
+  const awaitingStanding = isLive && !standingSettled;
   // Kept mounted while the panel is closed, so a typed amount and an unsettled bid survive.
   const canHoldBidForm = isLive && user !== undefined && user !== null && user.id !== listing.seller.id;
   const choosingGuestAmount = isLive && user === null && block === null && panel === "bid";
@@ -322,6 +336,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
               listing={listing}
               block={block}
               awaitingCheck={awaitingCheck}
+              awaitingStanding={awaitingStanding}
               noticeId={awaitingCheck && returnNotice !== null ? RETURN_NOTICE_ID : undefined}
               expanded={panel === "bid"}
               onToggle={() => toggle("bid")}
@@ -362,6 +377,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
               minimumBid={listing.minimum_bid}
               bidCount={listing.bid_count}
               blocked={block !== null || awaitingCheck}
+              awaitingStanding={awaitingStanding}
               returnedAmount={returnedBid}
               onBidPlaced={onBidPlaced}
               recoverBid={live.recoverBid}
