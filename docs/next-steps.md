@@ -19,12 +19,14 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-**Current base** · Local `integrate/demo-batch-4` is at `442ec8d`. [059F](specs/059/f-private-drafts.md) builds on `56ec905`, which has the same server contract and migration 0037. Review F, then combine with batch 4. Verify the combined web tree matches `442ec8d` and the services match the reviewed F head before assigning J2. [Evidence](059-progress.md).
+**Current base** · Local `integrate/demo-batch-5` is at `5b8107f`. Web matches `442ec8d` and services match `b4be070`. The [gallery service and browser](specs/056/J2-gallery-gate.md#batch-6-ownership-and-shared-interface) started separately from this revision using the same interface at `769f0ca`. [Evidence](059-progress.md).
 
 | Owner | Remaining acceptance |
 |---|---|
 | 059E | Accepted locally at `442ec8d`. Preserve per-language edits and legacy titles through intake and promotion. Repeat the bilingual cases when the chat preview changes. |
-| 059F | Corrections underway on `cc880b2`. [Private intake](specs/059/f-private-drafts.md) needs retry protection for both 200 responses, idle expiry, independent description edits, response contracts and a populated upgrade check. Leave new writes off. Recheck with batch 4 before J2. |
+| 059F | [Private intake](specs/059/f-private-drafts.md) accepted at `5b8107f` with 148 focused passes. Keep writes off until file handoff and chat recovery work. Preserve the original destination on replay and return 404 if it was deleted. |
+| J2 service | In progress. Check migration 0039, worker retries, plate and reference decisions, private bytes, legacy and live edits, and the submission gate. Keep reviews off by default. |
+| J2 browser | In progress. Verify both seller flows in Hebrew and English. Compare mock responses with service fixtures and repeat combined journeys before 059G and 061D. |
 | B server | Accepted locally at `a0878fb`. All four registration races, the same-subject control and the registry reader passed on `8b9a9f1`. The fresh database log recorded zero email constraint errors or fixture addresses. B4 remains deferred. |
 | B browser | Accepted `47d5915` and `e0f17a4` together on `c994fed`. Standard build, 135 unit and 62 Chromium checks passed. Keep one notice before both registration actions and retain the email description through 061G. |
 | F2 | Accepted locally at `114f598`. All 62 independent lifecycle, load, cleanup and replay checks passed. Preserve prompt shutdown during pruning. |
@@ -89,7 +91,7 @@ Each table row is a batch. Each linked spec gets one owner. Use the sequence bel
 | 3 | [Demo B · Google and email](specs/056/B-google.md) B1–4. Identity, return intent, config and web. | — | B owns auth and session. |
 | 4 | [059E · Title](specs/059/e-automatic-title.md) E1–4. Registry default, optional per-language override, legacy migration. | — | E owns every display consumer. |
 | 5 | [059F · Private intake](specs/059/f-private-drafts.md) F1–5. Listing persistence and contract fixtures only. | — | 061C moved to batch 2. Carry the accepted controls forward. |
-| 6 | [Demo J2 · Gallery gate](specs/056/J2-gallery-gate.md) J2.1–4. Listing, worker, owner status, legacy clients and public readers. | — | J2 owns photo status UI. |
+| 6 | [Demo J2 · Gallery gate](specs/056/J2-gallery-gate.md) J2.1–4. Listing, worker, owner status, legacy clients and public readers. | — | J2 in parallel. Both seller galleries, bilingual actions, retry, order, cover and mock responses. |
 | 7 | [059G · Draft files](specs/059/g-draft-files.md) G1–5. Intake upload and handoff in listing and worker. | — | [061D · Shared components](specs/061/D-shared.md) U3.1–3. Retain the current nav until I cutover. |
 | 8 | [Demo D · Guest answers](specs/056/D-guest-questions.md) D1–5. Private preview, confirmed authenticated publication and relay. | — | D owns questions and conversation. |
 | 9 | — | — | [056 · Seller wording](specs/056-seller-view-of-forwarded-questions.md) AC1–7. Seller locale on both surfaces. |

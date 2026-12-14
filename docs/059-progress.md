@@ -17,6 +17,15 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Batch 5 accepted locally and batch 6 started
+
+Local `integrate/demo-batch-5` at `5b8107f4c8a26311838a38a7e40b4f1298eaca6a` combines the title editor at `442ec8d` with corrected [private intake](specs/059/f-private-drafts.md) at `b4be07002c63af0579f21ba7591f1f71b722b430`. Tree `f1785337e3c8a1949efa14aa87d93620e737472d` matches the exact archive tested. Web matches the editor parent and services match the intake parent. Only web and the title fragment differ from the intake parent. Planning history stays separate.
+
+- **Builder evidence** · 18 of 27 added cases failed on the earlier code, including a historic upgrade case that needed fixture corrections. The corrected draft suites passed 89 tests. The wider affected run passed 297, including the populated upgrade, historic reads, submission and deletion.
+- **Independent checks** · A fresh local archive with isolated PostgreSQL 16, pgvector and mocked providers passed 148 focused tests in 218 seconds. These covered titles, draft starts and edits, cleanup and migrations 0037 and 0038. The run excluded 25 unrelated cases and emitted one Pydantic deprecation warning. Listing OpenAPI matched and all 78 changelog fragments passed.
+- **Replay and privacy** · A start and resume now left two receipts. Deletion returned 204 with private, no-store caching. Both an original create retry and a resume retry returned 404 after deletion. Starting a replacement then retrying the old operation left exactly one intake. Both resume paths returned 409 for another plate while the original existed. Once deleted, the destination takes precedence and the retry returns 404 even with a changed plate. This avoids retaining a searchable plate digest. Updating English preserved Hebrew. An idle sweep after 25 hours removed all 11 receipts in the independent probe.
+- **Batch 6** · Two Opus 5.5 medium Builders started on the same accepted revision in isolated checkouts using [J2](specs/056/J2-gallery-gate.md) at `769f0ca`. One owns listing, worker, migration, contract and fixtures. The other owns both seller views, catalogues, browser tests and mock. Check their responses against each other and repeat the combined journeys before 059G and 061D. Intake writes stay disabled by default. Real-image approval and timing remain open. No push, PR, deployment or live provider calls.
+
 ### 14 December · Batch 5 review and corrections
 
 The 059F Builder reported 1,756 local passes across listing and common at `cc880b246b9c4efd70dd2003b6761e53c46b9471`. The initial implementation had no failing baseline run. A clean merge preview with `442ec8d` produced tree `c2b172c915e32d032a59980756b51d434b4563b7`. Web matched batch 4 exactly. Services matched F exactly. Only the E fragment and web differed from F. The combined tree is a test candidate. Batch 4 remains the accepted base.
