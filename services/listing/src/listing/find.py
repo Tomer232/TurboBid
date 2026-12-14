@@ -69,6 +69,7 @@ from listing.schemas import (
     FindIn,
     FindOut,
     FindPreferences,
+    FindPurpose,
     FindResultOut,
     FindWatch,
     UnsupportedRequest,
@@ -319,11 +320,11 @@ def find_unavailable() -> ProblemError:
     )
 
 
-def filters_from_agent(agent: AgentClient, text: str) -> FindFiltersResult:
+def filters_from_agent(agent: AgentClient, text: str, purpose: FindPurpose) -> FindFiltersResult:
     """FB-8: agent-service's 503 and 502 both reach the visitor as 503 find_unavailable, as
     does a search that finds every model slot taken (056 Demo A)."""
     try:
-        return agent.find_filters(text)
+        return agent.find_filters(text, purpose)
     except AgentUnavailable as exc:
         raise find_unavailable() from exc
 
@@ -426,7 +427,7 @@ def answer_find_request(
 ) -> FindOut:
     """Everything after the limit: the filters, the candidates, the ranking, the results."""
     agent: AgentClient = request.app.state.agent_client
-    wanted, sports = interpret(agent, body.text)
+    wanted, sports = interpret(agent, body.text, body.purpose)
     if body.purpose == "watch":
         return answer_watch_request(body.text, wanted, sports, db, find_request)
 
@@ -485,9 +486,12 @@ def answer_find_request(
     )
 
 
-def interpret(agent: AgentClient, text: str) -> tuple[FindFiltersResult, SportsRequest | None]:
+def interpret(
+    agent: AgentClient, text: str, purpose: FindPurpose
+) -> tuple[FindFiltersResult, SportsRequest | None]:
     """The one parse of the words: the local registry rules first, then the filter model
-    for whatever words they leave, unless the sports rules cover them all."""
+    for whatever words they leave, unless the sports rules cover them all. A watch's
+    purpose goes with them, so agent-service keeps none of its words (056I)."""
     registry = find_registry.extract(text)
     remaining = registry.remaining
     sports = sports_request_of(remaining)
@@ -495,7 +499,7 @@ def interpret(agent: AgentClient, text: str) -> tuple[FindFiltersResult, SportsR
         # Local rules cover the whole request, leaving no free words to rank.
         wanted = FindFiltersResult(filters=FindFilters(), query="", language=request_language(text))
     else:
-        wanted = filters_from_agent(agent, remaining)
+        wanted = filters_from_agent(agent, remaining, purpose)
     if registry.mixed_alternatives:
         wanted.unsupported.append(UnsupportedRequest(topic="combined_alternatives", required=True))
     if registry.required:

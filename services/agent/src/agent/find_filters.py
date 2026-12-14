@@ -5,6 +5,11 @@ request's `language` and its `intent` (spec 024 SA-1). The model sees only the v
 text (NF-24), and its reply can only ever become F-1 values, each validated here (NF-25).
 Nothing is stored in the database; a validated parse is remembered in memory for ten
 minutes, so the same words again make no model call (`query_cache`).
+
+A `watch` parse (056I) keeps none of the visitor's words: its trace holds a placeholder in
+place of the words, the prompt and the reply, it is never remembered or answered from
+memory, and its logs carry no reply values. It is still one trace with the generation's
+model, tokens and status.
 """
 
 from __future__ import annotations
@@ -33,6 +38,7 @@ from agent.schemas import (
     FindFilters,
     FindFiltersIn,
     FindFiltersOut,
+    FindPurpose,
     Fuel,
     Gearbox,
     Intent,
@@ -51,6 +57,8 @@ EFFORT = "low"
 LANGUAGES = {language.value for language in Language}
 # Reply keys that are not F-1 filters.
 NOT_FILTERS = {"query", "language", "intent", *EXTRA_REPLY_PROPERTIES}
+# 056I: what a watch's trace shows in place of its words; listing-service stores the same.
+WATCH_PLACEHOLDER = "[watch]"
 
 
 def _any_of(values: type[StrEnum]) -> dict[str, Any]:
@@ -101,11 +109,16 @@ def fill_find_filters(body: FindFiltersIn, request: Request) -> FindFiltersOut:
     """Fill the F-1 filters from the visitor's words with one model call (FA-1 to FA-5)."""
     state = request.app.state
     bedrock: BedrockClient = state.bedrock
+    watch = body.purpose == FindPurpose.watch
     # FA-4: one trace per request, a remembered parse included; no user id reaches Langfuse.
-    trace = bedrock.tracer.start_trace("find_filters", input_data=body.text)
+    trace = bedrock.tracer.start_trace(
+        "find_filters",
+        input_data=WATCH_PLACEHOLDER if watch else body.text,
+        metadata={"purpose": FindPurpose.watch.value} if watch else None,
+    )
     cache: ExpiringCache[FindFiltersOut] = state.find_filters_cache
     cache_key = (state.find_model_id, query_key(body.text))
-    remembered = cache.get(cache_key)
+    remembered = None if watch else cache.get(cache_key)
     if remembered is not None:
         _end_trace(bedrock, trace, remembered, cache="hit")
         return remembered
@@ -116,6 +129,8 @@ def fill_find_filters(body: FindFiltersIn, request: Request) -> FindFiltersOut:
         reply_schema=REPLY_SCHEMA,
         max_tokens=MAX_OUTPUT_TOKENS,
         effort=EFFORT,
+        trace_content=not watch,
+        trace_input={"system": SYSTEM_PROMPT, "request": WATCH_PLACEHOLDER} if watch else None,
     )
     try:
         reply = bedrock.ask_json(call, trace, "fill filters")
@@ -132,12 +147,16 @@ def fill_find_filters(body: FindFiltersIn, request: Request) -> FindFiltersOut:
             headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
         ) from exc
 
-    result = find_filters_of_reply(reply.output)
+    result = find_filters_of_reply(reply.output, log_values=not watch)
     if result is None:
-        bedrock.tracer.end(trace, output=reply.output, error="find_model_invalid")
+        output = None if watch else reply.output
+        bedrock.tracer.end(trace, output=output, error="find_model_invalid")
         raise ProblemError(
             502, "find_model_invalid", "The model's reply did not follow the filter schema."
         )
+    if watch:
+        _end_watch_trace(bedrock, trace, result)
+        return result
     # A `sell` request talks about the visitor's own car: it is no search to repeat.
     if result.intent == Intent.find:
         cache.put(cache_key, result)
@@ -151,6 +170,22 @@ def _end_trace(bedrock: BedrockClient, trace: Any, result: FindFiltersOut, cache
         trace,
         output=result.model_dump(mode="json", exclude_unset=True),
         metadata={"cache": cache},
+    )
+
+
+def _end_watch_trace(bedrock: BedrockClient, trace: Any, result: FindFiltersOut) -> None:
+    """A watch's filter values and `query` can echo its words, so its trace keeps only
+    which filters were read, in what language, and how many were dropped."""
+    filled = result.filters.model_dump(exclude_none=True)
+    bedrock.tracer.end(
+        trace,
+        output={
+            "filters": sorted(filled),
+            "language": result.language.value,
+            "intent": result.intent.value,
+            "dropped": len(result.dropped),
+        },
+        metadata={"cache": "off"},
     )
 
 
@@ -204,9 +239,12 @@ def _decode_conditions(raw: Any) -> dict[str, Any] | None:
     return fields
 
 
-def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | None:
+def find_filters_of_reply(
+    output: dict[str, Any] | None, *, log_values: bool = True
+) -> FindFiltersOut | None:
     """FA-3: the reply's filters, without any whose value fails F-1. None when the reply is
-    not a JSON object with a string `query` and a known `language`."""
+    not a JSON object with a string `query` and a known `language`. `log_values` False
+    keeps the reply's values out of the logs."""
     if output is None:
         return None
     query = output.get("query")
@@ -216,7 +254,7 @@ def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | Non
     conditions = _decode_conditions(output.get("conditions"))
     if conditions is None:
         return None
-    interpretation = interpretation_of_reply(conditions)
+    interpretation = interpretation_of_reply(conditions, log_values=log_values)
     # A null filter is the same as an absent one. A number from `bounds` wins over the same
     # F-1 field given directly, as a reply from before spec 050.2 would give it.
     filter_values = {
@@ -228,7 +266,8 @@ def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | Non
         if _is_valid_filter(name, value):
             kept[name] = value
         else:
-            log.warning("find filter dropped", extra={"field": name, "value": value})
+            details = {"field": name} | ({"value": value} if log_values else {})
+            log.warning("find filter dropped", extra=details)
             dropped.append(DroppedFilter(field=name, value=value))
     # A malformed hard filter must never become a broader search (048 S3).
     if dropped and not any(item.required for item in interpretation.unsupported):
@@ -239,19 +278,19 @@ def find_filters_of_reply(output: dict[str, Any] | None) -> FindFiltersOut | Non
         filters=FindFilters.model_validate(kept),
         query=query,
         language=Language(language),
-        intent=intent_of_reply(output.get("intent")),
+        intent=intent_of_reply(output.get("intent"), log_values=log_values),
         dropped=dropped + interpretation.dropped,
         **interpretation.spec_050_fields(),
     )
 
 
-def intent_of_reply(value: Any) -> Intent:
+def intent_of_reply(value: Any, *, log_values: bool = True) -> Intent:
     """SA-1: a missing or unknown intent is `find`, so the route is never less reliable
     than it was before the intent existed."""
     try:
         return Intent(value)
     except ValueError:
-        log.warning("find intent unknown", extra={"value": value})
+        log.warning("find intent unknown", extra={"value": value} if log_values else {})
         return Intent.find
 
 

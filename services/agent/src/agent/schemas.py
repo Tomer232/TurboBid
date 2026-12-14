@@ -445,8 +445,17 @@ class Gearbox(enum.StrEnum):
     manual = "manual"
 
 
+class FindPurpose(enum.StrEnum):
+    """056I: what the words are parsed for. A `watch` parse keeps no words: none reach
+    Langfuse, the shared parse cache or the logs."""
+
+    search = "search"
+    watch = "watch"
+
+
 class FindFiltersIn(RequestModel):
     text: Annotated[StrictStr, Field(min_length=1, max_length=500)]
+    purpose: FindPurpose = FindPurpose.search
 
 
 class FindFilters(RequestModel):
