@@ -79,24 +79,32 @@ interface GoogleButtonProps {
   onProblem?: (problem: Problem) => void;
   /** "or" under the button, before an email form; gone with the button when Google is off. */
   withDivider?: boolean;
+  /** Whether to explain the confirmation email a new account gets. Off where the page already
+   * says it; never shown for linking, which creates no account. */
+  registrationNotice?: boolean;
 }
 
-/** Whether to start Google at all: not before the session check answers, not when its header
- * says Google is off, and not when the check failed (email stays). A missing header (an older
- * server) leaves the challenge to find out. */
-function useGoogleWanted(): "wait" | "start" | "off" {
+/** Whether to offer Google at all: only once the session check has answered with
+ * `X-Google-Sign-In: enabled`. A pending or failed check, a missing or unrecognized header and
+ * a disabled one all leave email alone on the page. */
+function useGoogleOffered(): boolean {
   const { user, unavailable, googleSignIn } = useSession();
-  if (unavailable || googleSignIn === "disabled") return "off";
-  if (user === undefined) return "wait";
-  return "start";
+  return !unavailable && user !== undefined && googleSignIn === "enabled";
 }
 
 /** 056 Demo B, AUTH-1, AUTH-3: Continue with Google, in the page's language. Each attempt gets
  * its own single-use challenge, and Google's answer to it is sent once. Closing Google's window
  * changes nothing; a failure, an outage or a slow start or answer leaves a way to try again
- * after ten seconds, and email sign-in always stays beside it. When Google sign-in is off the
- * button is not shown, its script is not loaded and no challenge is asked for. */
-export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withDivider = false }: GoogleButtonProps) {
+ * after ten seconds, and email sign-in always stays beside it. Unless the session check said
+ * Google is enabled, the button is not shown, its script is not loaded and no challenge is
+ * asked for. */
+export function GoogleButton({
+  purpose = "sign_in",
+  onSignedIn,
+  onProblem,
+  withDivider = false,
+  registrationNotice = true,
+}: GoogleButtonProps) {
   const t = useTranslations("auth");
   const locale = useLocale();
   const slot = useRef<HTMLDivElement>(null);
@@ -104,14 +112,14 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
   const [state, setState] = useState<State>({ kind: "starting" });
   const [attempt, setAttempt] = useState(0);
   const embedded = useSyncExternalStore(neverChanges, isEmbeddedBrowser, () => false);
-  const wanted = useGoogleWanted();
+  const offered = useGoogleOffered();
 
   useEffect(() => {
     callbacks.current = { onSignedIn, onProblem };
   });
 
   useEffect(() => {
-    if (wanted !== "start") return;
+    if (!offered) return;
     let active = true;
     let sent = false;
     // Until the button is drawn, and while Google's answer is on its way.
@@ -149,6 +157,8 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
         if (active) setState(problem.code === "provider_unavailable" ? { kind: "off" } : { kind: "problem", problem });
         return;
       }
+      // Left or turned off while the challenge was on its way: Google's script is not wanted.
+      if (!active) return;
       let google: GoogleIdentity;
       try {
         google = await loadGoogleIdentity();
@@ -184,9 +194,9 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
       abort.abort();
       clearTimeout(slowTimer);
     };
-  }, [wanted, locale, purpose, attempt]);
+  }, [offered, locale, purpose, attempt]);
 
-  if (wanted === "off" || state.kind === "off") return null;
+  if (!offered || state.kind === "off") return null;
   function retry() {
     setState({ kind: "starting" });
     setAttempt((count) => count + 1);
@@ -198,6 +208,9 @@ export function GoogleButton({ purpose = "sign_in", onSignedIn, onProblem, withD
   );
   return (
     <div className="flex flex-col gap-2" data-testid="google-sign-in">
+      {purpose === "sign_in" && registrationNotice && state.kind !== "blocked" && (
+        <p className="type-body-sm text-ink-muted">{t("google_registration_notice")}</p>
+      )}
       <div ref={slot} className="min-h-10" hidden={state.kind === "blocked" || state.kind === "problem"} />
       <div role="status" className="type-body-sm text-ink-muted">
         {state.kind === "sending" && t("google_sending")}

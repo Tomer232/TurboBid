@@ -95,7 +95,7 @@ function HomeView({ children }: { children: ReactNode }) {
     return Boolean(user);
   }
 
-  useReturnedIntent("sell", "/", {
+  const keepForAccount = useReturnedIntent("sell", "/", {
     onReturned(redeemed) {
       if (redeemed.kind === "expired") {
         setNotice({ kind: "return_expired" });
@@ -111,7 +111,9 @@ function HomeView({ children }: { children: ReactNode }) {
     },
   });
 
+  /** Google's window signed the visitor in here: the words stay in the bar, now the account's. */
   function signedInWithGoogle(signedIn: UserOut) {
+    keepForAccount(signedIn.id);
     setUser(signedIn);
     setNotice({ kind: "returned" });
   }

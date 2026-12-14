@@ -250,20 +250,25 @@ class SignInChallenge(Base):
 
 class ReturnIntent(Base):
     """056 Demo B: the one protected action a guest chose before signing in, kept for ten
-    minutes and returned once to the same browser. Only the handle's hash is stored."""
+    minutes and returned once to the same browser and the first account that signs in
+    there. Only the handle's hash is stored."""
 
     __tablename__ = "return_intents"
     __table_args__ = (
         CheckConstraint(
             "action IN ('sell', 'bid', 'publish_question', 'contact_seller')", name="action"
         ),
-        Index("ix_return_intents_browser_key", "browser_key"),
+        UniqueConstraint("browser_key"),
         Index("ix_return_intents_expires_at", "expires_at"),
         {"schema": LISTING_SCHEMA},
     )
 
     handle_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     browser_key: Mapped[str] = mapped_column(String(64))
+    # Null until the first successful sign-in in this browser.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id", ondelete="CASCADE")
+    )
     action: Mapped[str] = mapped_column(String(24))
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

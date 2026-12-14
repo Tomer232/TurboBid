@@ -17,11 +17,11 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 from listing.db import make_engine, make_sessionmaker
-from listing.guest_quota_cleanup import (
+from listing.expired_rows import (
     CLEANUP_BATCH,
     CLEANUP_INTERVAL_SECONDS,
     RETENTION,
-    GuestQuotaCleaner,
+    ExpiredRowCleaner,
     forget_all_expired,
 )
 from listing.models import GuestQuotaEvent
@@ -125,8 +125,9 @@ def test_a2_a_backlog_larger_than_one_batch_goes_in_bounded_transactions(
         event.remove(cleaner_engine, "after_cursor_execute", record_delete)
 
     assert deleted == backlog
-    assert deletes == [CLEANUP_BATCH, CLEANUP_BATCH, 50]  # one batch per statement
-    assert len(commits) == 3  # and per transaction
+    # One batch per statement, then one empty pass each over challenges and intents.
+    assert deletes == [CLEANUP_BATCH, CLEANUP_BATCH, 50, 0, 0]
+    assert len(commits) == 5  # and per transaction
     assert row_count(engine) == 1
     assert cleaner_engine.pool.checkedout() == 0
 
@@ -153,7 +154,7 @@ def test_a2_while_idle_the_cleaner_keeps_pruning_without_holding_a_connection(
     between_passes: list[int] = []
 
     async def scenario() -> None:
-        cleaner = GuestQuotaCleaner(make_sessionmaker(cleaner_engine), clock, interval)
+        cleaner = ExpiredRowCleaner(make_sessionmaker(cleaner_engine), clock, interval)
         cleaner.start()
         await asyncio.sleep(interval / 2)
         between_passes.append(cleaner_engine.pool.checkedout())
@@ -175,21 +176,21 @@ def test_a2_while_idle_the_cleaner_keeps_pruning_without_holding_a_connection(
 def test_a2_a_failed_pass_is_logged_and_the_next_one_recovers(
     engine, cleaner_engine, clock, caplog
 ):
-    caplog.set_level(logging.INFO, logger="listing.guest_quota")
+    caplog.set_level(logging.INFO, logger="listing.expired_rows")
     now = clock()
     add_rows(engine, now - timedelta(hours=3), count=5)
     sessions = FailingOnce(make_sessionmaker(cleaner_engine))
 
     async def scenario() -> None:
-        cleaner = GuestQuotaCleaner(sessions, clock, 0.05)  # type: ignore[arg-type]
+        cleaner = ExpiredRowCleaner(sessions, clock, 0.05)  # type: ignore[arg-type]
         cleaner.start()
         assert await asyncio.to_thread(wait_until, lambda: row_count(engine) == 0, 5)
         await cleaner.stop()
 
     asyncio.run(scenario())
 
-    failed = [r for r in caplog.records if r.getMessage() == "guest quota cleanup failed"]
-    cleaned = [r for r in caplog.records if r.getMessage() == "guest quota cleanup"]
+    failed = [r for r in caplog.records if r.getMessage() == "expired row cleanup failed"]
+    cleaned = [r for r in caplog.records if r.getMessage() == "expired row cleanup"]
     assert [r.error for r in failed] == ["ConnectionError"]
     assert sum(r.deleted for r in cleaned) == 5
     assert cleaner_engine.pool.checkedout() == 0
@@ -197,7 +198,7 @@ def test_a2_a_failed_pass_is_logged_and_the_next_one_recovers(
 
 def test_a2_shutdown_is_prompt_while_the_cleaner_sleeps(cleaner_engine, clock):
     async def scenario() -> float:
-        cleaner = GuestQuotaCleaner(make_sessionmaker(cleaner_engine), clock)  # 10 min
+        cleaner = ExpiredRowCleaner(make_sessionmaker(cleaner_engine), clock)  # 10 min
         cleaner.start()
         await asyncio.sleep(0.2)  # the startup pass is done; the cleaner sleeps
         started = time.monotonic()

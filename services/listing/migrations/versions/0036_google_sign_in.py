@@ -65,6 +65,14 @@ def upgrade() -> None:
         "return_intents",
         sa.Column("handle_hash", sa.String(64), primary_key=True),
         sa.Column("browser_key", sa.String(64), nullable=False),
+        sa.Column(
+            "user_id",
+            sa.UUID(),
+            sa.ForeignKey(
+                "listing.users.id", name="fk_return_intents_user_id_users", ondelete="CASCADE"
+            ),
+            nullable=True,
+        ),
         sa.Column("action", sa.String(24), nullable=False),
         sa.Column("payload", JSONB(), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
@@ -72,10 +80,8 @@ def upgrade() -> None:
             "action IN ('sell', 'bid', 'publish_question', 'contact_seller')",
             name=op.f("ck_return_intents_action"),
         ),
+        sa.UniqueConstraint("browser_key", name="uq_return_intents_browser_key"),
         schema="listing",
-    )
-    op.create_index(
-        "ix_return_intents_browser_key", "return_intents", ["browser_key"], schema="listing"
     )
     op.create_index(
         "ix_return_intents_expires_at", "return_intents", ["expires_at"], schema="listing"

@@ -18,6 +18,7 @@ import httpx
 import jwt
 
 from listing.handoff import hash_secret
+from listing.schemas import normalized_email
 
 GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 ALGORITHM = "RS256"
@@ -134,9 +135,12 @@ def _identity(claims: dict[str, Any], nonce_hash: str) -> GoogleIdentity:
     # Google sends a boolean; older tokens sent the string "true".
     if not isinstance(email, str) or claims.get("email_verified") not in (True, "true"):
         raise InvalidCredential("no verified email")
+    usable_email = normalized_email(email)
+    if usable_email is None:
+        raise InvalidCredential("unusable email")
     return GoogleIdentity(
         subject=subject,
-        email=email.strip().lower(),
+        email=usable_email,
         name=_text_claim(claims, "name"),
         given_name=_text_claim(claims, "given_name"),
     )

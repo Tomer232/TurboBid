@@ -39,8 +39,9 @@ from listing.handoff import (
 )
 from listing.listings import add_event, utcnow
 from listing.models import SignInChallenge, User, UserIdentity
+from listing.return_intents import claim_return_intent
 from listing.schemas import GoogleChallengeIn, GoogleChallengeOut, GoogleCredentialIn, UserOut
-from listing.users import USER_CREATED, user_out
+from listing.users import USER_CREATED, register_user, user_out
 
 router = APIRouter(tags=["users"])
 logger = logging.getLogger(__name__)
@@ -83,7 +84,6 @@ def start_google_sign_in(
     if body.purpose == "link" and visitor is None:
         raise ProblemError(401, "not_authenticated", "A valid session is required.")
     now: datetime = request.app.state.clock()
-    db.execute(delete(SignInChallenge).where(SignInChallenge.expires_at <= now))
     nonce = new_secret()
     challenge = SignInChallenge(
         id=uuid.uuid4(),
@@ -120,6 +120,8 @@ def sign_in_with_google(
     nonce_hash = _redeem_challenge(db, request, body, purpose="sign_in", user_id=None)
     identity = _verified_identity(request, body.credential, client_id, nonce_hash)
     user = _account_for(db, identity, body.locale)
+    claim_return_intent(db, request, user.id)
+    db.commit()
     set_session_cookie(request, response, user.id)
     return user_out(user)
 
@@ -246,27 +248,22 @@ def _account_for(db: Session, identity: GoogleIdentity, locale: str) -> User:
         return user
     if db.scalar(select(User.id).where(User.email == identity.email)) is not None:
         raise _link_required()
-    user = User(
-        id=uuid.uuid4(),
+    user = register_user(
+        db,
         email=identity.email,
         display_name=display_name_for(identity, locale),
         password_hash=None,
         locale=locale,
     )
+    if user is None:  # another sign-up, by email or Google, took the address since the check
+        raise _link_required()
     now = utcnow()
-    db.add(user)
-    db.flush()
     db.add(
         UserIdentity(provider=PROVIDER, subject=identity.subject, user_id=user.id, created_at=now)
     )
     # Spec 009 NA-1: the worker subscribes the new address, once, as for an email sign-up.
     add_event(db, USER_CREATED, {"user_id": str(user.id), "request_id": get_request_id()}, now)
-    try:
-        db.commit()
-    except IntegrityError as exc:  # an email sign-up took the address meanwhile
-        db.rollback()
-        raise _link_required() from exc
-    db.refresh(user)
+    db.commit()
     return user
 
 
@@ -279,9 +276,13 @@ def _link_required() -> ProblemError:
 
 
 def display_name_for(identity: GoogleIdentity, locale: str) -> str:
-    """Google's name under the sign-up rules (U-7.a), never the email address."""
+    """Google's name under the sign-up rules (U-7.a), never the email address. A name is
+    judged whole, before it is cut to length, so no part of an address can survive."""
     for candidate in (identity.name, identity.given_name):
-        name = " ".join((candidate or "").split())[:DISPLAY_NAME_MAX].strip()
-        if len(name) >= DISPLAY_NAME_MIN and "@" not in name:
+        name = " ".join((candidate or "").split())
+        if "@" in name or not name.isprintable():
+            continue
+        name = name[:DISPLAY_NAME_MAX].strip()
+        if len(name) >= DISPLAY_NAME_MIN:
             return name
     return FALLBACK_DISPLAY_NAME[locale]

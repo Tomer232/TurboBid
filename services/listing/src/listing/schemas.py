@@ -52,8 +52,20 @@ class RequestModel(BaseModel):
 # ---------- users and sessions ----------
 
 
+EMAIL_MAX_LENGTH = 254
+
+
+def normalized_email(value: str) -> str | None:
+    """An address as accounts store it, trimmed and lower-case, or None if it is not a
+    usable address under the sign-up rules. Google addresses go through the same check."""
+    value = value.strip().lower()
+    if len(value) > EMAIL_MAX_LENGTH or not _EMAIL.match(value):
+        return None
+    return value
+
+
 class SignUpIn(RequestModel):
-    email: Annotated[StrictStr, Field(max_length=254)]
+    email: Annotated[StrictStr, Field(max_length=EMAIL_MAX_LENGTH)]
     display_name: Annotated[StrictStr, Field(min_length=2, max_length=40)]
     password: Annotated[StrictStr, Field(min_length=8, max_length=256)]
     locale: Locale = "he"
@@ -61,10 +73,10 @@ class SignUpIn(RequestModel):
     @field_validator("email")
     @classmethod
     def _email(cls, value: str) -> str:
-        value = value.strip().lower()
-        if not _EMAIL.match(value):
+        email = normalized_email(value)
+        if email is None:
             raise ValueError("invalid_email")
-        return value
+        return email
 
     @field_validator("display_name")
     @classmethod
