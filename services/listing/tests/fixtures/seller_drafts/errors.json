@@ -1,0 +1,74 @@
+[
+  {
+    "type": "urn:turbobid:problem:draft_changed",
+    "title": "Conflict",
+    "status": 409,
+    "detail": "The draft changed since you loaded it. Load it again and retry.",
+    "code": "draft_changed",
+    "request_id": "00000000-0000-4000-8000-000000000000",
+    "revision": 3
+  },
+  {
+    "type": "urn:turbobid:problem:draft_converted",
+    "title": "Conflict",
+    "status": 409,
+    "detail": "This draft is now a listing; change it there.",
+    "code": "draft_converted",
+    "request_id": "00000000-0000-4000-8000-000000000000",
+    "destination": {
+      "kind": "listing",
+      "id": "7f3c2a10-5b6e-4c1d-9a8f-0e2d4b6c8a01",
+      "status": "draft"
+    }
+  },
+  {
+    "type": "urn:turbobid:problem:draft_exists",
+    "title": "Conflict",
+    "status": 409,
+    "detail": "You already have a saved draft for this car.",
+    "code": "draft_exists",
+    "request_id": "00000000-0000-4000-8000-000000000000",
+    "destination": {
+      "kind": "intake",
+      "id": "7f3c2a10-5b6e-4c1d-9a8f-0e2d4b6c8a01"
+    }
+  },
+  {
+    "type": "urn:turbobid:problem:operation_conflict",
+    "title": "Conflict",
+    "status": 409,
+    "detail": "This operation ID was already used for another request.",
+    "code": "operation_conflict",
+    "request_id": "00000000-0000-4000-8000-000000000000"
+  },
+  {
+    "type": "urn:turbobid:problem:draft_writes_disabled",
+    "title": "Conflict",
+    "status": 409,
+    "detail": "Saving drafts is switched off.",
+    "code": "draft_writes_disabled",
+    "request_id": "00000000-0000-4000-8000-000000000000"
+  },
+  {
+    "type": "urn:turbobid:problem:draft_not_found",
+    "title": "Not Found",
+    "status": 404,
+    "detail": "No such draft.",
+    "code": "draft_not_found",
+    "request_id": "00000000-0000-4000-8000-000000000000"
+  },
+  {
+    "type": "urn:turbobid:problem:reserve_below_start",
+    "title": "Unprocessable Entity",
+    "status": 422,
+    "detail": "Some values cannot be saved. The draft is unchanged.",
+    "code": "reserve_below_start",
+    "request_id": "00000000-0000-4000-8000-000000000000",
+    "errors": [
+      {
+        "field": "starting_price",
+        "message": "reserve_below_start"
+      }
+    ]
+  }
+]

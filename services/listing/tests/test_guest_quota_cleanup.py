@@ -125,9 +125,10 @@ def test_a2_a_backlog_larger_than_one_batch_goes_in_bounded_transactions(
         event.remove(cleaner_engine, "after_cursor_execute", record_delete)
 
     assert deleted == backlog
-    # One batch per statement, then one empty pass each over challenges and intents.
-    assert deletes == [CLEANUP_BATCH, CLEANUP_BATCH, 50, 0, 0]
-    assert len(commits) == 5  # and per transaction
+    # One batch per statement, then one empty pass each over challenges, intents and
+    # seller draft receipts (059F).
+    assert deletes == [CLEANUP_BATCH, CLEANUP_BATCH, 50, 0, 0, 0]
+    assert len(commits) == 6  # and per transaction
     assert row_count(engine) == 1
     assert cleaner_engine.pool.checkedout() == 0
 

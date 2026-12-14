@@ -71,6 +71,9 @@ class Settings:
     seller_listing_limit: int = 3
     # Spec 024 SL-7: sell chat turns and plate photos per user per rolling hour.
     sell_rate_limit_per_hour: int = 30
+    # 059F: starting and changing private seller drafts. Off until the draft files (059G)
+    # and the seller chat (059I) can use them; reading and deleting saved drafts stays on.
+    seller_drafts_enabled: bool = False
     # Spec 008 QA-2: questions per user per rolling hour, on one listing and across all.
     questions_per_listing_per_hour: int = 30
     questions_per_user_per_hour: int = 100
@@ -156,6 +159,7 @@ class Settings:
             check_timeout_minutes=env_int("CHECK_TIMEOUT_MINUTES", 10),
             seller_listing_limit=env_int("SELLER_LISTING_LIMIT", 3),
             sell_rate_limit_per_hour=env_int("SELL_RATE_LIMIT_PER_HOUR", 30),
+            seller_drafts_enabled=env_bool("SELLER_DRAFTS_ENABLED", False),
             questions_per_listing_per_hour=env_int("QUESTIONS_PER_LISTING_PER_HOUR", 30),
             questions_per_user_per_hour=env_int("QUESTIONS_PER_USER_PER_HOUR", 100),
             seller_review_before_publish=env_bool("SELLER_REVIEW_BEFORE_PUBLISH", False),
