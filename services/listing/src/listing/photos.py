@@ -22,9 +22,9 @@ from listing.clock import Clock
 from listing.file_store import FileStore, photo_key
 from listing.gallery import photo_url
 from listing.gallery_gate import (
-    GALLERY_EDITABLE,
     after_change,
     current_row,
+    gallery_open,
     gate_applies,
     owner_view,
     start_proposal,
@@ -45,6 +45,9 @@ PHOTOS_PATH = "/listings/{listing_id}/photos"
 SUBMITTED_STATUSES = {ListingStatus.checking.value, ListingStatus.live.value}
 
 PUBLIC_CACHE = "public, max-age=86400"
+# 056 J2: while the gate holds, public membership can change at any review, so a cached copy
+# is checked again (the ETag keeps that cheap) and a withdrawn photo stops at once.
+REVALIDATE_CACHE = "public, no-cache"
 PRIVATE_CACHE = "private, no-store"
 
 
@@ -69,12 +72,12 @@ def _review_switched_off() -> ProblemError:
     )
 
 
-def _check_gallery_editable(listing: Listing, request: Request) -> None:
-    """J2: a gallery under review changes only while the review is on, and never during
-    a listing check."""
+def _check_gallery_editable(listing: Listing, request: Request, now: datetime) -> None:
+    """J2: a gallery under review changes only while the review is on, never during a
+    listing check, and never once the auction has reached its end."""
     if not request.app.state.settings.gallery_review_enabled:
         raise _review_switched_off()
-    if listing.status not in GALLERY_EDITABLE:
+    if not gallery_open(listing, now):
         raise ProblemError(
             409, "listing_not_editable", f"A listing in {listing.status} cannot change photos."
         )
@@ -136,14 +139,16 @@ def upload_photo(
     db: DB,
     clock: Clock,
     request: Request,
+    response: Response,
 ) -> PhotoUploadOut:
     """L-11.a: added after the photos already there, so upload order is display order."""
     listing = owned_for_update(db, listing_id, user)
     _check_not_closed(listing)
     row = current_row(db, listing.id)
     if gate_applies(request.app.state.settings, row):
-        _check_gallery_editable(listing, request)
         now = clock()
+        _check_gallery_editable(listing, request, now)
+        response.headers["Cache-Control"] = PRIVATE_CACHE
         row = start_proposal(db, listing, now)
         if len(row.photo_ids) >= MAX_PHOTOS:
             raise ProblemError(
@@ -209,25 +214,24 @@ def get_photo(
         # J2: an upload under review is never public, whatever the listing's status.
         if row is None or not _is_seller(viewer, row[1]):
             raise ProblemError(404, "photo_not_found", "No such photo.")
-        return _image(row[0], is_public=False, request=request)
+        return _image(row[0], PRIVATE_CACHE, request)
     photo, listing = row
-    is_public = listing.status in PUBLIC_STATUSES
-    if not is_public and not _is_seller(viewer, listing):
-        raise ProblemError(404, "photo_not_found", "No such photo.")
-    return _image(photo, is_public=is_public, request=request)
+    if listing.status not in PUBLIC_STATUSES:
+        if not _is_seller(viewer, listing):
+            raise ProblemError(404, "photo_not_found", "No such photo.")
+        return _image(photo, PRIVATE_CACHE, request)
+    gated = gate_applies(request.app.state.settings, current_row(db, listing.id))
+    return _image(photo, REVALIDATE_CACHE if gated else PUBLIC_CACHE, request)
 
 
 def _is_seller(viewer: User | None, listing: Listing) -> bool:
     return viewer is not None and viewer.id == listing.seller_id
 
 
-def _image(photo: Photo | StagedPhoto, *, is_public: bool, request: Request) -> Response:
+def _image(photo: Photo | StagedPhoto, cache_control: str, request: Request) -> Response:
     """Membership is decided before this is called, so a 304 never reveals a photo."""
     # The bytes behind a photo id never change, so the id is a strong ETag.
-    headers = {
-        "ETag": f'"{photo.id}"',
-        "Cache-Control": PUBLIC_CACHE if is_public else PRIVATE_CACHE,
-    }
+    headers = {"ETag": f'"{photo.id}"', "Cache-Control": cache_control}
     if request.headers.get("if-none-match") == headers["ETag"]:
         return Response(status_code=304, headers=headers)
     store: FileStore = request.app.state.file_store
@@ -260,8 +264,9 @@ def delete_photo(
     listing = owned_for_update(db, listing_id, user, not_found_code="photo_not_found")
     _check_not_closed(listing)
     if gate_applies(request.app.state.settings, current_row(db, listing.id)):
-        _check_gallery_editable(listing, request)
-        _remove_from_proposal(db, listing, photo_id, request, clock())
+        now = clock()
+        _check_gallery_editable(listing, request, now)
+        _remove_from_proposal(db, listing, photo_id, request, now)
         return
     photo = db.get(Photo, photo_id)
     if photo is None or photo.listing_id != listing.id:

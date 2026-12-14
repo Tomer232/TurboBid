@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from tb_common.colour_review import MAX_COLOUR_LABEL
 from tb_common.request_id import get_request_id
 
+from listing.auction_rules import accepts_bids
 from listing.badge_rules import canonical_paint
 from listing.colour_checks import load_colour_evidence
 from listing.events import add_event, announce_photo_change
@@ -50,8 +51,11 @@ from listing.settings import Settings
 REVIEW_REQUESTED = "listing.gallery_review_requested"
 # Bump when the inputs that define a review change, so old decisions stop matching.
 REVISION_SCHEME = "056j2.1"
-# A delivery that finds a review started this recently leaves it to its owner.
+# A delivery that finds a review started this recently leaves it to its owner. After it,
+# the review counts as lost: a new attempt may start, and the old one can no longer write.
 REVIEW_LEASE = timedelta(seconds=60)
+# A queued review that no delivery started this long after it was due is lost too.
+QUEUE_LEASE = timedelta(minutes=5)
 # Spec 029's cooldown: an automatic redelivery does not call the model again sooner.
 RETRY_AFTER = timedelta(minutes=5)
 
@@ -71,6 +75,14 @@ class ReviewInputs:
     vehicle: ExpectedVehicle
     licence: str | None
     registry: str | None
+
+
+def gallery_open(listing: Listing, now: datetime) -> bool:
+    """A live auction takes gallery changes only before its end, whether or not the close
+    job has run yet."""
+    if listing.status == ListingStatus.live.value:
+        return accepts_bids(listing, now)
+    return listing.status in GALLERY_EDITABLE
 
 
 def gate_applies(settings: Settings, row: GalleryReview | None) -> bool:
@@ -156,12 +168,31 @@ def paint_inputs(photo_ids: list[uuid.UUID], inputs: ReviewInputs) -> dict[str, 
     }
 
 
+def job_lost(row: GalleryReview, now: datetime) -> bool:
+    """A queued review no delivery started in time, or a running one past its lease: nobody
+    will finish it, so the seller may retry."""
+    if row.state == GalleryJobState.queued.value:
+        return row.not_before is not None and now - row.not_before >= QUEUE_LEASE
+    if row.state == GalleryJobState.reviewing.value:
+        return row.attempted_at is None or now - row.attempted_at >= REVIEW_LEASE
+    return False
+
+
+def job_running(row: GalleryReview, revision: str, now: datetime) -> bool:
+    """A queued or running review of `revision` that is still expected to finish."""
+    return (
+        row.requested_revision == revision
+        and row.state in (GalleryJobState.queued.value, GalleryJobState.reviewing.value)
+        and not job_lost(row, now)
+    )
+
+
 def item_decisions(
-    row: GalleryReview | None, revision: str, ids: list[uuid.UUID]
+    row: GalleryReview | None, revision: str, ids: list[uuid.UUID], now: datetime
 ) -> list[GalleryItem]:
     """Decisions count only for the revision they were made on."""
     decided = row is not None and row.decided_revision == revision and row.decisions is not None
-    job = row.state if row is not None and row.requested_revision == revision else None
+    job = row.state if row is not None and job_running(row, revision, now) else None
     items = []
     for photo_id in ids:
         if decided and str(photo_id) in row.decisions:
@@ -172,7 +203,7 @@ def item_decisions(
                 reasons=tuple(stored["reasons"]),
                 action=stored["action"],
             )
-        elif job in (GalleryJobState.queued.value, GalleryJobState.reviewing.value):
+        elif job is not None:
             decision = PhotoDecision(status=job, role="none", reasons=(), action="none")
         else:
             decision = UNAVAILABLE
@@ -201,7 +232,7 @@ def gallery_state(
         revision_ids = [photo.id for photo in accepted_photos(db, listing.id)]
     inputs = review_inputs(db, listing, now)
     revision = evidence_revision(revision_ids, inputs)
-    return GalleryState(ids, inputs, revision, item_decisions(row, revision, ids))
+    return GalleryState(ids, inputs, revision, item_decisions(row, revision, ids, now))
 
 
 def owner_view(db: Session, listing: Listing, now: datetime) -> GalleryReviewOut:
@@ -245,19 +276,17 @@ def start_proposal(db: Session, listing: Listing, now: datetime) -> GalleryRevie
 def request_review(
     db: Session, listing: Listing, row: GalleryReview, revision: str, now: datetime, settle_ms: int
 ) -> None:
-    """Queue one review of `revision`, unless it is already decided or queued. The worker
-    starts it at `not_before`, so a multi-select settles into one review."""
+    """Queue one review of `revision`, unless it is decided or a live job will decide it.
+    The worker starts it at `not_before`, so a multi-select settles into one review.
+    `attempts` only grows: it names the attempt that may write a result."""
     if row.decided_revision == revision:
         row.requested_revision, row.state = revision, GalleryJobState.decided.value
         return
-    if row.requested_revision == revision and row.state in (
-        GalleryJobState.queued.value,
-        GalleryJobState.reviewing.value,
-    ):
+    if job_running(row, revision, now):
         return
     not_before = now + timedelta(milliseconds=settle_ms)
     row.requested_revision, row.state = revision, GalleryJobState.queued.value
-    row.attempts, row.not_before = 0, not_before
+    row.not_before = not_before
     add_event(
         db,
         REVIEW_REQUESTED,
@@ -357,6 +386,54 @@ def promote(db: Session, listing: Listing, row: GalleryReview, now: datetime) ->
     db.flush()
     announce_photo_change(db, listing, now)
     return [photo.s3_key for photo in dropped]
+
+
+def publish_decision(
+    db: Session, listing: Listing, row: GalleryReview, ready: bool, now: datetime
+) -> list[str]:
+    """After a review is stored: an accepted proposal becomes the gallery. A proposal that
+    already is the public set moves nothing, but the colour check may have waited for this
+    review's paint (C-20), so a live listing announces it. Returns object keys to delete."""
+    current = [photo.id for photo in accepted_photos(db, listing.id)]
+    if ready and current != list(row.photo_ids):
+        return promote(db, listing, row, now)
+    if set(current) == set(row.photo_ids):
+        announce_photo_change(db, listing, now)
+    return []
+
+
+def follow_evidence_change(db: Session, listing: Listing, now: datetime) -> None:
+    """A document changed the vehicle evidence: a reviewed gallery queues one review of its
+    new revision. An untouched legacy gallery, a switched-off gate and a closed gallery are
+    left alone, and the public set stays until a review promotes a new one."""
+    settings: Settings = db.info["settings"]
+    row = current_row(db, listing.id)
+    if row is None or not row.photo_ids or not settings.gallery_review_enabled:
+        return
+    if not gallery_open(listing, now):
+        return
+    db.flush()
+    revision = evidence_revision(list(row.photo_ids), review_inputs(db, listing, now))
+    if revision != row.requested_revision:
+        row.updated_at = now
+        request_review(db, listing, row, revision, now, settings.gallery_review_settle_ms)
+
+
+def colour_waits_for_gallery(
+    db: Session, listing: Listing, settings: Settings, key: dict[str, Any], now: datetime
+) -> bool:
+    """C-20: a gallery review queued or running on exactly this colour evidence will answer
+    its paint, so the colour check makes no competing model call meanwhile."""
+    row = current_row(db, listing.id)
+    if row is None or not settings.gallery_review_enabled:
+        return False
+    ids = list(row.photo_ids)
+    inputs = review_inputs(db, listing, now)
+    wanted = {name: key[name] for name in ("photo_ids", "licence", "registry")}
+    return (
+        job_running(row, evidence_revision(ids, inputs), now)
+        and paint_inputs(ids, inputs) == wanted
+    )
 
 
 def discard_proposal(db: Session, listing: Listing, now: datetime) -> list[str]:
