@@ -5,6 +5,7 @@ import {
   LiveFeed,
   MAX_BUFFERED_EVENTS,
   PUBLICATIONS,
+  RECENT_EVENTS_KEPT,
   StreamlessFeed,
   type FeedListener,
   type FeedStatus,
@@ -288,6 +289,68 @@ describe("replay and recovery (ADR 015 Replay, Recovery)", () => {
     latestSource().send("auction.closed", closedEvent(1));
     expect(healthy.batches).toHaveLength(1);
     expect(thrown).toEqual([new Error("render failed")]);
+  });
+});
+
+describe("a subscriber that joins after events were delivered (G3)", () => {
+  /** A recorder that also keeps what it was told on subscribe. */
+  function lateRecorder() {
+    const base = recorder();
+    const earlier: DomainEvent[][] = [];
+    const listener: FeedListener = { ...base.listener, onEarlierEvents: (events) => earlier.push(events) };
+    return { ...base, listener, earlier };
+  }
+
+  function liveFeedWithBids(): void {
+    feed.subscribe(PUBLICATIONS, recorder().listener);
+    latestSource().send("ready", control("40"));
+    latestSource().send("bid.accepted", bidEvent(2));
+    latestSource().send("bid.accepted", bidEvent(1, { listing_id: LISTING_B }));
+    latestSource().send("auction.closed", closedEvent(2));
+  }
+
+  it("hands a later subscriber its topic's earlier events once, oldest first, on the same stream", () => {
+    liveFeedWithBids();
+    const card = lateRecorder();
+    feed.subscribe(LISTING_A, card.listener);
+
+    expect(card.earlier.map((batch) => batch.map((event) => event.type))).toEqual([["bid.accepted", "auction.closed"]]);
+    expect(card.batches).toEqual([]);
+    expect(sources).toHaveLength(1);
+
+    latestSource().send("bid.accepted", bidEvent(3));
+    expect(card.earlier).toHaveLength(1);
+    expect(card.batches).toHaveLength(1);
+  });
+
+  it("tells nothing to a subscriber that does not ask, or for a topic with no earlier events", () => {
+    liveFeedWithBids();
+    const detail = recorder();
+    feed.subscribe(LISTING_A, detail.listener);
+    const other = lateRecorder();
+    feed.subscribe("8b3e4f60-ac5d-4e6f-9091-2c3d4e5f6071", other.listener);
+
+    expect(detail.batches).toEqual([]);
+    expect(other.earlier).toEqual([]);
+  });
+
+  it("keeps only the latest events, and forgets them once the feed shuts down", () => {
+    const unsubscribe = feed.subscribe(PUBLICATIONS, recorder().listener);
+    latestSource().send("ready", control("40"));
+    latestSource().send("bid.accepted", bidEvent(1));
+    for (let count = 1; count <= RECENT_EVENTS_KEPT; count += 1) {
+      latestSource().send("bid.accepted", bidEvent(count, { listing_id: LISTING_B }));
+    }
+    const card = lateRecorder();
+    feed.subscribe(LISTING_A, card.listener)();
+    expect(card.earlier).toEqual([]);
+
+    latestSource().send("bid.accepted", bidEvent(2));
+    unsubscribe();
+    vi.advanceTimersByTime(LINGER_MS);
+    const afterShutDown = lateRecorder();
+    feed.subscribe(LISTING_A, afterShutDown.listener);
+    expect(afterShutDown.earlier).toEqual([]);
   });
 });
 
