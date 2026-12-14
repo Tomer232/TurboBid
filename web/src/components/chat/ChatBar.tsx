@@ -45,6 +45,10 @@ const BAR =
   "flex h-15 items-center gap-2 rounded-lg border border-ink bg-surface-1 px-2 shadow-float has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus max-md:h-13.5 max-md:gap-1 max-md:px-1.5";
 
 // Lilac is the agent's colour: its mark at the bar's start.
+// On a phone the 34px mark keeps a 44px tap that reaches 5px into the bar's padding but only 1px
+// toward the input, so its tap ends 1px or more before the input's (061H U7.1c); the input's own
+// padding gives that room back to the placeholder (CB-4.a).
+const AGENT_TOGGLE = "-mx-0.5 rounded-md max-md:-ms-[5px] max-md:-me-px";
 const AGENT_MARK = "grid size-10 flex-none place-items-center rounded-md bg-agent text-ink max-md:size-8.5";
 
 interface AgentMarkProps {
@@ -84,7 +88,7 @@ function AgentMark({ buttonRef, onToggle }: AgentMarkProps) {
       type="button"
       variant="quiet"
       size="icon"
-      className="-mx-0.5 rounded-md max-md:-mx-[5px]"
+      className={AGENT_TOGGLE}
       aria-label={label}
       aria-expanded={shown}
       title={label}
@@ -243,7 +247,7 @@ export function ChatBar({
         <Input
           ref={inputRef}
           id={CHAT_INPUT_ID}
-          className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent px-1 py-0 text-[17px] placeholder:text-ink-muted placeholder:opacity-100 hover:border-0 focus-visible:outline-none max-md:px-0.5 max-md:text-[16px]"
+          className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent px-1 py-0 text-[17px] placeholder:text-ink-muted placeholder:opacity-100 hover:border-0 focus-visible:outline-none max-md:px-0 max-md:text-[16px]"
           name="text"
           type="text"
           dir={text ? "auto" : undefined}

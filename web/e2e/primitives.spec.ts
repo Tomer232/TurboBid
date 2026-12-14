@@ -590,4 +590,24 @@ for (const locale of LOCALES) {
     await page.goto(`/${locale}`);
     await expectChatBarToolsApart(page, CATALOGUE[locale]);
   });
+
+  for (const width of [320, 360, 390]) {
+    test(`${locale} at ${width}: 061H the agent mark's 44px tap stops short of the input, whose start focuses it`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/${locale}`);
+      await page.waitForLoadState("networkidle");
+      const bar = page.locator("#chat-bar");
+      const mark = bar.locator("[data-agent-toggle]");
+      const input = bar.locator('input[type="text"]');
+      await expectTargets(page, [mark]);
+      const tap = await hitArea(mark);
+      const field = (await input.boundingBox())!;
+      expect(overlaps(tap, field)).toBe(false);
+
+      const rtl = locale === "he";
+      await page.mouse.click(rtl ? field.x + field.width - 0.5 : field.x + 0.5, field.y + field.height / 2);
+      await expect(input).toBeFocused();
+      await expect(mark).toHaveAttribute("aria-expanded", "false");
+    });
+  }
 }
