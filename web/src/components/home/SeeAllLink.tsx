@@ -28,7 +28,7 @@ export function SeeAllLink({ query, sort, rowTitle }: SeeAllLinkProps) {
   }
 
   return (
-    <Link href={{ ...href, hash: LIST_ID }} onClick={onClick} className="text-ink-muted">
+    <Link href={{ ...href, hash: LIST_ID }} onClick={onClick} className="touch-target relative text-ink-muted">
       {t("see_all")}
       <span className="sr-only">: {rowTitle}</span>
     </Link>

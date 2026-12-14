@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { PriceBar } from "@/components/auction/PriceBar";
 import { BadgeRow } from "@/components/badges/BadgeRow";
+import { CHAT_DOCK_ROOM } from "@/components/chat/chat-dock";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { BuyerListingName } from "@/components/listing/BuyerListingName";
 import { CarFacts } from "@/components/listing/CarFacts";
@@ -102,7 +103,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
 
   return (
     // SH-3: on a live car, room for the last content to scroll clear of the chat bar.
-    <div className={cn(PAGE, live && "pb-40")}>
+    <div className={cn(PAGE, live && CHAT_DOCK_ROOM)}>
       <CarQuestions
         key={listing.id}
         listingId={listing.id}

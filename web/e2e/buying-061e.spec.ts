@@ -365,9 +365,13 @@ function featuredLink(page: Page) {
 }
 
 for (const locale of LOCALES) {
-  for (const reducedMotion of ["no-preference", "reduce"] as const) {
-    test(`U4.5: ${locale}, ${reducedMotion} motion: the featured car marks its slow open within 200ms and stays the car on show`, async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 824 });
+  for (const [reducedMotion, viewport] of [
+    ["no-preference", { width: 1440, height: 824 }],
+    ["reduce", { width: 1440, height: 824 }],
+    ["no-preference", { width: 390, height: 844 }],
+  ] as const) {
+    test(`U4.5: ${locale}, ${reducedMotion} motion at ${viewport.width}px: the featured car marks its slow open within 200ms and stays the car on show`, async ({ page }) => {
+      await page.setViewportSize(viewport);
       await page.emulateMedia({ reducedMotion });
       await openHome(page, locale);
       const link = featuredLink(page);
@@ -418,4 +422,66 @@ test("U4.4: under reduced motion nothing turns, so no pause is offered", async (
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openHome(page, "en");
   await expect(page.locator("[data-carousel-pause]")).toBeHidden();
+});
+
+// 061H U7.1: the idle suggestions keep one row where two would lift the bar over the page, and
+// the page's padding follows the dock however tall a notice makes it.
+
+/** The bottom of the heading and of the See all link of each row under the hero. */
+async function rowHeadingBottoms(page: Page, locale: Locale): Promise<number[]> {
+  const bottoms: number[] = [];
+  for (const key of ["browse.ending_title", "browse.ranked_title"]) {
+    const row = page.getByRole("region", { name: text(locale, key) });
+    for (const part of [row.locator("h2"), row.getByRole("link", { name: new RegExp(text(locale, "browse.see_all")) })]) {
+      const box = (await part.boundingBox())!;
+      bottoms.push(box.y + box.height);
+    }
+  }
+  return bottoms;
+}
+
+for (const locale of LOCALES) {
+  test(`061H U7.1: ${locale} at 1440 × 824 the suggestions keep one row, clear of the headings under the hero`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 824 });
+    await openHome(page, locale);
+    expect((await suggestions(page).boundingBox())!.height).toBeLessThanOrEqual(44);
+    const bottoms = await rowHeadingBottoms(page, locale);
+    const top = await dockTop(page);
+    for (const bottom of bottoms) expect(bottom).toBeLessThanOrEqual(top);
+    const ask = (await page.locator("[data-ask-listing]").boundingBox())!;
+    expect(ask.y + ask.height).toBeLessThanOrEqual(top);
+  });
+
+  for (const width of [768, 1023]) {
+    test(`061H U7.1: ${locale} at ${width}px the suggestions scroll in one row, and focus never lands under the bar`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 824 });
+      await openHome(page, locale);
+      expect((await suggestions(page).boundingBox())!.height).toBeLessThanOrEqual(48);
+      const top = await dockTop(page);
+      for (let step = 0; step < 80; step += 1) {
+        await page.keyboard.press("Tab");
+        const focused = await page.evaluate(() => {
+          const element = document.activeElement!;
+          return { inDock: element.closest("[data-chat-dock]") !== null, bottom: element.getBoundingClientRect().bottom };
+        });
+        if (focused.inDock) break;
+        expect(focused.bottom).toBeLessThanOrEqual(top);
+      }
+    });
+  }
+}
+
+test("061H U7.1: at 320px a two-line notice raises the scroll padding and the page's end with the bar", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await openHome(page, "en");
+  await send(page, "limit");
+  await expect(page.locator("[data-chat-dock]").getByRole("button", { name: text("en", "chat.close"), exact: true })).toBeVisible();
+  const top = await dockTop(page);
+  const dockHeight = 740 - top;
+  expect(dockHeight).toBeGreaterThan(144);
+  const padding = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockEnd));
+  expect(padding).toBeGreaterThanOrEqual(dockHeight + 12);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const lastCard = page.locator("#all-auctions article").last();
+  expect((await lastCard.boundingBox())!.y + (await lastCard.boundingBox())!.height).toBeLessThanOrEqual(top);
 });

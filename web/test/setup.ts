@@ -17,6 +17,13 @@ vi.mock("next/navigation", () => ({
 // jsdom lays nothing out and has no scrollIntoView; components call it to bring a panel into view.
 Element.prototype.scrollIntoView ??= () => {};
 
+// Nor has it ResizeObserver; with no layout, nothing would ever resize.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 afterEach(() => {
   cleanup();
   // The sell form saves itself for the tab (spec 021 WS-5); each test starts with an empty one.

@@ -114,7 +114,7 @@ function SecondaryFigures({ stats }: { stats: ModelStatsOut }) {
   const number = (value: number) => formats.number(value);
   return (
     <details className="rounded-sm border border-line-strong px-4 open:bg-surface-1">
-      <summary className="type-body-sm cursor-pointer py-2.5 font-semibold">{t("details")}</summary>
+      <summary className="type-body-sm cursor-pointer py-3 font-semibold">{t("details")}</summary>
       <dl className={`${FACT_LIST} pb-3`}>
         {stats.variant_car_count !== null && (
           <Fact label={t("variant")}>{t.rich("variant_value", { count: number(stats.variant_car_count), ...BIDI_TAGS })}</Fact>
