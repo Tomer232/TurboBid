@@ -84,7 +84,6 @@ def start_google_sign_in(
     if body.purpose == "link" and visitor is None:
         raise ProblemError(401, "not_authenticated", "A valid session is required.")
     now: datetime = request.app.state.clock()
-    db.execute(delete(SignInChallenge).where(SignInChallenge.expires_at <= now))
     nonce = new_secret()
     challenge = SignInChallenge(
         id=uuid.uuid4(),
