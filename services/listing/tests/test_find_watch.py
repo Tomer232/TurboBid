@@ -11,20 +11,22 @@ every watch can be compared with the search find runs on the same words and the 
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from find_testkit import FakeFindAgent
+from listing.find import WATCH_REQUEST_TEXT
 from listing.find_criteria import Search
 from listing.find_watch import watch_of
-from listing.models import FindRequest, GuestQuotaEvent, Listing, PublicEvent
+from listing.models import Base, FindRequest, GuestQuotaEvent, Listing, PublicEvent
 from listing.schemas import FindConstraints, FindFilters, FindFiltersResult, FindWatch
 from listing.watch_makes import HEBREW_NAMES, make_keys_of
 from listing_testkit import make_live, sign_up
 from live_testkit import add_registry_car
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, Text, cast, func, or_, select
 from sqlalchemy.orm import Session
 from test_find_pipeline import model
 from test_guest_quota import agent, bootstrap, forwarded, small_limits
@@ -474,6 +476,110 @@ def test_a1_a_signed_in_watch_counts_toward_the_account_search_limit(
     assert ask(client, "SUV").status_code == 200
     assert ask(client, "SUV", "search").status_code == 200
     assert ask(client, "SUV").status_code == 429
+
+
+# ---------- a watch's words are never kept ----------
+
+# One string no fixture, label or message contains, so finding it anywhere means the
+# visitor's words were kept.
+SENTINEL = "zqwatchsentinel5b1e"
+
+
+def kept_anywhere(engine: Engine, text: str) -> list[str]:
+    """Every listing table with a row where some column, read as text, holds the text."""
+    with Session(engine) as db:
+        return [
+            table.name
+            for table in Base.metadata.sorted_tables
+            if db.scalar(
+                select(func.count())
+                .select_from(table)
+                .where(or_(*(cast(column, Text).contains(text) for column in table.columns)))
+            )
+        ]
+
+
+def logged(caplog: pytest.LogCaptureFixture, text: str) -> list[str]:
+    return [record.getMessage() for record in caplog.records if text in repr(record.__dict__)]
+
+
+def echo_sentinel(agent: FakeFindAgent, outcome: str) -> None:
+    """The parser's reply for each outcome, echoing the words where a parser could."""
+    agent.filters = {"body_type": ["suv"]}
+    if outcome == "refused":
+        agent.filters = {"body_type": ["suv"], "make": SENTINEL}
+        agent.query = f"quiet {SENTINEL}"
+    if outcome == "failed":
+        agent.filters_status = 503
+
+
+@pytest.mark.parametrize("outcome,status", [("ready", 200), ("refused", 200), ("failed", 503)])
+def test_i5_a_watch_keeps_only_a_marker_never_its_words(
+    client, agent: FakeFindAgent, engine, caplog, outcome, status
+):
+    caplog.set_level(logging.DEBUG)
+    echo_sentinel(agent, outcome)
+
+    response = ask(client, f"SUV {SENTINEL}", **forwarded(VENUE))
+
+    assert response.status_code == status, response.text
+    assert SENTINEL in agent.filter_requests[0]["text"]  # the one parse still sees them
+    assert kept_anywhere(engine, SENTINEL) == []
+    assert logged(caplog, SENTINEL) == []
+    with Session(engine) as db:
+        stored = db.scalars(select(FindRequest)).one()
+        purposes = db.scalars(select(GuestQuotaEvent.purpose)).all()
+    assert stored.text == WATCH_REQUEST_TEXT
+    assert stored.status == ("failed" if outcome == "failed" else "ok")
+    if outcome != "failed":
+        assert stored.filters == {} and stored.result_ids == [] and stored.ranking is None
+    assert purposes == ["watch"]  # counted exactly once, whatever the outcome
+
+
+def test_i5_guest_watches_count_once_each_whatever_the_outcome(
+    make_client, agent: FakeFindAgent, engine
+):
+    guest = make_client()
+    bootstrap(guest, VENUE)
+    for outcome in ("ready", "refused", "failed"):
+        echo_sentinel(agent, outcome)
+        ask(guest, f"SUV {SENTINEL}", **forwarded(VENUE))
+        agent.filters_status, agent.query = 200, ""
+
+    with Session(engine) as db:
+        purposes = db.scalars(select(GuestQuotaEvent.purpose)).all()
+        requests = db.scalars(select(FindRequest.text)).all()
+    assert purposes == ["watch"] * 3
+    assert requests == [WATCH_REQUEST_TEXT] * 3
+    assert kept_anywhere(engine, SENTINEL) == []
+
+
+def test_a1_signed_in_watches_count_once_each_whatever_the_outcome(
+    client, agent: FakeFindAgent, engine, small_limits
+):
+    small_limits(find_rate_limit_per_hour=4)
+    sign_up(client)
+    for outcome in ("ready", "refused", "failed"):
+        echo_sentinel(agent, outcome)
+        ask(client, f"SUV {SENTINEL}")
+        agent.filters_status, agent.query = 200, ""
+
+    assert ask(client, "SUV", "search").status_code == 200
+    assert ask(client, "SUV").status_code == 429  # the three watches and one search
+    with Session(engine) as db:
+        assert db.scalar(select(func.count()).select_from(FindRequest)) == 4
+    assert kept_anywhere(engine, SENTINEL) == []
+
+
+def test_an_ordinary_search_still_keeps_its_words(client, agent: FakeFindAgent, engine):
+    agent.filters = {"body_type": ["suv"]}
+
+    assert ask(client, f"SUV {SENTINEL}", "search").status_code == 200
+
+    with Session(engine) as db:
+        stored = db.scalars(select(FindRequest)).one()
+    assert stored.text == f"SUV {SENTINEL}"
+    assert stored.filters == {"body_type": ["suv"]} and stored.ranking == "trust_only"
 
 
 # ---------- ADR 015 fuel parity over F's fixture ----------
