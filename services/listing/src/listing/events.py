@@ -27,6 +27,23 @@ def add_event(db: Session, event_type: str, payload: dict[str, Any], now: dateti
     return event_id
 
 
+PHOTOS_CHANGED = "listing.photos_changed"
+
+
+def announce_photo_change(db: Session, listing: Listing, now: datetime) -> None:
+    """A live listing's public photos changed: the worker refreshes its colour check."""
+    if listing.status == ListingStatus.live.value:
+        add_event(
+            db,
+            PHOTOS_CHANGED,
+            {
+                "listing_id": str(listing.id),
+                "request_id": get_request_id(),
+            },
+            now,
+        )
+
+
 def read_document_type(document: Document) -> str | None:
     return document.document_type if document.status == DocumentStatus.read else None
 

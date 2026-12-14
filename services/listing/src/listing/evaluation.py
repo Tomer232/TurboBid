@@ -36,6 +36,7 @@ from listing.disclosure import evaluation_date
 from listing.disclosure_rules import finding
 from listing.events import announce_listing_change
 from listing.facts import submission_licence_block
+from listing.gallery_gate import gallery_paint
 from listing.listing_card import CardInputs, render_card
 from listing.listing_evidence import (
     badge_colours,
@@ -134,7 +135,15 @@ def _prepare_colour_review(
     cached = db.get(ListingColourReview, listing_id)
     state = request.app.state
     refresh_review(
-        db, listing_id, photos, evidence, cached, state.agent_client, state.file_store.bucket, now
+        db,
+        listing_id,
+        photos,
+        evidence,
+        cached,
+        state.agent_client,
+        state.file_store.bucket,
+        now,
+        reusable=gallery_paint(db, listing_id, evidence.key()),
     )
 
 

@@ -24,6 +24,7 @@ from listing.models import (
     Document,
     EvaluationRevision,
     Fact,
+    GalleryReview,
     Listing,
     ListingColourReview,
     ListingStatusEvent,
@@ -32,6 +33,7 @@ from listing.models import (
     Publication,
     PublicEvent,
     Question,
+    StagedPhoto,
 )
 
 log = logging.getLogger("listing.listing_deletion")
@@ -50,6 +52,9 @@ LISTING_CHILD_TABLES: tuple[type[Base], ...] = (
     AuctionRequest,
     Document,
     Photo,
+    # 056 J2: the proposal and every upload still under review.
+    StagedPhoto,
+    GalleryReview,
     ListingStatusEvent,
     # 056 Demo F: a deleted listing leaves no replayable announcement, cover or price.
     PublicEvent,
@@ -57,10 +62,12 @@ LISTING_CHILD_TABLES: tuple[type[Base], ...] = (
 
 
 def stored_file_keys(db: Session, listing_id: uuid.UUID) -> list[str]:
-    """The S3 keys of the listing's photos and documents, read before their rows go."""
+    """The S3 keys of the listing's photos, staged uploads and documents, read before their
+    rows go."""
     photo_keys = db.scalars(select(Photo.s3_key).where(Photo.listing_id == listing_id))
+    staged_keys = db.scalars(select(StagedPhoto.s3_key).where(StagedPhoto.listing_id == listing_id))
     document_keys = db.scalars(select(Document.s3_key).where(Document.listing_id == listing_id))
-    return [*photo_keys, *document_keys]
+    return [*photo_keys, *staged_keys, *document_keys]
 
 
 def delete_listing_rows(db: Session, listing_id: uuid.UUID) -> None:

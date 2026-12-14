@@ -7,6 +7,8 @@
 - `POST /internal/v1/sell/fields` and `/sell/plate-photo`: the sell chat (spec 024).
 - `POST /internal/v1/translations`: translate a question or a reply (spec 040b).
 - `DELETE /internal/v1/listings/{listing_id}`: forget a deleted listing's chunks and text.
+- `POST /internal/v1/photos/review`: the colour review (spec 029) or, as version 2, one
+  decision per gallery photo (056 J1).
 
 No retries: a failed question is stored as such and the buyer can send it again (QA-11),
 a failed find is the visitor's to retry (FB-8), a seller without generated text types
@@ -24,6 +26,7 @@ from pydantic import BaseModel, ValidationError
 from tb_common.colour_review import REVIEW_TIMEOUT_SECONDS, ColourReviewIn, ColourReviewOut
 from tb_common.request_id import REQUEST_ID_HEADER, get_request_id, new_request_id
 
+from listing.gallery_review_contract import GalleryReviewIn, GalleryReviewOut
 from listing.schemas import (
     AnswerRequest,
     AnswerResult,
@@ -51,6 +54,7 @@ SELL_FIELDS_PATH = "/internal/v1/sell/fields"
 SELL_PLATE_PHOTO_PATH = "/internal/v1/sell/plate-photo"
 TRANSLATIONS_PATH = "/internal/v1/translations"
 LISTING_DATA_PATH = "/internal/v1/listings/{listing_id}"
+PHOTO_REVIEW_PATH = "/internal/v1/photos/review"
 # Spec 024 NFR: a turn answers within 4 s and a photo within 6 s at p95; past this, the
 # seller is better served by "try again".
 SELL_TIMEOUT_SECONDS = 15
@@ -151,9 +155,12 @@ class AgentClient:
         return self._parse(SELL_PLATE_PHOTO_PATH, response, PlatePhotoResult)
 
     def review_colour(self, evidence: ColourReviewIn) -> ColourReviewOut:
-        return self._post(
-            "/internal/v1/photos/review", evidence, ColourReviewOut, REVIEW_TIMEOUT_SECONDS
-        )
+        return self._post(PHOTO_REVIEW_PATH, evidence, ColourReviewOut, REVIEW_TIMEOUT_SECONDS)
+
+    def review_gallery(self, gallery: GalleryReviewIn) -> GalleryReviewOut:
+        """056 J1 version 2: one decision per photo ID from one generation. `503`, `502`, a
+        timeout and a reply outside the contract all raise AgentUnavailable."""
+        return self._post(PHOTO_REVIEW_PATH, gallery, GalleryReviewOut, REVIEW_TIMEOUT_SECONDS)
 
     def delete_listing_data(self, listing_id: uuid.UUID) -> None:
         """Remove every chunk and document text agent-service holds for a deleted listing."""

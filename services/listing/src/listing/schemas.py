@@ -857,6 +857,90 @@ class PhotoOut(PhotoRef):
     created_at: datetime
 
 
+GalleryItemStatus = Literal[
+    "queued", "reviewing", "accepted", "needs_reference", "unclear", "rejected", "unavailable"
+]
+GalleryItemRole = Literal["reference", "exterior", "detail", "none"]
+GalleryItemAction = Literal["none", "replace", "retake", "add_reference", "retry"]
+GalleryReason = Literal[
+    "non_vehicle_content",
+    "screenshot_or_document",
+    "unclear_subject",
+    "poor_image",
+    "multiple_vehicles",
+    "make_conflict",
+    "model_conflict",
+    "paint_conflict",
+    "colour_change_review",
+    "insufficient_support",
+    "reference_required",
+    "no_connecting_evidence",
+    "contradictory_cues",
+    "plate_check_required",
+    "image_unreadable",
+    "plate_conflict",
+]
+
+
+class GalleryReviewItem(PhotoRef):
+    """056 J2: one proposed photo and its review, for its seller only."""
+
+    status: GalleryItemStatus
+    role: GalleryItemRole = Field(description="An accepted reference is an exterior")
+    reasons: list[GalleryReason] = Field(description="Empty while queued, reviewing or unavailable")
+    action: GalleryItemAction
+
+
+class GalleryReviewOut(BaseModel):
+    """056 J2: the seller's proposed gallery, in display order, and whether it may go public.
+
+    A live listing's `photos` stay its last accepted public set; this is the proposal."""
+
+    revision: str = Field(
+        min_length=1, description="Identifies the evidence set; stable across a reorder"
+    )
+    order_revision: int = Field(ge=0, description="Send it back with a reorder")
+    ready: bool = Field(
+        description="Every photo accepted, a surviving reference, and an accepted exterior first"
+    )
+    legacy: bool = Field(
+        description="A published gallery from before per-photo review, with no proposal"
+    )
+    items: list[GalleryReviewItem]
+
+
+class GalleryRetryIn(RequestModel):
+    revision: str = Field(min_length=1, max_length=64)
+
+
+class GalleryOrderIn(RequestModel):
+    revision: str = Field(min_length=1, max_length=64)
+    order_revision: int = Field(ge=0)
+    photo_ids: list[uuid.UUID] = Field(min_length=1, max_length=16)
+
+
+class GalleryRunIn(RequestModel):
+    """The worker's review request: the revision its event names, or null for the current
+    gallery during a listing check."""
+
+    revision: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class GalleryGateOut(BaseModel):
+    """Whether the current gallery may go public, and the submit code that blocks it."""
+
+    revision: str | None
+    ready: bool
+    code: str | None
+    photo_ids: list[uuid.UUID]
+
+
+class PhotoUploadOut(PhotoOut):
+    gallery_review: GalleryReviewOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, description="056 J2, when enabled"
+    )
+
+
 class DocumentReceipt(BaseModel):
     """The saved file's upload metadata."""
 
@@ -1268,6 +1352,9 @@ class SellerListingDetailOut(SellerListingOut):
     )
     badge_actions: list[BadgeActionOut] = Field(
         description="Spec 051c: the seller's private actions, one per gap or contradiction"
+    )
+    gallery_review: GalleryReviewOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, description="056 J2, when enabled"
     )
 
 

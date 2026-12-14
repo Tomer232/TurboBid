@@ -1958,6 +1958,8 @@ def test_0038_059f_f5_historic_listings_read_submit_and_delete_after_upgrade(
     with engine.begin() as conn:
         card = {"plate": "1000053", "status": "personal_import"}
         saved = _draft_0038(conn, seller_id, "1000053", card, mileage=42_000)
+    # The current build runs on the current schema; later migrations add no listing rows.
+    command.upgrade(cfg, "head")
 
     app = create_app(replace(settings, database_url=url), configure_logs=False)
     try:
@@ -1994,5 +1996,103 @@ def test_0038_059f_f5_historic_listings_read_submit_and_delete_after_upgrade(
         statuses = dict(conn.execute(text("SELECT id, status FROM listing.listings")).all())
     assert statuses == {live: "live", complete: "checking"}
     command.downgrade(cfg, "0037")  # nothing private left, so the rollback may drop the tables
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def test_0039_056j2_populated_upgrade_keeps_legacy_galleries_and_guards_rollback(
+    database_url: str, settings: Settings
+) -> None:
+    """056 J2: 0039 adds two tables and creates no row, so a published gallery reads as
+    legacy and nothing is reviewed. A downgrade refuses while an upload or review is held;
+    switched off, the current build keeps the public set. Empty, it rolls back cleanly."""
+    from listing.auth import hash_password
+
+    url, engine = _scratch_database(database_url, "_mig056j2")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0038")
+    seller_id, photo_id = uuid.uuid4(), uuid.uuid4()
+    with Session(engine) as db, db.begin():
+        db.add(Vehicle(**vehicle_row("1000060")))
+        db.flush()
+        card = car_card(db, db.get(Vehicle, "1000060"))
+        conn = db.connection()
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'legacy@example.com', 'Seller', :hash)"
+            ),
+            {"id": seller_id, "hash": hash_password("legacy-password")},
+        )
+        live = _listing_030(conn, seller_id, "1000060", "live", card)
+        conn.execute(
+            text("UPDATE listing.listings SET ends_at = now() + interval '1 day' WHERE id = :id"),
+            {"id": live},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.photos (id, listing_id, s3_key, content_type, size_bytes, "
+                "position) VALUES (:id, :listing, 'photos/legacy.jpg', 'image/jpeg', 10, 1)"
+            ),
+            {"id": photo_id, "listing": live},
+        )
+    columns_before = _listing_columns(engine)
+    command.upgrade(cfg, "0039")
+    assert _listing_columns(engine) == columns_before
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM listing.gallery_reviews")) == 0
+        assert conn.scalar(text("SELECT count(*) FROM listing.staged_photos")) == 0
+
+    app = create_app(
+        replace(settings, database_url=url, gallery_review_enabled=True), configure_logs=False
+    )
+    try:
+        with TestClient(app) as client:
+            signed_in = client.post(
+                "/api/v1/sessions",
+                json={"email": "legacy@example.com", "password": "legacy-password"},
+            )
+            assert signed_in.status_code == 200, signed_in.text
+            owner = client.get(f"/api/v1/listings/{live}").json()
+            assert owner["photos"][0]["id"] == str(photo_id)
+            review = owner["gallery_review"]
+            assert (review["legacy"], review["items"], review["ready"]) == (True, [], False)
+            with TestClient(app) as visitor:
+                public = visitor.get(f"/api/v1/listings/{live}").json()
+            assert [p["id"] for p in public["photos"]] == [str(photo_id)]
+            assert "gallery_review" not in public
+    finally:
+        app.state.engine.dispose()
+
+    staged_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.staged_photos (id, listing_id, s3_key, content_type, "
+                "size_bytes, created_at) VALUES (:id, :listing, 'photos/new.jpg', "
+                "'image/png', 10, now())"
+            ),
+            {"id": staged_id, "listing": live},
+        )
+        with pytest.raises(IntegrityError), conn.begin_nested():
+            conn.execute(
+                text(
+                    "INSERT INTO listing.gallery_reviews (listing_id, photo_ids, order_revision, "
+                    "state, attempts, updated_at) VALUES (:listing, '{}', 0, 'lost', 0, now())"
+                ),
+                {"listing": live},
+            )
+    with pytest.raises(RuntimeError, match="GALLERY_REVIEW_ENABLED off"):
+        command.downgrade(cfg, "0038")
+    with engine.connect() as conn:
+        old_reader = conn.execute(
+            text("SELECT id FROM listing.photos WHERE listing_id = :id"), {"id": live}
+        ).scalars()
+        assert list(old_reader) == [photo_id]
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM listing.staged_photos"))
+    command.downgrade(cfg, "0038")
+    tables = set(inspect(engine).get_table_names(schema="listing"))
+    assert {"staged_photos", "gallery_reviews"}.isdisjoint(tables)
     command.upgrade(cfg, "head")
     engine.dispose()

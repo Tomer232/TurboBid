@@ -184,8 +184,10 @@ def refresh_review(
     agent: AgentClient,
     bucket: str,
     now: datetime,
+    reusable: dict[str, Any] | None = None,
 ) -> None:
-    """The caller serializes reviews so concurrent deliveries reuse this result."""
+    """The caller serializes reviews so concurrent deliveries reuse this result. A gallery
+    review (056 J2) of exactly this evidence is `reusable`, and then no model is called."""
     key = evidence.key()
     if not photos:
         return
@@ -194,6 +196,9 @@ def refresh_review(
         and cached.evidence == key
         and (cached.review is not None or now - cached.attempted_at < RETRY_AFTER)
     ):
+        return
+    if reusable is not None:
+        _store_review(db, listing_id, cached, key, reusable, now)
         return
     body = ColourReviewIn(
         bucket=bucket,
@@ -205,6 +210,17 @@ def refresh_review(
         review = agent.review_colour(body).model_dump(mode="json")
     except AgentUnavailable:
         review = None
+    _store_review(db, listing_id, cached, key, review, now)
+
+
+def _store_review(
+    db: Session,
+    listing_id: uuid.UUID,
+    cached: ListingColourReview | None,
+    key: dict[str, Any],
+    review: dict[str, Any] | None,
+    now: datetime,
+) -> None:
     if cached is None:
         cached = ListingColourReview(listing_id=listing_id)
         db.add(cached)
