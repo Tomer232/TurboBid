@@ -1918,6 +1918,8 @@ class TranslationRequest(BaseModel):
 
 class FindFiltersRequest(BaseModel):
     text: str
+    # Left out of a search's body, so agent-service sees exactly what it saw before 056I.
+    purpose: FindPurpose = Field(default="search", exclude_if=lambda value: value == "search")
 
 
 class FindFiltersResult(BaseModel):
