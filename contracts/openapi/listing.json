@@ -743,6 +743,43 @@
         "title": "BidIn",
         "type": "object"
       },
+      "BidIntentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "bid",
+            "title": "Action",
+            "type": "string"
+          },
+          "amount": {
+            "maximum": 5000000.0,
+            "minimum": 1.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "locale",
+          "listing_id",
+          "amount"
+        ],
+        "title": "BidIntentIn",
+        "type": "object"
+      },
       "BidOut": {
         "description": "B-6.b: one row of public bid history. Display name only, never an email.",
         "properties": {
@@ -2851,6 +2888,97 @@
         "title": "Gearbox",
         "type": "string"
       },
+      "GoogleChallengeIn": {
+        "additionalProperties": false,
+        "description": "056 Demo B: start one Google sign-in, or link Google to the signed-in account.",
+        "properties": {
+          "locale": {
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "purpose": {
+            "default": "sign_in",
+            "enum": [
+              "sign_in",
+              "link"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "locale"
+        ],
+        "title": "GoogleChallengeIn",
+        "type": "object"
+      },
+      "GoogleChallengeOut": {
+        "properties": {
+          "challenge_id": {
+            "format": "uuid",
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "nonce": {
+            "description": "Passed to Google; must come back inside the credential",
+            "title": "Nonce",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "nonce",
+          "client_id",
+          "expires_at"
+        ],
+        "title": "GoogleChallengeOut",
+        "type": "object"
+      },
+      "GoogleCredentialIn": {
+        "additionalProperties": false,
+        "properties": {
+          "challenge_id": {
+            "format": "uuid",
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "credential": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Credential",
+            "type": "string"
+          },
+          "locale": {
+            "description": "Must be the language the challenge started in",
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "credential",
+          "locale"
+        ],
+        "title": "GoogleCredentialIn",
+        "type": "object"
+      },
       "HealthOut": {
         "properties": {
           "status": {
@@ -4881,6 +5009,46 @@
         "title": "MatchFactsV1",
         "type": "object"
       },
+      "MessageIntentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "publish_question",
+              "contact_seller"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "locale",
+          "listing_id",
+          "text"
+        ],
+        "title": "MessageIntentIn",
+        "type": "object"
+      },
       "MileageCorrection": {
         "additionalProperties": false,
         "properties": {
@@ -6489,6 +6657,111 @@
         "title": "ReplyIn",
         "type": "object"
       },
+      "ReturnIntentCreatedOut": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "handle": {
+            "description": "Opaque and single-use; only this browser can redeem it",
+            "title": "Handle",
+            "type": "string"
+          }
+        },
+        "required": [
+          "handle",
+          "expires_at"
+        ],
+        "title": "ReturnIntentCreatedOut",
+        "type": "object"
+      },
+      "ReturnIntentOut": {
+        "description": "The action to put back in front of the user for review. Nothing has been sent.",
+        "properties": {
+          "action": {
+            "enum": [
+              "sell",
+              "bid",
+              "publish_question",
+              "contact_seller"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "destination": {
+            "description": "A path on this site, without the language prefix",
+            "title": "Destination",
+            "type": "string"
+          },
+          "listing_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Id"
+          },
+          "locale": {
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "action",
+          "locale",
+          "destination"
+        ],
+        "title": "ReturnIntentOut",
+        "type": "object"
+      },
+      "ReturnIntentRedeemIn": {
+        "additionalProperties": false,
+        "properties": {
+          "handle": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Handle",
+            "type": "string"
+          }
+        },
+        "required": [
+          "handle"
+        ],
+        "title": "ReturnIntentRedeemIn",
+        "type": "object"
+      },
       "SellDraft": {
         "additionalProperties": false,
         "description": "The values the sell chat has collected; the browser carries it between turns (SL-4).\nUnset fields are left out of the JSON.",
@@ -6564,6 +6837,37 @@
           }
         },
         "title": "SellDraft",
+        "type": "object"
+      },
+      "SellIntentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "sell",
+            "title": "Action",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "locale",
+          "text"
+        ],
+        "title": "SellIntentIn",
         "type": "object"
       },
       "SellProblem": {
@@ -8200,7 +8504,7 @@
     }
   },
   "info": {
-    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a), find me a car (spec 015b), the generated listing text (spec 021b), sell in chat (spec 024b), the committed public change feed (056 Demo F).",
+    "description": "Users, sessions, Google sign-in and the return to a protected action (056 Demo B), listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a), find me a car (spec 015b), the generated listing text (spec 021b), sell in chat (spec 024b), the committed public change feed (056 Demo F).",
     "title": "TurboBid listing-service",
     "version": "0.7.0"
   },
@@ -11640,6 +11944,7 @@
     },
     "/api/v1/sessions/current": {
       "delete": {
+        "description": "056 Demo B: an action kept for after sign-in never outlives the session.",
         "operationId": "sign_out_api_v1_sessions_current_delete",
         "responses": {
           "204": {
@@ -11673,10 +11978,328 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "X-Google-Sign-In": {
+                "description": "Whether Continue with Google is configured, so the page can skip it without a failing request. Email sign-in works either way.",
+                "schema": {
+                  "enum": [
+                    "enabled",
+                    "disabled"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "summary": "Current Session",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/sessions/google": {
+      "post": {
+        "operationId": "sign_in_with_google_api_v1_sessions_google_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCredentialIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "google_sign_in_failed"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "origin_rejected"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "account_link_required"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "provider_unavailable"
+          }
+        },
+        "summary": "Sign In With Google",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/sessions/google/challenges": {
+      "post": {
+        "operationId": "start_google_sign_in_api_v1_sessions_google_challenges_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleChallengeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleChallengeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "origin_rejected"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "provider_unavailable"
+          }
+        },
+        "summary": "Start Google Sign In",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/sessions/return-intents": {
+      "post": {
+        "description": "A guest's one chosen action. A newer one replaces it, in one statement, so two tabs\nkeeping at once still leave a single action, unclaimed by any account.",
+        "operationId": "keep_return_intent_api_v1_sessions_return_intents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "discriminator": {
+                  "mapping": {
+                    "bid": "#/components/schemas/BidIntentIn",
+                    "contact_seller": "#/components/schemas/MessageIntentIn",
+                    "publish_question": "#/components/schemas/MessageIntentIn",
+                    "sell": "#/components/schemas/SellIntentIn"
+                  },
+                  "propertyName": "action"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SellIntentIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BidIntentIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MessageIntentIn"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnIntentCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "origin_rejected"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "already_signed_in"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Keep Return Intent",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/sessions/return-intents/redeem": {
+      "post": {
+        "description": "Once, by the account that owns it, in the browser that kept it, before it expires.\nExpired, used and foreign handles get the same answer.",
+        "operationId": "redeem_return_intent_api_v1_sessions_return_intents_redeem_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnIntentRedeemIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnIntentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "origin_rejected"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "return_expired"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Redeem Return Intent",
         "tags": [
           "users"
         ]
@@ -11878,6 +12501,88 @@
         "summary": "My Bids",
         "tags": [
           "bids",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/identities/google": {
+      "post": {
+        "description": "The signed-in owner adds Google to their account, proving both sides at once.",
+        "operationId": "link_google_api_v1_users_me_identities_google_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCredentialIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated, google_sign_in_failed"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "origin_rejected"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "identity_taken, identity_already_linked"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "provider_unavailable"
+          }
+        },
+        "summary": "Link Google",
+        "tags": [
           "users"
         ]
       }

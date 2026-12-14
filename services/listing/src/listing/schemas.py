@@ -24,6 +24,7 @@ from pydantic import (
 from pydantic.json_schema import SkipJsonSchema
 from tb_common.colour_review import ColourCheckOut
 
+from listing.auction_rules import MAXIMUM_BID
 from listing.models import BodyType, DriveTechnology, Fuel, Gearbox
 from listing.registry import LookupOutcome, normalize_plate
 from listing.registry_sources import DRIVE_TECHNOLOGY_FROM_HE
@@ -51,8 +52,20 @@ class RequestModel(BaseModel):
 # ---------- users and sessions ----------
 
 
+EMAIL_MAX_LENGTH = 254
+
+
+def normalized_email(value: str) -> str | None:
+    """An address as accounts store it, trimmed and lower-case, or None if it is not a
+    usable address under the sign-up rules. Google addresses go through the same check."""
+    value = value.strip().lower()
+    if len(value) > EMAIL_MAX_LENGTH or not _EMAIL.match(value):
+        return None
+    return value
+
+
 class SignUpIn(RequestModel):
-    email: Annotated[StrictStr, Field(max_length=254)]
+    email: Annotated[StrictStr, Field(max_length=EMAIL_MAX_LENGTH)]
     display_name: Annotated[StrictStr, Field(min_length=2, max_length=40)]
     password: Annotated[StrictStr, Field(min_length=8, max_length=256)]
     locale: Locale = "he"
@@ -60,10 +73,10 @@ class SignUpIn(RequestModel):
     @field_validator("email")
     @classmethod
     def _email(cls, value: str) -> str:
-        value = value.strip().lower()
-        if not _EMAIL.match(value):
+        email = normalized_email(value)
+        if email is None:
             raise ValueError("invalid_email")
-        return value
+        return email
 
     @field_validator("display_name")
     @classmethod
@@ -97,6 +110,75 @@ class CurrentSessionOut(BaseModel):
     """ADR 015: null for a guest. Never carries the guest cookie's value."""
 
     user: UserOut | None
+
+
+class GoogleChallengeIn(RequestModel):
+    """056 Demo B: start one Google sign-in, or link Google to the signed-in account."""
+
+    locale: Locale
+    purpose: Literal["sign_in", "link"] = "sign_in"
+
+
+class GoogleChallengeOut(BaseModel):
+    challenge_id: uuid.UUID
+    nonce: str = Field(description="Passed to Google; must come back inside the credential")
+    client_id: str
+    expires_at: datetime
+
+
+class GoogleCredentialIn(RequestModel):
+    challenge_id: uuid.UUID
+    credential: Annotated[StrictStr, Field(min_length=1, max_length=4096)]
+    locale: Locale = Field(description="Must be the language the challenge started in")
+
+
+# A return intent's text is what the user typed into a chat bar, held for review.
+IntentText = Annotated[StrictStr, Field(min_length=1, max_length=500)]
+
+
+class SellIntentIn(RequestModel):
+    action: Literal["sell"]
+    locale: Locale
+    text: IntentText
+
+
+class BidIntentIn(RequestModel):
+    action: Literal["bid"]
+    locale: Locale
+    listing_id: uuid.UUID
+    amount: Annotated[StrictInt, Field(ge=1, le=MAXIMUM_BID)]
+
+
+class MessageIntentIn(RequestModel):
+    action: Literal["publish_question", "contact_seller"]
+    locale: Locale
+    listing_id: uuid.UUID
+    text: IntentText
+
+
+ReturnIntentIn = Annotated[
+    SellIntentIn | BidIntentIn | MessageIntentIn, Field(discriminator="action")
+]
+
+
+class ReturnIntentCreatedOut(BaseModel):
+    handle: str = Field(description="Opaque and single-use; only this browser can redeem it")
+    expires_at: datetime
+
+
+class ReturnIntentRedeemIn(RequestModel):
+    handle: Annotated[StrictStr, Field(min_length=1, max_length=64)]
+
+
+class ReturnIntentOut(BaseModel):
+    """The action to put back in front of the user for review. Nothing has been sent."""
+
+    action: Literal["sell", "bid", "publish_question", "contact_seller"]
+    locale: Locale
+    destination: str = Field(description="A path on this site, without the language prefix")
+    listing_id: uuid.UUID | None = None
+    amount: int | None = None
+    text: str | None = None
 
 
 class UserContactOut(BaseModel):

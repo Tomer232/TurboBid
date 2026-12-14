@@ -518,6 +518,45 @@ export interface UserOut {
   locale: "he" | "en";
 }
 
+export interface CurrentSessionOut {
+  user: UserOut | null;
+}
+
+/** 056 Demo B: what Google's button needs to start one sign-in. */
+export interface GoogleChallengeOut {
+  challenge_id: string;
+  nonce: string;
+  client_id: string;
+  expires_at: string;
+}
+
+/** 056 Demo B: the one protected action a guest chose before signing in. */
+export type ReturnIntentIn =
+  | { action: "sell"; locale: UserOut["locale"]; text: string }
+  | { action: "bid"; locale: UserOut["locale"]; listing_id: string; amount: number }
+  | {
+      action: "publish_question" | "contact_seller";
+      locale: UserOut["locale"];
+      listing_id: string;
+      text: string;
+    };
+
+export type ReturnAction = ReturnIntentIn["action"];
+
+export interface ReturnIntentCreatedOut {
+  handle: string;
+  expires_at: string;
+}
+
+export interface ReturnIntentOut {
+  action: ReturnAction;
+  locale: UserOut["locale"];
+  destination: string;
+  listing_id: string | null;
+  amount: number | null;
+  text: string | null;
+}
+
 export interface FieldError {
   field: string;
   message: string;

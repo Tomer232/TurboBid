@@ -1694,3 +1694,64 @@ def test_051d_populated_0027_shadow_replay_and_rollback(
         assert db.scalar(text("SELECT count(*) FROM listing.documents")) == 2
         assert max(db.scalars(select(Listing.rank_key))) == 99
     engine.dispose()
+
+
+def test_0036_056b_existing_accounts_keep_their_passwords_and_rollback_is_safe(
+    database_url: str,
+) -> None:
+    """056 Demo B: 0036 is additive. Existing users keep their password hash; a Google-only
+    account made after it cannot gain a usable password when 0036 is rolled back."""
+    from listing.auth import hash_password, verify_password
+
+    url, engine = _scratch_database(database_url, "_mig056b")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0035")
+    email_user, google_user = uuid.uuid4(), uuid.uuid4()
+    stored_hash = hash_password("existing-password")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'existing@example.com', 'Existing', :hash)"
+            ),
+            {"id": email_user, "hash": stored_hash},
+        )
+    command.upgrade(cfg, "0036")
+    with engine.begin() as conn:
+        assert (
+            conn.scalar(
+                text("SELECT password_hash FROM listing.users WHERE id = :id"), {"id": email_user}
+            )
+            == stored_hash
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'google@example.com', 'Google', NULL)"
+            ),
+            {"id": google_user},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.user_identities (provider, subject, user_id, created_at) "
+                "VALUES ('google', 'sub-1', :id, now())"
+            ),
+            {"id": google_user},
+        )
+        with pytest.raises(IntegrityError), conn.begin_nested():
+            conn.execute(
+                text(
+                    "INSERT INTO listing.user_identities (provider, subject, user_id, created_at)"
+                    " VALUES ('google', 'sub-1', :id, now())"
+                ),
+                {"id": email_user},
+            )
+    command.downgrade(cfg, "0035")
+    with engine.begin() as conn:
+        rows = dict(conn.execute(text("SELECT id, password_hash FROM listing.users")).all())
+    assert rows[email_user] == stored_hash
+    assert not verify_password(rows[google_user], "")
+    assert not verify_password(rows[google_user], "!")
+    assert "user_identities" not in inspect(engine).get_table_names(schema="listing")
+    command.upgrade(cfg, "head")
+    engine.dispose()

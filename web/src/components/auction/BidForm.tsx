@@ -34,6 +34,8 @@ const CONFIRM_AMOUNT = "font-mono text-[40px] leading-11 font-medium tracking-[-
 interface BidFormProps {
   listingId: string;
   minimumBid: number;
+  /** 056 Demo B: the amount a visitor chose before signing in, to check and confirm again. */
+  returnedAmount?: number | null;
   onBidPlaced: (placed: BidPlacedOut) => void;
 }
 
@@ -41,7 +43,7 @@ interface BidFormProps {
  * button. What the user typed survives every refresh; a rejection that carries a new
  * minimum puts it in the input. Spec 044: the amount is checked against the cap and confirmed
  * in a dialog before anything is sent, and focusing the field selects it so typing replaces it. */
-export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
+export function BidForm({ listingId, minimumBid, returnedAmount = null, onBidPlaced }: BidFormProps) {
   const t = useTranslations("auction");
   const formats = useFormats();
   const inputId = useId();
@@ -51,7 +53,10 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
   const keepCaretOnFocus = useRef(false);
   // A click that focuses the field ends in a mouseup that would clear the selection.
   const focusingByMouse = useRef(false);
-  const [typedAmount, setTypedAmount] = useState<string | null>(null);
+  const [typedAmount, setTypedAmount] = useState<string | null>(
+    returnedAmount === null ? null : String(returnedAmount),
+  );
+  const [showReturned, setShowReturned] = useState(returnedAmount !== null);
   const [confirming, setConfirming] = useState(false);
   // CF-6: frozen when the dialog opens; the poll may move the minimum meanwhile.
   const [confirmedAmount, setConfirmedAmount] = useState(0);
@@ -61,6 +66,7 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setShowReturned(false);
     const bidAmount = Number(amount);
     if (amount === "" || !Number.isInteger(bidAmount) || bidAmount < minimumBid) {
       setFeedback({ kind: "below-minimum" });
@@ -116,6 +122,11 @@ export function BidForm({ listingId, minimumBid, onBidPlaced }: BidFormProps) {
 
   return (
     <form className="flex max-w-105 flex-col gap-2" onSubmit={onSubmit} noValidate>
+      {showReturned && returnedAmount !== null && (
+        <p role="status" className="type-body-sm" data-testid="returned-bid">
+          {returnedAmount < minimumBid ? t("return_minimum_changed") : t("return_review")}
+        </p>
+      )}
       <Label htmlFor={inputId}>{t("amount_label")}</Label>
       <div className="flex gap-2">
         <Input

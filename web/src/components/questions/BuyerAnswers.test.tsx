@@ -277,7 +277,8 @@ describe("059D D4: Sent to the seller only once the listing-service forwarded th
     await askAs("Was the gearbox replaced?");
     expect(screen.getByRole("link", { name: "Sign in to ask a question" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(SENT);
-    expect(fetchMock).not.toHaveBeenCalled();
+    // 056 Demo B: the only request is the inline Google button's sign-in challenge.
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(["/api/listing/sessions/google/challenges"]);
   });
 
   it("while the answer is pending, nothing says sent", async () => {
