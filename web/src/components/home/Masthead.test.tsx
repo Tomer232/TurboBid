@@ -233,7 +233,7 @@ describe("the home masthead carousel (spec 046 RV-1 to RV-5)", () => {
     for (const name of [previous, next]) {
       const arrow = screen.getByRole("button", { name });
       expect(arrow).toHaveClass("size-11");
-      expect(arrow.querySelector("span")).toHaveClass("size-8", "bg-ink/45");
+      expect(arrow.querySelector("span")).toHaveClass("size-8", "bg-ink/70");
       expect(arrow.querySelector("svg")).toHaveAttribute("width", "16");
     }
     const currentDash = screen.getByRole("button", { name: current });

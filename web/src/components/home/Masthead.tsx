@@ -380,11 +380,12 @@ interface CarArrowProps {
   onClick: () => void;
 }
 
-/** RV-4: a small translucent chevron inside a 44px target, mirrored in Hebrew. */
+/** RV-4: a small translucent chevron inside a 44px target, mirrored in Hebrew. 061I: dark
+ * enough for 3:1 over a white photo or the pale "No photo" ground. */
 function CarArrow({ label, Icon, onClick }: CarArrowProps) {
   return (
     <button type="button" className="group grid size-11 cursor-pointer place-items-center rounded-full" onClick={onClick}>
-      <span className="grid size-8 place-items-center rounded-full bg-ink/45 text-surface-0 backdrop-blur-sm transition-colors group-hover:bg-ink/75">
+      <span className="grid size-8 place-items-center rounded-full bg-ink/70 text-surface-0 backdrop-blur-sm transition-colors group-hover:bg-ink/85">
         <Icon className="directional" size={16} strokeWidth={2} aria-hidden="true" />
       </span>
       <span className="sr-only">{label}</span>
@@ -404,7 +405,7 @@ function PauseSwitch({ carousel }: { carousel: Carousel }) {
       className="group grid size-11 cursor-pointer place-items-center rounded-full motion-reduce:hidden"
       onClick={() => carousel.setPaused(!carousel.paused)}
     >
-      <span className="grid size-8 place-items-center rounded-full bg-ink/45 text-surface-0 backdrop-blur-sm transition-colors group-hover:bg-ink/75">
+      <span className="grid size-8 place-items-center rounded-full bg-ink/70 text-surface-0 backdrop-blur-sm transition-colors group-hover:bg-ink/85">
         <Icon size={14} strokeWidth={2} aria-hidden="true" />
       </span>
       <span className="sr-only">{carousel.paused ? t("resume") : t("pause")}</span>
@@ -412,12 +413,13 @@ function PauseSwitch({ carousel }: { carousel: Carousel }) {
   );
 }
 
-/** RC-3: where the shown car is among them, for a column too narrow for a bar per car. */
+/** RC-3: where the shown car is among them, for a column too narrow for a bar per car. 061I:
+ * its ground keeps the figures at 4.5:1 over a white photo or the pale "No photo" ground. */
 function CarPosition({ current, total }: { current: number; total: number }) {
   const t = useTranslations("masthead");
   return (
     <p data-car-position className="type-data flex h-11 items-center @min-[480px]/photo:hidden">
-      <span aria-hidden="true" className="rounded-full bg-ink/45 px-2.5 py-1 text-surface-0 backdrop-blur-sm">
+      <span aria-hidden="true" className="rounded-full bg-ink/80 px-2.5 py-1 text-surface-0 backdrop-blur-sm">
         <Ltr>{`${current} / ${total}`}</Ltr>
       </span>
       <span className="sr-only">{t("position", { current, total })}</span>
