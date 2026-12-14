@@ -41,7 +41,7 @@ from listing.listings import add_event, utcnow
 from listing.models import SignInChallenge, User, UserIdentity
 from listing.return_intents import claim_return_intent
 from listing.schemas import GoogleChallengeIn, GoogleChallengeOut, GoogleCredentialIn, UserOut
-from listing.users import USER_CREATED, user_out
+from listing.users import USER_CREATED, register_user, user_out
 
 router = APIRouter(tags=["users"])
 logger = logging.getLogger(__name__)
@@ -248,32 +248,22 @@ def _account_for(db: Session, identity: GoogleIdentity, locale: str) -> User:
         return user
     if db.scalar(select(User.id).where(User.email == identity.email)) is not None:
         raise _link_required()
-    user = User(
-        id=uuid.uuid4(),
+    user = register_user(
+        db,
         email=identity.email,
         display_name=display_name_for(identity, locale),
         password_hash=None,
         locale=locale,
     )
+    if user is None:  # another sign-up, by email or Google, took the address since the check
+        raise _link_required()
     now = utcnow()
-    db.add(user)
-    try:
-        # Another sign-up, by email or another Google account, may have taken the address
-        # since the check above: the insert fails and nothing of this attempt is kept.
-        db.flush()
-        db.add(
-            UserIdentity(
-                provider=PROVIDER, subject=identity.subject, user_id=user.id, created_at=now
-            )
-        )
-        # Spec 009 NA-1: the worker subscribes the new address, once, as for an email sign-up.
-        add_event(db, USER_CREATED, {"user_id": str(user.id), "request_id": get_request_id()}, now)
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        # Not chained: the database error quotes the address.
-        raise _link_required() from None
-    db.refresh(user)
+    db.add(
+        UserIdentity(provider=PROVIDER, subject=identity.subject, user_id=user.id, created_at=now)
+    )
+    # Spec 009 NA-1: the worker subscribes the new address, once, as for an email sign-up.
+    add_event(db, USER_CREATED, {"user_id": str(user.id), "request_id": get_request_id()}, now)
+    db.commit()
     return user
 
 
