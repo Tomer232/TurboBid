@@ -36,6 +36,7 @@ import {
 import { DOCUMENT_RULES, fileProblem, PLATE_PHOTO_RULES } from "@/lib/file-rules";
 import { FIND_LIMITS, textProblem } from "@/lib/question-text";
 import { SearchResults } from "./SearchResults";
+import { SearchSuggestions } from "./SearchSuggestions";
 
 /** What the thin card above the bar says: the text's problem, a refusal from finding or from
  * the sell chat, or that selling needs a session. */
@@ -47,6 +48,16 @@ type Notice =
   | { kind: "returned" }
   | { kind: "return_expired" }
   | { kind: "comparison"; turn: ComparisonTurn };
+
+/** 061 D-4, 056E E16: a follow-up the server could not search comes back as a question with no
+ * cars. The cars of the last search stay under it, with that search's filters, until a choice
+ * or a new search replaces them; only a search that ran and matched nothing shows no cars. */
+function withLastCars(answer: FindOut, shown: Search | null): FindOut {
+  const unsearched = answer.clarification && answer.results.length === 0;
+  if (!unsearched || shown?.kind !== "found" || shown.answer.results.length === 0) return answer;
+  const { clarification, notices, alternatives } = answer;
+  return { ...shown.answer, clarification, notices, alternatives, watch: null };
+}
 
 /** 059A HR-1: the logo starts the home page again from nothing: a new key drops its search, its
  * sell view, its notices and the browsing view's own state (an open panel, a later page). */
@@ -185,7 +196,8 @@ function HomeView({ children }: { children: ReactNode }) {
       // Back to all auctions leaves the turn in history but ends this search.
       if (!stillActive()) return;
       const matchingText = answer.results.length && !clarification ? searchText : previousMatch;
-      setSearch({ kind: "found", answer, matchingText });
+      const shown = mode === "typed" ? withLastCars(answer, search) : answer;
+      setSearch({ kind: "found", answer: shown, matchingText, expanded: shown !== answer && search?.kind === "found" && search.expanded });
       conversation.setPane("page");
       return;
     }
@@ -206,13 +218,18 @@ function HomeView({ children }: { children: ReactNode }) {
   }
 
   function submit() {
+    submitWords(text);
+  }
+
+  /** The bar's text, or a suggestion's words, which take exactly the same path (061E U4.1). */
+  function submitWords(typed: string) {
     setNotice(null);
-    const found = textProblem(text, FIND_LIMITS);
+    const found = textProblem(typed, FIND_LIMITS);
     if (found) {
       setNotice({ kind: "text", key: found });
       return;
     }
-    const words = text.trim();
+    const words = typed.trim();
     const intent = selling ? "ordinary" : comparisonIntent(words, conversation.viewedCars);
     if (intent === "clarify") {
       setNotice({ kind: "unclear" });
@@ -305,6 +322,7 @@ function HomeView({ children }: { children: ReactNode }) {
         onTextChange={setText}
         onSubmit={submit}
         onCompare={selling ? undefined : compare}
+        suggestions={!selling && !search && !sessionLoading && <SearchSuggestions onPick={submitWords} />}
         pending={finding || sell.pending !== null}
         disabled={sessionLoading}
         pendingMessage={pendingMessage}

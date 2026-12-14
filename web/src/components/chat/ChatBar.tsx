@@ -157,6 +157,8 @@ interface ChatBarProps {
   /** Spec 024 SW-1: buttons between the input and the submit button (home only). */
   tools?: ReactNode;
   onCompare?: (label: string) => void;
+  /** G-3: example searches over the bar while nothing is pending or noticed (home only). */
+  suggestions?: ReactNode;
 }
 
 /** CB-1 to CB-8: the one input bar floating at the bottom of the window, the thin card above
@@ -180,6 +182,7 @@ export function ChatBar({
   inputRef,
   tools,
   onCompare,
+  suggestions,
 }: ChatBarProps) {
   const t = useTranslations("chat");
   const hydrated = useHydrated();
@@ -219,6 +222,7 @@ export function ChatBar({
           </Button>
         </Card>
       )}
+      {!pending && !notice && suggestions}
       <ContextLine onCompare={pending ? undefined : onCompare} />
       <form
         ref={form}

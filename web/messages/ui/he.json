@@ -178,6 +178,13 @@
     "position": "רכב {current} מתוך {total}"
   },
   "chat": {
+    "suggestions": {
+      "label": "חיפושים מוצעים",
+      "hybrid": "היברידי עד 60,000 ₪",
+      "documented_automatic": "אוטומטי עם התיעוד הטוב ביותר",
+      "fun_manual": "רכב ידני שכיף לנהוג בו",
+      "cheapest_family": "רכב המשפחה הזול ביותר"
+    },
     "close": "סגירה",
     "skip_to_bar": "דילוג לשורת החיפוש",
     "skip_to_question_bar": "דילוג לשורת השאלות"

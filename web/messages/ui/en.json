@@ -178,6 +178,13 @@
     "position": "Car {current} of {total}"
   },
   "chat": {
+    "suggestions": {
+      "label": "Suggested searches",
+      "hybrid": "Hybrid under ₪60,000",
+      "documented_automatic": "Best documented automatic",
+      "fun_manual": "A fun manual car",
+      "cheapest_family": "Cheapest family car"
+    },
     "close": "Close",
     "skip_to_bar": "Skip to the search bar",
     "skip_to_question_bar": "Skip to the question bar"

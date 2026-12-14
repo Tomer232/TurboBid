@@ -39,8 +39,8 @@ function FoundCars({ answer, expanded, onShowMore }: { answer: FindOut; expanded
     onShowMore();
   }
 
-  if (answer.clarification) return null;
-  if (answer.results.length === 0) return <EmptyNotice>{t("no_results")}</EmptyNotice>;
+  // A question with no cars searched nothing, so it is not "no match" (061 D-4).
+  if (answer.results.length === 0) return answer.clarification ? null : <EmptyNotice>{t("no_results")}</EmptyNotice>;
   const total = answer.results.length + answer.more.length;
   const shown = expanded ? [...answer.results, ...answer.more] : answer.results;
   return (
