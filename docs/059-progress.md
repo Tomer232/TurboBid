@@ -17,6 +17,15 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Batch 4 accepted locally
+
+Local `integrate/demo-batch-4` points to `442ec8d3009b7cf63bf2ed59303cef30d1128413`. Web tree `9585e444249082b266dbff436b3ec69f0cb8ee0e`. Only web and the E fragment differ from `56ec905`, so the 44 independent title and migration checks still apply. Main `6eb15dd` and course `9c2c6ec` are unchanged.
+
+- **E3** · Save compares each field with the text it started from. Refresh adopts the latest stored values for untouched languages. Restore resets the baseline and keeps real edits. Two intentional writes to the same language retain the existing API behavior.
+- **Independent verification** · A clean archive of the final commit passed 123 focused unit tests, the standard production build and 14 Chromium cases selected by 059E in selling, sell chat and car page without retries. All 77 changelog fragments passed. The Builder reported 973 unit tests and 87 browser cases, with a declaration moved after the browser run. The independent rebuild included that move.
+- **Two tabs** · Opened the same draft at 390 and 1366 px in opposite languages with reduced motion and emulated touch. Reverted an edit in tab one, added whitespace, saved a new value in tab two and restored the other language in tab one. Reopening showed the newer value and unchanged Save sent nothing. Next, both tabs deliberately edited different languages. Both changes survived a reload. Reversing the locales gave the same result. All eight PATCH bodies across the two runs contained only the intended field. Local mock only. Servers stopped.
+- **Next** · Review F against its own base and combine the approved changes with this revision before J2. The 320 px Hebrew page overflow stays with 061D. No CI, deployment, real device or live model result on this revision.
+
 ### 14 December · Title recovery verified, concurrent edit correction open
 
 Reviewed `4cb1a5886c96c45d411413412d1dc0b27582674d` on `56ec905`. The only changes were web and the E fragment. The Builder reported 962 unit and 106 Chromium passes. On a clean archive I ran 112 focused unit tests, the standard production build and all ten selected 059E browser cases with no retries. All passed using the local mock.
