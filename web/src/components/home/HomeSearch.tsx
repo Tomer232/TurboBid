@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { ReturnLink } from "@/components/auth/ReturnLink";
 import { AttachButtons } from "@/components/chat/AttachButtons";
@@ -60,6 +60,67 @@ function withLastCars(answer: FindOut, shown: Search | null): FindOut {
   return { ...shown.answer, clarification, notices, alternatives, watch: null };
 }
 
+/** The home bar on screen, which takes what comes back for a search sent before it remounted. */
+interface MountedHomeBar {
+  setText: Dispatch<SetStateAction<string>>;
+  setFinding: (finding: boolean) => void;
+  setNotice: (notice: Notice) => void;
+  /** Opens the sell chat with the words a search found to be about selling. */
+  sellWith: (words: string, typed: string) => Promise<void>;
+}
+
+/** 059J J4: what the home bar holds for one visit to the home page. A language switch remounts
+ * the page within the visit, and the new bar carries on with the same draft and the same search
+ * on its way, so that search still locks the bar and its answer arrives once. The logo starts a
+ * new view (059A HR-1) and with it an empty bar; leaving home or another account ends the visit.
+ * It lives in the tab's memory only, under the conversation's visit. */
+class HomeComposer {
+  text = "";
+  finding = false;
+  /** The search whose answer may still change the page; back to all auctions ends it. */
+  activeSearch: string | null = null;
+  /** The bar on screen, or null between a remount's two bars. */
+  bar: MountedHomeBar | null = null;
+
+  constructor(readonly activeView: number) {}
+
+  /** Keeps the bar's draft and lock for a bar that remounts in its place. */
+  keep(text: string, finding: boolean): void {
+    this.text = text;
+    this.finding = finding;
+  }
+
+  /** The bar on screen from now on; the returned function lets it go. */
+  attach(bar: MountedHomeBar): () => void {
+    this.bar = bar;
+    return () => {
+      if (this.bar === bar) this.bar = null;
+    };
+  }
+
+  /** The search came back: unlock the bar. */
+  settle(): void {
+    this.finding = false;
+    this.bar?.setFinding(false);
+  }
+
+  /** A refused search's words come back to the bar, unless new ones were typed meanwhile. */
+  restoreText(typed: string): void {
+    this.text ||= typed;
+    this.bar?.setText((draft) => draft || typed);
+  }
+}
+
+const composersOfVisits = new WeakMap<object, HomeComposer>();
+
+function composerFor(visit: object | null, activeView: number): HomeComposer {
+  const kept = visit && composersOfVisits.get(visit);
+  if (kept?.activeView === activeView) return kept;
+  const composer = new HomeComposer(activeView);
+  if (visit) composersOfVisits.set(visit, composer);
+  return composer;
+}
+
 /** 059A HR-1: the logo starts the home page again from nothing: a new key drops its search, its
  * sell view, its notices and the browsing view's own state (an open panel, a later page). */
 export function HomeSearch({ children }: { children: ReactNode }) {
@@ -78,13 +139,13 @@ function HomeView({ children }: { children: ReactNode }) {
   const { user, setUser } = useSession();
   const sessionLoading = user === undefined;
   const inputRef = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState("");
-  const [finding, setFinding] = useState(false);
-  const activeSearch = useRef<string | null>(null);
+  const conversation = useConversation();
+  const [composer] = useState(() => composerFor(conversation.pageVisit, conversation.activeView));
+  const [text, setText] = useState(composer.text);
+  const [finding, setFinding] = useState(composer.finding);
   const { notice, setNotice, error } = useComposerNotice<Notice>(
     (item) => item.kind === "text" || item.kind === "problem",
   );
-  const conversation = useConversation();
   const localSearch = useState<Search | null>(null);
   const [search, setSearch] = conversation.searchState ?? localSearch;
   const filterText = useFilterText();
@@ -143,6 +204,32 @@ function HomeView({ children }: { children: ReactNode }) {
     else setText("");
   }
 
+  /** SW-4: the same words are the sell chat's first message. */
+  async function sellWith(words: string, typed: string) {
+    if (!canSell(words)) {
+      setText((draft) => draft || typed);
+      return;
+    }
+    openSellView();
+    const problem = await sell.sendMessage(words);
+    if (problem) {
+      setText((draft) => draft || typed);
+      showSellProblem(problem);
+    }
+  }
+
+  // The sell chat does not outlive a remount, so its draft is not kept for the search bar.
+  useEffect(() => composer.keep(selling ? "" : text, finding), [composer, selling, text, finding]);
+  // A search on its way reaches this bar's latest `sellWith`, as `useSearchRestorer` does.
+  const latestSellWith = useRef(sellWith);
+  useEffect(() => {
+    latestSellWith.current = sellWith;
+  });
+  useEffect(
+    () => composer.attach({ setText, setFinding, setNotice, sellWith: (words, typed) => latestSellWith.current(words, typed) }),
+    [composer, setNotice],
+  );
+
   function restore(action: SearchAction) {
     if (finding) return;
     setNotice(null);
@@ -171,22 +258,23 @@ function HomeView({ children }: { children: ReactNode }) {
     };
     const submitted = mode === "typed" || mode === "choice";
     if (submitted) conversation.addTurn(turn);
-    activeSearch.current = turn.id;
+    composer.activeSearch = turn.id;
     // HR-3: after the logo, a late reply settles its turn and changes nothing else.
     const viewIsCurrent = conversation.claimActiveView();
-    const stillActive = () => activeSearch.current === turn.id && viewIsCurrent();
+    const stillActive = () => composer.activeSearch === turn.id && viewIsCurrent();
     setFinding(true);
+    // From here on the bar on screen may be a remounted one: `composer.bar`.
     let answer: FindOut;
     try {
       answer = await findCars(searchText);
     } catch (error) {
       if (submitted) conversation.updateTurn(turn.id, () => ({ ...turn, status: "failed" }));
       if (!stillActive()) return;
-      if (mode === "typed") setText((draft) => draft || text);
-      setNotice({ kind: "problem", problem: problemOf(error), namespace: "find" });
+      if (mode === "typed") composer.restoreText(text);
+      composer.bar?.setNotice({ kind: "problem", problem: problemOf(error), namespace: "find" });
       return;
     } finally {
-      setFinding(false);
+      composer.settle();
     }
     if (answer.intent !== "sell") {
       const { filters, criteria, clarification, notices, alternatives } = answer;
@@ -206,17 +294,7 @@ function HomeView({ children }: { children: ReactNode }) {
     // Spec 049 §7: the sell chat keeps its own messages, apart from the buyer's.
     conversation.removeTurn(turn.id);
     if (mode !== "typed" || !stillActive()) return;
-    // SW-4: the same words are the sell chat's first message.
-    if (!canSell(words)) {
-      setText((draft) => draft || text);
-      return;
-    }
-    openSellView();
-    const problem = await sell.sendMessage(words);
-    if (problem) {
-      setText((draft) => draft || text);
-      showSellProblem(problem);
-    }
+    await composer.bar?.sellWith(words, text);
   }
 
   function submit() {
@@ -270,7 +348,7 @@ function HomeView({ children }: { children: ReactNode }) {
   }
 
   function backToAllAuctions() {
-    activeSearch.current = null;
+    composer.activeSearch = null;
     setSearch(null);
     setSelling(false);
     sell.reset();
