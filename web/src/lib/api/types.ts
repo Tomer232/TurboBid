@@ -129,6 +129,65 @@ export interface PhotoRef {
   url: string;
 }
 
+/** 056J2: where one proposed gallery photo is in its review. */
+export type GalleryReviewStatus =
+  | "queued"
+  | "reviewing"
+  | "accepted"
+  | "needs_reference"
+  | "unclear"
+  | "rejected"
+  | "unavailable";
+
+export type GalleryPhotoRole = "reference" | "exterior" | "detail" | "none";
+
+export type GalleryPhotoAction = "none" | "replace" | "retake" | "add_reference" | "retry";
+
+/** 056J1 v2 reason codes, plus listing-service's own plate veto (`plate_conflict`). */
+export type GalleryReason =
+  | "non_vehicle_content"
+  | "screenshot_or_document"
+  | "unclear_subject"
+  | "poor_image"
+  | "multiple_vehicles"
+  | "make_conflict"
+  | "model_conflict"
+  | "paint_conflict"
+  | "colour_change_review"
+  | "insufficient_support"
+  | "reference_required"
+  | "no_connecting_evidence"
+  | "contradictory_cues"
+  | "plate_check_required"
+  | "image_unreadable"
+  | "plate_conflict";
+
+export interface GalleryReviewItem extends PhotoRef {
+  status: GalleryReviewStatus;
+  role: GalleryPhotoRole;
+  reasons: GalleryReason[];
+  action: GalleryPhotoAction;
+}
+
+/** 056J2: the owner's private view of the proposed gallery. Never in a buyer payload. */
+export interface GalleryReview {
+  /** Opaque: identifies the evidence set, unchanged by a reorder. */
+  revision: string;
+  order_revision: number;
+  /** Every proposed photo accepted, a reference survives and the first is an accepted exterior. */
+  ready: boolean;
+  /** A gallery published before reviews, with no proposal yet: `items` is empty. */
+  legacy: boolean;
+  /** The proposed gallery in display order. */
+  items: GalleryReviewItem[];
+}
+
+export interface GalleryOrderIn {
+  revision: string;
+  order_revision: number;
+  photo_ids: string[];
+}
+
 export interface DocumentFactOut {
   id: string;
   name: string;
@@ -385,6 +444,8 @@ export interface SellerListingDetailOut extends Omit<SellerListingOut, "badges">
   /** 051c: one private list for both badges and the mileage; replaces the nudges when sent. */
   badge_actions?: BadgeActionOut[];
   evaluation_revision?: number;
+  /** 056J2: absent or null from a listing-service with gallery reviews off or older. */
+  gallery_review?: GalleryReview | null;
 }
 
 export type BadgeActionKind = "missing_evidence" | "service_gap" | "seller_conflict";
@@ -443,6 +504,7 @@ export interface BadgeActionsOut {
 export interface PhotoOut extends PhotoRef {
   content_type: string;
   size_bytes: number;
+  gallery_review?: GalleryReview | null;
 }
 
 export type DocumentOut = SellerListingDocumentOut;
@@ -591,6 +653,8 @@ export interface Problem {
   detail?: string;
   request_id: string | null;
   errors?: FieldError[] | null;
+  /** 056J2: the photos a gallery refusal is about. */
+  photo_ids?: string[];
   minimum_bid?: number;
   /** Spec 044: the limit sent with `bid_too_high`, `starting_price_too_low`,
    * `starting_price_too_high` and `reserve_price_too_high`. */

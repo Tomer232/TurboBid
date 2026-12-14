@@ -10,6 +10,8 @@ import type {
   CurrentSessionOut,
   DocumentOut,
   FindOut,
+  GalleryOrderIn,
+  GalleryReview,
   GoogleChallengeOut,
   ListingCreateIn,
   ListingDetailOut,
@@ -161,6 +163,17 @@ export function uploadPhoto(listingId: string, file: File, onProgress: (fraction
 
 export function deletePhoto(listingId: string, photoId: string): Promise<void> {
   return apiRequest(`${listingPath(listingId)}/photos/${encodeURIComponent(photoId)}`, { method: "DELETE" });
+}
+
+/** 056J2: runs the review of the failed gallery revision again. A second call for the same
+ * outstanding review starts nothing new. */
+export function retryGalleryReview(listingId: string, revision: string): Promise<GalleryReview> {
+  return apiRequest(`${listingPath(listingId)}/photos/review-retry`, { method: "POST", ...jsonBody({ revision }) });
+}
+
+/** 056J2: the complete proposed order; the server refuses an obsolete revision or set. */
+export function reorderGallery(listingId: string, order: GalleryOrderIn): Promise<GalleryReview> {
+  return apiRequest(`${listingPath(listingId)}/photos/order`, { method: "PUT", ...jsonBody(order) });
 }
 
 export function uploadDocument(

@@ -5,6 +5,7 @@ import { useSuppressNewListing } from "@/components/announcements/AnnouncementsP
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { AccountPage } from "@/components/me/AccountPage";
 import { useSignedInUser } from "@/components/session/useSignedInUser";
+import { AccessLost } from "./AccessLost";
 import { SellerListing } from "./SellerListing";
 import { isSellerView, NOT_OWNER } from "./seller-owner";
 import { useSellerListing } from "./useSellerListing";
@@ -13,7 +14,8 @@ import { useSellerListing } from "./useSellerListing";
 export function SellerListingView({ listingId }: { listingId: string }) {
   const t = useTranslations("seller");
   const user = useSignedInUser();
-  const { listing, problem, reload, recordDocument, auction, feed } = useSellerListing(listingId, user);
+  const owner = useSellerListing(listingId, user);
+  const { listing, problem } = owner;
   // NEW-2: the seller's own publication raises no public banner here. Silenced from the URL,
   // so a publication that arrives before this page reads the listing as live is caught too.
   const notOwner = listing !== null && !isSellerView(listing);
@@ -22,14 +24,20 @@ export function SellerListingView({ listingId }: { listingId: string }) {
 
   return (
     <AccountPage>
-      {listing && isSellerView(listing) ? (
+      {owner.accessLost ? (
+        <AccessLost onRetry={owner.reopen} />
+      ) : listing && isSellerView(listing) ? (
         <SellerListing
           listing={listing}
-          reload={reload}
+          reload={owner.reload}
           refreshProblem={problem}
-          recordDocument={recordDocument}
-          auction={auction}
-          feed={feed}
+          recordDocument={owner.recordDocument}
+          startGalleryWrite={owner.startGalleryWrite}
+          galleryReconciled={owner.galleryReconciled}
+          readsStarted={owner.readsStarted}
+          snapshotRead={owner.snapshotRead}
+          auction={owner.auction}
+          feed={owner.feed}
         />
       ) : listing ? (
         <ProblemMessage problem={NOT_OWNER} />

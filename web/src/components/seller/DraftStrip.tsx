@@ -37,15 +37,18 @@ interface DraftStripProps {
   /** L-14: the registry has no mileage, so an odometer photo backs the seller's. */
   needsOdometerPhoto: boolean;
   hasOdometerPhoto: boolean;
+  /** 056J2: every photo passed its review; undefined without gallery reviews. */
+  photosPassed?: boolean;
 }
 
 /** W-12, WS-6: a listing buyers cannot see yet says so, and lists what it still needs before
  * it can go live. A failed check keeps the strip, with its reason. A card, not a flag: nothing
  * is wrong with a draft. */
-export function DraftStrip({ status, reason, hasPhoto, needsOdometerPhoto, hasOdometerPhoto }: DraftStripProps) {
+export function DraftStrip({ status, reason, hasPhoto, needsOdometerPhoto, hasOdometerPhoto, photosPassed }: DraftStripProps) {
   const t = useTranslations("seller.draft_strip");
   const items: ChecklistItem[] = [
     { label: t("photo"), done: hasPhoto, weight: "required" },
+    ...(photosPassed === undefined ? [] : [{ label: t("photos_passed"), done: photosPassed, weight: "required" as const }]),
     ...(needsOdometerPhoto
       ? [{ label: t("odometer_photo"), done: hasOdometerPhoto, weight: "recommended" as const }]
       : []),

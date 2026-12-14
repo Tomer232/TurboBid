@@ -62,6 +62,10 @@ interface ApiSetup {
   /** 056 Demo B: the session check's `X-Google-Sign-In` value as sent, or none with null;
    * left out, it follows `google`. */
   googleHeader?: string | null;
+  /** 056J2: the owner's gallery review, faked from file names (see the mock API). */
+  galleryReview?: boolean;
+  /** 056J2: that many reviews end unavailable, as a provider outage would. */
+  galleryOutages?: number;
 }
 
 /** Restores the mock API's fixtures, changed as `setup` asks. */
@@ -80,6 +84,18 @@ export async function evaluateAgain(
 
 export async function languageCalls(request: APIRequestContext): Promise<{ locale: string }[]> {
   return (await request.get(`${MOCK_API_URL}/__calls`)).json();
+}
+
+/** 056J2: model calls, retries and promotions of each listing's gallery since the last reset. */
+export async function galleryStats(
+  request: APIRequestContext,
+): Promise<Record<string, { model_calls: number; retries: number; duplicate_retries: number; promotions: number }>> {
+  return (await request.get(`${MOCK_API_URL}/__gallery`)).json();
+}
+
+/** 056 Demo B, 056J2: closes a live car as if its auction ended. */
+export async function closeListing(request: APIRequestContext, id: string): Promise<void> {
+  await request.post(`${MOCK_API_URL}/__close_listing`, { data: { id } });
 }
 
 /** Every bid request the mock API received since the last reset, accepted or not. */
