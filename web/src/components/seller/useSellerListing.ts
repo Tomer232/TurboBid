@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { POLL_INTERVAL_MS } from "@/components/auction/useLiveListing";
+import { POLL_INTERVAL_MS, STALE_AFTER_FAILURES } from "@/components/auction/useLiveListing";
+import { NO_AUCTIONS, withFeedEvents, withReadListings, type LiveAuctions } from "@/components/me/live-auctions";
 import { useListingFeeds } from "@/components/me/useListingFeeds";
 import { getSellerListing } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
@@ -50,10 +51,18 @@ function changedDocuments(documents: SellerListingDocumentOut[], change: Documen
   return documents.map((document) => document.id === next.id ? next : document);
 }
 
+interface OwnerSnapshot {
+  listing: SellerListingDetailOut | ListingDetailOut;
+  userId: string;
+  /** 056 Demo G: the auction's figures, moved by the live feed between owner reads. */
+  auctions: LiveAuctions;
+}
+
 /** W-3, NF-24.a: one owner snapshot for documents and their evaluated evidence. */
 export function useSellerListing(listingId: string, user: UserOut | undefined) {
-  const [snapshot, setSnapshot] = useState<{ listing: SellerListingDetailOut | ListingDetailOut; userId: string } | null>(null);
+  const [snapshot, setSnapshot] = useState<OwnerSnapshot | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [failedReloads, setFailedReloads] = useState(0);
   const reads = useRef<OwnerReads | null>(null);
   const userId = user?.id;
 
@@ -66,11 +75,17 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
     return getSellerListing(listingId, read.signal).then(
       (fresh) => {
         if (read.signal.aborted) return;
-        setSnapshot({ listing: fresh, userId });
+        setSnapshot((current) => {
+          const known = current?.userId === owner.userId && current.listing.id === listingId ? current.auctions : NO_AUCTIONS;
+          return { listing: fresh, userId: owner.userId, auctions: withReadListings(known, [fresh]) };
+        });
         setProblem(null);
+        setFailedReloads(0);
       },
       (error: unknown) => {
-        if (!read.signal.aborted) setProblem(problemOf(error));
+        if (read.signal.aborted) return;
+        setProblem(problemOf(error));
+        setFailedReloads((failed) => failed + 1);
       },
     );
   }, [listingId, userId]);
@@ -114,9 +129,15 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
     };
   }, [checking, pendingColour, pendingService, reload]);
 
-  // 056 Demo G: a closing auction changes the status shown; the owner read says how it ended.
+  // 056 Demo G: bids move the figures shown without a read, so a read can never land on top
+  // of an upload or an edit in progress; a closure reads the owner view for how it ended.
   const feedStatus = useListingFeeds(live ? [listingId] : [], {
     onEvents: (events) => {
+      setSnapshot((current) => {
+        if (!current) return current;
+        const auctions = withFeedEvents(current.auctions, events);
+        return auctions === current.auctions ? current : { ...current, auctions };
+      });
       if (events.some((event) => event.type === "auction.closed")) void reload();
     },
     onRecover: () => void reload(),
@@ -146,5 +167,11 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
     if (live || (listing && isSellerView(listing) && listing.mileage_review)) void reload();
   }
 
-  return { listing, problem, reload, recordDocument };
+  const figures = listing ? snapshot?.auctions.figures.get(listing.id) : undefined;
+  const auction = figures
+    ? { figures, pulseKey: snapshot?.auctions.pulseKeys.get(figures.id) ?? 0 }
+    : null;
+  const feed = { connection: feedStatus, stale: failedReloads >= STALE_AFTER_FAILURES };
+
+  return { listing, problem, reload, recordDocument, auction, feed };
 }

@@ -13,7 +13,7 @@ import { useSellerListing } from "./useSellerListing";
 export function SellerListingView({ listingId }: { listingId: string }) {
   const t = useTranslations("seller");
   const user = useSignedInUser();
-  const { listing, problem, reload, recordDocument } = useSellerListing(listingId, user);
+  const { listing, problem, reload, recordDocument, auction, feed } = useSellerListing(listingId, user);
   // NEW-2: the seller's own publication raises no public banner here. Silenced from the URL,
   // so a publication that arrives before this page reads the listing as live is caught too.
   const notOwner = listing !== null && !isSellerView(listing);
@@ -23,7 +23,14 @@ export function SellerListingView({ listingId }: { listingId: string }) {
   return (
     <AccountPage>
       {listing && isSellerView(listing) ? (
-        <SellerListing listing={listing} reload={reload} refreshProblem={problem} recordDocument={recordDocument} />
+        <SellerListing
+          listing={listing}
+          reload={reload}
+          refreshProblem={problem}
+          recordDocument={recordDocument}
+          auction={auction}
+          feed={feed}
+        />
       ) : listing ? (
         <ProblemMessage problem={NOT_OWNER} />
       ) : problem ? (
