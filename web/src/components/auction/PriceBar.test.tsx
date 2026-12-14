@@ -103,6 +103,17 @@ describe("the price bar (CP-7)", () => {
     ]);
   });
 
+  it("056 Demo G4: the high bid's box holds the widest bid the cap allows, unread and unseen", () => {
+    stubApi({ listing: LISTING, bids: [] });
+    renderBar(LISTING, BUYER, "he");
+    const price = screen.getByTestId("current-price");
+    // The reserve is CSS content from this attribute: the text and the accessible name stay the price.
+    expect(price.dataset.widest).toContain("5,000,000");
+    expect(price).toHaveClass("after:invisible", "after:content-[attr(data-widest)]");
+    expect(price.textContent).not.toContain("5,000,000");
+    expect(price).toHaveTextContent("72,500");
+  });
+
   it("AC-22: with no bids, the first figure is the starting price; reserve not met", () => {
     stubApi({ listing: endingSoonListing(NOW), bids: [] });
     renderBar(endingSoonListing(NOW));

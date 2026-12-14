@@ -147,7 +147,8 @@ describe("G1: the price pulse and its announcement", () => {
 
     await acceptBid(2, "41");
     expect(price()).toHaveTextContent("₪150,500");
-    expect(pulsing()).toHaveClass("animate-price-pulse", "inline-block");
+    // A grid item at its own width: a box a transform applies to, scaled about the figure's centre.
+    expect(pulsing()).toHaveClass("animate-price-pulse", "[grid-area:1/1]", "justify-self-start");
 
     await act(() => vi.advanceTimersByTimeAsync(PULSE_MS - 50));
     expect(pulsing()).not.toBeNull();

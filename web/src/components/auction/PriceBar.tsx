@@ -27,19 +27,25 @@ import { useLiveListing, type LiveListing } from "./useLiveListing";
 const PANEL_ID = "bid-panel";
 const RETURN_NOTICE_ID = "bid-return-notice";
 
-// Stability NFR: tabular digits in a box that does not change width as bids arrive.
-const HIGH_BID = "min-w-[8ch] font-mono text-[38px] leading-11 font-medium tracking-[-0.04em] text-ink max-md:text-[32px]";
+// Stability NFR: the figure sits over an invisible copy of the highest bid the cap allows
+// (`data-widest`), so its box is already as wide as any bid can make it and the figures beside
+// it never move as bids arrive. A wider real price, such as a long starting price, still shows
+// in full and widens the box.
+const HIGH_BID =
+  "grid font-mono text-[38px] leading-11 font-medium tracking-[-0.04em] text-ink max-md:text-[32px] after:invisible after:content-[attr(data-widest)] after:[grid-area:1/1]";
 
-// RV-7: the time left and the number of bids, a size under the high bid.
-const SECONDARY_FIGURE = "type-data text-[24px] leading-11";
+// RV-7: the time left and the number of bids, a size under the high bid. Hebrew time left
+// ("29 ימים ו-23 שעות") needs a size down to stay on one line on the narrowest phones.
+const SECONDARY_FIGURE = "type-data text-[24px] leading-11 whitespace-nowrap max-[360px]:text-[20px]";
 
 const PLACE_BID = "min-h-14 px-6 text-[18px] no-underline hover:text-surface-0 md:min-w-[230px]";
 
 /** RV-7: one figure in its own column, its label above it, a hairline between columns. Each
- * column grows by its share; on a phone the columns wrap, from 700px they stay on one row. */
+ * column grows by its share and never shrinks below its figure: a column that does not fit
+ * beside the others moves to the next row instead of squeezing its figure into theirs. */
 function Stat({ label, className, children }: { label: string; className: string; children: ReactNode }) {
   return (
-    <div className={cn("flex min-w-0 flex-col justify-center gap-0.5 border-s border-line px-7 first:border-s-0 first:ps-0 max-md:px-4", className)}>
+    <div className={cn("flex flex-col justify-center gap-0.5 border-s border-line px-7 first:border-s-0 first:ps-0 max-md:px-4", className)}>
       <dt className="type-label text-ink-muted uppercase">{label}</dt>
       {children}
     </div>
@@ -149,7 +155,7 @@ function PulsingPrice({ pulse, children }: { pulse: PricePulse | null; children:
   return (
     <span
       key={pulse?.key ?? "steady"}
-      className={cn("inline-block origin-center", pulse && "animate-price-pulse motion-reduce:text-verified")}
+      className={cn("[grid-area:1/1] justify-self-start origin-center", pulse && "animate-price-pulse motion-reduce:text-verified")}
       data-pulse={pulse === null ? undefined : pulse.key}
     >
       {children}
@@ -327,9 +333,9 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
       </h2>
       {/* CP-7, RV-7: the figures across the bar's width, "Place bid" at the inline end. */}
       <Card className="flex-row flex-wrap items-center gap-x-6 gap-y-4 border-ink px-6 py-4 max-md:px-4">
-        <dl className="flex min-w-0 flex-[1_1_auto] flex-wrap gap-y-3 md:flex-nowrap">
+        <dl className="flex min-w-0 flex-[1_1_auto] flex-wrap gap-y-3">
           <Stat label={listing.current_price === null ? t("starting_price") : t("high_bid")} className="flex-[1.15_1_auto]">
-            <dd className={HIGH_BID} data-testid="current-price">
+            <dd className={HIGH_BID} data-widest={formats.price(MAXIMUM_BID)} data-testid="current-price">
               <PulsingPrice pulse={pulse}>
                 <Ltr>{formats.price(listing.current_price ?? listing.starting_price)}</Ltr>
               </PulsingPrice>
@@ -337,7 +343,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
           </Stat>
           {left && (
             <Stat label={t("time_left")} className="flex-[1.15_1_auto]">
-              <dd className={cn(SECONDARY_FIGURE, "whitespace-nowrap", isLastHour(left) && "text-brand")} data-testid="time-left">
+              <dd className={cn(SECONDARY_FIGURE, isLastHour(left) && "text-brand")} data-testid="time-left">
                 <TimeLeftText left={left} />
               </dd>
             </Stat>
