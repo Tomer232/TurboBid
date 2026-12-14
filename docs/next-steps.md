@@ -19,11 +19,11 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-**Current base** · Local `integrate/demo-batch-3` is at `8b9a9f1`. The [batch 4](specs/059/e-automatic-title.md) server contract and migration 0037 passed review at `56ec905`. Two isolated Opus 5.5 medium assignments use that product base. Review both revisions and check the combined tree before J2. [Evidence](059-progress.md).
+**Current base** · Local `integrate/demo-batch-3` is at `8b9a9f1`. The [batch 4](specs/059/e-automatic-title.md) server contract and migration 0037 passed review at `56ec905`. F builds on that revision. E continues on `4cb1a58`. Review both revisions and check the combined tree before J2. [Evidence](059-progress.md).
 
 | Owner | Remaining acceptance |
 |---|---|
-| 059E | Web only. Preserve unsaved text in the other language during restore, protect delayed saves, preserve legacy text and match API length checks. Repeat both preview paths before accepting the editor. |
+| 059E | Web only. First corrections verified. Preserve a newer title saved in another tab when restoring the other language. Verify unchanged text sends no PATCH and real local edits survive in both previews. |
 | 059F | Listing only. Implement [private intake](specs/059/f-private-drafts.md), migration 0038, disabled writes by default, contracts and fixtures. Check ownership, retries, competing creates, old clients and rollback. |
 | B server | Accepted locally at `a0878fb`. All four registration races, the same-subject control and the registry reader passed on `8b9a9f1`. The fresh database log recorded zero email constraint errors or fixture addresses. B4 remains deferred. |
 | B browser | Accepted `47d5915` and `e0f17a4` together on `c994fed`. Standard build, 135 unit and 62 Chromium checks passed. Keep one notice before both registration actions and retain the email description through 061G. |

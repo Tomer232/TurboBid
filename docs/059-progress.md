@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Title recovery verified, concurrent edit correction open
+
+Reviewed `4cb1a5886c96c45d411413412d1dc0b27582674d` on `56ec905`. The only changes were web and the E fragment. The Builder reported 962 unit and 106 Chromium passes. On a clean archive I ran 112 focused unit tests, the standard production build and all ten selected 059E browser cases with no retries. All passed using the local mock.
+
+- Both locales kept unsaved edits through restore and locked fields while saving. A separate reverse-direction check preserved the invalid English edit after Hebrew restore. Cancel kept the restore. At 320, 390, 1199, 1200 and 1366 px the editor fit with reduced motion, keyboard entry and emulated touch. The Hebrew page still overflowed by 7 px at 320, tracked in 061D U3.4.
+- The reported account concern did not reproduce. The root conversation provider remounts its children on account departure. In HE and EN, signing out with a held title save cleared the private chat, editor and composer. Releasing the reply and reloading as a different account exposed none of the previous draft markers. This checked a same-tab sign-out and subsequent login, not cross-tab session synchronization.
+- **Open** · A separate authorized request changed Hebrew while the dashboard editor was open. Restoring English from the original editor left the old, untouched Hebrew title pending. Save then sent that stale value in both locales. Dispatched the [E3 follow-up](specs/059/e-automatic-title.md) from `4cb1a58` using the brief at `9a97271`. F retains the listing files. Review the final E and F heads together before J2.
+
 ### 14 December · Automatic title review and private intake dispatch
 
 Reviewed `56ec9053751731aad57526678fb9632444c2d01e` on `8b9a9f1`. The Builder reported 299 backend tests, 940 web unit tests and 102 Chromium cases passing. The listing interface is ready for [059F](specs/059/f-private-drafts.md). The [059E editor](specs/059/e-automatic-title.md) needs correction.
