@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { POLL_INTERVAL_MS, STALE_AFTER_FAILURES } from "@/components/auction/useLiveListing";
 import { NO_AUCTIONS, withFeedEvents, withReadListings, type LiveAuctions } from "@/components/me/live-auctions";
+import { useCatchUpReads } from "@/components/me/useCatchUpReads";
 import { useListingFeeds } from "@/components/me/useListingFeeds";
 import { getSellerListing } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
@@ -148,6 +149,11 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
     return () => clearInterval(poller);
   }, [feedStatus, reload]);
 
+  const figures = listing ? snapshot?.auctions.figures.get(listing.id) : undefined;
+  // The feed closed the auction but the owner read after it failed or came from before it.
+  const closureUnread = live && figures?.status === "closed";
+  const catchUpStale = useCatchUpReads(closureUnread && feedStatus !== "reconnecting", reload);
+
   function recordDocument(change: DocumentChange) {
     const owner = reads.current;
     if (!owner || owner.closed || owner.listingId !== listingId || owner.userId !== userId) return;
@@ -167,11 +173,10 @@ export function useSellerListing(listingId: string, user: UserOut | undefined) {
     if (live || (listing && isSellerView(listing) && listing.mileage_review)) void reload();
   }
 
-  const figures = listing ? snapshot?.auctions.figures.get(listing.id) : undefined;
   const auction = figures
     ? { figures, pulseKey: snapshot?.auctions.pulseKeys.get(figures.id) ?? 0 }
     : null;
-  const feed = { connection: feedStatus, stale: failedReloads >= STALE_AFTER_FAILURES };
+  const feed = { connection: feedStatus, stale: failedReloads >= STALE_AFTER_FAILURES || catchUpStale };
 
   return { listing, problem, reload, recordDocument, auction, feed };
 }

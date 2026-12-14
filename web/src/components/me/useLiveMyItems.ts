@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { POLL_INTERVAL_MS, STALE_AFTER_FAILURES } from "@/components/auction/useLiveListing";
 import { useSignedInUser } from "@/components/session/useSignedInUser";
 import { problemOf } from "@/lib/api/request";
@@ -9,6 +9,7 @@ import { coalesced } from "@/lib/live/coalesced";
 import type { ListingEvent } from "@/lib/live/events";
 import type { FeedStatus } from "@/lib/live/feed";
 import { NO_AUCTIONS, withFeedEvents, withReadListings, type AuctionFigures, type LiveAuctions } from "./live-auctions";
+import { useCatchUpReads } from "./useCatchUpReads";
 import { useListingFeeds } from "./useListingFeeds";
 
 type Result<Page> = Page | { problem: Problem };
@@ -34,7 +35,8 @@ export interface LiveMyItems<Page> {
   /** The figures each row shows, the newest of its read and the feed. */
   auctions: LiveAuctions;
   connection: FeedStatus;
-  /** `STALE_AFTER_FAILURES` reads failed in a row: the figures may be behind. */
+  /** `STALE_AFTER_FAILURES` reads failed, or did not catch up with a closure, in a row: the
+   * figures may be behind. */
   stale: boolean;
 }
 
@@ -50,7 +52,7 @@ function isNewer(event: ListingEvent, auction: AuctionFigures): boolean {
  * again through the same authorized API, as do feed recovery and a 5 s poll while the feed is
  * down. Reads run one at a time, so a slower earlier answer never replaces a later one;
  * answers for a previous account or after sign-out are dropped. A failed later read keeps
- * the last list. */
+ * the last list. A closure the last read has not seen is read again until it has. */
 export function useLiveMyItems<Item, Page extends { items: Item[] }>({
   load,
   listingOf,
@@ -88,6 +90,10 @@ export function useLiveMyItems<Item, Page extends { items: Item[] }>({
     };
   }, [userId, load, listingOf]);
 
+  const readCurrent = useCallback(async () => {
+    await readAgain.current?.();
+  }, []);
+
   const current = loaded !== null && loaded.userId === userId ? loaded : null;
   const auctions = current?.auctions ?? NO_AUCTIONS;
   const running = [...auctions.figures.values()].filter((auction) => auction.status === "live");
@@ -121,5 +127,16 @@ export function useLiveMyItems<Item, Page extends { items: Item[] }>({
     return () => clearInterval(poller);
   }, [shouldPoll]);
 
-  return { result: current?.result ?? null, auctions, connection, stale: failedReads >= STALE_AFTER_FAILURES };
+  const rows = current === null || "problem" in current.result ? [] : current.result.items.map(listingOf);
+  const closureUnread =
+    rereadOn.includes("auction.closed") &&
+    rows.some((row) => row.status !== "closed" && auctions.figures.get(row.id)?.status === "closed");
+  const catchUpStale = useCatchUpReads(closureUnread && !shouldPoll, readCurrent);
+
+  return {
+    result: current?.result ?? null,
+    auctions,
+    connection,
+    stale: failedReads >= STALE_AFTER_FAILURES || catchUpStale,
+  };
 }

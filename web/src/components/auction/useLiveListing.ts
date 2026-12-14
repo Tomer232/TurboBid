@@ -320,7 +320,7 @@ interface Reads {
 
 /** While `due`, calls `retry` after each of `RECOVERY_DELAYS_MS` in turn, until it is no
  * longer due or the delays run out. A hidden tab waits until it is shown again. */
-function useRetryWhileDue(due: boolean, retry: () => Promise<void>): void {
+export function useRetryWhileDue(due: boolean, retry: () => Promise<void>): void {
   useEffect(() => {
     if (!due) return;
     let attempts = 0;

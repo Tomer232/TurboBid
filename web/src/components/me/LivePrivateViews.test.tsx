@@ -563,3 +563,175 @@ describe("private rows show the auction's price as it changes (056 G1, G3, G4)",
     });
   }
 });
+
+describe("a closure the private read has not seen is read again (056 G3)", () => {
+  const STALE = "Prices could not be refreshed and may be out of date.";
+  // The feed's own tab is `tab`; the catch-up reads watch the document.
+  function showDocument(state: DocumentVisibilityState) {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+
+  /** Closes the auction on the feed; with `failFinalRead`, the private read after it fails. */
+  async function closeMyBid({ failFinalRead = false, hidden = false } = {}) {
+    render(<App user={BUYER}><MyBids /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+    service.down = failFinalRead;
+    if (hidden) showDocument("hidden");
+    await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+  }
+
+  it("My bids: a failed final read is retried until the result shows, then reads stop", async () => {
+    await closeMyBid({ failFinalRead: true });
+    const afterClose = reads("/users/me/bids");
+    expect(standingText()).toBeUndefined();
+    expect(figuresText()).toContain("Sold");
+
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(reads("/users/me/bids")).toBe(afterClose + 1);
+    expect(screen.getByRole("status")).toHaveTextContent(STALE);
+    expect(figuresText()).toContain("Sold"); // a failed read never reopens the auction
+
+    service.down = false;
+    service.myBids = bidsPage("lost");
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(standingText()).toBe("Lost");
+    expect(screen.queryByRole("status")).toBeNull();
+
+    const settled = reads("/users/me/bids");
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(reads("/users/me/bids")).toBe(settled);
+  });
+
+  it("My bids: a final read from before the closure is retried, marked stale after two, never guessed", async () => {
+    await closeMyBid(); // the service still answers with the running auction
+    const afterClose = reads("/users/me/bids");
+    expect(standingText()).toBeUndefined();
+
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(reads("/users/me/bids")).toBe(afterClose + 1);
+    expect(screen.queryByText(STALE)).toBeNull();
+    expect(standingText()).toBeUndefined();
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(reads("/users/me/bids")).toBe(afterClose + 2);
+    expect(screen.getByRole("status")).toHaveTextContent(STALE);
+    expect(standingText()).toBeUndefined();
+    expect(figuresText()).toContain("Sold");
+
+    service.myBids = bidsPage("won");
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(standingText()).toBe("Won");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("My bids: gives up after the recovery delays and stays marked stale", async () => {
+    await closeMyBid({ failFinalRead: true });
+    const afterClose = reads("/users/me/bids");
+    await act(() => vi.advanceTimersByTimeAsync(300_000));
+    expect(reads("/users/me/bids")).toBe(afterClose + 4);
+    expect(screen.getByRole("status")).toHaveTextContent(STALE);
+    expect(standingText()).toBeUndefined();
+  });
+
+  it("My bids: a hidden tab waits and reads on its return", async () => {
+    await closeMyBid({ failFinalRead: true, hidden: true });
+    const afterClose = reads("/users/me/bids");
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(reads("/users/me/bids")).toBe(afterClose);
+
+    service.down = false;
+    service.myBids = bidsPage("lost");
+    showDocument("visible");
+    await settle();
+    expect(reads("/users/me/bids")).toBe(afterClose + 1);
+    expect(standingText()).toBe("Lost");
+  });
+
+  it("My bids: stops on sign-out, on another account and on unmount", async () => {
+    const { rerender, unmount } = render(<App user={BUYER}><MyBids /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+    service.down = true;
+    await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+
+    rerender(<App user={null}><MyBids /></App>);
+    let before = privateReads();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(privateReads()).toBe(before);
+
+    service.down = false;
+    service.myBids = { items: [], total: 0 };
+    rerender(<App user={OTHER_BUYER}><MyBids /></App>);
+    await settle();
+    before = privateReads();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(privateReads()).toBe(before);
+    expect(screen.getByText("You have not bid on a car yet.")).toBeInTheDocument();
+
+    rerender(<App user={BUYER}><MyBids /></App>);
+    await settle();
+    service.down = true;
+    await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "42" }));
+    unmount();
+    before = privateReads();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(privateReads()).toBe(before);
+  });
+
+  it("My listings: a failed final read is retried until the list has the closure", async () => {
+    render(<App user={SELLER_USER}><MyListings /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+    service.down = true;
+    await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+    const afterClose = reads("/users/me/listings");
+    const status = () => screen.getAllByRole("listitem")[0].querySelector("[data-status]")?.textContent;
+    expect(status()).toBe("Closed");
+
+    service.down = false;
+    service.myListings = [{ ...asCard(sellerLiveListing(NOW)), status: "closed", outcome: "sold", bid_count: 3 }, asCard(draftListing(NOW))];
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(reads("/users/me/listings")).toBe(afterClose + 1);
+    expect(status()).toBe("Closed");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(reads("/users/me/listings")).toBe(afterClose + 1);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("the seller view retries a failed or older owner read after the closure, keeping it closed", async () => {
+    render(<App user={SELLER_USER}><SellerListingView listingId={LIVE_ID} /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+    service.down = true;
+    await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+    const afterClose = reads(`/listings/${LIVE_ID}`);
+    const headingStatus = () => screen.getByRole("heading", { level: 1 }).parentElement?.querySelector("[data-status]");
+
+    service.down = false; // answers from before the closure
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(reads(`/listings/${LIVE_ID}`)).toBe(afterClose + 1);
+    expect(headingStatus()).toHaveTextContent("Closed");
+    expect(figuresText()).toContain("Sold");
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(reads(`/listings/${LIVE_ID}`)).toBe(afterClose + 2);
+    expect(screen.getByText(STALE)).toBeInTheDocument();
+
+    service.seller = { ...sellerLiveListing(NOW), status: "closed", outcome: "sold", bid_count: 3 };
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(reads(`/listings/${LIVE_ID}`)).toBe(afterClose + 3);
+    expect(headingStatus()).toHaveTextContent("Closed");
+    expect(screen.queryByText(STALE)).toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(reads(`/listings/${LIVE_ID}`)).toBe(afterClose + 3);
+  });
+});
