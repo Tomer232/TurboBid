@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { control } from "@/lib/live/testkit";
 import { tabWatch } from "@/lib/watch/testkit";
 import { useHoldNewListings, useSuppressNewListing, useUnsavedChanges } from "./AnnouncementsProvider";
+import { FOCUS_RETURN_LIMIT_MS } from "./useProtectedActivity";
 import {
   AUDI,
   KIA,
@@ -140,8 +141,118 @@ describe("new-listing banner (056H)", () => {
     await act(async () => {
       field.blur();
     });
+    await advance(0);
     expect(within(banner()!).getByText("New since you last looked")).toBeInTheDocument();
     expect(within(banner()!).getByText("2 new listings")).toBeInTheDocument();
+  });
+
+  it("NEW-2: Tab from one field to the next shows nothing in the moment between them", async () => {
+    stubRecentPublications(recentBody([]));
+    renderAnnouncements(harness, {
+      children: (
+        <>
+          <input aria-label="Your question" />
+          <input aria-label="Your phone" />
+          <button type="button">Send</button>
+        </>
+      ),
+    });
+    await streamReady(harness);
+    const question = screen.getByRole("textbox", { name: "Your question" });
+    await act(async () => {
+      question.focus();
+    });
+    await sendLive(harness, published(AUDI));
+    await act(async () => {
+      question.blur();
+    });
+    expect(banner()).toBeNull();
+    await act(async () => {
+      screen.getByRole("textbox", { name: "Your phone" }).focus();
+    });
+    await advance(0);
+    expect(banner()).toBeNull();
+    expect(spoken()).toBe("");
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Send" }).focus();
+    });
+    await advance(0);
+    expect(within(banner()!).getByText("New since you last looked")).toBeInTheDocument();
+  });
+
+  it("NEW-2: a closing dialog that hands focus back to a field shows nothing in between", async () => {
+    stubRecentPublications(recentBody([]));
+    function BidPanel({ note }: { note: string }) {
+      return (
+        <>
+          <input aria-label="Your bid" />
+          <button type="button">Bid</button>
+          <p>{note}</p>
+        </>
+      );
+    }
+    const view = renderAnnouncements(harness, { children: <BidPanel note="confirming" /> });
+    await streamReady(harness);
+    const dialog = document.createElement("div");
+    dialog.setAttribute("data-slot", "dialog-content");
+    const confirm = document.createElement("button");
+    dialog.append(confirm);
+    await act(async () => {
+      document.body.append(dialog);
+      confirm.focus();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await sendLive(harness, published(AUDI));
+    expect(banner()).toBeNull();
+
+    // Like Radix: the dialog leaves with focus inside it, the page renders, and focus comes back
+    // to the amount a few milliseconds later.
+    await act(async () => {
+      dialog.remove();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(document.activeElement).toBe(document.body);
+    view.rerender({ children: <BidPanel note="sent" /> });
+    await advance(8);
+    expect(banner()).toBeNull();
+    await act(async () => {
+      screen.getByRole("textbox", { name: "Your bid" }).focus();
+    });
+    await advance(FOCUS_RETURN_LIMIT_MS);
+    expect(banner()).toBeNull();
+    expect(spoken()).toBe("");
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Bid" }).focus();
+    });
+    await advance(0);
+    expect(within(banner()!).getByText("New since you last looked")).toBeInTheDocument();
+    expect(screen.getAllByRole("complementary", { name: "New listing" })).toHaveLength(1);
+  });
+
+  it("NEW-2: a closing dialog that returns focus nowhere holds banners only briefly", async () => {
+    stubRecentPublications(recentBody([]));
+    renderAnnouncements(harness);
+    await streamReady(harness);
+    const dialog = document.createElement("div");
+    dialog.setAttribute("data-slot", "dialog-content");
+    const confirm = document.createElement("button");
+    dialog.append(confirm);
+    await act(async () => {
+      document.body.append(dialog);
+      confirm.focus();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await sendLive(harness, published(AUDI));
+    await act(async () => {
+      dialog.remove();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await advance(FOCUS_RETURN_LIMIT_MS - 1);
+    expect(banner()).toBeNull();
+    await advance(1);
+    expect(within(banner()!).getByText("Audi Q3 · 2024")).toBeInTheDocument();
   });
 
   it("NEW-2: waits while a confirmation dialog is open and while a flow holds banners", async () => {
