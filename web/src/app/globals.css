@@ -228,6 +228,20 @@
     line-height: 1.08;
   }
 
+  /* 061E: page titles step down on a phone, where 56px capitals would take the screen. */
+  @media (width < 48rem) {
+    .type-h1 {
+      font-size: 40px;
+      line-height: 40px;
+    }
+  }
+
+  /* 061E: keyboard focus, opened panels and in-page jumps stop clear of the floating chat bar
+     and its haze (CB-3), so nothing they bring into view lands under it. */
+  html:has([data-chat-dock]) {
+    scroll-padding-block-end: 144px;
+  }
+
   /* Labels are mono capitals in English; Hebrew has no capitals, so it reads in Heebo. */
   .type-label {
     text-transform: uppercase;

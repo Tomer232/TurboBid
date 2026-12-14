@@ -289,7 +289,9 @@ export function ChatBar({
   return (
     <>
       <div className={HAZE} aria-hidden="true" />
-      <div className={cn(DOCK, tools && "max-xs:w-[calc(100%-2*var(--space-2))]")}>{dock}</div>
+      <div data-chat-dock="" className={cn(DOCK, tools && "max-xs:w-[calc(100%-2*var(--space-2))]")}>
+        {dock}
+      </div>
     </>
   );
 }

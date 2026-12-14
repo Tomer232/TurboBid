@@ -14,6 +14,9 @@ vi.mock("next/navigation", () => ({
   permanentRedirect: vi.fn(),
 }));
 
+// jsdom lays nothing out and has no scrollIntoView; components call it to bring a panel into view.
+Element.prototype.scrollIntoView ??= () => {};
+
 afterEach(() => {
   cleanup();
   // The sell form saves itself for the tab (spec 021 WS-5); each test starts with an empty one.
