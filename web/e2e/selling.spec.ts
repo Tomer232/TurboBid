@@ -12,7 +12,16 @@ import {
   signIn,
   submitSignIn,
 } from "./helpers";
-import { createLegacyDraft, ENGLISH_EDIT, exerciseTitleCorrections, HEBREW_EDIT, LEGACY_TITLE } from "./title-editor";
+import {
+  AUTOMATIC_TITLE,
+  createLegacyDraft,
+  ENGLISH_EDIT,
+  exerciseIndependentWrites,
+  exerciseTitleCorrections,
+  HEBREW_EDIT,
+  LEGACY_TITLE,
+  OTHER_SESSION_ENGLISH,
+} from "./title-editor";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==",
@@ -99,6 +108,18 @@ for (const locale of LOCALES) {
     await exerciseTitleCorrections(page, locale, (title) => expect(heading).toHaveText(title));
     await page.reload();
     await expect(heading).toHaveText(locale === "en" ? ENGLISH_EDIT : HEBREW_EDIT);
+  });
+}
+
+for (const locale of LOCALES) {
+  test(`059E E3 follow-up (${locale}): on the draft page, a title another session saved survives restoring the other language here`, async ({ page }) => {
+    await signIn(page, SELLER_ACCOUNT, locale);
+    const draftId = await createLegacyDraft(page, PLATES.ok);
+    await page.goto(`/${locale}/sell/${draftId}`);
+    const heading = page.getByRole("heading", { level: 1 });
+    await exerciseIndependentWrites(page, locale, draftId, (title) => expect(heading).toHaveText(title));
+    await page.reload();
+    await expect(heading).toHaveText(locale === "en" ? OTHER_SESSION_ENGLISH : AUTOMATIC_TITLE);
   });
 }
 

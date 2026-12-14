@@ -5,6 +5,7 @@ import { BUYER_ACCOUNT, expectOnlyItsOwnLanguage, LOCALES, resetApi, SELLER_ACCO
 import {
   createLegacyDraft,
   ENGLISH_EDIT,
+  exerciseIndependentWrites,
   exerciseTitleCorrections,
   holdNextPatch,
   LEGACY_TITLE,
@@ -483,6 +484,19 @@ for (const locale of LOCALES) {
     // Back in the chat, the draft shows what listing-service stored, not a leftover.
     await say(page, PLATES.ok);
     await shownTitle(locale === "en" ? ENGLISH_EDIT : "מאזדה 3, שמורה מאוד");
+  });
+}
+
+for (const locale of LOCALES) {
+  test(`059E E3 follow-up (${locale}): in the chat preview, a title another session saved survives restoring the other language here`, async ({ page }) => {
+    const label = locale === "en" ? "Title" : "כותרת";
+    const shownTitle = (title: string) => expect(page.getByText(`${label}: ${title}`, { exact: true })).toBeVisible();
+    await signIn(page, BUYER_ACCOUNT, locale);
+    const draftId = await createLegacyDraft(page, PLATES.ok);
+    await openHome(page, locale);
+    await say(page, PLATES.ok);
+    await shownTitle(LEGACY_TITLE[locale]);
+    await exerciseIndependentWrites(page, locale, draftId, shownTitle);
   });
 }
 

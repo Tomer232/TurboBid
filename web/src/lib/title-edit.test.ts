@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedOverrides, normalizedTitle, serverTitleProblems, titleProblem } from "./title-edit";
+import { adoptServerTitles, changedOverrides, normalizedTitle, serverTitleProblems, titleProblem } from "./title-edit";
 
 describe("059E AT-4, AT-5: Edit title", () => {
   it("collapses spaces the way listing-service stores the title", () => {
@@ -56,5 +56,33 @@ describe("059E AT-4, AT-5: Edit title", () => {
       ],
     };
     expect(serverTitleProblems(problem)).toEqual({ en: "string_too_short" });
+  });
+});
+
+describe("059E E3 follow-up: two writers on one draft", () => {
+  const OPENED = { he: "מאזדה 3 2019", en: "Mazda 3 2019" };
+  const NEWER = { he: "Other session saved this", en: "Mazda 3 2019" };
+
+  it("an untouched language takes the server's newer text, so it is not an edit", () => {
+    const adopted = adoptServerTitles({ typed: OPENED, baseline: OPENED }, NEWER);
+    expect(adopted).toEqual({ typed: NEWER, baseline: NEWER });
+    expect(changedOverrides(adopted.typed, adopted.baseline)).toEqual({});
+  });
+
+  it("a real edit stays exactly as typed, invalid or not, while the other language adopts", () => {
+    const typed = { he: OPENED.he, en: " ab " };
+    const adopted = adoptServerTitles({ typed, baseline: OPENED }, NEWER);
+    expect(adopted).toEqual({ typed: { he: NEWER.he, en: " ab " }, baseline: { he: NEWER.he, en: OPENED.en } });
+    expect(changedOverrides(adopted.typed, adopted.baseline)).toEqual({ en: "ab" });
+  });
+
+  it("text returned to its original, or changed only in spaces, is not an edit and adopts", () => {
+    const typed = { he: `  ${OPENED.he} `, en: OPENED.en };
+    expect(adoptServerTitles({ typed, baseline: OPENED }, NEWER)).toEqual({ typed: NEWER, baseline: NEWER });
+  });
+
+  it("with no newer text, the field keeps what is being typed, spaces and all", () => {
+    const typed = { he: `${OPENED.he} `, en: OPENED.en };
+    expect(adoptServerTitles({ typed, baseline: OPENED }, OPENED)).toEqual({ typed, baseline: OPENED });
   });
 });

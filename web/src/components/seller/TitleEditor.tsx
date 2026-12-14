@@ -8,9 +8,9 @@ import { Foreign } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import { updateListing } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
-import type { LocalizedText, Problem, SellerListingOut, TitleOverridesIn } from "@/lib/api/types";
+import type { Problem, SellerListingOut, TitleOverridesIn } from "@/lib/api/types";
 import type { Language } from "@/lib/listing-fields";
-import { changedOverrides, serverTitleProblems, titleProblem } from "@/lib/title-edit";
+import { adoptServerTitles, changedOverrides, serverTitleProblems, titleProblem, type TitleEdit } from "@/lib/title-edit";
 
 /** The page's language first, as the description tabs order them (WS-3). */
 function languageOrder(locale: string): Language[] {
@@ -19,6 +19,17 @@ function languageOrder(locale: string): Language[] {
 
 /** What Edit title reads of the draft: its id and its title in each language. */
 export type TitledListing = Pick<SellerListingOut, "id" | "title" | "title_source" | "title_automatic">;
+
+/** The edit left open after `restoring` came back as `fresh`: the restored language and any the
+ * seller left untouched show the fresh titles, an edit stays as typed, and from now on edits are
+ * measured against `fresh`. */
+function restoredEdit(edit: TitleEdit, restoring: Language, fresh: TitledListing): TitleEdit {
+  const restored = {
+    typed: { ...edit.typed, [restoring]: fresh.title[restoring] },
+    baseline: { ...edit.baseline, [restoring]: fresh.title[restoring] },
+  };
+  return { typed: adoptServerTitles(restored, fresh.title).typed, baseline: fresh.title };
+}
 
 interface TitleEditorProps {
   listing: TitledListing;
@@ -30,13 +41,14 @@ interface TitleEditorProps {
  * typed text so the seller can fix it or cancel. Declining to edit never blocks anything.
  * While a request is out the fields and actions are locked, and an answer that comes back after
  * the editor is gone (the chat reset, another draft or account) is dropped. Parents key the
- * editor by draft so it never outlives the draft it edits. */
+ * editor by draft so it never outlives the draft it edits. Only what the seller changed here is
+ * an edit: a language left untouched shows the newest stored title, even one written elsewhere. */
 export function TitleEditor({ listing, onSaved }: TitleEditorProps) {
   const t = useTranslations("title_editor");
   const fieldErrors = useTranslations("field_errors");
   const locale = useLocale();
   const panelId = useId();
-  const [typed, setTyped] = useState<LocalizedText | null>(null);
+  const [editing, setEditing] = useState<TitleEdit | null>(null);
   const [problems, setProblems] = useState<Partial<Record<Language, string>>>({});
   const [problem, setProblem] = useState<Problem | null>(null);
   const [pending, setPending] = useState(false);
@@ -53,16 +65,17 @@ export function TitleEditor({ listing, onSaved }: TitleEditorProps) {
   }, []);
   const current = answer?.after === listing ? answer.listing : listing;
   const sources = current.title_source ?? { he: "legacy", en: "legacy" };
+  const edit = editing && adoptServerTitles(editing, current.title);
 
   function open() {
-    setTyped(current.title);
+    setEditing({ typed: current.title, baseline: current.title });
     setProblems({});
     setProblem(null);
     setSaved(false);
   }
 
   function cancel() {
-    setTyped(null);
+    setEditing(null);
     setProblems({});
     setProblem(null);
   }
@@ -70,8 +83,8 @@ export function TitleEditor({ listing, onSaved }: TitleEditorProps) {
   /** Saves `overrides`. After a restore, an unsaved edit to the other language stays open,
    * exactly as typed, with the restored title beside it; otherwise the panel closes. */
   async function send(overrides: TitleOverridesIn, restoring?: Language) {
-    if (typed === null) return;
-    const fields = typed;
+    if (edit === null) return;
+    const fields = edit;
     const requestedFrom = listing;
     setPending(true);
     setProblem(null);
@@ -81,12 +94,12 @@ export function TitleEditor({ listing, onSaved }: TitleEditorProps) {
       if (!mounted.current) return;
       onSaved(fresh);
       setAnswer({ after: requestedFrom, listing: fresh });
-      const outstanding = restoring && { ...fields, [restoring]: fresh.title[restoring] };
-      if (outstanding && Object.keys(changedOverrides(outstanding, fresh.title)).length > 0) {
-        setTyped(outstanding);
+      const outstanding = restoring && restoredEdit(fields, restoring, fresh);
+      if (outstanding && Object.keys(changedOverrides(outstanding.typed, outstanding.baseline)).length > 0) {
+        setEditing(outstanding);
         setProblems((found) => Object.fromEntries(Object.entries(found).filter(([language]) => language !== restoring)));
       } else {
-        setTyped(null);
+        setEditing(null);
         setProblems({});
       }
       setSaved(true);
@@ -102,8 +115,8 @@ export function TitleEditor({ listing, onSaved }: TitleEditorProps) {
   }
 
   function save() {
-    if (typed === null) return;
-    const overrides = changedOverrides(typed, current.title);
+    if (edit === null) return;
+    const overrides = changedOverrides(edit.typed, edit.baseline);
     const found = Object.fromEntries(
       Object.entries(overrides).flatMap(([language, text]) => {
         const key = titleProblem(text ?? "");
@@ -119,7 +132,7 @@ export function TitleEditor({ listing, onSaved }: TitleEditorProps) {
     void send(overrides);
   }
 
-  if (typed === null) {
+  if (edit === null) {
     return (
       <div className="flex flex-wrap items-center gap-2 gap-x-4">
         <Button type="button" variant="secondary" onClick={open}>
@@ -149,9 +162,9 @@ export function TitleEditor({ listing, onSaved }: TitleEditorProps) {
               name={`title_overrides.${language}`}
               lang={language}
               dir={language === "he" ? "rtl" : "ltr"}
-              value={typed[language]}
+              value={edit.typed[language]}
               readOnly={pending}
-              onChange={(event) => setTyped({ ...typed, [language]: event.target.value })}
+              onChange={(event) => setEditing({ ...edit, typed: { ...edit.typed, [language]: event.target.value } })}
               error={problemKey && (fieldErrors.has(problemKey) ? fieldErrors(problemKey) : fieldErrors("invalid"))}
             />
             {sources[language] !== "automatic" && (

@@ -34,6 +34,26 @@ export function changedOverrides(typed: LocalizedText, current: LocalizedText): 
   );
 }
 
+/** An open Edit title: what is in each field, and the stored title each field started from. */
+export interface TitleEdit {
+  typed: LocalizedText;
+  baseline: LocalizedText;
+}
+
+/** A language the seller has not changed (normalized, as `changedOverrides` compares) takes the
+ * server's newer title, so a write from elsewhere is never mistaken for this seller's edit.
+ * A real edit stays exactly as typed. With no newer title, the field keeps what is being typed. */
+export function adoptServerTitles(edit: TitleEdit, server: LocalizedText): TitleEdit {
+  const edited = changedOverrides(edit.typed, edit.baseline);
+  const adopted = { typed: { ...edit.typed }, baseline: { ...edit.baseline } };
+  for (const language of LANGUAGES) {
+    if (language in edited || edit.baseline[language] === server[language]) continue;
+    adopted.typed[language] = server[language];
+    adopted.baseline[language] = server[language];
+  }
+  return adopted;
+}
+
 /** Per language, the problem listing-service found with an override, from its field paths. */
 export function serverTitleProblems(problem: Problem): Partial<Record<Language, string>> {
   const found: Partial<Record<Language, string>> = {};

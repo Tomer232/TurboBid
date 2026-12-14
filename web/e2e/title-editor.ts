@@ -152,3 +152,50 @@ export async function exerciseTitleCorrections(page: Page, locale: "he" | "en", 
   await page.getByRole("button", { name: words.cancel }).click();
   expect(calls.descriptions).toEqual([]);
 }
+
+export const OTHER_SESSION_HEBREW = "Other session saved this";
+export const OTHER_SESSION_ENGLISH = "Another session saved this";
+
+/** 059E E3 follow-up, on a legacy draft with both restores offered: while this editor is open
+ * and untouched, another session of the same seller saves one language; restoring the other
+ * language here sends only its `null`, closes the panel and never offers the stale text for
+ * saving. Then the same in the reverse direction. Reopening shows the other session's titles. */
+export async function exerciseIndependentWrites(page: Page, locale: "he" | "en", draftId: string, shownTitle: (title: string) => Promise<void>) {
+  const words = TITLE_EDITOR[locale];
+  const calls = recordTitleCalls(page);
+  const hebrew = page.getByLabel(words.he, { exact: true });
+  const english = page.getByLabel(words.en, { exact: true });
+  const writeElsewhere = async (title_overrides: Record<string, string>) => {
+    const response = await page.request.patch(`/api/listing/listings/${draftId}`, { data: { title_overrides } });
+    expect(response.status()).toBe(200);
+  };
+
+  // Hebrew changes elsewhere, English is restored here.
+  await page.getByRole("button", { name: words.edit }).click();
+  await expect(hebrew).toHaveValue(LEGACY_TITLE.he);
+  await writeElsewhere({ he: OTHER_SESSION_HEBREW });
+  await page.getByRole("button", { name: words.restoreEnglish }).click();
+  await expect(page.getByRole("button", { name: words.edit })).toBeVisible();
+  await expect(hebrew).toHaveCount(0);
+  await shownTitle(locale === "en" ? AUTOMATIC_TITLE : OTHER_SESSION_HEBREW);
+  expect(calls.patches).toEqual([{ title_overrides: { en: null } }]);
+
+  // English changes elsewhere, Hebrew is restored here.
+  await page.getByRole("button", { name: words.edit }).click();
+  await expect(hebrew).toHaveValue(OTHER_SESSION_HEBREW);
+  await expect(english).toHaveValue(AUTOMATIC_TITLE);
+  await writeElsewhere({ en: OTHER_SESSION_ENGLISH });
+  await page.getByRole("button", { name: words.restoreHebrew }).click();
+  await expect(page.getByRole("button", { name: words.edit })).toBeVisible();
+  await expect(english).toHaveCount(0);
+  await shownTitle(locale === "en" ? OTHER_SESSION_ENGLISH : AUTOMATIC_TITLE);
+  expect(calls.patches).toEqual([{ title_overrides: { en: null } }, { title_overrides: { he: null } }]);
+
+  // Reopening shows the other session's English beside the restored Hebrew; Save sends nothing.
+  await page.getByRole("button", { name: words.edit }).click();
+  await expect(hebrew).toHaveValue(AUTOMATIC_TITLE);
+  await expect(english).toHaveValue(OTHER_SESSION_ENGLISH);
+  await page.getByRole("button", { name: words.save }).click();
+  await expect(page.getByRole("button", { name: words.edit })).toBeVisible();
+  expect(calls.patches).toHaveLength(2);
+}

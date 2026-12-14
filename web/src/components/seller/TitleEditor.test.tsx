@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { SellerListingOut } from "@/lib/api/types";
 import type { TitledListing } from "./TitleEditor";
@@ -360,5 +361,108 @@ describe("059E E3 corrections: Save sends only real changes", () => {
     fireEvent.change(screen.getByLabelText("Title in English"), { target: { value: typed } });
     fireEvent.click(screen.getByRole("button", { name: "Save title" }));
     await waitFor(() => expect(patchBodies(fetchMock)).toEqual([{ title_overrides: { en: typed } }]));
+  });
+});
+
+/** The editor under a parent that can pass it a newer listing while it is open, as the draft
+ * page does when it re-reads the listing. */
+function renderRefreshable(first: TitledListing, locale: "en" | "he") {
+  const onSaved = vi.fn<(listing: SellerListingOut) => void>();
+  let setListing!: (listing: TitledListing) => void;
+  function Parent() {
+    const [listing, set] = useState(first);
+    setListing = set;
+    return <TitleEditor listing={listing} onSaved={onSaved} />;
+  }
+  renderInApp(<Parent />, { locale });
+  return { onSaved, refresh: (listing: TitledListing) => act(() => setListing(listing)) };
+}
+
+describe("059E E3 follow-up: another writer changes the language this editor left untouched", () => {
+  const OTHER = { he: "שמור בחלון אחר", en: "Other session saved this" };
+
+  it.each([
+    ["en", "Restore automatic English title", "he", "Title in Hebrew"],
+    ["he", "Restore automatic Hebrew title", "en", "Title in English"],
+  ] as const)("restoring %s with the other language newer on the server closes the panel and offers nothing stale", async (restoring, restore, other, otherLabel) => {
+    const fresh: TitledListing = {
+      ...editedDraft(),
+      title: { ...editedDraft().title, [restoring]: AUTOMATIC[restoring], [other]: OTHER[other] },
+      title_source: { ...editedDraft().title_source!, [restoring]: "automatic" },
+    };
+    const fetchMock = stubPatch(() => jsonResponse(200, fresh));
+    const onSaved = renderEditor(editedDraft());
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.click(screen.getByRole("button", { name: restore }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(fresh));
+    expect(screen.queryByLabelText(otherLabel)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Title saved.");
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    expect(screen.getByLabelText(otherLabel)).toHaveValue(OTHER[other]);
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    expect(patchBodies(fetchMock)).toEqual([{ title_overrides: { [restoring]: null } }]);
+  });
+
+  it("a real unsaved edit to the other language survives the restore exactly as typed, and Save sends only it", async () => {
+    const fresh: TitledListing = {
+      ...restoredEnglish(),
+      title: { he: OTHER.he, en: AUTOMATIC.en },
+    };
+    const saved: TitledListing = { ...fresh, title: { he: "פיקנטו, בעלים אחד", en: AUTOMATIC.en } };
+    const answers = [fresh, saved];
+    const fetchMock = stubPatch(() => jsonResponse(200, answers.shift()));
+    renderEditor(editedDraft());
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByLabelText("Title in Hebrew"), { target: { value: " פיקנטו,  בעלים אחד " } });
+    fireEvent.click(screen.getByRole("button", { name: "Restore automatic English title" }));
+    await waitFor(() => expect(screen.getByLabelText("Title in English")).toHaveValue(AUTOMATIC.en));
+    expect(screen.getByLabelText("Title in Hebrew")).toHaveValue(" פיקנטו,  בעלים אחד ");
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    await waitFor(() => expect(screen.queryByLabelText("Title in Hebrew")).not.toBeInTheDocument());
+    expect(patchBodies(fetchMock)).toEqual([{ title_overrides: { en: null } }, { title_overrides: { he: "פיקנטו, בעלים אחד" } }]);
+  });
+
+  it("typing back the original text is no edit: a restore that brings newer text closes the panel", async () => {
+    const fresh: TitledListing = { ...restoredEnglish(), title: { he: OTHER.he, en: AUTOMATIC.en } };
+    const fetchMock = stubPatch(() => jsonResponse(200, fresh));
+    renderEditor(editedDraft());
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByLabelText("Title in Hebrew"), { target: { value: "something else" } });
+    fireEvent.change(screen.getByLabelText("Title in Hebrew"), { target: { value: ` ${editedDraft().title.he}  ` } });
+    fireEvent.click(screen.getByRole("button", { name: "Restore automatic English title" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Title saved.");
+    expect(screen.queryByLabelText("Title in Hebrew")).not.toBeInTheDocument();
+    expect(patchBodies(fetchMock)).toEqual([{ title_overrides: { en: null } }]);
+  });
+
+  it.each(["en", "he"] as const)("in %s: a parent refresh with the panel open shows the newer untouched title and its source, and Save sends nothing", (locale) => {
+    const fetchMock = stubPatch(() => jsonResponse(200, automaticDraft()));
+    const { refresh } = renderRefreshable(automaticDraft(), locale);
+    const words = locale === "en" ? { edit: "Edit title", he: "Title in Hebrew", save: "Save title" } : { edit: "עריכת הכותרת", he: "כותרת בעברית", save: "שמירת הכותרת" };
+    fireEvent.click(screen.getByRole("button", { name: words.edit }));
+    const refreshed: TitledListing = {
+      ...automaticDraft(),
+      title: { ...AUTOMATIC, he: OTHER.he },
+      title_source: { he: "manual", en: "automatic" },
+    };
+    refresh(refreshed);
+    expect(screen.getByLabelText(words.he)).toHaveValue(OTHER.he);
+    expect(screen.getByLabelText(words.he)).toHaveAccessibleDescription(new RegExp(locale === "en" ? "Edited by you" : "נערכה על ידך"));
+    fireEvent.click(screen.getByRole("button", { name: words.save }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: words.edit })).toBeInTheDocument();
+  });
+
+  it("a parent refresh keeps a real edit to one language and Save sends only that edit", async () => {
+    const fetchMock = stubPatch(() => jsonResponse(200, automaticDraft()));
+    const { refresh, onSaved } = renderRefreshable(automaticDraft(), "en");
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByLabelText("Title in English"), { target: { value: "Picanto, one owner" } });
+    refresh({ ...automaticDraft(), title: { ...AUTOMATIC, he: OTHER.he } });
+    expect(screen.getByLabelText("Title in English")).toHaveValue("Picanto, one owner");
+    expect(screen.getByLabelText("Title in Hebrew")).toHaveValue(OTHER.he);
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(patchBodies(fetchMock)).toEqual([{ title_overrides: { en: "Picanto, one owner" } }]);
   });
 });
