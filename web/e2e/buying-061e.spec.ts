@@ -471,6 +471,63 @@ for (const locale of LOCALES) {
   }
 }
 
+/** Where the focused suggestion sits once focus settles: how much of it and its 5px ring show
+ * inside the scrolling row and the window, whether a tap at its centre reaches it, and the page's
+ * scroll. Null when focus is not on a suggestion. */
+async function focusedSuggestion(page: Page) {
+  await page.waitForTimeout(150);
+  return page.evaluate(() => {
+    const chip = document.activeElement!;
+    const row = chip.closest("[data-chat-dock] ul");
+    if (!row) return null;
+    const ring = 5;
+    const box = chip.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
+    const centre = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return {
+      name: chip.textContent,
+      ringShows:
+        box.left - ring >= Math.max(rowBox.left, 0) - 0.5 &&
+        box.right + ring <= Math.min(rowBox.right, innerWidth) + 0.5 &&
+        box.top - ring >= rowBox.top - 0.5 &&
+        box.bottom + ring <= Math.min(rowBox.bottom, innerHeight) + 0.5,
+      tapReachesIt: centre !== null && chip.contains(centre),
+      pageScroll: scrollY,
+    };
+  });
+}
+
+for (const locale of LOCALES) {
+  for (const [width, height] of [
+    [320, 844],
+    [390, 460],
+    [768, 824],
+  ]) {
+    test(`061H U7.1, U7.2: ${locale} at ${width} × ${height} each suggestion reached by Tab or Shift+Tab shows whole with its ring, without moving the page`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height });
+      await openHome(page, locale);
+      await chatInput(page).focus();
+      const pageScroll = await page.evaluate(() => scrollY);
+      // Back from the bar to the first suggestion, past the agent mark, then forward to the last.
+      const reached: (string | null)[] = [];
+      for (let step = 0; step < 6 && reached.length < 4; step += 1) {
+        await page.keyboard.press("Shift+Tab");
+        const chip = await focusedSuggestion(page);
+        if (!chip) continue;
+        reached.push(chip.name);
+        expect(chip, `Shift+Tab to ${chip.name}`).toEqual({ name: chip.name, ringShows: true, tapReachesIt: true, pageScroll });
+      }
+      expect(reached).toHaveLength(4);
+      for (let step = 0; step < 3; step += 1) {
+        await page.keyboard.press("Tab");
+        const chip = await focusedSuggestion(page);
+        expect(chip, `Tab to suggestion ${step + 2}`).toEqual({ name: reached[2 - step], ringShows: true, tapReachesIt: true, pageScroll });
+      }
+    });
+  }
+}
+
 test("061H U7.1: at 320px a two-line notice raises the scroll padding and the page's end with the bar", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await openHome(page, "en");
