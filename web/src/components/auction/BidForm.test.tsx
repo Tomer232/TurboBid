@@ -474,7 +474,9 @@ describe("056 Demo B with G: the bid back from sign-in", () => {
 
   it("B3: the minimum moved during sign-in: the returned amount stays and needs a fresh confirmation", () => {
     renderLiveForm({ returnedAmount: 21000 });
-    expect(screen.getByTestId("returned-bid")).toHaveTextContent("The minimum bid changed while you were signing in.");
+    expect(screen.getByTestId("returned-bid")).toHaveTextContent(
+      "The minimum bid is now ₪22,000. You chose ₪21,000 before signing in. Check the amount before you bid.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Bid" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent(englishMessage);

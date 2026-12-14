@@ -49,6 +49,12 @@ function amountInput(): HTMLInputElement {
   return screen.getByLabelText("Your bid (NIS)");
 }
 
+/** The amount field where a buyer can see it. The form stays mounted while its panel is
+ * closed, so a label query alone would also find it hidden. */
+function shownAmountInput(): HTMLElement | null {
+  return screen.queryByRole("spinbutton", { name: "Your bid (NIS)" });
+}
+
 /** The labels of the bar's figures, in the order they show. */
 function statLabels(): string[] {
   return [...document.querySelectorAll("dt")].map((label) => label.textContent ?? "");
@@ -306,6 +312,8 @@ describe("056 Demo B: a bid kept through sign-in (AUTH-2, B3)", () => {
         calls.push("bid");
         return jsonResponse(201, {});
       }
+      // 056 Demo G: the signed-in buyer's own standing, read apart from the car.
+      if (url.includes("/users/me/bids")) return jsonResponse(200, { items: [], total: 0 });
       if (url.endsWith("/bids")) return jsonResponse(200, { items: [], total: 0 });
       calls.push("listing");
       return (listingAnswers.length > 1 ? listingAnswers.shift()! : listingAnswers[0])();
@@ -351,7 +359,7 @@ describe("056 Demo B: a bid kept through sign-in (AUTH-2, B3)", () => {
     await settle();
     await settle();
     expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("This auction closed while you were signing in. Nothing was sent.");
-    expect(screen.queryByLabelText("Your bid (NIS)")).toBeNull();
+    expect(shownAmountInput()).toBeNull();
   });
 
   it("says the car is gone when it no longer exists", async () => {
@@ -360,7 +368,7 @@ describe("056 Demo B: a bid kept through sign-in (AUTH-2, B3)", () => {
     await settle();
     await settle();
     expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("This car is no longer available. Nothing was sent.");
-    expect(screen.queryByLabelText("Your bid (NIS)")).toBeNull();
+    expect(shownAmountInput()).toBeNull();
   });
 
   it("offers to check again when the car cannot be checked, then opens review", async () => {
@@ -372,7 +380,7 @@ describe("056 Demo B: a bid kept through sign-in (AUTH-2, B3)", () => {
     await settle();
     await settle();
     expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("We couldn't check this car's latest bid. Nothing was sent.");
-    expect(screen.queryByLabelText("Your bid (NIS)")).toBeNull();
+    expect(shownAmountInput()).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     await settle();
     await settle();
@@ -381,12 +389,49 @@ describe("056 Demo B: a bid kept through sign-in (AUTH-2, B3)", () => {
     expect(calls).not.toContain("bid");
   });
 
+  it("treats a car past its deadline by the server's clock as closed, before the close arrives", async () => {
+    const pastDeadline = { ...LISTING, ends_at: new Date(NOW - 1_000).toISOString(), server_time: new Date(NOW).toISOString() };
+    const { calls } = stubReturn(() => jsonResponse(200, pastDeadline));
+    renderBar(LISTING);
+    await settle();
+    await settle();
+    expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("This auction closed while you were signing in. Nothing was sent.");
+    expect(screen.queryByTestId("returned-bid")).toBeNull();
+    expect(calls).not.toContain("bid");
+  });
+
+  it("a refused check is a failed check, not a missing car, and sends nothing", async () => {
+    const { calls } = stubReturn(() => jsonResponse(403, { status: 403, code: "forbidden" }));
+    renderBar(LISTING);
+    await settle();
+    await settle();
+    expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("We couldn't check this car's latest bid. Nothing was sent.");
+    expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+    expect(calls).not.toContain("bid");
+  });
+
+  it("in Hebrew, shows the new minimum beside the amount chosen, and Confirm still waits for the buyer", async () => {
+    const raised = { ...LISTING, current_price: LISTING.minimum_bid + 500, minimum_bid: LISTING.minimum_bid + 1000 };
+    const { calls } = stubReturn(() => jsonResponse(200, raised));
+    renderBar(LISTING, BUYER, "he");
+    await settle();
+    await settle();
+    const notice = screen.getByTestId("returned-bid");
+    // Hebrew puts the shekel sign after the figure, each price isolated left to right.
+    const minimum = raised.minimum_bid.toLocaleString("en");
+    const chosen = LISTING.minimum_bid.toLocaleString("en");
+    expect(notice).toHaveTextContent(new RegExp(`ההצעה המינימלית עכשיו \\W*${minimum} \\W*₪`));
+    expect(notice).toHaveTextContent(new RegExp(`לפני הכניסה בחרת \\W*${chosen} \\W*₪`));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(calls).not.toContain("bid");
+  });
+
   it("brings nothing back to the seller of the car", async () => {
     stubReturn(() => jsonResponse(200, LISTING));
     renderBar(LISTING, SELLER_USER);
     await settle();
     await settle();
-    expect(screen.queryByLabelText("Your bid (NIS)")).toBeNull();
+    expect(shownAmountInput()).toBeNull();
     expect(screen.queryByTestId("bid-return-notice")).toBeNull();
     expect(screen.getByText("This is your listing.")).toBeInTheDocument();
   });
