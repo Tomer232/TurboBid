@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
-import { bidCalls, BUYER_ACCOUNT, LOCALES, openSignedIn, resetApi } from "./helpers";
+import { bidCalls, LOCALES, openSignedIn, resetApi, signUpNewBidder } from "./helpers";
 
 // 056 Demo G4: the auction controls on a 320 px phone and a 1366 px laptop, in both languages,
 // with reduced motion: the full amount stays legible, bidding is reachable by keyboard, and the
@@ -40,7 +40,7 @@ for (const locale of LOCALES) {
       const text = TEXT[locale];
       await page.setViewportSize({ width: size.width, height: size.height });
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await openSignedIn(page, BUYER_ACCOUNT, locale, `/listings/${LISTING_IDS.live}`);
+      await openSignedIn(page, await signUpNewBidder(request), locale, `/listings/${LISTING_IDS.live}`);
 
       const placeBid = page.getByRole("button", { name: text.placeBid, expanded: false });
       await placeBid.focus();
@@ -54,7 +54,7 @@ for (const locale of LOCALES) {
       const notices = page.getByTestId("auction-notices");
       await expect(notices).toContainText(text.leading);
       await expect(page.getByTestId("price-announcement")).toContainText(text.announced);
-      await expect(page.getByRole("button", { name: text.placeBid, exact: true })).toBeDisabled();
+      await expect(page.getByRole("button", { name: text.placeBid, exact: true, expanded: true })).toBeDisabled();
       await expect(panel.getByRole("button", { name: text.bid, exact: true })).toBeDisabled();
       expect(await bidCalls(request)).toHaveLength(1);
 

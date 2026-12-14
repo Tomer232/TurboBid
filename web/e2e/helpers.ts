@@ -87,6 +87,21 @@ export async function bidCalls(request: APIRequestContext): Promise<{ listing_id
   return (await request.get(`${MOCK_API_URL}/__bid_calls`)).json();
 }
 
+/** 056 Demo G: a buyer with no bid yet. The fixtures' buyer already holds the live car's high
+ * bid, and the leader cannot bid again. */
+export const NEW_BIDDER = {
+  display_name: "Noa Bidder",
+  email: "noa.bidder@example.test",
+  password: "noa-bidder-password",
+  locale: "en",
+} as const;
+
+export async function signUpNewBidder(request: APIRequestContext): Promise<typeof NEW_BIDDER> {
+  const response = await request.post(`${MOCK_API_URL}/api/v1/users`, { data: NEW_BIDDER });
+  expect(response.status()).toBe(201);
+  return NEW_BIDDER;
+}
+
 export async function signIn(
   page: Page,
   account: { email: string; password: string; display_name: string },
@@ -108,7 +123,12 @@ export async function submitSignIn(page: Page, account: Pick<Account, "email" | 
 
 /** A signed-in page in a given locale, once its data has arrived. Sign-in moves the user to
  * the account's language, so the page is opened again in the one asked for. */
-export async function openSignedIn(page: Page, account: Account, locale: string, path: string) {
+export async function openSignedIn(
+  page: Page,
+  account: Pick<Account, "email" | "password" | "display_name">,
+  locale: string,
+  path: string,
+) {
   await signIn(page, account, locale);
   await page.goto(`/${locale}${path}`);
   await page.waitForLoadState("networkidle");
