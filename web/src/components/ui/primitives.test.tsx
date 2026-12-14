@@ -247,6 +247,9 @@ describe("DropdownMenu (U2.2)", () => {
     await user.keyboard("{ArrowDown}");
     expect(items[3]).toHaveFocus();
     for (const item of items) expect(classesOf(item)).toContain("min-h-11");
+    // The menu fades in without a scale or slide that would draw its 44px items smaller (U2.3).
+    expect(classesOf(menu)).toContain("data-open:fade-in-0");
+    expect(classesOf(menu).filter((name) => /zoom-|slide-/.test(name))).toEqual([]);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();

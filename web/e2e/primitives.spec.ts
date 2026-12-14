@@ -261,6 +261,37 @@ for (const locale of LOCALES) {
       await expect(trigger).toBeFocused();
     });
 
+    test("the account menu items keep their 44px height on every frame of the entry animation", async ({ page }) => {
+      await signIn(page, SELLER_ACCOUNT, locale);
+      await page.goto(`/${locale}`);
+      const trigger = page.locator("header").getByRole("button", { name: SELLER_ACCOUNT.display_name });
+      await trigger.focus();
+      // Each frame, from before the key press until the menu has settled: its opacity and the
+      // smallest drawn item height, transforms included.
+      const frames = page.evaluate(
+        () =>
+          new Promise<{ opacity: number; height: number }[]>((resolve) => {
+            const seen: { opacity: number; height: number }[] = [];
+            const sample = () => {
+              const menu = document.querySelector<HTMLElement>("[role=menu]");
+              if (menu) {
+                const heights = [...menu.querySelectorAll("[role=menuitem]")].map((item) => item.getBoundingClientRect().height);
+                seen.push({ opacity: Number(getComputedStyle(menu).opacity), height: Math.min(...heights) });
+                if (menu.getAnimations().length === 0) return resolve(seen);
+              }
+              requestAnimationFrame(sample);
+            };
+            requestAnimationFrame(sample);
+          }),
+      );
+      await page.keyboard.press("Enter");
+      const entry = await frames;
+      // The fade was caught part way, so the frames cover the animation and not only its end.
+      expect(entry.some((frame) => frame.opacity < 1)).toBe(true);
+      for (const frame of entry) expect(frame.height).toBeGreaterThanOrEqual(44);
+      await expect(page.getByRole("menuitem").first()).toBeFocused();
+    });
+
     test("the delete dialog is named, round at 8px over 45% ink, and gives focus back on Escape", async ({ page }) => {
       await openSignedIn(page, SELLER_ACCOUNT, locale, "/me/listings");
       const trigger = page.getByRole("button", { name: new RegExp(`^${copy.my_listings.delete}`) }).first();
