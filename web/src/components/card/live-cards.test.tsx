@@ -140,6 +140,11 @@ function renderHome(ranked: ListingOut[], ending: ListingOut[], locale: Locale =
   return { ...result, rankedQuery, endingQuery };
 }
 
+/** The public list reads made so far, by query, in a stable order. */
+function listReads(): string[] {
+  return getListings.mock.calls.map(([query]) => String(query)).toSorted();
+}
+
 function announcements(): string[] {
   const regions = [...document.querySelectorAll('[aria-live="polite"]')];
   return regions.map((region) => region.textContent ?? "").filter(Boolean);
@@ -357,19 +362,16 @@ describe("live listing cards (056 Demo G)", () => {
 });
 
 describe("recovery without a read per card (056 Demo G, G3a)", () => {
-  it("G3a: the feed's start reads nothing; a reset reads each list on show once, never a card's own listing", async () => {
+  it("G3: a bid between the server's render and the feed's ready shows after one round of list reads, without a pulse", async () => {
     const { rankedQuery, endingQuery } = renderHome([car(KIA, 1), car(SKODA, 1)], [car(KIA, 1)]);
     getListings.mockImplementation(async (query: URLSearchParams) =>
       pageOf(query.toString() === rankedQuery ? [car(KIA, 4, LATER), car(SKODA, 1, LATER)] : [car(KIA, 4, LATER)]),
     );
+
     goLive();
     await act(async () => {});
-    expect(getListings).not.toHaveBeenCalled();
 
-    send("reset", control("7"));
-    await act(async () => {});
-
-    expect(getListings.mock.calls.map(([query]) => String(query)).toSorted()).toEqual([endingQuery, rankedQuery].toSorted());
+    expect(listReads()).toEqual([endingQuery, rankedQuery].toSorted());
     expect(getListing).not.toHaveBeenCalled();
     expect(getBids).not.toHaveBeenCalled();
     expect(mastheadPrice()).toBe("₪151,500");
@@ -377,10 +379,85 @@ describe("recovery without a read per card (056 Demo G, G3a)", () => {
     expect(pulsing()).toHaveLength(0);
   });
 
+  it("G3a: a reset reads each list on show once, never a card's own listing", async () => {
+    const { rankedQuery, endingQuery } = renderHome([car(KIA, 1), car(SKODA, 1)], [car(KIA, 1)]);
+    goLive();
+    await act(async () => {});
+    getListings.mockClear();
+    getListings.mockImplementation(async (query: URLSearchParams) =>
+      pageOf(query.toString() === rankedQuery ? [car(KIA, 4, LATER), car(SKODA, 1, LATER)] : [car(KIA, 4, LATER)]),
+    );
+
+    send("reset", control("7"));
+    await act(async () => {});
+
+    expect(listReads()).toEqual([endingQuery, rankedQuery].toSorted());
+    expect(getListing).not.toHaveBeenCalled();
+    expect(getBids).not.toHaveBeenCalled();
+    expect(mastheadPrice()).toBe("₪151,500");
+    expect(pulsing()).toHaveLength(0);
+  });
+
+  it("G3a: a car a catch-up brings on show while the feed is live starts without a second round", async () => {
+    const { rankedQuery, endingQuery } = renderHome([car(KIA, 1)], [car(KIA, 1)]);
+    goLive();
+    await act(async () => {});
+    getListings.mockClear();
+    getListings.mockImplementation(async (query: URLSearchParams) =>
+      pageOf(query.toString() === rankedQuery ? [car(KIA, 1, LATER), car(HYUNDAI, 2, LATER)] : [car(KIA, 1, LATER)]),
+    );
+
+    send("reset", control("7"));
+    await act(async () => {});
+    await act(async () => {});
+
+    expect(screen.getAllByText(/Hyundai/).length).toBeGreaterThan(0);
+    expect(listReads()).toEqual([endingQuery, rankedQuery].toSorted());
+    bid(HYUNDAI, 3);
+    expect(screen.getAllByText("₪151,000").length).toBeGreaterThan(0);
+  });
+
+  it("G3a: a Back to the home page while the feed is live reads its lists in one round, the start included", async () => {
+    getListings.mockImplementation(async () => pageOf([car(KIA, 1, LATER)]));
+    const first = renderHome([car(KIA, 1)], [car(KIA, 1)]);
+    goLive();
+    await act(async () => {});
+    first.unmount();
+    await act(async () => {});
+    getListings.mockClear();
+
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    const { rankedQuery, endingQuery } = renderHome([car(KIA, 1)], [car(KIA, 1)]);
+    await act(async () => {});
+
+    expect(listReads()).toEqual([endingQuery, rankedQuery].toSorted());
+  });
+
+  it("G3: a round begun before the feed's ready does not stand in for its start", async () => {
+    let answerFirstRound = () => {};
+    getListings.mockImplementationOnce(
+      () => new Promise((resolve) => (answerFirstRound = () => resolve(pageOf([car(KIA, 1, T0)])))),
+    );
+    getListings.mockImplementation(async () => pageOf([car(KIA, 3, LATER)]));
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    renderHome([car(KIA, 1)], [car(KIA, 1)]);
+    await act(async () => {});
+    expect(getListings).toHaveBeenCalledTimes(2);
+
+    goLive();
+    await act(async () => answerFirstRound());
+    await act(async () => {});
+
+    expect(getListings).toHaveBeenCalledTimes(4);
+    expect(mastheadPrice()).toBe("₪151,000");
+  });
+
   it("G3: with the stream down one round reads the lists every 5 s while visible, none while hidden, and it stops once live", async () => {
     renderHome([car(KIA, 1)], [car(KIA, 1)]);
     getListings.mockImplementation(async () => pageOf([car(KIA, 1, LATER)]));
     goLive();
+    await act(async () => {});
+    getListings.mockClear();
     act(() => stream().fail(0));
 
     await act(async () => vi.advanceTimersByTime(5_000));
@@ -390,7 +467,7 @@ describe("recovery without a read per card (056 Demo G, G3a)", () => {
     await act(async () => vi.advanceTimersByTime(30_000));
     expect(getListings).toHaveBeenCalledTimes(2);
 
-    // The return reads the lists once to catch up, then the feed is live again.
+    // The return reads the lists to catch up, then the feed is live again.
     await act(async () => tab.show("visible"));
     goLive();
     await act(async () => {});
@@ -399,19 +476,29 @@ describe("recovery without a read per card (056 Demo G, G3a)", () => {
     expect(getListings).not.toHaveBeenCalled();
   });
 
-  it("G3a: a feed that never connects polls nothing, so a page keeps its one round of reads", async () => {
-    renderHome([car(KIA, 1)], [car(KIA, 1)]);
-    getListings.mockImplementation(async () => pageOf([car(KIA, 1, LATER)]));
-    act(() => stream().fail(0));
+  it("G3: a stream that fails before its first ready still reads the lists every 5 s while visible, and a bid it brings pulses", async () => {
+    const { rankedQuery } = renderHome([car(KIA, 1)], [car(SKODA, 1)]);
+    getListings.mockImplementation(async (query: URLSearchParams) =>
+      pageOf(query.toString() === rankedQuery ? [car(KIA, 2, LATER)] : [car(SKODA, 1, LATER)]),
+    );
+    act(() => stream().fail(2));
 
-    await act(async () => vi.advanceTimersByTime(30_000));
-
+    await act(async () => vi.advanceTimersByTime(4_999));
     expect(getListings).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTime(1));
+
+    expect(getListings).toHaveBeenCalledTimes(2);
+    expect(mastheadPrice()).toBe("₪150,500");
+    expect(pulsing()).toHaveLength(2);
   });
 
   it("G3: a bid brought by the fallback poll is reflected within 6 s and pulses", async () => {
     const { rankedQuery } = renderHome([car(KIA, 1)], [car(SKODA, 1)]);
+    getListings.mockImplementation(async (query: URLSearchParams) =>
+      pageOf(query.toString() === rankedQuery ? [car(KIA, 1)] : [car(SKODA, 1)]),
+    );
     goLive();
+    await act(async () => {});
     act(() => stream().fail(0));
     getListings.mockImplementation(async (query: URLSearchParams) =>
       pageOf(query.toString() === rankedQuery ? [car(KIA, 2, LATER)] : [car(SKODA, 1, LATER)]),

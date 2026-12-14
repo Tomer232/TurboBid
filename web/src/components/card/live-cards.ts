@@ -1,5 +1,5 @@
 import { POLL_INTERVAL_MS, PULSE_MS } from "@/components/auction/useLiveListing";
-import { refreshShownLists } from "@/components/home/home-inventory";
+import { listRoundsBegun, refreshShownLists, refreshShownListsAfter } from "@/components/home/home-inventory";
 import type { ListingOut } from "@/lib/api/types";
 import {
   applyFeedEvents,
@@ -18,9 +18,14 @@ import type { ListingEvent } from "@/lib/live/events";
  * - Events move the figures and pulse the price. A list read moves them silently: it is the
  *   server's render, a Back to the cached page or a catch-up, none of them a new bid. Only the
  *   5 s fallback poll, while the feed is down, pulses a price it brings.
+ * - Once the feed stands at a cursor, the lists are read once more: a bid accepted between the
+ *   server's render and the feed's `ready` brings no event. A round begun after that moment,
+ *   such as a Back's catch-up, already holds it and is not repeated.
+ * - Whenever the stream is down and the tab visible, the lists are read every 5 s, even before
+ *   the feed was ever live.
  * - Recovery and the fallback poll read the page's public lists again, all in one round
- *   (home-inventory): never a read per card and never a search. The poll runs only after a
- *   live stream drops, so a page whose feed never connects keeps G3a's one round on return.
+ *   (home-inventory): never a read per card and never a search. Only the home page's lists
+ *   are read, so a card elsewhere follows the feed's events but no recovery.
  * - Nothing reorders or removes a card: the lists decide which cars show and where. */
 
 export interface LiveCard {
@@ -50,9 +55,8 @@ const subscribers = new Set<() => void>();
 let version = 1;
 let pulseCount = 0;
 let feedStatus: FeedStatus = "idle";
-/** Whether the feed has been live since cards came on show. Only a stream that dropped is
- * polled for; where none ever connects, the lists' own reads on return keep the cards. */
-let streamWasLive = false;
+/** `listRoundsBegun()` when the feed last became live. */
+let roundsBegunWhenLive = 0;
 let poller: ReturnType<typeof setInterval> | undefined;
 
 function notify(): void {
@@ -122,7 +126,6 @@ function release(entry: Entry, listingId: string, holder: symbol): void {
     entry.stopListening();
     clearTimeout(entry.pulseTimer);
     entries.delete(listingId);
-    if (entries.size === 0) streamWasLive = false;
     syncPoller();
   });
 }
@@ -164,22 +167,27 @@ function updateCard(entry: Entry, changes: Partial<LiveCard>): void {
   notify();
 }
 
-/** `start` needs no read: the cards show the server's render or the restored page's catch-up
- * round. After a reset or a return to the tab, the lists are read once more. */
+/** `start` comes when the feed reaches its cursor, or at once for a car subscribed while it is
+ * live. From the feed's `ready` on, events bring every bid, so one round begun after it closes
+ * the gap. A car that comes on show later is drawn from such a round's lists, or from a read
+ * sent while the feed was live, so its start reads nothing more: a Back's catch-up and the
+ * car that fills a removed car's place cost no second round. A reset or a return to the tab
+ * always reads once more. */
 function recover(reason: RecoveryReason): void {
-  if (reason !== "start") refreshShownLists();
+  if (reason === "start") refreshShownListsAfter(roundsBegunWhenLive);
+  else refreshShownLists();
 }
 
 function setFeedStatus(status: FeedStatus): void {
+  if (status === "live" && feedStatus !== "live") roundsBegunWhenLive = listRoundsBegun();
   feedStatus = status;
-  if (status === "live") streamWasLive = true;
   syncPoller();
 }
 
-/** One poller for every card, only while a stream that was live is down and the tab visible
- * (the feed says `paused` while hidden). */
+/** One poller for every card, while the stream is down and the tab visible (the feed says
+ * `paused` while hidden). */
 function syncPoller(): void {
-  const shouldPoll = feedStatus === "reconnecting" && streamWasLive && entries.size > 0;
+  const shouldPoll = feedStatus === "reconnecting" && entries.size > 0;
   if (shouldPoll && poller === undefined) {
     poller = setInterval(refreshShownLists, POLL_INTERVAL_MS);
   } else if (!shouldPoll && poller !== undefined) {
