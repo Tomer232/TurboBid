@@ -1755,3 +1755,53 @@ def test_0036_056b_existing_accounts_keep_their_passwords_and_rollback_is_safe(
     assert "user_identities" not in inspect(engine).get_table_names(schema="listing")
     command.upgrade(cfg, "head")
     engine.dispose()
+
+
+def test_0037_059e_e4_populated_rows_become_legacy_and_rollback_keeps_edits(
+    database_url: str,
+) -> None:
+    """059E E4, AT-3: 0037 is additive. Existing titles stay as stored and read as legacy in
+    both languages. After a rollback, a title edited under 0037 is still the stored text the
+    previous build shows."""
+    url, engine = _scratch_database(database_url, "_mig059e")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0036")
+    seller_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'title@example.com', 'Title', 'x')"
+            ),
+            {"id": seller_id},
+        )
+        old = _listing_030(conn, seller_id, "1000037", "live")
+    command.upgrade(cfg, "0037")
+    with engine.begin() as conn:
+        row = conn.execute(
+            text(
+                "SELECT title_he, title_en, title_source_he, title_source_en "
+                "FROM listing.listings WHERE id = :id"
+            ),
+            {"id": old},
+        ).one()
+        assert tuple(row) == ("a car", "a car", "legacy", "legacy")
+        with pytest.raises(IntegrityError), conn.begin_nested():
+            conn.execute(text("UPDATE listing.listings SET title_source_he = 'guessed'"))
+        conn.execute(
+            text(
+                "UPDATE listing.listings SET title_he = 'כותרת שלי', title_source_he = 'manual' "
+                "WHERE id = :id"
+            ),
+            {"id": old},
+        )
+    command.downgrade(cfg, "0036")
+    columns = {c["name"] for c in inspect(engine).get_columns("listings", schema="listing")}
+    assert {"title_source_he", "title_source_en"}.isdisjoint(columns)
+    with engine.begin() as conn:
+        titles = conn.execute(
+            text("SELECT title_he, title_en FROM listing.listings WHERE id = :id"), {"id": old}
+        ).one()
+    assert tuple(titles) == ("כותרת שלי", "a car")
+    command.upgrade(cfg, "head")
+    engine.dispose()
