@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListingOut, MyBidOut, MyBidPage } from "@/lib/api/types";
 import { LISTING_A, listingAt } from "@/lib/live/testkit";
 import { jsonResponse } from "../../../test/render";
-import { MAX_MY_BID_PAGES, findMyBid } from "./my-bid-search";
+import { MY_BID_PAGE_SIZE, findMyBid } from "./my-bid-search";
 
 /** 056 Demo G: finding one listing in every page of the viewer's bids. */
 
@@ -77,6 +77,7 @@ describe("findMyBid", () => {
     pages.set(2, { items: others(50, 99), total: 150 });
     pages.set(3, { items: [], total: 150 });
     expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "incomplete" });
+    expect(requested).toHaveLength(2);
   });
 
   it("a total that changes between pages is incomplete", async () => {
@@ -92,16 +93,124 @@ describe("findMyBid", () => {
     expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "incomplete" });
   });
 
-  it("more pages than one search reads is incomplete after the first request", async () => {
-    pages.set(1, { items: others(100), total: MAX_MY_BID_PAGES * 100 + 1 });
+  it("asks for the page size it counts pages by", async () => {
+    pages.set(1, { items: others(MY_BID_PAGE_SIZE), total: 150 });
+    pages.set(2, { items: others(50, 100), total: 150 });
+    await findMyBid(LISTING_A, always);
+    expect(requested.every((url) => url.endsWith(`page_size=${MY_BID_PAGE_SIZE}`))).toBe(true);
+  });
+
+  describe("past 1,000 bids (1,001 listings, 11 pages)", () => {
+    const TOTAL = 1_001;
+
+    function fillPages(placeOn?: { page: number; leading: boolean }): void {
+      for (let page = 1; page <= 11; page += 1) {
+        const size = page === 11 ? 1 : 100;
+        const items = others(size, (page - 1) * 100);
+        if (placeOn?.page === page) items[size - 1] = bidOn(LISTING_A, placeOn.leading);
+        pages.set(page, { items, total: TOTAL });
+      }
+    }
+
+    it("finds the listing on page 2 after two requests", async () => {
+      fillPages({ page: 2, leading: false });
+      expect(await findMyBid(LISTING_A, always)).toMatchObject({ kind: "found", item: { is_highest_bidder: false } });
+      expect(requested).toHaveLength(2);
+    });
+
+    it("finds a leader on the short last page after reading each page once", async () => {
+      fillPages({ page: 11, leading: true });
+      expect(await findMyBid(LISTING_A, always)).toMatchObject({ kind: "found", item: { is_highest_bidder: true } });
+      expect(requested).toHaveLength(11);
+      expect(new Set(requested).size).toBe(11);
+      expect(requested[10]).toMatch(/\?page=11&page_size=100$/);
+    });
+
+    it("a buyer on no page is absent after exactly 11 requests, so they can bid", async () => {
+      fillPages();
+      expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "absent" });
+      expect(requested).toHaveLength(11);
+    });
+
+    it("a last page that never arrives rejects rather than reading further", async () => {
+      fillPages();
+      pages.set(11, "down");
+      await expect(findMyBid(LISTING_A, always)).rejects.toThrow();
+      expect(requested).toHaveLength(11);
+    });
+
+    it("stops before page 6 once the caller no longer wants it", async () => {
+      fillPages({ page: 11, leading: true });
+      let asked = 0;
+      expect(await findMyBid(LISTING_A, () => (asked += 1) < 5)).toEqual({ kind: "superseded" });
+      expect(requested).toHaveLength(5);
+    });
+  });
+
+  it("a first page repeating a listing is incomplete, even when its length equals the total", async () => {
+    pages.set(1, { items: [...others(2), bidOn("other-0")], total: 3 });
     expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "incomplete" });
     expect(requested).toHaveLength(1);
   });
 
-  it("never reads more than the page limit, even when pages keep repeating", async () => {
-    for (let page = 1; page <= MAX_MY_BID_PAGES + 2; page += 1) pages.set(page, { items: others(100), total: 1_000 });
+  it("a later page repeating a listing within itself is incomplete", async () => {
+    pages.set(1, { items: others(100), total: 150 });
+    pages.set(2, { items: [...others(49, 100), bidOn("other-100")], total: 150 });
     expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "incomplete" });
-    expect(requested).toHaveLength(MAX_MY_BID_PAGES);
+  });
+
+  it("an empty later page is incomplete and ends the search", async () => {
+    pages.set(1, { items: others(100), total: 250 });
+    pages.set(2, { items: [], total: 250 });
+    pages.set(3, { items: others(50, 200), total: 250 });
+    expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "incomplete" });
+    expect(requested).toHaveLength(2);
+  });
+
+  it("a page shorter than the page size before the last is incomplete", async () => {
+    pages.set(1, { items: others(100), total: 250 });
+    pages.set(2, { items: others(60, 100), total: 250 });
+    pages.set(3, { items: others(50, 160), total: 250 });
+    expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "incomplete" });
+    expect(requested).toHaveLength(2);
+  });
+
+  it("a first page shorter than the page size but short of the total is incomplete without paging", async () => {
+    pages.set(1, { items: others(40), total: 150 });
+    expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "incomplete" });
+    expect(requested).toHaveLength(1);
+  });
+
+  it("a total that shrinks between pages is incomplete", async () => {
+    pages.set(1, { items: others(100), total: 150 });
+    pages.set(2, { items: others(49, 100), total: 149 });
+    expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "incomplete" });
+  });
+
+  it("a listing that turns up on a page whose total moved is still found", async () => {
+    pages.set(1, { items: others(100), total: 150 });
+    pages.set(2, { items: [bidOn(LISTING_A, true), ...others(50, 100)], total: 151 });
+    expect(await findMyBid(LISTING_A, always)).toMatchObject({ kind: "found" });
+  });
+
+  for (const total of [-1, 1.5, Number.NaN]) {
+    it(`a first page with an invalid total (${total}) is incomplete without paging`, async () => {
+      pages.set(1, { items: others(100), total });
+      expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "incomplete" });
+      expect(requested).toHaveLength(1);
+    });
+  }
+
+  it("no bids at all is absent after one request", async () => {
+    pages.set(1, { items: [], total: 0 });
+    expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "absent" });
+    expect(requested).toHaveLength(1);
+  });
+
+  it("pages that keep repeating never read past the pages the total allows", async () => {
+    for (let page = 1; page <= 12; page += 1) pages.set(page, { items: others(100), total: 1_000 });
+    expect(await findMyBid(LISTING_A, always)).toEqual({ kind: "incomplete" });
+    expect(requested).toHaveLength(2);
   });
 
   it("a failed later page rejects: unknown, not absent", async () => {
