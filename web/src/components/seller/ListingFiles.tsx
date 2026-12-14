@@ -41,6 +41,11 @@ function legacyItems(photos: PhotoRef[]): GalleryReviewItem[] {
   return photos.map((photo) => ({ ...photo, status: "accepted", role: "none", reasons: [], action: "none" }));
 }
 
+/** A live listing's proposal is the published set: nothing is waiting to replace it. */
+function samePhotos(proposal: PhotoRef[], published: PhotoRef[]): boolean {
+  return proposal.length === published.length && proposal.every(({ id }, index) => published[index].id === id);
+}
+
 /** The review a submit refusal was answered against: evidence and order both. */
 function reviewKey(review: GalleryReview): string {
   return `${review.revision}#${review.order_revision}`;
@@ -173,7 +178,7 @@ export function ListingFiles({
           gallery={gallery}
           review={review}
           legacy={legacy}
-          live={listing.status === "live"}
+          live={listing.status === "live" && !samePhotos(review.items, listing.photos)}
           refusedIds={refusedIds}
         />
       )}

@@ -31,6 +31,7 @@ interface GalleryPhotosProps {
   review: GalleryReview;
   /** A gallery published before reviews, shown without a checked label. */
   legacy: boolean;
+  /** A live listing whose buyers still see the published photos while this set is checked. */
   live: boolean;
   /** Photos a submit refusal named, while that refusal still applies. */
   refusedIds: ReadonlySet<string>;

@@ -12,6 +12,15 @@
 // as the fake Google script in e2e/google.ts makes it. The session check says in its
 // `X-Google-Sign-In` header whether Google is on, as listing-service does; `googleHeader` on
 // /__reset sends another value, or none, to test the page against it.
+// 056J2: `galleryReview` on /__reset turns on the gallery review with the pinned interface
+// (owner `gallery_review`, POST photos/review-retry, PUT photos/order, gated submit). The
+// review is faked from file names: "person", "receipt" and "screenshot" are not car photos,
+// "bmw" another make, "q5" another model, "wrongplate" another plate, "dark" a poor image and
+// "interior" a detail that needs an outside photo. Like the worker, a changed gallery waits
+// until it has been still for a moment, so a multi-select settles into one review: `queued`,
+// then `reviewing`, then decided on the owner's first read after it settled, as one model call
+// for that revision. `galleryOutages` makes that many reviews unavailable. GET /__gallery
+// counts model calls, retries and promotions per listing.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
@@ -100,6 +109,7 @@ function reset({
   sellerComplete = false, endingSoonHasEmptyOwnershipWindow = false,
   audiListing = false, automaticAudiTitle = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
   disclosure = null, longAuctionFigures = false, google = false, sessionDown = false, googleHeader,
+  galleryReview = false, galleryOutages = 0,
 } = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, featuredPhotos) };
@@ -172,6 +182,11 @@ function reset({
     challenges: new Map(),
     returns: new Map(),
     auth: { sessionChecks: 0, googleSignIns: 0, returnsKept: 0, returnsRedeemed: 0 },
+    galleryReview,
+    galleryOutages,
+    // Listing id -> its proposed gallery under review; never part of a listing payload.
+    galleries: new Map(),
+    galleryStats: {},
   };
 }
 
@@ -672,9 +687,196 @@ function advanceCheck(listing) {
   });
 }
 
+// ---------- 056J2 gallery review ----------
+
+// 056J2: the worker starts a review within 2 s of the last completed file.
+const REVIEW_START_MS = 500;
+const REVIEW_SETTLE_MS = 1500;
+
+const REJECTED_NAMES = [
+  [/person|receipt/, "non_vehicle_content"],
+  [/screenshot/, "screenshot_or_document"],
+  [/bmw/, "make_conflict"],
+  [/q5/, "model_conflict"],
+  [/wrongplate/, "plate_conflict"],
+];
+
+function galleryStatsOf(listingId) {
+  state.galleryStats[listingId] ??= { model_calls: 0, retries: 0, duplicate_retries: 0, promotions: 0 };
+  return state.galleryStats[listingId];
+}
+
+/** The gallery under review. A draft's existing photos start accepted; a public listing's
+ * published photos start as legacy, with no proposal until the seller changes them. */
+function galleryOf(listing) {
+  let gallery = state.galleries.get(listing.id);
+  if (!gallery) {
+    const legacy = PUBLIC_STATUSES.has(listing.status);
+    const proposal = legacy ? null : listing.photos.map((photo) => ({ ...photo, name: "front.png" }));
+    gallery = { evidence: 1, orderRevision: 0, proposal, job: null, decisions: legacy ? {} : decide(proposal) };
+    state.galleries.set(listing.id, gallery);
+  }
+  return gallery;
+}
+
+/** The fake J1 decision for each photo of one evidence set, from its file name. */
+function decide(entries) {
+  const decisions = {};
+  let reference = null;
+  for (const { id, name } of entries) {
+    const lower = name.toLowerCase();
+    const rejected = REJECTED_NAMES.find(([pattern]) => pattern.test(lower));
+    if (rejected) decisions[id] = { status: "rejected", role: "none", reasons: [rejected[1]], action: "replace" };
+    else if (lower.includes("dark")) decisions[id] = { status: "unclear", role: "none", reasons: ["poor_image"], action: "retake" };
+    else if (!lower.includes("interior")) {
+      decisions[id] = { status: "accepted", role: reference ? "exterior" : "reference", reasons: [], action: "none" };
+      reference ??= id;
+    }
+  }
+  for (const { id, name } of entries) {
+    if (decisions[id] || !name.toLowerCase().includes("interior")) continue;
+    decisions[id] = reference
+      ? { status: "accepted", role: "detail", reasons: [], action: "none" }
+      : { status: "needs_reference", role: "none", reasons: ["reference_required"], action: "add_reference" };
+  }
+  return decisions;
+}
+
+function galleryRevision(listing, gallery) {
+  return `${listing.id.slice(-4)}:gallery-${gallery.evidence}`;
+}
+
+function reviewItem(gallery, photo) {
+  const { id, url } = photo;
+  const job = gallery.job;
+  if (job?.unavailable) return { id, url, status: "unavailable", role: "none", reasons: [], action: "retry" };
+  if (job) {
+    const status = Date.now() - job.changedAt < REVIEW_START_MS ? "queued" : "reviewing";
+    return { id, url, status, role: "none", reasons: [], action: "none" };
+  }
+  return { id, url, ...gallery.decisions[id] };
+}
+
+function canBeCover(item) {
+  return item.status === "accepted" && (item.role === "reference" || item.role === "exterior");
+}
+
+/** The owner's `gallery_review`, exactly as the pinned 056J2 interface names it. */
+function galleryReview(listing) {
+  const gallery = galleryOf(listing);
+  const items = (gallery.proposal ?? []).map((photo) => reviewItem(gallery, photo));
+  const ready = items.length > 0 && items.every((item) => item.status === "accepted") &&
+    items.some((item) => item.role === "reference") && canBeCover(items[0]);
+  return {
+    revision: galleryRevision(listing, gallery),
+    order_revision: gallery.orderRevision,
+    ready,
+    legacy: gallery.proposal === null,
+    items,
+  };
+}
+
+/** A new evidence set: the review starts again, and the order keeps its own revision. */
+function changeEvidence(listing, gallery) {
+  gallery.evidence += 1;
+  gallery.decisions = {};
+  gallery.job = gallery.proposal.length > 0 ? { changedAt: Date.now(), unavailable: false } : null;
+  if (!PUBLIC_STATUSES.has(listing.status)) listing.photos = gallery.proposal.map(({ id, url }) => ({ id, url }));
+}
+
+/** A live listing publishes only a complete approved set, in the proposed order. */
+function promoteIfReady(listing) {
+  if (listing.status !== "live") return;
+  const review = galleryReview(listing);
+  const published = listing.photos.map(({ id }) => id).join();
+  if (!review.ready || review.items.map(({ id }) => id).join() === published) return;
+  listing.photos = review.items.map(({ id, url }) => ({ id, url }));
+  galleryStatsOf(listing.id).promotions += 1;
+}
+
+/** The worker's part, faked: one model call per settled evidence revision, decided on the
+ * owner's first read after the gallery has been still for REVIEW_SETTLE_MS. */
+function advanceGallery(listing) {
+  const gallery = state.galleries.get(listing.id);
+  const job = gallery?.job;
+  if (!job || job.unavailable || Date.now() - job.changedAt < REVIEW_SETTLE_MS) return;
+  galleryStatsOf(listing.id).model_calls += 1;
+  if (state.galleryOutages > 0) {
+    state.galleryOutages -= 1;
+    job.unavailable = true;
+    return;
+  }
+  gallery.decisions = decide(gallery.proposal);
+  gallery.job = null;
+  promoteIfReady(listing);
+}
+
+/** The proposal a write changes: a live listing's first change starts from its published set. */
+function editableProposal(listing) {
+  const gallery = galleryOf(listing);
+  gallery.proposal ??= listing.photos.map((photo) => ({ ...photo, name: "published.png" }));
+  return gallery;
+}
+
+function photoWritable(listing) {
+  return EDITABLE_STATUSES.has(listing.status) || (state.galleryReview && listing.status === "live");
+}
+
+async function retryReview(request, response, listing) {
+  const { revision } = await readJson(request);
+  const gallery = galleryOf(listing);
+  if (revision !== galleryRevision(listing, gallery)) return problem(response, 409, "gallery_changed");
+  const stats = galleryStatsOf(listing.id);
+  if (gallery.job?.unavailable) {
+    gallery.job = { changedAt: Date.now(), unavailable: false };
+    stats.retries += 1;
+  } else {
+    stats.duplicate_retries += 1;
+  }
+  send(response, 200, galleryReview(listing));
+}
+
+async function reorderPhotos(request, response, listing) {
+  const { revision, order_revision: orderRevision, photo_ids: photoIds } = await readJson(request);
+  const gallery = galleryOf(listing);
+  if (revision !== galleryRevision(listing, gallery) || orderRevision !== gallery.orderRevision || !gallery.proposal) {
+    return problem(response, 409, "gallery_changed");
+  }
+  const current = gallery.proposal.map(({ id }) => id);
+  const sameSet = Array.isArray(photoIds) && new Set(photoIds).size === photoIds.length &&
+    photoIds.length === current.length && photoIds.every((id) => current.includes(id));
+  if (!sameSet) return problem(response, 422, "validation_error");
+  const first = reviewItem(gallery, gallery.proposal.find(({ id }) => id === photoIds[0]));
+  if (!canBeCover(first)) {
+    const code = first.status === "queued" || first.status === "reviewing" ? "photo_review_pending" : "photo_replacement_required";
+    return problem(response, 409, code, { photo_ids: [first.id] });
+  }
+  gallery.proposal = photoIds.map((id) => gallery.proposal.find((photo) => photo.id === id));
+  gallery.orderRevision += 1;
+  if (!PUBLIC_STATUSES.has(listing.status)) listing.photos = gallery.proposal.map(({ id, url }) => ({ id, url }));
+  promoteIfReady(listing);
+  send(response, 200, galleryReview(listing));
+}
+
+/** The 056J2 submit gate: every included photo approved, a surviving reference and an
+ * approved outside photo first; the refusal names the photos. */
+function galleryRefusal(listing) {
+  const { items } = galleryReview(listing);
+  const ids = (statuses) => items.filter((item) => statuses.includes(item.status)).map((item) => item.id);
+  if (ids(["queued", "reviewing"]).length) return ["photo_review_pending", ids(["queued", "reviewing"])];
+  if (ids(["unavailable"]).length) return ["photo_review_unavailable", ids(["unavailable"])];
+  if (ids(["needs_reference"]).length) return ["photo_reference_required", ids(["needs_reference"])];
+  if (ids(["rejected", "unclear"]).length) return ["photo_replacement_required", ids(["rejected", "unclear"])];
+  if (!items.some((item) => item.role === "reference")) return ["photo_reference_required", items.map((item) => item.id)];
+  if (!canBeCover(items[0])) return ["photo_replacement_required", [items[0].id]];
+  return null;
+}
+
 function submit(response, listing, user) {
   if (!EDITABLE_STATUSES.has(listing.status)) return problem(response, 409, "invalid_transition");
   if (listing.photos.length === 0) return problem(response, 409, "photo_required");
+  const refusal = state.galleryReview ? galleryRefusal(listing) : null;
+  if (refusal) return problem(response, 409, refusal[0], { photo_ids: refusal[1] });
   if (atListingLimit(user)) return problem(response, 409, "listing_limit_reached");
   Object.assign(listing, {
     status: "checking",
@@ -687,12 +889,20 @@ function submit(response, listing, user) {
 
 async function addPhoto(request, response, listing) {
   const file = await readUpload(request);
-  if (listing.photos.length >= MAX_PHOTOS) return problem(response, 409, "too_many_photos");
+  if (state.galleryReview && !photoWritable(listing)) return problem(response, 409, "listing_not_editable");
+  const gallery = state.galleryReview ? editableProposal(listing) : null;
+  if ((gallery?.proposal ?? listing.photos).length >= MAX_PHOTOS) return problem(response, 409, "too_many_photos");
   if (!["image/jpeg", "image/png"].includes(file.type)) return problem(response, 415, "unsupported_file_type");
   const id = newId("a1000000");
   const photo = { id, url: `${PREFIX}/listings/${listing.id}/photos/${id}` };
-  listing.photos.push(photo);
-  send(response, 201, { ...photo, content_type: file.type, size_bytes: PHOTO.length, created_at: new Date().toISOString() });
+  const stored = { ...photo, content_type: file.type, size_bytes: PHOTO.length, created_at: new Date().toISOString() };
+  if (!gallery) {
+    listing.photos.push(photo);
+    return send(response, 201, stored);
+  }
+  gallery.proposal.push({ ...photo, name: file.name });
+  changeEvidence(listing, gallery);
+  send(response, 201, { ...stored, gallery_review: galleryReview(listing) });
 }
 
 async function addDocument(request, response, listing) {
@@ -775,11 +985,25 @@ function recheckDocument(response, listing, id) {
 
 /** `/listings/{id}/photos/{photo}` and `/listings/{id}/documents/{document}`, DELETE. */
 function removeFile(response, listing, kind, fileId) {
+  if (kind === "photos" && state.galleryReview) return removeProposedPhoto(response, listing, fileId);
   const files = kind === "photos" ? listing.photos : listing.documents;
   const index = files.findIndex((file) => file.id === fileId);
   if (index === -1) return problem(response, 404, kind === "photos" ? "photo_not_found" : "document_not_found");
   files.splice(index, 1);
   if (kind === "documents") state.documentReads.delete(fileId);
+  response.writeHead(204);
+  response.end();
+}
+
+/** 056J2: a photo leaves the proposal. A still-public photo of a live listing stays public
+ * until an approved set replaces it. */
+function removeProposedPhoto(response, listing, photoId) {
+  if (!photoWritable(listing)) return problem(response, 409, "listing_not_editable");
+  const gallery = editableProposal(listing);
+  const index = gallery.proposal.findIndex((photo) => photo.id === photoId);
+  if (index === -1) return problem(response, 404, "photo_not_found");
+  gallery.proposal.splice(index, 1);
+  changeEvidence(listing, gallery);
   response.writeHead(204);
   response.end();
 }
@@ -1220,7 +1444,11 @@ async function listingRoute(request, response, apiPath) {
   const method = request.method;
 
   if (part === "photos" && method === "GET") {
-    response.writeHead(200, { "Content-Type": "image/png" });
+    // 056J2: only the published set is public; a staged photo is for its owner, never cached.
+    if (fileId && !isSeller && !listing.photos.some((photo) => photo.id === fileId)) {
+      return problem(response, 404, "photo_not_found");
+    }
+    response.writeHead(200, { "Content-Type": "image/png", "Cache-Control": isSeller ? "private, no-store" : "public, max-age=60" });
     return response.end(PHOTO);
   }
   if (part === "bids" && method === "POST") return placeBid(request, response, listing);
@@ -1245,6 +1473,12 @@ async function listingRoute(request, response, apiPath) {
       return send(response, 204);
     }
     if (part === "submit") return submit(response, listing, user);
+    if (part === "photos" && state.galleryReview && fileId === "review-retry" && method === "POST") {
+      return retryReview(request, response, listing);
+    }
+    if (part === "photos" && state.galleryReview && fileId === "order" && method === "PUT") {
+      return reorderPhotos(request, response, listing);
+    }
     if (part === "badge-actions" && method === "PUT") return chooseBadgeAction(request, response, listing, fileId);
     if (part === "documents" && recheck && method === "POST") return recheckDocument(response, listing, fileId);
     if (method === "DELETE") return removeFile(response, listing, part, fileId);
@@ -1260,6 +1494,10 @@ async function listingRoute(request, response, apiPath) {
   }
   if (isSeller && listing.status === "live") advanceLiveDocuments(listing);
   if (isSeller && listing.status === "checking") advanceCheck(listing);
+  if (isSeller && state.galleryReview) {
+    advanceGallery(listing);
+    return send(response, 200, withServerTime({ ...listing, gallery_review: galleryReview(listing) }));
+  }
   return send(response, 200, withServerTime(isSeller ? listing : asPublicView(listing)));
 }
 
@@ -1280,6 +1518,7 @@ async function route(request, response) {
   if (path === "/__bid_calls") return send(response, 200, state.bidCalls);
   if (path === "/__listing_reads") return send(response, 200, state.listingReads);
   if (path === "/__auth") return send(response, 200, state.auth);
+  if (path === "/__gallery") return send(response, 200, state.galleryStats);
   if (path === "/__expire_returns" && method === "POST") {
     for (const kept of state.returns.values()) kept.expiresAt = 0;
     return send(response, 204);
