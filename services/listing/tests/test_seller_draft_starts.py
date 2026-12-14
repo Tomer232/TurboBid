@@ -5,14 +5,15 @@ real requests from threads."""
 from __future__ import annotations
 
 import threading
+import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from typing import Any
 
 import pytest
-from draft_testkit import DRAFTS, change, remove, start, started
+from draft_testkit import DRAFTS, change, changed, convert, new_id, remove, start, started
 from listing.db import make_sessionmaker
-from listing.models import Listing, PlateStatusRow, SellerDraft
+from listing.models import Listing, PlateStatusRow, SellerDraft, SellerDraftOperation
 from listing_testkit import (
     close_now,
     create_listing,
@@ -293,3 +294,135 @@ def test_f2_three_active_cars_refuse_a_new_draft_but_keep_saved_ones(
     resumed = start(client, cars)
     assert resumed.status_code == 200
     assert resumed.json()["id"] == saved["id"]
+
+
+# ---------- every successful start leaves a receipt (review correction 1 on cc880b2) ----------
+
+
+def receipts(db, operation_id: str) -> list[SellerDraftOperation]:
+    db.expire_all()
+    return list(
+        db.scalars(
+            select(SellerDraftOperation).where(SellerDraftOperation.operation_id == operation_id)
+        )
+    )
+
+
+def test_f4_a_resumed_draft_replays_its_latest_state(client, drafts_on, cars, db):
+    """F2, F4: a start that resumed an open draft is recorded. Its retry returns the same
+    draft as it is now; the same operation for another car is a conflict."""
+    sign_up(client)
+    draft = started(client, cars)
+    operation = new_id()
+    resumed = start(client, cars, operation)
+    assert (resumed.status_code, resumed.json()["id"]) == (200, draft["id"])
+    changed(client, resumed.json(), mileage=70_000)
+    replay = start(client, cars, operation)
+    assert (replay.status_code, replay.json()["id"]) == (200, draft["id"])
+    assert replay.json()["revision"] == 2
+    other_car = start(client, OTHER_CARS[0], operation)
+    assert (other_car.status_code, other_car.json()["code"]) == (409, "operation_conflict")
+    assert destinations(db) == (1, 0)
+    assert len(receipts(db, operation)) == 1
+
+
+def test_f4_an_open_listing_start_replays_the_listing(client, drafts_on, cars, db):
+    """F2, F4: a start that found the seller's listing, with no draft row behind it, replays
+    as that listing in its current status; another car under the same operation is refused."""
+    sign_up(client)
+    listing = create_listing(client, cars)
+    operation = new_id()
+    first = start(client, cars, operation)
+    assert first.json() == {"kind": "listing", "id": listing["id"], "status": "draft"}
+    assert client.post(f"/api/v1/listings/{listing['id']}/submit").status_code == 202
+    replay = start(client, cars, operation)
+    assert replay.status_code == 200
+    assert replay.json() == {"kind": "listing", "id": listing["id"], "status": "checking"}
+    other_car = start(client, OTHER_CARS[0], operation)
+    assert (other_car.status_code, other_car.json()["code"]) == (409, "operation_conflict")
+    assert destinations(db) == (0, 1)
+
+
+def test_f4_a_replayed_listing_start_after_the_listing_is_deleted(client, drafts_on, cars, db):
+    """F4: the listing the start found is gone; the retry finds nothing and creates nothing."""
+    sign_up(client)
+    listing = create_listing(client, cars)
+    operation = new_id()
+    assert start(client, cars, operation).status_code == 200
+    assert client.delete(f"/api/v1/listings/{listing['id']}").status_code == 204
+    gone = start(client, cars, operation)
+    assert (gone.status_code, gone.json()["code"]) == (404, "draft_not_found")
+    assert destinations(db) == (0, 0)
+
+
+@pytest.mark.parametrize("first_status", [201, 200])
+def test_f4_a_replayed_start_after_deletion_never_picks_a_replacement(
+    client, drafts_on, cars, db, first_status
+):
+    """F4: once the start's draft is deleted its retry is 404, also after a new draft for
+    the same car exists. Covers the original 201 and the resumed 200."""
+    sign_up(client)
+    if first_status == 200:
+        started(client, cars)
+    operation = new_id()
+    first = start(client, cars, operation)
+    assert first.status_code == first_status
+    assert remove(client, first.json()["id"], 1).status_code == 204
+    gone = start(client, cars, operation)
+    assert (gone.status_code, gone.json()["code"]) == (404, "draft_not_found")
+    assert destinations(db) == (0, 0)
+    replacement = started(client, cars)
+    again = start(client, cars, operation)
+    assert (again.status_code, again.json()["code"]) == (404, "draft_not_found")
+    assert db.scalar(select(SellerDraft.id)) == uuid.UUID(replacement["id"])
+
+
+def test_f4_a_replayed_resume_follows_the_conversion(client, drafts_on, cars, engine):
+    sign_up(client)
+    draft = changed(
+        client, started(client, cars), mileage=70_000, starting_price=50_000, duration="7d"
+    )
+    operation = new_id()
+    assert start(client, cars, operation).status_code == 200
+    convert(engine, draft["id"])
+    replay = start(client, cars, operation)
+    assert replay.status_code == 200
+    assert replay.json() == {"kind": "listing", "id": draft["id"], "status": "draft"}
+
+
+def test_f4_another_account_reusing_an_operation_id_gets_only_its_own(
+    client, make_client, drafts_on, cars
+):
+    """Receipts are per owner: the same operation ID from another account never returns
+    this seller's draft."""
+    sign_up(client)
+    mine = started(client, cars)
+    operation = new_id()
+    assert start(client, cars, operation).status_code == 200
+    other = make_client()
+    sign_up(other)
+    theirs = start(other, cars, operation)
+    assert theirs.status_code == 201
+    assert theirs.json()["id"] != mine["id"]
+    assert start(client, cars, operation).json()["id"] == mine["id"]
+
+
+def test_f4_two_retries_of_one_resume_at_once(client, drafts_on, cars, warm_pool, db):
+    """A lost reply retried twice in parallel: one receipt, one destination."""
+    sign_up(client)
+    draft = started(client, cars)
+    operation = new_id()
+    results = together([lambda: start(client, cars, operation)] * 2)
+    assert [resp.status_code for resp in results] == [200, 200]
+    assert {resp.json()["id"] for resp in results} == {draft["id"]}
+    assert len(receipts(db, operation)) == 1
+
+
+def test_f4_start_receipts_do_not_depend_on_the_plate(client, drafts_on, cars, db):
+    """A receipt keeps no plate, not even a digest that a seven-digit search could reverse."""
+    sign_up(client)
+    first, second = new_id(), new_id()
+    start(client, cars, first)
+    start(client, OTHER_CARS[0], second)
+    (one,), (two,) = receipts(db, first), receipts(db, second)
+    assert one.request_digest == two.request_digest

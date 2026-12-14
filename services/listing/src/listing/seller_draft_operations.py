@@ -3,8 +3,9 @@
 Each mutation carries a client operation ID. The first time it succeeds, the ID is stored
 with a digest of the request. A retry inside 24 hours is recognised before the revision is
 checked, so a lost response can be replayed; the same ID with a different request is a
-conflict. After 24 hours the record is gone, and the revision check and the one-open-draft
-index still keep a late duplicate from changing anything twice.
+conflict. From 24 hours on the record is unusable, the expired row cleaner deletes it, and
+the revision check and the one-open-draft index still keep a late duplicate from changing
+anything twice.
 
 Callers hold the seller lock (`seller_rules.lock_seller`), so one owner's operations never
 race each other here.
@@ -18,13 +19,18 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, insert
+from sqlalchemy import ColumnElement, delete, insert
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 
 from listing.models import SellerDraftOperation
 
 REPLAY_WINDOW = timedelta(hours=24)
+
+
+def expired(now: datetime) -> ColumnElement[bool]:
+    """A record past the replay window, which `earlier_operation` no longer honours."""
+    return SellerDraftOperation.created_at <= now - REPLAY_WINDOW
 
 
 def request_digest(action: str, draft_id: uuid.UUID | None, request: dict[str, Any]) -> str:
@@ -44,10 +50,14 @@ def earlier_operation(
     if row is None or now - row.created_at >= REPLAY_WINDOW:
         return None
     if row.request_digest != digest:
-        raise ProblemError(
-            409, "operation_conflict", "This operation ID was already used for another request."
-        )
+        raise operation_conflict()
     return row
+
+
+def operation_conflict() -> ProblemError:
+    return ProblemError(
+        409, "operation_conflict", "This operation ID was already used for another request."
+    )
 
 
 def record_operation(
@@ -59,11 +69,13 @@ def record_operation(
     status_code: int,
     now: datetime,
 ) -> None:
-    """Store the accepted operation, after removing this owner's expired ones."""
+    """Store the accepted operation. An expired record of the same ID that the cleaner has
+    not reached yet makes way for it; other expired records are the cleaner's job."""
     db.execute(
         delete(SellerDraftOperation).where(
             SellerDraftOperation.owner_id == owner_id,
-            SellerDraftOperation.created_at <= now - REPLAY_WINDOW,
+            SellerDraftOperation.operation_id == operation_id,
+            expired(now),
         )
     )
     db.execute(

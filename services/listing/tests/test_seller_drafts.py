@@ -26,6 +26,8 @@ from draft_testkit import (
     start,
     started,
 )
+from listing.db import make_sessionmaker
+from listing.expired_rows import forget_all_expired
 from listing.models import Listing, SellerDraft, SellerDraftOperation
 from listing.schemas import ListingDestinationOut, SellDraftOut, SellDraftPage
 from listing_testkit import create_listing, listing_body, sign_up
@@ -338,6 +340,44 @@ def test_f3_explicit_null_clears_and_omitted_is_unchanged(client, drafts_on, car
     assert draft["description"] is None
 
 
+def test_f3_a_one_language_description_edit_keeps_the_other(client, drafts_on, car):
+    """F3: a first description in one language fills both, as on the sell form. After that
+    only the languages sent change; an empty object changes nothing; null clears both."""
+    sign_up(client)
+    draft = changed(client, started(client, car), description={"en": "Kept in a garage"})
+    assert draft["description"] == {"he": "Kept in a garage", "en": "Kept in a garage"}
+    draft = changed(client, draft, description={"he": "שמור במוסך"})
+    assert draft["description"] == {"he": "שמור במוסך", "en": "Kept in a garage"}
+    english = changed(client, draft, description={"en": "One owner, garage kept"})
+    assert english["description"] == {"he": "שמור במוסך", "en": "One owner, garage kept"}
+    assert english["revision"] == draft["revision"] + 1
+    hebrew = changed(client, english, description={"he": "בעלים אחד"})
+    assert hebrew["description"] == {"he": "בעלים אחד", "en": "One owner, garage kept"}
+    assert hebrew["revision"] == english["revision"] + 1
+    same = changed(client, hebrew, description={})
+    assert (same["revision"], same["description"]) == (hebrew["revision"], hebrew["description"])
+    cleared = changed(client, same, description=None)
+    assert (cleared["revision"], cleared["description"]) == (same["revision"] + 1, None)
+
+
+def test_f3_a_replayed_one_language_edit_does_not_undo_a_later_one(client, drafts_on, car):
+    """F3, F4: a retried English edit replays without overwriting the Hebrew saved since;
+    the same operation sending both languages is a different request."""
+    sign_up(client)
+    draft = changed(client, started(client, car), description={"he": "שמור", "en": "Kept"})
+    operation = new_id()
+    first = change(client, draft, operation_id=operation, description={"en": "Kept well"})
+    assert first.status_code == 200
+    hebrew = changed(client, first.json(), description={"he": "שמור היטב"})
+    replay = change(client, draft, operation_id=operation, description={"en": "Kept well"})
+    assert replay.status_code == 200
+    assert replay.json()["description"] == {"he": "שמור היטב", "en": "Kept well"}
+    assert replay.json()["revision"] == hebrew["revision"]
+    both = {"he": "Kept well", "en": "Kept well"}
+    resent = change(client, draft, operation_id=operation, description=both)
+    assert resent.json()["code"] == "operation_conflict"
+
+
 def test_f3_an_unchanged_save_is_not_a_new_revision(client, drafts_on, car):
     """PD-3: one accepted revision per logical edit, none for a save that changes nothing."""
     sign_up(client)
@@ -416,9 +456,9 @@ def test_f4_stale_tab_gets_draft_changed_and_can_recover(client, drafts_on, car)
     assert changed(client, current, mileage=90_000)["revision"] == 3
 
 
-def test_f4_replay_records_expire_after_a_day(client, drafts_on, car, clock, db):
-    """24-hour replay window. Afterwards the record is pruned and the revision check still
-    stops the late duplicate."""
+def test_f4_replay_records_expire_after_a_day(client, drafts_on, car, clock, db, engine):
+    """24-hour replay window. Afterwards the revision check still stops the late duplicate,
+    and the expired row cleaner, not the owner's next request, prunes the record."""
     sign_up(client)
     draft = started(client, car)
     operation = new_id()
@@ -428,6 +468,7 @@ def test_f4_replay_records_expire_after_a_day(client, drafts_on, car, clock, db)
     assert late.status_code == 409
     assert late.json()["code"] == "draft_changed"
     changed(client, client.get(f"{DRAFTS}/{draft['id']}").json(), starting_price=50_000)
+    forget_all_expired(make_sessionmaker(engine), clock)
     db.expire_all()
     stored_ids = set(db.scalars(select(SellerDraftOperation.operation_id)))
     assert operation not in {str(stored) for stored in stored_ids}
@@ -571,6 +612,66 @@ def test_contract_fixture_intake_matches_a_live_response(client, drafts_on, car)
     fixture = json.loads((FIXTURES / "intake.json").read_text(encoding="utf-8"))
     assert set(fixture) == set(real)
     assert set(fixture["car"]) == set(real["car"])
+
+
+def test_f1_post_200_and_its_replay_404_are_in_the_contract(app):
+    """Both start answers carry the intake or listing reference; a replayed start whose
+    destination is gone is a documented 404."""
+    paths = app.openapi()["paths"]
+    post = paths["/api/v1/sell/drafts"]["post"]["responses"]
+    created = post["201"]["content"]["application/json"]["schema"]
+    found = post["200"]["content"]["application/json"]["schema"]
+    for key in ("oneOf", "discriminator"):
+        assert found[key] == created[key]
+    assert {"$ref": "#/components/schemas/SellDraftOut"} in created["oneOf"]
+    assert {"$ref": "#/components/schemas/ListingDestinationOut"} in created["oneOf"]
+    assert "draft_not_found" in post["404"]["description"]
+    delete = paths["/api/v1/sell/drafts/{draft_id}"]["delete"]["responses"]
+    assert "204" in delete
+
+
+def test_f1_private_answers_are_never_stored(client, drafts_on, car, engine):
+    """Draft answers, successes and the problems that carry draft state, and the sell
+    form's draft_exists conflict tell caches not to keep them."""
+    sign_up(client)
+    draft = started(client, car)
+    private = "private, no-store"
+    answers = [
+        change(client, draft | {"revision": 9}, mileage=70_000),  # draft_changed
+        change(client, draft, mileage=1),  # mileage_below_registry
+        client.get(f"{DRAFTS}/{new_id()}"),  # draft_not_found
+        client.post("/api/v1/listings", json=listing_body(car)),  # draft_exists
+    ]
+    assert [resp.status_code for resp in answers] == [409, 422, 404, 409]
+    assert answers[3].json()["destination"] == {"kind": "intake", "id": draft["id"]}
+    operation = new_id()
+    deleted = remove(client, draft["id"], 1, operation)
+    assert deleted.status_code == 204
+    answers.append(deleted)
+    gone = start(client, car, new_id())
+    converted = changed(client, gone.json(), mileage=70_000, starting_price=50_000, duration="7d")
+    convert(engine, converted["id"])
+    answers.append(change(client, converted, mileage=80_000))  # draft_converted
+    assert answers[-1].json()["code"] == "draft_converted"
+    for resp in answers:
+        assert resp.headers.get("cache-control") == private, (resp.status_code, resp.text)
+
+
+def test_f1_public_listing_reads_keep_their_own_caching(client, drafts_on, car):
+    """The no-store rule stays on the draft routes."""
+    resp = client.get("/api/v1/listings")
+    assert resp.headers.get("cache-control") != "private, no-store"
+
+
+def test_contract_fixture_listing_matches_a_live_200(client, drafts_on, car):
+    """The committed listing reference has the shape of a real 200 from Sell this car."""
+    sign_up(client)
+    create_listing(client, car)
+    real = start(client, car)
+    assert real.status_code == 200
+    fixture = json.loads((FIXTURES / "listing.json").read_text(encoding="utf-8"))
+    assert set(fixture) == set(real.json())
+    assert real.json()["kind"] == fixture["kind"] == "listing"
 
 
 # ---------- NF: local timing ----------

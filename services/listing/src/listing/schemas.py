@@ -2065,6 +2065,15 @@ class SellDraftStartIn(RequestModel):
     operation_id: uuid.UUID = Field(description="New for each Sell this car; reused on retry")
 
 
+class DraftDescriptionIn(RequestModel):
+    """059F PD-3: only the languages sent change; the other keeps its saved text. A first
+    description, or an empty language, takes the other language's text, as on the sell form
+    (LS-6)."""
+
+    he: Description = ""
+    en: Description = ""
+
+
 class SellDraftPatchIn(RequestModel):
     """PD-3: only the fields sent change. Null clears a value; plate and owner never change."""
 
@@ -2078,7 +2087,9 @@ class SellDraftPatchIn(RequestModel):
     title_overrides: TitleOverridesIn | None = Field(
         default=None, description="Per language; null for one language restores the automatic"
     )
-    description: LocalizedDescriptionIn | None = None
+    description: DraftDescriptionIn | None = Field(
+        default=None, description="Per language; null clears both"
+    )
     deferred_steps: (
         Annotated[list[DraftStepCode], Field(max_length=6, description="Replaces the set")] | None
     ) = None

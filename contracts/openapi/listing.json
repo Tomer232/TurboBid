@@ -2416,6 +2416,26 @@
         "title": "DocumentReadingIn",
         "type": "object"
       },
+      "DraftDescriptionIn": {
+        "additionalProperties": false,
+        "description": "059F PD-3: only the languages sent change; the other keeps its saved text. A first\ndescription, or an empty language, takes the other language's text, as on the sell form\n(LS-6).",
+        "properties": {
+          "en": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "title": "DraftDescriptionIn",
+        "type": "object"
+      },
       "DraftTitleSources": {
         "properties": {
           "en": {
@@ -7175,12 +7195,13 @@
           "description": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/LocalizedDescriptionIn"
+                "$ref": "#/components/schemas/DraftDescriptionIn"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Per language; null clears both"
           },
           "duration": {
             "anyOf": [
@@ -12410,7 +12431,7 @@
         ]
       },
       "post": {
-        "description": "PD-2: Sell this car. Resumes the seller's open listing or draft for the car, or\nstarts a draft with only the plate. A lookup never gets here.",
+        "description": "PD-2: Sell this car. Resumes the seller's open listing or draft for the car, or\nstarts a draft with only the plate. A lookup never gets here. A retry returns what the\nfirst request found, as it is now; 404 if that has been deleted since.",
         "operationId": "start_draft_api_v1_sell_drafts_post",
         "requestBody": {
           "content": {
@@ -12424,6 +12445,28 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "intake": "#/components/schemas/SellDraftOut",
+                      "listing": "#/components/schemas/ListingDestinationOut"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SellDraftOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ListingDestinationOut"
+                    }
+                  ],
+                  "title": "Response 200 Start Draft Api V1 Sell Drafts Post"
+                }
+              }
+            },
             "description": "The draft or listing this seller already has for the car"
           },
           "201": {
@@ -12460,6 +12503,16 @@
               }
             },
             "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
           },
           "409": {
             "content": {

@@ -109,7 +109,7 @@ def own_open_draft_for_plate(db: Session, seller_id: uuid.UUID, plate: str) -> S
 
 def require_no_open_draft(db: Session, seller_id: uuid.UUID, plate: str) -> None:
     """059F PD-2: a car with a private draft is continued there, never listed a second way.
-    The answer names the draft so the seller's own client can resume it."""
+    The answer names the draft so the seller's own client can resume it, and is not cached."""
     draft = own_open_draft_for_plate(db, seller_id, plate)
     if draft is not None:
         raise ProblemError(
@@ -117,4 +117,5 @@ def require_no_open_draft(db: Session, seller_id: uuid.UUID, plate: str) -> None
             "draft_exists",
             "You already have a saved draft for this car.",
             extra={"destination": {"kind": "intake", "id": str(draft.id)}},
+            headers={"Cache-Control": "private, no-store"},
         )

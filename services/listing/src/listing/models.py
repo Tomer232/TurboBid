@@ -1132,6 +1132,7 @@ class SellerDraftOperation(Base):
         primary_key=True,
     )
     operation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    # The draft, or the seller's listing when a start found one and no draft.
     draft_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     # SHA-256 of the request, so a reused ID with a different request is refused.
     request_digest: Mapped[str] = mapped_column(String(64))

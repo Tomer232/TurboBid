@@ -25,6 +25,7 @@ from listing.listings import (
 )
 from listing.models import DraftStep, Duration, SellerDraft
 from listing.schemas import (
+    DraftDescriptionIn,
     DraftTitleSources,
     LocalizedText,
     SellDraftOut,
@@ -159,10 +160,22 @@ def _apply_texts(draft: SellerDraft, body: SellDraftPatchIn) -> None:
         for locale in body.title_overrides.model_fields_set:
             setattr(draft, f"title_override_{locale}", body.title_overrides.text_for(locale))
     if "description" in body.model_fields_set:
-        text = body.description
-        blank = text is None or not (text.he or text.en)
-        draft.description_he = None if blank else text.he
-        draft.description_en = None if blank else text.en
+        _apply_description(draft, body.description)
+
+
+def _apply_description(draft: SellerDraft, sent: DraftDescriptionIn | None) -> None:
+    """PD-3: the languages sent replace their saved text and the other is kept exactly. An
+    empty language takes the other one's text; both empty, or null, clear the description."""
+    if sent is None:
+        draft.description_he = draft.description_en = None
+        return
+    he = sent.he if "he" in sent.model_fields_set else draft.description_he or ""
+    en = sent.en if "en" in sent.model_fields_set else draft.description_en or ""
+    if not (he or en):
+        draft.description_he = draft.description_en = None
+        return
+    draft.description_he = he or en
+    draft.description_en = en or he
 
 
 def apply_changes(draft: SellerDraft, body: SellDraftPatchIn, now: datetime) -> bool:

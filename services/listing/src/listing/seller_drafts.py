@@ -7,15 +7,19 @@ a listing for one car cannot both be started, and carries an operation ID for sa
 
 `SELLER_DRAFTS_ENABLED` switches starting and changing drafts. Reading and deleting saved
 drafts always work, so turning it off never strands a seller's private data.
+
+Every answer these routes give, and every problem they raise, is private and never cached.
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
+from fastapi.routing import APIRoute
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
@@ -24,7 +28,7 @@ from tb_common.openapi import errors
 from listing.auth import DB, CurrentUser
 from listing.clock import Clock
 from listing.listings import PageNo, PageSize, listable_car, plate_or_422
-from listing.models import Listing, SellerDraft, SellerDraftState, User
+from listing.models import Listing, SellerDraft, SellerDraftOperation, SellerDraftState, User
 from listing.registry import LISTABLE_OUTCOMES, LookupOutcome
 from listing.schemas import (
     ListingDestinationOut,
@@ -35,7 +39,12 @@ from listing.schemas import (
     SellDraftStartIn,
 )
 from listing.sell_chat import plate_listed_by_another_seller
-from listing.seller_draft_operations import earlier_operation, record_operation, request_digest
+from listing.seller_draft_operations import (
+    earlier_operation,
+    operation_conflict,
+    record_operation,
+    request_digest,
+)
 from listing.seller_draft_rules import apply_changes, draft_out, draft_summary
 from listing.seller_rules import (
     lock_seller,
@@ -44,9 +53,30 @@ from listing.seller_rules import (
     require_below_listing_limit,
 )
 
-router = APIRouter(tags=["sell drafts"])
-
 PRIVATE_CACHE = "private, no-store"
+
+
+class PrivateDraftRoute(APIRoute):
+    """Marks every answer of a draft route `private, no-store`, a problem as well as a
+    success: a stale or converted answer still names the owner's draft or listing."""
+
+    def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
+        handle = super().get_route_handler()
+
+        async def handle_privately(request: Request) -> Response:
+            try:
+                response = await handle(request)
+            except ProblemError as problem:
+                problem.headers.setdefault("Cache-Control", PRIVATE_CACHE)
+                raise
+            response.headers.setdefault("Cache-Control", PRIVATE_CACHE)
+            return response
+
+        return handle_privately
+
+
+router = APIRouter(tags=["sell drafts"], route_class=PrivateDraftRoute)
+
 NOT_FOUND = (404, "draft_not_found")
 CONVERTED = (409, "draft_converted")
 STALE = (409, "draft_changed")
@@ -125,6 +155,49 @@ def new_draft_car(db: Session, request: Request, owner: User, plate: str) -> dic
     return car
 
 
+def new_draft(db: Session, request: Request, owner: User, plate: str, now: datetime) -> SellerDraft:
+    draft = SellerDraft(
+        id=uuid.uuid4(),
+        owner_id=owner.id,
+        plate=plate,
+        car=new_draft_car(db, request, owner, plate),
+        deferred_steps=[],
+        state=SellerDraftState.open.value,
+        revision=1,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(draft)
+    return draft
+
+
+def require_same_car(destination_plate: str, plate: str) -> None:
+    if destination_plate != plate:
+        raise operation_conflict()
+
+
+def replayed_start(
+    db: Session, receipt: SellerDraftOperation, owner: User, plate: str, now: datetime
+) -> SellDraftOut | ListingDestinationOut:
+    """The destination an earlier start with this operation ID returned, as it is now. The
+    receipt keeps no plate, so the retry's plate is compared with the destination's. A
+    destination deleted since is never replaced by another one for the same car."""
+    draft = db.scalar(
+        select(SellerDraft).where(
+            SellerDraft.id == receipt.draft_id, SellerDraft.owner_id == owner.id
+        )
+    )
+    if draft is not None:
+        require_same_car(draft.plate, plate)
+        return destination(db, draft, now)
+    # A start that found the seller's listing recorded that listing; no draft lies behind it.
+    listing = db.get(Listing, receipt.draft_id)
+    if listing is None or listing.seller_id != owner.id:
+        raise draft_not_found()
+    require_same_car(listing.plate, plate)
+    return ListingDestinationOut(id=listing.id, status=listing.status)
+
+
 # ---------- routes ----------
 
 
@@ -133,9 +206,13 @@ def new_draft_car(db: Session, request: Request, owner: User, plate: str) -> dic
     status_code=201,
     response_model=SellDraftDestination,
     responses={
-        200: {"description": "The draft or listing this seller already has for the car"},
+        200: {
+            "model": SellDraftDestination,
+            "description": "The draft or listing this seller already has for the car",
+        },
         **errors(
             (401, "not_authenticated"),
+            (404, "draft_not_found"),
             (422, "validation_error"),
             (422, "invalid_plate"),
             *[(422, o.value) for o in LookupOutcome if o not in LISTABLE_OUTCOMES],
@@ -155,40 +232,31 @@ def start_draft(
     clock: Clock,
 ) -> SellDraftOut | ListingDestinationOut:
     """PD-2: Sell this car. Resumes the seller's open listing or draft for the car, or
-    starts a draft with only the plate. A lookup never gets here."""
+    starts a draft with only the plate. A lookup never gets here. A retry returns what the
+    first request found, as it is now; 404 if that has been deleted since."""
     require_draft_writes(request)
     plate = plate_or_422(body.plate)
     now = clock()
-    response.headers["Cache-Control"] = PRIVATE_CACHE
-    response.status_code = 200
     lock_seller(db, user.id)  # held until the commit, as on the sell form's create
-    digest = request_digest("start", None, {"plate": plate})
+    digest = request_digest("start", None, {})
     earlier = earlier_operation(db, user.id, body.operation_id, digest, now)
     if earlier is not None:
         response.status_code = earlier.status_code
-        return destination(db, owned_draft(db, earlier.draft_id, user), now)
+        return replayed_start(db, earlier, user, plate, now)
+    found: SellDraftOut | ListingDestinationOut | None = None
     listing = own_open_listing_for_plate(db, user.id, plate)
     if listing is not None:
-        return ListingDestinationOut(id=listing.id, status=listing.status)
-    existing = own_open_draft_for_plate(db, user.id, plate)
-    if existing is not None:
-        return draft_out(existing, now)
-    car = new_draft_car(db, request, user, plate)
-    draft = SellerDraft(
-        id=uuid.uuid4(),
-        owner_id=user.id,
-        plate=plate,
-        car=car,
-        deferred_steps=[],
-        state=SellerDraftState.open.value,
-        revision=1,
-        created_at=now,
-        updated_at=now,
-    )
-    db.add(draft)
+        found = ListingDestinationOut(id=listing.id, status=listing.status)
+    elif (existing := own_open_draft_for_plate(db, user.id, plate)) is not None:
+        found = draft_out(existing, now)
+    if found is not None:
+        record_operation(db, user.id, body.operation_id, found.id, digest, 200, now)
+        db.commit()
+        response.status_code = 200
+        return found
+    draft = new_draft(db, request, user, plate, now)
     record_operation(db, user.id, body.operation_id, draft.id, digest, 201, now)
     db.commit()
-    response.status_code = 201
     return draft_out(draft, now)
 
 
@@ -198,10 +266,9 @@ def start_draft(
     responses=errors((401, "not_authenticated")),
 )
 def list_drafts(
-    user: CurrentUser, db: DB, response: Response, page: PageNo = 1, page_size: PageSize = 20
+    user: CurrentUser, db: DB, page: PageNo = 1, page_size: PageSize = 20
 ) -> SellDraftPage:
     """PD-4: the caller's own drafts that are not listings yet, newest change first."""
-    response.headers["Cache-Control"] = PRIVATE_CACHE
     base = select(SellerDraft).where(
         SellerDraft.owner_id == user.id, SellerDraft.state == SellerDraftState.open.value
     )
@@ -225,10 +292,9 @@ def list_drafts(
     responses=errors((401, "not_authenticated"), NOT_FOUND),
 )
 def get_draft(
-    draft_id: uuid.UUID, user: CurrentUser, db: DB, response: Response, clock: Clock
+    draft_id: uuid.UUID, user: CurrentUser, db: DB, clock: Clock
 ) -> SellDraftOut | ListingDestinationOut:
     """PD-4: the owner's draft, or the listing it became."""
-    response.headers["Cache-Control"] = PRIVATE_CACHE
     return destination(db, owned_draft(db, draft_id, user), clock())
 
 
@@ -257,14 +323,12 @@ def change_draft(
     user: CurrentUser,
     db: DB,
     request: Request,
-    response: Response,
     clock: Clock,
 ) -> SellDraftOut:
     """PD-3: save the fields sent, as one revision. A retry of an accepted change returns
     the draft as it is now and changes nothing."""
     require_draft_writes(request)
     now = clock()
-    response.headers["Cache-Control"] = PRIVATE_CACHE
     lock_seller(db, user.id)
     sent = body.model_dump(mode="json", exclude_unset=True, exclude={"operation_id"})
     digest = request_digest("change", draft_id, sent)

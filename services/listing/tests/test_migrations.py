@@ -1912,3 +1912,87 @@ def test_0038_059f_f5_populated_upgrade_constraints_and_safe_rollback(
     assert _listing_columns(engine) == columns_before
     command.upgrade(cfg, "head")
     engine.dispose()
+
+
+def test_0038_059f_f5_historic_listings_read_submit_and_delete_after_upgrade(
+    database_url: str, settings: Settings
+) -> None:
+    """059F F5 on a populated 0037 database: after 0038 a historic live listing reads as
+    before, a complete draft saved before the upgrade is submitted, another is deleted, and
+    with draft writes off a seller's saved intake is still read and deleted while no new
+    one can be started."""
+    from listing.auth import hash_password
+
+    url, engine = _scratch_database(database_url, "_mig059f5")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0037")
+    seller_id = uuid.uuid4()
+    plates = ("1000050", "1000051", "1000052")
+    with Session(engine) as db, db.begin():
+        db.add_all(Vehicle(**vehicle_row(plate)) for plate in plates)
+        db.flush()
+        cards = {plate: car_card(db, db.get(Vehicle, plate)) for plate in plates}
+        conn = db.connection()
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'historic@example.com', 'Seller', :hash)"
+            ),
+            {"id": seller_id, "hash": hash_password("historic-password")},
+        )
+        live = _listing_030(conn, seller_id, "1000050", "live", cards["1000050"])
+        complete = _listing_030(conn, seller_id, "1000051", "draft", cards["1000051"])
+        unwanted = _listing_030(conn, seller_id, "1000052", "draft", cards["1000052"])
+        conn.execute(
+            text("UPDATE listing.listings SET ends_at = now() + interval '1 day' WHERE id = :id"),
+            {"id": live},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.photos (id, listing_id, s3_key, content_type, size_bytes, "
+                "position) VALUES (:id, :listing, 'photos/historic.jpg', 'image/jpeg', 10, 0)"
+            ),
+            {"id": uuid.uuid4(), "listing": complete},
+        )
+    command.upgrade(cfg, "0038")
+    with engine.begin() as conn:
+        card = {"plate": "1000053", "status": "personal_import"}
+        saved = _draft_0038(conn, seller_id, "1000053", card, mileage=42_000)
+
+    app = create_app(replace(settings, database_url=url), configure_logs=False)
+    try:
+        with TestClient(app) as client:
+            assert app.state.settings.seller_drafts_enabled is False
+            signed_in = client.post(
+                "/api/v1/sessions",
+                json={"email": "historic@example.com", "password": "historic-password"},
+            )
+            assert signed_in.status_code == 200, signed_in.text
+            read = client.get(f"/api/v1/listings/{live}")
+            assert read.status_code == 200, read.text
+            assert (read.json()["status"], read.json()["title"]["en"]) == ("live", "a car")
+            submitted = client.post(f"/api/v1/listings/{complete}/submit")
+            assert submitted.status_code == 202, submitted.text
+            assert submitted.json()["status"] == "checking"
+            assert client.delete(f"/api/v1/listings/{unwanted}").status_code == 204
+
+            refused = client.post(
+                "/api/v1/sell/drafts", json={"plate": "1000054", "operation_id": str(uuid.uuid4())}
+            )
+            assert refused.json()["code"] == "draft_writes_disabled"
+            assert client.get(f"/api/v1/sell/drafts/{saved}").json()["terms"] == {"mileage": 42_000}
+            removed = client.delete(
+                f"/api/v1/sell/drafts/{saved}",
+                params={"expected_revision": 1, "operation_id": str(uuid.uuid4())},
+            )
+            assert removed.status_code == 204
+            assert client.get("/api/v1/sell/drafts").json()["total"] == 0
+    finally:
+        app.state.engine.dispose()
+
+    with engine.begin() as conn:
+        statuses = dict(conn.execute(text("SELECT id, status FROM listing.listings")).all())
+    assert statuses == {live: "live", complete: "checking"}
+    command.downgrade(cfg, "0037")  # nothing private left, so the rollback may drop the tables
+    command.upgrade(cfg, "head")
+    engine.dispose()
