@@ -24,6 +24,7 @@ from listing.capture import ISRAEL
 from listing.check_attempts import CheckAttempt, lock_document
 from listing.clock import Clock
 from listing.events import add_event
+from listing.gallery_gate import follow_evidence_change
 from listing.models import (
     Dataset,
     Document,
@@ -313,6 +314,8 @@ def replace_document_reading(
     if status is DocumentStatus.read:
         _add_document_facts(db, document, reading, now)
         request_transcription(db, document, now)
+    # 056 J2: a licence read, corrected or set aside can change the reviewed evidence.
+    follow_evidence_change(db, listing, now)
     return status
 
 

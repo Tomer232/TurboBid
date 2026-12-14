@@ -43,6 +43,11 @@ listing-service released before it, and is a licence mismatch.
 A transition answered `409 invalid_transition` raises InvalidTransition: the listing already
 left the status the transition starts from (016 SK-3). A `409 stale_check` raises StaleCheck.
 
+056 J2: `POST /internal/v1/listings/{id}/gallery-review` body `{revision}` runs one review
+of the gallery and answers `200 {revision, ready, code, photo_ids}`; `409 gallery_changed`
+when a newer revision replaced the one asked for. A listing-service from before J2 has no
+such route and answers `404`, which means no gallery gate.
+
 Any other 4xx from the 006a and 009a routes raises RejectedRequest (006c O-7).
 """
 
@@ -82,6 +87,7 @@ DOCUMENT_CHECK_PATH = (
     "/internal/v1/listings/{listing_id}/documents/{document_id}/checks/{document_attempt}"
 )
 STUCK_CHECKING_PATH = "/internal/v1/listings/stuck-checking"
+GALLERY_REVIEW_PATH = "/internal/v1/listings/{listing_id}/gallery-review"
 
 
 class CloseOutcome(enum.StrEnum):
@@ -169,6 +175,17 @@ class Evaluation:
     blocked: Block | None
     card_text: str
     evaluation_revision: int | None = None
+
+
+@dataclass(frozen=True)
+class GalleryGate:
+    """056 J2: whether the gallery may go public, and the submit code that blocks it.
+    `superseded` when a newer gallery revision replaced the one reviewed."""
+
+    ready: bool
+    code: str | None = None
+    photo_ids: tuple[str, ...] = ()
+    superseded: bool = False
 
 
 @dataclass(frozen=True)
@@ -366,6 +383,36 @@ class ListingClient:
             blocked=None,
             card_text=card_text,
             evaluation_revision=_optional_int(body.get("evaluation_revision")),
+        )
+
+    def review_gallery(
+        self, listing_id: str, revision: str | None, check_attempt: int | None = None
+    ) -> GalleryGate:
+        """One review of the gallery `revision`, or of the current gallery when None."""
+        route = f"POST {GALLERY_REVIEW_PATH}"
+        response = self._client.request(
+            "POST",
+            GALLERY_REVIEW_PATH.format(listing_id=listing_id),
+            json={"revision": revision},
+            params=_attempt_params(check_attempt),
+            timeout=REVIEW_TIMEOUT_SECONDS + 10,
+        )
+        _raise_if_stale(response, route, check_attempt)
+        if response.status_code == 404:
+            return GalleryGate(ready=True)
+        code = response_json(response).get("code")
+        if response.status_code == 409 and code in ("gallery_changed", "listing_not_editable"):
+            return GalleryGate(ready=False, code=code, superseded=True)
+        require_status(response, 200, route)
+        body = response_json(response)
+        ready, photo_ids = body.get("ready"), body.get("photo_ids")
+        if not isinstance(ready, bool) or not isinstance(photo_ids, list):
+            raise UnexpectedResponse("gallery review response is invalid")
+        found = body.get("code")
+        return GalleryGate(
+            ready=ready,
+            code=found if isinstance(found, str) else None,
+            photo_ids=tuple(str(photo_id) for photo_id in photo_ids),
         )
 
     def transition(

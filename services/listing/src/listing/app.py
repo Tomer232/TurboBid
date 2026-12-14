@@ -26,6 +26,7 @@ from listing import (
     evaluation,
     facts,
     find,
+    gallery_routes,
     google_sign_in,
     health,
     listing_text,
@@ -179,6 +180,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(auction.router, prefix=API_PREFIX)
     app.include_router(documents.router, prefix=API_PREFIX)
     app.include_router(photos.router, prefix=API_PREFIX)
+    app.include_router(gallery_routes.router, prefix=API_PREFIX)
     app.include_router(questions.router, prefix=API_PREFIX)
     app.include_router(question_translation.router, prefix=API_PREFIX)
     app.include_router(notifications.router, prefix=API_PREFIX)
@@ -190,6 +192,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(registry_routes.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(facts.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(evaluation.internal_router, prefix=INTERNAL_PREFIX)
+    app.include_router(gallery_routes.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(users.internal_router, prefix=INTERNAL_PREFIX)
     app.include_router(notifications.internal_router, prefix=INTERNAL_PREFIX)
 

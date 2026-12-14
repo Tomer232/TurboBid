@@ -1,0 +1,24 @@
+{
+  "revision": "00000000000000000000000000000003",
+  "order_revision": 4,
+  "ready": false,
+  "legacy": false,
+  "items": [
+    {
+      "id": "7f3c2a10-5b6e-4c1d-9a8f-000000000001",
+      "url": "/api/v1/listings/7f3c2a10-5b6e-4c1d-9a8f-000000000002/photos/7f3c2a10-5b6e-4c1d-9a8f-000000000001",
+      "status": "queued",
+      "role": "none",
+      "reasons": [],
+      "action": "none"
+    },
+    {
+      "id": "7f3c2a10-5b6e-4c1d-9a8f-000000000003",
+      "url": "/api/v1/listings/7f3c2a10-5b6e-4c1d-9a8f-000000000002/photos/7f3c2a10-5b6e-4c1d-9a8f-000000000003",
+      "status": "queued",
+      "role": "none",
+      "reasons": [],
+      "action": "none"
+    }
+  ]
+}

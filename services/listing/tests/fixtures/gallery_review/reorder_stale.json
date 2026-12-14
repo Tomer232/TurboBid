@@ -1,0 +1,8 @@
+{
+  "type": "urn:turbobid:problem:gallery_changed",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "The gallery changed; read it again.",
+  "code": "gallery_changed",
+  "request_id": "00000000-0000-4000-8000-000000000000"
+}

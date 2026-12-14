@@ -3023,6 +3023,252 @@
         "title": "Fuel",
         "type": "string"
       },
+      "GalleryGateOut": {
+        "description": "Whether the current gallery may go public, and the submit code that blocks it.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "photo_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Photo Ids",
+            "type": "array"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "required": [
+          "revision",
+          "ready",
+          "code",
+          "photo_ids"
+        ],
+        "title": "GalleryGateOut",
+        "type": "object"
+      },
+      "GalleryOrderIn": {
+        "additionalProperties": false,
+        "properties": {
+          "order_revision": {
+            "minimum": 0.0,
+            "title": "Order Revision",
+            "type": "integer"
+          },
+          "photo_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Photo Ids",
+            "type": "array"
+          },
+          "revision": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "order_revision",
+          "photo_ids"
+        ],
+        "title": "GalleryOrderIn",
+        "type": "object"
+      },
+      "GalleryRetryIn": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "GalleryRetryIn",
+        "type": "object"
+      },
+      "GalleryReviewItem": {
+        "description": "056 J2: one proposed photo and its review, for its seller only.",
+        "properties": {
+          "action": {
+            "enum": [
+              "none",
+              "replace",
+              "retake",
+              "add_reference",
+              "retry"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Empty while queued, reviewing or unavailable",
+            "items": {
+              "enum": [
+                "non_vehicle_content",
+                "screenshot_or_document",
+                "unclear_subject",
+                "poor_image",
+                "multiple_vehicles",
+                "make_conflict",
+                "model_conflict",
+                "paint_conflict",
+                "colour_change_review",
+                "insufficient_support",
+                "reference_required",
+                "no_connecting_evidence",
+                "contradictory_cues",
+                "plate_check_required",
+                "image_unreadable",
+                "plate_conflict"
+              ],
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "role": {
+            "description": "An accepted reference is an exterior",
+            "enum": [
+              "reference",
+              "exterior",
+              "detail",
+              "none"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "reviewing",
+              "accepted",
+              "needs_reference",
+              "unclear",
+              "rejected",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "url": {
+            "description": "The listing-service route that streams the image",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "status",
+          "role",
+          "reasons",
+          "action"
+        ],
+        "title": "GalleryReviewItem",
+        "type": "object"
+      },
+      "GalleryReviewOut": {
+        "description": "056 J2: the seller's proposed gallery, in display order, and whether it may go public.\n\nA live listing's `photos` stay its last accepted public set; this is the proposal.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GalleryReviewItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "legacy": {
+            "description": "A published gallery from before per-photo review, with no proposal",
+            "title": "Legacy",
+            "type": "boolean"
+          },
+          "order_revision": {
+            "description": "Send it back with a reorder",
+            "minimum": 0.0,
+            "title": "Order Revision",
+            "type": "integer"
+          },
+          "ready": {
+            "description": "Every photo accepted, a surviving reference, and an accepted exterior first",
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "Identifies the evidence set; stable across a reorder",
+            "minLength": 1,
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "order_revision",
+          "ready",
+          "legacy",
+          "items"
+        ],
+        "title": "GalleryReviewOut",
+        "type": "object"
+      },
+      "GalleryRunIn": {
+        "additionalProperties": false,
+        "description": "The worker's review request: the revision its event names, or null for the current\ngallery during a listing check.",
+        "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "title": "GalleryRunIn",
+        "type": "object"
+      },
       "Gearbox": {
         "enum": [
           "automatic",
@@ -6174,7 +6420,27 @@
         "title": "PersonalImportCard",
         "type": "object"
       },
-      "PhotoOut": {
+      "PhotoRef": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "url": {
+            "description": "The listing-service route that streams the image",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ],
+        "title": "PhotoRef",
+        "type": "object"
+      },
+      "PhotoUploadOut": {
         "properties": {
           "content_type": {
             "enum": [
@@ -6188,6 +6454,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "gallery_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GalleryReviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "056 J2, when enabled"
           },
           "id": {
             "format": "uuid",
@@ -6211,27 +6488,7 @@
           "size_bytes",
           "created_at"
         ],
-        "title": "PhotoOut",
-        "type": "object"
-      },
-      "PhotoRef": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "url": {
-            "description": "The listing-service route that streams the image",
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "url"
-        ],
-        "title": "PhotoRef",
+        "title": "PhotoUploadOut",
         "type": "object"
       },
       "PlateLookupOut": {
@@ -8031,6 +8288,17 @@
             ],
             "description": "Set when outcome is sold",
             "title": "Final Price"
+          },
+          "gallery_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GalleryReviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "056 J2, when enabled"
           },
           "has_reserve": {
             "title": "Has Reserve",
@@ -11034,7 +11302,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PhotoOut"
+                  "$ref": "#/components/schemas/PhotoUploadOut"
                 }
               }
             },
@@ -11078,7 +11346,7 @@
                 }
               }
             },
-            "description": "too_many_photos, listing_not_editable"
+            "description": "too_many_photos, listing_not_editable, photo_review_unavailable"
           },
           "413": {
             "content": {
@@ -11112,6 +11380,194 @@
           }
         },
         "summary": "Upload Photo",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v1/listings/{listing_id}/photos/order": {
+      "put": {
+        "description": "Set the display order of the whole proposed gallery. The order is versioned apart\nfrom the evidence: it never changes an image or asks for a review. An accepted gallery\ntakes the new order at once, publicly too for a live listing.",
+        "operationId": "reorder_gallery_api_v1_listings__listing_id__photos_order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GalleryOrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GalleryReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_owner"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "gallery_changed, listing_not_editable, photo_review_unavailable, photo_review_pending, photo_reference_required, photo_replacement_required"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Reorder Gallery",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v1/listings/{listing_id}/photos/review-retry": {
+      "post": {
+        "description": "Ask again for the review of this revision. Idempotent: an outstanding or finished\nreview of the same revision is answered as it is, with no second job.",
+        "operationId": "retry_gallery_review_api_v1_listings__listing_id__photos_review_retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GalleryRetryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GalleryReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_owner"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "gallery_changed, listing_not_editable, photo_review_unavailable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Retry Gallery Review",
         "tags": [
           "photos"
         ]
@@ -11528,7 +11984,7 @@
                 }
               }
             },
-            "description": "invalid_transition, photo_required, plate_already_listed, custom_end_out_of_range, listing_limit_reached"
+            "description": "invalid_transition, photo_required, photo_review_pending, photo_review_unavailable, photo_reference_required, photo_replacement_required, plate_already_listed, custom_end_out_of_range, listing_limit_reached"
           },
           "422": {
             "content": {
@@ -15082,6 +15538,99 @@
         ]
       }
     },
+    "/internal/v1/listings/{listing_id}/gallery-review": {
+      "post": {
+        "description": "One review of the current gallery, for a `listing.gallery_review_requested` delivery\n(its revision) or a listing check (null). Repeats and late results make no extra call.",
+        "operationId": "run_gallery_review_internal_v1_listings__listing_id__gallery_review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The submission the calling check belongs to (spec 017). When given, the call is accepted only while the listing is `checking` on this attempt.",
+            "in": "query",
+            "name": "check_attempt",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The submission the calling check belongs to (spec 017). When given, the call is accepted only while the listing is `checking` on this attempt.",
+              "title": "Check Attempt"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GalleryRunIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GalleryGateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "gallery_changed, listing_not_editable, stale_check"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Run Gallery Review",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
     "/internal/v1/listings/{listing_id}/transitions": {
       "post": {
         "description": "Worker-driven transitions. Repeating the current status is a no-op (idempotent).\n\nSpec 002 L-live: going live also writes a `listing.live` outbox row, in the same\ntransaction, so the worker can schedule the close at `ends_at`. Spec 009 NA-2: failing\nthe checks writes a `listing.check_failed` row the same way. Spec 017 CA-3: a check's\ntransition is refused once the listing has left that check.",
@@ -15156,7 +15705,7 @@
                 }
               }
             },
-            "description": "invalid_transition, stale_check"
+            "description": "invalid_transition, stale_check, photo_review_pending, photo_review_unavailable, photo_reference_required, photo_replacement_required"
           },
           "422": {
             "content": {

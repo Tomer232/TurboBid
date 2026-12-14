@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Path, Query, Request
+from fastapi import APIRouter, Path, Query, Request, Response
 from sqlalchemy import Select, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -32,8 +32,16 @@ from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock
 from listing.colour_checks import current_check, listing_photos, load_colour_evidence
 from listing.events import add_event as add_event
+from listing.events import announce_photo_change
 from listing.facts import replace_submission_facts, submission_licence_block
 from listing.gallery import cover_refs, photo_refs
+from listing.gallery_gate import (
+    current_row,
+    gate_applies,
+    live_transition_block,
+    owner_view,
+    submission_block,
+)
 from listing.listing_deletion import (
     delete_listing_rows,
     remove_agent_data,
@@ -106,6 +114,7 @@ from listing.seller_rules import (
     require_car_not_already_yours,
     require_no_open_draft,
 )
+from listing.settings import Settings
 from listing.vehicle_history import check_history
 
 router = APIRouter(tags=["listings"])
@@ -136,7 +145,6 @@ INTERNAL_TRANSITIONS: dict[str, set[str]] = {
 LISTING_CREATED = "listing.created"
 LISTING_LIVE = "listing.live"
 LISTING_CHECK_FAILED = "listing.check_failed"
-PHOTOS_CHANGED = "listing.photos_changed"
 
 
 def utcnow() -> datetime:
@@ -255,6 +263,9 @@ def detail_view(
             mileage_review=review_for(db, listing, now),
             mileage_nudges=mileage_nudges(listing.advertised_mileage_label),
             badge_actions=owner_actions(db, listing.id),
+            gallery_review=(
+                owner_view(db, listing, now) if db.info["settings"].gallery_review_enabled else None
+            ),
         )
     summary = public_view(listing, seller, now, winner, photos=photos, badges=[])
     badges = public_badges(db, listing.id)
@@ -479,19 +490,6 @@ def record_status(
     )
 
 
-def announce_photo_change(db: Session, listing: Listing, now: datetime) -> None:
-    if listing.status == ListingStatus.live.value:
-        add_event(
-            db,
-            PHOTOS_CHANGED,
-            {
-                "listing_id": str(listing.id),
-                "request_id": get_request_id(),
-            },
-            now,
-        )
-
-
 def load_for_update(
     db: Session, listing_id: uuid.UUID, not_found_code: str = "listing_not_found"
 ) -> Listing:
@@ -707,6 +705,10 @@ def delete_listing(listing_id: uuid.UUID, user: CurrentUser, db: DB, request: Re
         (404, "listing_not_found"),
         (409, "invalid_transition"),
         (409, "photo_required"),
+        (409, "photo_review_pending"),
+        (409, "photo_review_unavailable"),
+        (409, "photo_reference_required"),
+        (409, "photo_replacement_required"),
         (409, "plate_already_listed"),
         (409, "custom_end_out_of_range"),
         (409, "listing_limit_reached"),
@@ -715,11 +717,31 @@ def delete_listing(listing_id: uuid.UUID, user: CurrentUser, db: DB, request: Re
 def submit_listing(
     listing_id: uuid.UUID, user: CurrentUser, db: DB, request: Request, clock: Clock
 ) -> SellerListingOut:
-    return submit(db, listing_id, user, clock(), request.app.state.settings.seller_listing_limit)
+    return submit(db, listing_id, user, clock(), request.app.state.settings)
+
+
+def _require_accepted_gallery(
+    db: Session, listing: Listing, settings: Settings, now: datetime
+) -> None:
+    """056 J2: every proposed photo accepted, a surviving reference and an accepted
+    exterior first. A review queued here is committed before the refusal."""
+    block = submission_block(db, listing, settings, now)
+    if block is None:
+        return
+    code, photo_ids = block
+    db.commit()
+    detail = {
+        "photo_required": "Add at least one photo before submitting.",
+        "photo_review_pending": "The photos are still being reviewed.",
+        "photo_review_unavailable": "The photo review is unavailable; retry it.",
+        "photo_reference_required": "Add a clear exterior photo of this car.",
+        "photo_replacement_required": "Replace the photos that cannot be shown.",
+    }[code]
+    raise ProblemError(409, code, detail, extra={"photo_ids": [str(pid) for pid in photo_ids]})
 
 
 def submit(
-    db: Session, listing_id: uuid.UUID, user: User, now: datetime, listing_limit: int
+    db: Session, listing_id: uuid.UUID, user: User, now: datetime, settings: Settings
 ) -> SellerListingOut:
     """L-6.a: status, status event and outbox row in one transaction (ADR 001)."""
     lock_seller(db, user.id)  # SL-1: before the listing's row lock, held until the commit
@@ -731,9 +753,10 @@ def submit(
     if listing.duration == Duration.custom.value:  # LS-10: the end may have come too close
         check_custom_end_in_range(listing.custom_ends_at, now, 409)
     photos = photo_refs(db, listing.id)
-    if not photos:  # L-11.b
+    if not photos and not gate_applies(settings, current_row(db, listing.id)):  # L-11.b
         raise ProblemError(409, "photo_required", "Add at least one photo before submitting.")
-    require_below_listing_limit(db, user.id, listing_limit)
+    _require_accepted_gallery(db, listing, settings, now)
+    require_below_listing_limit(db, user.id, settings.seller_listing_limit)
     if _plate_taken(db, listing.plate, listing.id):
         raise _plate_taken_error()
     old = listing.status
@@ -773,7 +796,9 @@ def submit(
         if _is_plate_lock_violation(exc):
             raise _plate_taken_error() from exc
         raise
-    return seller_view(listing, user, now, photos=photos, badges=colours_of(db, listing))
+    return seller_view(
+        listing, user, now, photos=photo_refs(db, listing.id), badges=colours_of(db, listing)
+    )
 
 
 @router.get(
@@ -788,6 +813,7 @@ def get_listing(
     db: DB,
     clock: Clock,
     request: Request,
+    response: Response,
 ) -> ListingDetailOut | SellerListingDetailOut:
     """Read one public auction's car card, badge reasons and coverage, and registry date.
 
@@ -808,7 +834,11 @@ def get_listing(
     if listing.status not in PUBLIC_STATUSES and not is_seller:
         raise ProblemError(404, "listing_not_found", "No such listing.")
     stale_days = request.app.state.settings.registry_stale_days
-    return detail_view(db, listing, seller, viewer, clock(), stale_days, winner_of(db, listing))
+    detail = detail_view(db, listing, seller, viewer, clock(), stale_days, winner_of(db, listing))
+    if isinstance(detail, SellerListingDetailOut) and detail.gallery_review is not None:
+        # 056 J2: the owner's private review is never kept by a browser or a proxy.
+        response.headers["Cache-Control"] = "private, no-store"
+    return detail
 
 
 PageNo = Annotated[int, Query(ge=1, le=10_000)]
@@ -984,6 +1014,10 @@ def my_listings(
         (404, "listing_not_found"),
         (409, "invalid_transition"),
         (409, "stale_check"),
+        (409, "photo_review_pending"),
+        (409, "photo_review_unavailable"),
+        (409, "photo_reference_required"),
+        (409, "photo_replacement_required"),
         (422, "validation_error"),
     ),
 )
@@ -1015,6 +1049,17 @@ def transition(
     # Another delivery can finish storing a licence after this worker evaluated the listing.
     if body.to == ListingStatus.live and submission_licence_block(db, listing.id):
         raise ProblemError(409, "invalid_transition", "The vehicle licence blocks this listing.")
+    if body.to == ListingStatus.live:
+        # 056 J2: only the accepted gallery revision goes live, and it is in `photos` now.
+        gallery_block = live_transition_block(db, listing, db.info["settings"], now)
+        if gallery_block is not None:
+            code, photo_ids = gallery_block
+            raise ProblemError(
+                409,
+                code,
+                "The gallery is not accepted.",
+                extra={"photo_ids": [str(pid) for pid in photo_ids]},
+            )
     if body.to == ListingStatus.live:
         if publication.mode(db) == "legacy":
             check_history(db, listing, now, first_publication=True)

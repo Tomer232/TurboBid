@@ -556,6 +556,22 @@ def _paint_colour(label: str) -> tuple[str, str | None] | None:
     return family, shade
 
 
+def canonical_paint(label: str) -> str | None:
+    """The vision vocabulary's label for a single recognised colour ("לבן שנהב" is "ivory
+    white"), or None for an unknown, mixed or unlisted shade: never a guess (056 J2)."""
+    paint = _paint_colour(normalize_text(label))
+    if paint is None:
+        return None
+    family, shade = paint
+    if shade is None:
+        return family
+    if shade == "ivory":
+        return "ivory white"
+    if shade in ("light", "dark"):
+        return f"{shade} {family}"
+    return None
+
+
 def compare_paint_colours(
     first: str, second: str
 ) -> Literal["compatible", "conflict", "uncertain"]:
