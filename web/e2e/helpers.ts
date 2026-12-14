@@ -44,6 +44,8 @@ interface ApiSetup {
   endingSoonHasEmptyOwnershipWindow?: boolean;
   sellerComplete?: boolean;
   audiListing?: boolean;
+  /** 059E: with `audiListing`, the Audi's title is stored as its automatic one. */
+  automaticAudiTitle?: boolean;
   hybridListing?: boolean;
   /** No live car at all. */
   noLive?: boolean;

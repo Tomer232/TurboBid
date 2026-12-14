@@ -13,6 +13,7 @@ import { CheckProgress } from "./CheckProgress";
 import { DocumentRefreshProblem } from "./DocumentRefreshProblem";
 import { ListingFiles } from "./ListingFiles";
 import { StatusPill } from "./StatusPill";
+import { TitleEditor } from "./TitleEditor";
 import type { DocumentChange } from "./useSellerListing";
 
 /** The documents a badge reason can cite: those that were read as a known type. */
@@ -31,7 +32,8 @@ interface SellerListingProps {
 }
 
 /** W-3, second half: the listing's status and what the seller can do in it. A draft or a
- * failed check, what is still missing (W-12). Checking, each document's progress (C-15).
+ * failed check, its title as buyers will read it with Edit title (059E AT-5), and what is
+ * still missing (W-12). Checking, each document's progress (C-15).
  * Live, the auction's price and number of bids as they change (056 Demo G), the badges exactly
  * as buyers see them (W-2) and the nudges or private actions (C-13). */
 export function SellerListing({ listing, reload, refreshProblem, recordDocument, auction, feed }: SellerListingProps) {
@@ -41,6 +43,7 @@ export function SellerListing({ listing, reload, refreshProblem, recordDocument,
   // A closure from the feed shows at once; the owner read that follows says the rest.
   const auctionStatus = auction?.figures.status ?? status;
   const evaluated = status === "live" || status === "closed";
+  const editable = status === "draft" || status === "check_failed";
 
   return (
     <>
@@ -50,6 +53,7 @@ export function SellerListing({ listing, reload, refreshProblem, recordDocument,
         </h1>
         <StatusPill status={auctionStatus} />
       </div>
+      {editable && <TitleEditor key={listing.id} listing={listing} onSaved={() => void reload()} />}
       {status === "checking" && (
         <>
           <p role="status">{t("checking_intro")}</p>

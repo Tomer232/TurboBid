@@ -94,8 +94,11 @@ export default async function ListingPage({ params }: ListingPageProps) {
   }
   const { listing, bids, questions } = result;
   const live = listing.status === "live";
-  const sellerTitle = isPersonalImport(listing.car) ? "" : inLocale(listing.title, locale);
-  const car = comparedCarOf(listing, buyerListingTitle(listing, locale) ?? t("car_heading"));
+  const heading = buyerListingTitle(listing, locale) ?? t("car_heading");
+  // 059E: the stored title sits above the description only when the heading did not show it.
+  const storedTitle = inLocale(listing.title, locale);
+  const sellerTitle = isPersonalImport(listing.car) || storedTitle.trim() === heading ? "" : storedTitle;
+  const car = comparedCarOf(listing, heading);
 
   return (
     // SH-3: on a live car, room for the last content to scroll clear of the chat bar.

@@ -27,10 +27,12 @@ import { DraftValues, type ValueRow } from "./DraftValues";
 /** A draft with nothing missing: listing-service says `ready` only then (SL-5.9). */
 export type ReadyDraft = SellDraft & Required<Pick<SellDraft, RequiredSellField>>;
 
-/** The title and description: being written, written, or not to be had here. */
+/** The optional description: being written, written, or not to be had here. */
 type ListingText = { kind: "writing" } | { kind: "written"; text: ListingTextOut } | { kind: "none" };
 
-function createRequest(draft: ReadyDraft, text: ListingTextOut): ListingCreateIn {
+/** 059E AT-4: no title, so listing-service gives the draft its automatic one; the description
+ * goes along only when it was written in time. */
+function createRequest(draft: ReadyDraft, text: ListingText): ListingCreateIn {
   return {
     plate: draft.plate,
     mileage: draft.mileage,
@@ -38,8 +40,7 @@ function createRequest(draft: ReadyDraft, text: ListingTextOut): ListingCreateIn
     reserve_price: draft.reserve_price ?? null,
     duration: draft.duration,
     custom_ends_at: null,
-    title: text.title,
-    description: text.description,
+    description: text.kind === "written" ? text.text.description : {},
   };
 }
 
@@ -49,9 +50,10 @@ interface SellSummaryProps {
   onCreated: (listing: SellerListingOut) => void;
 }
 
-/** Spec 024 SW-8, SW-9, Q-17: everything the listing will say, its title and description
- * written by 021's route, then "Create draft". "Continue in the form" is always there, and is
- * the only way on when no text can be written (a failure, or a personal import). */
+/** Spec 024 SW-8, SW-9, Q-17, 059E AT-5: everything the listing will say, then "Create draft".
+ * The draft never waits for the description 021's route writes: a slow, failed or unsupported
+ * description leaves it empty, and the title always comes from the registry. "Continue in the
+ * form" stays as the older path. */
 export function SellSummary({ draft, car, onCreated }: SellSummaryProps) {
   const t = useTranslations("sell_chat");
   const sell = useTranslations("sell");
@@ -75,11 +77,11 @@ export function SellSummary({ draft, car, onCreated }: SellSummaryProps) {
     };
   }, [writable, plate, mileage]);
 
-  async function create(written: ListingTextOut) {
+  async function create() {
     setCreating(true);
     setProblem(null);
     try {
-      onCreated(await createListing(createRequest(draft, written)));
+      onCreated(await createListing(createRequest(draft, text)));
     } catch (error) {
       setProblem(problemOf(error));
       setCreating(false);
@@ -96,10 +98,7 @@ export function SellSummary({ draft, car, onCreated }: SellSummaryProps) {
   const carRow: ValueRow[] = name ? [[t("values.car"), <Foreign key="car">{name}</Foreign>]] : [];
   const textRows: ValueRow[] =
     text.kind === "written"
-      ? [
-          [t("values.title"), <Foreign key="title">{inLocale(text.text.title, locale)}</Foreign>],
-          [t("values.description"), <Foreign key="description">{inLocale(text.text.description, locale)}</Foreign>],
-        ]
+      ? [[t("values.description"), <Foreign key="description">{inLocale(text.text.description, locale)}</Foreign>]]
       : [];
 
   return (
@@ -109,15 +108,14 @@ export function SellSummary({ draft, car, onCreated }: SellSummaryProps) {
       </h2>
       <p>{t("summary_intro")}</p>
       <DraftValues draft={draft} before={carRow} after={textRows} />
+      <p>{t("title_from_registry")}</p>
       {text.kind === "writing" && <p role="status">{sell("text.writing")}</p>}
       {text.kind === "none" && <p>{writable ? t("text_failed") : t("personal_import")}</p>}
       {problem && <ProblemMessage problem={problem} />}
       <div className="flex flex-wrap gap-2 gap-x-4">
-        {text.kind === "written" && (
-          <Button type="button" disabled={creating} onClick={() => create(text.text)}>
-            {creating ? sell("creating") : sell("create")}
-          </Button>
-        )}
+        <Button type="button" disabled={creating} onClick={() => void create()}>
+          {creating ? sell("creating") : sell("create")}
+        </Button>
         <Button type="button" variant="secondary" onClick={continueInForm}>
           {t("continue_in_form")}
         </Button>

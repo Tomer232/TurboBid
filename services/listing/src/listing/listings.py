@@ -53,6 +53,7 @@ from listing.listing_evidence import (
     without_check_only_sources,
 )
 from listing.listing_filters import contains, filter_conditions
+from listing.listing_title import automatic_title, retitle_listing, title_new_listing
 from listing.mileage_review import review_for
 from listing.model_stats import listing_model_stats, model_ref
 from listing.models import (
@@ -90,6 +91,7 @@ from listing.schemas import (
     ListingPage,
     ListingPatchIn,
     LocalizedText,
+    LocalizedTitleSource,
     PhotoRef,
     SellerBadgeOut,
     SellerListingDetailOut,
@@ -167,6 +169,7 @@ def public_view(
         needs_odometer_photo=bool(listing.car.get("needs_odometer_photo")),
         mileage=listing.mileage,
         title=LocalizedText(he=listing.title_he, en=listing.title_en),
+        title_source=LocalizedTitleSource(he=listing.title_source_he, en=listing.title_source_en),
         description=LocalizedText(he=listing.description_he, en=listing.description_en),
         starting_price=listing.starting_price,
         has_reserve=listing.reserve_price is not None,
@@ -209,6 +212,9 @@ def seller_view(
         reserve_price=listing.reserve_price,
         status_reason=listing.status_reason if show_reason else None,
         custom_ends_at=listing.custom_ends_at,
+        title_automatic=LocalizedText(
+            he=automatic_title(listing.car, "he"), en=automatic_title(listing.car, "en")
+        ),
     )
 
 
@@ -581,8 +587,6 @@ def create_listing(
         car_model=car.get("model_he"),
         car_year=car.get("year"),
         mileage=body.mileage,
-        title_he=body.title.he,
-        title_en=body.title.en,
         description_he=body.description.he,
         description_en=body.description.en,
         starting_price=body.starting_price,
@@ -593,6 +597,7 @@ def create_listing(
         created_at=now,
         updated_at=now,
     )
+    title_new_listing(listing, body.title, body.title_overrides)
     db.add(listing)
     if settings.history_origin is not None:
         db.flush()
@@ -631,7 +636,15 @@ def patch_listing(
             409, "listing_not_editable", "Only draft and check_failed listings can be edited."
         )
     changes = body.model_dump(exclude_unset=True)
-    for field in ("mileage", "title", "description", "starting_price", "duration"):
+    not_nullable = (
+        "mileage",
+        "title",
+        "title_overrides",
+        "description",
+        "starting_price",
+        "duration",
+    )
+    for field in not_nullable:
         if field in changes and changes[field] is None:
             raise ProblemError(
                 422,
@@ -653,8 +666,7 @@ def patch_listing(
     for field in ("mileage", "starting_price", "reserve_price", "duration"):
         if field in changes:
             setattr(listing, field, changes[field])
-    if body.title is not None:
-        listing.title_he, listing.title_en = body.title.he, body.title.en
+    retitle_listing(listing, body.title, body.title_overrides)
     if body.description is not None:
         listing.description_he, listing.description_en = body.description.he, body.description.en
     listing.updated_at = utcnow()

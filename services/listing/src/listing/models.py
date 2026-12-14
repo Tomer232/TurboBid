@@ -60,6 +60,14 @@ class Outcome(enum.StrEnum):
     no_bids = "no_bids"
 
 
+class TitleSource(enum.StrEnum):
+    """059E AT-3: where one language of a listing's title came from."""
+
+    legacy = "legacy"
+    automatic = "automatic"
+    manual = "manual"
+
+
 class Duration(enum.StrEnum):
     m10 = "10m"
     h1 = "1h"
@@ -299,6 +307,8 @@ class Listing(Base):
             f"mileage_label IS NULL OR mileage_label IN ({_in(MileageLabel)})",
             name="mileage_label",
         ),
+        CheckConstraint(f"title_source_he IN ({_in(TitleSource)})", name="title_source_he"),
+        CheckConstraint(f"title_source_en IN ({_in(TitleSource)})", name="title_source_en"),
         {"schema": LISTING_SCHEMA},
     )
 
@@ -318,6 +328,13 @@ class Listing(Base):
     # Spec 021 LS-5: the title and description in both languages (L-17).
     title_he: Mapped[str] = mapped_column(String(120))
     title_en: Mapped[str] = mapped_column(String(120))
+    # 059E AT-3: rows from before 059E are legacy; title_he and title_en stay the shown text.
+    title_source_he: Mapped[str] = mapped_column(
+        String(16), server_default=text("'legacy'"), default=TitleSource.legacy.value
+    )
+    title_source_en: Mapped[str] = mapped_column(
+        String(16), server_default=text("'legacy'"), default=TitleSource.legacy.value
+    )
     description_he: Mapped[str] = mapped_column(Text, server_default=text("''"))
     description_en: Mapped[str] = mapped_column(Text, server_default=text("''"))
     starting_price: Mapped[int] = mapped_column(BigInteger)

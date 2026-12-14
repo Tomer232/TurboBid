@@ -71,6 +71,27 @@ for (const [locale, verificationLabel, sellerLabel, sellerTitle, description] of
   });
 }
 
+for (const [locale, sellerLabel, description] of [
+  ["en", "From the seller", "Serviced in May."],
+  ["he", "מהמוכר", "טופלה במאי."],
+] as const) {
+  test(`059E AT-6: an automatic title is the heading once, without trim or a second year, on /${locale}`, async ({ page, request }) => {
+    await resetApi(request, { audiListing: true, automaticAudiTitle: true, featuredMazda: true });
+    const title = "Audi Q3 2024";
+    await page.goto(`/${locale}`);
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toHaveText(title);
+    await expect(heading.locator(".year")).toHaveText("2024");
+    await page.getByRole("link", { name: title, exact: true }).first().click();
+
+    await expect(heading).toHaveText(title);
+    await expect(page).toHaveTitle(new RegExp(title));
+    const seller = page.getByRole("region", { name: sellerLabel });
+    await expect(seller).not.toContainText(title);
+    await expect(seller.getByText(description)).toBeVisible();
+  });
+}
+
 test.describe("AC-4 (CB-1): the chat bar on a car page", () => {
   test("is there on a live car", async ({ page }) => {
     await page.goto(`/en${LIVE_LISTING}`);

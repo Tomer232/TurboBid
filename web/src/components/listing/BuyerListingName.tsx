@@ -1,9 +1,6 @@
 import { useLocale, useTranslations } from "next-intl";
 import { Foreign } from "@/components/text/Bidi";
-import type { ListingOut } from "@/lib/api/types";
-import { buyerListingTitle } from "@/lib/buyer-listing";
-
-type ListingTitleFields = Pick<ListingOut, "car" | "title">;
+import { buyerListingTitle, type ListingTitleFields } from "@/lib/buyer-listing";
 
 export function useBuyerListingTitle(listing: ListingTitleFields): string {
   const locale = useLocale();

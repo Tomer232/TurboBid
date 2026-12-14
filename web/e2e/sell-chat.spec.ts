@@ -1,7 +1,16 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { GENERATED_TEXT, LISTING_IDS, NEVER_TESTED_PLATE, PLATES } from "../test/fixtures.mjs";
-import { BUYER_ACCOUNT, expectOnlyItsOwnLanguage, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
+import { BUYER_ACCOUNT, expectOnlyItsOwnLanguage, LOCALES, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
+import {
+  createLegacyDraft,
+  ENGLISH_EDIT,
+  exerciseIndependentWrites,
+  exerciseTitleCorrections,
+  holdNextPatch,
+  LEGACY_TITLE,
+  TITLE_EDITOR,
+} from "./title-editor";
 
 // Spec 024c. The mock API fakes the sell chat's model from the words: 7 or 8 digits are a plate,
 // "<n> km" the mileage, "start <n>" and "reserve <n>" the prices, "a week" a length, "my <word>"
@@ -354,12 +363,14 @@ test("AC-20 (SW-4 to SW-7): selling words open the sell view; every message afte
   expect(finds).toHaveLength(1);
 });
 
-test("AC-21, AC-25, AC-27 (SW-8, SW-13, SW-15): the summary creates the draft; photos, documents and submit stay in the chat", async ({
+test("AC-21, AC-25, AC-27 (SW-8, SW-13, SW-15), 059E E1, E3: the summary creates the draft with its automatic title; Edit title, photos, documents and submit stay in the chat", async ({
   page,
 }) => {
   await reachSummary(page);
   const summary = page.getByRole("region", { name: "Your listing" });
-  await expect(summary).toContainText(GENERATED_TEXT.title.en);
+  await expect(summary).toContainText(GENERATED_TEXT.description.en);
+  await expect(summary).not.toContainText(GENERATED_TEXT.title.en);
+  await expect(summary).toContainText("The title comes from the registry.");
   await expect(summary).toContainText("₪60,000");
   await expect(summary).toContainText("₪70,000");
   await expect(summary).toContainText("7 days");
@@ -374,10 +385,23 @@ test("AC-21, AC-25, AC-27 (SW-8, SW-13, SW-15): the summary creates the draft; p
     reserve_price: 70000,
     duration: "7d",
     custom_ends_at: null,
-    title: GENERATED_TEXT.title,
     description: GENERATED_TEXT.description,
   });
   await expect(log(page)).toContainText("The draft is saved");
+  await expect(page.getByText("Title: Mazda 3 2019")).toBeVisible();
+  await expect(page.getByLabel("Title in English")).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit title" }).click();
+  await page.getByLabel("Title in English").fill("Maz3");
+  await page.getByRole("button", { name: "Save title" }).click();
+  await expect(page.getByLabel("Title in English")).toHaveAccessibleDescription(/This is too short\./);
+  await page.getByLabel("Title in English").fill("Mazda 3, one careful owner");
+  const retitle = page.waitForRequest((request) => request.method() === "PATCH");
+  await page.getByRole("button", { name: "Save title" }).click();
+  expect((await retitle).postDataJSON()).toEqual({ title_overrides: { en: "Mazda 3, one careful owner" } });
+  await expect(page.getByText("Title: Mazda 3, one careful owner")).toBeVisible();
+  await page.getByRole("button", { name: "Edit title" }).click();
+  await page.getByRole("button", { name: "Restore automatic" }).click();
+  await expect(page.getByText("Title: Mazda 3 2019")).toBeVisible();
   await expect(log(page).getByText("TurboBid:", { exact: true })).toHaveCount(2); // 041 AC-7, SC-5
   await expect(page).toHaveURL("/en");
   await expect(page.getByRole("region", { name: "Your listing is saved as a draft" })).toBeVisible();
@@ -403,12 +427,12 @@ test("AC-21, AC-25, AC-27 (SW-8, SW-13, SW-15): the summary creates the draft; p
   await expect(page.locator("[data-status]")).toHaveText(/Checking|Live/);
 });
 
-test("AC-21 (SW-9): when the text cannot be written, only the form is offered, and it opens filled in", async ({ page }) => {
+test("AC-21 (SW-9), 059E E2: when the text cannot be written, the draft can still be created, and the form still opens filled in", async ({ page }) => {
   // The mock's text route fails for a mileage of 999,998.
   await reachSummary(page, "999998");
   const summary = page.getByRole("region", { name: "Your listing" });
-  await expect(summary).toContainText("The title and description could not be written here.");
-  await expect(summary.getByRole("button", { name: "Create draft" })).toHaveCount(0);
+  await expect(summary).toContainText("The description could not be written.");
+  await expect(summary.getByRole("button", { name: "Create draft" })).toBeEnabled();
   await summary.getByRole("button", { name: "Continue in the form" }).click();
 
   await expect(page).toHaveURL("/en/sell");
@@ -418,6 +442,63 @@ test("AC-21 (SW-9): when the text cannot be written, only the form is offered, a
   await expect(page.getByLabel("Starting price (NIS)")).toHaveValue("60000");
   await expect(page.getByLabel("Reserve price (NIS), optional")).toHaveValue("70000");
 });
+
+test("059E E2: a failed description never blocks Create draft in the chat", async ({ page }) => {
+  await reachSummary(page, "999998");
+  const summary = page.getByRole("region", { name: "Your listing" });
+  await expect(summary).toContainText("The description could not be written.");
+  const create = nextRequest(page, "/listings");
+  await summary.getByRole("button", { name: "Create draft" }).click();
+  const body = (await create).postDataJSON();
+  expect(body).not.toHaveProperty("title");
+  expect(body.description).toEqual({});
+  await expect(log(page)).toContainText("The draft is saved");
+  await expect(page.getByText("Title: Mazda 3 2019")).toBeVisible();
+});
+
+for (const locale of LOCALES) {
+  test(`059E E3 (${locale}): in the chat preview, restoring English keeps an unsaved Hebrew edit, and a late answer after leaving changes nothing`, async ({ page }) => {
+    const words = TITLE_EDITOR[locale];
+    const label = locale === "en" ? "Title" : "כותרת";
+    const shownTitle = (title: string) => expect(page.getByText(`${label}: ${title}`, { exact: true })).toBeVisible();
+    await signIn(page, BUYER_ACCOUNT, locale);
+    await createLegacyDraft(page, PLATES.ok);
+    await openHome(page, locale);
+    await say(page, PLATES.ok);
+    await shownTitle(LEGACY_TITLE[locale]);
+    await exerciseTitleCorrections(page, locale, shownTitle);
+
+    // Leave the chat while a save is held: its answer must not bring the draft back.
+    await page.getByRole("button", { name: words.edit }).click();
+    await page.getByLabel(words.he, { exact: true }).fill("מאזדה 3, שמורה מאוד");
+    const late = await holdNextPatch(page);
+    await page.getByRole("button", { name: words.save }).click();
+    await page.getByRole("button", { name: locale === "en" ? "Back to all auctions" : "חזרה לכל המכירות" }).click();
+    const answered = page.waitForResponse((response) => response.request().method() === "PATCH");
+    await late.release();
+    await answered;
+    await expect(page.getByRole("log")).toHaveCount(0);
+    await expect(page.getByText(new RegExp(`^${label}: `))).toHaveCount(0);
+    await expect(page.getByRole("button", { name: words.edit })).toHaveCount(0);
+
+    // Back in the chat, the draft shows what listing-service stored, not a leftover.
+    await say(page, PLATES.ok);
+    await shownTitle(locale === "en" ? ENGLISH_EDIT : "מאזדה 3, שמורה מאוד");
+  });
+}
+
+for (const locale of LOCALES) {
+  test(`059E E3 follow-up (${locale}): in the chat preview, a title another session saved survives restoring the other language here`, async ({ page }) => {
+    const label = locale === "en" ? "Title" : "כותרת";
+    const shownTitle = (title: string) => expect(page.getByText(`${label}: ${title}`, { exact: true })).toBeVisible();
+    await signIn(page, BUYER_ACCOUNT, locale);
+    const draftId = await createLegacyDraft(page, PLATES.ok);
+    await openHome(page, locale);
+    await say(page, PLATES.ok);
+    await shownTitle(LEGACY_TITLE[locale]);
+    await exerciseIndependentWrites(page, locale, draftId, shownTitle);
+  });
+}
 
 test.describe("AC-22 (SW-10): a car the seller already has", () => {
   test("an own draft shows its values and saves only what changed", async ({ page }) => {
@@ -498,8 +579,6 @@ test.describe("AC-23 (SW-11, SW-12)", () => {
     await page.goto("/en/sell");
     await page.getByLabel("Plate number").fill(PLATES.ok);
     await page.getByLabel("Starting price (NIS)").fill("60000");
-    await page.getByRole("button", { name: "Write my listing" }).click();
-    await expect(page.getByLabel("Title", { exact: true })).toHaveValue(GENERATED_TEXT.title.en);
     await page.getByRole("button", { name: "Create draft" }).click();
     const form = page.locator("main form").last();
     await expect(form.getByRole("alert").first()).toHaveText("You already have an open listing for this car. See my listings");

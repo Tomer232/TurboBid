@@ -51,3 +51,40 @@ describe("buyer listing names (spec 026, CD-2, HM-5, CP-1)", () => {
     expect(buyerListingTitle({ car: personalImport, title: { ...title, en: "" } }, "en")).toBe(title.he);
   });
 });
+
+describe("059E AT-3, AT-6: the stored title for automatic and edited languages", () => {
+  const automatic = { he: "Audi Q3 2024", en: "Audi Q3 2024" };
+
+  it("shows an automatic title as stored, without trim or a second year", () => {
+    const listing = { car, title: automatic, title_source: { he: "automatic", en: "automatic" } } as const;
+    expect(buyerListingTitle(listing, "en")).toBe("Audi Q3 2024");
+    expect(buyerListingTitle(listing, "he")).toBe("Audi Q3 2024");
+  });
+
+  it("judges each language on its own: an edited one, and a legacy one beside it", () => {
+    const listing = {
+      car,
+      title: { he: "אאודי Q3 שמורה", en: "Inspected in May" },
+      title_source: { he: "manual", en: "legacy" },
+    } as const;
+    expect(buyerListingTitle(listing, "he")).toBe("אאודי Q3 שמורה");
+    expect(buyerListingTitle(listing, "en")).toBe("Audi Q3 S-Line 2024");
+  });
+
+  it("keeps 026 for responses without a source and for legacy rows", () => {
+    expect(buyerListingTitle({ car, title }, "en")).toBe("Audi Q3 S-Line 2024");
+    const legacy = { car, title, title_source: { he: "legacy", en: "legacy" } } as const;
+    expect(buyerListingTitle(legacy, "he")).toBe("Audi Q3 S-Line 2024");
+  });
+
+  it("shows a personal import's automatic neutral title in each language", () => {
+    const personalImport = { plate: "", status: "personal_import" as const };
+    const listing = {
+      car: personalImport,
+      title: { he: "רכב ביבוא אישי", en: "Imported vehicle" },
+      title_source: { he: "automatic", en: "automatic" },
+    } as const;
+    expect(buyerListingTitle(listing, "en")).toBe("Imported vehicle");
+    expect(buyerListingTitle(listing, "he")).toBe("רכב ביבוא אישי");
+  });
+});
