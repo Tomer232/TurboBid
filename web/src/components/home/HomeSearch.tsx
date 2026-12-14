@@ -114,10 +114,10 @@ class HomeComposer {
     this.bar?.setText((draft) => draft || typed);
   }
 
-  /** The sell chat took the bar's words. */
-  clearText(): void {
-    this.text = "";
-    this.bar?.setText("");
+  /** The sell chat took the bar's words `sent`; words typed since stay. */
+  clearText(sent: string): void {
+    if (this.text.trim() === sent) this.text = "";
+    this.bar?.setText((draft) => (draft.trim() === sent ? "" : draft));
   }
 
   /** A refusal from the sell chat, for the bar on screen. */
@@ -211,11 +211,14 @@ function HomeView({ children }: { children: ReactNode }) {
     setSelling(true);
   }
 
-  /** SW-11: on a refusal the typed text stays in the bar; the chat keeps its draft. */
-  async function afterSellStep(step: Promise<Problem | null>) {
+  /** SW-11: on a refusal the typed text stays in the bar; the chat keeps its draft. After back
+   * to all auctions the step's outcome is no longer the bar's business. */
+  async function afterSellStep(step: Promise<Problem | null>, sent: string) {
+    const isCurrent = composer.sell.claimChat();
     const problem = await step;
+    if (!isCurrent()) return;
     if (problem) showSellProblem(problem);
-    else composer.clearText();
+    else composer.clearText(sent);
   }
 
   /** SW-4: the same words are the sell chat's first message. */
@@ -332,7 +335,7 @@ function HomeView({ children }: { children: ReactNode }) {
       compare(words);
       return;
     }
-    if (selling) void afterSellStep(sell.sendMessage(words));
+    if (selling) void afterSellStep(sell.sendMessage(words), words);
     else void find(words, "typed", isRefinement(words) ? search?.matchingText ?? null : null);
   }
 
@@ -357,7 +360,8 @@ function HomeView({ children }: { children: ReactNode }) {
     }
     if (!canSell(text.trim())) return;
     openSellView();
-    void afterSellStep(sell.sendPhoto(file, text.trim()));
+    const words = text.trim();
+    void afterSellStep(sell.sendPhoto(file, words), words);
   }
 
   function backToAllAuctions() {
