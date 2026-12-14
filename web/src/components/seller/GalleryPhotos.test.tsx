@@ -454,6 +454,46 @@ describe("browser correction 1: Submit waits for a read started after the last p
     expect(submitButton()).toBeDisabled();
   });
 
+  it("a document receipt that interrupts the read after a photo removal starts a fresh read; Submit waits for it", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1), item(2)])) };
+    const held = deferred<Response>();
+    let holdNext = false;
+    state.read = () => {
+      if (!holdNext) return undefined;
+      holdNext = false;
+      return held.promise;
+    };
+    const calls = stubApi(state);
+    const uploads = holdUploads();
+    renderPage();
+    await settle();
+
+    holdNext = true;
+    fireEvent.click(within(rows()[1]).getByRole("button", { name: "Delete Photo 2" }));
+    await settle();
+    expect(reads(calls)).toBe(2);
+    const fresh = deferred<Response>();
+    state.read = () => fresh.promise;
+    chooseFiles("Add documents", [new File(["%PDF"], "licence.pdf", { type: "application/pdf" })]);
+    await settle();
+    const receipt = { id: "d0000561-0000-4000-8000-000000000001", original_filename: "licence.pdf", status: "uploaded", check_status: "pending", facts: [] };
+    await act(async () => uploads[0].resolve({ ...receipt, content_type: "application/pdf", size_bytes: 4, page_count: null, created_at: new Date(NOW).toISOString() }));
+    await settle();
+    expect(reads(calls)).toBe(3);
+    await act(async () => held.resolve(jsonResponse(200, state.listing)));
+    await settle();
+    expect(submitButton()).toBeDisabled();
+    expect(within(photos()).getByRole("status")).toHaveTextContent("Loading your latest photos");
+
+    state.listing = { ...draftWith(review([item(1)], { revision: "rev-2" })), documents: [receipt as never] };
+    await act(async () => fresh.resolve(jsonResponse(200, state.listing)));
+    await settle();
+    expect(within(photos()).getByRole("status")).toHaveTextContent("All photos passed.");
+    expect(submitButton()).toBeEnabled();
+    expect(screen.getByText("licence.pdf")).toBeInTheDocument();
+    expect(calls.filter(({ method }) => method !== "GET").map(({ method }) => method)).toEqual(["DELETE"]);
+  });
+
   it("an upload whose reply is lost reads the gallery again, shows the stored photos once each and never says it is safe to send again", async () => {
     const state: ApiState = { listing: draftWith(review([item(1)])) };
     const calls = stubApi(state);

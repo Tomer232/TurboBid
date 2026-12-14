@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type APIResponse, type Locator, type Page } from "@playwright/test";
 import { LISTING_IDS, PLATES } from "../test/fixtures.mjs";
 import { BUYER_ACCOUNT, closeListing, galleryStats, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
 
@@ -91,16 +91,64 @@ test("J2.1 seller page: one bad photo of eight blocks Submit; replacing just tha
   expect((await galleryStats(request))[DRAFT].model_calls).toBe(2);
 });
 
-test("J2.1 removing the bad photo instead lets the valid remaining set proceed", async ({ page }) => {
-  await openDraft(page);
-  const photos = photosRegion(page);
-  await chooseFiles(page, photos, "Add photos", ["side.png", "person.png"]);
-  await expect(photoRows(photos).nth(2)).toContainText("This doesn’t look like a photo of a car.");
-  await expect(page.getByRole("button", { name: "Send for checks" })).toBeDisabled();
-  await photoRows(photos).nth(2).getByRole("button", { name: "Delete Photo 3" }).click();
-  await expect(photoRows(photos)).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Send for checks" })).toBeEnabled();
-});
+/** The ids of the gallery rows, in the order shown. */
+function rowIds(region: Locator): Promise<(string | null)[]> {
+  return photoRows(region).evaluateAll((rows) => rows.map((row) => row.getAttribute("data-photo-id")));
+}
+
+function uploadedName(body: Buffer | null): string | null {
+  return /filename="([^"]+)"/.exec(body?.toString("latin1") ?? "")?.[1] ?? null;
+}
+
+// Both completion orders of one two-file selection. The uploads run side by side; the file not
+// stored first is held until the other has been stored, so the rejected file lands second or third.
+for (const storedFirst of ["side.png", "person.png"]) {
+  test(`J2.1 removing the bad photo instead lets the valid remaining set proceed (${storedFirst} stored first)`, async ({ page }) => {
+    await openDraft(page);
+    const photos = photosRegion(page);
+    const [startId] = await rowIds(photos);
+    let releaseHeld!: () => void;
+    const held = new Promise<void>((resolve) => {
+      releaseHeld = resolve;
+    });
+    const started: string[] = [];
+    await page.route(new RegExp(`/api/listing/listings/${DRAFT}/photos$`), async (route) => {
+      const name = uploadedName(route.request().postDataBuffer());
+      started.push(name ?? "");
+      if (name !== storedFirst) await held;
+      await route.continue();
+    });
+    const firstStored = page.waitForResponse((answer) =>
+      answer.request().method() === "POST" && answer.status() === 201 &&
+      uploadedName(answer.request().postDataBuffer()) === storedFirst);
+    await chooseFiles(page, photos, "Add photos", ["side.png", "person.png"]);
+    await firstStored;
+    // The other file was already sent and still held: both uploads were in flight together.
+    expect([...started].sort()).toEqual(["person.png", "side.png"]);
+    releaseHeld();
+
+    const rejected = photoRows(photos).filter({ hasText: "This doesn’t look like a photo of a car." });
+    await expect(rejected).toHaveCount(1);
+    await expect(rejected).toContainText("Can’t be used in the gallery");
+    await expect(page.getByRole("button", { name: "Send for checks" })).toBeDisabled();
+    await expect(photoRows(photos)).toHaveCount(3);
+    const ids = await rowIds(photos);
+    const rejectedId = await rejected.getAttribute("data-photo-id");
+    expect(ids[0]).toBe(startId);
+    expect(ids.indexOf(rejectedId)).toBe(storedFirst === "person.png" ? 1 : 2);
+
+    const deletes: string[] = [];
+    page.on("request", (sent) => {
+      if (sent.method() === "DELETE") deletes.push(new URL(sent.url()).pathname);
+    });
+    await rejected.getByRole("button", { name: `Delete Photo ${ids.indexOf(rejectedId) + 1}` }).click();
+    await expect(photoRows(photos)).toHaveCount(2);
+    expect(await rowIds(photos)).toEqual(ids.filter((id) => id !== rejectedId));
+    await expect(photos.getByRole("status")).toHaveText("All photos passed. The first photo is the cover buyers see.");
+    await expect(page.getByRole("button", { name: "Send for checks" })).toBeEnabled();
+    expect(deletes).toEqual([`/api/listing/listings/${DRAFT}/photos/${rejectedId}`]);
+  });
+}
 
 test("J2.1 sell chat, in Hebrew: the same per-photo decision, replacement and submit inside the conversation", async ({ page }) => {
   await signIn(page, SELLER_ACCOUNT, "he");
@@ -227,21 +275,49 @@ test("J2.3 live edit: buyers keep the published photos until a complete set pass
   await guest.close();
 });
 
-test("J2.3 pending closure: an auction that ends while a proposal is checked never publishes it", async ({ page, request }) => {
+test("J2.3 pending closure: an auction that ends while a proposal is checked drops it and keeps the published photos", async ({ page, browser, request }) => {
   await signIn(page, SELLER_ACCOUNT, "en");
   await page.goto(`/en/sell/${LIVE}`);
   const photos = photosRegion(page);
-  const published = (await (await request.get(`http://127.0.0.1:${process.env.MOCK_API_PORT ?? 4010}/api/v1/listings/${LIVE}`)).json()).photos;
+  const guest = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  const published = (await (await guest.request.get(`/api/listing/listings/${LIVE}`)).json()).photos as { id: string; url: string }[];
   await chooseFiles(page, photos, "Add photos", ["side.png"]);
   await expect(photoRows(photos)).toHaveCount(published.length + 1);
+  const stagedId = await photoRows(photos).last().getAttribute("data-photo-id");
+  const stagedUrl = `/api/listing/listings/${LIVE}/photos/${stagedId}`;
+  expect((await page.request.get(stagedUrl)).status()).toBe(200);
   await closeListing(request, LIVE);
-  // The review still settles, as one model call, but the closed car keeps its photos.
-  const ownerRead = async () => (await page.request.get(`/api/listing/listings/${LIVE}`)).json();
-  await expect.poll(async () => (await ownerRead()).gallery_review.ready).toBe(true);
-  expect((await ownerRead()).photos).toEqual(published);
-  expect((await galleryStats(request))[LIVE]).toMatchObject({ model_calls: 1, promotions: 0 });
+
+  // The proposal and its staged preview are gone; the published IDs and order stay, for the
+  // owner and for buyers alike. No fresh review is needed to say so.
+  const owner = await (await page.request.get(`/api/listing/listings/${LIVE}`)).json();
+  expect(owner.photos).toEqual(published);
+  expect(owner.gallery_review.items.map(({ id }: { id: string }) => id)).toEqual(published.map(({ id }) => id));
+  expect((await (await guest.request.get(`/api/listing/listings/${LIVE}`)).json()).photos).toEqual(published);
+  expect((await page.request.get(stagedUrl)).status()).toBe(404);
+  expect((await guest.request.get(stagedUrl)).status()).toBe(404);
+
+  // A closed car refuses every further gallery edit and leaves both sets alone.
+  const review = owner.gallery_review;
+  const edits = await Promise.all([
+    page.request.post(`/api/listing/listings/${LIVE}/photos`, { multipart: { file: png("rear.png") } }),
+    page.request.delete(`/api/listing/listings/${LIVE}/photos/${published[0].id}`),
+    page.request.put(`/api/listing/listings/${LIVE}/photos/order`, {
+      data: { revision: review.revision, order_revision: review.order_revision, photo_ids: published.map(({ id }) => id) },
+    }),
+    page.request.post(`/api/listing/listings/${LIVE}/photos/review-retry`, { data: { revision: review.revision } }),
+  ]);
+  for (const refused of edits) {
+    expect(refused.status()).toBe(409);
+    expect((await refused.json()).code).toBe("listing_not_editable");
+  }
+  const after = await (await page.request.get(`/api/listing/listings/${LIVE}`)).json();
+  expect(after.photos).toEqual(published);
+  expect(after.gallery_review.items.map(({ id }: { id: string }) => id)).toEqual(published.map(({ id }) => id));
+  expect((await galleryStats(request))[LIVE]?.promotions ?? 0).toBe(0);
   await page.reload();
   await expect(page.locator("[data-status]")).toHaveText("Closed");
+  await guest.close();
 });
 
 test("J2.2: an unrelated account cannot read, retry or reorder the seller's gallery", async ({ page }) => {
@@ -461,5 +537,315 @@ test.describe("browser corrections", () => {
     await expect(page.getByText("המודעה הזו לא זמינה לחשבון שמחובר כאן. צריך להתחבר עם החשבון של המוכר ולנסות שוב.")).toBeVisible();
     await expect(page.getByTestId("gallery-photo")).toHaveCount(0);
     await otherTab.close();
+  });
+});
+
+// Browser and service agreement after 5abebd97 (J2 brief). The interrupted refresh holds the
+// owner read a photo removal starts, and lets a document change answer first.
+test.describe("browser and service agreement after 5abebd97", () => {
+  const PDF = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 fixture") });
+
+  interface OwnerReadGate {
+    holding: boolean;
+    /** Held reads, oldest first; each is released to the server or answered 503. */
+    held: ((fail: boolean) => void)[];
+  }
+
+  /** Holds or fails the page's owner reads of one listing on request; the rest pass through. */
+  async function gateOwnerReads(page: Page, id: string): Promise<OwnerReadGate> {
+    const gate: OwnerReadGate = { holding: false, held: [] };
+    await page.route(new RegExp(`/api/listing/listings/${id}$`), async (route) => {
+      if (route.request().method() !== "GET" || !gate.holding) return route.continue();
+      const fail = await new Promise<boolean>((resolve) => gate.held.push(resolve));
+      // The page may have given up on this read by now.
+      const answer = fail
+        ? route.fulfill({ status: 503, contentType: "application/problem+json", json: { status: 503, code: "service_unavailable", request_id: "e2e" } })
+        : route.continue();
+      await answer.catch(() => {});
+    });
+    return gate;
+  }
+
+  /** Releases every held read; with `failLatest`, the newest one fails once instead. */
+  function releaseAll(gate: OwnerReadGate, failLatest: boolean) {
+    gate.holding = false;
+    const held = gate.held.splice(0);
+    held.forEach((release, index) => release(failLatest && held.length > 1 && index === held.length - 1));
+  }
+
+  interface Surface {
+    name: string;
+    locale: "en" | "he";
+    photos: string;
+    documents: string;
+    addPhotos: string;
+    addDocuments: string;
+    deletePhoto: (number: number) => string;
+    deleteFile: (name: string) => string;
+    ready: string;
+    syncing: string;
+    refreshFailed: string;
+    refresh: string;
+    submit: string;
+    /** Opens a draft with no document; returns its id. */
+    open: (page: Page) => Promise<string>;
+  }
+
+  const SELLER_PAGE: Surface = {
+    name: "seller page",
+    locale: "en",
+    photos: "Photos",
+    documents: "Documents",
+    addPhotos: "Add photos",
+    addDocuments: "Add documents",
+    deletePhoto: (number) => `Delete Photo ${number}`,
+    deleteFile: (name) => `Delete ${name}`,
+    ready: "All photos passed. The first photo is the cover buyers see.",
+    syncing: "Loading your latest photos before showing the check result.",
+    refreshFailed: "The latest photo check could not be loaded. Your photos are kept.",
+    refresh: "Refresh photo check",
+    submit: "Send for checks",
+    open: async (page) => {
+      await openDraft(page);
+      return DRAFT;
+    },
+  };
+
+  const SELL_CHAT: Surface = {
+    name: "sell chat, in Hebrew",
+    locale: "he",
+    photos: "תמונות",
+    documents: "מסמכים",
+    addPhotos: "הוספת תמונות",
+    addDocuments: "הוספת מסמכים",
+    deletePhoto: (number) => `מחיקה: תמונה ${number}`,
+    deleteFile: (name) => `מחיקה: ${name}`,
+    ready: "כל התמונות עברו. התמונה הראשונה היא תמונת השער שקונים רואים.",
+    syncing: "טוענים את התמונות העדכניות לפני שמוצגת תוצאת הבדיקה.",
+    refreshFailed: "לא הצלחנו לטעון את בדיקת התמונות העדכנית. התמונות שלך נשמרו.",
+    refresh: "רענון בדיקת התמונות",
+    submit: "שליחה לבדיקה",
+    open: async (page) => {
+      await signIn(page, SELLER_ACCOUNT, "he");
+      const created = await page.request.post("/api/listing/listings", {
+        data: { plate: PLATES.ok, mileage: 86400, starting_price: 60000, reserve_price: null, duration: "7d", custom_ends_at: null, description: {} },
+      });
+      expect(created.status()).toBe(201);
+      await page.goto("/he");
+      await page.waitForLoadState("networkidle");
+      await page.locator("#chat-bar").locator('input[type="text"]').fill(PLATES.ok);
+      await page.locator("#chat-bar").locator('input[type="text"]').press("Enter");
+      await expect(photosRegion(page, "תמונות").getByRole("button", { name: "הוספת תמונות" })).toBeVisible();
+      return (await created.json()).id;
+    },
+  };
+
+  type DocumentStep = "upload" | "delete" | "upload and delete";
+
+  const CASES: { surface: Surface; step: DocumentStep; failOnce: boolean }[] = [
+    { surface: SELLER_PAGE, step: "upload", failOnce: false },
+    { surface: SELLER_PAGE, step: "delete", failOnce: false },
+    { surface: SELLER_PAGE, step: "upload and delete", failOnce: false },
+    { surface: SELLER_PAGE, step: "upload", failOnce: true },
+    { surface: SELL_CHAT, step: "upload", failOnce: false },
+    { surface: SELL_CHAT, step: "upload", failOnce: true },
+  ];
+
+  for (const { surface, step, failOnce } of CASES) {
+    const outcome = failOnce ? "a replacement read that fails once offers a manual refresh" : "a fresh owner read ends the wait";
+    test(`interrupted refresh (${surface.name}): a document ${step} during the read after a photo removal; ${outcome}`, async ({ page }) => {
+      const id = await surface.open(page);
+      const photos = photosRegion(page, surface.photos);
+      const documents = page.getByRole("region", { name: surface.documents });
+      const submit = page.getByRole("button", { name: surface.submit });
+
+      // Two accepted photos, and for a deletion a stored document to delete.
+      const startCount = await photoRows(photos).count();
+      await chooseFiles(page, photos, surface.addPhotos, startCount === 0 ? ["side.png", "rear.png"] : ["side.png"]);
+      await expect(photoRows(photos)).toHaveCount(2);
+      await expect(photos.getByRole("status")).toHaveText(surface.ready);
+      const keptPhotos = (await rowIds(photos)).slice(0, 1);
+      if (step !== "upload") {
+        const chooser = page.waitForEvent("filechooser");
+        await documents.getByRole("button", { name: surface.addDocuments, exact: true }).click();
+        await (await chooser).setFiles([PDF("earlier-card.pdf")]);
+        await expect(documents.getByTestId("upload-row").filter({ hasText: "earlier-card.pdf" })).toHaveCount(1);
+      }
+
+      const writes: string[] = [];
+      page.on("request", (sent) => {
+        if (sent.method() !== "GET") writes.push(`${sent.method()} ${new URL(sent.url()).pathname.replace(/\/[0-9a-f-]{36}$/, "/{id}")}`);
+      });
+      const gate = await gateOwnerReads(page, id);
+      gate.holding = true;
+      const removed = page.waitForResponse((answer) => answer.request().method() === "DELETE" && answer.url().includes("/photos/"));
+      await photoRows(photos).nth(1).getByRole("button", { name: surface.deletePhoto(2) }).click();
+      expect((await removed).status()).toBe(204);
+      await expect.poll(() => gate.held.length).toBeGreaterThan(0);
+      await expect(photos.getByRole("status")).toHaveText(surface.syncing);
+
+      if (step !== "delete") {
+        const stored = page.waitForResponse((answer) => answer.request().method() === "POST" && answer.url().endsWith("/documents"));
+        const chooser = page.waitForEvent("filechooser");
+        await documents.getByRole("button", { name: surface.addDocuments, exact: true }).click();
+        await (await chooser).setFiles([PDF("licence.pdf")]);
+        expect((await stored).status()).toBe(201);
+        await expect(documents.getByTestId("upload-row").filter({ hasText: "licence.pdf" })).toHaveCount(1);
+      }
+      if (step !== "upload") {
+        const deleted = page.waitForResponse((answer) => answer.request().method() === "DELETE" && answer.url().includes("/documents/"));
+        await documents.getByRole("button", { name: surface.deleteFile("earlier-card.pdf") }).click();
+        expect((await deleted).status()).toBe(204);
+        await expect(documents.getByTestId("upload-row").filter({ hasText: "earlier-card.pdf" })).toHaveCount(0);
+      }
+      await expect(submit).toBeDisabled();
+
+      releaseAll(gate, failOnce);
+      if (failOnce) {
+        await expect(photos.getByRole("status")).toHaveText(surface.refreshFailed);
+        await expect(submit).toBeDisabled();
+        await photos.getByRole("button", { name: surface.refresh }).click();
+      }
+      await expect(photos.getByRole("status")).toHaveText(surface.ready);
+      await expect(submit).toBeEnabled();
+      expect(await rowIds(photos)).toEqual(keptPhotos);
+      if (step !== "delete") await expect(documents.getByTestId("upload-row").filter({ hasText: "licence.pdf" })).toHaveCount(1);
+      if (step !== "upload") await expect(documents.getByTestId("upload-row").filter({ hasText: "earlier-card.pdf" })).toHaveCount(0);
+      // Each change was sent once; nothing was submitted on the seller's behalf.
+      const expected = [`DELETE /api/listing/listings/${id}/photos/{id}`];
+      if (step !== "delete") expected.push(`POST /api/listing/listings/${id}/documents`);
+      if (step !== "upload") expected.push(`DELETE /api/listing/listings/${id}/documents/{id}`);
+      expect(writes).toEqual(expected);
+    });
+  }
+
+  // Direct requests to the mock API, checked against listing-service at be466251.
+  const ownerReview = async (page: Page, id: string) => (await (await page.request.get(`/api/listing/listings/${id}`)).json()).gallery_review;
+
+  /** The owner's review once the worker has decided the current set. */
+  async function decidedReview(page: Page, id: string) {
+    await expect.poll(async () => (await ownerReview(page, id)).items.some(({ status }: { status: string }) => status === "queued" || status === "reviewing")).toBe(false);
+    return ownerReview(page, id);
+  }
+
+  async function upload(page: Page, id: string, name: string): Promise<string> {
+    const stored = await page.request.post(`/api/listing/listings/${id}/photos`, { multipart: { file: png(name) } });
+    expect(stored.status()).toBe(201);
+    return (await stored.json()).id;
+  }
+
+  async function remove(page: Page, id: string, photoId: string) {
+    expect((await page.request.delete(`/api/listing/listings/${id}/photos/${photoId}`)).status()).toBe(204);
+  }
+
+  function reorder(page: Page, id: string, revision: string, orderRevision: number, photoIds: string[]) {
+    return page.request.put(`/api/listing/listings/${id}/photos/order`, { data: { revision, order_revision: orderRevision, photo_ids: photoIds } });
+  }
+
+  async function expectRefusal(answer: APIResponse, status: number, code: string, photoIds?: string[]) {
+    expect(answer.status()).toBe(status);
+    const body = (await answer.json()) as { code: string; photo_ids?: string[] };
+    expect(body.code).toBe(code);
+    if (photoIds) expect(body.photo_ids).toEqual(photoIds);
+  }
+
+  test("order version: uploads and removals advance both versions, a reorder only the order, reads and retries neither", async ({ page }) => {
+    await openDraft(page);
+    const start = await ownerReview(page, DRAFT);
+    expect(start.order_revision).toBe(0);
+    await remove(page, DRAFT, start.items[0].id);
+    const first = await upload(page, DRAFT, "side.png");
+    const second = await upload(page, DRAFT, "rear.png");
+    const changed = await decidedReview(page, DRAFT);
+    expect(changed.order_revision).toBe(3);
+    expect(changed.revision).not.toBe(start.revision);
+    expect(changed.items.map(({ id }: { id: string }) => id)).toEqual([first, second]);
+
+    // A stale order after the membership changed, a duplicate and an incomplete order.
+    await expectRefusal(await reorder(page, DRAFT, start.revision, start.order_revision, [first, second]), 409, "gallery_changed");
+    await expectRefusal(await reorder(page, DRAFT, changed.revision, 0, [first, second]), 409, "gallery_changed");
+    await expectRefusal(await reorder(page, DRAFT, changed.revision, changed.order_revision, [first, first]), 422, "validation_error");
+    await expectRefusal(await reorder(page, DRAFT, changed.revision, changed.order_revision, [second]), 422, "validation_error");
+    expect(await ownerReview(page, DRAFT)).toMatchObject({ revision: changed.revision, order_revision: changed.order_revision });
+
+    const moved = await reorder(page, DRAFT, changed.revision, changed.order_revision, [second, first]);
+    expect(moved.status()).toBe(200);
+    expect(await moved.json()).toMatchObject({ revision: changed.revision, order_revision: changed.order_revision + 1 });
+    const retried = await page.request.post(`/api/listing/listings/${DRAFT}/photos/review-retry`, { data: { revision: changed.revision } });
+    expect(await retried.json()).toMatchObject({ revision: changed.revision, order_revision: changed.order_revision + 1 });
+    expect(await ownerReview(page, DRAFT)).toMatchObject({ revision: changed.revision, order_revision: changed.order_revision + 1 });
+  });
+
+  test("mixed refusal: a rejected photo is named before a missing reference; removing it leaves the reference refusal", async ({ page }) => {
+    await openDraft(page);
+    const start = await ownerReview(page, DRAFT);
+    await remove(page, DRAFT, start.items[0].id);
+    const interior = await upload(page, DRAFT, "interior.png");
+    const person = await upload(page, DRAFT, "person.png");
+    const mixed = await decidedReview(page, DRAFT);
+    expect(mixed.items.map(({ status }: { status: string }) => status)).toEqual(["needs_reference", "rejected"]);
+    await expectRefusal(await page.request.post(`/api/listing/listings/${DRAFT}/submit`), 409, "photo_replacement_required", [person]);
+
+    await remove(page, DRAFT, person);
+    await decidedReview(page, DRAFT);
+    await expectRefusal(await page.request.post(`/api/listing/listings/${DRAFT}/submit`), 409, "photo_reference_required", [interior]);
+  });
+
+  test("invalid cover: each refused cover names its own reason and the attempted photo, and changes neither version", async ({ page, request }) => {
+    await openDraft(page);
+    const front = (await ownerReview(page, DRAFT)).items[0].id;
+
+    // Pending: the new photo is still being checked.
+    const pending = await upload(page, DRAFT, "side.png");
+    let review = await ownerReview(page, DRAFT);
+    await expectRefusal(await reorder(page, DRAFT, review.revision, review.order_revision, [pending, front]), 409, "photo_review_pending", [pending]);
+    expect(await ownerReview(page, DRAFT)).toMatchObject({ revision: review.revision, order_revision: review.order_revision });
+
+    // Replacement: a rejected photo cannot be the cover.
+    const bmw = await upload(page, DRAFT, "bmw.png");
+    review = await decidedReview(page, DRAFT);
+    await expectRefusal(await reorder(page, DRAFT, review.revision, review.order_revision, [bmw, front, pending]), 409, "photo_replacement_required", [bmw]);
+    expect(await ownerReview(page, DRAFT)).toMatchObject({ revision: review.revision, order_revision: review.order_revision });
+
+    // Reference-dependent: a detail with no outside photo left.
+    await remove(page, DRAFT, front);
+    await remove(page, DRAFT, pending);
+    const interior = await upload(page, DRAFT, "interior.png");
+    review = await decidedReview(page, DRAFT);
+    await expectRefusal(await reorder(page, DRAFT, review.revision, review.order_revision, [interior, bmw]), 409, "photo_reference_required", [interior]);
+    expect(await ownerReview(page, DRAFT)).toMatchObject({ revision: review.revision, order_revision: review.order_revision });
+
+    // Unavailable: the review of this set could not run.
+    await resetApi(request, { galleryReview: true, galleryOutages: 1 });
+    const side = await upload(page, DRAFT, "side.png");
+    review = await decidedReview(page, DRAFT);
+    expect(review.items.map(({ status }: { status: string }) => status)).toEqual(["unavailable", "unavailable"]);
+    await expectRefusal(await reorder(page, DRAFT, review.revision, review.order_revision, [side, review.items[0].id]), 409, "photo_review_unavailable", [side]);
+    expect(await ownerReview(page, DRAFT)).toMatchObject({ revision: review.revision, order_revision: review.order_revision });
+  });
+
+  test("live edits: the last proposed photo of a live car cannot be removed, and both sets stay as they were", async ({ page, browser, baseURL }) => {
+    await signIn(page, SELLER_ACCOUNT, "en");
+    const guest = await browser.newContext({ baseURL });
+    const publicPhotos = async () => (await (await guest.request.get(`/api/listing/listings/${LIVE}`)).json()).photos;
+    const published = (await publicPhotos()) as { id: string }[];
+    expect(published.length).toBeGreaterThan(1);
+    for (const { id } of published.slice(1)) await remove(page, LIVE, id);
+    const before = await decidedReview(page, LIVE);
+    const publicBefore = await publicPhotos();
+    expect(before.items.map(({ id }: { id: string }) => id)).toEqual([published[0].id]);
+
+    await expectRefusal(await page.request.delete(`/api/listing/listings/${LIVE}/photos/${published[0].id}`), 409, "photo_required");
+    expect(await ownerReview(page, LIVE)).toEqual(before);
+    expect(await publicPhotos()).toEqual(publicBefore);
+
+    // With a new photo proposed, the old one may go; then the new one is the last and stays.
+    const side = await upload(page, LIVE, "side.png");
+    await remove(page, LIVE, published[0].id);
+    const proposed = await ownerReview(page, LIVE);
+    await expectRefusal(await page.request.delete(`/api/listing/listings/${LIVE}/photos/${side}`), 409, "photo_required");
+    expect(await ownerReview(page, LIVE)).toMatchObject({ revision: proposed.revision, order_revision: proposed.order_revision });
+    expect((await ownerReview(page, LIVE)).items.map(({ id }: { id: string }) => id)).toEqual([side]);
+    await guest.close();
   });
 });
