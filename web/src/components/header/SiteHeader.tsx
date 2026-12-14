@@ -1,3 +1,4 @@
+import { JustListedMenu } from "@/components/announcements/JustListedMenu";
 import { AccountMenu } from "./AccountMenu";
 import { HeaderWheel } from "./HeaderWheel";
 import { HomeLink } from "./HomeLink";
@@ -32,6 +33,7 @@ export function SiteHeader() {
         </HomeLink>
         <MainNav />
         <div className="ms-auto flex min-w-0 items-center gap-3 max-lg:gap-1">
+          <JustListedMenu />
           <LanguageSwitch />
           <NotificationBell />
           <AccountMenu />

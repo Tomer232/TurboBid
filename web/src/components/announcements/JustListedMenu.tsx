@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { CarFront, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,12 @@ import { PublicationSummary, publicationName } from "./PublicationSummary";
 import { ViewListingLink } from "./ViewListingLink";
 
 const MODES: AnnouncementMode[] = ["all", "matches", "mute"];
+
+// Under 700px the header row has no room for the words: the trigger is an icon the size of the
+// bell, with the count on its corner. Its accessible name still says "Just listed" and the count.
+const PHONE_TRIGGER = "max-md:size-10.5 max-md:px-0";
+const PHONE_COUNT =
+  "max-md:absolute max-md:-end-1 max-md:-top-1 max-md:min-w-4 max-md:rounded-sm max-md:bg-ink max-md:px-1 max-md:text-center max-md:text-surface-0";
 
 /** NEW-3: the pull-open "Just listed" list: first publications of the last 30 minutes that
  * are still live, for a visitor who arrived late or missed a banner, and the banner mode.
@@ -29,10 +35,16 @@ export function JustListedMenu() {
           type="button"
           variant="toolbar"
           size="sm"
+          className={PHONE_TRIGGER}
           aria-label={t("list_trigger", { count: state.entries.length })}
         >
-          {t("just_listed")}
-          {state.entries.length > 0 && <span className="number">{state.entries.length}</span>}
+          <CarFront size={20} strokeWidth={1.5} aria-hidden="true" className="md:hidden" />
+          <span className="max-md:hidden">{t("just_listed")}</span>
+          {state.entries.length > 0 && (
+            <span aria-hidden="true" className={`number ${PHONE_COUNT}`}>
+              {state.entries.length}
+            </span>
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="flex w-[min(420px,calc(100vw-24px))] flex-col gap-4">
