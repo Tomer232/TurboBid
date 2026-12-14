@@ -17,6 +17,15 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Batch 5 review and corrections
+
+The 059F Builder reported 1,756 local passes across listing and common at `cc880b246b9c4efd70dd2003b6761e53c46b9471`. The initial implementation had no failing baseline run. A clean merge preview with `442ec8d` produced tree `c2b172c915e32d032a59980756b51d434b4563b7`. Web matched batch 4 exactly. Services matched F exactly. Only the E fragment and web differed from F. The combined tree is a test candidate. Batch 4 remains the accepted base.
+
+- **Independent local run** · Archived the combined tree. Listing OpenAPI matched and all 78 fragments passed. Isolated Postgres with mocked providers passed 113 title, draft, start, race and 0037/0038 migration cases. Another 25 migration cases were deselected. One warning. Main `6eb15dd` and course `9c2c6ec` unchanged.
+- **F2 and F4** · In a second isolated database, a create and a successful resume left one receipt. After deletion the resume retry returned 201 with a different ID. Reusing the operation for a different plate after either 200 path also returned 201. The 201 replay control after deletion returned 404. A cleanup pass after advancing the clock 25 hours left all ten expired records. The cleaner only covers quota, sign-in challenges and return intents.
+- **F1, F3 and F5** · Updating just English after storing both descriptions overwrote Hebrew. The legacy input fills omitted languages before the draft handler assigns both columns. OpenAPI lacked the 200 response body for resume. DELETE 204 had no cache directive. Verify historic reads and submission of a complete draft across the populated upgrade. Both test servers stopped.
+- **Action** · One Opus 5.5 medium correction assignment from `cc880b2` using [the F brief](specs/059/f-private-drafts.md) at `6c973b1`. Keep the derived next step and one UUID. Disable new writes for rollback while retaining compatible reads and the competing-create check. Until the chat supports resume, the old form alone cannot continue an existing intake. Repeat these probes on the corrected combined revision before J2. No push, deployment or live calls.
+
 ### 14 December · Batch 4 accepted locally
 
 Local `integrate/demo-batch-4` points to `442ec8d3009b7cf63bf2ed59303cef30d1128413`. Web tree `9585e444249082b266dbff436b3ec69f0cb8ee0e`. Only web and the E fragment differ from `56ec905`, so the 44 independent title and migration checks still apply. Main `6eb15dd` and course `9c2c6ec` are unchanged.

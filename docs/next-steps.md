@@ -24,7 +24,7 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 | Owner | Remaining acceptance |
 |---|---|
 | 059E | Accepted locally at `442ec8d`. Preserve per-language edits and legacy titles through intake and promotion. Repeat the bilingual cases when the chat preview changes. |
-| 059F | Listing only. Implement [private intake](specs/059/f-private-drafts.md), migration 0038, disabled writes by default, contracts and fixtures. Check ownership, retries, competing creates, old clients and rollback. |
+| 059F | Corrections underway on `cc880b2`. [Private intake](specs/059/f-private-drafts.md) needs retry protection for both 200 responses, idle expiry, independent description edits, response contracts and a populated upgrade check. Leave new writes off. Recheck with batch 4 before J2. |
 | B server | Accepted locally at `a0878fb`. All four registration races, the same-subject control and the registry reader passed on `8b9a9f1`. The fresh database log recorded zero email constraint errors or fixture addresses. B4 remains deferred. |
 | B browser | Accepted `47d5915` and `e0f17a4` together on `c994fed`. Standard build, 135 unit and 62 Chromium checks passed. Keep one notice before both registration actions and retain the email description through 061G. |
 | F2 | Accepted locally at `114f598`. All 62 independent lifecycle, load, cleanup and replay checks passed. Preserve prompt shutdown during pruning. |

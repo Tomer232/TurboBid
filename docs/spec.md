@@ -18,7 +18,7 @@
 | # | User | System |
 |---|---|---|
 | 1 | Visitor enters a plate in chat or photographs the plate or licence. To sell, sign in with email or Google and confirm the car | Shows the registry preview and explains any rejection. Rechecks the car after sign-in before asking for confirmation |
-| 2 | Seller adds photos, mileage, price, optional reserve, duration and documents in chat. Reviews the automatic title and can edit either language | Saves progress privately. On submission stores the listing and emits `listing.created`. Files use S3 |
+| 2 | Seller adds photos, mileage, price, optional reserve, duration and documents in chat. Reviews the automatic title and can edit either language | Saves incomplete terms privately after confirmation. Keeps the same ID through review. Explicit submission emits `listing.created`. Files use S3 |
 | 3 | | Status `checking`. The worker reads each document, cross-checks it with the registry and sets the badges, then `live`, or `check_failed` with a reason (a licence VIN that differs from the registry blocks). The seller sees missing dates and can correct conflicting uploads |
 | 4 | Buyer browses, or describes the car they need | Ranks by trust. Featured cars show both badges beside price and time. Chat filters results. The logo returns to live auctions with filters cleared. Back preserves the buyer's exploration. |
 | 5 | Buyer asks about a live car | Chat stays on that car. A guest gets a private answer with sources or an explanation of what is missing. Publishing or contacting the seller requires sign-in and confirmation. The seller’s reply is labelled as their statement |
@@ -97,6 +97,7 @@ The web UI uses the Photo Finish design in Hebrew and English: cream paper, ink 
 |---|---|
 | `users`, `listings` | email, display_name; seller_id, plate, vin, status, mileage, starting_price, reserve_price, ends_at, rank_key, winner_id |
 | `user_identities`, `sign_in_challenges`, `return_intents` | Provider subject linked to one account, browser-bound nonce and one-use action with expiry |
+| `seller_drafts`, `seller_draft_operations` | Owner, car, known terms, deferred steps and revision. Operation IDs protect retries for 24 hours |
 | `registry_*` | Nightly copy of the vehicle, mileage, ownership, recall, model-spec and list-price datasets; changed rows are appended as history |
 | `documents` | id, listing_id, type, s3_key, issued_at |
 | `facts` | listing_id, source (registry, document or seller), field, value, source text, status. Registry facts copied at submission include owners, test mileage, fuel, drive technology, gearbox, engine, seats, airbags, safety systems and list price |
@@ -138,7 +139,7 @@ flowchart TB
 | 1 | Document reader | Sonnet (vision) | file → catalogue facts with quotes, then a transcript | Structured output validated in code; no private data or money in facts. Odometer photo read twice, kept only if both agree. Photo colour discrepancies prompt private review |
 | 2 | Ask about this car (LangGraph) | Sonnet, embeddings | question → quoted answer or "not provided" | Tools: `get_facts`, `search_chunks`, `ask_seller`. Quote check and private-data guard in code |
 | 3 | Find me a car | Sonnet, embeddings | description → ranked listings | Cache parsed filters and query vectors. Check sports models and trims against registry data before ranking live matches by relevance and trust |
-| 4 | Sell in chat | Sonnet (vision) | words or plate photo → draft fields | Typed values only, each validated in code; the form's own route creates the draft on the seller's click |
+| 4 | Sell in chat | Sonnet (vision) | words or plate photo → draft fields | Code validates values. The signed-in seller confirms the car to start or resume a private draft |
 | 5 | Evaluation judge | Sonnet, Nova backup | answer, sources → faithful? | 20 verdicts checked by hand; each records its model |
 
 - **Listing text.** Code builds both titles from registry facts. The model can draft descriptions independently. Code checks the numbers.
