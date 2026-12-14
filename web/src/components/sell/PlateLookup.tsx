@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useRef, useState, type FormEvent } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { TextField } from "@/components/form/TextField";
+import { ModelStatsPanel } from "@/components/listing/ModelStatsPanel";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import { lookUpPlate } from "@/lib/api/listing-browser";
@@ -33,6 +34,7 @@ function LookupResult({ result }: { result: PlateLookupOut }) {
         <p role="status">{t("sell.found")}</p>
         <RegistryCarCard car={result.car} />
         {registryHasNoMileage(result.car) && <MileageEvidenceWarning />}
+        <ModelStatsPanel car={result.car} stats={result.model_stats} />
       </>
     );
   }

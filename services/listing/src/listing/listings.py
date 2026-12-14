@@ -223,11 +223,12 @@ def detail_view(
     seller: User,
     viewer: User | None,
     now: datetime,
+    stale_days: int,
     winner: User | None = None,
 ) -> ListingDetailOut | SellerListingDetailOut:
     """One listing with its evidence: the seller's view for the seller (spec 006a V-1, V-2)."""
     photos = photo_refs(db, listing.id)
-    model_stats = listing_model_stats(db, listing.car)
+    model_stats = listing_model_stats(db, listing.car, stale_days)
     colour_check, refreshed_badges = _colour_detail(db, listing, photos, now)
     if viewer is not None and viewer.id == listing.seller_id:
         summary = seller_view(listing, seller, now, winner, photos=photos, badges=[])
@@ -769,6 +770,7 @@ def get_listing(
     viewer: OptionalUser,
     db: DB,
     clock: Clock,
+    request: Request,
 ) -> ListingDetailOut | SellerListingDetailOut:
     """Read one public auction's car card, badge reasons and coverage, and registry date.
 
@@ -788,7 +790,8 @@ def get_listing(
         db.refresh(listing, with_for_update={"read": True})
     if listing.status not in PUBLIC_STATUSES and not is_seller:
         raise ProblemError(404, "listing_not_found", "No such listing.")
-    return detail_view(db, listing, seller, viewer, clock(), winner_of(db, listing))
+    stale_days = request.app.state.settings.registry_stale_days
+    return detail_view(db, listing, seller, viewer, clock(), stale_days, winner_of(db, listing))
 
 
 PageNo = Annotated[int, Query(ge=1, le=10_000)]

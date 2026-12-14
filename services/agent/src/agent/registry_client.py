@@ -4,7 +4,10 @@ reads from another service. `200` is the row, `404 no_stats` means the model has
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, fields
+from datetime import date
+from typing import Any
 
 import httpx
 from tb_common.request_id import REQUEST_ID_HEADER, get_request_id, new_request_id
@@ -23,14 +26,44 @@ class RegistryUnavailable(RuntimeError):
 
 @dataclass(frozen=True)
 class ModelStatsRow:
+    """Spec 060: one model key's published comparison. A withheld figure is None."""
+
     make_code: str
     model_code: str
     year: int
+    revision: uuid.UUID
+    commercial_name: str
+    model_type: str
     car_count: int
-    recall_campaigns: int
+    variant_car_count: int | None
+    data_date: date
+    previous_data_date: date | None
+    car_count_change: int | None
+    km_reading_count: int
+    no_test_count: int
+    mileage_withheld_reason: str | None
     median_last_test_km: int | None
-    leasing_or_rental_share: float | None
+    median_test_age_months: float | None
+    timeline_count: int
     median_owner_count: float | None
+    mileage_row_count: int
+    leasing_or_rental_count: int | None
+    leasing_or_rental_share: float | None
+    open_recall_vehicles: int
+    recall_campaigns: int
+    colour_code: str | None
+    colour_count: int | None
+    colour_recognized: int
+
+    @classmethod
+    def from_json(cls, body: dict[str, Any]) -> ModelStatsRow:
+        """Fields this service does not use (such as `fresh_until`) are ignored."""
+        values = {f.name: body[f.name] for f in fields(cls)}
+        for name in ("data_date", "previous_data_date"):
+            if values[name] is not None:
+                values[name] = date.fromisoformat(values[name])
+        values["revision"] = uuid.UUID(values["revision"])
+        return cls(**values)
 
 
 class RegistryClient:
@@ -57,8 +90,8 @@ class RegistryClient:
             log.warning("model stats request failed", extra={"status": response.status_code})
             raise RegistryUnavailable(f"model-stats returned {response.status_code}")
         try:
-            return ModelStatsRow(**response.json())
-        except (ValueError, TypeError) as exc:
+            return ModelStatsRow.from_json(response.json())
+        except (ValueError, TypeError, KeyError) as exc:
             raise RegistryUnavailable("model-stats returned an unexpected body") from exc
 
 

@@ -84,7 +84,7 @@ The web UI uses the Photo Finish design in Hebrew and English: cream paper, ink 
 |---|---|
 | Errors | RFC 9457 `problem+json` with a stable `code` on every service |
 | A dependency is down | Checks retry 3 times, then `check_failed`, retryable by the seller. Q&A returns `503` with `Retry-After` |
-| Registry | Read from a local copy, never live. A failed nightly load keeps yesterday's copy; listings show the data date |
+| Registry | Local copy with dated model comparisons after seller lookup and on listings. Failed nightly loads keep the last good comparisons |
 | Duplicates and races | SQS handlers are idempotent; 3 failures send a message to the DLQ. Row lock on the listing: one of two equal bids wins |
 | Languages | Hebrew (right to left) and English everywhere: pages, emails, badge reasons, answers. Services return codes; the UI renders text |
 | Latency (p95) | Plate lookup 300 ms; checks 90 s for 5 documents; Q&A 8 s; bid 500 ms |

@@ -196,3 +196,43 @@ describe("a car with no registry mileage (spec 022 MU-10, L-14)", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 });
+
+describe("the model's registry comparison after a lookup (spec 060 RI-5, AC4)", () => {
+  it("AC4: follows the registry card, scoped to the model, from the lookup's own answer", async () => {
+    const fetchMock = stubRegistry();
+    renderLookup();
+    typePlate(PLATES.ok);
+    await pauseTyping();
+
+    const card = screen.getByRole("region", { name: "From the registry" });
+    const panel = screen.getByRole("region", { name: "About the 2019 Mazda 3 in Israel" });
+    expect(card.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(panel).toHaveTextContent("From 4,402 of 4,821 cars with a valid reading");
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(listingFormShown()).toBe(true);
+  });
+
+  it("AC2, AC4: a young model gets the coverage reason in Hebrew, not a median", async () => {
+    stubRegistry();
+    renderLookup("he");
+    typePlate(NEVER_TESTED_PLATE);
+    await pauseTyping();
+
+    const panel = screen.getByTestId("model-stats");
+    expect(panel).toHaveTextContent("מעט מדי קריאות לחציון");
+    expect(panel).toHaveTextContent("8 מתוך 239");
+    expect(listingFormShown()).toBe(true);
+  });
+
+  it("RI-5: no panel for a personal import, and the panel clears when the plate changes", async () => {
+    stubRegistry();
+    renderLookup();
+    typePlate(PLATES.ok);
+    await pauseTyping();
+    expect(screen.getByTestId("model-stats")).toBeInTheDocument();
+
+    typePlate(PLATES.ok_personal_import);
+    await pauseTyping();
+    expect(screen.queryByTestId("model-stats")).not.toBeInTheDocument();
+  });
+});

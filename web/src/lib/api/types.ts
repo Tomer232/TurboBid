@@ -57,6 +57,8 @@ export interface PlateLookupOut {
   outcome: LookupOutcome;
   plate: string;
   car: CarCard | PersonalImportCard | null;
+  /** Spec 060: about the car's model, not this car. Absent from an older listing-service. */
+  model_stats?: ModelStatsOut | null;
 }
 
 /** 051 A5: the three groups of the Seller shield, each drawn as one stroke. */
@@ -193,15 +195,46 @@ export interface ListingOut extends ListingFields {
   badges: BadgeColourOut[];
 }
 
-/** MS-1 (spec 016): registry figures for every car of the listing's model and year, never
- * about this car. Optional until listing-service sends it (016a). */
+/** Spec 060 RI-2: a registry colour family, named by the `colours` catalogue. */
+export type ColourFamily =
+  | "white" | "black" | "grey" | "silver" | "blue" | "red" | "green"
+  | "brown" | "beige" | "yellow" | "orange" | "gold" | "purple";
+
+/** Spec 060 RI-2: why both mileage medians are withheld. */
+export type MileageWithheldReason = "too_few_readings" | "insufficient_comparable_readings";
+
+/** MS-1 (spec 016), spec 060 RI-4: the car's Israeli registration cohort (one make, model
+ * type, commercial name and manufacture year, first registered that year), never this car.
+ * A withheld figure is null; its denominator is always there. */
 export interface ModelStatsOut {
+  commercial_name: string;
+  model_type: string;
+  year: number;
   car_count: number;
-  recall_campaigns: number;
-  median_last_test_km: number | null;
-  leasing_or_rental_share: number | null;
-  median_owner_count: number | null;
+  /** Cars of this exact model code; null under 30. */
+  variant_car_count: number | null;
+  /** The registry load date the figures come from (YYYY-MM-DD). */
+  data_date: string;
   built_at: string;
+  previous_data_date: string | null;
+  car_count_change: number | null;
+  km_reading_count: number;
+  no_test_count: number;
+  km_unavailable_count: number;
+  mileage_withheld_reason: MileageWithheldReason | null;
+  median_last_test_km: number | null;
+  median_test_age_months: number | null;
+  timeline_count: number;
+  /** Median recorded ownership periods (start months, dealers included), not owners. */
+  median_owner_count: number | null;
+  mileage_row_count: number;
+  leasing_or_rental_count: number | null;
+  leasing_or_rental_share: number | null;
+  open_recall_vehicles: number;
+  recall_campaigns: number;
+  colour_code: ColourFamily | null;
+  colour_count: number | null;
+  colour_recognized: number;
 }
 
 export type ColourSource = "photos" | "licence" | "registry";
@@ -708,6 +741,8 @@ export interface SellTurnOut {
   missing: RequiredSellField[];
   problems: SellProblem[];
   ready: boolean;
+  /** Spec 060: for a new car only; about the car's model, not this car. */
+  model_stats?: ModelStatsOut | null;
 }
 
 /** SL-9: the plate read from a photo, digits only, or null when none could be read. */

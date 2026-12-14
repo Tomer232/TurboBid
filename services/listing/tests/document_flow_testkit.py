@@ -38,6 +38,11 @@ def migrated_agent_database() -> str:
 
 def through_http(app_client: TestClient) -> ServiceClient:
     """A worker ServiceClient whose requests go to an in-process app, without retries."""
+    return ServiceClient("http://testserver", transport=in_process(app_client), retries=0)
+
+
+def in_process(app_client: TestClient) -> httpx.MockTransport:
+    """An httpx transport that hands each request to an in-process app."""
 
     def send(request: httpx.Request) -> httpx.Response:
         response = app_client.request(
@@ -50,7 +55,7 @@ def through_http(app_client: TestClient) -> ServiceClient:
             response.status_code, content=response.content, headers=response.headers
         )
 
-    return ServiceClient("http://testserver", transport=httpx.MockTransport(send), retries=0)
+    return httpx.MockTransport(send)
 
 
 @contextmanager

@@ -22,6 +22,8 @@ export function createFormats(locale: Locale) {
     number: (value: number) => format.number(value),
     /** A share from 0 to 1, as a whole percentage. */
     percent: (share: number) => format.number(share, { style: "percent", maximumFractionDigits: 0 }),
+    /** A change, with its sign: "+2", "-3" (spec 060). */
+    signed: (value: number) => format.number(value, { signDisplay: "exceptZero" }),
     twoDigits: (value: number) => format.number(value, { minimumIntegerDigits: 2 }),
     date: (iso: string) => format.dateTime(new Date(iso), NUMERIC_DATE),
     /** A date known only to its month, such as an ownership month (051 C-3). */

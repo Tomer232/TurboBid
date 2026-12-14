@@ -34,7 +34,7 @@ def test_ac1_the_answer_request_holds_car_documents_only(listing_id: str, db: Se
     listing = db.get(Listing, uuid.UUID(listing_id))
     question = Question(id=uuid.uuid4(), text="Was it serviced?", language="en")
 
-    sent = answer_request(db, listing, question).model_dump(mode="json")
+    sent = answer_request(db, listing, question, stale_days=3).model_dump(mode="json")
 
     assert sent["listing"]["document_revisions"] == {evidence.invoice: None}
     document_facts = [fact for fact in sent["facts"] if fact["source"] == "document"]

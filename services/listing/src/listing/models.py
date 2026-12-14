@@ -1124,10 +1124,17 @@ class LoadRun(Base):
     error: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Spec 060 RI-3: whether this run published model comparisons, and why not.
+    model_stats: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class ModelStats(Base):
-    """registry.model_stats: per-model statistics rebuilt after each load (G-13)."""
+    """registry.model_stats: the current published comparison for each model key (G-13, 060).
+
+    One row per (make, model code, year) that maps to exactly one published cohort. The
+    figures are the cohort's; `variant_car_count` is the key's own share of it. A row without
+    `data_date` was built before spec 060 and is never served.
+    """
 
     __tablename__ = "model_stats"
     __table_args__ = ({"schema": REGISTRY_SCHEMA},)
@@ -1139,5 +1146,79 @@ class ModelStats(Base):
     recall_campaigns: Mapped[int] = mapped_column(Integer)
     median_last_test_km: Mapped[int | None] = mapped_column(Integer)
     leasing_or_rental_share: Mapped[float | None] = mapped_column(Float)
+    # Spec 060: the median of recorded ownership periods, kept under its legacy name.
     median_owner_count: Mapped[float | None] = mapped_column(Float)
     built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    commercial_name: Mapped[str | None] = mapped_column(Text)
+    model_type: Mapped[str | None] = mapped_column(Text)
+    variant_car_count: Mapped[int | None] = mapped_column(Integer)
+    data_date: Mapped[date | None] = mapped_column(Date)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    previous_data_date: Mapped[date | None] = mapped_column(Date)
+    car_count_change: Mapped[int | None] = mapped_column(Integer)
+    km_reading_count: Mapped[int | None] = mapped_column(Integer)
+    no_test_count: Mapped[int | None] = mapped_column(Integer)
+    mileage_withheld_reason: Mapped[str | None] = mapped_column(Text)
+    median_test_age_months: Mapped[float | None] = mapped_column(Float)
+    timeline_count: Mapped[int | None] = mapped_column(Integer)
+    mileage_row_count: Mapped[int | None] = mapped_column(Integer)
+    leasing_or_rental_count: Mapped[int | None] = mapped_column(Integer)
+    open_recall_vehicles: Mapped[int | None] = mapped_column(Integer)
+    colour_code: Mapped[str | None] = mapped_column(Text)
+    colour_count: Mapped[int | None] = mapped_column(Integer)
+    colour_recognized: Mapped[int | None] = mapped_column(Integer)
+
+
+class ModelStatsPublication(Base):
+    """registry.model_stats_publications: one row per published registry load date (060)."""
+
+    __tablename__ = "model_stats_publications"
+    __table_args__ = ({"schema": REGISTRY_SCHEMA},)
+
+    data_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    cohort_count: Mapped[int] = mapped_column(Integer)
+    variant_key_count: Mapped[int] = mapped_column(Integer)
+
+
+class ModelCohortHistory(Base):
+    """registry.model_cohort_history: each published cohort's figures by load date (060 RI-3).
+
+    Aggregates only: no plate, VIN or any other identifier of a car.
+    """
+
+    __tablename__ = "model_cohort_history"
+    __table_args__ = (
+        CheckConstraint("car_count >= 30", name="min_cars"),
+        CheckConstraint(
+            "mileage_withheld_reason IS NULL OR mileage_withheld_reason IN "
+            "('too_few_readings', 'insufficient_comparable_readings')",
+            name="mileage_withheld_reason",
+        ),
+        {"schema": REGISTRY_SCHEMA},
+    )
+
+    data_date: Mapped[date] = mapped_column(
+        Date, ForeignKey(f"{REGISTRY_SCHEMA}.model_stats_publications.data_date"), primary_key=True
+    )
+    make_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    model_type: Mapped[str] = mapped_column(Text, primary_key=True)
+    commercial_name: Mapped[str] = mapped_column(Text, primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    car_count: Mapped[int] = mapped_column(Integer)
+    km_reading_count: Mapped[int] = mapped_column(Integer)
+    no_test_count: Mapped[int] = mapped_column(Integer)
+    mileage_withheld_reason: Mapped[str | None] = mapped_column(Text)
+    median_last_test_km: Mapped[int | None] = mapped_column(Integer)
+    median_test_age_months: Mapped[float | None] = mapped_column(Float)
+    timeline_count: Mapped[int] = mapped_column(Integer)
+    median_owner_count: Mapped[float | None] = mapped_column(Float)
+    mileage_row_count: Mapped[int] = mapped_column(Integer)
+    leasing_or_rental_count: Mapped[int | None] = mapped_column(Integer)
+    open_recall_vehicles: Mapped[int] = mapped_column(Integer)
+    recall_campaigns: Mapped[int] = mapped_column(Integer)
+    colour_code: Mapped[str | None] = mapped_column(Text)
+    colour_count: Mapped[int | None] = mapped_column(Integer)
+    colour_recognized: Mapped[int] = mapped_column(Integer)

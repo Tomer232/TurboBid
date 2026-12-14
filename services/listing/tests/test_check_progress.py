@@ -7,8 +7,10 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from comparison_testkit import add_published_stats
 from fastapi.testclient import TestClient
 from listing.models import Document, Listing, ModelStats
+from listing.registry import today_utc
 from listing.schemas import ListingDocumentOut
 from listing_testkit import (
     add_document,
@@ -18,7 +20,7 @@ from listing_testkit import (
     sign_up,
     transition,
 )
-from sqlalchemy import update
+from sqlalchemy import delete, event, update
 from sqlalchemy.orm import Session
 
 STUCK_CHECKING = "/internal/v1/listings/stuck-checking"
@@ -146,60 +148,98 @@ def drop_model_key(db: Session, listing_id: str) -> None:
     db.commit()
 
 
-def add_model_stats(db: Session, year: int = 2019) -> datetime:
-    built_at = datetime(2026, 12, 5, 3, 0, tzinfo=UTC)
+def add_legacy_model_stats(db: Session) -> None:
+    """A row as spec 016 built it, before spec 060: no cohort and no data date."""
     db.add(
         ModelStats(
-            **MODEL_KEY | {"year": year},
+            **MODEL_KEY,
             car_count=1234,
             recall_campaigns=2,
             median_last_test_km=61000,
             leasing_or_rental_share=0.25,
             median_owner_count=1.5,
-            built_at=built_at,
+            built_at=datetime(2026, 12, 5, 3, 0, tzinfo=UTC),
         )
     )
     db.commit()
-    return built_at
 
 
-def test_016_ac4_both_views_carry_the_model_statistics(client, make_client, add_vehicle, db):
-    """AC-4 / MS-1: a listing whose model key has statistics carries them, public and seller."""
+def test_016_ac4_060_ac4_both_views_carry_the_comparison(client, make_client, add_vehicle, engine):
+    """AC-4 / MS-1, spec 060 RI-4: a listing whose model key has a current publication
+    carries it, public and seller, with denominators; a variant under 30 shows no count."""
     add_vehicle()
     sign_up(client)
-    built_at = add_model_stats(db)
+    published = add_published_stats(engine, today_utc(), variant_car_count=12)
     listing_id = make_live(client)["id"]
-    expected = {
-        "car_count": 1234,
-        "recall_campaigns": 2,
-        "median_last_test_km": 61000,
-        "leasing_or_rental_share": 0.25,
-        "median_owner_count": 1.5,
-    }
     for viewer in (client, make_client()):
         stats = viewer.get(f"/api/v1/listings/{listing_id}").json()["model_stats"]
-        assert datetime.fromisoformat(stats.pop("built_at")) == built_at
-        assert stats == expected
+        assert datetime.fromisoformat(stats.pop("built_at")) == published["built_at"]
+        assert stats["data_date"] == today_utc().isoformat()
+        assert stats["variant_car_count"] is None
+        assert (stats["commercial_name"], stats["car_count"]) == ("COROLLA", 1234)
+        assert stats["km_unavailable_count"] == 1234 - 1100 - 20
+        assert (stats["leasing_or_rental_count"], stats["mileage_row_count"]) == (287, 1150)
+        assert (stats["colour_code"], stats["colour_count"], stats["colour_recognized"]) == (
+            "white",
+            500,
+            1200,
+        )
 
 
-def test_016_ac4_a_model_without_statistics_has_null(client, make_client, add_vehicle, db):
+def test_016_ac4_a_model_without_statistics_has_null(client, make_client, add_vehicle, engine):
     """AC-4 / MS-1: another year of the model has no statistics: null in both views."""
     add_vehicle()
     sign_up(client)
-    add_model_stats(db, year=2018)
+    add_published_stats(engine, today_utc(), year=2018)
     listing_id = make_live(client)["id"]
     for viewer in (client, make_client()):
         assert viewer.get(f"/api/v1/listings/{listing_id}").json()["model_stats"] is None
 
 
-def test_016_ac4_a_car_without_a_model_key_has_null(client, add_vehicle, db):
+def test_016_ac4_a_car_without_a_model_key_has_null(client, add_vehicle, db, engine):
     """AC-4 / MS-1: a personal import has no model key, so no statistics."""
     add_vehicle()
     sign_up(client)
-    add_model_stats(db)
+    add_published_stats(engine, today_utc())
     listing_id = make_live(client)["id"]
     drop_model_key(db, listing_id)
     assert client.get(f"/api/v1/listings/{listing_id}").json()["model_stats"] is None
+
+
+def test_060_ac4_legacy_and_expired_rows_are_withheld(client, add_vehicle, db, engine):
+    """Spec 060 RI-4 (revises 016 AC-4): a pre-060 row and a publication older than the
+    stale-days policy both read as no statistics, never as fresh ones."""
+    add_vehicle()
+    sign_up(client)
+    listing_id = make_live(client)["id"]
+    add_legacy_model_stats(db)
+    assert client.get(f"/api/v1/listings/{listing_id}").json()["model_stats"] is None
+    db.execute(delete(ModelStats))
+    db.commit()
+    add_published_stats(engine, today_utc() - timedelta(days=4))
+    assert client.get(f"/api/v1/listings/{listing_id}").json()["model_stats"] is None
+
+
+def test_060_ac5_detail_read_makes_one_stats_lookup(client, make_client, add_vehicle, engine):
+    """AC5: a detail read touches registry.model_stats once, by primary key, and never the
+    aggregate history."""
+    add_vehicle()
+    sign_up(client)
+    add_published_stats(engine, today_utc())
+    listing_id = make_live(client)["id"]
+    statements: list[str] = []
+
+    def record(conn, cursor, statement, *args) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        assert make_client().get(f"/api/v1/listings/{listing_id}").json()["model_stats"]
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    stats_reads = [s for s in statements if "registry.model_stats" in s]
+    assert len(stats_reads) == 1 and "WHERE registry.model_stats.make_code" in stats_reads[0]
+    assert not [s for s in statements if "model_cohort_history" in s]
 
 
 # ---------- MS-3's input: the internal listing carries its model key ----------

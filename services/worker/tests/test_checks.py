@@ -38,7 +38,7 @@ from worker.listing_client import ListingClient
 from worker.messages import InvalidPayload, Message
 from worker.service_client import ServiceClient, ServiceUnavailable
 from worker.visibility import EXTEND_TO_SECONDS
-from worker_testkit import LISTING_ID, OTHER_ID, event, poll_and_wait, problem
+from worker_testkit import LISTING_ID, MODEL_KEY, OTHER_ID, event, poll_and_wait, problem
 
 DOC_A = "a1a1a1a1-0000-4000-8000-000000000001"
 DOC_B = "b2b2b2b2-0000-4000-8000-000000000002"
@@ -911,6 +911,44 @@ def test_016_ac5_failing_listing_still_refreshes_then_raises(services, check_dep
         run("badges.reevaluate", check_deps)
 
     assert services.calls_to("refresh_model_stats") == ["refresh_model_stats"]
+
+
+def refresh_body(services) -> dict:
+    (request,) = [r for r in services.requests if r.url.path.endswith("/model-stats/refresh")]
+    return json.loads(request.content)
+
+
+def test_060_refresh_sends_each_live_model_key_once(services, check_deps):
+    """060 RI-5: the nightly refresh carries the live listings' model keys, a shared key once,
+    so a model that qualifies again gets its chunk back without a new listing.live."""
+    services.live_ids = [LISTING_ID, OTHER_ID, THIRD_ID]
+    services.status = "live"
+
+    run("badges.reevaluate", check_deps)
+
+    assert refresh_body(services) == {"live_keys": [MODEL_KEY]}
+
+
+def test_060_refresh_leaves_out_unreadable_and_no_longer_live_listings(services, check_deps):
+    """060 RI-5: a listing that cannot be read, has ended, or has no model key adds no key;
+    the stored chunks are still refreshed."""
+    services.live_ids = [LISTING_ID, OTHER_ID, THIRD_ID]
+    other_key = {"make_code": "0999", "model_code": "0001", "year": 2021}
+
+    def get_listing(request: httpx.Request) -> httpx.Response:
+        listing_id = request.url.path.rsplit("/", 1)[1]
+        if listing_id == OTHER_ID:
+            return problem(503, "service_unavailable")
+        body = {"id": listing_id, "status": "live", "plate": PLATE, "model_key": other_key}
+        if listing_id == THIRD_ID:
+            body |= {"status": "ended", "model_key": MODEL_KEY}
+        return httpx.Response(200, json=body)
+
+    services.overrides["get_listing"] = get_listing
+    with contextlib.suppress(ReevaluateFailed, ServiceUnavailable):
+        run("badges.reevaluate", check_deps)
+
+    assert refresh_body(services) == {"live_keys": [other_key]}
 
 
 # ---------- spec 016: a check that finishes after it timed out (NF-8) ----------
