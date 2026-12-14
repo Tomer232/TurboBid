@@ -8,7 +8,8 @@ import uuid
 
 from fastapi import APIRouter, Request, Response
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 from tb_common.request_id import get_request_id
@@ -44,6 +45,27 @@ USER_CREATED = "user.created"
 GOOGLE_SIGN_IN_HEADER = "X-Google-Sign-In"
 
 
+def register_user(
+    db: Session, *, email: str, display_name: str, password_hash: str | None, locale: str
+) -> User | None:
+    """Inserts a new user, or returns None when the address is taken, including by a
+    registration that committed after the caller's own check. A taken address is an
+    expected answer, so it is settled in the insert rather than raised as a database error,
+    which the server would log with the address in it."""
+    return db.scalar(
+        insert(User)
+        .values(
+            id=uuid.uuid4(),
+            email=email,
+            display_name=display_name,
+            password_hash=password_hash,
+            locale=locale,
+        )
+        .on_conflict_do_nothing(index_elements=[User.email])
+        .returning(User)
+    )
+
+
 def user_out(user: User) -> UserOut:
     return UserOut(
         id=user.id, display_name=user.display_name, locale=user.locale, created_at=user.created_at
@@ -58,27 +80,26 @@ def user_out(user: User) -> UserOut:
 )
 def sign_up(body: SignUpIn, request: Request, response: Response, db: DB) -> UserOut:
     if db.scalar(select(User.id).where(User.email == body.email)) is not None:
-        raise ProblemError(409, "email_taken", "An account with this email exists.")
-    user = User(
-        id=uuid.uuid4(),
+        raise _email_taken()
+    user = register_user(
+        db,
         email=body.email,
         display_name=body.display_name,
         password_hash=hash_password(body.password),
         locale=body.locale,
     )
-    db.add(user)
+    if user is None:  # the address was taken since the check above
+        raise _email_taken()
     # Spec 009 NA-1: the worker subscribes the new address to email notifications.
     add_event(db, USER_CREATED, {"user_id": str(user.id), "request_id": get_request_id()}, utcnow())
-    try:
-        db.flush()  # the address may have been taken since the check above
-        claim_return_intent(db, request, user.id)
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise ProblemError(409, "email_taken", "An account with this email exists.") from exc
-    db.refresh(user)
+    claim_return_intent(db, request, user.id)
+    db.commit()
     set_session_cookie(request, response, user.id)
     return user_out(user)
+
+
+def _email_taken() -> ProblemError:
+    return ProblemError(409, "email_taken", "An account with this email exists.")
 
 
 @router.post(
