@@ -3,7 +3,8 @@
 Guest quota rows (056 Demo A) are kept for the rolling hour plus an hour of slack, so no
 limit loses a row it still counts. Sign-in challenges and return intents (056 Demo B) hold
 nonce hashes and a guest's unsent text, so they go as soon as they expire; until then the
-routes already refuse them from their expiry instant, deleted or not.
+routes already refuse them from their expiry instant, deleted or not. Seller draft receipts
+(059F) go once their 24-hour replay window ends, also for an owner who never comes back.
 
 A background task the app runs for its whole life deletes them, whether or not visitors
 arrive. Its first pass runs at startup, so rows left over from downtime go at once. A
@@ -24,11 +25,12 @@ from contextlib import suppress
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, delete, select
+from sqlalchemy import ColumnElement, delete, select, tuple_
 from sqlalchemy.orm import InstrumentedAttribute, Session, sessionmaker
 
-from listing.models import GuestQuotaEvent, ReturnIntent, SignInChallenge
+from listing.models import GuestQuotaEvent, ReturnIntent, SellerDraftOperation, SignInChallenge
 from listing.rate_limit import RATE_LIMIT_WINDOW
+from listing.seller_draft_operations import expired as receipt_expired
 
 log = logging.getLogger("listing.expired_rows")
 
@@ -36,27 +38,24 @@ RETENTION = RATE_LIMIT_WINDOW + timedelta(hours=1)
 CLEANUP_BATCH = 200
 CLEANUP_INTERVAL_SECONDS = 10 * 60
 
-# Each table's primary key, and when one of its rows has expired.
-EXPIRING_ROWS: tuple[
-    tuple[InstrumentedAttribute[Any], Callable[[datetime], ColumnElement[bool]]], ...
-] = (
-    (GuestQuotaEvent.id, lambda now: GuestQuotaEvent.created_at < now - RETENTION),
-    (SignInChallenge.id, lambda now: SignInChallenge.expires_at <= now),
-    (ReturnIntent.handle_hash, lambda now: ReturnIntent.expires_at <= now),
+PrimaryKey = tuple[InstrumentedAttribute[Any], ...]
+
+# Each table's whole primary key, and when one of its rows has expired.
+EXPIRING_ROWS: tuple[tuple[PrimaryKey, Callable[[datetime], ColumnElement[bool]]], ...] = (
+    ((GuestQuotaEvent.id,), lambda now: GuestQuotaEvent.created_at < now - RETENTION),
+    ((SignInChallenge.id,), lambda now: SignInChallenge.expires_at <= now),
+    ((ReturnIntent.handle_hash,), lambda now: ReturnIntent.expires_at <= now),
+    ((SellerDraftOperation.owner_id, SellerDraftOperation.operation_id), receipt_expired),
 )
 
 
-def forget_expired_batch(
-    db: Session,
-    key: InstrumentedAttribute[Any],
-    expired: ColumnElement[bool],
-) -> int:
+def forget_expired_batch(db: Session, key: PrimaryKey, expired: ColumnElement[bool]) -> int:
     """Delete at most one batch of one table's expired rows and return how many went.
     Rows another cleaner has locked are skipped rather than waited for."""
-    batch = select(key).where(expired).limit(CLEANUP_BATCH).with_for_update(skip_locked=True)
+    batch = select(*key).where(expired).limit(CLEANUP_BATCH).with_for_update(skip_locked=True)
     result = db.execute(
-        delete(key.class_)
-        .where(key.in_(batch.scalar_subquery()))
+        delete(key[0].class_)
+        .where(tuple_(*key).in_(batch))
         .execution_options(synchronize_session=False)
     )
     return result.rowcount

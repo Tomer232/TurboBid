@@ -2416,6 +2416,52 @@
         "title": "DocumentReadingIn",
         "type": "object"
       },
+      "DraftDescriptionIn": {
+        "additionalProperties": false,
+        "description": "059F PD-3: only the languages sent change; the other keeps its saved text. A first\ndescription, or an empty language, takes the other language's text, as on the sell form\n(LS-6).",
+        "properties": {
+          "en": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "title": "DraftDescriptionIn",
+        "type": "object"
+      },
+      "DraftTitleSources": {
+        "properties": {
+          "en": {
+            "enum": [
+              "automatic",
+              "manual"
+            ],
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "enum": [
+              "automatic",
+              "manual"
+            ],
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "required": [
+          "he",
+          "en"
+        ],
+        "title": "DraftTitleSources",
+        "type": "object"
+      },
       "DriveTechnology": {
         "enum": [
           "conventional",
@@ -3561,6 +3607,39 @@
           "duration"
         ],
         "title": "ListingCreateIn",
+        "type": "object"
+      },
+      "ListingDestinationOut": {
+        "description": "The seller's own listing that a draft became, or that already covers this car.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "listing",
+            "default": "listing",
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "checking",
+              "live",
+              "check_failed",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "ListingDestinationOut",
         "type": "object"
       },
       "ListingDetailOut": {
@@ -6999,6 +7078,466 @@
         "title": "SellDraft",
         "type": "object"
       },
+      "SellDraftOut": {
+        "description": "PD-4: the owner's private draft. Never shown to anyone else.",
+        "properties": {
+          "car": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarCard"
+              },
+              {
+                "$ref": "#/components/schemas/PersonalImportCard"
+              }
+            ],
+            "description": "The registry card, without the VIN",
+            "title": "Car"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deferred_steps": {
+            "description": "Steps the seller chose Later for",
+            "items": {
+              "enum": [
+                "photos",
+                "mileage",
+                "starting_price",
+                "reserve_price",
+                "duration",
+                "documents"
+              ],
+              "type": "string"
+            },
+            "title": "Deferred Steps",
+            "type": "array"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalizedText"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the seller writes one"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "intake",
+            "default": "intake",
+            "title": "Kind",
+            "type": "string"
+          },
+          "missing": {
+            "description": "Terms a listing still needs",
+            "items": {
+              "enum": [
+                "mileage",
+                "starting_price",
+                "duration",
+                "custom_ends_at"
+              ],
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "next_step": {
+            "description": "The first step neither done nor deferred; review when none is left",
+            "enum": [
+              "photos",
+              "mileage",
+              "starting_price",
+              "reserve_price",
+              "duration",
+              "documents",
+              "review"
+            ],
+            "title": "Next Step",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "saved_at": {
+            "format": "date-time",
+            "title": "Saved At",
+            "type": "string"
+          },
+          "server_time": {
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          },
+          "state": {
+            "const": "open",
+            "default": "open",
+            "title": "State",
+            "type": "string"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/SellDraftTerms"
+          },
+          "title": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "title_automatic": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "title_source": {
+            "$ref": "#/components/schemas/DraftTitleSources"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "car",
+          "title",
+          "title_source",
+          "title_automatic",
+          "terms",
+          "description",
+          "deferred_steps",
+          "missing",
+          "next_step",
+          "created_at",
+          "saved_at",
+          "server_time"
+        ],
+        "title": "SellDraftOut",
+        "type": "object"
+      },
+      "SellDraftPage": {
+        "properties": {
+          "items": {
+            "description": "Newest change first",
+            "items": {
+              "$ref": "#/components/schemas/SellDraftSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "SellDraftPage",
+        "type": "object"
+      },
+      "SellDraftPatchIn": {
+        "additionalProperties": false,
+        "description": "PD-3: only the fields sent change. Null clears a value; plate and owner never change.",
+        "properties": {
+          "custom_ends_at": {
+            "anyOf": [
+              {
+                "description": "UTC; 10 minutes to 30 days ahead. Only with duration `custom` (LS-9)",
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Ends At"
+          },
+          "deferred_steps": {
+            "anyOf": [
+              {
+                "description": "Replaces the set",
+                "items": {
+                  "enum": [
+                    "photos",
+                    "mileage",
+                    "starting_price",
+                    "reserve_price",
+                    "duration",
+                    "documents"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deferred Steps"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftDescriptionIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Per language; null clears both"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "enum": [
+                  "10m",
+                  "1h",
+                  "24h",
+                  "7d",
+                  "30d",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "mileage": {
+            "anyOf": [
+              {
+                "maximum": 999999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mileage"
+          },
+          "operation_id": {
+            "description": "New for each change; reused on retry",
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "reserve_price": {
+            "anyOf": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Price"
+          },
+          "starting_price": {
+            "anyOf": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starting Price"
+          },
+          "title_overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleOverridesIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Per language; null for one language restores the automatic"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "operation_id"
+        ],
+        "title": "SellDraftPatchIn",
+        "type": "object"
+      },
+      "SellDraftStartIn": {
+        "additionalProperties": false,
+        "properties": {
+          "operation_id": {
+            "description": "New for each Sell this car; reused on retry",
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "plate": {
+            "description": "7 or 8 digits; dashes and spaces are ignored",
+            "title": "Plate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plate",
+          "operation_id"
+        ],
+        "title": "SellDraftStartIn",
+        "type": "object"
+      },
+      "SellDraftSummary": {
+        "properties": {
+          "car_name": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "enum": [
+                "mileage",
+                "starting_price",
+                "duration",
+                "custom_ends_at"
+              ],
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "next_step": {
+            "enum": [
+              "photos",
+              "mileage",
+              "starting_price",
+              "reserve_price",
+              "duration",
+              "documents",
+              "review"
+            ],
+            "title": "Next Step",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "saved_at": {
+            "format": "date-time",
+            "title": "Saved At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "car_name",
+          "revision",
+          "saved_at",
+          "next_step",
+          "missing"
+        ],
+        "title": "SellDraftSummary",
+        "type": "object"
+      },
+      "SellDraftTerms": {
+        "description": "The auction terms the seller has given. A term not given yet is left out.",
+        "properties": {
+          "custom_ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Ends At"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "enum": [
+                  "10m",
+                  "1h",
+                  "24h",
+                  "7d",
+                  "30d",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "mileage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mileage"
+          },
+          "reserve_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Price"
+          },
+          "starting_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starting Price"
+          }
+        },
+        "title": "SellDraftTerms",
+        "type": "object"
+      },
       "SellIntentIn": {
         "additionalProperties": false,
         "properties": {
@@ -9363,7 +9902,7 @@
                 }
               }
             },
-            "description": "car_already_yours, listing_limit_reached"
+            "description": "car_already_yours, draft_exists, listing_limit_reached"
           },
           "422": {
             "content": {
@@ -12161,6 +12700,430 @@
         "summary": "Registry Status",
         "tags": [
           "registry"
+        ]
+      }
+    },
+    "/api/v1/sell/drafts": {
+      "get": {
+        "description": "PD-4: the caller's own drafts that are not listings yet, newest change first.",
+        "operationId": "list_drafts_api_v1_sell_drafts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellDraftPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "List Drafts",
+        "tags": [
+          "sell drafts"
+        ]
+      },
+      "post": {
+        "description": "PD-2: Sell this car. Resumes the seller's open listing or draft for the car, or\nstarts a draft with only the plate. A lookup never gets here. A retry returns what the\nfirst request found, as it is now; 404 if that has been deleted since.",
+        "operationId": "start_draft_api_v1_sell_drafts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellDraftStartIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "intake": "#/components/schemas/SellDraftOut",
+                      "listing": "#/components/schemas/ListingDestinationOut"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SellDraftOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ListingDestinationOut"
+                    }
+                  ],
+                  "title": "Response 200 Start Draft Api V1 Sell Drafts Post"
+                }
+              }
+            },
+            "description": "The draft or listing this seller already has for the car"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "intake": "#/components/schemas/SellDraftOut",
+                      "listing": "#/components/schemas/ListingDestinationOut"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SellDraftOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ListingDestinationOut"
+                    }
+                  ],
+                  "title": "Response Start Draft Api V1 Sell Drafts Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "plate_already_listed, listing_limit_reached, operation_conflict, draft_writes_disabled"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error, invalid_plate, vehicle_class_not_supported, vehicle_inactive, vehicle_cancelled, plate_not_found"
+          }
+        },
+        "summary": "Start Draft",
+        "tags": [
+          "sell drafts"
+        ]
+      }
+    },
+    "/api/v1/sell/drafts/{draft_id}": {
+      "delete": {
+        "description": "PD-4: the owner removes a draft for good. Never touches a listing.",
+        "operationId": "delete_draft_api_v1_sell_drafts__draft_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_revision",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Expected Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_changed, draft_converted, operation_conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Delete Draft",
+        "tags": [
+          "sell drafts"
+        ]
+      },
+      "get": {
+        "description": "PD-4: the owner's draft, or the listing it became.",
+        "operationId": "get_draft_api_v1_sell_drafts__draft_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "intake": "#/components/schemas/SellDraftOut",
+                      "listing": "#/components/schemas/ListingDestinationOut"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SellDraftOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ListingDestinationOut"
+                    }
+                  ],
+                  "title": "Response Get Draft Api V1 Sell Drafts  Draft Id  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Get Draft",
+        "tags": [
+          "sell drafts"
+        ]
+      },
+      "patch": {
+        "description": "PD-3: save the fields sent, as one revision. A retry of an accepted change returns\nthe draft as it is now and changes nothing.",
+        "operationId": "change_draft_api_v1_sell_drafts__draft_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellDraftPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_changed, draft_converted, operation_conflict, draft_writes_disabled"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error, starting_price_too_low, starting_price_too_high, reserve_price_too_high, reserve_below_start, mileage_below_registry, custom_end_out_of_range"
+          }
+        },
+        "summary": "Change Draft",
+        "tags": [
+          "sell drafts"
         ]
       }
     },

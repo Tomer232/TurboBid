@@ -104,6 +104,7 @@ from listing.seller_rules import (
     lock_seller,
     require_below_listing_limit,
     require_car_not_already_yours,
+    require_no_open_draft,
 )
 from listing.vehicle_history import check_history
 
@@ -558,6 +559,7 @@ def _plate_taken_error() -> ProblemError:
         (422, "custom_end_out_of_range"),
         *[(422, o.value) for o in LookupOutcome if o not in LISTABLE_OUTCOMES],
         (409, "car_already_yours"),
+        (409, "draft_exists"),
         (409, "listing_limit_reached"),
     ),
 )
@@ -574,6 +576,7 @@ def create_listing(
         check_custom_end_in_range(body.custom_ends_at, clock(), 422)
     lock_seller(db, user.id)  # SL-1, SL-2: held until the listing is committed
     require_car_not_already_yours(db, user.id, plate)
+    require_no_open_draft(db, user.id, plate)  # 059F PD-2: one destination per car
     require_below_listing_limit(db, user.id, settings.seller_listing_limit)
     car = listable_car(db, plate, settings.registry_stale_days)
     check_mileage_against_registry(car, body.mileage)
