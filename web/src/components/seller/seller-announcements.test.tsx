@@ -357,7 +357,7 @@ describe("guests and other accounts keep the ordinary banners", () => {
     stubApi({ listing: publicView as SellerListingDetailOut });
     renderAnnouncements(harness, { user: OTHER_USER, children: sellerPage() });
     await streamReady(harness);
-    expect(screen.getByText("Only the seller of this listing can see this page.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
     await sendLive(harness, ownPublication(draft));
     expect(banner()).toHaveTextContent(OWN_TITLE);
   });

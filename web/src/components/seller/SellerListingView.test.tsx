@@ -879,13 +879,45 @@ describe("check progress (AC-8, CP-4, C-15)", () => {
   });
 });
 
-describe("who may see the seller page", () => {
-  it("someone other than the seller gets the not-owner sentence", async () => {
+describe("who may see the seller page (061F U5.5, SR15)", () => {
+  const BUYER: UserOut = { id: "someone-else", display_name: "Avi Buyer", locale: "en" };
+
+  function expectUnavailable() {
+    expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Back to all cars" })).toHaveAttribute("href", "/en");
+    expect(screen.queryByText(/seller/i)).toBeNull();
+  }
+
+  it("someone else's live listing reads as unavailable, with no ownership clue", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, asPublicView(sellerLiveListing(NOW))));
-    renderInApp(<SellerListingView listingId={LISTING_IDS.live} />, {
-      user: { id: "someone-else", display_name: "Avi Buyer", locale: "en" },
-    });
+    renderInApp(<SellerListingView listingId={LISTING_IDS.live} />, { user: BUYER });
     await settle();
-    expect(screen.getByRole("alert")).toHaveTextContent("Only the seller of this listing can see this page.");
+    expectUnavailable();
+  });
+
+  it.each([
+    [404, "listing_not_found"],
+    [403, "not_owner"],
+  ])("a %i %s reads the same as someone else's listing", async (status, code) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(status, { status, code, request_id: null }));
+    renderInApp(<SellerListingView listingId={LISTING_IDS.draft} />, { user: BUYER });
+    await settle();
+    expectUnavailable();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("a service failure offers Try again, which reads the listing again", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(500, { status: 500, code: "internal_error", request_id: null }))
+      .mockResolvedValue(jsonResponse(200, draftListing(NOW)));
+    renderSellerPage(draftListing(NOW));
+    await settle();
+    expect(screen.getByRole("heading", { level: 1, name: "Something went wrong" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await settle();
+    expect(listingReads(fetchMock)).toBe(2);
+    expect(screen.queryByRole("heading", { name: "Something went wrong" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/./);
   });
 });
