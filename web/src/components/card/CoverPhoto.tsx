@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import Image from "next/image";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { photoSource } from "@/lib/api/listing-browser";
 
 interface CoverPhotoProps {
@@ -24,6 +24,16 @@ export function CoverPhoto({ path, sizes, className, fallbackClassName, preload 
   const t = useTranslations("card");
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const source = path === undefined ? null : photoSource(path);
+  // Read from the element rather than through next/image's onError: given one, it asks for the
+  // cover again after hydration to replay a failure from before it.
+  const watchForFailure = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (image === null || source === null) return;
+      if (image.complete && image.naturalWidth === 0) setFailedSource(source);
+      else image.addEventListener("error", () => setFailedSource(source), { once: true });
+    },
+    [source],
+  );
 
   if (source === null || source === failedSource) {
     return fallbackClassName === undefined ? null : <span className={fallbackClassName}>{t("no_photo")}</span>;
@@ -31,6 +41,7 @@ export function CoverPhoto({ path, sizes, className, fallbackClassName, preload 
   return (
     <Image
       key={source}
+      ref={watchForFailure}
       src={source}
       alt=""
       fill
@@ -38,7 +49,6 @@ export function CoverPhoto({ path, sizes, className, fallbackClassName, preload 
       preload={preload}
       unoptimized
       className={className}
-      onError={() => setFailedSource(source)}
     />
   );
 }
