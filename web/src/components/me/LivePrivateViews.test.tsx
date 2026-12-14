@@ -113,10 +113,21 @@ async function sendLive(type: string, data: object) {
 }
 
 const standingText = () => document.querySelector("[data-standing]")?.textContent;
+const priceText = (row = 0) => screen.getAllByTestId("auction-price")[row].textContent;
 const ui = (locale: Locale) => MESSAGES[locale] as unknown as {
   my_bids: { standing: Record<string, string> };
   listing_status: Record<string, string>;
+  card: { current_price: string; starting_price: string; outcome: Record<string, string> };
+  private_auction: { reconnecting: string; stale: string; new_price: string };
 };
+const BID_COUNTS = {
+  en: { 1: "1 bid", 2: "2 bids", 3: "3 bids" },
+  he: { 1: "הצעה אחת", 2: "2 הצעות", 3: "3 הצעות" },
+} as const;
+const figuresText = (row = 0) => screen.getAllByTestId("auction-figures")[row].textContent;
+const isPulsing = (row = 0) => screen.getAllByTestId("auction-price")[row].hasAttribute("data-pulsing");
+const announced = (row = 0) =>
+  screen.getAllByTestId("auction-figures")[row].querySelector("[aria-live=polite]")?.textContent;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -198,8 +209,10 @@ describe("my bids follow the live feed (056 G1, W-6)", () => {
     expect(reads("/users/me/bids")).toBe(before + 1);
 
     service.myBids = { items: [myBid({ ...live, bid_count: 5 }, { isHighestBidder: false, isWinner: null, amount: 74000 })], total: 1 };
-    await releaseHeld(); // the older answer (outbid) first, then the queued read starts
-    expect(standingText()).toBe("Outbid");
+    await releaseHeld(); // the older answer (outbid at three bids) first, then the queued read starts
+    // The feed already shows five bids: a standing for three would be a guess, so none shows.
+    expect(standingText()).toBeUndefined();
+    expect(priceText()).toContain("152,000");
     expect(reads("/users/me/bids")).toBe(before + 2);
     await releaseHeld();
     expect(standingText()).toBe("Outbid");
@@ -273,7 +286,9 @@ describe("my bids follow the live feed (056 G1, W-6)", () => {
     await sendLive("ready", control("40"));
     service.down = true;
     await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
-    expect(standingText()).toBe("Winning");
+    // The list stays; the new price shows, and the standing waits for a read that has seen it.
+    expect(standingText()).toBeUndefined();
+    expect(priceText()).toContain("151,000");
     expect(screen.queryByRole("alert")).toBeNull();
 
     service.down = false;
@@ -368,4 +383,183 @@ describe("the seller view follows its auction's closure (056 G1, W-3)", () => {
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     expect(reads(`/listings/${LIVE_ID}`)).toBe(before + 1);
   });
+});
+
+describe("private rows show the auction's price as it changes (056 G1, G3, G4)", () => {
+  let animate: ReturnType<typeof vi.fn>;
+  const originalMatchMedia = window.matchMedia;
+
+  beforeEach(() => {
+    animate = vi.fn(() => ({ cancel: vi.fn() }));
+    Object.defineProperty(HTMLElement.prototype, "animate", { value: animate, configurable: true });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "animate");
+    window.matchMedia = originalMatchMedia;
+  });
+
+  function openingRow() {
+    return asCard({ ...sellerLiveListing(NOW), starting_price: 150_000, current_price: null, bid_count: 0 });
+  }
+
+  for (const locale of ["en", "he"] as const) {
+    it(`${locale}: My bids moves price and count on a bid before the private read answers, then shows the standing`, async () => {
+      render(<App user={BUYER} locale={locale}><MyBids /></App>);
+      await settle();
+      await sendLive("ready", control("40"));
+      expect(figuresText()).toContain(ui(locale).card.current_price);
+      expect(priceText()).toContain("72,500");
+      expect(figuresText()).toContain(BID_COUNTS[locale][2]);
+      expect(announced()).toBe("");
+
+      service.hold = true;
+      service.myBids = bidsPage("outbid");
+      await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+      expect(priceText()).toContain("151,000");
+      expect(figuresText()).toContain(BID_COUNTS[locale][3]);
+      expect(isPulsing()).toBe(true);
+      expect(announced()).toContain(ui(locale).private_auction.new_price.split(":")[0]);
+      expect(announced()).toContain("151,000");
+      expect(standingText()).toBeUndefined();
+
+      await releaseHeld();
+      expect(standingText()).toBe(ui(locale).my_bids.standing.outbid);
+      expect(requests.every(({ url }) => url.includes("/users/me/bids"))).toBe(true);
+    });
+
+    it(`${locale}: My listings shows the opening price, pulses on the first bid at that price and shows how it ended`, async () => {
+      service.myListings = [openingRow(), asCard(draftListing(NOW))];
+      render(<App user={SELLER_USER} locale={locale}><MyListings /></App>);
+      await settle();
+      await sendLive("ready", control("40"));
+      const before = reads("/users/me/listings");
+      expect(screen.getAllByTestId("auction-figures")).toHaveLength(1); // a draft has no auction
+      expect(figuresText()).toContain(ui(locale).card.starting_price);
+      expect(priceText()).toContain("150,000");
+
+      await sendLive("bid.accepted", bidEvent(1, { listing_id: LIVE_ID, cursor: "41" }));
+      expect(figuresText()).toContain(ui(locale).card.current_price);
+      expect(priceText()).toContain("150,000");
+      expect(figuresText()).toContain(BID_COUNTS[locale][1]);
+      expect(isPulsing()).toBe(true);
+      expect(reads("/users/me/listings")).toBe(before);
+
+      service.hold = true;
+      await sendLive("auction.closed", closedEvent(1, { listing_id: LIVE_ID, cursor: "42" }));
+      // Before the read answers, the row already shows the closure.
+      expect(figuresText()).toContain(ui(locale).card.outcome.sold);
+      expect(priceText()).toContain("150,000");
+      const status = screen.getAllByRole("listitem")[0].querySelector("[data-status]")?.textContent;
+      expect(status).toBe(ui(locale).listing_status.closed);
+    });
+
+    it(`${locale}: the seller view follows bids without an owner read and shows the closure at once`, async () => {
+      render(<App user={SELLER_USER} locale={locale}><SellerListingView listingId={LIVE_ID} /></App>);
+      await settle();
+      await sendLive("ready", control("40"));
+      const before = reads(`/listings/${LIVE_ID}`);
+      expect(priceText()).toContain("72,500");
+      expect(figuresText()).toContain(BID_COUNTS[locale][2]);
+
+      await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+      expect(priceText()).toContain("151,000");
+      expect(figuresText()).toContain(BID_COUNTS[locale][3]);
+      expect(isPulsing()).toBe(true);
+      expect(reads(`/listings/${LIVE_ID}`)).toBe(before);
+
+      service.hold = true;
+      await sendLive("auction.closed", closedEvent(3, { listing_id: LIVE_ID, cursor: "42" }));
+      expect(figuresText()).toContain(ui(locale).card.outcome.sold);
+      expect(screen.getByRole("heading", { level: 1 }).parentElement?.querySelector("[data-status]")).toHaveTextContent(
+        ui(locale).listing_status.closed,
+      );
+    });
+  }
+
+  it("a read that started before a bid never moves the price back or pulses again", async () => {
+    render(<App user={SELLER_USER}><MyListings /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+
+    service.hold = true;
+    await sendLive("reset", control("41")); // a read of the list as it is now: two bids
+    await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "42" }));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(isPulsing()).toBe(false);
+
+    await releaseHeld();
+    expect(priceText()).toContain("151,000");
+    expect(isPulsing()).toBe(false);
+    expect(animate).toHaveBeenCalledTimes(1);
+  });
+
+  it("pulses 500 ms, retargets a burst to the latest price and never on load, a repeat or a stale replay", async () => {
+    render(<App user={SELLER_USER}><MyListings /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+    expect(isPulsing()).toBe(false);
+    expect(animate).not.toHaveBeenCalled();
+
+    await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+    expect(isPulsing()).toBe(true);
+    const [frames, timing] = animate.mock.calls[0] as [Keyframe[], KeyframeAnimationOptions];
+    expect(frames.map(({ transform }) => transform)).toEqual(["scale(1)", "scale(1.06)", "scale(1)"]);
+    expect(timing.duration).toBe(500);
+
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    await sendLive("bid.accepted", bidEvent(4, { listing_id: LIVE_ID, cursor: "42" }));
+    expect(animate).toHaveBeenCalledTimes(2);
+    expect(announced()).toBe("New bid: ₪151,500");
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(isPulsing()).toBe(true); // 600 ms after the first bid, 300 ms after the latest
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(isPulsing()).toBe(false);
+
+    await sendLive("bid.accepted", bidEvent(4, { listing_id: LIVE_ID, cursor: "43" }));
+    await sendLive("bid.accepted", bidEvent(2, { listing_id: LIVE_ID, cursor: "44" }));
+    expect(isPulsing()).toBe(false);
+    expect(animate).toHaveBeenCalledTimes(2);
+    expect(priceText()).toContain("151,500");
+  });
+
+  it("with reduced motion, holds a static highlight for 500 ms and does not scale", async () => {
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes("reduce") }) as MediaQueryList);
+    render(<App user={SELLER_USER}><MyListings /></App>);
+    await settle();
+    await sendLive("ready", control("40"));
+
+    await sendLive("bid.accepted", bidEvent(3, { listing_id: LIVE_ID, cursor: "41" }));
+    expect(isPulsing()).toBe(true);
+    expect(animate).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(isPulsing()).toBe(false);
+  });
+
+  for (const locale of ["en", "he"] as const) {
+    it(`${locale}: says the figures may be behind while reconnecting, and stale after two failed reads`, async () => {
+      render(<App user={BUYER} locale={locale}><MyBids /></App>);
+      await settle();
+      await sendLive("ready", control("40"));
+      const text = ui(locale).private_auction;
+      expect(screen.queryByText(text.reconnecting)).toBeNull();
+
+      act(() => sources.at(-1)!.fail(0));
+      await settle();
+      expect(screen.getByRole("status")).toHaveTextContent(text.reconnecting);
+
+      service.down = true;
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(screen.queryByText(text.stale)).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(screen.getByRole("status")).toHaveTextContent(text.stale);
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+
+      service.down = false;
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(screen.queryByText(text.stale)).toBeNull();
+      await sendLive("ready", control("41"));
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+  }
 });

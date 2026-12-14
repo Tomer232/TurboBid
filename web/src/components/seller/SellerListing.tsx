@@ -3,8 +3,11 @@
 import { useLocale, useTranslations } from "next-intl";
 import { BadgeRow } from "@/components/badges/BadgeRow";
 import type { EvidenceDocument } from "@/components/badges/ReasonSources";
+import type { AuctionFigures } from "@/components/me/live-auctions";
+import { LiveAuctionFigures, LiveFiguresNotice } from "@/components/me/LiveAuctionFigures";
 import { Link } from "@/i18n/navigation";
 import type { Problem, SellerListingDetailOut, SellerListingDocumentOut } from "@/lib/api/types";
+import type { FeedStatus } from "@/lib/live/feed";
 import { inLocale } from "@/lib/localized-text";
 import { CheckProgress } from "./CheckProgress";
 import { DocumentRefreshProblem } from "./DocumentRefreshProblem";
@@ -22,15 +25,21 @@ interface SellerListingProps {
   reload: () => Promise<void>;
   refreshProblem: Problem | null;
   recordDocument: (change: DocumentChange) => void;
+  /** 056 Demo G: the auction's figures, kept current from the live feed. */
+  auction: { figures: AuctionFigures; pulseKey: number } | null;
+  feed: { connection: FeedStatus; stale: boolean };
 }
 
 /** W-3, second half: the listing's status and what the seller can do in it. A draft or a
  * failed check, what is still missing (W-12). Checking, each document's progress (C-15).
- * Live, the badges exactly as buyers see them (W-2) and the nudges or private actions (C-13). */
-export function SellerListing({ listing, reload, refreshProblem, recordDocument }: SellerListingProps) {
+ * Live, the auction's price and number of bids as they change (056 Demo G), the badges exactly
+ * as buyers see them (W-2) and the nudges or private actions (C-13). */
+export function SellerListing({ listing, reload, refreshProblem, recordDocument, auction, feed }: SellerListingProps) {
   const t = useTranslations("seller");
   const locale = useLocale();
   const { status } = listing;
+  // A closure from the feed shows at once; the owner read that follows says the rest.
+  const auctionStatus = auction?.figures.status ?? status;
   const evaluated = status === "live" || status === "closed";
 
   return (
@@ -39,7 +48,7 @@ export function SellerListing({ listing, reload, refreshProblem, recordDocument 
         <h1 dir="auto" className="type-h1 foreign wrap-anywhere">
           {inLocale(listing.title, locale)}
         </h1>
-        <StatusPill status={status} />
+        <StatusPill status={auctionStatus} />
       </div>
       {status === "checking" && (
         <>
@@ -48,6 +57,12 @@ export function SellerListing({ listing, reload, refreshProblem, recordDocument 
         </>
       )}
       {status === "live" && <p>{t("live_intro")}</p>}
+      {evaluated && auction && (
+        <>
+          <LiveFiguresNotice connection={feed.connection} stale={feed.stale} />
+          <LiveAuctionFigures figures={auction.figures} pulseKey={auction.pulseKey} />
+        </>
+      )}
       {evaluated && (
         <>
           <BadgeRow
