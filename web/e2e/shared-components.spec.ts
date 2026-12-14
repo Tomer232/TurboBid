@@ -169,8 +169,10 @@ test.describe("061D U3.2b: a missing or broken cover keeps the card", () => {
         const before = new Map(coverRequests);
         await page.waitForTimeout(2_000);
         expect(coverRequests).toEqual(before);
-        // The fixtures' one cover is asked for by the hero's preload hint, the hero and its card.
-        for (const [url, count] of coverRequests) expect(count, url).toBeLessThanOrEqual(3);
+        // The fixtures' one cover is asked for by the server's page: the hero with its preload
+        // hint, then its card's lazy image, as a browser keeps no failed response. Never again
+        // after hydration to replay the failure.
+        for (const [url, count] of coverRequests) expect(count, url).toBeLessThanOrEqual(2);
 
         const link = card.getByRole("link").first();
         const href = await link.getAttribute("href");

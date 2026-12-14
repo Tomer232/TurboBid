@@ -8,12 +8,14 @@ import { cn } from "@/lib/utils";
 // slower one shows it well inside the 200ms budget.
 export const OPENING_QUIET_MS = 100;
 
-/** Reveals the mounted mark once the quiet time has passed. A DOM write, not a state update:
- * React renders the arriving car page ahead of such an update, so on a slow phone a mark
- * waiting for a second render never appeared. Unmounting the mark cancels the reveal. */
-function revealAfterQuietTime(mark: HTMLSpanElement): () => void {
-  const timer = setTimeout(() => mark.setAttribute("data-shown", ""), OPENING_QUIET_MS);
-  return () => clearTimeout(timer);
+/** Keeps the mounted mark transparent for the quiet time. An opacity animation runs on the
+ * browser's compositor, so the mark appears on time even while the main thread is busy, as on a
+ * slow phone that is already parsing the arriving car page; a timer would wait for that work.
+ * Scripted rather than in CSS, which the reduced-motion rule would cut to nothing. Unmounting
+ * the mark ends the hold. */
+function holdForQuietTime(mark: HTMLSpanElement): () => void {
+  const hold = mark.animate({ opacity: [0, 1] }, { duration: OPENING_QUIET_MS, easing: "step-end" });
+  return () => hold.cancel();
 }
 
 /** 061E U4.5: "Opening…" on the card while the router opens its car page. It reads the card
@@ -29,10 +31,10 @@ export function CardOpening({ className }: { className?: string }) {
   if (!pending) return null;
   return (
     <span
-      ref={revealAfterQuietTime}
+      ref={holdForQuietTime}
       data-card-opening=""
       className={cn(
-        "type-label absolute end-2 top-2 z-1 rounded-sm bg-ink px-1.5 py-0.5 text-surface-0 not-data-shown:invisible",
+        "type-label absolute end-2 top-2 z-1 rounded-sm bg-ink px-1.5 py-0.5 text-surface-0",
         className,
       )}
     >
