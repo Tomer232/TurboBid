@@ -132,7 +132,7 @@ function addPublishedListing({ title, car, starting_price: startingPrice } = {})
 function reset({
   extraLive = 0, featuredPhotos = 5, featuredMazda = false, endingSoonHasUncoveredClaims = false,
   sellerComplete = false, endingSoonHasEmptyOwnershipWindow = false,
-  audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
+  audiListing = false, automaticAudiTitle = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
   disclosure = null, longAuctionFigures = false, google = false, sessionDown = false, googleHeader,
 } = {}) {
   const now = Date.now();
@@ -156,6 +156,11 @@ function reset({
     };
     live.title = { en: "Audi Q3, inspected in May", he: "אאודי Q3, נבדקה במאי" };
     live.description = { en: "Serviced in May.", he: "טופלה במאי." };
+  }
+  if (audiListing && automaticAudiTitle) {
+    // 059E: the same car created after 059E, so its stored title is the automatic one.
+    live.title = { en: "Audi Q3 2024", he: "Audi Q3 2024" };
+    live.title_source = { he: "automatic", en: "automatic" };
   }
   if (hybridListing) {
     live.car = {
@@ -567,6 +572,10 @@ async function createListing(request, response, user) {
   if (belowRegistry(lookup.car, body.mileage)) return mileageBelowRegistry(response, lookup.car);
   if (atListingLimit(user)) return problem(response, 409, "listing_limit_reached");
   if (openListingsOf(user).some((own) => own.plate === plate)) return problem(response, 409, "car_already_yours");
+  const legacyTitle = Object.values(body.title ?? {}).some((text) => String(text).trim() !== "");
+  if (legacyTitle && body.title_overrides) return problem(response, 422, "validation_error");
+  const invalid = titleOverrideErrors(body.title_overrides ?? {});
+  if (invalid.length > 0) return problem(response, 422, "validation_error", { errors: invalid });
   const listing = {
     ...draftListing(Date.now()),
     id: newId("0b5e7a10"),
@@ -575,7 +584,7 @@ async function createListing(request, response, user) {
     car: lookup.car,
     needs_odometer_photo: Boolean(lookup.car?.needs_odometer_photo),
     mileage: body.mileage,
-    title: bothLanguages(body.title),
+    ...newListingTitle(lookup.car, body),
     description: bothLanguages(body.description),
     starting_price: body.starting_price,
     minimum_bid: body.starting_price,
@@ -587,6 +596,60 @@ async function createListing(request, response, user) {
   };
   state.listings.push(listing);
   send(response, 201, withServerTime({ ...listing, documents: undefined, facts: undefined }));
+}
+
+/** 059E AT-1, AT-2, mirrored from listing-service for the mock: make, model without a repeated
+ * make or year, and year; a neutral phrase when neither make nor model is known. */
+function automaticTitle(car, language) {
+  const clean = (value) => String(value ?? "").trim().replace(/\s+/g, " ");
+  const make = clean(car?.make_en);
+  const year = Number.isInteger(car?.year) ? String(car.year) : "";
+  const makeWords = make.toLowerCase().split(" ").filter(Boolean);
+  const words = clean(car?.commercial_name).split(" ").filter(Boolean);
+  const model = [];
+  for (let index = 0; index < words.length; index += 1) {
+    const run = words.slice(index, index + makeWords.length).map((word) => word.toLowerCase());
+    if (makeWords.length > 0 && run.join(" ") === makeWords.join(" ")) index += makeWords.length - 1;
+    else if (words[index] !== year) model.push(words[index]);
+  }
+  const title = [make, model.join(" "), year].filter(Boolean).join(" ");
+  if ((make || model.length > 0) && title.length >= 5) return title;
+  const personalImport = car?.status === "personal_import";
+  if (language === "he") return personalImport ? "רכב ביבוא אישי" : "מודעת רכב";
+  return personalImport ? "Imported vehicle" : "Vehicle listing";
+}
+
+const TITLE_LANGUAGES = ["he", "en"];
+
+function normalizedTitle(text) {
+  return String(text).trim().replace(/\s+/g, " ");
+}
+
+/** 059E AT-4: each override within 5 to 120 code points, as listing-service (Python) counts them. */
+function titleOverrideErrors(overrides) {
+  return TITLE_LANGUAGES.filter((language) => typeof overrides[language] === "string").flatMap((language) => {
+    const length = [...normalizedTitle(overrides[language])].length;
+    if (length >= 5 && length <= 120) return [];
+    return [{ field: `title_overrides.${language}`, message: length < 5 ? "string_too_short" : "string_too_long" }];
+  });
+}
+
+/** 059E AT-3: one language's title from its override, or its automatic title. */
+function applyTitleOverride(listing, language, override) {
+  const manual = typeof override === "string";
+  listing.title[language] = manual ? normalizedTitle(override) : automaticTitle(listing.car, language);
+  listing.title_source[language] = manual ? "manual" : "automatic";
+}
+
+/** 059E AT-4: an older client's own title stays legacy; otherwise automatic or overridden. */
+function newListingTitle(car, body) {
+  const title_automatic = { he: automaticTitle(car, "he"), en: automaticTitle(car, "en") };
+  if (Object.values(body.title ?? {}).some((text) => String(text).trim() !== "")) {
+    return { title: bothLanguages(body.title), title_source: { he: "legacy", en: "legacy" }, title_automatic };
+  }
+  const listing = { car, title: { ...title_automatic }, title_source: { he: "automatic", en: "automatic" } };
+  for (const language of TITLE_LANGUAGES) applyTitleOverride(listing, language, body.title_overrides?.[language]);
+  return { title: listing.title, title_source: listing.title_source, title_automatic };
 }
 
 /** LS-6: a language left out or empty is a copy of the other. */
@@ -975,11 +1038,20 @@ async function readPlatePhoto(request, response) {
   send(response, 200, { plate: /filename="[^"]*blank/.test(head) ? null : PLATES.ok });
 }
 
-/** `PATCH /listings/{id}`: a draft's mileage, prices and length. */
+/** `PATCH /listings/{id}`: a draft's mileage, prices, length and, 059E, its title overrides. */
 async function updateListing(request, response, listing) {
   if (!EDITABLE_STATUSES.has(listing.status)) return problem(response, 409, "listing_not_editable");
   const body = await readJson(request);
+  const overrides = body.title_overrides ?? {};
+  const invalid = titleOverrideErrors(overrides);
+  if (invalid.length > 0) return problem(response, 422, "validation_error", { errors: invalid });
   for (const field of PATCHABLE_FIELDS) if (body[field] !== undefined) listing[field] = body[field];
+  if (Object.keys(overrides).length > 0) {
+    listing.title_source ??= { he: "legacy", en: "legacy" };
+    for (const language of TITLE_LANGUAGES) {
+      if (language in overrides) applyTitleOverride(listing, language, overrides[language]);
+    }
+  }
   listing.has_reserve = listing.reserve_price != null;
   send(response, 200, asCard(withServerTime(listing)));
 }

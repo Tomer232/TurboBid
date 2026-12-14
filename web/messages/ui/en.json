@@ -540,7 +540,11 @@
     "car_file_label": "Car file",
     "document_count": "{count, plural, one {# document} other {# documents}}",
     "summary_claims": "{count, plural, one {# claim} other {# claims}}",
-    "summary_valid_until": "Valid until <ltr>{date}</ltr>"
+    "summary_valid_until": "Valid until <ltr>{date}</ltr>",
+    "automatic_title": {
+      "personal_import": "Imported vehicle",
+      "vehicle": "Vehicle listing"
+    }
   },
   "model_stats": {
     "vehicle_model": "vehicle model",
@@ -1000,18 +1004,16 @@
     },
     "custom_ends_at": "Auction ends at",
     "custom_ends_at_hint": "In your own time zone, from 10 minutes to 30 days from now.",
-    "listing_title": "Title",
-    "listing_title_hint": "5 to 120 characters.",
     "description": "Description, optional",
     "text": {
-      "heading": "Title and description",
-      "intro": "They are written for you in Hebrew and English, from the registry's details and your mileage. You can change either language.",
-      "write": "Write my listing",
+      "heading": "Description",
+      "intro": "Optional. It can be written for you in Hebrew and English, from the registry's details and your mileage. The title comes from the registry, and you can change it in the draft.",
+      "write": "Write my description",
       "rewrite": "Write again",
       "needs_mileage": "Enter a valid mileage first.",
-      "writing": "Writing the title and description. This takes a few seconds.",
-      "type_yourself": "You can type the title and description yourself.",
-      "confirm": "Writing again replaces your changes in both languages.",
+      "writing": "Writing the description. This takes a few seconds.",
+      "type_yourself": "You can type the description yourself, or leave it empty.",
+      "confirm": "Writing again replaces your description in both languages.",
       "confirm_yes": "Replace my text",
       "confirm_no": "Keep my text",
       "languages_label": "Language of the text",
@@ -1080,8 +1082,8 @@
     "summary_heading": "Your listing",
     "summary_intro": "Check the details, then create the draft. Buyers cannot see a draft.",
     "continue_in_form": "Continue in the form",
-    "text_failed": "The title and description could not be written here. The sell form keeps everything you gave.",
-    "personal_import": "A personal import gets no written title and description. The sell form keeps everything you gave.",
+    "text_failed": "The description could not be written. You can still create the draft, and the sell form keeps everything you gave.",
+    "personal_import": "A personal import gets no written description. You can still create the draft.",
     "created": "The draft is saved, and buyers cannot see it yet. Add its photos below, and documents with the paperclip, then send it for checks.",
     "own_draft": "You already have this car as a draft. Type what to change, or add its photos and documents below.",
     "own_check_failed": "You already have this car, and its check failed. Fix what it says below, then send it again.",
@@ -1094,7 +1096,8 @@
     "saving": "Saving",
     "saved": "The changes are saved.",
     "rate_limited_wait": "You have sent many messages in the last hour. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
-    "return_review": "Your message is back in the box. Send it to continue selling."
+    "return_review": "Your message is back in the box. Send it to continue selling.",
+    "title_from_registry": "The title comes from the registry. You can change it in the draft."
   },
   "seller": {
     "page_title": "Your listing",
@@ -1411,5 +1414,30 @@
     },
     "registered_garage": "Garage registered with the Ministry of Transport",
     "registered_garage_with_name": "Garage registered with the Ministry of Transport: <foreign>{name}</foreign>"
+  },
+  "title_editor": {
+    "edit": "Edit title",
+    "heading": "Title",
+    "intro": "Buyers see this title. It comes from the registry, and you can change it if you want to.",
+    "languages": {
+      "he": "Title in Hebrew",
+      "en": "Title in English"
+    },
+    "hint": "5 to 120 characters.",
+    "sources": {
+      "automatic": "Automatic",
+      "manual": "Edited by you",
+      "legacy": "Your earlier title"
+    },
+    "automatic_value": "Automatic title:",
+    "restore": "Restore automatic",
+    "restore_language": {
+      "he": "Restore automatic Hebrew title",
+      "en": "Restore automatic English title"
+    },
+    "save": "Save title",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "saved": "Title saved."
   }
 }

@@ -20,8 +20,8 @@ const WORDS = {
     start: "מחיר פתיחה (ש״ח)",
     reserve: "מחיר מינימום (ש״ח), לא חובה",
     duration: "משך המכירה",
-    write: "כתבו לי את המודעה",
-    title: "כותרת",
+    write: "כתבו לי תיאור",
+    description: "תיאור, לא חובה",
     tabs: ["עברית", "אנגלית"],
     switchTo: "English",
   },
@@ -34,8 +34,8 @@ const WORDS = {
     start: "Starting price (NIS)",
     reserve: "Reserve price (NIS), optional",
     duration: "Auction length",
-    write: "Write my listing",
-    title: "Title",
+    write: "Write my description",
+    description: "Description, optional",
     tabs: ["English", "Hebrew"],
     switchTo: "עברית",
   },
@@ -63,9 +63,9 @@ function renderSellPage(locale: Locale) {
   );
 }
 
-/** AC-26's seller: looks up a plate, sets the numbers and the length, has the text written,
- * and edits the title in the page's language. */
-async function fillTheForm(locale: Locale, editedTitle: string) {
+/** AC-26's seller: looks up a plate, sets the numbers and the length, has the description
+ * written, and edits it in the page's language (059E: the form has no title). */
+async function fillTheForm(locale: Locale, editedDescription: string) {
   const words = WORDS[locale];
   fireEvent.change(screen.getByLabelText(words.plate), { target: { value: TYPED_PLATE } });
   fireEvent.click(screen.getByRole("button", { name: words.lookUp }));
@@ -76,11 +76,11 @@ async function fillTheForm(locale: Locale, editedTitle: string) {
   fireEvent.change(screen.getByLabelText(words.duration), { target: { value: "30d" } });
   fireEvent.click(screen.getByRole("button", { name: words.write }));
   await screen.findByRole("tablist");
-  fireEvent.change(screen.getByLabelText(words.title), { target: { value: editedTitle } });
+  fireEvent.change(screen.getByLabelText(words.description), { target: { value: editedDescription } });
 }
 
 /** Everything the seller gave, read back from the page in the other locale. */
-function expectTheFormKept(locale: Locale, editedTitle: { language: "he" | "en"; text: string }) {
+function expectTheFormKept(locale: Locale, edited: { language: "he" | "en"; text: string }) {
   const words = WORDS[locale];
   expect(screen.getByLabelText(words.plate)).toHaveValue(TYPED_PLATE);
   expect(screen.getByRole("region", { name: words.car })).toBeInTheDocument();
@@ -93,24 +93,24 @@ function expectTheFormKept(locale: Locale, editedTitle: { language: "he" | "en";
   expect(tabs.map((tab) => tab.textContent)).toEqual(words.tabs);
   const pageLanguage = locale;
   const otherLanguage = locale === "he" ? "en" : "he";
-  const expectedTitle = (language: "he" | "en") =>
-    language === editedTitle.language ? editedTitle.text : GENERATED_TEXT.title[language];
+  const expected = (language: "he" | "en") =>
+    language === edited.language ? edited.text : GENERATED_TEXT.description[language];
 
-  expect(screen.getByLabelText(words.title)).toHaveValue(expectedTitle(pageLanguage));
+  expect(screen.getByLabelText(words.description)).toHaveValue(expected(pageLanguage));
   // The tabs are Radix tabs, which select on mouse down.
   fireEvent.mouseDown(tabs[1]);
-  expect(screen.getByLabelText(words.title)).toHaveValue(expectedTitle(otherLanguage));
-  expect(screen.getByRole("textbox", { name: /Description|תיאור/ })).toHaveValue(GENERATED_TEXT.description[otherLanguage]);
+  expect(screen.getByLabelText(words.description)).toHaveValue(expected(otherLanguage));
+  expect(screen.queryByRole("textbox", { name: /^(Title|כותרת)$/ })).not.toBeInTheDocument();
 }
 
 describe("switching language keeps the sell form (WS-5, W-11, AC-26)", () => {
   it.each([
     ["he", "en", "מאזדה 3, מטופלת ושמורה"],
     ["en", "he", "Mazda 3, kept in one family"],
-  ] as const)("AC-26: filled in /%s, everything is still there in /%s", async (from, to, editedTitle) => {
+  ] as const)("AC-26: filled in /%s, everything is still there in /%s", async (from, to, editedDescription) => {
     const fetchMock = stubApi();
     const first = renderSellPage(from);
-    await fillTheForm(from, editedTitle);
+    await fillTheForm(from, editedDescription);
     // Nothing the seller typed goes into the link to the other language.
     const switchHref = screen.getByRole("link", { name: WORDS[from].switchTo }).getAttribute("href") ?? "";
     expect(switchHref).not.toMatch(/\d{7}/);
@@ -121,7 +121,7 @@ describe("switching language keeps the sell form (WS-5, W-11, AC-26)", () => {
     renderSellPage(to);
 
     await waitFor(() => expect(screen.getByRole("tablist")).toBeInTheDocument());
-    expectTheFormKept(to, { language: from, text: editedTitle });
+    expectTheFormKept(to, { language: from, text: editedDescription });
     expect(fetchMock.mock.calls.length).toBe(callsBeforeSwitch);
   });
 

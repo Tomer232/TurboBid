@@ -3533,13 +3533,30 @@
             "type": "integer"
           },
           "title": {
-            "$ref": "#/components/schemas/LocalizedTitleIn"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalizedTitleIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Before 059E only. New clients leave it out (AT-4)"
+          },
+          "title_overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleOverridesIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "plate",
           "mileage",
-          "title",
           "starting_price",
           "duration"
         ],
@@ -3788,6 +3805,10 @@
           },
           "title": {
             "$ref": "#/components/schemas/LocalizedText"
+          },
+          "title_source": {
+            "$ref": "#/components/schemas/LocalizedTitleSource",
+            "description": "059E: legacy titles keep spec 026's display; others show `title` as is"
           },
           "winner": {
             "anyOf": [
@@ -4484,6 +4505,10 @@
           "title": {
             "$ref": "#/components/schemas/LocalizedText"
           },
+          "title_source": {
+            "$ref": "#/components/schemas/LocalizedTitleSource",
+            "description": "059E: legacy titles keep spec 026's display; others show `title` as is"
+          },
           "winner": {
             "anyOf": [
               {
@@ -4645,6 +4670,17 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/LocalizedTitleIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Before 059E only. New clients send title_overrides (AT-4)"
+          },
+          "title_overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleOverridesIn"
               },
               {
                 "type": "null"
@@ -4955,7 +4991,7 @@
       },
       "LocalizedTitleIn": {
         "additionalProperties": false,
-        "description": "LS-6: a language left out or empty is a copy of the other; one of them is required.",
+        "description": "LS-6: a language left out or empty is a copy of the other. Sent by clients from before\n059E, which wrote the title themselves; both languages empty is the same as no title.",
         "properties": {
           "en": {
             "default": "",
@@ -4973,6 +5009,33 @@
           }
         },
         "title": "LocalizedTitleIn",
+        "type": "object"
+      },
+      "LocalizedTitleSource": {
+        "description": "059E AT-3: where each language's title came from. `legacy` keeps spec 026's display.",
+        "properties": {
+          "en": {
+            "default": "legacy",
+            "enum": [
+              "legacy",
+              "automatic",
+              "manual"
+            ],
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "default": "legacy",
+            "enum": [
+              "legacy",
+              "automatic",
+              "manual"
+            ],
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "title": "LocalizedTitleSource",
         "type": "object"
       },
       "LookupOutcome": {
@@ -7603,6 +7666,14 @@
           "title": {
             "$ref": "#/components/schemas/LocalizedText"
           },
+          "title_automatic": {
+            "$ref": "#/components/schemas/LocalizedText",
+            "description": "059E: the title Restore automatic gives each language"
+          },
+          "title_source": {
+            "$ref": "#/components/schemas/LocalizedTitleSource",
+            "description": "059E: legacy titles keep spec 026's display; others show `title` as is"
+          },
           "winner": {
             "anyOf": [
               {
@@ -7645,6 +7716,7 @@
           "reserve_price",
           "status_reason",
           "custom_ends_at",
+          "title_automatic",
           "documents",
           "facts",
           "model_stats",
@@ -8059,6 +8131,14 @@
           "title": {
             "$ref": "#/components/schemas/LocalizedText"
           },
+          "title_automatic": {
+            "$ref": "#/components/schemas/LocalizedText",
+            "description": "059E: the title Restore automatic gives each language"
+          },
+          "title_source": {
+            "$ref": "#/components/schemas/LocalizedTitleSource",
+            "description": "059E: legacy titles keep spec 026's display; others show `title` as is"
+          },
           "winner": {
             "anyOf": [
               {
@@ -8099,7 +8179,8 @@
           "registry_data_date",
           "reserve_price",
           "status_reason",
-          "custom_ends_at"
+          "custom_ends_at",
+          "title_automatic"
         ],
         "title": "SellerListingOut",
         "type": "object"
@@ -8390,6 +8471,42 @@
           "code"
         ],
         "title": "StatusReason",
+        "type": "object"
+      },
+      "TitleOverridesIn": {
+        "additionalProperties": false,
+        "description": "059E AT-4: the seller's own title per language, saved only by Edit title. On PATCH a\nlanguage left out is unchanged and null restores the automatic title.",
+        "properties": {
+          "en": {
+            "anyOf": [
+              {
+                "description": "5 to 120 characters after trimming",
+                "maxLength": 120,
+                "minLength": 5,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "En"
+          },
+          "he": {
+            "anyOf": [
+              {
+                "description": "5 to 120 characters after trimming",
+                "maxLength": 120,
+                "minLength": 5,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "He"
+          }
+        },
+        "title": "TitleOverridesIn",
         "type": "object"
       },
       "TransitionIn": {

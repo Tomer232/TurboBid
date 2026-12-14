@@ -163,11 +163,17 @@ export interface LocalizedText {
   en: string;
 }
 
+/** 059E AT-3: where one language of a title came from. `legacy` keeps spec 026's display. */
+export type TitleSource = "legacy" | "automatic" | "manual";
+export type LocalizedTitleSource = Record<keyof LocalizedText, TitleSource>;
+
 interface ListingFields {
   evaluation_revision?: number;
   id: string;
   status: ListingStatus;
   title: LocalizedText;
+  /** Absent from responses older than 059E, which are all legacy. */
+  title_source?: LocalizedTitleSource;
   description: LocalizedText;
   plate: string;
   car: CarCard | PersonalImportCard;
@@ -270,10 +276,15 @@ export type Duration = "10m" | "1h" | "24h" | "7d" | "30d" | "custom";
 /** LS-6: a language left out is stored as a copy of the other. */
 export type LocalizedTextIn = Partial<LocalizedText>;
 
+/** 059E AT-4: the seller's own title per language. On PATCH, a language left out is unchanged
+ * and null restores the automatic title. */
+export type TitleOverridesIn = Partial<Record<keyof LocalizedText, string | null>>;
+
+/** 059E: a new client sends no title; the server supplies the automatic one. */
 export interface ListingCreateIn {
   plate: string;
   mileage: number;
-  title: LocalizedTextIn;
+  title_overrides?: TitleOverridesIn;
   description: LocalizedTextIn;
   starting_price: number;
   reserve_price: number | null;
@@ -313,6 +324,8 @@ export interface SellerListingOut extends ListingOut {
   custom_ends_at: string | null;
   reserve_price: number | null;
   status_reason: StatusReason | null;
+  /** 059E: what Restore automatic gives each language. */
+  title_automatic?: LocalizedText;
 }
 
 export interface SellerBadgeOut extends BadgeOut {
@@ -847,4 +860,6 @@ export interface PlatePhotoOut {
 }
 
 /** `PATCH /listings/{id}`: only the fields that change. */
-export type ListingPatchIn = Partial<Pick<SellerListingOut, "mileage" | "starting_price" | "reserve_price" | "duration">>;
+export type ListingPatchIn = Partial<Pick<SellerListingOut, "mileage" | "starting_price" | "reserve_price" | "duration">> & {
+  title_overrides?: TitleOverridesIn;
+};

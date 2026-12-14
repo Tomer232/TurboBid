@@ -39,8 +39,21 @@ OutcomeCode = Literal["sold", "reserve_not_met", "no_bids"]
 Mileage = Annotated[StrictInt, Field(ge=0, le=999_999)]
 Price = Annotated[StrictInt, Field(ge=1, le=1_000_000_000)]
 TITLE_MIN_LENGTH = 5
+TITLE_MAX_LENGTH = 120
 TitleText = Annotated[
-    StrictStr, Field(max_length=120, description=f"Empty, or {TITLE_MIN_LENGTH} to 120 characters")
+    StrictStr,
+    Field(
+        max_length=TITLE_MAX_LENGTH,
+        description=f"Empty, or {TITLE_MIN_LENGTH} to {TITLE_MAX_LENGTH} characters",
+    ),
+]
+TitleOverrideText = Annotated[
+    StrictStr,
+    Field(
+        min_length=TITLE_MIN_LENGTH,
+        max_length=TITLE_MAX_LENGTH,
+        description=f"{TITLE_MIN_LENGTH} to {TITLE_MAX_LENGTH} characters after trimming",
+    ),
 ]
 Description = Annotated[StrictStr, Field(max_length=5000)]
 
@@ -556,21 +569,57 @@ class LocalizedText(BaseModel):
 
 
 class LocalizedTitleIn(RequestModel):
-    """LS-6: a language left out or empty is a copy of the other; one of them is required."""
+    """LS-6: a language left out or empty is a copy of the other. Sent by clients from before
+    059E, which wrote the title themselves; both languages empty is the same as no title."""
 
     he: TitleText = ""
     en: TitleText = ""
 
     @model_validator(mode="after")
     def _fill_missing_language(self) -> LocalizedTitleIn:
-        if not self.he and not self.en:
-            raise ValueError("title_required")
         for text in (self.he, self.en):
             if text and len(text) < TITLE_MIN_LENGTH:
                 raise ValueError("title_too_short")
         self.he = self.he or self.en
         self.en = self.en or self.he
         return self
+
+    @property
+    def is_blank(self) -> bool:
+        return not self.he.strip() and not self.en.strip()
+
+
+class TitleOverridesIn(RequestModel):
+    """059E AT-4: the seller's own title per language, saved only by Edit title. On PATCH a
+    language left out is unchanged and null restores the automatic title."""
+
+    he: TitleOverrideText | None = None
+    en: TitleOverrideText | None = None
+
+    @field_validator("he", "en", mode="before")
+    @classmethod
+    def _trim(cls, value: Any) -> Any:
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+    def text_for(self, locale: str) -> str | None:
+        return getattr(self, locale)
+
+
+TitleSourceCode = Literal["legacy", "automatic", "manual"]
+
+
+class LocalizedTitleSource(BaseModel):
+    """059E AT-3: where each language's title came from. `legacy` keeps spec 026's display."""
+
+    he: TitleSourceCode = "legacy"
+    en: TitleSourceCode = "legacy"
+
+
+def _reject_conflicting_titles(
+    title: LocalizedTitleIn | None, overrides: TitleOverridesIn | None
+) -> None:
+    if title is not None and not title.is_blank and overrides is not None:
+        raise ValueError("title_conflict")
 
 
 class LocalizedDescriptionIn(RequestModel):
@@ -595,22 +644,38 @@ CustomEnd = Annotated[
 class ListingCreateIn(RequestModel):
     plate: StrictStr
     mileage: Mileage
-    title: LocalizedTitleIn
+    title: LocalizedTitleIn | None = Field(
+        default=None, description="Before 059E only. New clients leave it out (AT-4)"
+    )
+    title_overrides: TitleOverridesIn | None = None
     description: LocalizedDescriptionIn = Field(default_factory=LocalizedDescriptionIn)
     starting_price: Price
     reserve_price: Price | None = None
     duration: DurationCode
     custom_ends_at: CustomEnd | None = None
 
+    @model_validator(mode="after")
+    def _one_kind_of_title(self) -> ListingCreateIn:
+        _reject_conflicting_titles(self.title, self.title_overrides)
+        return self
+
 
 class ListingPatchIn(RequestModel):
     mileage: Mileage | None = None
-    title: LocalizedTitleIn | None = None
+    title: LocalizedTitleIn | None = Field(
+        default=None, description="Before 059E only. New clients send title_overrides (AT-4)"
+    )
+    title_overrides: TitleOverridesIn | None = None
     description: LocalizedDescriptionIn | None = None
     starting_price: Price | None = None
     reserve_price: Price | None = None
     duration: DurationCode | None = None
     custom_ends_at: CustomEnd | None = None
+
+    @model_validator(mode="after")
+    def _one_kind_of_title(self) -> ListingPatchIn:
+        _reject_conflicting_titles(self.title, self.title_overrides)
+        return self
 
 
 class StatusReason(BaseModel):
@@ -657,6 +722,10 @@ class ListingOut(BaseModel):
     )
     mileage: int
     title: LocalizedText
+    title_source: LocalizedTitleSource = Field(
+        default_factory=LocalizedTitleSource,
+        description="059E: legacy titles keep spec 026's display; others show `title` as is",
+    )
     description: LocalizedText
     starting_price: int
     has_reserve: bool
@@ -702,6 +771,9 @@ class SellerListingOut(ListingOut):
     reserve_price: int | None
     status_reason: StatusReason | None
     custom_ends_at: datetime | None = Field(description="Set when duration is `custom` (LS-12)")
+    title_automatic: LocalizedText = Field(
+        description="059E: the title Restore automatic gives each language"
+    )
 
 
 class ListingPage(BaseModel):

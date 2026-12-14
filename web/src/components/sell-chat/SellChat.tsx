@@ -1,8 +1,12 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { TitleEditor } from "@/components/seller/TitleEditor";
+import { useSession } from "@/components/session/SessionProvider";
+import { Foreign } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
-import type { FixedDuration, Problem } from "@/lib/api/types";
+import type { FixedDuration, Problem, SellerListingOut } from "@/lib/api/types";
+import { inLocale } from "@/lib/localized-text";
 import { DURATIONS } from "@/lib/listing-fields";
 import { ChatListingFiles } from "./ChatListingFiles";
 import { ChatLineItem } from "./ChatLines";
@@ -26,6 +30,23 @@ function DurationButtons({ disabled, onChoose }: { disabled: boolean; onChoose: 
   );
 }
 
+/** 059E AT-5: the draft's preview names it by its stored title, which buyers read as is for an
+ * automatic or edited language, with Edit title collapsed. */
+function DraftTitle({ listing, onSaved }: { listing: SellerListingOut; onSaved: (listing: SellerListingOut) => void }) {
+  const t = useTranslations("sell_chat");
+  const locale = useLocale();
+  const { user } = useSession();
+  return (
+    <div className="flex flex-col gap-2">
+      <p>
+        {t("values.title")}: <Foreign>{inLocale(listing.title, locale)}</Foreign>
+      </p>
+      {/* A new draft or account starts a new editor, which drops the old one's late answer. */}
+      <TitleEditor key={`${user?.id}:${listing.id}`} listing={listing} onSaved={onSaved} />
+    </div>
+  );
+}
+
 interface NextStepProps {
   chat: SellConversation;
   onProblem: (problem: Problem) => void;
@@ -38,6 +59,7 @@ function NextStep({ chat, onProblem }: NextStepProps) {
   if (listing && (isEditable(listing) || listing.status === "live")) {
     return (
       <>
+        {isEditable(listing) && <DraftTitle listing={listing} onSaved={chat.retitled} />}
         {isEditable(listing) && turn?.ready && <SaveChanges listing={listing} draft={turn.draft} onSaved={chat.saved} />}
         <ChatListingFiles
           key={listing.id}
