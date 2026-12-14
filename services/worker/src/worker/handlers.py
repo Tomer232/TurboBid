@@ -9,6 +9,7 @@ normally to have the message deleted; raise to have it redelivered (W-3).
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ from worker.checks import (
     recheck_removed_document,
     reevaluate_live_listings,
     refresh_after_seller_answer,
+    review_gallery_revision,
     run_checks,
     run_live_document_check,
 )
@@ -55,6 +57,8 @@ log = logging.getLogger("worker.handlers")
 # (clock skew between processes), try again after this long rather than at once.
 NOT_DUE_RETRY = timedelta(seconds=15)
 CLOSED = "closed"
+# 056 J2: listing-service settles a multi-select for at most 2 s; never wait longer.
+MAX_GALLERY_SETTLE = timedelta(seconds=2)
 
 
 @dataclass
@@ -67,6 +71,7 @@ class Deps:
     email: EmailTopic
     clock: Callable[[], datetime] = field(default=utcnow)
     visibility_every_seconds: float = EXTEND_EVERY_SECONDS
+    sleep: Callable[[float], None] = field(default=time.sleep)
 
 
 Handler = Callable[[Message, Deps], None]
@@ -221,6 +226,27 @@ def handle_photos_changed(message: Message, deps: Deps) -> None:
         recheck_photos(_listing_id(message), deps.listing, deps.agent)
 
 
+def handle_gallery_review_requested(message: Message, deps: Deps) -> None:
+    """056 J2: wait for the upload batch to settle, then review that gallery revision once.
+
+    Twice is harmless: listing-service makes no model call for a revision that is decided,
+    being reviewed, or recently failed, and answers a replaced revision `gallery_changed`.
+    """
+    listing_id = _listing_id(message)
+    revision = message.payload.get("revision")
+    if not isinstance(revision, str) or not revision:
+        raise InvalidPayload("payload.revision is missing")
+    raw = message.payload.get("not_before")
+    if raw is not None:
+        if not isinstance(raw, str):
+            raise InvalidPayload("payload.not_before is not a time")
+        wait = min(parse_utc(raw) - deps.clock(), MAX_GALLERY_SETTLE)
+        if wait.total_seconds() > 0:
+            deps.sleep(wait.total_seconds())
+    with keep_visible(message, deps.visibility_every_seconds):
+        review_gallery_revision(listing_id, revision, deps.listing)
+
+
 def handle_badge_actions_changed(message: Message, deps: Deps) -> None:
     """Spec 051c: a seller's answer on a live listing is evaluated once. Twice is harmless:
     the second delivery finds a later revision and does nothing."""
@@ -349,6 +375,7 @@ HANDLER_LISTS: Mapping[str, Sequence[Handler]] = {
     "document.removed": (handle_document_removed,),
     "document.transcription_requested": (handle_transcription_requested,),
     "listing.photos_changed": (handle_photos_changed,),
+    "listing.gallery_review_requested": (handle_gallery_review_requested,),
     "badges.reevaluate": (handle_badges_reevaluate, refresh_model_stats_chunks),
     "user.created": (handle_user_created,),
     "listing.check_failed": (notify_check_failed,),

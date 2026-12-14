@@ -778,6 +778,7 @@ def test_nf30_each_step_logs_start_and_end_with_duration_and_outcome(services, c
     assert steps == {
         "read_document",
         "store_reading",
+        "gallery_review",
         "evaluate",
         "store_listing_card",
         "transition",
