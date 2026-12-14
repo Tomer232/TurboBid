@@ -234,8 +234,14 @@ export function renderAnnouncements(harness: Harness, options: AppOptions = {}) 
   };
 }
 
-/** Sends `ready` on the open stream and lets the recent-list read settle. */
-export async function streamReady(harness: Harness, at = "100"): Promise<void> {
+/** The cursor of the last publication made here: the stream's high-water mark. */
+export function highWater(): string {
+  return String(cursor);
+}
+
+/** Sends `ready` on the open stream, by default at the high-water mark as the service does,
+ * and lets the recent-list read settle. */
+export async function streamReady(harness: Harness, at = highWater()): Promise<void> {
   await act(async () => {
     harness.source().send("ready", control(at));
     await vi.advanceTimersByTimeAsync(0);

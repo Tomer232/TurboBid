@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StreamlessFeed } from "@/lib/live/feed";
-import { control } from "@/lib/live/testkit";
+import { control, listingLiveEvent } from "@/lib/live/testkit";
+import { tabWatch } from "@/lib/watch/testkit";
 import {
   AUDI,
   KIA,
@@ -271,5 +272,116 @@ describe("expiry (NEW-2, H3 closed-before-click)", () => {
     await advance(3_000);
     expect(banner()).toBeNull();
     expect(listTrigger()).toHaveAccessibleName("Just listed, no cars");
+  });
+});
+
+describe("the first read and a publication after the feed started (056H H1, H3)", () => {
+  /** Kia was listed before the visitor came; Audi is committed after the stream's `ready`,
+   * whose cursor is the high-water mark when the stream opened. */
+  function beforeAndAfterStart() {
+    const kia = published(KIA);
+    const start = kia.cursor;
+    const audi = published(AUDI);
+    return { kia, start, audi };
+  }
+
+  async function dismiss(): Promise<void> {
+    fireEvent.click(within(banner()!).getByRole("button", { name: "Dismiss" }));
+    await advance(0);
+  }
+
+  it("the first read already holds it: one banner, Kia stays history, the later event adds nothing", async () => {
+    const { kia, start, audi } = beforeAndAfterStart();
+    servePublications([kia, audi]);
+    renderAnnouncements(harness);
+    await streamReady(harness, start);
+
+    expect(within(banner()!).getByRole("link", { name: /Audi Q3/ })).toBeInTheDocument();
+    expect(within(banner()!).queryByText(/Kia Niro/)).toBeNull();
+    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
+    await dismiss();
+
+    await sendLive(harness, audi);
+    await sendLive(harness, audi);
+    expect(banner()).toBeNull();
+    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
+  });
+
+  it("the event comes while the first read is held: one banner, and the read adds nothing", async () => {
+    const { kia, start, audi } = beforeAndAfterStart();
+    const server = servePublications([kia, audi]);
+    let release = () => {};
+    server.gate = new Promise<void>((done) => (release = done));
+    renderAnnouncements(harness);
+    await streamReady(harness, start);
+
+    await sendLive(harness, audi);
+    expect(within(banner()!).getByRole("link", { name: /Audi Q3/ })).toBeInTheDocument();
+    await dismiss();
+
+    await act(async () => {
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(banner()).toBeNull();
+    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
+  });
+
+  it("the stream drops before delivering it: the first read announces it, the replay and a reset do not", async () => {
+    const { kia, start, audi } = beforeAndAfterStart();
+    const server = servePublications([kia, audi]);
+    let release = () => {};
+    server.gate = new Promise<void>((done) => (release = done));
+    renderAnnouncements(harness);
+    await streamReady(harness, start);
+    await act(async () => {
+      harness.source().fail(0);
+    });
+    await act(async () => {
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(within(banner()!).getByRole("link", { name: /Audi Q3/ })).toBeInTheDocument();
+    await dismiss();
+
+    // The browser reconnects with Last-Event-ID: the server replays Audi before `ready`.
+    server.gate = null;
+    await sendLive(harness, audi);
+    await streamReady(harness, audi.cursor);
+    expect(banner()).toBeNull();
+
+    // A reset re-reads the whole list: Audi was seen, so there is nothing to summarise.
+    await act(async () => {
+      harness.source().send("reset", control(audi.cursor));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(banner()).toBeNull();
+    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
+  });
+
+  it("follows the watch: a mismatched car is only listed, a matching one gets the banner", async () => {
+    const kia = published(KIA);
+    const start = kia.cursor;
+    const audi = published(AUDI);
+    const mazda = published(MAZDA, { match: { ...listingLiveEvent().match, make_code: "mazda" } });
+    servePublications([kia, audi, mazda]);
+    renderAnnouncements(harness, { watch: tabWatch({ make_code: ["mazda"] }) });
+    await streamReady(harness, start);
+
+    expect(within(banner()!).getByRole("link", { name: /Mazda MX-5/ })).toBeInTheDocument();
+    expect(within(banner()!).queryByRole("link", { name: /Audi Q3/ })).toBeNull();
+    expect(listTrigger()).toHaveAccessibleName("Just listed, 3 cars");
+  });
+
+  it("Mute keeps it in the list without a banner", async () => {
+    const { kia, start, audi } = beforeAndAfterStart();
+    servePublications([kia, audi]);
+    renderAnnouncements(harness);
+    fireEvent.click(listTrigger());
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: "Mute" }));
+    await streamReady(harness, start);
+
+    expect(banner()).toBeNull();
+    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
   });
 });

@@ -94,6 +94,8 @@ export function AnnouncementsProvider({
   const clockOffset = useRef(0);
   /** The tab has read the whole list once, here or before a reload: unseen cars are then missed. */
   const baseline = useRef(false);
+  /** Where the feed's subscription started: until the baseline read, cars after it are news. */
+  const startCursor = useRef<string | null>(null);
   /** Each read takes the next number; only the newest may change the state. */
   const latestRead = useRef(0);
   /** The last read of the whole list failed: it is retried like a poll until one succeeds. */
@@ -114,7 +116,11 @@ export function AnnouncementsProvider({
    * read began meanwhile: an older answer may still hold a car deleted since. Resolves false
    * for such an older read, and rejects only when the newest read failed. */
   const read = useCallback(
-    async (since: string | null, announce: (result: PublicationsRead) => ReadAnnouncement): Promise<boolean> => {
+    async (
+      since: string | null,
+      announce: (result: PublicationsRead) => ReadAnnouncement,
+      announceAfter: string | null = null,
+    ): Promise<boolean> => {
       const readNumber = ++latestRead.current;
       const isNewest = () => readNumber === latestRead.current;
       const issuedEpoch = stateRef.current.epoch;
@@ -135,6 +141,7 @@ export function AnnouncementsProvider({
         now,
         serverNow: now + clockOffset.current,
         announce: announce(result),
+        announceAfter,
         complete: (since === null || result.reset) && result.complete,
         issuedEpoch,
         wanted,
@@ -145,12 +152,15 @@ export function AnnouncementsProvider({
   );
 
   /** The whole list: the first read, a reset, a return to the tab, a retry. A tab that never
-   * read it before has no idea what it missed, so its first answer is history, not news. */
+   * read it before has no idea what it missed, so its first answer is history, not news, except
+   * for cars committed after the feed started: the stream would have announced them, and its
+   * event may come after this read, which then holds them already. */
   const recover = useCallback(
     async (announceMissed = true): Promise<void> => {
       try {
         const missed = announceMissed && baseline.current;
-        if (!(await read(null, () => (missed ? "summary" : "none")))) return;
+        const news = announceMissed && !baseline.current ? startCursor.current : null;
+        if (!(await read(null, () => (missed ? "summary" : "none"), news))) return;
         baseline.current = true;
         setRecoveryFailed(false);
       } catch {
@@ -188,7 +198,10 @@ export function AnnouncementsProvider({
           const now = Date.now();
           dispatch({ type: "published", events, now, serverNow: now + clockOffset.current, wanted });
         },
-        onRecover: () => void recover(),
+        onRecover: (reason, cursor) => {
+          if (reason === "start") startCursor.current = cursor ?? null;
+          void recover();
+        },
         onStatus: setFeedStatus,
       }),
     [feed, recover, wanted],

@@ -75,9 +75,36 @@ async function oneStream(request: APIRequestContext): Promise<void> {
 }
 
 async function arrive(page: Page, request: APIRequestContext, locale: Locale, path = ""): Promise<void> {
+  // The first read of the recent list is history, not news: a car published before its answer
+  // would join the list without a banner, so no test publishes until that read is in.
+  const firstRead = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/live/publications"));
   await page.goto(`/${locale}${path}`);
   await oneStream(request);
+  await (await firstRead).finished();
   await expect(trigger(page)).toBeVisible();
+}
+
+/** Opens the page with its first read of the recent list held at the browser: it is sent
+ * only after the stream's `ready`, so once it is held the subscription stands at a cursor.
+ * Resolving the returned release forwards the read, which then sees the service as it is. */
+async function arriveWithFirstReadHeld(page: Page, request: APIRequestContext, locale: Locale): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((done) => (release = done));
+  let held = () => {};
+  const firstReadHeld = new Promise<void>((done) => (held = done));
+  await page.route(
+    "**/api/listing/live/publications**",
+    async (route) => {
+      held();
+      await released;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.goto(`/${locale}`);
+  await firstReadHeld;
+  await oneStream(request);
+  return release;
 }
 
 /** Every request that could change server state. */
@@ -205,6 +232,42 @@ for (const locale of LOCALES) {
       const reopened = (await liveFeedState(request)).stream_requests.slice(before);
       expect(reopened[0].refused).toBe(true);
       expect(reopened.at(-1)!.last_event_id ?? reopened.at(-1)!.after).not.toBeNull();
+      await page.waitForTimeout(1_500);
+      await expect(banner(page, locale)).toHaveCount(0);
+      await expect(trigger(page)).toHaveAccessibleName(COPY[locale].cars(1));
+    });
+
+    test("H1, H3 first read: a car committed after the stream opened, already in that read, is announced once, not again on replay", async ({ page, request }) => {
+      const releaseRead = await arriveWithFirstReadHeld(page, request, locale);
+      // The stream is cut and its first reopen refused, so only the read can carry the car.
+      const before = (await liveFeedState(request)).stream_requests.length;
+      await dropStreams(request, 1);
+      await publishListing(request, { listing_id: COROLLA.id });
+      releaseRead();
+
+      await expect(viewLink(banner(page, locale), locale, COROLLA.title[locale])).toBeVisible({ timeout: 2_000 });
+      await banner(page, locale).getByRole("button", { name: COPY[locale].dismiss }).click();
+      // The reopened stream replays the car from the old cursor: it is not news twice.
+      await expect
+        .poll(async () => {
+          const state = await liveFeedState(request);
+          return state.open_streams === 1 && state.stream_requests.slice(before).some((open) => !open.refused);
+        }, { timeout: 30_000 })
+        .toBe(true);
+      await page.waitForTimeout(1_500);
+      await expect(banner(page, locale)).toHaveCount(0);
+      await expect(trigger(page)).toHaveAccessibleName(COPY[locale].cars(1));
+    });
+
+    test("H1, H3 first read: the event comes while that read is held, and the read adds nothing", async ({ page, request }) => {
+      const releaseRead = await arriveWithFirstReadHeld(page, request, locale);
+      await publishListing(request, { listing_id: COROLLA.id });
+
+      await expect(viewLink(banner(page, locale), locale, COROLLA.title[locale])).toBeVisible({ timeout: 2_000 });
+      await banner(page, locale).getByRole("button", { name: COPY[locale].dismiss }).click();
+      const read = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/live/publications"));
+      releaseRead();
+      await (await read).finished();
       await page.waitForTimeout(1_500);
       await expect(banner(page, locale)).toHaveCount(0);
       await expect(trigger(page)).toHaveAccessibleName(COPY[locale].cars(1));

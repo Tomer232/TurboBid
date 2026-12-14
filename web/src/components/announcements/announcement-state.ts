@@ -100,6 +100,9 @@ export type AnnouncementAction =
       now: number;
       serverNow: number;
       announce: ReadAnnouncement;
+      /** With `none`: unseen items with a cursor after this one were committed after the feed
+       * started, so they are news, not history, and get the banner the stream would give. */
+      announceAfter?: string | null;
       /** Every still-live recent publication: listed cars missing from it were deleted or ended. */
       complete: boolean;
       /** The state's `epoch` when the read began. */
@@ -200,8 +203,17 @@ function recovered(
   const base = action.complete ? withoutGone(state, items, action.issuedEpoch) : state;
   const fresh = unseen(base, items);
   const next = remember(base, items, action.now, overtaken ? state.cursor : action.cursor);
-  if (action.announce === "none") return next;
+  if (action.announce === "none") {
+    const after = action.announceAfter;
+    const news = after == null ? [] : fresh.filter((event) => isAfter(event.cursor, after));
+    return news.length === 0 ? next : announce(next, wantedIds(news, action.wanted, state), action.now, false);
+  }
   return announce(next, wantedIds(fresh, action.wanted, state), action.now, action.announce === "summary");
+}
+
+/** Cursors are decimal positions up to 18 digits: past a double's exact range. */
+function isAfter(cursor: string, start: string): boolean {
+  return BigInt(cursor) > BigInt(start);
 }
 
 /** Still worth listing by the service's clock: the auction runs and it is under 30 minutes

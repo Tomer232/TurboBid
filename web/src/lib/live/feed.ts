@@ -53,7 +53,9 @@ export type TopicEvents<Topic extends string> = Topic extends typeof PUBLICATION
 export interface FeedListener<Topic extends string = string> {
   /** Events for this topic in commit order. A replay after a reconnect comes as one batch. */
   onEvents(events: TopicEvents<Topic>): void;
-  onRecover?(reason: RecoveryReason): void;
+  /** `cursor` is given with `start` only: the position the subscription stands at, so a read
+   * can tell history from what was committed after it and will also arrive as an event. */
+  onRecover?(reason: RecoveryReason, cursor?: string | null): void;
   /** Called once on subscribe with this topic's events among the latest the feed delivered
    * before it, oldest first, if there are any. A read sent before subscribing may predate some
    * of them and already hold others, so they say what changed, not what just happened. */
@@ -311,7 +313,8 @@ export class LiveFeed {
 
   private start(subscriber: Subscriber): void {
     subscriber.started = true;
-    this.notify(() => subscriber.listener.onRecover?.("start"));
+    const cursor = this.cursor;
+    this.notify(() => subscriber.listener.onRecover?.("start", cursor));
   }
 
   /** Subscribers still waiting for `start` get it at `ready` instead. */
