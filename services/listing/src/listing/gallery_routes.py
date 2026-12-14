@@ -204,11 +204,15 @@ def run_gallery_review(
         raise _not_editable(listing)
     enabled = request.app.state.settings.gallery_review_enabled
     keys: list[str] = []
+    stored = False
     if not enabled:
         # Switched off during the call: nothing is applied, and the seller can retry later.
         row.state = GalleryJobState.failed.value
-    elif _store_result(db, listing, row, state, reply):
-        latest = gallery_state(db, listing, row, finished)
+    else:
+        stored = _store_result(db, listing, row, state, reply)
+    # The reply reports what this attempt committed: a failure reads as unavailable at once.
+    latest = gallery_state(db, listing, row, finished)
+    if stored:
         keys = publish_decision(db, listing, row, latest.block is None, finished)
     db.commit()
     _delete_objects(request, keys)
