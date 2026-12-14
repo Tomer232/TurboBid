@@ -30,6 +30,9 @@ const untilReady = (frames: StreamFrame[]) => frames.some((frame) => frame.event
 const named = (frames: StreamFrame[], event: string) => frames.filter((frame) => frame.event === event);
 const digits = (text: string | null) => Number((text ?? "").replace(/\D/g, ""));
 
+/** The page global where the commit-order test keeps the event types its EventSource saw. */
+type FeedProbeWindow = Window & { feedOrder?: Promise<string[]> };
+
 /** A signed-in buyer that bids through the ordinary `POST /listings/{id}/bids`. */
 async function buyer(): Promise<{ bid(listingId: string, amount: number): Promise<{ id: string }>; dispose(): Promise<void> }> {
   const context = await playwrightRequest.newContext();
@@ -264,27 +267,31 @@ test.describe("mock live feed in the browser, through next start", () => {
 
   test("a browser EventSource gets ready, a publication and a bid in commit order", async ({ page, request }) => {
     await page.goto("/en/sign-in");
-    const received = page.evaluate(
+    // The page shell holds its own feed subscription, so the mock's open stream count cannot
+    // say whether this EventSource is connected. Publish only after its own ready frame.
+    await page.evaluate(
       () =>
-        new Promise<string[]>((resolve) => {
+        new Promise<void>((resolveReady) => {
           const source = new EventSource("/api/listing/live/events");
           const seen: string[] = [];
-          for (const type of ["ready", "listing.live", "bid.accepted"]) {
-            source.addEventListener(type, () => {
-              seen.push(type);
-              if (seen.length === 3) {
-                source.close();
-                resolve(seen);
-              }
-            });
-          }
+          (window as FeedProbeWindow).feedOrder = new Promise<string[]>((resolveOrder) => {
+            for (const type of ["ready", "listing.live", "bid.accepted"]) {
+              source.addEventListener(type, () => {
+                seen.push(type);
+                if (type === "ready") resolveReady();
+                if (seen.length === 3) {
+                  source.close();
+                  resolveOrder(seen);
+                }
+              });
+            }
+          });
         }),
     );
-    await expect.poll(async () => (await liveFeedState(request)).open_streams).toBeGreaterThanOrEqual(1);
     const fresh = await publishListing(request);
     const bidder = await buyer();
     await bidder.bid(fresh.listing_id, 150000);
-    expect(await received).toEqual(["ready", "listing.live", "bid.accepted"]);
+    expect(await page.evaluate(() => (window as FeedProbeWindow).feedOrder)).toEqual(["ready", "listing.live", "bid.accepted"]);
     await bidder.dispose();
   });
 
