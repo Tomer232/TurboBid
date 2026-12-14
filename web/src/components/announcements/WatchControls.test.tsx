@@ -203,6 +203,97 @@ describe("the one question (MATCH-1, Q-11/12)", () => {
   });
 });
 
+describe("from Just listed → Matches only (MATCH-1)", () => {
+  async function openMenu(): Promise<HTMLElement> {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Just listed/ }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    return screen.getByRole("dialog");
+  }
+
+  function radio(menu: HTMLElement, name: string): HTMLInputElement {
+    return within(menu).getByRole("radio", { name }) as HTMLInputElement;
+  }
+
+  async function pick(menu: HTMLElement, name: string): Promise<void> {
+    await act(async () => {
+      fireEvent.click(radio(menu, name));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  }
+
+  async function press(menu: HTMLElement, name: string): Promise<void> {
+    await act(async () => {
+      fireEvent.click(within(menu).getByRole("button", { name }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  }
+
+  it("before the first watch, picking it asks the one question and keeps All until Confirm", async () => {
+    const api = stubApi();
+    api.answer(examples.ready_en_audi_suv_2024_cap);
+    renderAnnouncements(harness);
+    await streamReady(harness);
+    const menu = await openMenu();
+    expect(radio(menu, "Matches only")).toBeEnabled();
+
+    await pick(menu, "Matches only");
+    const field = within(menu).getByRole("textbox", { name: "What are you looking for?" });
+    // Picking a mode moves no focus (WCAG 3.2.2); the field is next in the tab order.
+    expect(field).not.toHaveFocus();
+    expect(radio(menu, "All new listings")).toBeChecked();
+    expect(api.finds).toEqual([]);
+
+    fireEvent.change(field, { target: { value: WORDS } });
+    await press(menu, "Watch these cars");
+    expect(api.finds).toEqual([{ text: WORDS, purpose: "watch" }]);
+    expect(radio(menu, "All new listings")).toBeChecked();
+    await press(menu, "Turn on Matches only");
+    expect(radio(menu, "Matches only")).toBeChecked();
+    expect(within(menu).getByText("Matches only is on.")).toBeInTheDocument();
+  });
+
+  it("Cancel, or another mode, closes the question and keeps the previous mode", async () => {
+    const api = stubApi();
+    renderAnnouncements(harness);
+    await streamReady(harness);
+    const menu = await openMenu();
+    await pick(menu, "Mute");
+    await pick(menu, "Matches only");
+    await press(menu, "Cancel");
+    expect(within(menu).queryByRole("textbox")).toBeNull();
+    expect(radio(menu, "Mute")).toBeChecked();
+
+    await pick(menu, "Matches only");
+    await pick(menu, "All new listings");
+    expect(within(menu).queryByRole("textbox")).toBeNull();
+    expect(radio(menu, "All new listings")).toBeChecked();
+    expect(api.finds).toEqual([]);
+  });
+
+  it("with a watch it switches straight back from Mute, with no question and no request", async () => {
+    const api = stubApi();
+    renderAnnouncements(harness, { watch: tabWatch({ make_code: ["mazda"] }) });
+    await streamReady(harness);
+    const menu = await openMenu();
+    await pick(menu, "Matches only");
+    await pick(menu, "Mute");
+    await act(async () => {
+      fireEvent.keyDown(menu, { key: "Escape" });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await sendLive(harness, published(MAZDA, { match: MAZDA_FACTS }));
+    expect(banner()).toBeNull();
+
+    const reopened = await openMenu();
+    await pick(reopened, "Matches only");
+    expect(radio(reopened, "Matches only")).toBeChecked();
+    expect(within(reopened).queryByRole("textbox")).toBeNull();
+    expect(api.finds).toEqual([]);
+  });
+});
+
 describe("refusals leave everything as it was (Q-14, I5)", () => {
   const refusals = Object.entries(examples).filter(([, answer]) => answer.watch?.status === "refused");
   const headings: Record<string, string> = {
