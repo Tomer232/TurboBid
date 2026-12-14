@@ -17,6 +17,16 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Integrated gallery service and early uploads
+
+Combined `6f8df174` and `8e5a68c4` locally as `04cb6f6f` (tree `dcb2bbc4`). The merge was clean. The web tree matches batch 5 and the OpenAPI contract is unchanged. No planning commits entered the product.
+
+- **Independent verification** · From an archive of the combined commit, 157 listing tests passed on isolated PostgreSQL 16 with pgvector, covering lifecycle, invalid replies, gallery admission and HTTP fixtures. The 112 affected worker tests, listing OpenAPI check and 81 fragments passed. One Pydantic deprecation warning. External services were mocked.
+- **Lifecycle** · The active attempt owns the write. A later rejection survives an expired request's success. The auction deadline is checked after locking and after inference. A changed effective licence queues a review. A queued job five minutes overdue or a review past its 60-second lease becomes retryable. Public membership is revalidated and private review reads are never cached. A material edit followed by a reversal during inference can require another call. No live provider timing or image quality was measured.
+- **Browser comparison** · Ran the `5abebd97` gallery helpers against all nine service fixtures. All six review objects agreed on readiness. Only the reordered set passed. The refused ID matched the submission error, only accepted IDs appeared in the public sample, and stale order was distinguished from a submit refusal. This exercise excludes navigation and network races.
+- **Open failure** · Observing the existing outage case showed that the first worker response was pending while the next owner read was unavailable. Repeated delivery reported unavailable. The seller could retry and approval then succeeded. The test passed because it checks the first HTTP status and subsequent owner state. The worker uses the stale code as a check-failure reason. [Correction brief](specs/056/J2-gallery-gate.md#failure-reported-to-the-worker-on-04cb6f6f) at `63f1b931`.
+- **Batch 7** · Started listing and worker work from the integrated service using [059G](specs/059/g-draft-files.md) at `d495a432`. The same Builder received the worker response correction as a separate commit to keep one listing writer. Apply it independently to J2. Check for the same commit when integrating intake. Browser recovery and final combined journeys remain prerequisites for acceptance. Both switches stay off.
+
 ### 14 December · Gallery refresh and parallel work
 
 Batch 5 remains the last accepted local integration. Two J2 corrections are under review. No feature flag was enabled.
