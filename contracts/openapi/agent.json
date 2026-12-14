@@ -1567,6 +1567,10 @@
       "FindFiltersIn": {
         "additionalProperties": false,
         "properties": {
+          "purpose": {
+            "$ref": "#/components/schemas/FindPurpose",
+            "default": "search"
+          },
           "text": {
             "maxLength": 500,
             "minLength": 1,
@@ -1800,6 +1804,15 @@
         },
         "title": "FindPreferences",
         "type": "object"
+      },
+      "FindPurpose": {
+        "description": "056I: what the words are parsed for. A `watch` parse keeps no words: none reach\nLangfuse, the shared parse cache or the logs.",
+        "enum": [
+          "search",
+          "watch"
+        ],
+        "title": "FindPurpose",
+        "type": "string"
       },
       "Fuel": {
         "description": "The same values as listing-service's `Fuel`.",
