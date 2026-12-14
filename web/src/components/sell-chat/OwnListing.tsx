@@ -1,7 +1,6 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
 import { useUnsavedChanges } from "@/components/announcements/AnnouncementsProvider";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { StatusPill } from "@/components/seller/StatusPill";
@@ -10,11 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Link } from "@/i18n/navigation";
 import { updateListing } from "@/lib/api/listing-browser";
-import { problemOf } from "@/lib/api/request";
-import type { ListingPatchIn, Problem, SellDraft, SellerListingOut } from "@/lib/api/types";
+import type { ListingPatchIn, SellDraft, SellerListingOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
 import { DraftValues } from "./DraftValues";
-import { isEditable } from "./useSellChat";
+import { isEditable, type SellConversation } from "./useSellChat";
 
 const LINK_ROW = "flex flex-wrap gap-2 gap-x-4";
 
@@ -66,35 +64,26 @@ export function changedFields(listing: SellerListingOut, draft: SellDraft): List
 interface SaveChangesProps {
   listing: SellerListingOut;
   draft: SellDraft;
-  onSaved: (listing: SellerListingOut) => void;
+  /** The chat that keeps the save on its way across a remount. */
+  chat: Pick<SellConversation, "saved" | "write" | "writing" | "writeProblem">;
 }
 
 /** SW-10: writes the values typed in the chat to the seller's own draft. */
-export function SaveChanges({ listing, draft, onSaved }: SaveChangesProps) {
+export function SaveChanges({ listing, draft, chat }: SaveChangesProps) {
   const t = useTranslations("sell_chat");
-  const [pending, setPending] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
   // NEW-2: the chat keeps typed values only in this page, so View asks before they are lost.
   useUnsavedChanges(Object.keys(changedFields(listing, draft)).length > 0);
 
-  async function save() {
-    setPending(true);
-    setProblem(null);
-    try {
-      onSaved(await updateListing(listing.id, changedFields(listing, draft)));
-    } catch (error) {
-      setProblem(problemOf(error));
-    } finally {
-      setPending(false);
-    }
+  function save() {
+    void chat.write(() => updateListing(listing.id, changedFields(listing, draft)), chat.saved);
   }
 
   return (
     <div className="flex flex-col gap-2">
-      {problem && <ProblemMessage problem={problem} />}
+      {chat.writeProblem && <ProblemMessage problem={chat.writeProblem} />}
       <div>
-        <Button type="button" disabled={pending} onClick={save}>
-          {pending ? t("saving") : t("save_changes")}
+        <Button type="button" disabled={chat.writing} onClick={save}>
+          {chat.writing ? t("saving") : t("save_changes")}
         </Button>
       </div>
     </div>

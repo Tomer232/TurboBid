@@ -99,6 +99,8 @@ function UnsavedProbe() {
 }
 
 const unsaved = () => screen.getByTestId("unsaved").textContent;
+/** A sell chat with nothing being written, for Save changes. */
+const IDLE_CHAT = { saved: () => {}, write: async () => {}, writing: false, writeProblem: null };
 
 function ownPublication(listing: SellerListingDetailOut) {
   return published(listing.id, { title: listing.title });
@@ -440,7 +442,7 @@ describe("unsaved seller edits make View ask first (NEW-2)", () => {
       user: SELLER_USER,
       children: (
         <>
-          <SaveChanges listing={listing} draft={{ mileage: listing.mileage + 1000 }} onSaved={() => {}} />
+          <SaveChanges listing={listing} draft={{ mileage: listing.mileage + 1000 }} chat={IDLE_CHAT} />
           <UnsavedProbe />
         </>
       ),
@@ -454,7 +456,7 @@ describe("unsaved seller edits make View ask first (NEW-2)", () => {
       user: SELLER_USER,
       children: (
         <>
-          <SaveChanges listing={listing} draft={{ mileage: listing.mileage }} onSaved={() => {}} />
+          <SaveChanges listing={listing} draft={{ mileage: listing.mileage }} chat={IDLE_CHAT} />
           <UnsavedProbe />
         </>
       ),

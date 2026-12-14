@@ -65,7 +65,7 @@ function NextStep({ chat, onProblem }: NextStepProps) {
     return (
       <>
         {isEditable(listing) && <DraftTitle listing={listing} onSaved={chat.retitled} />}
-        {isEditable(listing) && turn?.ready && <SaveChanges listing={listing} draft={turn.draft} onSaved={chat.saved} />}
+        {isEditable(listing) && turn?.ready && <SaveChanges listing={listing} draft={turn.draft} chat={chat} />}
         <ChatListingFiles
           key={listing.id}
           listingId={listing.id}
@@ -79,7 +79,7 @@ function NextStep({ chat, onProblem }: NextStepProps) {
   if (turn.ready && turn.car) {
     // `ready` means nothing is missing (SL-5.9).
     const draft = turn.draft as ReadyDraft;
-    return <SellSummary key={JSON.stringify(draft)} draft={draft} car={turn.car} onCreated={chat.created} />;
+    return <SellSummary key={JSON.stringify(draft)} draft={draft} car={turn.car} chat={chat} />;
   }
   if (turn.missing.includes("duration")) {
     const choose = async (duration: FixedDuration) => {

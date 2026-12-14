@@ -153,16 +153,17 @@ describe.each(LOCALES)("the site links while selling, in %s", (locale) => {
     });
   });
 
-  it("clear the mark when the home page unmounts, so the next home view starts unmarked", async () => {
+  it("clear the mark while the home page is unmounted, and set it again when the same visit's sell chat comes back", async () => {
     renderApp(locale);
     await startSelling();
 
     await userEvent.click(screen.getByRole("button", { name: "leave home" }));
     expect(await currentLinks(locale, "desktop")).toEqual([header(locale).auctions]);
 
+    // At the same address the visit goes on, as across a language switch, and so does selling.
     await userEvent.click(screen.getByRole("button", { name: "open home" }));
-    expect(screen.getByText(BROWSING)).toBeVisible();
-    expect(await currentLinks(locale, "desktop")).toEqual([header(locale).auctions]);
+    expect(screen.queryByText(BROWSING)).toBeNull();
+    expect(await currentLinks(locale, "desktop")).toEqual([]);
   });
 
   it("mark nothing on a car's page after leaving the sell chat, and Auctions on coming home", async () => {

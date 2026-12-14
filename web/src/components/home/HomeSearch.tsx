@@ -19,7 +19,7 @@ import { FindProblem } from "@/components/find/FindProblem";
 import { useMarkSelling } from "@/components/header/useSelling";
 import { SellChat } from "@/components/sell-chat/SellChat";
 import { DocumentConsent } from "@/components/seller/DocumentConsent";
-import { canAttachDocuments, useSellChat } from "@/components/sell-chat/useSellChat";
+import { canAttachDocuments, SellChatMemory, useSellChat } from "@/components/sell-chat/useSellChat";
 import { useSession } from "@/components/session/SessionProvider";
 import { useReturnedIntent } from "@/components/session/useReturnedIntent";
 import { findCars } from "@/lib/api/listing-browser";
@@ -71,12 +71,15 @@ interface MountedHomeBar {
 
 /** 059J J4: what the home bar holds for one visit to the home page. A language switch remounts
  * the page within the visit, and the new bar carries on with the same draft and the same search
- * on its way, so that search still locks the bar and its answer arrives once. The logo starts a
- * new view (059A HR-1) and with it an empty bar; leaving home or another account ends the visit.
- * It lives in the tab's memory only, under the conversation's visit. */
+ * on its way, so that search still locks the bar and its answer arrives once. 061F: an open sell
+ * chat carries on the same way, with its draft, its log and any step on its way. The logo starts
+ * a new view (059A HR-1) and with it an empty bar; leaving home or another account ends the
+ * visit. It lives in the tab's memory only, under the conversation's visit. */
 class HomeComposer {
   text = "";
   finding = false;
+  selling = false;
+  readonly sell = new SellChatMemory();
   /** The search whose answer may still change the page; back to all auctions ends it. */
   activeSearch: string | null = null;
   /** The bar on screen, or null between a remount's two bars. */
@@ -84,10 +87,11 @@ class HomeComposer {
 
   constructor(readonly activeView: number) {}
 
-  /** Keeps the bar's draft and lock for a bar that remounts in its place. */
-  keep(text: string, finding: boolean): void {
+  /** Keeps the bar's draft, lock and view for a bar that remounts in its place. */
+  keep(text: string, finding: boolean, selling: boolean): void {
     this.text = text;
     this.finding = finding;
+    this.selling = selling;
   }
 
   /** The bar on screen from now on; the returned function lets it go. */
@@ -108,6 +112,17 @@ class HomeComposer {
   restoreText(typed: string): void {
     this.text ||= typed;
     this.bar?.setText((draft) => draft || typed);
+  }
+
+  /** The sell chat took the bar's words. */
+  clearText(): void {
+    this.text = "";
+    this.bar?.setText("");
+  }
+
+  /** A refusal from the sell chat, for the bar on screen. */
+  showSellProblem(problem: Problem): void {
+    this.bar?.setNotice({ kind: "problem", problem, namespace: "sell_chat" });
   }
 }
 
@@ -149,8 +164,8 @@ function HomeView({ children }: { children: ReactNode }) {
   const localSearch = useState<Search | null>(null);
   const [search, setSearch] = conversation.searchState ?? localSearch;
   const filterText = useFilterText();
-  const [selling, setSelling] = useState(false);
-  const sell = useSellChat();
+  const [selling, setSelling] = useState(composer.selling);
+  const sell = useSellChat(composer.sell);
   useMarkSelling(selling);
   useConversationSubject(selling ? null : { kind: "search", refining: !!search?.matchingText });
   useSearchRestorer(restore);
@@ -158,9 +173,8 @@ function HomeView({ children }: { children: ReactNode }) {
   const addsDocuments = selling && canAttachDocuments(sell.listing);
   const documentsLoading = addsDocuments && sell.documentTarget !== sell.listing?.id;
 
-  function showSellProblem(problem: Problem) {
-    setNotice({ kind: "problem", problem, namespace: "sell_chat" });
-  }
+  // A sell step may answer after a language switch: its outcome goes to the bar then on screen.
+  const showSellProblem = (problem: Problem) => composer.showSellProblem(problem);
 
   /** SW-4: selling needs a session. Signed out, the thin card says so and nothing is sent;
    * 056 Demo B: the words come back in the bar after sign-in. */
@@ -201,7 +215,7 @@ function HomeView({ children }: { children: ReactNode }) {
   async function afterSellStep(step: Promise<Problem | null>) {
     const problem = await step;
     if (problem) showSellProblem(problem);
-    else setText("");
+    else composer.clearText();
   }
 
   /** SW-4: the same words are the sell chat's first message. */
@@ -213,13 +227,12 @@ function HomeView({ children }: { children: ReactNode }) {
     openSellView();
     const problem = await sell.sendMessage(words);
     if (problem) {
-      setText((draft) => draft || typed);
+      composer.restoreText(typed);
       showSellProblem(problem);
     }
   }
 
-  // The sell chat does not outlive a remount, so its draft is not kept for the search bar.
-  useEffect(() => composer.keep(selling ? "" : text, finding), [composer, selling, text, finding]);
+  useEffect(() => composer.keep(text, finding, selling), [composer, text, finding, selling]);
   // A search on its way reaches this bar's latest `sellWith`, as `useSearchRestorer` does.
   const latestSellWith = useRef(sellWith);
   useEffect(() => {

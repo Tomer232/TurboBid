@@ -4,6 +4,7 @@ import type { CarCard, PersonalImportCard, SellerListingOut } from "@/lib/api/ty
 import { draftListing, GENERATED_TEXT, PLATES, plateLookup } from "../../../test/fixtures.mjs";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { SellSummary, type ReadyDraft } from "./SellSummary";
+import { useSellChat } from "./useSellChat";
 
 const NOW = Date.parse("2026-12-14T10:00:00Z");
 const DRAFT: ReadyDraft = { plate: PLATES.ok, mileage: 90000, starting_price: 60000, duration: "24h" };
@@ -25,9 +26,15 @@ function createBody(fetchMock: ReturnType<typeof stubApi>): Record<string, unkno
   return JSON.parse(String(call?.[1]?.body));
 }
 
+/** The summary inside the chat's real conversation, which it tells of the created draft. */
+function SummaryInChat({ car, onCreated }: { car: CarCard | PersonalImportCard; onCreated: (listing: SellerListingOut) => void }) {
+  const chat = useSellChat();
+  return <SellSummary draft={DRAFT} car={car} chat={{ ...chat, created: onCreated }} />;
+}
+
 function renderSummary(car: CarCard | PersonalImportCard = CAR) {
   const onCreated = vi.fn<(listing: SellerListingOut) => void>();
-  renderInApp(<SellSummary draft={DRAFT} car={car} onCreated={onCreated} />);
+  renderInApp(<SummaryInChat car={car} onCreated={onCreated} />);
   return onCreated;
 }
 
