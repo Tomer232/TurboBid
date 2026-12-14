@@ -19,6 +19,7 @@ from sqlalchemy import (
     Index,
     Integer,
     MetaData,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -1030,6 +1031,111 @@ class SellRequest(Base):
         UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
     )
     kind: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SellerDraftState(enum.StrEnum):
+    open = "open"
+    converted = "converted"
+
+
+class DraftStep(enum.StrEnum):
+    """059F PD-4: the sell chat's steps in the order a seller meets them."""
+
+    photos = "photos"
+    mileage = "mileage"
+    starting_price = "starting_price"
+    reserve_price = "reserve_price"
+    duration = "duration"
+    documents = "documents"
+
+
+SELLER_DRAFT_OPEN_PLATE_INDEX = "uq_seller_drafts_open_plate"
+
+
+class SellerDraft(Base):
+    """059F PD-1: one seller's private, incomplete draft of one car, before a listing exists.
+
+    Owner-only and never public. Holds only values the server validated; a value the seller
+    has not given stays null. `revision` grows by one with each accepted change. A converted
+    draft keeps its ID as the listing's ID (ADR 013 §3)."""
+
+    __tablename__ = "seller_drafts"
+    __table_args__ = (
+        CheckConstraint("plate ~ '^[0-9]{7,8}$'", name="plate_digits"),
+        CheckConstraint("mileage BETWEEN 0 AND 999999", name="mileage"),
+        CheckConstraint("starting_price >= 1", name="starting_price"),
+        CheckConstraint("reserve_price >= 1", name="reserve_price"),
+        CheckConstraint(
+            "reserve_price IS NULL OR starting_price IS NULL OR reserve_price >= starting_price",
+            name="reserve",
+        ),
+        CheckConstraint(f"duration IN ({_in(Duration)})", name="duration"),
+        CheckConstraint("custom_ends_at IS NULL OR duration = 'custom'", name="custom_end"),
+        CheckConstraint(
+            f"deferred_steps <@ ARRAY[{_in(DraftStep)}]::varchar[]", name="deferred_steps"
+        ),
+        CheckConstraint(f"state IN ({_in(SellerDraftState)})", name="state"),
+        CheckConstraint("revision >= 1", name="revision"),
+        # PD-2: one open draft per seller and car. Another seller's draft reserves nothing.
+        Index(
+            SELLER_DRAFT_OPEN_PLATE_INDEX,
+            "owner_id",
+            "plate",
+            unique=True,
+            postgresql_where=text("state = 'open'"),
+        ),
+        Index("ix_seller_drafts_owner_updated", "owner_id", text("updated_at DESC")),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id", ondelete="CASCADE")
+    )
+    plate: Mapped[str] = mapped_column(String(8))
+    car: Mapped[dict] = mapped_column(JSONB)
+    mileage: Mapped[int | None] = mapped_column(Integer)
+    starting_price: Mapped[int | None] = mapped_column(BigInteger)
+    reserve_price: Mapped[int | None] = mapped_column(BigInteger)
+    duration: Mapped[str | None] = mapped_column(String(6))
+    custom_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    title_override_he: Mapped[str | None] = mapped_column(String(120))
+    title_override_en: Mapped[str | None] = mapped_column(String(120))
+    description_he: Mapped[str | None] = mapped_column(Text)
+    description_en: Mapped[str | None] = mapped_column(Text)
+    deferred_steps: Mapped[list[str]] = mapped_column(
+        ARRAY(String(16)), server_default=text("'{}'"), default=list
+    )
+    state: Mapped[str] = mapped_column(
+        String(16), server_default=text("'open'"), default=SellerDraftState.open.value
+    )
+    revision: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SellerDraftOperation(Base):
+    """059F: one accepted seller draft mutation, by the client's operation ID, so a retried
+    request is answered without changing anything twice. Kept for 24 hours; after that the
+    revision check and the one-open-draft index still refuse a duplicate change."""
+
+    __tablename__ = "seller_draft_operations"
+    __table_args__ = (
+        Index("ix_seller_draft_operations_created_at", "created_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(f"{LISTING_SCHEMA}.users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    operation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    draft_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    # SHA-256 of the request, so a reused ID with a different request is refused.
+    request_digest: Mapped[str] = mapped_column(String(64))
+    status_code: Mapped[int] = mapped_column(SmallInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
