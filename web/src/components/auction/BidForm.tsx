@@ -21,7 +21,7 @@ import { placeBid } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { BidPlacedOut, Problem } from "@/lib/api/types";
 import { MAXIMUM_BID } from "@/lib/price-limits";
-import { isUnknownOutcome, outcomeNotice } from "./bid-controls";
+import { amountProblem, isUnknownOutcome, outcomeNotice } from "./bid-controls";
 import type { BidRecovery } from "./bid-recovery";
 import { useBidOutcomeCheck } from "./useBidOutcomeCheck";
 
@@ -139,18 +139,14 @@ export function BidForm({
     if (!canSend) return;
     setShowReturned(false);
     setOutbid(false);
-    const bidAmount = Number(amount);
-    if (amount === "" || !Number.isInteger(bidAmount) || bidAmount < minimumBid) {
-      setFeedback({ kind: "below-minimum" });
-      return;
-    }
-    if (bidAmount > MAXIMUM_BID) {
-      setFeedback({ kind: "above-maximum" });
+    const problem = amountProblem(amount, minimumBid);
+    if (problem !== null) {
+      setFeedback({ kind: problem });
       return;
     }
     setFeedback(null);
     outcome.forget();
-    setConfirmedAmount(bidAmount);
+    setConfirmedAmount(Number(amount));
     setConfirming(true);
   }
 
