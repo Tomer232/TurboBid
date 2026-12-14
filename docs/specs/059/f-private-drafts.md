@@ -50,6 +50,10 @@ Keep the same UUID on promotion. Test converted references and stale mutations w
 
 Limit these changes to listing-service, the listing OpenAPI snapshot and the existing F fragment. Migration 0038 is still unreleased. Prefer the existing columns if they suffice. No gallery work or web changes. Run failed reproductions first and then changed and directly dependent tests.
 
+### Replay precedence after deletion
+
+A start receipt identifies the original destination by owner and immutable ID. Check that destination before comparing the normalized plate. If it was deleted, return 404 `draft_not_found` even if the retry carries a different plate. Never create, disclose or select a replacement. While the destination exists, a different plate gives 409 `operation_conflict`. A different operation type or target remains a conflict. This keeps both plate digits and a guessable plate digest out of the receipt. The 24-hour limit applies to replay eligibility. The periodic cleaner reclaims expired rows on its next pass.
+
 ## Bounds and rollout
 
 p95 ≤500 ms for owner reads/writes excluding file transfers, no model call for storing values, no raw plate or file data in telemetry. Additive migration. Keep new writes disabled until G and I are compatible. Builder owns storage layout, transaction granularity and idempotency ledger. No frontend redesign or changes to auction facts.

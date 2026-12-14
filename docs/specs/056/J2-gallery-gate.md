@@ -16,6 +16,37 @@ Read [the brief](README.md), [delta](requirements.md) and [J1](J1-photo-evidence
 - On a live listing, keep the last accepted public set during a proposed change. Promote only an approved complete set atomically. Never remove the last accepted exterior without a valid replacement. A rejected addition stays seller-only. C-20 retains its separate evidence rules and public badge meaning. Never downgrade a badge based solely on an uncertain vision result.
 - Preserve existing published inventory on migration as explicitly legacy, without labeling it newly verified. New drafts and resubmissions require full review. A change to an older live gallery requires validation of the proposed set. No automatic paid historical scan. Never expose staged objects on rollback. Hold mutations if old readers would expose them.
 
+## Batch 6 ownership and shared interface
+
+The service and browser assignments start from the same accepted batch 5 revision in separate checkouts. These names settle the proposed interface above. Both sides use the existing listing prefix and snake case. No new service or dependency.
+
+| Owner | Files and proof |
+|---|---|
+| J2 service | Listing, worker, migration 0039 after 0038, their tests and configuration, listing OpenAPI, service fixtures and `changelog.d/feat-056j2-gallery-gate.md`. Own J2.1–4 through the API, queue and public read paths. No web or agent edits. |
+| J2 browser | Only web, including the mock, bilingual catalogues, client types, tests and `changelog.d/feat-056j2-gallery-ui.md`. Own both existing seller surfaces and the visible J2.1–4 cases. No service, migration or OpenAPI edits. |
+
+### Owner responses
+
+Add `gallery_review` to the owner detail response and successful upload response. When enabled, always include this object, even for an empty gallery. Keep existing upload fields and DELETE 204. The owner detail is the canonical refresh route. A live car's normal `photos` still shows its public set. Use the separate owner object for the proposed order and private previews. No public or unrelated response carries review fields.
+
+| Field | Meaning |
+|---|---|
+| `revision` | Opaque nonempty string identifying the evidence set, stable across reorder. |
+| `order_revision` | Nonnegative integer version of the proposed order. Reject edits with obsolete versions. |
+| `ready` | Boolean. Only true when every proposed image is accepted, there is a surviving reference and the first image is an accepted exterior. This concerns gallery eligibility alone. |
+| `legacy` | Boolean for an existing published gallery with no new proposal and no per-image decisions. Show the existing photos without a verified label. Use an empty items array until there is a proposal. |
+| `items` | Full proposed array in display order. Each item has `id` and `url` as in PhotoRef, `status`, `role`, `reasons` and `action`. |
+
+Use the seven status codes above. Role is `reference`, `exterior`, `detail` or `none`. An accepted reference is an exterior. Reasons are an array of J1 v2 reason codes including listing's plate veto. Action is `none`, `replace`, `retake`, `add_reference` or `retry`. For queued and reviewing use role and action `none` and empty reasons. For unavailable use role `none`, empty reasons and action `retry`. Never send plate readings, raw model text, object keys or internal evidence to the browser.
+
+### Commands and recovery
+
+- Use the existing upload and remove commands. Retry with POST `/listings/{id}/photos/review-retry` and JSON `{"revision":"…"}`. Reorder with PUT `/listings/{id}/photos/order` and JSON `{"revision":"…","order_revision":1,"photo_ids":["…"]}`. Both return 200 with the current gallery review object directly. Duplicate retry of the same outstanding job cannot start a second job. For a stale mutation return 409 `gallery_changed`. Invalid sets return 422 `validation_error`. Use the submit errors above for blocked cover or evidence, with affected IDs in `photo_ids`. Read canonical detail again on stale answers. Do not silently retry a mutation against a newer version.
+- Keep public caching safe across edits. Check membership before returning bytes or 304. Never drop a still-public object when removing a staged entry. A closed auction cannot promote a pending proposal. Exercise the event cover and recent publications in addition to normal reads. Preserve existing immutable event snapshots without granting byte access to withdrawn objects.
+- Support the existing deployment with new reviews disabled by default. Missing or null review data is compatible with an unchanged older server. A listing already under review must stay protected through a settings change. Keep the accepted public set and refuse unsafe writes or submission until a compatible service can process them. Never use the switch to promote staged bytes. In tests enable the new path with mocked providers only.
+- In both seller views show per-photo progress, specific localized recovery, retry and accessible cover/order controls. Preserve other uploads, documents, title, terms and typed edits. Refresh while pending with bounded polling, cancel obsolete reads, and reconcile by immutable ID after upload, delete, retry and reorder. Never submit on retry or automatic refresh. An unavailable status or failed refresh after entering the new flow cannot enable submission. Keep legacy form recovery and chat-first selling. Phone conversion, intake files and navigation cutover remain with 059G/I.
+- Service fixtures under `services/listing/tests/fixtures/gallery_review/` must include owner detail, upload, retry, reorder, blocked submit, legacy and public examples. The browser owner mirrors this interface in its isolated mock. Compare both implementations with the generated contract and repeat the combined local journeys before 059G. Keep live review disabled pending real-image approval and measurements.
+
 ## Handoff from J1
 
 Consume the corrected [v2 contract](J1-photo-evidence.md) at `POST /internal/v1/photos/review`. Keep agent internals in agent-service. Validate the wire format against the generated agent OpenAPI and the versioned fixture in `services/agent/tests/fixtures/gallery_review_v2_example.json`. Keep v1 available to its existing callers. The gallery gate must never fall back to aggregate-only approval.
