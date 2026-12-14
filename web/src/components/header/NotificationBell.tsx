@@ -16,7 +16,7 @@ import { getMyNotifications, markAllMyNotificationsRead } from "@/lib/api/listin
 import type { MyNotificationPage } from "@/lib/api/types";
 
 const RECENT_COUNT = 5;
-const BELL_CLASSES = "relative size-10.5 text-ink no-underline hover:text-ink";
+const BELL_CLASSES = "relative size-10.5 text-ink no-underline hover:text-ink max-[374px]:size-10";
 const COUNT_MARK = "type-label absolute -end-1 -top-1 min-w-4 rounded-sm px-1 text-center";
 
 /** 061D U3.4 (A8): the unread count, or "unavailable" when it could not be read. An unread
