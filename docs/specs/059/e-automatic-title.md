@@ -35,6 +35,14 @@ For new automatic and edited titles, compare the localized heading with the stor
 3. Compare normalized values on both sides. Open and Save without changes must send no PATCH, even for a legacy title with repeated spaces. An edit to one language must preserve the other's exact stored text and source. Count normalized Unicode code points as the API does at the 5 and 120 boundaries.
 4. Exercise both locale orders, both preview surfaces, success, failure, cancellation, a held response and switching away. Check actual PATCH bodies and the visible values after reopening. Keep all existing valid assertions. No API or schema change.
 
+### E3 follow-up on `4cb1a58` · Two writers on one draft
+
+Open a draft and leave Hebrew untouched. Update Hebrew through a separate authorized request on the same draft. Restore English in the original editor. The PATCH reply includes the newer Hebrew text. The editor compares its old copy with that reply, incorrectly marks Hebrew as edited and offers to save the obsolete text over the newer version. This reproduced on the draft page in both locales.
+
+Distinguish edits made in this editor from changes observed on the server. Track the values at edit start or an equivalent per-language edit record. Only a local, meaningful change can be carried through restore or sent by Save. Adopt fresh values and sources for untouched languages, including after a prop refresh. When no actual edit remains, collapse after a restore. Keep a deliberate edit exactly as typed, including invalid text, until saved or cancelled. Reverting to the original text or changing only whitespace must not create an edit. Reset the comparison point after a successful restore.
+
+Test both language directions, a parent refresh with the editor open, a fresh response during restore and real unsaved edits. Include the browser reproduction with an independent write and exact request bodies. Reopen and confirm the newer untouched title survived. Verify both the dashboard and chat integrations. This covers independent edits to different languages. Keep the existing API and its policy for competing intentional edits to the same language.
+
 ## Bounds and decisions
 
 Local derivation ≤20 ms per title in fixture tests. No new network call or live history rewrite. Preserve the existing edit policy after publication. Builder owns migration representation and reusable normalization. The seller can always decline editing and continue.
