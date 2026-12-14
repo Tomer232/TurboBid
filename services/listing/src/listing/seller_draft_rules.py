@@ -8,6 +8,7 @@ another: a conflict is a field error. A reserve given before the starting price 
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -26,6 +27,7 @@ from listing.listings import (
 from listing.models import DraftStep, Duration, SellerDraft
 from listing.schemas import (
     DraftDescriptionIn,
+    DraftFileOut,
     DraftTitleSources,
     LocalizedText,
     SellDraftOut,
@@ -36,7 +38,8 @@ from listing.schemas import (
 
 TERM_FIELDS = ("mileage", "starting_price", "reserve_price", "duration", "custom_ends_at")
 REQUIRED_TERMS = ("mileage", "starting_price", "duration")
-NOT_NULLABLE = ("title_overrides", "deferred_steps")
+NOT_NULLABLE = ("title_overrides", "deferred_steps", "gallery_order")
+EVIDENCE = frozenset({"odometer", "document"})
 REVIEW = "review"
 
 
@@ -58,18 +61,21 @@ def missing_terms(draft: SellerDraft) -> list[str]:
     return missing
 
 
-def step_done(draft: SellerDraft, step: DraftStep) -> bool:
-    if step in (DraftStep.photos, DraftStep.documents):
-        return False  # Files arrive with 059G.
+def step_done(draft: SellerDraft, step: DraftStep, attached: frozenset[str]) -> bool:
+    """`attached` holds the purposes of the draft's files (059G)."""
+    if step == DraftStep.photos:
+        return "gallery" in attached
+    if step == DraftStep.documents:
+        return bool(attached & EVIDENCE)
     if step == DraftStep.duration:
         return draft.duration is not None and "custom_ends_at" not in missing_terms(draft)
     return getattr(draft, step.value) is not None
 
 
-def next_step(draft: SellerDraft) -> str:
+def next_step(draft: SellerDraft, attached: frozenset[str] = frozenset()) -> str:
     """PD-4: the first step neither done nor deferred, from server state alone."""
     for step in DraftStep:
-        if not step_done(draft, step) and step.value not in draft.deferred_steps:
+        if not step_done(draft, step, attached) and step.value not in draft.deferred_steps:
             return step.value
     return REVIEW
 
@@ -210,8 +216,11 @@ def draft_title(draft: SellerDraft) -> LocalizedText:
     return LocalizedText(**{locale: _title(draft, locale)[0] for locale in LOCALES})
 
 
-def draft_out(draft: SellerDraft, now: datetime) -> SellDraftOut:
+def draft_out(
+    draft: SellerDraft, now: datetime, files: Sequence[DraftFileOut] = ()
+) -> SellDraftOut:
     has_description = draft.description_he is not None
+    attached = frozenset(f.purpose for f in files)
     return SellDraftOut(
         id=draft.id,
         revision=draft.revision,
@@ -229,19 +238,20 @@ def draft_out(draft: SellerDraft, now: datetime) -> SellDraftOut:
         ),
         deferred_steps=list(draft.deferred_steps),
         missing=missing_terms(draft),
-        next_step=next_step(draft),
+        next_step=next_step(draft, attached),
+        files=list(files),
         created_at=draft.created_at,
         saved_at=draft.updated_at,
         server_time=now,
     )
 
 
-def draft_summary(draft: SellerDraft) -> SellDraftSummary:
+def draft_summary(draft: SellerDraft, attached: frozenset[str]) -> SellDraftSummary:
     return SellDraftSummary(
         id=draft.id,
         car_name=draft_title(draft),
         revision=draft.revision,
         saved_at=draft.updated_at,
-        next_step=next_step(draft),
+        next_step=next_step(draft, attached),
         missing=missing_terms(draft),
     )

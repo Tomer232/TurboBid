@@ -1882,6 +1882,7 @@ def test_0038_059f_f5_populated_upgrade_constraints_and_safe_rollback(
     tables = inspect(engine).get_table_names(schema="listing")
     assert {"seller_drafts", "seller_draft_operations"} <= set(tables)
 
+    command.upgrade(cfg, "head")  # the current build reads drafts on its own schema (059G)
     app = create_app(replace(settings, database_url=url), configure_logs=False)
     try:
         with TestClient(app) as client:
@@ -2094,5 +2095,95 @@ def test_0039_056j2_populated_upgrade_keeps_legacy_galleries_and_guards_rollback
     command.downgrade(cfg, "0038")
     tables = set(inspect(engine).get_table_names(schema="listing"))
     assert {"staged_photos", "gallery_reviews"}.isdisjoint(tables)
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def test_0040_059g_populated_upgrade_reads_drafts_and_guards_rollback(
+    database_url: str, settings: Settings
+) -> None:
+    """059G: 0040 adds three tables and a nullable column and changes no existing row. A
+    0039 draft and its receipt still read, with no files; with writes switched off the
+    owner can still read and delete. A downgrade refuses while a private file or an owed
+    cleanup exists, and rolls back cleanly once none is left."""
+    from listing.auth import hash_password
+
+    url, engine = _scratch_database(database_url, "_mig059g")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0039")
+    seller_id, operation = uuid.uuid4(), uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'drafter@example.com', 'Seller', :hash)"
+            ),
+            {"id": seller_id, "hash": hash_password("drafter-password")},
+        )
+        card = {"plate": "1000070", "status": "personal_import"}
+        draft_id = _draft_0038(conn, seller_id, "1000070", card, mileage=50_000)
+        conn.execute(
+            text(
+                "INSERT INTO listing.seller_draft_operations (owner_id, operation_id, draft_id, "
+                "request_digest, status_code, created_at) VALUES (:owner, :op, :draft, "
+                "repeat('a', 64), 201, now())"
+            ),
+            {"owner": seller_id, "op": operation, "draft": draft_id},
+        )
+    columns_before = _listing_columns(engine)
+    command.upgrade(cfg, "0040")
+    assert _listing_columns(engine) == columns_before
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT file_id FROM listing.seller_draft_operations")) is None
+        assert conn.scalar(text("SELECT count(*) FROM listing.seller_draft_files")) == 0
+
+    app = create_app(replace(settings, database_url=url), configure_logs=False)  # writes off
+    try:
+        with TestClient(app) as client:
+            signed_in = client.post(
+                "/api/v1/sessions",
+                json={"email": "drafter@example.com", "password": "drafter-password"},
+            )
+            assert signed_in.status_code == 200, signed_in.text
+            draft = client.get(f"/api/v1/sell/drafts/{draft_id}").json()
+            assert (draft["files"], draft["terms"]) == ([], {"mileage": 50_000})
+            file_id = uuid.uuid4()
+            with engine.begin() as conn:
+                conn.execute(
+                    text(
+                        "INSERT INTO listing.seller_draft_files (id, draft_id, purpose, s3_key, "
+                        "original_filename, content_type, size_bytes, sha256, position, "
+                        "created_at) VALUES (:id, :draft, 'gallery', 'drafts/x/files/y.png', "
+                        "'car.png', 'image/png', 10, repeat('b', 64), 1, now())"
+                    ),
+                    {"id": file_id, "draft": draft_id},
+                )
+                with pytest.raises(IntegrityError), conn.begin_nested():
+                    conn.execute(
+                        text(
+                            "UPDATE listing.seller_draft_files SET purpose = 'plate' WHERE id = :id"
+                        ),
+                        {"id": file_id},
+                    )
+            listed = client.get(f"/api/v1/sell/drafts/{draft_id}").json()["files"]
+            assert [f["id"] for f in listed] == [str(file_id)]
+            with pytest.raises(RuntimeError, match="private files"):
+                command.downgrade(cfg, "0039")
+            removed = client.delete(
+                f"/api/v1/sell/drafts/{draft_id}/files/{file_id}",
+                params={"expected_revision": 1, "operation_id": str(uuid.uuid4())},
+            )
+            assert removed.status_code == 204, removed.text
+    finally:
+        app.state.engine.dispose()
+    with engine.begin() as conn:  # the object is owed until storage confirms its deletion
+        conn.execute(text("DELETE FROM listing.seller_draft_file_cleanup"))
+    command.downgrade(cfg, "0039")
+    tables = set(inspect(engine).get_table_names(schema="listing"))
+    assert {"seller_draft_files", "seller_draft_galleries", "seller_draft_file_cleanup"}.isdisjoint(
+        tables
+    )
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM listing.seller_drafts")) == 1
     command.upgrade(cfg, "head")
     engine.dispose()

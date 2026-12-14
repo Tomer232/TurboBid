@@ -1203,6 +1203,98 @@ class SellerDraftOperation(Base):
     request_digest: Mapped[str] = mapped_column(String(64))
     status_code: Mapped[int] = mapped_column(SmallInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # 059G: the file an upload created, so a replay answers with that file or nothing.
+    file_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+class DraftFilePurpose(enum.StrEnum):
+    """059G DF-1: what a draft file is for. An odometer photo is evidence, like a document."""
+
+    gallery = "gallery"
+    odometer = "odometer"
+    document = "document"
+
+
+class SellerDraftFile(Base):
+    """059G DF-1: one private attachment of an open draft, readable by its owner only.
+
+    The ID and the object are kept when the draft becomes a listing: the row moves into
+    `staged_photos` (gallery) or `documents` (evidence) and this row goes, so one object is
+    never owned twice. `created_at` is when the file was received, kept across the move for
+    date-sensitive mileage checks."""
+
+    __tablename__ = "seller_draft_files"
+    __table_args__ = (
+        CheckConstraint(f"purpose IN ({_in(DraftFilePurpose)})", name="purpose"),
+        CheckConstraint("size_bytes > 0", name="size_bytes"),
+        CheckConstraint("position >= 1", name="position"),
+        Index("ix_seller_draft_files_draft", "draft_id"),
+        # DF-3: the same evidence file is never attached twice to one draft.
+        Index(
+            "uq_seller_draft_files_evidence_digest",
+            "draft_id",
+            "sha256",
+            unique=True,
+            postgresql_where=text("purpose <> 'gallery'"),
+        ),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    draft_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.seller_drafts.id")
+    )
+    purpose: Mapped[str] = mapped_column(String(16))
+    s3_key: Mapped[str] = mapped_column(Text)
+    original_filename: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    page_count: Mapped[int | None] = mapped_column(Integer)
+    # Display order within its purpose; the first gallery file is the cover.
+    position: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SellerDraftGallery(Base):
+    """059G DF-4: the gallery review of an open draft, with the columns `gallery_reviews`
+    uses for one, so the J2 job rules apply unchanged and an accepted decision moves to the
+    listing with its revision. The proposal is the draft's gallery files in position order."""
+
+    __tablename__ = "seller_draft_galleries"
+    __table_args__ = (
+        CheckConstraint("attempts >= 0", name="attempts"),
+        CheckConstraint(f"state IN ({_in(GalleryJobState)})", name="state"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    draft_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(f"{LISTING_SCHEMA}.seller_drafts.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    state: Mapped[str] = mapped_column(String(16))
+    requested_revision: Mapped[str | None] = mapped_column(String(64))
+    not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer)
+    attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_revision: Mapped[str | None] = mapped_column(String(64))
+    decisions: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    paint_inputs: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    paint_review: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SellerDraftFileCleanup(Base):
+    """059G DF-3: an object that no row may own any more, or that an upload put before its
+    row was committed. It is deleted only while no file, photo or document row names it."""
+
+    __tablename__ = "seller_draft_file_cleanup"
+    __table_args__ = ({"schema": LISTING_SCHEMA},)
+
+    s3_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Vehicle(Base):

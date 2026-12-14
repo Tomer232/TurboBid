@@ -1,0 +1,53 @@
+[
+  {
+    "type": "urn:turbobid:problem:duplicate_document",
+    "title": "Conflict",
+    "status": 409,
+    "detail": "This file is already in the draft.",
+    "code": "duplicate_document",
+    "request_id": "00000000-0000-4000-8000-000000000000"
+  },
+  {
+    "type": "urn:turbobid:problem:draft_file_not_found",
+    "title": "Not Found",
+    "status": 404,
+    "detail": "No such file in this draft.",
+    "code": "draft_file_not_found",
+    "request_id": "00000000-0000-4000-8000-000000000000"
+  },
+  {
+    "type": "urn:turbobid:problem:draft_incomplete",
+    "title": "Unprocessable Entity",
+    "status": 422,
+    "detail": "Some terms are still missing. The draft is unchanged.",
+    "code": "draft_incomplete",
+    "request_id": "00000000-0000-4000-8000-000000000000",
+    "errors": [
+      {
+        "field": "mileage",
+        "message": "required"
+      },
+      {
+        "field": "starting_price",
+        "message": "required"
+      },
+      {
+        "field": "duration",
+        "message": "required"
+      }
+    ]
+  },
+  {
+    "type": "urn:turbobid:problem:draft_converted",
+    "title": "Conflict",
+    "status": 409,
+    "detail": "This draft is now a listing; change it there.",
+    "code": "draft_converted",
+    "request_id": "00000000-0000-4000-8000-000000000000",
+    "destination": {
+      "kind": "listing",
+      "id": "7f3c2a10-5b6e-4c1d-9a8f-0e2d4b6c8a01",
+      "status": "draft"
+    }
+  }
+]

@@ -84,7 +84,7 @@ def _check_changeable(listing: Listing) -> None:
         raise ProblemError(409, "listing_not_editable", "A closed listing cannot change.")
 
 
-def _read_document(file: UploadFile) -> tuple[UploadedFile, int | None]:
+def read_document_file(file: UploadFile) -> tuple[UploadedFile, int | None]:
     """D-1.a / D-2.a: the file and, for a PDF, its page count."""
     upload = read_upload(file, MAX_DOCUMENT_BYTES, DOCUMENT_TYPES)
     if upload.file_type is not PDF:
@@ -149,7 +149,7 @@ def upload_document(
         raise ProblemError(
             409, "too_many_documents", f"A listing has at most {MAX_DOCUMENTS} documents."
         )
-    upload, page_count = _read_document(file)
+    upload, page_count = read_document_file(file)
     duplicate = db.scalar(
         select(Document.id).where(
             Document.listing_id == listing.id, Document.sha256 == upload.sha256

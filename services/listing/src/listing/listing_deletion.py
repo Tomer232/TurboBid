@@ -33,6 +33,8 @@ from listing.models import (
     Publication,
     PublicEvent,
     Question,
+    SellerDraft,
+    SellerDraftState,
     StagedPhoto,
 )
 
@@ -75,6 +77,12 @@ def delete_listing_rows(db: Session, listing_id: uuid.UUID) -> None:
     transaction."""
     for table in LISTING_CHILD_TABLES:
         db.execute(delete(table).where(table.listing_id == listing_id))
+    # 059G: the converted draft's pointer to this listing goes with it.
+    db.execute(
+        delete(SellerDraft).where(
+            SellerDraft.id == listing_id, SellerDraft.state == SellerDraftState.converted.value
+        )
+    )
     db.execute(
         text("DELETE FROM listing.history_listings WHERE listing_id = :id"), {"id": listing_id}
     )

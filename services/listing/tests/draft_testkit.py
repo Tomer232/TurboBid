@@ -49,6 +49,56 @@ def remove(
     return client.delete(f"{DRAFTS}/{draft_id}", params=params)
 
 
+def upload_file(
+    client: TestClient,
+    draft: dict[str, Any],
+    purpose: str,
+    data: bytes,
+    filename: str = "file.png",
+    content_type: str = "image/png",
+    operation_id: str | None = None,
+) -> Response:
+    """059G: one multipart file for the draft at the revision the caller last saw."""
+    return client.post(
+        f"{DRAFTS}/{draft['id']}/files",
+        files={"file": (filename, data, content_type)},
+        data={
+            "purpose": purpose,
+            "expected_revision": str(draft["revision"]),
+            "operation_id": operation_id or new_id(),
+        },
+    )
+
+
+def uploaded(
+    client: TestClient, draft: dict[str, Any], purpose: str, data: bytes, **kwargs: Any
+) -> dict[str, Any]:
+    """Upload and return the draft at its new revision (the caller's next base)."""
+    resp = upload_file(client, draft, purpose, data, **kwargs)
+    assert resp.status_code == 201, resp.text
+    return reread(client, draft)
+
+
+def reread(client: TestClient, draft: dict[str, Any]) -> dict[str, Any]:
+    resp = client.get(f"{DRAFTS}/{draft['id']}")
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def remove_file(
+    client: TestClient, draft: dict[str, Any], file_id: str, operation_id: str | None = None
+) -> Response:
+    params = {"expected_revision": draft["revision"], "operation_id": operation_id or new_id()}
+    return client.delete(f"{DRAFTS}/{draft['id']}/files/{file_id}", params=params)
+
+
+def complete(
+    client: TestClient, draft: dict[str, Any], operation_id: str | None = None
+) -> Response:
+    body = {"expected_revision": draft["revision"], "operation_id": operation_id or new_id()}
+    return client.post(f"{DRAFTS}/{draft['id']}/complete", json=body)
+
+
 def new_id() -> str:
     return str(uuid.uuid4())
 

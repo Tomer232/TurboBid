@@ -599,6 +599,14 @@ def create_listing(
         updated_at=now,
     )
     title_new_listing(listing, body.title, body.title_overrides)
+    add_new_listing(db, settings, listing)
+    db.commit()
+    return seller_view(listing, user, clock(), photos=[], badges=[])
+
+
+def add_new_listing(db: Session, settings: Settings, listing: Listing) -> None:
+    """The creation every new draft listing gets, the sell form's and 059G's conversion
+    alike: the row, its history origin and its `created` status event. The caller commits."""
     db.add(listing)
     if settings.history_origin is not None:
         db.flush()
@@ -607,8 +615,6 @@ def create_listing(
             {"id": listing.id, "origin": settings.history_origin},
         )
     record_status(db, listing, None, ListingStatus.draft.value, {"code": "created"})
-    db.commit()
-    return seller_view(listing, user, clock(), photos=[], badges=[])
 
 
 @router.patch(

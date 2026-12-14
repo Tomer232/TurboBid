@@ -29,23 +29,33 @@ from listing.badge_rules import canonical_paint
 from listing.colour_checks import load_colour_evidence
 from listing.events import add_event, announce_photo_change
 from listing.gallery import photo_url
-from listing.gallery_decisions import GalleryItem, PhotoDecision, blocking
+from listing.gallery_decisions import (
+    GalleryItem,
+    PhotoDecision,
+    blocking,
+    decide_photos,
+    reply_is_consistent,
+    reusable_paint,
+)
 from listing.gallery_review_contract import (
     GALLERY_REVIEW_VERSION,
     ExpectedVehicle,
     GalleryPhoto,
     GalleryReviewIn,
 )
+from listing.gallery_review_contract import GalleryReviewOut as J1Reply
 from listing.models import (
     GalleryJobState,
     GalleryReview,
     Listing,
     ListingStatus,
     Photo,
+    SellerDraft,
+    SellerDraftGallery,
     StagedPhoto,
 )
 from listing.registry_makes import MAKE_EN
-from listing.schemas import GalleryReviewItem, GalleryReviewOut
+from listing.schemas import GalleryGateOut, GalleryReviewItem, GalleryReviewOut
 from listing.settings import Settings
 
 REVIEW_REQUESTED = "listing.gallery_review_requested"
@@ -130,10 +140,15 @@ def _canonical_name(value: Any) -> str | None:
 def review_inputs(db: Session, listing: Listing, now: datetime) -> ReviewInputs:
     """Registry facts from the listing's car snapshot; the licence colour only from an
     accepted licence (028), and null when absent, unread or not one recognised colour."""
-    car = listing.car or {}
     evidence, _ = load_colour_evidence(db, listing.id, now.date(), photo_ids=())
+    return car_review_inputs(listing.car or {}, evidence.licence)
+
+
+def car_review_inputs(car: dict[str, Any], licence_label: Any) -> ReviewInputs:
+    """The inputs for a car snapshot and a licence colour. 059G: a seller draft has no read
+    licence, so its inputs equal those of the listing it becomes, with its documents unread."""
     registry = _label(car.get("colour_he"))
-    licence = _label(evidence.licence)
+    licence = _label(licence_label)
     flags = car.get("change_flags") or {}
     year = car.get("year")
     vehicle = ExpectedVehicle(
@@ -168,7 +183,7 @@ def paint_inputs(photo_ids: list[uuid.UUID], inputs: ReviewInputs) -> dict[str, 
     }
 
 
-def job_lost(row: GalleryReview, now: datetime) -> bool:
+def job_lost(row: GalleryReview | SellerDraftGallery, now: datetime) -> bool:
     """A queued review no delivery started in time, or a running one past its lease: nobody
     will finish it, so the seller may retry."""
     if row.state == GalleryJobState.queued.value:
@@ -178,7 +193,7 @@ def job_lost(row: GalleryReview, now: datetime) -> bool:
     return False
 
 
-def job_running(row: GalleryReview, revision: str, now: datetime) -> bool:
+def job_running(row: GalleryReview | SellerDraftGallery, revision: str, now: datetime) -> bool:
     """A queued or running review of `revision` that is still expected to finish."""
     return (
         row.requested_revision == revision
@@ -188,7 +203,10 @@ def job_running(row: GalleryReview, revision: str, now: datetime) -> bool:
 
 
 def item_decisions(
-    row: GalleryReview | None, revision: str, ids: list[uuid.UUID], now: datetime
+    row: GalleryReview | SellerDraftGallery | None,
+    revision: str,
+    ids: list[uuid.UUID],
+    now: datetime,
 ) -> list[GalleryItem]:
     """Decisions count only for the revision they were made on."""
     decided = row is not None and row.decided_revision == revision and row.decisions is not None
@@ -235,6 +253,67 @@ def gallery_state(
     return GalleryState(ids, inputs, revision, item_decisions(row, revision, ids, now))
 
 
+# ---------- one review attempt (056 J2), for a listing's row or a draft's ----------
+
+ReviewRow = GalleryReview | SellerDraftGallery
+
+
+def gate_reply(state: GalleryState, enabled: bool) -> GalleryGateOut:
+    block = state.block
+    code = block[0] if block else None
+    if code is not None and not enabled:
+        code = "photo_review_unavailable"
+    return GalleryGateOut(
+        revision=state.revision, ready=block is None, code=code, photo_ids=block[1] if block else []
+    )
+
+
+def review_needed(row: ReviewRow, revision: str, now: datetime) -> bool:
+    """False when this revision is decided, owned by a running review, or failed so
+    recently that a redelivery must not call the model again."""
+    if row.decided_revision == revision:
+        return False
+    if row.requested_revision != revision or row.attempted_at is None:
+        return True
+    if row.state == GalleryJobState.reviewing.value:
+        return now - row.attempted_at >= REVIEW_LEASE
+    if row.state == GalleryJobState.failed.value:
+        return now - row.attempted_at >= RETRY_AFTER
+    return True
+
+
+def start_attempt(row: ReviewRow, revision: str, now: datetime) -> int:
+    row.requested_revision, row.state = revision, GalleryJobState.reviewing.value
+    row.attempted_at, row.attempts = now, row.attempts + 1
+    return row.attempts
+
+
+def owns_job(row: ReviewRow, revision: str, attempt: int) -> bool:
+    """False once a newer attempt started, a retry queued the job again, or another
+    delivery finished it: only the current attempt writes a result or a failure."""
+    return (
+        row.requested_revision == revision
+        and row.state == GalleryJobState.reviewing.value
+        and row.attempts == attempt
+    )
+
+
+def store_result(row: ReviewRow, state: GalleryState, plate: str, reply: J1Reply | None) -> bool:
+    """Decisions for exactly `state.revision`; False when the reply is not usable."""
+    sent = sorted(state.ids)
+    if reply is None or not reply_is_consistent(reply, state.revision, sent):
+        row.state = GalleryJobState.failed.value
+        return False
+    decisions = decide_photos(reply, plate)
+    paint = reusable_paint(reply, sent, decisions)
+    row.decisions = {str(photo_id): d.as_json() for photo_id, d in decisions.items()}
+    row.decided_revision = state.revision
+    row.state = GalleryJobState.decided.value
+    row.paint_inputs = paint_inputs(state.ids, state.inputs) if paint else None
+    row.paint_review = paint.model_dump(mode="json") if paint else None
+    return True
+
+
 def owner_view(db: Session, listing: Listing, now: datetime) -> GalleryReviewOut:
     row = current_row(db, listing.id)
     state = gallery_state(db, listing, row, now)
@@ -274,11 +353,17 @@ def start_proposal(db: Session, listing: Listing, now: datetime) -> GalleryRevie
 
 
 def request_review(
-    db: Session, listing: Listing, row: GalleryReview, revision: str, now: datetime, settle_ms: int
+    db: Session,
+    listing: Listing | SellerDraft,
+    row: GalleryReview | SellerDraftGallery,
+    revision: str,
+    now: datetime,
+    settle_ms: int,
 ) -> None:
     """Queue one review of `revision`, unless it is decided or a live job will decide it.
     The worker starts it at `not_before`, so a multi-select settles into one review.
-    `attempts` only grows: it names the attempt that may write a result."""
+    `attempts` only grows: it names the attempt that may write a result. 059G: a draft's
+    review is announced under the draft's ID, which its listing keeps."""
     if row.decided_revision == revision:
         row.requested_revision, row.state = revision, GalleryJobState.decided.value
         return
