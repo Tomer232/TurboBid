@@ -68,6 +68,7 @@ def record_operation(
     digest: str,
     status_code: int,
     now: datetime,
+    file_id: uuid.UUID | None = None,
 ) -> None:
     """Store the accepted operation. An expired record of the same ID that the cleaner has
     not reached yet makes way for it; other expired records are the cleaner's job."""
@@ -86,5 +87,6 @@ def record_operation(
             request_digest=digest,
             status_code=status_code,
             created_at=now,
+            file_id=file_id,
         )
     )

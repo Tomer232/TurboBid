@@ -2180,6 +2180,13 @@ class SellDraftPatchIn(RequestModel):
     deferred_steps: (
         Annotated[list[DraftStepCode], Field(max_length=6, description="Replaces the set")] | None
     ) = None
+    gallery_order: (
+        Annotated[
+            list[uuid.UUID],
+            Field(max_length=8, description="059G: every gallery file ID; the first is the cover"),
+        ]
+        | None
+    ) = None
 
     @field_validator("deferred_steps")
     @classmethod
@@ -2208,6 +2215,52 @@ class DraftTitleSources(BaseModel):
     en: DraftTitleSource
 
 
+DraftFilePurposeCode = Literal["gallery", "odometer", "document"]
+DraftFileStatus = Literal[
+    "queued",
+    "reviewing",
+    "accepted",
+    "needs_reference",
+    "unclear",
+    "rejected",
+    "unavailable",
+    "stored",
+]
+
+
+class DraftFileOut(BaseModel):
+    """059G DF-2: one private file of a draft, for its owner only. Never its storage key."""
+
+    id: uuid.UUID
+    purpose: DraftFilePurposeCode
+    position: int = Field(description="Order within the gallery or the evidence; 1 is first")
+    original_filename: str
+    content_type: Literal["application/pdf", "image/jpeg", "image/png"]
+    size_bytes: int
+    page_count: int | None = Field(description="Null for images")
+    received_at: datetime = Field(description="When the file was received; kept on the listing")
+    status: DraftFileStatus = Field(
+        description="A gallery file's review (056 J2); evidence is `stored` until a submitted "
+        "listing reads it"
+    )
+    role: GalleryItemRole
+    reasons: list[GalleryReason]
+    action: GalleryItemAction
+
+
+class DraftFileUploadOut(BaseModel):
+    file: DraftFileOut
+    revision: int = Field(description="The draft's revision after this upload")
+
+
+class SellDraftCompleteIn(RequestModel):
+    """059G DF-5: make the draft an ordinary private listing draft. Nothing is checked or
+    published until the seller submits that listing."""
+
+    expected_revision: Annotated[StrictInt, Field(ge=1)]
+    operation_id: uuid.UUID = Field(description="New for each attempt; reused on retry")
+
+
 class SellDraftOut(BaseModel):
     """PD-4: the owner's private draft. Never shown to anyone else."""
 
@@ -2225,6 +2278,9 @@ class SellDraftOut(BaseModel):
     missing: list[MissingDraftTerm] = Field(description="Terms a listing still needs")
     next_step: NextDraftStep = Field(
         description="The first step neither done nor deferred; review when none is left"
+    )
+    files: list[DraftFileOut] = Field(
+        default_factory=list, description="059G: the gallery in display order, then evidence"
     )
     created_at: datetime
     saved_at: datetime

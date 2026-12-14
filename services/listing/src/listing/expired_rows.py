@@ -5,6 +5,7 @@ limit loses a row it still counts. Sign-in challenges and return intents (056 De
 nonce hashes and a guest's unsent text, so they go as soon as they expire; until then the
 routes already refuse them from their expiry instant, deleted or not. Seller draft receipts
 (059F) go once their 24-hour replay window ends, also for an owner who never comes back.
+Draft file objects nothing owns any more (059G) are deleted by the same pass.
 
 A background task the app runs for its whole life deletes them, whether or not visitors
 arrive. Its first pass runs at startup, so rows left over from downtime go at once. A
@@ -28,6 +29,8 @@ from typing import Any
 from sqlalchemy import ColumnElement, delete, select, tuple_
 from sqlalchemy.orm import InstrumentedAttribute, Session, sessionmaker
 
+from listing.draft_file_cleanup import retire_owed_objects
+from listing.file_store import FileStore
 from listing.models import GuestQuotaEvent, ReturnIntent, SellerDraftOperation, SignInChallenge
 from listing.rate_limit import RATE_LIMIT_WINDOW
 from listing.seller_draft_operations import expired as receipt_expired
@@ -90,9 +93,11 @@ class ExpiredRowCleaner:
         sessions: sessionmaker[Session],
         clock: Callable[[], datetime],
         interval_seconds: float = CLEANUP_INTERVAL_SECONDS,
+        file_store: FileStore | None = None,
     ) -> None:
         self._sessions = sessions
         self._clock = clock
+        self._file_store = file_store
         self._interval_seconds = interval_seconds
         self._stopping = threading.Event()  # read by the pass, in its worker thread
         self._wake: asyncio.Event | None = None
@@ -122,6 +127,14 @@ class ExpiredRowCleaner:
             deleted = await asyncio.to_thread(
                 forget_all_expired, self._sessions, self._clock, self._stopping.is_set
             )
+            if self._file_store is not None:
+                deleted += await asyncio.to_thread(
+                    retire_owed_objects,
+                    self._sessions,
+                    self._file_store,
+                    self._clock,
+                    self._stopping.is_set,
+                )
         except Exception as exc:  # noqa: BLE001 - the next pass retries; the app runs on
             # The type only: a database message could quote a row's values.
             log.error("expired row cleanup failed", extra={"error": type(exc).__name__})

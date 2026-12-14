@@ -23,6 +23,8 @@ from listing import (
     auction,
     badge_action_routes,
     documents,
+    draft_completion,
+    draft_files,
     evaluation,
     facts,
     find,
@@ -73,6 +75,12 @@ PATH_BODY_LIMITS = [
         photos.MAX_PHOTO_BYTES + MULTIPART_OVERHEAD_BYTES,
         "file_too_large",
     ),
+    # 059G: the larger evidence limit; the route holds a gallery file to the photo limit.
+    PathBodyLimit(
+        re.compile(re.escape(API_PREFIX) + r"/sell/drafts/[^/]+/files"),
+        documents.MAX_DOCUMENT_BYTES + MULTIPART_OVERHEAD_BYTES,
+        "file_too_large",
+    ),
     PathBodyLimit(
         re.compile(re.escape(API_PREFIX + sell_chat.PLATE_PHOTOS_PATH)),
         sell_chat.MAX_PLATE_PHOTO_BYTES + MULTIPART_OVERHEAD_BYTES,
@@ -102,7 +110,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await asyncio.to_thread(upgrade_badges)
     # 056 Demo A and B: expired guest quota rows, sign-in challenges and return intents go
     # whether or not visitors arrive.
-    cleaner = ExpiredRowCleaner(app.state.sessionmaker, lambda: app.state.clock())
+    cleaner = ExpiredRowCleaner(
+        app.state.sessionmaker, lambda: app.state.clock(), file_store=app.state.file_store
+    )
     cleaner.start()
     # 056 Demo F: the process's one reader of new public events, shared by every stream.
     # Retention counts wall-clock time, whatever the auction clock says.
@@ -175,6 +185,8 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(listing_text.router, prefix=API_PREFIX)
     app.include_router(sell_chat.router, prefix=API_PREFIX)
     app.include_router(seller_drafts.router, prefix=API_PREFIX)
+    app.include_router(draft_files.router, prefix=API_PREFIX)
+    app.include_router(draft_completion.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
     app.include_router(badge_action_routes.router, prefix=API_PREFIX)
     app.include_router(auction.router, prefix=API_PREFIX)

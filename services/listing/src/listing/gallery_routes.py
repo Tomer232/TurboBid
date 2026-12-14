@@ -21,25 +21,27 @@ from listing.agent_client import AgentUnavailable
 from listing.auth import DB, CurrentUser
 from listing.check_attempts import CheckAttempt, require_current_attempt
 from listing.clock import Clock, ClockFn
-from listing.gallery_decisions import decide_photos, reply_is_consistent, reusable_paint
+from listing.draft_gallery import begin_draft_review, finish_draft_review
 from listing.gallery_gate import (
-    RETRY_AFTER,
-    REVIEW_LEASE,
-    GalleryState,
     current_row,
     gallery_open,
     gallery_state,
+    gate_reply,
     owner_view,
-    paint_inputs,
+    owns_job,
     promote,
     publish_decision,
     request_review,
+    review_needed,
     review_request,
+    start_attempt,
     start_proposal,
+    store_result,
 )
+from listing.gallery_review_contract import GalleryReviewIn
 from listing.gallery_review_contract import GalleryReviewOut as J1Reply
 from listing.listings import load_for_update, owned_for_update
-from listing.models import GalleryJobState, GalleryReview, Listing, ListingStatus
+from listing.models import GalleryJobState, Listing, ListingStatus
 from listing.schemas import (
     GalleryGateOut,
     GalleryOrderIn,
@@ -57,16 +59,6 @@ PHOTOS_PATH = "/listings/{listing_id}/photos"
 CHECKING = ListingStatus.checking.value
 # Owner responses carry the private review: never kept by a browser or a proxy.
 OWNER_CACHE = "private, no-store"
-
-
-def _gate_out(state: GalleryState, enabled: bool) -> GalleryGateOut:
-    block = state.block
-    code = block[0] if block else None
-    if code is not None and not enabled:
-        code = "photo_review_unavailable"
-    return GalleryGateOut(
-        revision=state.revision, ready=block is None, code=code, photo_ids=block[1] if block else []
-    )
 
 
 def _open_for_review(listing: Listing, now: datetime) -> bool:
@@ -89,54 +81,6 @@ def _delete_objects(request: Request, keys: list[str]) -> None:
         request.app.state.file_store.delete_or_log(key)
 
 
-def _review_needed(row: GalleryReview, revision: str, now: datetime) -> bool:
-    """False when this revision is decided, owned by a running review, or failed so
-    recently that a redelivery must not call the model again."""
-    if row.decided_revision == revision:
-        return False
-    if row.requested_revision != revision or row.attempted_at is None:
-        return True
-    if row.state == GalleryJobState.reviewing.value:
-        return now - row.attempted_at >= REVIEW_LEASE
-    if row.state == GalleryJobState.failed.value:
-        return now - row.attempted_at >= RETRY_AFTER
-    return True
-
-
-def _start_attempt(row: GalleryReview, revision: str, now: datetime) -> int:
-    row.requested_revision, row.state = revision, GalleryJobState.reviewing.value
-    row.attempted_at, row.attempts = now, row.attempts + 1
-    return row.attempts
-
-
-def _owns_job(row: GalleryReview, revision: str, attempt: int) -> bool:
-    """False once a newer attempt started, a retry queued the job again, or another
-    delivery finished it: only the current attempt writes a result or a failure."""
-    return (
-        row.requested_revision == revision
-        and row.state == GalleryJobState.reviewing.value
-        and row.attempts == attempt
-    )
-
-
-def _store_result(
-    db: Session, listing: Listing, row: GalleryReview, state: GalleryState, reply: J1Reply | None
-) -> bool:
-    """Decisions for exactly `state.revision`; False when the reply is not usable."""
-    sent = sorted(state.ids)
-    if reply is None or not reply_is_consistent(reply, state.revision, sent):
-        row.state = GalleryJobState.failed.value
-        return False
-    decisions = decide_photos(reply, listing.plate)
-    paint = reusable_paint(reply, sent, decisions)
-    row.decisions = {str(photo_id): d.as_json() for photo_id, d in decisions.items()}
-    row.decided_revision = state.revision
-    row.state = GalleryJobState.decided.value
-    row.paint_inputs = paint_inputs(state.ids, state.inputs) if paint else None
-    row.paint_review = paint.model_dump(mode="json") if paint else None
-    return True
-
-
 @internal_router.post(
     "/listings/{listing_id}/gallery-review",
     response_model=GalleryGateOut,
@@ -156,7 +100,10 @@ def run_gallery_review(
     check_attempt: CheckAttempt = None,
 ) -> GalleryGateOut:
     """One review of the current gallery, for a `listing.gallery_review_requested` delivery
-    (its revision) or a listing check (null). Repeats and late results make no extra call."""
+    (its revision) or a listing check (null). Repeats and late results make no extra call.
+    059G: an ID with no listing yet is a seller draft's, reviewed before it becomes one."""
+    if check_attempt is None and db.get(Listing, listing_id) is None:
+        return _review_draft(listing_id, body, db, clock, request)
     enabled = request.app.state.settings.gallery_review_enabled
     listing = load_for_update(db, listing_id)
     now = clock()  # after the lock: waiting for it can take the auction past its end
@@ -172,33 +119,74 @@ def run_gallery_review(
     state = gallery_state(db, listing, row, now)
     if body.revision is not None and body.revision != state.revision:
         raise _gallery_changed()
-    if not state.ids or not enabled or not _review_needed(row, state.revision, now):
+    if not state.ids or not enabled or not review_needed(row, state.revision, now):
         keys = promote(db, listing, row, now) if enabled and state.block is None else []
         db.commit()
         _delete_objects(request, keys)
-        return _gate_out(state, enabled)
+        return gate_reply(state, enabled)
     gallery = review_request(db, listing, state, request.app.state.file_store.bucket)
-    attempt = _start_attempt(row, state.revision, now)
+    attempt = start_attempt(row, state.revision, now)
     db.commit()
+    reply = _ask_reviewer(request, gallery)
+    return finish_listing_review(
+        listing_id, state.revision, attempt, reply, now, db, clock, request, check_attempt
+    )
 
+
+def _ask_reviewer(request: Request, gallery: GalleryReviewIn) -> J1Reply | None:
+    """J1's reply, or None for an outage. Called with no lock held."""
     try:
-        reply: J1Reply | None = request.app.state.agent_client.review_gallery(gallery)
+        return request.app.state.agent_client.review_gallery(gallery)
     except AgentUnavailable:
-        reply = None
+        return None
 
+
+def _review_draft(
+    draft_id: uuid.UUID, body: GalleryRunIn, db: Session, clock: ClockFn, request: Request
+) -> GalleryGateOut:
+    """059G DF-4: a draft's gallery is reviewed while the seller carries on. A draft that
+    becomes a listing during the call hands the attempt over: the listing stores it."""
+    begun = begin_draft_review(draft_id, body, db, clock, request)
+    if begun is None:  # converted since the listing was looked up
+        return run_gallery_review(draft_id, body, db, clock, request)
+    if isinstance(begun, GalleryGateOut):
+        return begun
+    reply = _ask_reviewer(request, begun.gallery)
+    done = finish_draft_review(draft_id, begun, reply, db, clock, request)
+    if done is not None:
+        return done
+    return finish_listing_review(
+        draft_id, begun.revision, begun.attempt, reply, begun.started, db, clock, request
+    )
+
+
+def finish_listing_review(
+    listing_id: uuid.UUID,
+    revision: str,
+    attempt: int,
+    reply: J1Reply | None,
+    started: datetime,
+    db: Session,
+    clock: ClockFn,
+    request: Request,
+    check_attempt: int | None = None,
+) -> GalleryGateOut:
+    """Store an attempt's reply if the gallery is still `revision` and the attempt still
+    owns the job. 059G: an attempt a draft started finishes here once the draft is a listing,
+    since the conversion carries the job over, so its result has exactly one destination."""
     listing = load_for_update(db, listing_id)
     finished = clock()
     require_current_attempt(listing, check_attempt)
     row = current_row(db, listing.id)
     latest = gallery_state(db, listing, row, finished)
-    if latest.revision != state.revision:
+    if latest.revision != revision:
         db.rollback()
         log.info("late gallery review discarded", extra={"listing_id": str(listing_id)})
         raise _gallery_changed()
-    if not _owns_job(row, state.revision, attempt):
+    if row is None or not owns_job(row, revision, attempt):
         db.rollback()
         log.info("superseded gallery review discarded", extra={"listing_id": str(listing_id)})
-        return _gate_out(latest, enabled)
+        return gate_reply(latest, request.app.state.settings.gallery_review_enabled)
     if not _open_for_review(listing, finished):
         db.rollback()
         raise _not_editable(listing)
@@ -209,7 +197,7 @@ def run_gallery_review(
         # Switched off during the call: nothing is applied, and the seller can retry later.
         row.state = GalleryJobState.failed.value
     else:
-        stored = _store_result(db, listing, row, state, reply)
+        stored = store_result(row, latest, listing.plate, reply)
     # The reply reports what this attempt committed: a failure reads as unavailable at once.
     latest = gallery_state(db, listing, row, finished)
     if stored:
@@ -220,12 +208,12 @@ def run_gallery_review(
         "gallery reviewed",
         extra={
             "listing_id": str(listing_id),
-            "photos": len(state.ids),
+            "photos": len(latest.ids),
             "outcome": row.state,
-            "seconds": round((finished - now).total_seconds(), 3),
+            "seconds": round((finished - started).total_seconds(), 3),
         },
     )
-    return _gate_out(latest, enabled)
+    return gate_reply(latest, enabled)
 
 
 def _owned_gallery(

@@ -133,7 +133,7 @@ def _clean(request: pytest.FixtureRequest) -> None:
                 "registry.model_stats_publications, registry.model_cohort_history, "
                 "listing.find_requests, listing.listing_text_requests, listing.sell_requests, "
                 "listing.guest_quota_events, listing.sign_in_challenges, listing.return_intents, "
-                "listing.user_identities "
+                "listing.user_identities, listing.seller_draft_file_cleanup "
                 "CASCADE"
             )
         )

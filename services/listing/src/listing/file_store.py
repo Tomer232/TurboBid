@@ -31,6 +31,11 @@ def document_key(listing_id: uuid.UUID, document_id: uuid.UUID, extension: str) 
     return f"listings/{listing_id}/documents/{document_id}.{extension}"
 
 
+def draft_file_key(draft_id: uuid.UUID, file_id: uuid.UUID, extension: str) -> str:
+    """059G: a draft file's object. The listing the draft becomes reads it at this key."""
+    return f"drafts/{draft_id}/files/{file_id}.{extension}"
+
+
 def photo_key(listing_id: uuid.UUID, photo_id: uuid.UUID, extension: str) -> str:
     return f"listings/{listing_id}/photos/{photo_id}.{extension}"
 

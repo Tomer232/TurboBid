@@ -20,15 +20,24 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.routing import APIRoute
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
 from listing.auth import DB, CurrentUser
 from listing.clock import Clock
+from listing.draft_file_cleanup import owe_cleanup, retire_now
+from listing.draft_gallery import attached_purposes, draft_files, files_out, reorder_gallery
 from listing.listings import PageNo, PageSize, listable_car, plate_or_422
-from listing.models import Listing, SellerDraft, SellerDraftOperation, SellerDraftState, User
+from listing.models import (
+    Listing,
+    SellerDraft,
+    SellerDraftFile,
+    SellerDraftOperation,
+    SellerDraftState,
+    User,
+)
 from listing.registry import LISTABLE_OUTCOMES, LookupOutcome
 from listing.schemas import (
     ListingDestinationOut,
@@ -130,7 +139,7 @@ def destination(
     """The draft while it is open, else the listing it became."""
     if draft.state == SellerDraftState.converted.value:
         return converted_listing(db, draft)
-    return draft_out(draft, now)
+    return draft_out(draft, now, files_out(db, draft, now))
 
 
 def require_revision(draft: SellerDraft, expected: int) -> None:
@@ -248,7 +257,7 @@ def start_draft(
     if listing is not None:
         found = ListingDestinationOut(id=listing.id, status=listing.status)
     elif (existing := own_open_draft_for_plate(db, user.id, plate)) is not None:
-        found = draft_out(existing, now)
+        found = draft_out(existing, now, files_out(db, existing, now))
     if found is not None:
         record_operation(db, user.id, body.operation_id, found.id, digest, 200, now)
         db.commit()
@@ -278,8 +287,9 @@ def list_drafts(
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
+    attached = attached_purposes(db, [draft.id for draft in rows])
     return SellDraftPage(
-        items=[draft_summary(draft) for draft in rows],
+        items=[draft_summary(draft, attached.get(draft.id, frozenset())) for draft in rows],
         page=page,
         page_size=page_size,
         total=total,
@@ -315,6 +325,7 @@ def get_draft(
         (422, "reserve_below_start"),
         (422, "mileage_below_registry"),
         (422, "custom_end_out_of_range"),
+        (409, "photo_replacement_required"),
     ),
 )
 def change_draft(
@@ -337,14 +348,17 @@ def change_draft(
     if draft.state == SellerDraftState.converted.value:
         raise converted_conflict(db, draft)
     if earlier is not None:
-        return draft_out(draft, now)
+        return draft_out(draft, now, files_out(db, draft, now))
     require_revision(draft, body.expected_revision)
-    if apply_changes(draft, body, now):
+    changed = apply_changes(draft, body, now)
+    if body.gallery_order is not None:
+        changed = reorder_gallery(db, draft, body.gallery_order, now) or changed
+    if changed:
         draft.revision += 1
         draft.updated_at = now
     record_operation(db, user.id, body.operation_id, draft.id, digest, 200, now)
     db.commit()
-    return draft_out(draft, now)
+    return draft_out(draft, now, files_out(db, draft, now))
 
 
 @router.delete(
@@ -357,10 +371,12 @@ def delete_draft(
     user: CurrentUser,
     db: DB,
     clock: Clock,
+    request: Request,
     expected_revision: Annotated[int, Query(ge=1)],
     operation_id: uuid.UUID,
 ) -> None:
-    """PD-4: the owner removes a draft for good. Never touches a listing."""
+    """PD-4: the owner removes a draft for good. Never touches a listing. Its files' objects
+    go after the commit, through 059G's cleanup."""
     now = clock()
     lock_seller(db, user.id)
     digest = request_digest("delete", draft_id, {"expected_revision": expected_revision})
@@ -370,6 +386,10 @@ def delete_draft(
     if draft.state == SellerDraftState.converted.value:
         raise converted_conflict(db, draft)
     require_revision(draft, expected_revision)
+    keys = [file.s3_key for file in draft_files(db, draft.id)]
+    db.execute(delete(SellerDraftFile).where(SellerDraftFile.draft_id == draft.id))
+    owe_cleanup(db, keys, now)
     db.delete(draft)
     record_operation(db, user.id, operation_id, draft.id, digest, 204, now)
     db.commit()
+    retire_now(db, request.app.state.file_store, keys)
