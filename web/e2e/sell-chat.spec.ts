@@ -1,7 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { GENERATED_TEXT, LISTING_IDS, NEVER_TESTED_PLATE, PLATES } from "../test/fixtures.mjs";
-import { BUYER_ACCOUNT, expectOnlyItsOwnLanguage, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
+import { BUYER_ACCOUNT, expectOnlyItsOwnLanguage, LOCALES, resetApi, SELLER_ACCOUNT, signIn } from "./helpers";
+import {
+  createLegacyDraft,
+  ENGLISH_EDIT,
+  exerciseTitleCorrections,
+  holdNextPatch,
+  LEGACY_TITLE,
+  TITLE_EDITOR,
+} from "./title-editor";
 
 // Spec 024c. The mock API fakes the sell chat's model from the words: 7 or 8 digits are a plate,
 // "<n> km" the mileage, "start <n>" and "reserve <n>" the prices, "a week" a length, "my <word>"
@@ -446,6 +454,37 @@ test("059E E2: a failed description never blocks Create draft in the chat", asyn
   await expect(log(page)).toContainText("The draft is saved");
   await expect(page.getByText("Title: Mazda 3 2019")).toBeVisible();
 });
+
+for (const locale of LOCALES) {
+  test(`059E E3 (${locale}): in the chat preview, restoring English keeps an unsaved Hebrew edit, and a late answer after leaving changes nothing`, async ({ page }) => {
+    const words = TITLE_EDITOR[locale];
+    const label = locale === "en" ? "Title" : "כותרת";
+    const shownTitle = (title: string) => expect(page.getByText(`${label}: ${title}`, { exact: true })).toBeVisible();
+    await signIn(page, BUYER_ACCOUNT, locale);
+    await createLegacyDraft(page, PLATES.ok);
+    await openHome(page, locale);
+    await say(page, PLATES.ok);
+    await shownTitle(LEGACY_TITLE[locale]);
+    await exerciseTitleCorrections(page, locale, shownTitle);
+
+    // Leave the chat while a save is held: its answer must not bring the draft back.
+    await page.getByRole("button", { name: words.edit }).click();
+    await page.getByLabel(words.he, { exact: true }).fill("מאזדה 3, שמורה מאוד");
+    const late = await holdNextPatch(page);
+    await page.getByRole("button", { name: words.save }).click();
+    await page.getByRole("button", { name: locale === "en" ? "Back to all auctions" : "חזרה לכל המכירות" }).click();
+    const answered = page.waitForResponse((response) => response.request().method() === "PATCH");
+    await late.release();
+    await answered;
+    await expect(page.getByRole("log")).toHaveCount(0);
+    await expect(page.getByText(new RegExp(`^${label}: `))).toHaveCount(0);
+    await expect(page.getByRole("button", { name: words.edit })).toHaveCount(0);
+
+    // Back in the chat, the draft shows what listing-service stored, not a leftover.
+    await say(page, PLATES.ok);
+    await shownTitle(locale === "en" ? ENGLISH_EDIT : "מאזדה 3, שמורה מאוד");
+  });
+}
 
 test.describe("AC-22 (SW-10): a car the seller already has", () => {
   test("an own draft shows its values and saves only what changed", async ({ page }) => {

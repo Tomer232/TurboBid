@@ -44,7 +44,7 @@ export function SellerListing({ listing, reload, refreshProblem, recordDocument 
         </h1>
         <StatusPill status={status} />
       </div>
-      {editable && <TitleEditor listing={listing} onSaved={() => void reload()} />}
+      {editable && <TitleEditor key={listing.id} listing={listing} onSaved={() => void reload()} />}
       {status === "checking" && (
         <>
           <p role="status">{t("checking_intro")}</p>

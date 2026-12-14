@@ -1,7 +1,7 @@
 ### Added
 
 - Every new listing gets its title from the registry: make, commercial model and year, such as "Audi Q3 2024", with no typing and no model call. A personal import or a car the registry barely describes gets a neutral title in each language (059E).
-- The draft's preview has a collapsed Edit title, in the seller chat and on the draft page: each language can be edited, cancelled or returned to its automatic title on its own. Buyers see the saved title on every page, card, search result, notification and live announcement.
+- The draft's preview has a collapsed Edit title, in the seller chat and on the draft page: each language can be edited, cancelled or returned to its automatic title on its own, and restoring one keeps an unsaved edit to the other. Save sends only real changes, counted as the server counts them; both fields lock while a save is out, and a late answer never lands on a reset chat or another draft. Buyers see the saved title on every page, card, search result, notification and live announcement.
 
 ### Changed
 

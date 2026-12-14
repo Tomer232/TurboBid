@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { TitleEditor } from "@/components/seller/TitleEditor";
+import { useSession } from "@/components/session/SessionProvider";
 import { Foreign } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import type { FixedDuration, Problem, SellerListingOut } from "@/lib/api/types";
@@ -34,12 +35,14 @@ function DurationButtons({ disabled, onChoose }: { disabled: boolean; onChoose: 
 function DraftTitle({ listing, onSaved }: { listing: SellerListingOut; onSaved: (listing: SellerListingOut) => void }) {
   const t = useTranslations("sell_chat");
   const locale = useLocale();
+  const { user } = useSession();
   return (
     <div className="flex flex-col gap-2">
       <p>
         {t("values.title")}: <Foreign>{inLocale(listing.title, locale)}</Foreign>
       </p>
-      <TitleEditor listing={listing} onSaved={onSaved} />
+      {/* A new draft or account starts a new editor, which drops the old one's late answer. */}
+      <TitleEditor key={`${user?.id}:${listing.id}`} listing={listing} onSaved={onSaved} />
     </div>
   );
 }

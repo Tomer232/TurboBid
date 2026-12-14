@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { SellerListingOut } from "@/lib/api/types";
 import type { TitledListing } from "./TitleEditor";
@@ -142,7 +142,7 @@ describe("059E AT-5, E3: Edit title in the preview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
     expect(screen.getAllByText("Automatic title:")).toHaveLength(2);
     expect(screen.getByLabelText("Title in English")).toHaveAccessibleDescription(/Edited by you/);
-    fireEvent.click(screen.getAllByRole("button", { name: "Restore automatic" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Restore automatic English title" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(patchBodies(fetchMock)).toEqual([{ title_overrides: { en: null } }]);
   });
@@ -153,16 +153,212 @@ describe("059E AT-5, E3: Edit title in the preview", () => {
     renderEditor(legacy);
     fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
     expect(screen.getByLabelText("Title in English")).toHaveValue(legacy.title.en);
-    expect(screen.getAllByRole("button", { name: "Restore automatic" })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Restore automatic English title" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restore automatic Hebrew title" })).toBeInTheDocument();
   });
 
   it("Save with nothing changed only closes the panel", () => {
     const fetchMock = stubPatch(() => jsonResponse(200, automaticDraft()));
     renderEditor();
     fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
-    expect(screen.queryByRole("button", { name: "Restore automatic" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Restore automatic/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save title" }));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Edit title" })).toBeInTheDocument();
+  });
+});
+
+/** A PATCH answer the test releases when it chooses, to look at the editor while it waits. */
+function holdPatches() {
+  const held: { body: Record<string, unknown>; release: (response: Response) => void }[] = [];
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+    const url = String(input);
+    if (!url.startsWith("/api/listing/listings/") || init?.method !== "PATCH") {
+      throw new Error(`unexpected call to ${url}`);
+    }
+    return new Promise<Response>((release) => held.push({ body: JSON.parse(String(init.body)), release }));
+  });
+  return { held, fetchMock };
+}
+
+function editedDraft(): TitledListing {
+  return {
+    ...automaticDraft(),
+    title: { he: "פיקנטו שמורה", en: "Picanto, one owner" },
+    title_source: { he: "manual", en: "manual" },
+  };
+}
+
+function restoredEnglish(): TitledListing {
+  return { ...editedDraft(), title: { he: "פיקנטו שמורה", en: AUTOMATIC.en }, title_source: { he: "manual", en: "automatic" } };
+}
+
+describe("059E E3 corrections: restoring one language keeps the other's unsaved edit", () => {
+  it.each([
+    ["en", "Edit title", "Restore automatic English title", "Title in Hebrew", "פיקנטו, בעלים אחד"],
+    ["he", "עריכת הכותרת", "חזרה לכותרת האוטומטית באנגלית", "כותרת בעברית", "פיקנטו, בעלים אחד"],
+  ] as const)("in %s: sends only the restore, keeps the Hebrew text, then Save sends only that edit", async (locale, edit, restore, hebrewLabel, hebrew) => {
+    const restored = restoredEnglish();
+    const edited = { ...restored, title: { ...restored.title, he: hebrew } };
+    const answers = [restored, edited];
+    const fetchMock = stubPatch(() => jsonResponse(200, answers.shift()));
+    const onSaved = renderEditor(editedDraft(), locale);
+    fireEvent.click(screen.getByRole("button", { name: edit }));
+    fireEvent.change(screen.getByLabelText(hebrewLabel), { target: { value: hebrew } });
+    fireEvent.click(screen.getByRole("button", { name: restore }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(restored));
+    expect(screen.getByLabelText(hebrewLabel)).toHaveValue(hebrew);
+    const englishLabel = locale === "en" ? "Title in English" : "כותרת באנגלית";
+    expect(screen.getByLabelText(englishLabel)).toHaveValue(AUTOMATIC.en);
+    expect(screen.queryByRole("button", { name: restore })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: locale === "en" ? "Save title" : "שמירת הכותרת" }));
+    await waitFor(() => expect(onSaved).toHaveBeenLastCalledWith(edited));
+    expect(patchBodies(fetchMock)).toEqual([{ title_overrides: { en: null } }, { title_overrides: { he: hebrew } }]);
+    expect(screen.queryByLabelText(hebrewLabel)).not.toBeInTheDocument();
+  });
+
+  it("keeps an invalid unsaved edit exactly as typed, and Cancel discards it without undoing the restore", async () => {
+    const fetchMock = stubPatch(() => jsonResponse(200, restoredEnglish()));
+    const onSaved = renderEditor(editedDraft());
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByLabelText("Title in Hebrew"), { target: { value: " ab " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    expect(screen.getByLabelText("Title in Hebrew")).toHaveAccessibleDescription(/This is too short\./);
+    fireEvent.click(screen.getByRole("button", { name: "Restore automatic English title" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(screen.getByLabelText("Title in Hebrew")).toHaveValue(" ab ");
+    expect(screen.getByLabelText("Title in English")).toHaveAccessibleDescription(/Automatic/);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Title in Hebrew")).not.toBeInTheDocument();
+    expect(patchBodies(fetchMock)).toEqual([{ title_overrides: { en: null } }]);
+  });
+
+  it("with no other edit, a restore closes the panel as before", async () => {
+    stubPatch(() => jsonResponse(200, restoredEnglish()));
+    renderEditor(editedDraft());
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore automatic English title" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Title saved.");
+    expect(screen.queryByLabelText("Title in English")).not.toBeInTheDocument();
+  });
+
+  it("names each restore action by its language in Hebrew too", () => {
+    stubPatch(() => jsonResponse(200, automaticDraft()));
+    renderEditor(editedDraft(), "he");
+    fireEvent.click(screen.getByRole("button", { name: "עריכת הכותרת" }));
+    expect(screen.getByRole("button", { name: "חזרה לכותרת האוטומטית בעברית" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "חזרה לכותרת האוטומטית באנגלית" })).toBeInTheDocument();
+  });
+});
+
+describe("059E E3 corrections: nothing typed is lost while a save or restore is pending", () => {
+  it("locks both fields and every action until the save answers, then keeps the text on failure for a retry", async () => {
+    const { held, fetchMock } = holdPatches();
+    const onSaved = renderEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByLabelText("Title in English"), { target: { value: "Picanto, one owner" } });
+    fireEvent.change(screen.getByLabelText("Title in Hebrew"), { target: { value: "פיקנטו שמורה" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(screen.getByLabelText("Title in English")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Title in Hebrew")).toHaveAttribute("readonly");
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await act(async () => held[0].release(jsonResponse(503, { status: 503, code: "unavailable", request_id: "r" })));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByLabelText("Title in English")).toHaveValue("Picanto, one owner");
+    expect(screen.getByLabelText("Title in Hebrew")).toHaveValue("פיקנטו שמורה");
+    expect(screen.getByLabelText("Title in English")).not.toHaveAttribute("readonly");
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    await waitFor(() => expect(held).toHaveLength(2));
+    const saved = { ...automaticDraft(), title: { he: "פיקנטו שמורה", en: "Picanto, one owner" } };
+    await act(async () => held[1].release(jsonResponse(200, saved)));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(held.map(({ body }) => body)).toEqual([
+      { title_overrides: { he: "פיקנטו שמורה", en: "Picanto, one owner" } },
+      { title_overrides: { he: "פיקנטו שמורה", en: "Picanto, one owner" } },
+    ]);
+  });
+
+  it("locks both fields while a restore is pending and keeps them on failure", async () => {
+    const { held } = holdPatches();
+    const onSaved = renderEditor(editedDraft());
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByLabelText("Title in Hebrew"), { target: { value: "פיקנטו, בעלים אחד" } });
+    fireEvent.click(screen.getByRole("button", { name: "Restore automatic English title" }));
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(screen.getByLabelText("Title in Hebrew")).toHaveAttribute("readonly");
+    expect(screen.getByRole("button", { name: "Restore automatic Hebrew title" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await act(async () => held[0].release(jsonResponse(503, { status: 503, code: "unavailable", request_id: "r" })));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Title in Hebrew")).toHaveValue("פיקנטו, בעלים אחד");
+    expect(screen.getByLabelText("Title in English")).toHaveValue("Picanto, one owner");
+  });
+
+  it("an answer that arrives after the editor is gone changes nothing", async () => {
+    const { held } = holdPatches();
+    const onSaved = vi.fn<(listing: SellerListingOut) => void>();
+    const { unmount } = renderInApp(<TitleEditor listing={automaticDraft()} onSaved={onSaved} />, { locale: "en" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByLabelText("Title in English"), { target: { value: "Picanto, one owner" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    await waitFor(() => expect(held).toHaveLength(1));
+    unmount();
+    await act(async () => held[0].release(jsonResponse(200, { ...automaticDraft(), title: { ...AUTOMATIC, en: "Picanto, one owner" } })));
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+});
+
+describe("059E E3 corrections: Save sends only real changes", () => {
+  const LEGACY: TitledListing = {
+    ...automaticDraft(),
+    title: { he: "קיה  פיקנטו   2018", en: "Kia  Picanto   2018" },
+    title_source: { he: "legacy", en: "legacy" },
+  };
+
+  it("opening and saving an untouched legacy title with repeated spaces sends nothing", () => {
+    const fetchMock = stubPatch(() => jsonResponse(200, LEGACY));
+    renderEditor(LEGACY);
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    expect(screen.getByLabelText("Title in English")).toHaveValue(LEGACY.title.en);
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Edit title" })).toBeInTheDocument();
+  });
+
+  it("an edit to one language leaves the other legacy title out of the request", async () => {
+    const fetchMock = stubPatch(() => jsonResponse(200, LEGACY));
+    renderEditor(LEGACY, "he");
+    fireEvent.click(screen.getByRole("button", { name: "עריכת הכותרת" }));
+    fireEvent.change(screen.getByLabelText("כותרת באנגלית"), { target: { value: "Kia Picanto, city car" } });
+    fireEvent.click(screen.getByRole("button", { name: "שמירת הכותרת" }));
+    await waitFor(() => expect(patchBodies(fetchMock)).toEqual([{ title_overrides: { en: "Kia Picanto, city car" } }]));
+  });
+
+  it.each([
+    ["abc\u{1F697}", "This is too short."],
+    ["x".repeat(120) + "\u{1F697}", "This is too long."],
+  ])("counts code points as listing-service does: %j is refused before sending", (typed, message) => {
+    const fetchMock = stubPatch(() => jsonResponse(200, automaticDraft()));
+    renderEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByLabelText("Title in English"), { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    expect(screen.getByLabelText("Title in English")).toHaveAccessibleDescription(new RegExp(message.replace(".", "\\.")));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("119 letters and a car emoji is 120 code points, and is sent", async () => {
+    const typed = "x".repeat(119) + "\u{1F697}";
+    const fetchMock = stubPatch(() => jsonResponse(200, automaticDraft()));
+    renderEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByLabelText("Title in English"), { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    await waitFor(() => expect(patchBodies(fetchMock)).toEqual([{ title_overrides: { en: typed } }]));
   });
 });

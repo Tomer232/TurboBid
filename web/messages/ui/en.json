@@ -1339,6 +1339,10 @@
     },
     "automatic_value": "Automatic title:",
     "restore": "Restore automatic",
+    "restore_language": {
+      "he": "Restore automatic Hebrew title",
+      "en": "Restore automatic English title"
+    },
     "save": "Save title",
     "saving": "Saving…",
     "cancel": "Cancel",

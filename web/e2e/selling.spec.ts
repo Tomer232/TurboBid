@@ -12,6 +12,7 @@ import {
   signIn,
   submitSignIn,
 } from "./helpers";
+import { createLegacyDraft, ENGLISH_EDIT, exerciseTitleCorrections, HEBREW_EDIT, LEGACY_TITLE } from "./title-editor";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==",
@@ -87,6 +88,19 @@ test("AC-22, AC-23, 059E E1, E3: a draft from its plate with its automatic title
   await page.goto(page.url().replace("/en/", "/he/"));
   await expect(heading).toHaveText("Mazda 3 2019");
 });
+
+for (const locale of LOCALES) {
+  test(`059E E3 (${locale}): on the draft page, restoring English keeps an unsaved Hebrew edit, and only real changes are sent`, async ({ page }) => {
+    await signIn(page, SELLER_ACCOUNT, locale);
+    const draftId = await createLegacyDraft(page, PLATES.ok);
+    await page.goto(`/${locale}/sell/${draftId}`);
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toHaveText(LEGACY_TITLE[locale]);
+    await exerciseTitleCorrections(page, locale, (title) => expect(heading).toHaveText(title));
+    await page.reload();
+    await expect(heading).toHaveText(locale === "en" ? ENGLISH_EDIT : HEBREW_EDIT);
+  });
+}
 
 test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without a reading, with Seller yellow and mileage nudges", async ({ page }) => {
   await signIn(page, SELLER_ACCOUNT, "en");

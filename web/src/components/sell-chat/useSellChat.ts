@@ -155,9 +155,12 @@ export function useSellChat() {
     setListing(draft);
   }
 
-  /** 059E AT-5: a title saved or restored in the preview; the chat's own values are untouched. */
+  /** 059E AT-5, E3: a title saved or restored in the preview. Only the title of the draft it
+   * was saved for changes: after a reset or with another draft open the answer is dropped, and
+   * values the chat saved meanwhile stay. */
   function retitled(draft: SellerListingOut) {
-    setListing(draft);
+    const { title, title_source, title_automatic } = draft;
+    setListing((current) => (current?.id === draft.id ? { ...current, title, title_source, title_automatic } : current));
   }
 
   function reset() {
