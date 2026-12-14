@@ -226,6 +226,8 @@ export function ListingFiles({
       <DocumentUploads documents={documents} listingStatus={listing.status} reload={reload} onRecheck={recheck} />
       {editable && (
         <SubmitListing
+          // J9: a status the server confirms is a new result, so the last attempt's error goes.
+          key={listing.status}
           listingId={listingId}
           again={listing.status === "check_failed"}
           hasPhoto={hasPhoto}

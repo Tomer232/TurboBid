@@ -317,6 +317,28 @@ describe("J9: a submit whose outcome the page cannot see", () => {
     expect(server.stored).toBe(1);
   });
 
+  it("J9: a lost answer whose re-read already finds Check failed shows that result, not the lost answer", async () => {
+    const server = submitServer();
+    const fetchMock = stubSubmitServer(server);
+    renderSellerPage(server.listing);
+    await settle();
+
+    // The submit is stored and its checks fail before the page reads the status again.
+    fetchMock.mockImplementationOnce(async () => {
+      server.listing = { ...checkFailedListing(NOW), id: LISTING_IDS.draft };
+      server.stored += 1;
+      throw new TypeError("Failed to fetch");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send for checks" }));
+    await settle();
+
+    expect(statusPill()).toBe("Check failed");
+    expect(screen.queryByText(/Could not reach TurboBid/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Submit again" })).toBeEnabled();
+    expect(submitCalls(fetchMock)).toBe(1);
+    expect(server.stored).toBe(1);
+  });
+
   it("J9: invalid_transition from a page that still showed Draft reads the status instead of refusing", async () => {
     const server = submitServer();
     const fetchMock = stubSubmitServer(server);
