@@ -12,6 +12,7 @@ type Locale = (typeof LOCALES)[number];
 
 const MOCK_API = `http://127.0.0.1:${MOCK_API_PORT}/api/v1`;
 const LIST_QUERIES = ["sort=rank&page_size=7", "sort=ending&page_size=3", "page=1&page_size=12"];
+const SECOND_LIST_PAGE = "page=2&page_size=12";
 
 const askLink = (page: Page) => page.locator("[data-ask-listing]");
 const chatInput = (page: Page) => page.locator("#chat-bar-input");
@@ -24,10 +25,18 @@ function linksTo(page: Page, locale: Locale, listingId: string) {
   return page.locator(`main a[href="/${locale}/listings/${listingId}"]`);
 }
 
-async function rankedIds(request: APIRequestContext): Promise<string[]> {
-  const response = await request.get(`${MOCK_API}/listings?sort=rank&page_size=20`);
+async function rankedIds(request: APIRequestContext, pageSize = 20): Promise<string[]> {
+  const response = await request.get(`${MOCK_API}/listings?sort=rank&page_size=${pageSize}`);
   return (await response.json()).items.map(({ id }: { id: string }) => id);
 }
+
+/** The list's cars in the order it shows them. */
+async function listIds(page: Page): Promise<string[]> {
+  const hrefs = await page.locator("#all-auctions article a").evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
+  return hrefs.map((href) => href.split("/").pop() ?? "");
+}
+
+const listCards = (page: Page) => page.locator("#all-auctions article");
 
 async function removeListing(request: APIRequestContext, listingId: string): Promise<void> {
   const removed = await request.delete(`${MOCK_API}/listings/${listingId}`, {
@@ -208,5 +217,56 @@ for (const locale of LOCALES) {
     await expect(onSale(page, locale)).toBeVisible();
     await expect(linksTo(page, locale, before[2])).toHaveCount(0);
     await expect(linksTo(page, locale, before[3])).toHaveCount(0);
+  });
+
+  test(`G3a ${locale}: every page the list has loaded catches up, with no gap, no duplicate and no removed car`, async ({ page, request }) => {
+    await resetApi(request, { extraLive: 25 });
+    const before = await rankedIds(request, 100);
+    expect(before.length).toBeGreaterThanOrEqual(25);
+    await page.goto(`/${locale}`);
+    await page.waitForLoadState("networkidle");
+    await listCards(page).last().scrollIntoViewIfNeeded();
+    await expect(listCards(page)).toHaveCount(24);
+    expect(await listIds(page)).toEqual(before.slice(0, 24));
+
+    // The seller removes a car from each loaded page; the first removal moves every boundary.
+    const removed = [before[2], before[14]];
+    for (const listingId of removed) await removeListing(request, listingId);
+    const remaining = before.filter((listingId) => !removed.includes(listingId));
+    const calls = recordApiCalls(page);
+    await returnToTab(page);
+    await expect.poll(() => listIds(page)).toEqual(remaining.slice(0, 24));
+    // Only what shows was read: the two rows and the two loaded pages, no third page, no card.
+    expect(calls.toSorted()).toEqual(
+      [...LIST_QUERIES, SECOND_LIST_PAGE].map((query) => `GET /api/listing/listings?${query}`).toSorted(),
+    );
+
+    // The next page continues from the car the second page now ends on, skipping none.
+    await listCards(page).last().scrollIntoViewIfNeeded();
+    await expect.poll(() => listIds(page)).toEqual(remaining);
+    await expect(page.locator("#all-auctions [role=status]")).toHaveText(
+      (readCatalogue(locale).browse as Record<string, string>).end_live,
+    );
+  });
+
+  test(`G3a ${locale}: after the last cars leave, a second Back to the cached page that shows them keeps them out`, async ({ page, request }) => {
+    await resetApi(request);
+    const before = await rankedIds(request);
+    await leaveHomeForFirstCar(page, locale);
+    for (const listingId of before) await removeListing(request, listingId);
+
+    await page.goBack();
+    await expect(page).toHaveURL(`/${locale}`);
+    for (const listingId of before) await expect(linksTo(page, locale, listingId)).toHaveCount(0);
+
+    // Forward, then Back again to the router's cached page with every read failing.
+    await page.route(isListRead, (route: Route) => route.abort("failed"));
+    await page.goForward();
+    await expect(page).not.toHaveURL(`/${locale}`);
+    const failedReturn = page.waitForEvent("requestfailed", (failed) => isListRead(new URL(failed.url())));
+    await page.goBack();
+    await expect(page).toHaveURL(`/${locale}`);
+    await failedReturn;
+    for (const listingId of before) await expect(linksTo(page, locale, listingId)).toHaveCount(0);
   });
 }

@@ -10,7 +10,7 @@ import { problemOf } from "@/lib/api/request";
 import type { ListingOut, ListingPage, Problem } from "@/lib/api/types";
 import { LIST_PAGE_SIZE, pageQuery } from "@/lib/browse-query";
 import { EmptyNotice } from "./EmptyNotice";
-import { useCurrentPage } from "./home-inventory";
+import { keepNextPage, refreshShownLists, useCurrentPage, useLaterPages } from "./home-inventory";
 
 // HM-7: the next page loads when the end of the list is this close to the window.
 const LOAD_AHEAD = "0px 0px 400px 0px";
@@ -22,10 +22,14 @@ interface AuctionListProps {
   emptyMessage: string;
 }
 
-/** The first page's cards, then the later pages' cards it does not already hold. */
-function withFirstPage(first: ListingOut[], later: ListingOut[]): ListingOut[] {
-  const onFirstPage = new Set(first.map((listing) => listing.id));
-  return [...first, ...later.filter((listing) => !onFirstPage.has(listing.id))];
+/** The cards of `pages` in page order. Pages read at different moments can overlap after the
+ * list changed, so a car shows once, where it came first. */
+function cardsOf(pages: ListingPage[]): ListingOut[] {
+  const byId = new Map<string, ListingOut>();
+  for (const listing of pages.flatMap((page) => page.items)) {
+    if (!byId.has(listing.id)) byId.set(listing.id, listing);
+  }
+  return [...byId.values()];
 }
 
 /** HM-7: the cards, 12 a page; the next page loads as the end of the list comes near, with a
@@ -34,20 +38,28 @@ export function AuctionList({ firstPage: serverFirstPage, query, emptyMessage }:
   const t = useTranslations("browse");
   const currentFirstPage = useCurrentPage(pageQuery(new URLSearchParams(query), 1).toString(), serverFirstPage);
   const firstPage = "code" in currentFirstPage ? serverFirstPage : currentFirstPage;
-  const [shownFirstPage, setShownFirstPage] = useState(firstPage);
-  const [listings, setListings] = useState(firstPage.items);
-  const [total, setTotal] = useState(firstPage.total);
-  const [page, setPage] = useState(1);
+  // 056G G3a: every loaded page shows its newest read, so a round that reads the list again
+  // replaces all of them together and no car is lost or shown twice where the pages meet.
+  const [depth, setDepth] = useState(1);
+  const laterPages = useLaterPages(query, depth);
+  const loadedPages = [firstPage, ...laterPages];
+  const listings = cardsOf(loadedPages);
+  // The last page loaded is the newest read, so its total is the list's.
+  const total = loadedPages[loadedPages.length - 1].total;
+  const totalsDiffer = loadedPages.some((loaded) => loaded.total !== total);
+  const reconciledDepth = useRef(1);
   const [loading, setLoading] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const endRef = useRef<HTMLParagraphElement>(null);
-  const hasMore = page * LIST_PAGE_SIZE < total && problem === null;
-  // 056G G3a: a newer read of the first page replaces its cards; later pages keep theirs.
-  if (firstPage !== shownFirstPage) {
-    setShownFirstPage(firstPage);
-    setListings((shown) => withFirstPage(firstPage.items, shown.slice(shownFirstPage.items.length)));
-    setTotal(firstPage.total);
-  }
+  const hasMore = depth * LIST_PAGE_SIZE < total && problem === null;
+
+  // A new page whose total differs means the list changed since the pages above it were read,
+  // so their boundaries moved: all of them are read again, once for each page loaded.
+  useEffect(() => {
+    if (depth === reconciledDepth.current) return;
+    reconciledDepth.current = depth;
+    if (totalsDiffer) refreshShownLists();
+  }, [depth, totalsDiffer]);
 
   useEffect(() => {
     if (!hasMore || loading || !endRef.current) return;
@@ -57,10 +69,9 @@ export function AuctionList({ firstPage: serverFirstPage, query, emptyMessage }:
         observer.disconnect();
         setLoading(true);
         try {
-          const next = await getListings(pageQuery(new URLSearchParams(query), page + 1));
-          setListings((shown) => [...shown, ...next.items]);
-          setTotal(next.total);
-          setPage(page + 1);
+          const nextQuery = pageQuery(new URLSearchParams(query), depth + 1);
+          keepNextPage(nextQuery.toString(), await getListings(nextQuery));
+          setDepth(depth + 1);
         } catch (error) {
           setProblem(problemOf(error));
         } finally {
@@ -71,7 +82,7 @@ export function AuctionList({ firstPage: serverFirstPage, query, emptyMessage }:
     );
     observer.observe(endRef.current);
     return () => observer.disconnect();
-  }, [hasMore, loading, page, query]);
+  }, [hasMore, loading, depth, query]);
 
   if (listings.length === 0) return <EmptyNotice>{emptyMessage}</EmptyNotice>;
   const closed = new URLSearchParams(query).get("status") === "closed";
