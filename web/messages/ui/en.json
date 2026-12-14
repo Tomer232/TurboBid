@@ -695,7 +695,9 @@
     "photo_review_unavailable": "The photo check is unavailable right now. Try the photo check again.",
     "photo_reference_required": "Add a clear photo of the whole outside of the car, then send again.",
     "photo_replacement_required": "Replace the photos marked here, then send again.",
-    "gallery_changed": "The photos changed in the meantime. The latest version is shown."
+    "gallery_changed": "The photos changed in the meantime. The latest version is shown.",
+    "upload_outcome_unknown": "We couldn’t confirm whether this photo was saved. The photos listed here are the ones stored, so add it again only if it’s missing.",
+    "gallery_review_missing": "The latest photo check could not be loaded. Refresh before sending."
   },
   "field_errors": {
     "invalid": "This value is not valid.",
@@ -1114,6 +1116,8 @@
     "document_slow": "This check is taking longer than usual. This page will keep looking for an update.",
     "document_refresh_problem": "The latest check status could not be loaded. The last available update is still shown.",
     "refresh_checks": "Refresh checks",
+    "access_lost": "This listing is not available to the account signed in here. Sign in with the seller’s account, then try again.",
+    "access_lost_retry": "Try again",
     "fact_verified": "verified",
     "fact_unverified": "not verified",
     "photo_needed": "Add at least one photo to send the listing for checks.",
@@ -1231,6 +1235,8 @@
       "summary_attention": "{count, plural, one {# photo needs} other {# photos need}} attention before you can send the listing.",
       "summary_unavailable": "The photo check is unavailable right now. Your photos are kept.",
       "summary_cover": "Move an outside photo that passed to the front: it becomes the cover.",
+      "summary_syncing": "Loading your latest photos before showing the check result.",
+      "summary_refresh": "The latest photo check could not be loaded. Your photos are kept.",
       "retry": "Try the photo check again",
       "stalled": "The photo check is taking longer than usual.",
       "look_again": "Refresh photo check",
@@ -1247,6 +1253,7 @@
       "move_later": "Later",
       "move_later_photo": "Move photo {number} later",
       "submit_refresh": "The latest photo check could not be loaded. Refresh before sending.",
+      "submit_syncing": "Wait until your latest photos have loaded.",
       "submit_unavailable": "Try the photo check again before sending.",
       "submit_pending": "Wait for the photo check to finish.",
       "submit_attention": "Fix the photos marked here to send the listing.",

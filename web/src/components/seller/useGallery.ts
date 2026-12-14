@@ -23,6 +23,8 @@ interface UseGalleryOptions extends GalleryOwner {
   review: GalleryReview;
   /** The items to show: the proposal, or the published photos of a legacy gallery. */
   items: GalleryReviewItem[];
+  /** The server took a retry of this revision's review. */
+  onRetried: (revision: string) => void;
 }
 
 export interface PhotoMove {
@@ -31,10 +33,16 @@ export interface PhotoMove {
   total: number;
 }
 
+/** A lost answer or a server failure may still have stored the file; only a refusal says it
+ * did not. Saying so keeps the seller from sending a second copy by habit. */
+function uploadProblem(problem: Problem): Problem {
+  return problem.status === 0 || problem.status >= 500 ? { ...problem, code: "upload_outcome_unknown" } : problem;
+}
+
 /** 056J2: the gallery under review. Every write is bound to the listing and account that
  * started it, rows are reconciled by immutable photo ID, and pending reviews are read again
  * a bounded number of times. Nothing here ever submits the listing. */
-export function useGallery({ listingId, review, items, startGalleryWrite, snapshotRead, reload }: UseGalleryOptions) {
+export function useGallery({ listingId, review, items, startGalleryWrite, snapshotRead, reload, onRetried }: UseGalleryOptions) {
   const [locals, setLocals] = useState<LocalPhoto[]>([]);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set());
   const [itemProblems, setItemProblems] = useState<Record<string, Problem>>({});
@@ -105,7 +113,7 @@ export function useGallery({ listingId, review, items, startGalleryWrite, snapsh
       return photo.id;
     } catch (error) {
       outstanding.current -= 1;
-      if (write.isCurrent()) updateLocal(local.key, { progress: null, problem: problemOf(error) });
+      if (write.fail(error)) updateLocal(local.key, { progress: null, problem: uploadProblem(problemOf(error)) });
       return null;
     }
   }
@@ -120,14 +128,14 @@ export function useGallery({ listingId, review, items, startGalleryWrite, snapsh
     try {
       await deletePhoto(listingId, id);
       outstanding.current -= 1;
-      if (!write.isCurrent()) return false;
-      setRemoved((current) => new Set(current).add(id));
-      setLocals((current) => current.filter((local) => local.photo?.id !== id));
-      write.finish(null);
-      return true;
+      if (write.isCurrent()) {
+        setRemoved((current) => new Set(current).add(id));
+        setLocals((current) => current.filter((local) => local.photo?.id !== id));
+      }
+      return write.finish(null) >= 0;
     } catch (error) {
       outstanding.current -= 1;
-      if (write.isCurrent()) setItemProblems((current) => ({ ...current, [id]: problemOf(error) }));
+      if (write.fail(error)) setItemProblems((current) => ({ ...current, [id]: problemOf(error) }));
       return false;
     }
   }
@@ -172,11 +180,8 @@ export function useGallery({ listingId, review, items, startGalleryWrite, snapsh
     try {
       await step(write);
     } catch (error) {
-      if (write.isCurrent()) {
-        setProblem(problemOf(error));
-        // A stale or refused write shows the latest gallery; it is never sent again by itself.
-        write.finish(null);
-      }
+      // A stale or refused write shows the latest gallery; it is never sent again by itself.
+      if (write.fail(error)) setProblem(problemOf(error));
     } finally {
       busyRef.current = false;
       setBusy(null);
@@ -184,8 +189,10 @@ export function useGallery({ listingId, review, items, startGalleryWrite, snapsh
   }
 
   function retry() {
+    const { revision } = review;
     return exclusive("retry", async (write) => {
-      write.finish(await retryGalleryReview(listingId, review.revision));
+      const next = await retryGalleryReview(listingId, revision);
+      if (write.finish(next) >= 0) onRetried(revision);
     });
   }
 

@@ -17,13 +17,15 @@ export function canBeCover(item: GalleryReviewItem): boolean {
 }
 
 /** The server decides readiness; the browser also checks the items, so a contradictory
- * answer keeps Submit off rather than on. */
+ * answer keeps Submit off rather than on. Every photo passed, one of them is the reference
+ * the others were matched against, and the cover is an outside photo. */
 export function galleryReady(review: GalleryReview): boolean {
   return (
     review.ready &&
     !review.legacy &&
     review.items.length > 0 &&
     review.items.every(({ status }) => status === "accepted") &&
+    review.items.some(({ role }) => role === "reference") &&
     canBeCover(review.items[0])
   );
 }

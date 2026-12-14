@@ -35,11 +35,15 @@ interface GalleryPhotosProps {
   live: boolean;
   /** Photos a submit refusal named, while that refusal still applies. */
   refusedIds: ReadonlySet<string>;
+  /** The review shown is the server's latest: no photo write is waiting for a later read. */
+  settled: boolean;
+  /** The last owner read failed, so the review shown may be out of date. */
+  refreshFailed: boolean;
 }
 
 /** 056J2 J2.1–4: every photo with its own review status, reasons and next step, the cover
  * and order controls, and the gallery's progress, in both the seller page and the sell chat. */
-export function GalleryPhotos({ gallery, review, legacy, live, refusedIds }: GalleryPhotosProps) {
+export function GalleryPhotos({ gallery, review, legacy, live, refusedIds, settled, refreshFailed }: GalleryPhotosProps) {
   const t = useTranslations("seller");
   const list = useRef<HTMLOListElement>(null);
   const items = gallery.rows.flatMap(({ item, local }) => (item && !(local && !local.photo) ? [item] : []));
@@ -60,7 +64,7 @@ export function GalleryPhotos({ gallery, review, legacy, live, refusedIds }: Gal
       ) : (
         <>
           {live && <p>{t("gallery.live_note")}</p>}
-          <GallerySummary review={review} gallery={gallery} />
+          <GallerySummary review={review} gallery={gallery} settled={settled} refreshFailed={refreshFailed} />
         </>
       )}
       {gallery.problem && <ProblemMessage problem={gallery.problem} />}
@@ -92,11 +96,22 @@ export function GalleryPhotos({ gallery, review, legacy, live, refusedIds }: Gal
   );
 }
 
-function GallerySummary({ review, gallery }: { review: GalleryReview; gallery: Gallery }) {
+interface GallerySummaryProps {
+  review: GalleryReview;
+  gallery: Gallery;
+  settled: boolean;
+  refreshFailed: boolean;
+}
+
+/** The gallery's progress in one sentence. An outcome is only stated for the server's latest
+ * review: while a write waits for its read, or after a failed read, the page says so instead. */
+function GallerySummary({ review, gallery, settled, refreshFailed }: GallerySummaryProps) {
   const t = useTranslations("seller.gallery");
   const summary = reviewSummary(review);
   let text: string | null = null;
-  if (summary.unavailable > 0) text = t("summary_unavailable");
+  if (refreshFailed) text = t("summary_refresh");
+  else if (!settled && !gallery.pending) text = t("summary_syncing");
+  else if (summary.unavailable > 0) text = t("summary_unavailable");
   else if (gallery.pending) text = t("summary_pending", { done: summary.done, total: summary.total });
   else if (summary.attention > 0) text = t("summary_attention", { count: summary.attention });
   else if (galleryReady(review)) text = t("summary_ready");
@@ -104,14 +119,21 @@ function GallerySummary({ review, gallery }: { review: GalleryReview; gallery: G
   return (
     <>
       <p role="status">{text}</p>
-      {summary.unavailable > 0 && (
+      {summary.unavailable > 0 && !refreshFailed && (
         <div>
           <Button type="button" variant="secondary" disabled={gallery.busy === "retry"} onClick={gallery.retry}>
             {t("retry")}
           </Button>
         </div>
       )}
-      {gallery.stalled && (
+      {refreshFailed && (
+        <div>
+          <Button type="button" variant="secondary" onClick={gallery.lookAgain}>
+            {t("look_again")}
+          </Button>
+        </div>
+      )}
+      {gallery.stalled && !refreshFailed && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="type-body-sm text-ink-muted">{t("stalled")}</p>
           <Button type="button" variant="secondary" onClick={gallery.lookAgain}>

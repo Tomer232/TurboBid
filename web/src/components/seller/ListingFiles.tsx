@@ -33,6 +33,10 @@ interface ListingFilesProps extends Omit<GalleryOwner, "reload"> {
   recordDocument: (change: DocumentChange) => void;
   /** The last owner read failed: the photo review shown may be out of date. */
   refreshFailed: boolean;
+  /** A read started after the last photo write has answered: the gallery is the server's. */
+  galleryReconciled: boolean;
+  /** How many owner reads this page has started, to tell later answers from earlier ones. */
+  readsStarted: () => number;
   ref?: Ref<ListingFilesHandle>;
 }
 
@@ -51,20 +55,42 @@ function reviewKey(review: GalleryReview): string {
   return `${review.revision}#${review.order_revision}`;
 }
 
-type GalleryBlock = "refresh" | "refused" | "unavailable" | "pending" | "attention";
+/** A 409 submit refusal, held against the review it was answered for until the server shows
+ * that review recover or a newer one replace it. */
+interface Refusal {
+  key: string;
+  photoIds: string[];
+  /** Owner reads started when the refusal came; only later reads can show a change. */
+  afterRead: number;
+  /** The same review was seen not ready, or its retry was taken, after the refusal. */
+  recovering: boolean;
+}
+
+type GalleryBlock = "refresh" | "syncing" | "refused" | "unavailable" | "pending" | "attention";
 
 /** 056J2: why the photo review keeps Submit off, or null when it does not. */
 function galleryBlock(
   review: GalleryReview,
   gallery: Gallery,
   refreshFailed: boolean,
-  refusal: { key: string } | null,
+  reconciled: boolean,
+  refusal: Refusal | null,
 ): GalleryBlock | null {
   if (refreshFailed) return "refresh";
+  if (!reconciled) return "syncing";
   if (refusal?.key === reviewKey(review)) return "refused";
   if (reviewSummary(review).unavailable > 0) return "unavailable";
   if (gallery.pending || gallery.uploading) return "pending";
   return galleryReady(review) ? null : "attention";
+}
+
+/** What a canonical read after the refusal says about it: a newer review replaces it, and the
+ * same review clears it only after it was seen recovering and then passed. A ready answer
+ * with no sign of recovery is the stale one the refusal overruled. */
+function refusalChange(refusal: Refusal, review: GalleryReview): Refusal | null {
+  if (refusal.key !== reviewKey(review)) return null;
+  if (!galleryReady(review)) return refusal.recovering ? refusal : { ...refusal, recovering: true };
+  return refusal.recovering ? null : refusal;
 }
 
 /** Spec 022 MU-10: a car with no registry mileage keeps its warning until it is submitted,
@@ -86,6 +112,8 @@ export function ListingFiles({
   reload,
   recordDocument,
   refreshFailed,
+  galleryReconciled,
+  readsStarted,
   startGalleryWrite,
   snapshotRead,
   ref,
@@ -94,6 +122,7 @@ export function ListingFiles({
   const listingId = listing.id;
   const review = listing.gallery_review ?? null;
   const legacy = review !== null && review.legacy && review.items.length === 0;
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const gallery = useGallery({
     listingId,
     review: review ?? { revision: "", order_revision: 0, ready: false, legacy: false, items: [] },
@@ -101,8 +130,14 @@ export function ListingFiles({
     startGalleryWrite,
     snapshotRead,
     reload,
+    onRetried: (revision) =>
+      setRefusal((current) => (current && current.key.startsWith(`${revision}#`) ? { ...current, recovering: true } : current)),
   });
-  const [refusal, setRefusal] = useState<{ key: string; photoIds: string[] } | null>(null);
+  const settled = galleryReconciled && !refreshFailed;
+  if (refusal && review && settled && snapshotRead > refusal.afterRead) {
+    const change = refusalChange(refusal, review);
+    if (change !== refusal) setRefusal(change);
+  }
   const photos = useUploads<PhotoRef>(listing.photos, {
     rules: PHOTO_RULES,
     upload: (file, onProgress) => uploadPhoto(listingId, file, onProgress),
@@ -129,11 +164,13 @@ export function ListingFiles({
   const hasPhoto = review === null
     ? photos.rows.some((row) => row.item !== null)
     : gallery.rows.some(({ item, local }) => item !== null && !(local && !local.photo));
-  const block = reviewed ? galleryBlock(review, gallery, refreshFailed, refusal) : null;
+  const block = reviewed ? galleryBlock(review, gallery, refreshFailed, galleryReconciled, refusal) : null;
   const refusedIds = new Set(review && refusal?.key === reviewKey(review) ? refusal.photoIds : []);
 
   function recordRefusal(problem: Problem) {
-    if (review) setRefusal({ key: reviewKey(review), photoIds: problem.photo_ids ?? [] });
+    if (review) {
+      setRefusal({ key: reviewKey(review), photoIds: problem.photo_ids ?? [], afterRead: readsStarted(), recovering: false });
+    }
     void reload();
   }
 
@@ -151,7 +188,7 @@ export function ListingFiles({
           hasPhoto={hasPhoto}
           needsOdometerPhoto={registryHasNoMileage(listing.car)}
           hasOdometerPhoto={listing.documents.some((document) => document.document_type === "odometer_photo")}
-          photosPassed={reviewed ? galleryReady(review) : undefined}
+          photosPassed={reviewed ? block === null : undefined}
         />
       )}
       {listing.mileage_review && (
@@ -180,6 +217,8 @@ export function ListingFiles({
           legacy={legacy}
           live={listing.status === "live" && !samePhotos(review.items, listing.photos)}
           refusedIds={refusedIds}
+          settled={settled}
+          refreshFailed={refreshFailed}
         />
       )}
       {editable && review === null && <PhotoUploads photos={photos} />}
@@ -193,6 +232,7 @@ export function ListingFiles({
           uploading={uploading}
           onSubmitted={onSubmitted}
           galleryBlock={block && { message: block === "refused" ? null : t(`submit_${block}`) }}
+          galleryRefusalActive={review === null || refusal !== null}
           onGalleryRefusal={recordRefusal}
         />
       )}

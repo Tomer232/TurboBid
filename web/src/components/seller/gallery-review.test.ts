@@ -48,6 +48,11 @@ describe("056J2 gallery rules", () => {
     expect(galleryReady(review([item("a", { role: "reference" })], { ready: false }))).toBe(false);
   });
 
+  it("J2.1: a ready flag with no surviving reference is not ready", () => {
+    expect(galleryReady(review([item("a"), item("b")]))).toBe(false);
+    expect(galleryReady(review([item("a"), item("b", { role: "reference" })]))).toBe(true);
+  });
+
   it("J2.4: queued and reviewing photos are pending; unavailable is not, so it never auto-polls into acceptance", () => {
     expect(reviewPending(review([item("a", { status: "queued", role: "none" })]))).toBe(true);
     expect(reviewPending(review([item("a", { status: "reviewing", role: "none" })]))).toBe(true);

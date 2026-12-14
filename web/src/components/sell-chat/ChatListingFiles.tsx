@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, type Ref } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
+import { AccessLost } from "@/components/seller/AccessLost";
 import { CheckProgress } from "@/components/seller/CheckProgress";
 import { DocumentRefreshProblem } from "@/components/seller/DocumentRefreshProblem";
 import { ListingFiles, type ListingFilesHandle } from "@/components/seller/ListingFiles";
@@ -26,10 +27,8 @@ export function ChatListingFiles({ listingId, filesRef, onDocumentTarget }: Chat
   const t = useTranslations("seller");
   const router = useRouter();
   const { user } = useSession();
-  const { listing, problem, reload, recordDocument, startGalleryWrite, snapshotRead } = useSellerListing(
-    listingId,
-    user ?? undefined,
-  );
+  const owner = useSellerListing(listingId, user ?? undefined);
+  const { listing, problem, reload } = owner;
   const ownerListing = listing && isSellerView(listing) ? listing : null;
   const attachable = canAttachDocuments(ownerListing);
   useEffect(() => {
@@ -37,6 +36,7 @@ export function ChatListingFiles({ listingId, filesRef, onDocumentTarget }: Chat
     return () => onDocumentTarget(null);
   }, [attachable, listingId, onDocumentTarget]);
 
+  if (owner.accessLost) return <AccessLost onRetry={owner.reopen} />;
   if (ownerListing) {
     return (
       <>
@@ -52,10 +52,12 @@ export function ChatListingFiles({ listingId, filesRef, onDocumentTarget }: Chat
             listing={ownerListing}
             onSubmitted={async () => router.push(`/sell/${listingId}`)}
             reload={reload}
-            recordDocument={recordDocument}
+            recordDocument={owner.recordDocument}
             refreshFailed={problem !== null}
-            startGalleryWrite={startGalleryWrite}
-            snapshotRead={snapshotRead}
+            startGalleryWrite={owner.startGalleryWrite}
+            galleryReconciled={owner.galleryReconciled}
+            readsStarted={owner.readsStarted}
+            snapshotRead={owner.snapshotRead}
           />
         )}
       </>

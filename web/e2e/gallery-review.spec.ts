@@ -277,3 +277,189 @@ for (const locale of ["en", "he"] as const) {
     expect(results.violations).toEqual([]);
   });
 }
+
+// Browser corrections after the independent review of 2cbd7694 (J2 brief). Each test holds,
+// drops or rewrites one real request between this page and the mock API.
+test.describe("browser corrections", () => {
+  const detailPath = (id: string) => new RegExp(`/api/listing/listings/${id}$`);
+  const photoPost = (id: string) => new RegExp(`/api/listing/listings/${id}/photos$`);
+
+  test("1. a deletion keeps Submit off until the next owner read answers; nothing passes against the old set", async ({ page }) => {
+    await openDraft(page);
+    const photos = photosRegion(page);
+    await chooseFiles(page, photos, "Add photos", ["side.png"]);
+    await expect(photos.getByRole("status")).toHaveText("All photos passed. The first photo is the cover buyers see.");
+    await expect(page.getByRole("button", { name: "Send for checks" })).toBeEnabled();
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const held: string[] = [];
+    let holding = true;
+    await page.route(detailPath(DRAFT), async (route) => {
+      if (route.request().method() !== "GET" || !holding) return route.continue();
+      held.push(route.request().url());
+      await gate;
+      await route.continue();
+    });
+    const deleted = page.waitForResponse((answer) => answer.request().method() === "DELETE");
+    await photoRows(photos).first().getByRole("button", { name: "Delete Photo 1" }).click();
+    expect((await deleted).status()).toBe(204);
+    await expect(photoRows(photos)).toHaveCount(1);
+    await expect.poll(() => held.length).toBeGreaterThan(0);
+    await expect(photos.getByRole("status")).toHaveText("Loading your latest photos before showing the check result.");
+    await expect(page.getByRole("button", { name: "Send for checks" })).toBeDisabled();
+    await expect(page.getByText("Wait until your latest photos have loaded.")).toBeVisible();
+
+    holding = false;
+    release();
+    await expect(photos.getByRole("status")).toHaveText("All photos passed. The first photo is the cover buyers see.");
+    await expect(photoRows(photos)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Send for checks" })).toBeEnabled();
+  });
+
+  test("1. Hebrew: an upload stored by the server whose reply is lost shows the stored photos once each and is never sent again", async ({ page }) => {
+    await openDraft(page, "he");
+    const photos = photosRegion(page, "תמונות");
+    const posts: string[] = [];
+    await page.route(photoPost(DRAFT), async (route) => {
+      posts.push(route.request().method());
+      const stored = await route.fetch();
+      expect(stored.status()).toBe(201);
+      await route.abort("failed");
+    });
+    await chooseFiles(page, photos, "הוספת תמונות", ["side.png"]);
+    await expect(photos).toContainText("לא הצלחנו לוודא שהתמונה נשמרה.");
+    await expect(photos.getByRole("img")).toHaveCount(2);
+    const ids = await photoRows(photos).evaluateAll((rows) => rows.map((row) => row.getAttribute("data-photo-id")).filter(Boolean));
+    expect(new Set(ids).size).toBe(ids.length);
+    await expect(photos.getByRole("status")).toHaveText("כל התמונות עברו. התמונה הראשונה היא תמונת השער שקונים רואים.");
+    expect(posts).toEqual(["POST"]);
+    const fixtureOnly = await page.request.get(`/api/listing/listings/${DRAFT}`);
+    expect((await fixtureOnly.json()).gallery_review.items).toHaveLength(2);
+  });
+
+  test("2. a review that goes missing after the upload is a refresh failure: Submit stays off and Refresh recovers", async ({ page }) => {
+    await openDraft(page);
+    const photos = photosRegion(page);
+    let strip = true;
+    await page.route(detailPath(DRAFT), async (route) => {
+      if (route.request().method() !== "GET" || !strip) return route.continue();
+      const answer = await route.fetch();
+      const body = await answer.json();
+      body.gallery_review = null;
+      await route.fulfill({ response: answer, json: body });
+    });
+    await chooseFiles(page, photos, "Add photos", ["side.png"]);
+    await expect(page.getByText("The latest photo check could not be loaded. Refresh before sending.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send for checks" })).toBeDisabled();
+    await expect(photos.getByTestId("upload-row")).toHaveCount(0);
+    await expect(photoRows(photos)).toHaveCount(2);
+
+    strip = false;
+    await photos.getByRole("button", { name: "Refresh photo check" }).click();
+    await expect(photos.getByRole("status")).toHaveText("All photos passed. The first photo is the cover buyers see.");
+    await expect(page.getByRole("button", { name: "Send for checks" })).toBeEnabled();
+  });
+
+  test("3. a 409 photo_review_unavailable clears after an explicit retry passes on the same revisions", async ({ page }) => {
+    await openDraft(page);
+    const photos = photosRegion(page);
+    await expect(photos.getByRole("status")).toHaveText("All photos passed. The first photo is the cover buyers see.");
+    const current = (await (await page.request.get(`/api/listing/listings/${DRAFT}`)).json()).gallery_review;
+    let outage = false;
+    await page.route(/\/submit$/, async (route) => {
+      outage = true;
+      await route.fulfill({
+        status: 409,
+        contentType: "application/problem+json",
+        json: { status: 409, code: "photo_review_unavailable", request_id: "e2e", photo_ids: current.items.map((photo: { id: string }) => photo.id) },
+      });
+    });
+    await page.route(detailPath(DRAFT), async (route) => {
+      if (route.request().method() !== "GET" || !outage) return route.continue();
+      const answer = await route.fetch();
+      const body = await answer.json();
+      body.gallery_review.ready = false;
+      body.gallery_review.items = body.gallery_review.items.map((photo: object) => ({ ...photo, status: "unavailable", role: "none", reasons: [], action: "retry" }));
+      await route.fulfill({ response: answer, json: body });
+    });
+    const retries: unknown[] = [];
+    await page.route(/\/photos\/review-retry$/, async (route) => {
+      retries.push(route.request().postDataJSON());
+      outage = false;
+      await route.fulfill({ json: { ...current, ready: false, items: current.items.map((photo: object) => ({ ...photo, status: "queued", role: "none" })) } });
+    });
+
+    await page.getByRole("button", { name: "Send for checks" }).click();
+    await expect(page.locator("main").getByText("The photo check is unavailable right now. Try the photo check again.")).toBeVisible();
+    await expect(photos.getByRole("status")).toHaveText("The photo check is unavailable right now. Your photos are kept.");
+    await expect(page.getByRole("button", { name: "Send for checks" })).toBeDisabled();
+
+    await photos.getByRole("button", { name: "Try the photo check again" }).click();
+    await expect(photos.getByRole("status")).toHaveText("All photos passed. The first photo is the cover buyers see.");
+    await expect(page.locator("main").getByText("The photo check is unavailable right now. Try the photo check again.")).toHaveCount(0);
+    await expect(photos).not.toContainText("This photo stopped the listing from being sent.");
+    await expect(page.getByRole("button", { name: "Send for checks" })).toBeEnabled();
+    expect(retries).toEqual([{ revision: current.revision }]);
+  });
+
+  test("4. seller page: a held upload answering after another tab signed in as someone else leaves no private photo", async ({ page }) => {
+    await openDraft(page);
+    const photos = photosRegion(page);
+    const held: (() => Promise<void>)[] = [];
+    await page.route(photoPost(DRAFT), (route) => {
+      held.push(() => route.continue());
+    });
+    await chooseFiles(page, photos, "Add photos", ["side.png", "rear.png"]);
+    await expect.poll(() => held.length).toBe(2);
+    await expect(photoRows(photos)).toHaveCount(3);
+
+    const otherTab = await page.context().newPage();
+    const switched = await otherTab.request.post("/api/listing/sessions", { data: { email: BUYER_ACCOUNT.email, password: BUYER_ACCOUNT.password } });
+    expect(switched.ok()).toBe(true);
+    await held[0]();
+    await expect(page.getByText("This listing is not available to the account signed in here. Sign in with the seller’s account, then try again.")).toBeVisible();
+    await expect(page.getByTestId("gallery-photo")).toHaveCount(0);
+    await expect(page.locator("main img")).toHaveCount(0);
+    await held[1]();
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId("gallery-photo")).toHaveCount(0);
+
+    await otherTab.request.post("/api/listing/sessions", { data: { email: SELLER_ACCOUNT.email, password: SELLER_ACCOUNT.password } });
+    await otherTab.close();
+    await page.unroute(photoPost(DRAFT));
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(photoRows(photosRegion(page)).first()).toBeVisible();
+  });
+
+  test("4. sell chat, in Hebrew: losing the session in another tab drops the private photos inside the conversation", async ({ page }) => {
+    await signIn(page, SELLER_ACCOUNT, "he");
+    const created = await page.request.post("/api/listing/listings", {
+      data: { plate: PLATES.ok, mileage: 86400, starting_price: 60000, reserve_price: null, duration: "7d", custom_ends_at: null, description: {} },
+    });
+    const draftId = (await created.json()).id;
+    await page.goto("/he");
+    await page.waitForLoadState("networkidle");
+    await page.locator("#chat-bar").locator('input[type="text"]').fill(PLATES.ok);
+    await page.locator("#chat-bar").locator('input[type="text"]').press("Enter");
+    const photos = photosRegion(page, "תמונות");
+    await expect(photos.getByRole("button", { name: "הוספת תמונות" })).toBeVisible();
+    await chooseFiles(page, photos, "הוספת תמונות", ["side.png"]);
+    await expect(photoRows(photos)).toHaveCount(1);
+
+    const held: (() => Promise<void>)[] = [];
+    await page.route(photoPost(draftId), (route) => {
+      held.push(() => route.continue());
+    });
+    await chooseFiles(page, photos, "הוספת תמונות", ["rear.png"]);
+    await expect.poll(() => held.length).toBe(1);
+    const otherTab = await page.context().newPage();
+    await otherTab.request.post("/api/listing/sessions", { data: { email: BUYER_ACCOUNT.email, password: BUYER_ACCOUNT.password } });
+    await held[0]();
+    await expect(page.getByText("המודעה הזו לא זמינה לחשבון שמחובר כאן. צריך להתחבר עם החשבון של המוכר ולנסות שוב.")).toBeVisible();
+    await expect(page.getByTestId("gallery-photo")).toHaveCount(0);
+    await otherTab.close();
+  });
+});

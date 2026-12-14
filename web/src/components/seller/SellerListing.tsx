@@ -24,6 +24,8 @@ interface SellerListingProps {
   refreshProblem: Problem | null;
   recordDocument: (change: DocumentChange) => void;
   startGalleryWrite: () => GalleryWrite;
+  galleryReconciled: boolean;
+  readsStarted: () => number;
   snapshotRead: number;
 }
 
@@ -37,6 +39,8 @@ export function SellerListing({
   refreshProblem,
   recordDocument,
   startGalleryWrite,
+  galleryReconciled,
+  readsStarted,
   snapshotRead,
 }: SellerListingProps) {
   const t = useTranslations("seller");
@@ -83,6 +87,8 @@ export function SellerListing({
           recordDocument={recordDocument}
           refreshFailed={refreshProblem !== null}
           startGalleryWrite={startGalleryWrite}
+          galleryReconciled={galleryReconciled}
+          readsStarted={readsStarted}
           snapshotRead={snapshotRead}
         />
       )}

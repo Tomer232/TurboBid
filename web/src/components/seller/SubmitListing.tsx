@@ -22,6 +22,8 @@ interface SubmitListingProps {
   galleryBlock?: { message: string | null } | null;
   /** 056J2: a 409 that names the photos holding the listing back. */
   onGalleryRefusal?: (problem: Problem) => void;
+  /** 056J2: the last photo refusal still applies; once it is resolved its message goes. */
+  galleryRefusalActive?: boolean;
 }
 
 /** W-3, AC-23: sends the listing for its checks. */
@@ -33,10 +35,12 @@ export function SubmitListing({
   onSubmitted,
   galleryBlock = null,
   onGalleryRefusal,
+  galleryRefusalActive = false,
 }: SubmitListingProps) {
   const t = useTranslations("seller");
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const shownProblem = problem && isGalleryRefusal(problem) && !galleryRefusalActive ? null : problem;
 
   async function onSubmit() {
     setPending(true);
@@ -57,7 +61,7 @@ export function SubmitListing({
     <div className="flex flex-col gap-2">
       {!hasPhoto && <p className="type-body-sm text-ink-muted">{t("photo_needed")}</p>}
       {hasPhoto && galleryBlock?.message && <p className="type-body-sm text-ink-muted">{galleryBlock.message}</p>}
-      {problem && <ProblemMessage problem={problem} />}
+      {shownProblem && <ProblemMessage problem={shownProblem} />}
       <div>
         <Button type="button" disabled={pending || uploading || !hasPhoto || galleryBlock !== null} onClick={onSubmit}>
           {pending ? t("submitting") : again ? t("submit_again") : t("submit")}

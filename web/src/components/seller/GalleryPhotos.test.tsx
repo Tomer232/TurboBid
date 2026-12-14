@@ -1,7 +1,9 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { useState } from "react";
+import { createRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GalleryReview, GalleryReviewItem, SellerListingDetailOut, UserOut } from "@/lib/api/types";
+import { ChatListingFiles } from "@/components/sell-chat/ChatListingFiles";
+import { ApiError } from "@/lib/api/request";
 import { uploadFile } from "@/lib/api/upload";
 import { draftListing, LISTING_IDS, SELLER, sellerLiveListing } from "../../../test/fixtures.mjs";
 import { jsonResponse, renderInApp } from "../../../test/render";
@@ -408,5 +410,310 @@ describe("compatibility", () => {
     expect(region).toHaveTextContent("These photos were published before photo checks, so they are not marked as checked.");
     expect(region).not.toHaveTextContent("Passed the photo check");
     expect(screen.queryByRole("button", { name: "Send for checks" })).not.toBeInTheDocument();
+  });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function renderChat(locale: "en" | "he" = "en") {
+  return renderInApp(
+    <ChatListingFiles listingId={DRAFT} filesRef={createRef()} onDocumentTarget={() => {}} />,
+    { user: { ...SELLER_USER, locale }, locale },
+  );
+}
+
+describe("browser correction 1: Submit waits for a read started after the last photo write", () => {
+  it("a deletion keeps Submit off and hides the passed summary until the next owner read answers", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1), item(2)])) };
+    const held = deferred<Response>();
+    let holdNext = false;
+    state.read = () => (holdNext ? held.promise : undefined);
+    stubApi(state);
+    renderPage();
+    await settle();
+    expect(submitButton()).toBeEnabled();
+
+    holdNext = true;
+    fireEvent.click(within(rows()[0]).getByRole("button", { name: "Delete Photo 1" }));
+    await settle();
+    expect(rows()).toHaveLength(1);
+    expect(submitButton()).toBeDisabled();
+    expect(within(photos()).getByRole("status")).not.toHaveTextContent("All photos passed.");
+
+    const remaining = review([item(2, { status: "needs_reference", role: "none", reasons: ["reference_required"], action: "add_reference" })], { revision: "rev-2", ready: false });
+    state.listing = draftWith(remaining);
+    await act(async () => held.resolve(jsonResponse(200, state.listing)));
+    await settle();
+    expect(rows()[0]).toHaveTextContent("Needs an outside photo of the car");
+    expect(submitButton()).toBeDisabled();
+  });
+
+  it("an upload whose reply is lost reads the gallery again, shows the stored photos once each and never says it is safe to send again", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1)])) };
+    const calls = stubApi(state);
+    const uploads = holdUploads();
+    renderPage();
+    await settle();
+    expect(submitButton()).toBeEnabled();
+
+    chooseFiles("Add photos", [pngFile("side.png")]);
+    await settle();
+    expect(submitButton()).toBeDisabled();
+    const committed = review([item(1), item(2, { status: "queued", role: "none" })], { revision: "rev-2", ready: false });
+    state.listing = draftWith(committed);
+    const before = reads(calls);
+    await act(async () => uploads[0].reject(new ApiError({ status: 0, code: "network_error", request_id: null })));
+    await settle();
+    expect(reads(calls)).toBe(before + 1);
+    expect(within(photos()).getByRole("status")).not.toHaveTextContent("All photos passed.");
+    expect(submitButton()).toBeDisabled();
+    expect(within(photos()).getAllByRole("img")).toHaveLength(2);
+    expect(photos()).toHaveTextContent("We couldn’t confirm whether this photo was saved.");
+    expect(photos()).not.toHaveTextContent("Try again");
+    expect(uploads).toHaveLength(1);
+  });
+
+  it("a file refused before sending is not a write: nothing is sent and Submit stays as the server left it", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1)])) };
+    const calls = stubApi(state);
+    const uploads = holdUploads();
+    renderPage();
+    await settle();
+    const before = reads(calls);
+    chooseFiles("Add photos", [new File(["gif"], "anim.gif", { type: "image/gif" })]);
+    await settle();
+    expect(uploads).toHaveLength(0);
+    expect(reads(calls)).toBe(before);
+    expect(photos()).not.toHaveTextContent("We couldn’t confirm whether this photo was saved.");
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it("with two uploads at once, Submit stays off until both have answered and a later read has", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1)])) };
+    stubApi(state);
+    const uploads = holdUploads();
+    renderPage();
+    await settle();
+    chooseFiles("Add photos", [pngFile("side.png"), pngFile("rear.png")]);
+    await settle();
+    const first = review([item(1), item(2)], { revision: "rev-2" });
+    state.listing = draftWith(first);
+    await act(async () => uploads[0].resolve({ ...item(2), content_type: "image/png", size_bytes: 3, gallery_review: first }));
+    await settle();
+    expect(submitButton()).toBeDisabled();
+    const both = review([item(1), item(2), item(3)], { revision: "rev-3" });
+    state.listing = draftWith(both);
+    await act(async () => uploads[1].resolve({ ...item(3), content_type: "image/png", size_bytes: 3, gallery_review: both }));
+    await settle();
+    expect(submitButton()).toBeEnabled();
+  });
+});
+
+describe("browser correction 2: review protection through missing data", () => {
+  for (const missing of ["omitted", "null"] as const) {
+    it(`a ${missing} gallery_review after the listing entered the review flow is a refresh failure, not the old uploader`, async () => {
+      const state: ApiState = { listing: draftWith(review([item(1)])) };
+      const calls = stubApi(state);
+      const uploads = holdUploads();
+      renderPage();
+      await settle();
+      chooseFiles("Add photos", [pngFile("side.png")]);
+      await settle();
+      const queued = review([item(1), item(2, { status: "queued", role: "none" })], { revision: "rev-2", ready: false });
+      state.listing = draftWith(missing === "null" ? null : undefined);
+      await act(async () => uploads[0].resolve({ ...item(2), content_type: "image/png", size_bytes: 3, gallery_review: queued }));
+      await settle();
+      expect(within(photos()).queryAllByTestId("upload-row")).toHaveLength(0);
+      expect(submitButton()).toBeDisabled();
+      expect(screen.getByText("The latest photo check could not be loaded. Refresh before sending.")).toBeInTheDocument();
+
+      state.listing = draftWith(review([item(1), item(2)], { revision: "rev-2" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "Refresh photo check" })[0]);
+      await settle();
+      expect(submitButton()).toBeEnabled();
+      expect(calls.filter(({ url }) => url.endsWith("/submit"))).toHaveLength(0);
+    });
+  }
+
+  it("a ready flag with no surviving reference cannot pass the page's own check", async () => {
+    stubApi({ listing: draftWith(review([item(1, { role: "exterior" }), item(2)], { ready: true })) });
+    renderPage();
+    await settle();
+    expect(within(photos()).getByRole("status")).not.toHaveTextContent("All photos passed.");
+    expect(submitButton()).toBeDisabled();
+  });
+});
+
+describe("browser correction 3: a resolved refusal clears", () => {
+  const unavailable = () => review([item(1, { status: "unavailable", role: "none", action: "retry" }), item(2, { status: "unavailable", role: "none", action: "retry" })], { ready: false });
+
+  it("after 409 photo_review_unavailable, an explicit retry and a confirmed pass on the same revisions clear the error and enable Submit", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1), item(2)])) };
+    state.submit = () => {
+      state.listing = draftWith(unavailable());
+      return jsonResponse(409, { status: 409, code: "photo_review_unavailable", request_id: "r-5", photo_ids: [photoId(1), photoId(2)] });
+    };
+    state.retry = () => {
+      const queued = review([item(1, { status: "queued", role: "none" }), item(2, { status: "queued", role: "none" })], { ready: false });
+      state.listing = draftWith(review([item(1), item(2)]));
+      return jsonResponse(200, queued);
+    };
+    const calls = stubApi(state);
+    renderPage();
+    await settle();
+    fireEvent.click(submitButton());
+    await settle();
+    expect(screen.getByText("The photo check is unavailable right now. Try the photo check again.")).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try the photo check again" }));
+    await settle();
+    expect(within(photos()).getByRole("status")).toHaveTextContent("All photos passed.");
+    expect(screen.queryByText("The photo check is unavailable right now. Try the photo check again.")).not.toBeInTheDocument();
+    expect(photos()).not.toHaveTextContent("This photo stopped the listing from being sent.");
+    expect(submitButton()).toBeEnabled();
+    expect(calls.filter(({ url }) => url.endsWith("/submit"))).toHaveLength(1);
+  });
+
+  it("a failed retry keeps the refusal and Submit off", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1), item(2)])) };
+    state.submit = () => {
+      state.listing = draftWith(unavailable());
+      return jsonResponse(409, { status: 409, code: "photo_review_unavailable", request_id: "r-6", photo_ids: [photoId(1)] });
+    };
+    state.retry = () => jsonResponse(503, { status: 503, code: "service_unavailable", request_id: "r-7" });
+    stubApi(state);
+    renderPage();
+    await settle();
+    fireEvent.click(submitButton());
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Try the photo check again" }));
+    await settle();
+    expect(screen.getByText("The photo check is unavailable right now. Try the photo check again.")).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+  });
+
+  it("a replacement refusal with no sign of recovery keeps its message and marks, even when the next reads say ready", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1), item(2)])) };
+    state.submit = () => jsonResponse(409, { status: 409, code: "photo_replacement_required", request_id: "r-8", photo_ids: [photoId(2)] });
+    stubApi(state);
+    renderPage();
+    await settle();
+    fireEvent.click(submitButton());
+    await settle();
+    await act(() => vi.advanceTimersByTimeAsync(CHECKING_POLL_INTERVAL_MS * 3));
+    expect(screen.getByRole("alert")).toHaveTextContent("Replace the photos marked here, then send again.");
+    expect(rows()[1]).toHaveTextContent("This photo stopped the listing from being sent.");
+    expect(submitButton()).toBeDisabled();
+  });
+});
+
+describe("browser correction 4: losing access drops the private gallery", () => {
+  for (const status of [401, 403, 404] as const) {
+    it(`a ${status} owner read after a held upload drops every private row, and the late answer cannot bring them back`, async () => {
+      const state: ApiState = { listing: draftWith(review([item(1), item(2)])) };
+      stubApi(state);
+      const uploads = holdUploads();
+      renderPage();
+      await settle();
+      chooseFiles("Add photos", [pngFile("side.png"), pngFile("rear.png")]);
+      await settle();
+
+      state.read = () => jsonResponse(status, { status, code: status === 404 ? "listing_not_found" : "not_owner", request_id: "r-x" });
+      await act(async () => uploads[0].resolve({ ...item(3), content_type: "image/png", size_bytes: 3, gallery_review: review([item(1), item(2), item(3)], { revision: "rev-3" }) }));
+      await settle();
+      expect(screen.queryByRole("region", { name: "Photos" })).not.toBeInTheDocument();
+      expect(screen.queryAllByTestId("gallery-photo")).toHaveLength(0);
+      expect(screen.getByText("This listing is not available to the account signed in here. Sign in with the seller’s account, then try again.")).toBeInTheDocument();
+
+      await act(async () => uploads[1].resolve({ ...item(4), content_type: "image/png", size_bytes: 3, gallery_review: review([item(1), item(2), item(4)], { revision: "rev-4" }) }));
+      await settle();
+      expect(screen.queryAllByTestId("gallery-photo")).toHaveLength(0);
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    });
+  }
+
+  it("an owner write refused with 404 drops the private gallery too; Try again reads it afresh", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1), item(2)])) };
+    const calls = stubApi(state);
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      calls.push({ method, url, body: undefined });
+      if (method === "DELETE") return jsonResponse(404, { status: 404, code: "listing_not_found", request_id: "r-d" });
+      return jsonResponse(200, state.listing);
+    });
+    renderPage();
+    await settle();
+    fireEvent.click(within(rows()[1]).getByRole("button", { name: "Delete Photo 2" }));
+    await settle();
+    expect(screen.queryAllByTestId("gallery-photo")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await settle();
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("a removal answered 404 photo_not_found only says the photo is gone: the gallery is read again and stays", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1), item(2)])) };
+    const calls = stubApi(state);
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      calls.push({ method, url, body: undefined });
+      if (method === "DELETE") {
+        state.listing = draftWith(review([item(1)], { revision: "rev-2" }));
+        return jsonResponse(404, { status: 404, code: "photo_not_found", request_id: "r-p" });
+      }
+      return jsonResponse(200, state.listing);
+    });
+    renderPage();
+    await settle();
+    fireEvent.click(within(rows()[1]).getByRole("button", { name: "Delete Photo 2" }));
+    await settle();
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByText("This listing is not available to the account signed in here. Sign in with the seller’s account, then try again.")).not.toBeInTheDocument();
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it("a public answer to the owner read drops the private rows in the sell chat, in Hebrew", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1), item(2)])) };
+    stubApi(state);
+    const uploads = holdUploads();
+    renderChat("he");
+    await settle();
+    const region = screen.getByRole("region", { name: "תמונות" });
+    expect(within(region).getAllByTestId("gallery-photo")).toHaveLength(2);
+    chooseFiles("הוספת תמונות", [pngFile("side.png")]);
+    await settle();
+    const publicListing: Record<string, unknown> = { ...state.listing };
+    delete publicListing.status_reason;
+    delete publicListing.gallery_review;
+    state.read = () => jsonResponse(200, publicListing);
+    await act(async () => uploads[0].resolve({ ...item(3), content_type: "image/png", size_bytes: 3, gallery_review: review([item(1), item(2), item(3)]) }));
+    await settle();
+    expect(screen.queryAllByTestId("gallery-photo")).toHaveLength(0);
+    expect(screen.getByText("המודעה הזו לא זמינה לחשבון שמחובר כאן. צריך להתחבר עם החשבון של המוכר ולנסות שוב.")).toBeInTheDocument();
+  });
+
+  it("a transient failure keeps the photos and a title being edited, and keeps Submit off", async () => {
+    const state: ApiState = { listing: draftWith(review([item(1), item(2)])) };
+    stubApi(state);
+    renderPage();
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    const field = screen.getByRole("textbox", { name: "Title in English" });
+    fireEvent.change(field, { target: { value: "My own words for the car" } });
+    state.read = () => jsonResponse(503, { status: 503, code: "service_unavailable", request_id: "r-t" });
+    fireEvent.click(within(rows()[1]).getByRole("button", { name: "Delete Photo 2" }));
+    await settle();
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: "Title in English" })).toHaveValue("My own words for the car");
+    expect(submitButton()).toBeDisabled();
   });
 });
