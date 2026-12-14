@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
 import { BUYER_ACCOUNT, LOCALES, bidCalls, signIn, signUpNewBidder } from "./helpers";
 import { resetWithLiveFeed } from "./live-feed";
@@ -19,6 +19,23 @@ interface MyBid {
   listing: { id: string };
 }
 
+/** The API's page size, which `GET /users/me/bids` is read with. */
+const REAL_PAGE_SIZE = 100;
+
+/** Reads every real page of the viewer's bids through the route, so a listing past the first
+ * real page is still found. */
+async function readAllRealBids(route: Route): Promise<MyBid[]> {
+  const url = new URL(route.request().url());
+  const items: MyBid[] = [];
+  for (let page = 1; ; page += 1) {
+    url.searchParams.set("page", String(page));
+    url.searchParams.set("page_size", String(REAL_PAGE_SIZE));
+    const real = (await (await route.fetch({ url: url.toString() })).json()) as { items: MyBid[]; total: number };
+    items.push(...real.items);
+    if (real.items.length === 0 || items.length >= real.total) return items;
+  }
+}
+
 /** Serves the viewer's bids as two pages of 100 and 50, with their real entry for `listingId`,
  * if they have one, moved to page 2. Returns the page numbers asked for. */
 async function serveTwoPages(context: BrowserContext, listingId: string): Promise<number[]> {
@@ -26,9 +43,9 @@ async function serveTwoPages(context: BrowserContext, listingId: string): Promis
   await context.route("**/users/me/bids*", async (route) => {
     const page = Number(new URL(route.request().url()).searchParams.get("page") ?? "1");
     asked.push(page);
-    const real = (await (await route.fetch()).json()) as { items: MyBid[] };
-    const mine = real.items.find((item) => item.listing.id === listingId);
-    const template = mine ?? real.items[0] ?? { listing: { id: "" } };
+    const real = await readAllRealBids(route);
+    const mine = real.find((item) => item.listing.id === listingId);
+    const template = mine ?? real[0] ?? { listing: { id: "" } };
     const elsewhere = (index: number) => ({ ...template, listing: { ...template.listing, id: `elsewhere-${index}` } });
     const first = Array.from({ length: 100 }, (_, index) => elsewhere(index));
     const second = Array.from({ length: mine ? 49 : 50 }, (_, index) => elsewhere(100 + index));
@@ -36,6 +53,13 @@ async function serveTwoPages(context: BrowserContext, listingId: string): Promis
     await route.fulfill({ json: { items: page === 1 ? first : page === 2 ? second : [], total: TOTAL } });
   });
   return asked;
+}
+
+/** Lets every bids read already in the route finish before the context closes, so none is
+ * cut off mid-fetch. */
+async function closeAfterRoutesDrain(context: BrowserContext): Promise<void> {
+  await context.unrouteAll({ behavior: "wait" });
+  await context.close();
 }
 
 async function recordToggleStates(page: Page): Promise<void> {
@@ -73,7 +97,7 @@ for (const locale of LOCALES) {
     await fresh.waitForTimeout(500);
     expect(asked).toContain(2);
     expect(await toggleStates(fresh)).not.toContain("enabled");
-    await context.close();
+    await closeAfterRoutesDrain(context);
   });
 
   test(`B /${locale}: a buyer absent from both pages can bid, once`, async ({ browser, baseURL, request }) => {
@@ -88,7 +112,11 @@ for (const locale of LOCALES) {
     await page.locator(TOGGLE).click();
     await page.locator("#bid-panel").getByRole("button", { name: text.bid, exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: text.confirm }).click();
+
+    // The accepted bid makes this buyer the leader, and the leader cannot bid again.
+    await expect(page.getByTestId("auction-notices")).toContainText(text.leading);
+    await expect(page.locator(TOGGLE)).toBeDisabled();
     expect(await bidCalls(request)).toEqual([{ listing_id: LISTING_IDS.endingSoon, amount: expect.any(Number) }]);
-    await context.close();
+    await closeAfterRoutesDrain(context);
   });
 }
