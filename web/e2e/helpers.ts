@@ -57,6 +57,9 @@ interface ApiSetup {
   google?: boolean;
   /** 056 Demo B: the session check answers 503. */
   sessionDown?: boolean;
+  /** 056 Demo B: the session check's `X-Google-Sign-In` value as sent, or none with null;
+   * left out, it follows `google`. */
+  googleHeader?: string | null;
 }
 
 /** Restores the mock API's fixtures, changed as `setup` asks. */

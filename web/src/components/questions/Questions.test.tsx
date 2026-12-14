@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ListingDocumentOut, ListingStatus, QuestionOut, UserOut } from "@/lib/api/types";
+import type { GoogleSignInState, ListingDocumentOut, ListingStatus, QuestionOut, UserOut } from "@/lib/api/types";
 import {
   CLAIMS_ANSWER,
   FACTS,
@@ -33,17 +33,20 @@ interface SectionOptions {
   locale?: "he" | "en";
   status?: ListingStatus;
   documents?: ListingDocumentOut[];
+  /** The session check's Google header. */
+  googleSignIn?: GoogleSignInState;
 }
 
 /** The Q&A list and the chat bar as the car page puts them together. */
 function renderSection({
   questions = liveListingQuestions(NOW), user = null, locale = "en", status = "live", documents = LISTING.documents,
+  googleSignIn,
 }: SectionOptions = {}) {
   return renderInApp(
     <CarQuestions listingId={LISTING.id} sellerId={SELLER.id} live={status === "live"} initialQuestions={questions} car={comparedCarOf(LISTING, "Mazda 3")}>
       <QuestionsSection sellerId={SELLER.id} documents={documents} facts={LISTING.facts} />
     </CarQuestions>,
-    { user, locale },
+    { user, locale, googleSignIn },
   );
 }
 
@@ -351,7 +354,7 @@ describe("the chat bar on the car page (CB-1, CP-13, CP-14, Q-1.a)", () => {
 
   it("AC-26: signed out, sending asks to sign in and comes back here, keeping the text, with no request", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
-    renderSection({ user: null });
+    renderSection({ user: null, googleSignIn: "enabled" });
     typeQuestion("Were there claims?");
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
 

@@ -7,8 +7,11 @@
 // GET of a listing path with its query (spec 059 B3, no fan-out). POST /__evaluate stands in for a
 // later 051 evaluation of a listing (spec 051e browser tests). 056 Demo B: GET /__auth lists
 // the session checks, Google sign-ins and return intents seen since the last reset; POST
-// /__expire_returns ages every kept return past its ten minutes. A Google credential here is
-// `mock-google:<nonce>:<email>`, as the fake Google script in e2e/google.ts makes it.
+// /__expire_returns ages every kept return past its ten minutes; POST /__close_listing closes a
+// live car as if its auction ended. A Google credential here is `mock-google:<nonce>:<email>`,
+// as the fake Google script in e2e/google.ts makes it. The session check says in its
+// `X-Google-Sign-In` header whether Google is on, as listing-service does; `googleHeader` on
+// /__reset sends another value, or none, to test the page against it.
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
@@ -96,7 +99,7 @@ function reset({
   extraLive = 0, featuredPhotos = 5, featuredMazda = false, endingSoonHasUncoveredClaims = false,
   sellerComplete = false, endingSoonHasEmptyOwnershipWindow = false,
   audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
-  disclosure = null, longAuctionFigures = false, google = false, sessionDown = false,
+  disclosure = null, longAuctionFigures = false, google = false, sessionDown = false, googleHeader,
 } = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, featuredPhotos) };
@@ -157,6 +160,9 @@ function reset({
     revisions: 1,
     acceptedChoices: [],
     google,
+    // The session check's `X-Google-Sign-In` value as sent: `enabled` or `disabled` from
+    // `google` unless a test asks for another value, or for none with null.
+    googleHeader: googleHeader === undefined ? (google ? "enabled" : "disabled") : googleHeader,
     sessionDown,
     challenges: new Map(),
     returns: new Map(),
@@ -315,6 +321,7 @@ function currentSession(request, response, user) {
   if (state.sessionDown) return problem(response, 503, "service_unavailable");
   state.auth.sessionChecks += 1;
   const headers = { "Cache-Control": "private, no-store" };
+  if (state.googleHeader !== null) headers["X-Google-Sign-In"] = state.googleHeader;
   if (!user && !cookieValue(request, "tb_guest")) {
     headers["Set-Cookie"] = `tb_guest=guest-${randomUUID()}; Path=/; HttpOnly; SameSite=Lax`;
   }
@@ -1203,6 +1210,11 @@ async function route(request, response) {
   if (path === "/__auth") return send(response, 200, state.auth);
   if (path === "/__expire_returns" && method === "POST") {
     for (const kept of state.returns.values()) kept.expiresAt = 0;
+    return send(response, 204);
+  }
+  if (path === "/__close_listing" && method === "POST") {
+    const { id } = await readJson(request);
+    Object.assign(state.listings.find((listing) => listing.id === id), { status: "closed", ends_at: new Date().toISOString() });
     return send(response, 204);
   }
   if (!path.startsWith(PREFIX)) return problem(response, 404, "not_found");

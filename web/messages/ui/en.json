@@ -580,7 +580,11 @@
     "history_amount": "Amount",
     "history_time": "Time",
     "return_review": "Your bid is back for you to check. Nothing has been sent.",
-    "return_minimum_changed": "The minimum bid changed while you were signing in. Check the amount before you bid."
+    "return_minimum_changed": "The minimum bid is now <ltr>{minimum}</ltr>. You chose <ltr>{amount}</ltr> before signing in. Check the amount before you bid.",
+    "return_closed": "This auction closed while you were signing in. Nothing was sent.",
+    "return_missing": "This car is no longer available. Nothing was sent.",
+    "return_check_failed": "We couldn't check this car's latest bid. Nothing was sent.",
+    "return_check_retry": "Check again"
   },
   "outcome": {
     "sold": "Sold for <ltr>{price}</ltr> to <foreign>{name}</foreign>.",
@@ -606,10 +610,14 @@
     "google_slow": "This is taking longer than usual. Try again, or sign in with email.",
     "google_retry": "Try Google again",
     "google_blocked": "Google sign-in doesn't work in this browser. Use email, or <link>open this page in your browser</link>.",
+    "google_registration_notice": "New to TurboBid? We'll send one confirmation email from AWS Notifications. Click its link once to get TurboBid emails.",
     "link_title": "Link your Google account?",
     "link_text": "Your Google email belongs to this account. Link Google to sign in with it next time.",
     "link_skip": "Not now",
-    "return_expired": "Your earlier action couldn't be brought back. Nothing was sent."
+    "return_expired": "Your earlier action couldn't be brought back. Nothing was sent.",
+    "return_save_failed": "We couldn't keep this for after you sign in. What you entered is still here.",
+    "return_save_retry": "Try again",
+    "return_save_skip": "Sign in without it"
   },
   "errors": {
     "unknown": "Something went wrong.",

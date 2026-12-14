@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { useSession } from "@/components/session/SessionProvider";
 import { Link, usePathname } from "@/i18n/navigation";
+import { navigationQuery } from "@/lib/browse-query";
 
 const AUTH_PAGES = new Set(["/sign-in", "/sign-up"]);
 
@@ -19,8 +20,10 @@ const SIGN_IN_LINK =
 function SignInLink({ search }: { search: string }) {
   const t = useTranslations("header");
   const pathname = usePathname();
-  // Demo L F7: the way back keeps the page's query, such as the closed-auctions view.
-  const query = AUTH_PAGES.has(pathname) ? undefined : { next: search ? `${pathname}?${search}` : pathname };
+  // Demo L F7: the way back keeps the page's list query, such as the closed-auctions view,
+  // and nothing private (056 Demo B).
+  const kept = navigationQuery(new URLSearchParams(search)).toString();
+  const query = AUTH_PAGES.has(pathname) ? undefined : { next: kept ? `${pathname}?${kept}` : pathname };
   return (
     <Link href={{ pathname: "/sign-in", query }} className={SIGN_IN_LINK}>
       {t("sign_in")}

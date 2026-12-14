@@ -522,6 +522,15 @@ export interface CurrentSessionOut {
   user: UserOut | null;
 }
 
+/** 056 Demo B: whether Google sign-in is configured, from the session check's
+ * `X-Google-Sign-In` header; `unknown` when the header is missing or unrecognized. */
+export type GoogleSignInState = "enabled" | "disabled" | "unknown";
+
+/** The session check as the browser reads it: its body and its Google header. */
+export interface SessionCheck extends CurrentSessionOut {
+  googleSignIn: GoogleSignInState;
+}
+
 /** 056 Demo B: what Google's button needs to start one sign-in. */
 export interface GoogleChallengeOut {
   challenge_id: string;
