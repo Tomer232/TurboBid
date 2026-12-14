@@ -17,6 +17,10 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Registration work resumed at 03:51 Israel time
+
+Verified the saved test patch checksum and dispatched one Opus 5.5 medium Builder from `358a30c`. Main `6eb15dd` and course `9c2c6ec` are unchanged. The server base is an ancestor of `c994fed`. Only web differs between them. After the server review, the combined web tree must still be `2772280ad75c30c9f5f862bc92cf3017ac7f09bd`. Repeat the four registration races and same-subject control against an isolated Postgres log before accepting Batch 3 and starting 059E.
+
 ### 14 December · Registration collision recovery
 
 The Opus 5.5 medium Builder reached the usage limit after writing tests on `358a30c`. No application edits were present. The original checkout is intact. Preserved only the change to `services/listing/tests/test_google_sign_in.py` as `C:/Users/Solo 25/.t3/scratch/turbobid-056b-race-recovery-358a30c/registration-tests.patch`. SHA-256 `14a0ec369c6788271486dc5c0730618fa94b8be9655b8e4426a956bf867126a8`. Verified that the patch applies cleanly to the base and reverses cleanly against the modified test file.
