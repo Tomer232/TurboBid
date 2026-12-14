@@ -62,6 +62,12 @@ const MAX_PHOTOS = 8;
 // A submitted listing answers `checking` to this many reads by its seller, then goes live.
 const CHECKING_READS = 1;
 const DAY_MS = 24 * 60 * 60 * 1000;
+// The live car's price when a test asks for long auction figures (spec 046 RV-3).
+const LONG_AUCTION_PRICE = 123456789;
+// The accounts behind the fixtures' bids: the buyer placed the top live bid and won the sold
+// car; the earlier live bid belongs to someone with no account in the fixtures.
+const FIXTURE_BUYER_ID = USERS[1].id;
+const FIXTURE_OTHER_BIDDER_ID = "fixture-bidder-without-account";
 // A 1x1 grey PNG for every photo.
 const PHOTO = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==",
@@ -130,8 +136,13 @@ function reset({
 } = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, featuredPhotos) };
+  const liveBids = liveListingBids(now);
   if (longAuctionFigures) {
-    live.current_price = 123456789;
+    // One snapshot of the car for every read: its top bid, price and next minimum agree, so
+    // browse, detail and search show the same figures at the same bid count.
+    liveBids[0] = { ...liveBids[0], amount: LONG_AUCTION_PRICE };
+    live.current_price = LONG_AUCTION_PRICE;
+    live.minimum_bid = LONG_AUCTION_PRICE + MINIMUM_INCREMENT;
     live.ends_at = new Date(now + 30 * DAY_MS).toISOString();
   }
   if (featuredMazda) live.badges = greenBadges().map((badge) => ({ ...badge, nudges: [] }));
@@ -172,9 +183,16 @@ function reset({
     failRank,
     listingLimit,
     bids: {
-      [live.id]: liveListingBids(now),
+      [live.id]: liveBids,
       [sold.id]: [{ id: "b-sold", amount: 74000, created_at: new Date(now - 3 * 60 * 60 * 1000).toISOString(), bidder: { display_name: "Avi Buyer" } }],
     },
+    // Which account placed each bid, by bid id. Public reads carry only the display name, which
+    // two accounts may share, so My bids decides mine, leading and won from this alone.
+    bidderIds: new Map([
+      [liveBids[0].id, FIXTURE_BUYER_ID],
+      [liveBids[1].id, FIXTURE_OTHER_BIDDER_ID],
+      ["b-sold", FIXTURE_BUYER_ID],
+    ]),
     // Every question of every listing, newest first, whatever its status.
     questions: liveListingQuestions(now),
     users: USERS.map((user) => ({ ...user })),
@@ -497,6 +515,7 @@ async function placeBid(request, response, listing) {
   if (amount < listing.minimum_bid) return problem(response, 409, "bid_too_low", { minimum_bid: listing.minimum_bid });
   const bid = { id: randomUUID(), amount, created_at: new Date().toISOString(), bidder: { display_name: user.display_name } };
   state.bids[listing.id] = [bid, ...(state.bids[listing.id] ?? [])];
+  state.bidderIds.set(bid.id, user.id);
   Object.assign(listing, {
     current_price: amount,
     minimum_bid: amount + MINIMUM_INCREMENT,
@@ -765,12 +784,15 @@ function myListings(response, user) {
 function myBids(response, user) {
   const items = state.listings.flatMap((listing) => {
     const bids = state.bids[listing.id] ?? [];
-    const mine = bids.filter((bid) => bid.bidder.display_name === user.display_name);
+    const placedByUser = (bid) => state.bidderIds.get(bid.id) === user.id;
+    const mine = bids.filter(placedByUser);
     if (mine.length === 0) return [];
-    const isWinner = listing.status === "closed" ? listing.winner?.display_name === user.display_name : null;
+    const leads = placedByUser(bids[0]);
+    // A sold auction goes to its highest bid, as the live feed's close names the winner.
+    const isWinner = listing.status === "closed" ? listing.outcome === "sold" && leads : null;
     return [
       myBid(asPublicView(withServerTime(listing)), {
-        isHighestBidder: bids[0].bidder.display_name === user.display_name,
+        isHighestBidder: leads,
         isWinner,
         amount: Math.max(...mine.map((bid) => bid.amount)),
       }),
@@ -1117,6 +1139,19 @@ function everyMatch(answer) {
 const SELL_WORDS = /\bsell\b|\bmy car\b|למכור|מוכר/i;
 const PLATE_ALONE = /^\s*\d[\d\s-]{5,9}\d\s*$/;
 
+/** A find answer's cars with their auction figures as they stand now. The canned answer
+ * decides which cars match; each card then shows the same price, minimum, bid count and end
+ * as browse and the car page, as one search over the live inventory would. */
+function withCurrentFigures(answer) {
+  const results = answer.results.map((result) => {
+    const current = state.listings.find((listing) => listing.id === result.listing.id);
+    if (!current) return result;
+    const { current_price, minimum_bid, bid_count, ends_at } = current;
+    return { ...result, listing: { ...result.listing, current_price, minimum_bid, bid_count, ends_at } };
+  });
+  return { ...answer, results };
+}
+
 /** `POST /listings/find`, faked from the words: "nothing" finds no live car, "limit" is over
  * the rate limit, "down" is agent-service failing, "two filters" applies two filters only;
  * the refinements of spec 049 apply theirs, a later line winning;
@@ -1129,11 +1164,12 @@ async function find(request, response) {
   if (text.includes("limit")) return problem(response, 429, "rate_limited", {}, { "Retry-After": "1500" });
   if (text.includes("down")) return problem(response, 503, "find_unavailable");
   const answer = findAnswer(Date.now(), language);
+  const reply = (found) => send(response, 200, withCurrentFigures(found));
   if (SELL_WORDS.test(text) || PLATE_ALONE.test(text)) {
-    return send(response, 200, { ...answer, intent: "sell", filters: {}, results: [] });
+    return reply({ ...answer, intent: "sell", filters: {}, results: [] });
   }
-  if (text.includes("nothing")) return send(response, 200, { ...answer, results: [] });
-  if (EVERY_MATCH.test(text)) return send(response, 200, everyMatch(answer));
+  if (text.includes("nothing")) return reply({ ...answer, results: [] });
+  if (EVERY_MATCH.test(text)) return reply(everyMatch(answer));
   const refined = refinedFilters(text);
   if (refined) {
     const results = answer.results.filter(({ listing }) => !refined.max_price || (listing.current_price ?? listing.starting_price) <= refined.max_price);
@@ -1142,7 +1178,7 @@ async function find(request, response) {
     const criteria = /sports|ספורט/i.test(text) ? [{ key: "category", label: sports }] : [];
     const found = { ...answer, filters: refined, results, criteria };
     if (text.endsWith("80?")) {
-      return send(response, 200, {
+      return reply({
         ...found, filters: {}, results: [],
         clarification: {
           question: he ? "מה הכוונה ב־80?" : "What does 80 mean?",
@@ -1151,19 +1187,19 @@ async function find(request, response) {
       });
     }
     if (/up to 80k|ספורט עד 80 אלף/.test(text)) {
-      return send(response, 200, {
+      return reply({
         ...found, results: [],
         notices: [he ? "אין מידע על הטווח" : "Range is unknown"],
         alternatives: [{ label: he ? "ללא הגבלת מחיר" : "Remove price cap", text: sports }],
       });
     }
-    return send(response, 200, found);
+    return reply(found);
   }
-  if (text.includes("two filters")) return send(response, 200, { ...answer, filters: TWO_FILTERS });
+  if (text.includes("two filters")) return reply({ ...answer, filters: TWO_FILTERS });
   if (text.includes("green badges") || text.includes("תגים ירוקים")) {
-    return send(response, 200, { ...answer, filters: { green: ["seller", "car"], no_red: true } });
+    return reply({ ...answer, filters: { green: ["seller", "car"], no_red: true } });
   }
-  send(response, 200, answer);
+  reply(answer);
 }
 
 async function listingRoute(request, response, apiPath) {
