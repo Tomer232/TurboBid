@@ -123,11 +123,13 @@ export default async function ListingPage({ params }: ListingPageProps) {
         </div>
         <Gallery photos={listing.photos} />
         <div className={LAYOUT}>
+          {/* 061I: the bid comes straight after the photos, so it stays clear of the chat bar on a
+              laptop's first screen; the badges and their notice follow it in full. */}
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-            <BadgeRow badges={listing.badges} documents={listing.documents} facts={listing.facts} view="buyer" />
+            <PriceBar initialListing={listing} initialBids={bids} />
           </div>
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
-            <PriceBar initialListing={listing} initialBids={bids} />
+            <BadgeRow badges={listing.badges} documents={listing.documents} facts={listing.facts} view="buyer" />
           </div>
           <div className="flex min-w-0 flex-col gap-12 lg:col-start-1 lg:row-start-3">
             <CarFacts listing={listing} />
