@@ -1,7 +1,11 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BidOut, ListingDetailOut, UserOut } from "@/lib/api/types";
 import { endingSoonListing, liveListing, liveListingBids, SELLER, soldListing } from "../../../test/fixtures.mjs";
+import { SessionContext } from "@/components/session/SessionProvider";
+import { TIME_ZONE } from "@/i18n/format";
+import { MESSAGES } from "@/i18n/messages";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { PriceBar } from "./PriceBar";
 
@@ -300,7 +304,7 @@ describe("056 Demo B: a bid kept through sign-in (AUTH-2, B3)", () => {
   const RETURNED = { action: "bid", locale: "en", destination: CAR, listing_id: LISTING.id, amount: LISTING.minimum_bid, text: null };
 
   /** The redemption answers the kept bid; the listing answers from `listingAnswers` in turn. */
-  function stubReturn(...listingAnswers: (() => Response)[]) {
+  function stubReturn(...listingAnswers: (() => Response | Promise<Response>)[]) {
     const calls: string[] = [];
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
@@ -443,5 +447,163 @@ describe("056 Demo B: a bid kept through sign-in (AUTH-2, B3)", () => {
     await settle();
     expect(screen.getByTestId("bid-return-notice")).toHaveTextContent("Your earlier action couldn't be brought back. Nothing was sent.");
     expect(calls).not.toContain("redeem");
+  });
+
+  describe("a stale copy of the car takes no bid until a fresh check finds it open", () => {
+    const TEXT = {
+      en: {
+        placeBid: "Place bid",
+        history: "Bid history",
+        missing: "This car is no longer available. Nothing was sent.",
+        closed: "This auction closed while you were signing in. Nothing was sent.",
+        checkFailed: "We couldn't check this car's latest bid. Nothing was sent.",
+        checkAgain: "Check again",
+        returned: "Your bid is back for you to check. Nothing has been sent.",
+      },
+      he: {
+        placeBid: "הגשת הצעה",
+        history: "היסטוריית הצעות",
+        missing: "הרכב הזה כבר לא זמין. שום דבר לא נשלח.",
+        closed: "המכרז נסגר בזמן הכניסה. שום דבר לא נשלח.",
+        checkFailed: "לא הצלחנו לבדוק את ההצעה האחרונה על הרכב. שום דבר לא נשלח.",
+        checkAgain: "בדיקה חוזרת",
+        returned: "ההצעה שלך חזרה לבדיקה. שום דבר לא נשלח.",
+      },
+    } as const;
+
+    /** The bar's Place bid, not the form's submit (the same words in Hebrew). */
+    function placeBidButton(locale: "en" | "he" = "en"): HTMLElement {
+      const buttons = screen.getAllByRole("button", { name: TEXT[locale].placeBid });
+      return buttons.find((button) => button.getAttribute("aria-controls") === "bid-panel")!;
+    }
+
+    for (const locale of ["en", "he"] as const) {
+      const text = TEXT[locale];
+
+      it(`${locale}: a car the check found gone keeps Place bid off, its notice up through the history toggle`, async () => {
+        const { calls } = stubReturn(() => jsonResponse(404, { status: 404, code: "listing_not_found" }));
+        renderBar(LISTING, { ...BUYER, locale }, locale);
+        await settle();
+        await settle();
+        const notice = screen.getByTestId("bid-return-notice");
+        expect(notice).toHaveTextContent(text.missing);
+        expect(placeBidButton(locale)).toBeDisabled();
+        expect(placeBidButton(locale)).toHaveAccessibleDescription(text.missing);
+        fireEvent.click(placeBidButton(locale));
+        expect(shownAmountInput()).toBeNull();
+        const historyToggle = screen.getByRole("button", { name: new RegExp(text.history) });
+        fireEvent.click(historyToggle);
+        fireEvent.click(historyToggle);
+        expect(screen.getByTestId("bid-return-notice")).toHaveTextContent(text.missing);
+        expect(screen.queryByRole("button", { name: text.checkAgain })).toBeNull();
+        expect(calls).not.toContain("bid");
+      });
+
+      it(`${locale}: a failed check keeps Place bid off until Check again finds the car open, amount kept`, async () => {
+        const kept = LISTING.minimum_bid + 2_000;
+        sessionStorage.setItem("turbobid.return", JSON.stringify({ ...KEPT, locale }));
+        const { calls } = stubReturnOf(kept, locale)(
+          () => jsonResponse(503, { status: 503, code: "service_unavailable" }),
+          () => jsonResponse(503, { status: 503, code: "service_unavailable" }),
+          () => jsonResponse(200, LISTING),
+        );
+        renderBar(LISTING, { ...BUYER, locale }, locale);
+        await settle();
+        await settle();
+        expect(screen.getByTestId("bid-return-notice")).toHaveTextContent(text.checkFailed);
+        expect(placeBidButton(locale)).toBeDisabled();
+        expect(shownAmountInput()).toBeNull();
+        // Failing again leaves focus on Check again, for a keyboard user to try once more.
+        const checkAgain = screen.getByRole("button", { name: text.checkAgain });
+        checkAgain.focus();
+        fireEvent.click(checkAgain);
+        expect(placeBidButton(locale)).toBeDisabled();
+        await settle();
+        await settle();
+        expect(screen.getByRole("button", { name: text.checkAgain })).toHaveFocus();
+        expect(placeBidButton(locale)).toBeDisabled();
+        fireEvent.click(screen.getByRole("button", { name: text.checkAgain }));
+        await settle();
+        await settle();
+        expect(screen.queryByTestId("bid-return-notice")).toBeNull();
+        expect(placeBidButton(locale)).toBeEnabled();
+        expect(screen.getByTestId("returned-bid")).toHaveTextContent(text.returned);
+        expect(screen.getByRole("spinbutton")).toHaveValue(kept);
+        // Sending still takes the buyer's own Confirm in the dialog.
+        fireEvent.submit(screen.getByRole("spinbutton").closest("form")!);
+        expect(screen.getByRole("dialog")).toBeInTheDocument();
+        expect(calls).not.toContain("bid");
+      });
+    }
+
+    /** As `stubReturn`, with the kept bid at `amount` in `locale`. */
+    function stubReturnOf(amount: number, locale: "en" | "he") {
+      return (...listingAnswers: (() => Response)[]) => {
+        const calls: string[] = [];
+        vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+          const url = String(input);
+          if (url.endsWith("/return-intents/redeem")) {
+            calls.push("redeem");
+            return jsonResponse(200, { ...RETURNED, locale, amount });
+          }
+          if (url.endsWith("/bids") && init?.method === "POST") {
+            calls.push("bid");
+            return jsonResponse(201, {});
+          }
+          if (url.includes("/users/me/bids")) return jsonResponse(200, { items: [], total: 0 });
+          if (url.endsWith("/bids")) return jsonResponse(200, { items: [], total: 0 });
+          calls.push("listing");
+          return (listingAnswers.length > 1 ? listingAnswers.shift()! : listingAnswers[0])();
+        });
+        return { calls };
+      };
+    }
+
+    it("keeps Place bid off while the check is still running", async () => {
+      let answer: (response: Response) => void = () => {};
+      const { calls } = stubReturn(() => new Promise<Response>((resolve) => (answer = resolve)));
+      renderBar(LISTING);
+      await settle();
+      expect(calls).toEqual(["redeem", "listing"]);
+      expect(placeBidButton()).toBeDisabled();
+      fireEvent.click(placeBidButton());
+      expect(shownAmountInput()).toBeNull();
+      answer(jsonResponse(200, LISTING));
+      await settle();
+      await settle();
+      expect(placeBidButton()).toBeEnabled();
+      expect(amountInput()).toHaveValue(LISTING.minimum_bid);
+      expect(calls).not.toContain("bid");
+    });
+
+    it("keeps Place bid off at once for a car past its deadline, before the close arrives", async () => {
+      const pastDeadline = { ...LISTING, ends_at: new Date(NOW - 1_000).toISOString(), server_time: new Date(NOW).toISOString() };
+      stubReturn(() => jsonResponse(200, pastDeadline));
+      renderBar(LISTING);
+      await settle();
+      await settle();
+      expect(screen.getByTestId("bid-return-notice")).toHaveTextContent(TEXT.en.closed);
+      expect(placeBidButton()).toBeDisabled();
+    });
+
+    it("lets the next account bid as normal: the gone notice leaves with the account that saw it", async () => {
+      stubReturn(() => jsonResponse(404, { status: 404, code: "listing_not_found" }));
+      const OTHER_BUYER: UserOut = { id: "u-other", display_name: "Dana Buyer", locale: "en" };
+      const bar = (user: UserOut) => (
+        <NextIntlClientProvider locale="en" messages={MESSAGES.en} timeZone={TIME_ZONE}>
+          <SessionContext.Provider value={{ user, setUser: () => {} }}>
+            <PriceBar initialListing={LISTING} initialBids={liveListingBids(NOW)} />
+          </SessionContext.Provider>
+        </NextIntlClientProvider>
+      );
+      const { rerender } = render(bar(BUYER));
+      await settle();
+      await settle();
+      expect(placeBidButton()).toBeDisabled();
+      rerender(bar(OTHER_BUYER));
+      await settle();
+      expect(screen.queryByTestId("bid-return-notice")).toBeNull();
+      expect(placeBidButton()).toBeEnabled();
+    });
   });
 });

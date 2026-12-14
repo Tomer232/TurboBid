@@ -24,6 +24,7 @@ import type { PricePulse } from "./live-listing-state";
 import { useLiveListing, type LiveListing } from "./useLiveListing";
 
 const PANEL_ID = "bid-panel";
+const RETURN_NOTICE_ID = "bid-return-notice";
 
 // Stability NFR: tabular digits in a box that does not change width as bids arrive.
 const HIGH_BID = "min-w-[8ch] font-mono text-[38px] leading-11 font-medium tracking-[-0.04em] text-ink max-md:text-[32px]";
@@ -47,6 +48,13 @@ function Stat({ label, className, children }: { label: string; className: string
 /** 056 Demo B: why a bid kept through sign-in did not open for review. */
 type ReturnNotice = "return_expired" | "return_closed" | "return_missing" | "return_check_failed";
 
+/** The car as the returned bid's check found it, or could not find it: until a fresh check
+ * says otherwise, this page's copy of the car must not take a bid. An expired return checked
+ * nothing, so it blocks nothing. */
+function blocksStaleBid(notice: ReturnNotice | null, checking: boolean): boolean {
+  return checking || (notice !== null && notice !== "return_expired");
+}
+
 /** Closed, or past its deadline by the server's clock with the close still to come. */
 function hasClosed(listing: ListingDetailOut): boolean {
   if (listing.status !== "live") return true;
@@ -59,14 +67,19 @@ type Panel = "bid" | "history" | null;
 interface PlaceBidProps {
   listing: ListingDetailOut;
   block: BidBlock | null;
+  /** 056 Demo B: a returned bid's check is running, failed or found the car gone or closed. */
+  awaitingCheck: boolean;
+  /** The notice that says why, once there is one. */
+  noticeId: string | undefined;
   expanded: boolean;
   onToggle: () => void;
 }
 
 /** CP-8, B-6.a: "Place bid" for a signed-in buyer; a way back here for a visitor; nothing to
  * bid with for the seller. 056 Demo B: the visitor's way back keeps the bid it saw (the minimum)
- * and reopens it here for review after sign-in. 056 Demo G: disabled while the bar says why. */
-function PlaceBid({ listing, block, expanded, onToggle }: PlaceBidProps) {
+ * and reopens it here for review after sign-in. 056 Demo G: disabled while the bar says why,
+ * and while the returned bid's check has not found the car still taking bids. */
+function PlaceBid({ listing, block, awaitingCheck, noticeId, expanded, onToggle }: PlaceBidProps) {
   const t = useTranslations("auction");
   const locale = useLocale();
   const { user } = useSession();
@@ -88,9 +101,10 @@ function PlaceBid({ listing, block, expanded, onToggle }: PlaceBidProps) {
     <Button
       type="button"
       className={PLACE_BID}
-      disabled={block !== null}
+      disabled={block !== null || awaitingCheck}
       aria-expanded={expanded}
       aria-controls={PANEL_ID}
+      aria-describedby={noticeId}
       onClick={onToggle}
     >
       {t("place_bid")}
@@ -172,11 +186,13 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
   const [returnedBid, setReturnedBid] = useState<number | null>(null);
   const [returnNotice, setReturnNotice] = useState<ReturnNotice | null>(null);
   const [uncheckedBid, setUncheckedBid] = useState<{ amount: number; ownerId: string } | null>(null);
+  const [checkingReturn, setCheckingReturn] = useState(false);
   // Each check of the car for a returned bid; a later one, or the owner leaving, outdates it.
   const returnCheck = useRef(0);
   const isLive = listing.status === "live";
   const left = isLive && listing.ends_at ? timeLeft(listing.ends_at, nowMs) : null;
   const block = isLive ? bidBlock(hasEnded, listing.minimum_bid, standing) : null;
+  const awaitingCheck = blocksStaleBid(returnNotice, checkingReturn);
   // Kept mounted while the panel is closed, so a typed amount and an unsettled bid survive.
   const canHoldBidForm = isLive && user !== undefined && user !== null && user.id !== listing.seller.id;
 
@@ -184,10 +200,14 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
    * still takes bids from this account. The amount stays as chosen, even below a new minimum. */
   async function reviewReturnedBid(amount: number, ownerId: string) {
     const check = ++returnCheck.current;
-    setReturnNotice(null);
-    setUncheckedBid(null);
+    // A failed check's notice and its Check again stay up meanwhile, so focus stays on it.
+    setCheckingReturn(true);
+    setPanel((open) => (open === "bid" ? null : open));
     const refreshed = await readFresh();
     if (check !== returnCheck.current) return;
+    setCheckingReturn(false);
+    setReturnNotice(null);
+    setUncheckedBid(null);
     if (refreshed.kind === "failed") {
       setUncheckedBid({ amount, ownerId });
       setReturnNotice("return_check_failed");
@@ -213,6 +233,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
       setReturnedBid(null);
       setUncheckedBid(null);
       setReturnNotice(null);
+      setCheckingReturn(false);
       setPanel((open) => (open === "bid" ? null : open));
     },
   });
@@ -273,7 +294,14 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
         )}
         <div className="ms-auto">
           {isLive ? (
-            <PlaceBid listing={listing} block={block} expanded={panel === "bid"} onToggle={() => toggle("bid")} />
+            <PlaceBid
+              listing={listing}
+              block={block}
+              awaitingCheck={awaitingCheck}
+              noticeId={awaitingCheck && returnNotice !== null ? RETURN_NOTICE_ID : undefined}
+              expanded={panel === "bid"}
+              onToggle={() => toggle("bid")}
+            />
           ) : (
             <AuctionOutcome listing={listing} />
           )}
@@ -284,7 +312,12 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
       </p>
       {isLive && <AuctionNotices live={live} block={block} standing={standing} />}
       {returnNotice && (
-        <div role="status" className="type-body-sm flex flex-wrap items-center gap-3 text-ink-muted" data-testid="bid-return-notice">
+        <div
+          id={RETURN_NOTICE_ID}
+          role="status"
+          className="type-body-sm flex flex-wrap items-center gap-3 text-ink-muted"
+          data-testid="bid-return-notice"
+        >
           <p>{returnNotice === "return_expired" ? authText("return_expired") : t(returnNotice)}</p>
           {uncheckedBid && (
             <Button type="button" variant="secondary" onClick={() => void reviewReturnedBid(uncheckedBid.amount, uncheckedBid.ownerId)}>
@@ -303,7 +336,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
               listingId={listing.id}
               minimumBid={listing.minimum_bid}
               bidCount={listing.bid_count}
-              blocked={block !== null}
+              blocked={block !== null || awaitingCheck}
               returnedAmount={returnedBid}
               onBidPlaced={onBidPlaced}
               recoverBid={live.recoverBid}
