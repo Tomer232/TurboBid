@@ -8,6 +8,10 @@ answers a retryable 503.
 
 Counters are guarded by a thread lock rather than an asyncio primitive, because test
 clients run one event loop each against the same app.
+
+The blocking model call itself runs in a thread of the gate's own (`run`), never in the
+shared worker threads: 30 stalled calls there would leave too few for the requests that
+hold database connections, and those would wait for a thread until the pool timed out.
 """
 
 from __future__ import annotations
@@ -17,8 +21,13 @@ import logging
 import math
 import threading
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
+
+import anyio
+import anyio.to_thread
+from anyio.lowlevel import RunVar
 
 log = logging.getLogger("listing.model_gate")
 
@@ -37,6 +46,8 @@ class ModelGate:
         self._lock = threading.Lock()
         self._running = 0
         self._waiting = 0
+        # Threads are per event loop, as anyio's own limiter is.
+        self._model_threads: RunVar[anyio.CapacityLimiter] = RunVar("listing_model_threads")
 
     def _try_take(self, deadline: float = math.inf) -> bool:
         """Take a free slot, unless the deadline has passed: a waiter whose sleep ended
@@ -74,6 +85,17 @@ class ModelGate:
         finally:
             with self._lock:
                 self._running -= 1
+
+    async def run[**P, T](self, call: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+        """Run a blocking model call in one of the gate's own threads. Call it only inside
+        `slot()`: the slot is what bounds these threads to `concurrency`, so the limiter
+        never makes a slot holder wait."""
+        try:
+            threads = self._model_threads.get()
+        except LookupError:
+            threads = anyio.CapacityLimiter(self.concurrency)
+            self._model_threads.set(threads)
+        return await anyio.to_thread.run_sync(partial(call, *args, **kwargs), limiter=threads)
 
     def load(self) -> tuple[int, int]:
         """(running, waiting), for tests and logs."""

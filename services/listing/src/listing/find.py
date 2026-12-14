@@ -18,14 +18,14 @@ from typing import Any
 from fastapi import APIRouter, Request
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
 from listing import find_registry, publication
 from listing.agent_client import AgentClient, AgentUnavailable
-from listing.auth import DB, OptionalUser
+from listing.auth import optional_user
 from listing.clock import Clock, ClockFn
+from listing.db import run_with_session
 from listing.find_criteria import Search, additional_criteria
 from listing.find_guidance import (
     MAX_ALTERNATIVES,
@@ -382,39 +382,46 @@ def alternatives(
     response_model=FindOut,
     responses=errors((422, "validation_error"), (429, "rate_limited"), (503, "find_unavailable")),
 )
-async def find_cars(
-    body: FindIn, visitor: OptionalUser, db: DB, request: Request, clock: Clock
-) -> FindOut:
+async def find_cars(body: FindIn, request: Request, clock: Clock) -> FindOut:
     """FB-1 to FB-8. No sign-in needed. The limit is checked and the request stored before
-    any model work; then the search waits for a model slot (056 Demo A) without holding a
-    thread or a database connection."""
+    any model work; then the search waits for a model slot (056 Demo A). A database session
+    is held only for each database step, never while waiting for the slot or the model, so
+    searches in line or stalled on the model leave every session to browsing and bids."""
     started = time.monotonic()
-    find_request = await run_in_threadpool(
-        open_find_request, db, visitor, request, body.text, clock(), Purpose(body.purpose)
+    find_request = await run_with_session(
+        request, open_visitor_request, request, body.text, clock(), Purpose(body.purpose)
     )
     gate: ModelGate = request.app.state.model_gate
     try:
         async with gate.slot():
-            return await run_in_threadpool(
-                answer_find_request, body, db, request, clock, find_request, started
-            )
+            return await answer_find_request(body, request, clock, find_request, started)
     except ModelBusy as exc:
         raise find_unavailable() from exc
 
 
-def answer_find_request(
+def open_visitor_request(
+    db: Session, request: Request, text: str, now: datetime, purpose: Purpose
+) -> FindRequest:
+    """Who is asking and the stored request, in one transaction on one session."""
+    return open_find_request(db, optional_user(request, db), request, text, now, purpose)
+
+
+async def answer_find_request(
     body: FindIn,
-    db: Session,
     request: Request,
     clock: ClockFn,
     find_request: FindRequest,
     started: float,
 ) -> FindOut:
-    """Everything after the limit: the filters, the candidates, the ranking, the results."""
+    """Everything after the limit: the filters, the candidates, the ranking, the results.
+    Model calls run in the gate's threads, database steps each in a session of their own."""
     agent: AgentClient = request.app.state.agent_client
-    wanted, sports = interpret(agent, body.text)
+    gate: ModelGate = request.app.state.model_gate
+    wanted, sports = await gate.run(interpret, agent, body.text)
     if body.purpose == "watch":
-        return answer_watch_request(body.text, wanted, sports, db, find_request)
+        return await run_with_session(
+            request, store_watch_request, body.text, wanted, sports, find_request
+        )
 
     selling = wanted.intent == SELL_INTENT
     if selling:
@@ -428,17 +435,24 @@ def answer_find_request(
     wanted, search, family_seats_added = prepared_search(body.text, wanted, sports)
     question = None if selling else clarification(search, wanted)
     searched = not selling and question is None
-    candidates = candidates_in_trust_order(db, search, clock()) if searched else []
-    db.commit()  # 056 Demo A: return the connection before the card ranking call
-    ordered_ids, ranking = rank_candidates(agent, wanted.query, candidates)
-    if candidates and publication.mode(db) == "live":
-        fresh = candidates_in_trust_order(db, search, clock())
-        if fresh != candidates:
-            ordered_ids, ranking = [row.id for row in fresh], FindRanking.trust_only
-    matches = results(db, ordered_ids, search, wanted.language, clock())
-    found, more = matches[:MAX_RESULTS], matches[MAX_RESULTS:]
-    offered = alternatives(db, search, wanted, clock()) if searched and not found else []
-    store_results(db, find_request, wanted, found, ranking)
+    candidates = (
+        await run_with_session(request, candidates_in_trust_order, search, clock())
+        if searched
+        else []
+    )
+    ordered_ids, ranking = await gate.run(rank_candidates, agent, wanted.query, candidates)
+    found, more, offered, ranking = await run_with_session(
+        request,
+        finish_search,
+        find_request,
+        wanted,
+        search,
+        searched,
+        candidates,
+        ordered_ids,
+        ranking,
+        clock,
+    )
     log.info(
         "find request",
         extra={
@@ -469,6 +483,43 @@ def answer_find_request(
         else [],
         watch=eligible_watch(search, wanted) if searched else None,
     )
+
+
+def finish_search(
+    db: Session,
+    find_request: FindRequest,
+    wanted: FindFiltersResult,
+    search: Search,
+    searched: bool,
+    candidates: list[Any],
+    ordered_ids: list[uuid.UUID],
+    ranking: FindRanking,
+    clock: ClockFn,
+) -> tuple[list[FindResultOut], list[FindResultOut], list[FindChoice], FindRanking]:
+    """After the card ranking, in one transaction: the results as they stand now, the
+    alternatives when a search matched nothing, and the stored request. Returns (found,
+    more, alternatives, ranking)."""
+    if candidates and publication.mode(db) == "live":
+        fresh = candidates_in_trust_order(db, search, clock())
+        if fresh != candidates:
+            ordered_ids, ranking = [row.id for row in fresh], FindRanking.trust_only
+    matches = results(db, ordered_ids, search, wanted.language, clock())
+    found, more = matches[:MAX_RESULTS], matches[MAX_RESULTS:]
+    offered = alternatives(db, search, wanted, clock()) if searched and not found else []
+    db.add(find_request)  # stored by an earlier step's session, now closed
+    store_results(db, find_request, wanted, found, ranking)
+    return found, more, offered, ranking
+
+
+def store_watch_request(
+    db: Session,
+    text: str,
+    wanted: FindFiltersResult,
+    sports: SportsRequest | None,
+    find_request: FindRequest,
+) -> FindOut:
+    db.add(find_request)  # stored by an earlier step's session, now closed
+    return answer_watch_request(text, wanted, sports, db, find_request)
 
 
 def interpret(agent: AgentClient, text: str) -> tuple[FindFiltersResult, SportsRequest | None]:
