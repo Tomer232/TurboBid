@@ -2,15 +2,16 @@
 
 import { useTranslations } from "next-intl";
 import { useSuppressNewListing } from "@/components/announcements/AnnouncementsProvider";
-import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { AccountPage } from "@/components/me/AccountPage";
 import { useSignedInUser } from "@/components/session/useSignedInUser";
 import { AccessLost } from "./AccessLost";
+import { isRetryable, ListingLoadFailed, ListingUnavailable } from "./ListingUnavailable";
 import { SellerListing } from "./SellerListing";
-import { isSellerView, NOT_OWNER } from "./seller-owner";
+import { isSellerView } from "./seller-owner";
 import { useSellerListing } from "./useSellerListing";
 
-/** W-3: `/[locale]/sell/[id]`, for the listing's seller only. */
+/** W-3: `/[locale]/sell/[id]`, for the listing's seller only. Anyone else, and a missing
+ * listing, get the same unavailable page (061F U5.5). */
 export function SellerListingView({ listingId }: { listingId: string }) {
   const t = useTranslations("seller");
   const user = useSignedInUser();
@@ -40,9 +41,9 @@ export function SellerListingView({ listingId }: { listingId: string }) {
           feed={owner.feed}
         />
       ) : listing ? (
-        <ProblemMessage problem={NOT_OWNER} />
+        <ListingUnavailable />
       ) : problem ? (
-        <ProblemMessage problem={problem} />
+        isRetryable(problem) ? <ListingLoadFailed onRetry={owner.reopen} /> : <ListingUnavailable />
       ) : (
         <p role="status" className="text-ink-muted">
           {t("loading")}

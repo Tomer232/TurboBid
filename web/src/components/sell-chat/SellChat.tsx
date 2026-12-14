@@ -8,19 +8,28 @@ import { Button } from "@/components/ui/button";
 import type { FixedDuration, Problem, SellerListingOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
 import { DURATIONS } from "@/lib/listing-fields";
+import { cn } from "@/lib/utils";
 import { ChatListingFiles } from "./ChatListingFiles";
 import { ChatLineItem } from "./ChatLines";
 import { SaveChanges } from "./OwnListing";
 import { SellSummary, type ReadyDraft } from "./SellSummary";
+import { useRevealNewest } from "./useRevealNewest";
 import { isEditable, type SellConversation } from "./useSellChat";
 
 const FIXED_DURATIONS = DURATIONS.filter((duration): duration is FixedDuration => duration !== "custom");
+
+// 061F U5.4a: room kept under what the seller answers next, so scrolling to it, or tabbing to
+// it, leaves it clear of the fixed composer and the 132px fade above it.
+const CLEAR_OF_COMPOSER = "scroll-mb-40";
+
+// Each line of the log comes into view below the sticky desktop header (77px).
+const CLEAR_OF_HEADER = "[&>li]:scroll-mt-4 md:[&>li]:scroll-mt-24";
 
 /** SW-7: the five lengths as buttons, each a turn with no text. */
 function DurationButtons({ disabled, onChoose }: { disabled: boolean; onChoose: (duration: FixedDuration) => void }) {
   const t = useTranslations();
   return (
-    <div role="group" aria-label={t("sell_chat.durations_label")} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={t("sell_chat.durations_label")} className={cn("flex flex-wrap gap-2", CLEAR_OF_COMPOSER)}>
       {FIXED_DURATIONS.map((duration) => (
         <Button key={duration} type="button" variant="secondary" disabled={disabled} onClick={() => onChoose(duration)}>
           {t(`sell.durations.${duration}`)}
@@ -97,6 +106,7 @@ interface SellChatProps {
  * The conversation is in the page only: a reload brings the browsing view back. */
 export function SellChat({ chat, onBack, onProblem }: SellChatProps) {
   const t = useTranslations();
+  const { logRef, endRef } = useRevealNewest(chat.entries.length);
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -108,13 +118,14 @@ export function SellChat({ chat, onBack, onProblem }: SellChatProps) {
       <p className="text-ink-muted">{t("sell_chat.intro")}</p>
       {/* The log is a live region around the list, so its lines keep their list role. */}
       <div role="log" aria-label={t("sell_chat.log_label")}>
-        <ol className="flex flex-col gap-4">
+        <ol ref={logRef} className={cn("flex flex-col gap-4", CLEAR_OF_HEADER)}>
           {chat.entries.map((entry) => (
             <ChatLineItem key={entry.id} entry={entry} />
           ))}
         </ol>
       </div>
       <NextStep chat={chat} onProblem={onProblem} />
+      <div ref={endRef} aria-hidden="true" className={CLEAR_OF_COMPOSER} />
     </div>
   );
 }

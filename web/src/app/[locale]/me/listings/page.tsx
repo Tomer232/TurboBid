@@ -21,7 +21,7 @@ export default async function MyListingsPage({ params }: MyListingsPageProps) {
   setRequestLocale(locale);
   const t = await getTranslations("my_listings");
   return (
-    <AccountPage>
+    <AccountPage wide>
       <h1 className="type-h1">{t("title")}</h1>
       <MyListings />
       <AwaitingReplies />

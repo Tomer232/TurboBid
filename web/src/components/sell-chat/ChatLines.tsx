@@ -7,6 +7,7 @@ import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { ModelStatsPanel } from "@/components/listing/ModelStatsPanel";
 import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
 import { RegistryCarCard } from "@/components/sell/RegistryCarCard";
+import { STANDALONE_LINK } from "@/components/seller/standalone-link";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { useFormats } from "@/i18n/format";
 import { Link } from "@/i18n/navigation";
@@ -148,7 +149,7 @@ export function ChatLineItem({ entry }: { entry: ChatEntry }) {
         <TurboBidLine>
           <p>{t("sell_chat.created")}</p>
           <p>
-            <Link href={`/sell/${entry.listingId}`}>{t("sell_chat.open_draft")}</Link>
+            <Link href={`/sell/${entry.listingId}`} className={STANDALONE_LINK}>{t("sell_chat.open_draft")}</Link>
           </p>
         </TurboBidLine>
       );

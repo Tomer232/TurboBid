@@ -216,7 +216,7 @@ describe("my bids follow the live feed (056 G1, W-6)", () => {
     expect(reads("/users/me/bids")).toBe(before + 2);
     await releaseHeld();
     expect(standingText()).toBe("Outbid");
-    expect(document.body).toHaveTextContent("Your highest bid ₪74,000");
+    expect(document.body).toHaveTextContent("Your bid₪74,000");
   });
 
   it("drops a late answer after sign-out and reads nothing private afterwards", async () => {
@@ -636,7 +636,7 @@ describe("private rows show the auction's price as it changes (056 G1, G3, G4)",
       expect(screen.queryByText(text.stale)).toBeNull();
       await act(() => vi.advanceTimersByTimeAsync(5_000));
       expect(screen.getByRole("status")).toHaveTextContent(text.stale);
-      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+      expect(screen.getAllByRole("article")).toHaveLength(1);
 
       service.down = false;
       await act(() => vi.advanceTimersByTimeAsync(5_000));

@@ -1370,18 +1370,23 @@
     "delete_body": "The listing, its photos, documents, bids and questions will be deleted for good. This cannot be undone.",
     "delete_confirm": "Delete listing",
     "deleting": "Deleting",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "plate": "Plate <ltr>{plate}</ltr>"
   },
   "my_bids": {
     "title": "My bids",
     "empty": "You have not bid on a car yet.",
-    "my_highest": "Your highest bid <ltr>{amount}</ltr>",
     "standing": {
       "winning": "Winning",
       "outbid": "Outbid",
       "won": "Won",
       "lost": "Lost"
-    }
+    },
+    "your_bid": "Your bid",
+    "bid_placed": "Bid placed",
+    "ended": "Ended",
+    "bid_again": "Bid again",
+    "bid_again_named": "Bid again on {title}"
   },
   "private_auction": {
     "reconnecting": "Reconnecting. Prices may be a few seconds behind.",

@@ -1,0 +1,4 @@
+### Changed
+
+- My bids and My listings (061G U6.2): each row now follows the Paper canvas. It has the car's photo at the inline start, the title in condensed capitals and a facts line: plate (listings only), mileage and gearbox. Then come the badges and a row of figures. A running auction shows the current bid with its number of bids and the time left. A closed one shows how it ended and the end date. My bids adds your bid and when it was placed. Prices stay live from the feed, as before. An outbid row on a running auction links to the car page with Bid again. A mileage missing from the response shows a dash, and zero stays zero. The figures fit a 320 px phone in Hebrew and English.
+- Page not found (061G U6.3): the 404 page now has the canvas's two-column layout and drawing. The drawing is hidden from screen readers, and the link back to all cars works in both languages.
