@@ -17,6 +17,14 @@ Tomer authorized parallel work on A–D. Review each head separately, then check
 
 ## Reports
 
+### 14 December · Batch 3 accepted locally and 059E started
+
+Combined `a0878fb` with `c994fed` as `8b9a9f102cfcd7fbf5dec852ec12436d700b9b9e` on local `integrate/demo-batch-3`. Web tree `2772280ad75c30c9f5f862bc92cf3017ac7f09bd` is unchanged. Every file outside web matches the server revision. No planning history or deployment. Main `6eb15dd` and course `9c2c6ec` remain unchanged.
+
+- **B1–2** · Listing `users.py:48,84` and `google_sign_in.py:251` handle a conflict specifically on email inside the insert. The losing request exits before a subscription event, Google identity, return claim or session can be created. The test file matches the preserved patch. The four ordered pairs of Google and email registration in `test_google_sign_in.py:249–283` and the simultaneous same-subject case at line 82 passed independently. The Postgres log contained zero unique-email errors and zero test email addresses. A deliberate division by zero after the race window was logged once.
+- **B1–3 and A3** · The broader run passed 125 tests, including the five above, users, protected returns, HTTP conventions and the guest plate comparison during a concurrent publication. The fixture volume was F with the original 5 GiB threshold. Both runs reported one warning. Ruff check and format passed on the three changed Python files. Listing OpenAPI matched and all 76 fragments passed. Local Postgres was stopped. B4, live performance and CI on this local revision remain unverified.
+- **059E** · Dispatched one Opus 5.5 medium Builder from `8b9a9f1` for AT-1–6 and E1–4, including the legacy heading and publication checks. The system volume had under 400 MB free at dispatch. Use dedicated F scratch space for large generated files. No concurrent listing or web edits.
+
 ### 14 December · Registration work resumed at 03:51 Israel time
 
 Verified the saved test patch checksum and dispatched one Opus 5.5 medium Builder from `358a30c`. Main `6eb15dd` and course `9c2c6ec` are unchanged. The server base is an ancestor of `c994fed`. Only web differs between them. After the server review, the combined web tree must still be `2772280ad75c30c9f5f862bc92cf3017ac7f09bd`. Repeat the four registration races and same-subject control against an isolated Postgres log before accepting Batch 3 and starting 059E.

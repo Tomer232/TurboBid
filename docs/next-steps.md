@@ -19,18 +19,19 @@ Israel time, 13 December. Synced through `6eb15dd` on main. #300 changes local t
 
 ## Integration and baseline assignments
 
-**Current base** · Local `integrate/demo-batch-2` is at `114f598`. The [Batch 3](specs/056/B-google.md) candidate `c994fed` combines `96b935a` with both reviewed browser corrections. Combine the server correction with that candidate, verify the registration races and check tree equality for unchanged web files before 059E. [Evidence](059-progress.md).
+**Current base** · Local `integrate/demo-batch-3` is at `8b9a9f1`. [Batch 3](specs/056/B-google.md) passed local review. [Batch 4](specs/059/e-automatic-title.md) started from that revision. [Evidence](059-progress.md).
 
 | Owner | Remaining acceptance |
 |---|---|
-| B server | Opus 5.5 medium resumed at 03:51 with the [preserved tests](059-progress.md) on `358a30c`. Verify both Google and email as winner and loser, one account and subscription per race, zero unique-email errors and zero fixture addresses in the fresh database log. |
+| 059E | In progress. One Opus 5.5 medium owner for listing, migration, contract, web and tests. Verify automatic titles, language-specific edits, legacy display, publication snapshots and description failure recovery before 059F. |
+| B server | Accepted locally at `a0878fb`. All four registration races, the same-subject control and the registry reader passed on `8b9a9f1`. The fresh database log recorded zero email constraint errors or fixture addresses. B4 remains deferred. |
 | B browser | Accepted `47d5915` and `e0f17a4` together on `c994fed`. Standard build, 135 unit and 62 Chromium checks passed. Keep one notice before both registration actions and retain the email description through 061G. |
 | F2 | Accepted locally at `114f598`. All 62 independent lifecycle, load, cleanup and replay checks passed. Preserve prompt shutdown during pruning. |
 | F3 and F4 | Strict 30-minute local F3 passed at `849b218`. Repeat delivery and resource checks in M8 on the integrated and redesigned builds. F4 needs the deployed proxy and separate devices when live work resumes. |
 | J1 | Accepted locally at `c79da2b`. The real service handler preserved all 12 request IDs without exposing the digit group elsewhere. J2 still owns the publication gate. |
 | 061C | Accepted locally at `bde2d8b`. Both locales passed the real edge and neighbor checks. Repeat after 057 and in 061H. |
 
-The batch 2 checks passed for listing migration `0035`, agent `0006`, both contracts, guest bootstrap, local proxy framing and both locale journeys. After B passes, carry its session changes into [059E](specs/059/e-automatic-title.md) and check publication titles against the F event payload. [G3a](specs/056/G-bid-experience.md) must remove stale deleted cars on Back before R0. Advance each independent assignment as its prerequisites pass.
+The batch 2 checks passed for listing migration `0035`, agent `0006`, both contracts, guest bootstrap, local proxy framing and both locale journeys. Batch 3 includes listing migration `0036`. Carry its session changes into 059E and check publication titles against the F event payload. [G3a](specs/056/G-bid-experience.md) must remove stale deleted cars on Back before R0. Advance each independent assignment as its prerequisites pass.
 
 | Owner | Baseline work | Exit |
 |---|---|---|
