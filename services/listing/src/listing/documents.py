@@ -24,6 +24,7 @@ from listing.clock import Clock
 from listing.evaluation import evaluate_in_transaction
 from listing.events import add_event, read_document_type
 from listing.file_store import FileStore, document_key
+from listing.gallery_gate import follow_evidence_change
 from listing.listing_evidence import documents_with_facts, seller_document
 from listing.listings import owned_for_update
 from listing.live_documents import DOCUMENT_RECHECK, find_document, queue_document_check
@@ -83,7 +84,7 @@ def _check_changeable(listing: Listing) -> None:
         raise ProblemError(409, "listing_not_editable", "A closed listing cannot change.")
 
 
-def _read_document(file: UploadFile) -> tuple[UploadedFile, int | None]:
+def read_document_file(file: UploadFile) -> tuple[UploadedFile, int | None]:
     """D-1.a / D-2.a: the file and, for a PDF, its page count."""
     upload = read_upload(file, MAX_DOCUMENT_BYTES, DOCUMENT_TYPES)
     if upload.file_type is not PDF:
@@ -148,7 +149,7 @@ def upload_document(
         raise ProblemError(
             409, "too_many_documents", f"A listing has at most {MAX_DOCUMENTS} documents."
         )
-    upload, page_count = _read_document(file)
+    upload, page_count = read_document_file(file)
     duplicate = db.scalar(
         select(Document.id).where(
             Document.listing_id == listing.id, Document.sha256 == upload.sha256
@@ -306,6 +307,8 @@ def delete_document(
     if listing.status == ListingStatus.live:
         db.flush()
         evaluate_in_transaction(db, listing, now, document_before=read_document_type(document))
+    # 056 J2: removing the accepted licence changes the reviewed evidence.
+    follow_evidence_change(db, listing, now)
     db.commit()
     store: FileStore = request.app.state.file_store
     store.delete_or_log(document.s3_key)

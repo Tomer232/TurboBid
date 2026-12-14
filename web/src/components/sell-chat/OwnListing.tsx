@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
+import { useUnsavedChanges } from "@/components/announcements/AnnouncementsProvider";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { StatusPill } from "@/components/seller/StatusPill";
 import { Button } from "@/components/ui/button";
@@ -72,6 +73,8 @@ export function SaveChanges({ listing, draft, onSaved }: SaveChangesProps) {
   const t = useTranslations("sell_chat");
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // NEW-2: the chat keeps typed values only in this page, so View asks before they are lost.
+  useUnsavedChanges(Object.keys(changedFields(listing, draft)).length > 0);
 
   async function save() {
     setPending(true);

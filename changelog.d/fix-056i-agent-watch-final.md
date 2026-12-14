@@ -1,0 +1,2 @@
+### Fixed
+- agent-service's `POST /internal/v1/find/filters` takes an optional `purpose` (`search` by default, or `watch`). A watch parse is still one model call, but its words, the model's reply and the values it echoes stay out of Langfuse, the logs and the shared parse cache, and it is never answered from that cache. Its trace keeps the model, token usage, latency and the failure status; ordinary searches are unchanged (056I).

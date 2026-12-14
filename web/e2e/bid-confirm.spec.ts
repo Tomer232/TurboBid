@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
-import { bidCalls, BUYER_ACCOUNT, LOCALES, openSignedIn, resetApi } from "./helpers";
+import { bidCalls, LOCALES, openSignedIn, resetApi, signUpNewBidder } from "./helpers";
 
 // Spec 044 (B-14, B-15): a bid is confirmed in a dialog before anything is sent.
 
@@ -14,9 +14,15 @@ test.beforeEach(async ({ request }) => {
 });
 
 /** The car page's bid form, opened, with `amount` typed into the prefilled field. */
-async function typeBid(page: Page, locale: (typeof LOCALES)[number], amount: string): Promise<Locator> {
+async function typeBid(
+  page: Page,
+  request: APIRequestContext,
+  locale: (typeof LOCALES)[number],
+  amount: string,
+): Promise<Locator> {
   const labels = LABELS[locale];
-  await openSignedIn(page, BUYER_ACCOUNT, locale, `/listings/${LISTING_IDS.live}`);
+  // 056 Demo G: the fixtures' buyer leads this car, and the leader cannot bid.
+  await openSignedIn(page, await signUpNewBidder(request), locale, `/listings/${LISTING_IDS.live}`);
   await page.getByRole("button", { name: labels.placeBid, expanded: false }).click();
   const panel = page.locator("#bid-panel");
   const field = panel.getByLabel(labels.amount);
@@ -31,7 +37,7 @@ for (const locale of LOCALES) {
   const labels = LABELS[locale];
 
   test(`AC-13: /${locale}: Edit sends nothing, Confirm sends the shown amount once`, async ({ page, request }) => {
-    const panel = await typeBid(page, locale, "80000");
+    const panel = await typeBid(page, request, locale, "80000");
     await expect(page.locator("html")).toHaveAttribute("dir", locale === "he" ? "rtl" : "ltr");
     const bid = panel.getByRole("button", { name: labels.bid, exact: true });
     const dialog = page.getByRole("dialog", { name: labels.title });
@@ -52,7 +58,7 @@ for (const locale of LOCALES) {
   });
 
   test(`AC-14: /${locale}: Tab stays inside the dialog and Escape closes it with nothing sent`, async ({ page, request }) => {
-    const panel = await typeBid(page, locale, "80000");
+    const panel = await typeBid(page, request, locale, "80000");
     await panel.getByRole("button", { name: labels.bid, exact: true }).click();
     const dialog = page.getByRole("dialog", { name: labels.title });
     const edit = dialog.getByRole("button", { name: labels.edit });

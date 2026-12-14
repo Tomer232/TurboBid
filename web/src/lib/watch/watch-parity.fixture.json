@@ -1,0 +1,555 @@
+{
+  "about": "056I web I6: each `request` compiled to WatchCriteria by the API's own listing.find_watch.watch_of (92dba26), with no model call. `parity` follows the `watches` of services/listing/tests/fixtures/live/match_v1_parity.json in order; `priced` adds opening price bounds to four of them.",
+  "parity": [
+    {
+      "request": {
+        "make": "Audi"
+      },
+      "criteria": {
+        "version": 1,
+        "make_code": [
+          "audi"
+        ]
+      }
+    },
+    {
+      "request": {
+        "make": "Mercedes-Benz"
+      },
+      "criteria": {
+        "version": 1,
+        "make_code": [
+          "mercedes_benz"
+        ]
+      }
+    },
+    {
+      "request": {
+        "model": "MX-5"
+      },
+      "criteria": {
+        "version": 1,
+        "model_family_code": [
+          "MX5"
+        ]
+      }
+    },
+    {
+      "request": {
+        "model": "MX 5"
+      },
+      "criteria": {
+        "version": 1,
+        "model_family_code": [
+          "MX5"
+        ]
+      }
+    },
+    {
+      "request": {
+        "model": "mx5"
+      },
+      "criteria": {
+        "version": 1,
+        "model_family_code": [
+          "MX5"
+        ]
+      }
+    },
+    {
+      "request": {
+        "model": "3"
+      },
+      "criteria": {
+        "version": 1,
+        "model_family_code": [
+          "3"
+        ]
+      }
+    },
+    {
+      "request": {
+        "model": "30"
+      },
+      "criteria": {
+        "version": 1,
+        "model_family_code": [
+          "30"
+        ]
+      }
+    },
+    {
+      "request": {
+        "model": "Q3"
+      },
+      "criteria": {
+        "version": 1,
+        "model_family_code": [
+          "Q3"
+        ]
+      }
+    },
+    {
+      "request": {
+        "body_type": [
+          "suv"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "body_type": [
+          "suv"
+        ]
+      }
+    },
+    {
+      "request": {
+        "body_type": [
+          "other"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "body_type": [
+          "other"
+        ]
+      }
+    },
+    {
+      "request": {
+        "body_type": [
+          "convertible",
+          "coupe"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "body_type": [
+          "convertible",
+          "coupe"
+        ]
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "hybrid_petrol"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "fuel": [
+          "hybrid_petrol"
+        ]
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "electric"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "fuel": [
+          "electric"
+        ]
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "diesel"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "fuel": [
+          "diesel"
+        ]
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "petrol"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "fuel": [
+          "petrol"
+        ]
+      }
+    },
+    {
+      "request": {
+        "gearbox": "manual"
+      },
+      "criteria": {
+        "version": 1,
+        "gearbox": "manual"
+      }
+    },
+    {
+      "request": {
+        "min_seats": 6
+      },
+      "criteria": {
+        "version": 1,
+        "min_seats": 6
+      }
+    },
+    {
+      "request": {
+        "min_seats": 2
+      },
+      "criteria": {
+        "version": 1,
+        "min_seats": 2
+      }
+    },
+    {
+      "request": {
+        "min_year": 2022
+      },
+      "criteria": {
+        "version": 1,
+        "min_year": 2022
+      }
+    },
+    {
+      "request": {
+        "max_year": 2016
+      },
+      "criteria": {
+        "version": 1,
+        "max_year": 2016
+      }
+    },
+    {
+      "request": {
+        "make": "Audi",
+        "body_type": [
+          "suv"
+        ],
+        "min_year": 2024
+      },
+      "criteria": {
+        "version": 1,
+        "body_type": [
+          "suv"
+        ],
+        "make_code": [
+          "audi"
+        ],
+        "min_year": 2024
+      }
+    },
+    {
+      "request": {
+        "make": "Toyota",
+        "body_type": [
+          "suv"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "body_type": [
+          "suv"
+        ],
+        "make_code": [
+          "toyota"
+        ]
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "electric"
+        ],
+        "body_type": [
+          "suv"
+        ],
+        "make": "Audi"
+      },
+      "criteria": {
+        "version": 1,
+        "body_type": [
+          "suv"
+        ],
+        "make_code": [
+          "audi"
+        ],
+        "fuel": [
+          "electric"
+        ]
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "hybrid_diesel"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "fuel": [
+          "hybrid_diesel"
+        ]
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "lpg"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "fuel": [
+          "lpg"
+        ]
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "petrol",
+          "electric"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "fuel": [
+          "petrol",
+          "electric"
+        ]
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "diesel",
+          "hybrid_petrol"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "fuel": [
+          "diesel",
+          "hybrid_petrol"
+        ]
+      }
+    },
+    {
+      "request": {
+        "make": "Mercedes-Benz",
+        "fuel": [
+          "diesel"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "make_code": [
+          "mercedes_benz"
+        ],
+        "fuel": [
+          "diesel"
+        ]
+      }
+    },
+    {
+      "request": {
+        "exclude_fuel": [
+          "petrol"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "exclude_fuel": [
+          "petrol",
+          "hybrid_petrol"
+        ]
+      }
+    },
+    {
+      "request": {
+        "exclude_fuel": [
+          "diesel"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "exclude_fuel": [
+          "diesel",
+          "hybrid_diesel"
+        ]
+      }
+    },
+    {
+      "request": {
+        "exclude_fuel": [
+          "hybrid_petrol"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "exclude_fuel": [
+          "hybrid_petrol"
+        ]
+      }
+    },
+    {
+      "request": {
+        "exclude_fuel": [
+          "hybrid_diesel"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "exclude_fuel": [
+          "hybrid_diesel"
+        ]
+      }
+    },
+    {
+      "request": {
+        "exclude_fuel": [
+          "electric"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "exclude_fuel": [
+          "electric"
+        ]
+      }
+    },
+    {
+      "request": {
+        "exclude_fuel": [
+          "petrol",
+          "diesel"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "exclude_fuel": [
+          "petrol",
+          "diesel",
+          "hybrid_petrol",
+          "hybrid_diesel"
+        ]
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "petrol",
+          "hybrid_petrol"
+        ],
+        "exclude_fuel": [
+          "hybrid_petrol"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "fuel": [
+          "petrol",
+          "hybrid_petrol"
+        ],
+        "exclude_fuel": [
+          "hybrid_petrol"
+        ]
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "diesel"
+        ],
+        "exclude_fuel": [
+          "hybrid_diesel"
+        ]
+      },
+      "criteria": {
+        "version": 1,
+        "fuel": [
+          "diesel"
+        ],
+        "exclude_fuel": [
+          "hybrid_diesel"
+        ]
+      }
+    }
+  ],
+  "priced": [
+    {
+      "request": {
+        "make": "Audi",
+        "body_type": [
+          "suv"
+        ],
+        "min_year": 2024,
+        "max_price": 150000
+      },
+      "criteria": {
+        "version": 1,
+        "body_type": [
+          "suv"
+        ],
+        "make_code": [
+          "audi"
+        ],
+        "min_year": 2024,
+        "max_price": 150000
+      }
+    },
+    {
+      "request": {
+        "body_type": [
+          "suv"
+        ],
+        "min_price": 100000
+      },
+      "criteria": {
+        "version": 1,
+        "body_type": [
+          "suv"
+        ],
+        "min_price": 100000
+      }
+    },
+    {
+      "request": {
+        "fuel": [
+          "petrol"
+        ],
+        "max_price": 89999
+      },
+      "criteria": {
+        "version": 1,
+        "fuel": [
+          "petrol"
+        ],
+        "max_price": 89999
+      }
+    },
+    {
+      "request": {
+        "make": "Mercedes-Benz",
+        "min_price": 120000,
+        "max_price": 200000
+      },
+      "criteria": {
+        "version": 1,
+        "make_code": [
+          "mercedes_benz"
+        ],
+        "min_price": 120000,
+        "max_price": 200000
+      }
+    }
+  ]
+}

@@ -13,7 +13,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from tb_common.errors import ProblemError
@@ -24,6 +24,7 @@ from listing.auction_rules import MAXIMUM_BID, accepts_bids, decide, minimum_bid
 from listing.auth import DB, CurrentUser, OptionalUser
 from listing.clock import Clock
 from listing.gallery import cover_refs
+from listing.gallery_gate import discard_proposal
 from listing.listing_evidence import badge_colours
 from listing.listings import (
     PUBLIC_STATUSES,
@@ -35,7 +36,12 @@ from listing.listings import (
     winner_of,
     winners_of,
 )
-from listing.models import Bid, Listing, ListingStatus, User
+from listing.models import Bid, Listing, ListingStatus, PublicEventType, User
+from listing.public_events import (
+    auction_closed_payload,
+    bid_accepted_payload,
+    record_public_event,
+)
 from listing.schemas import (
     BidderIdsOut,
     BidderRef,
@@ -139,6 +145,14 @@ def place_bid(
             "previous_bidder_id": str(previous_bidder_id) if previous_bidder_id else None,
             "request_id": get_request_id(),
         },
+        now,
+    )
+    record_public_event(  # 056 Demo F: last, so the commit order is the stream order
+        db,
+        PublicEventType.bid_accepted,
+        listing.id,
+        bid.id,
+        bid_accepted_payload(listing, bid, user.display_name),
         now,
     )
     db.commit()
@@ -283,7 +297,9 @@ def _closed_view(db: Session, listing: Listing, now) -> SellerListingOut:
         (422, "validation_error"),
     ),
 )
-def close_listing(listing_id: uuid.UUID, db: DB, clock: Clock) -> SellerListingOut:
+def close_listing(
+    listing_id: uuid.UUID, db: DB, clock: Clock, request: Request
+) -> SellerListingOut:
     """B-9.a / B-10: close a live listing whose `ends_at` has passed, exactly once.
 
     Already closed: 200 and nothing changes. Before `ends_at`: 409 not_due with `ends_at`
@@ -334,7 +350,19 @@ def close_listing(listing_id: uuid.UUID, db: DB, clock: Clock) -> SellerListingO
         },
         now,
     )
+    record_public_event(
+        db,
+        PublicEventType.auction_closed,
+        listing.id,
+        listing.id,
+        auction_closed_payload(listing),
+        now,
+    )
+    # 056 J2: a closed auction cannot promote a pending proposal.
+    staged_keys = discard_proposal(db, listing, now)
     db.commit()
+    for key in staged_keys:
+        request.app.state.file_store.delete_or_log(key)
     return _closed_view(db, listing, now)
 
 

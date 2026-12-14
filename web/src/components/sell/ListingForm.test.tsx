@@ -30,16 +30,12 @@ const VALID: ListingFields = {
   mileage: "86400",
   starting_price: "60000",
   reserve_price: "70000",
-  title: { he: "", en: "Mazda 3, one owner" },
 };
 
 describe("the listing form's limits (AC-21, NF-28)", () => {
   it.each([
     [{ mileage: "-1" }, "mileage", "greater_than_equal"],
     [{ mileage: "1000000" }, "mileage", "less_than_equal"],
-    [{ title: { he: "", en: "Kia" } }, "title.en", "string_too_short"],
-    [{ title: { he: "x".repeat(121), en: "Mazda 3, one owner" } }, "title.he", "string_too_long"],
-    [{ title: { he: "", en: "" } }, "title", "missing"],
     [{ description: { he: "x".repeat(5001), en: "" } }, "description.he", "string_too_long"],
     [{ reserve_price: "59999" }, "reserve_price", "reserve_below_start"],
     [{ starting_price: "499", reserve_price: "" }, "starting_price", "starting_price_too_low"],
@@ -49,11 +45,9 @@ describe("the listing form's limits (AC-21, NF-28)", () => {
     expect(listingFieldProblems({ ...VALID, ...change }, null, NOW)).toEqual({ [field]: problem });
   });
 
-  it("accepts the limits themselves", () => {
-    expect(listingFieldProblems({ ...VALID, mileage: "0", title: { he: "x".repeat(5), en: "" } }, null, NOW)).toEqual({});
-    expect(
-      listingFieldProblems({ ...VALID, mileage: "999999", title: { he: "", en: "x".repeat(120) }, reserve_price: "60000" }, null, NOW),
-    ).toEqual({});
+  it("accepts the limits themselves, and 059E E1: no title and no description at all", () => {
+    expect(listingFieldProblems({ ...VALID, mileage: "0" }, null, NOW)).toEqual({});
+    expect(listingFieldProblems({ ...VALID, mileage: "999999", reserve_price: "60000" }, null, NOW)).toEqual({});
     expect(listingFieldProblems({ ...VALID, reserve_price: "" }, null, NOW)).toEqual({});
     expect(listingFieldProblems({ ...VALID, starting_price: "500", reserve_price: "" }, null, NOW)).toEqual({});
     expect(
@@ -76,7 +70,7 @@ describe("the listing form's limits (AC-21, NF-28)", () => {
     expect(listingFieldProblems(fields, null, NOW).custom_ends_at).toBe(problem);
   });
 
-  it("LS-6, LS-9: sends only the languages that have text, and a fixed duration has no end time", () => {
+  it("LS-6, LS-9, 059E AT-4: no title, only the languages that have text, and no end time for a fixed duration", () => {
     expect(createRequest(PLATES.ok, { ...VALID, duration: "30d" })).toEqual({
       plate: PLATES.ok,
       mileage: 86400,
@@ -84,7 +78,6 @@ describe("the listing form's limits (AC-21, NF-28)", () => {
       reserve_price: 70000,
       duration: "30d",
       custom_ends_at: null,
-      title: { en: "Mazda 3, one owner" },
       description: {},
     });
   });
@@ -124,7 +117,7 @@ function fillNumbers({ mileage, start = "60000" }: { mileage?: string; start?: s
 }
 
 function writeButton(): HTMLElement {
-  return screen.getByRole("button", { name: /^(Write my listing|Write again)$/ });
+  return screen.getByRole("button", { name: /^(Write my description|Write again)$/ });
 }
 
 async function writeListing() {
@@ -275,7 +268,7 @@ describe("the generated text (WS-3, AC-23, AC-24)", () => {
     expect(writeButton()).toBeEnabled();
   });
 
-  it("AC-23: sends the plate and the mileage, then both tabs hold the text, the page's language first, editable", async () => {
+  it("AC-23, 059E E1: sends the plate and the mileage, then both tabs hold the description, the page's language first, and no title field", async () => {
     const fetchMock = stubApi();
     renderForm();
     await writeListing();
@@ -284,26 +277,26 @@ describe("the generated text (WS-3, AC-23, AC-24)", () => {
     const tabs = within(screen.getByRole("tablist")).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(["English", "Hebrew"]);
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByLabelText("Title")).toHaveValue(GENERATED_TEXT.title.en);
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Description, optional")).toHaveValue(GENERATED_TEXT.description.en);
 
     // The tabs are Radix tabs, which select on mouse down.
     fireEvent.mouseDown(tabs[1]);
-    const hebrewTitle = screen.getByLabelText("Title");
-    expect(hebrewTitle).toHaveValue(GENERATED_TEXT.title.he);
-    expect(hebrewTitle).toHaveAttribute("lang", "he");
-    expect(hebrewTitle).toHaveAttribute("dir", "rtl");
-    fireEvent.change(hebrewTitle, { target: { value: "מאזדה 3, שמורה" } });
-    expect(screen.getByLabelText("Title")).toHaveValue("מאזדה 3, שמורה");
+    const hebrew = screen.getByLabelText("Description, optional");
+    expect(hebrew).toHaveValue(GENERATED_TEXT.description.he);
+    expect(hebrew).toHaveAttribute("lang", "he");
+    expect(hebrew).toHaveAttribute("dir", "rtl");
+    fireEvent.change(hebrew, { target: { value: "מאזדה 3, שמורה" } });
+    expect(screen.getByLabelText("Description, optional")).toHaveValue("מאזדה 3, שמורה");
   });
 
   it("WS-3: on the Hebrew page the Hebrew tab comes first", async () => {
     stubApi();
     renderForm(TESTED_CAR, "he");
-    fireEvent.click(screen.getByRole("button", { name: "כתבו לי את המודעה" }));
+    fireEvent.click(screen.getByRole("button", { name: "כתבו לי תיאור" }));
     const tabs = within(await screen.findByRole("tablist")).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(["עברית", "אנגלית"]);
-    expect(screen.getByLabelText("כותרת")).toHaveValue(GENERATED_TEXT.title.he);
+    expect(screen.queryByLabelText("כותרת")).not.toBeInTheDocument();
   });
 
   it("spec 023 AC-11: the arrow keys move between the language tabs", async () => {
@@ -316,11 +309,11 @@ describe("the generated text (WS-3, AC-23, AC-24)", () => {
     fireEvent.keyDown(english, { key: "ArrowRight" });
     await waitFor(() => expect(hebrew).toHaveFocus());
     expect(hebrew).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByLabelText("Title")).toHaveValue(GENERATED_TEXT.title.he);
+    expect(screen.getByLabelText("Description, optional")).toHaveValue(GENERATED_TEXT.description.he);
 
     fireEvent.keyDown(hebrew, { key: "ArrowLeft" });
     await waitFor(() => expect(english).toHaveFocus());
-    expect(screen.getByLabelText("Title")).toHaveValue(GENERATED_TEXT.title.en);
+    expect(screen.getByLabelText("Description, optional")).toHaveValue(GENERATED_TEXT.description.en);
   });
 
   it("AC-24: without an edit, write again does not ask", async () => {
@@ -328,7 +321,7 @@ describe("the generated text (WS-3, AC-23, AC-24)", () => {
     renderForm();
     await writeListing();
     fireEvent.click(writeButton());
-    expect(screen.queryByText("Writing again replaces your changes in both languages.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Writing again replaces your description in both languages.")).not.toBeInTheDocument();
     await waitFor(() => expect(callsTo(fetchMock, "/api/listing/listings/text")).toHaveLength(2));
   });
 
@@ -339,7 +332,7 @@ describe("the generated text (WS-3, AC-23, AC-24)", () => {
     type("Description, optional", "My own words.");
 
     fireEvent.click(writeButton());
-    expect(screen.getByRole("group", { name: "Writing again replaces your changes in both languages." })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Writing again replaces your description in both languages." })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Keep my text" }));
     expect(callsTo(fetchMock, "/api/listing/listings/text")).toHaveLength(1);
     expect(screen.getByLabelText("Description, optional")).toHaveValue("My own words.");
@@ -355,34 +348,37 @@ describe("when no text comes back (WS-4, AC-25)", () => {
   it.each([
     [503, "text_unavailable", "Writing the listing is not available right now."],
     [429, "rate_limited", "Too many requests. Try again later."],
-  ])("AC-25: %i %s shows its message, and a typed title lets the seller continue", async (status, code, message) => {
+  ])("AC-25, 059E E2: %i %s shows its message, and the draft is still created with no title and no description", async (status, code, message) => {
     const fetchMock = stubApi({ text: () => jsonResponse(status, { status, code, request_id: "r-5" }) });
     renderForm();
     fireEvent.click(writeButton());
 
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    expect(screen.getByText("You can type the title and description yourself.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Title")).toHaveValue("");
-    type("Title", "Mazda 3, one owner");
+    expect(screen.getByText("You can type the description yourself, or leave it empty.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
     fillNumbers();
     submit();
 
     await waitFor(() => expect(callsTo(fetchMock, "/api/listing/listings")).toHaveLength(1));
-    expect(bodyOf(fetchMock, "/api/listing/listings")).toMatchObject({ title: { en: "Mazda 3, one owner" }, description: {} });
+    const body = bodyOf(fetchMock, "/api/listing/listings") as Record<string, unknown>;
+    expect(body).toMatchObject({ description: {} });
+    expect(body).not.toHaveProperty("title");
+    expect(callsTo(fetchMock, "/api/listing/listings/text")).toHaveLength(1);
   });
 
-  it("WS-4: creating with no text at all opens the fields and asks for a title", () => {
+  it("059E E1: creating without writing anything sends the draft at once, with no title error", async () => {
     const fetchMock = stubApi();
     renderForm();
     fillNumbers();
     submit();
-    expect(screen.getByLabelText("Title")).toHaveAccessibleDescription(/Fill in this field\./);
-    expect(fetchMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(callsTo(fetchMock, "/api/listing/listings")).toHaveLength(1));
+    expect(callsTo(fetchMock, "/api/listing/listings/text")).toHaveLength(0);
+    expect(bodyOf(fetchMock, "/api/listing/listings")).not.toHaveProperty("title");
   });
 });
 
 describe("creating the draft (W-3, AC-21)", () => {
-  it("sends both languages' text, whole numbers and the plate's digits, then forgets the form", async () => {
+  it("sends both languages' description without the written title, whole numbers and the plate's digits, then forgets the form", async () => {
     const fetchMock = stubApi();
     renderForm();
     await writeListing();
@@ -398,7 +394,6 @@ describe("creating the draft (W-3, AC-21)", () => {
       reserve_price: 70000,
       duration: "7d",
       custom_ends_at: null,
-      title: GENERATED_TEXT.title,
       description: GENERATED_TEXT.description,
     });
     await waitFor(() => expect(sessionStorage.length).toBe(0));
@@ -456,7 +451,7 @@ describe("creating the draft (W-3, AC-21)", () => {
           status: 422,
           code: "validation_error",
           request_id: "r-3",
-          errors: [{ field: "title.en", message: "string_too_long" }],
+          errors: [{ field: "description.en", message: "string_too_long" }],
         }),
     });
     renderForm();
@@ -465,6 +460,6 @@ describe("creating the draft (W-3, AC-21)", () => {
     submit();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Some fields need a change.");
-    expect(screen.getByLabelText("Title")).toHaveAccessibleDescription(/This is too long\./);
+    expect(screen.getByLabelText("Description, optional")).toHaveAccessibleDescription(/This is too long\./);
   });
 });

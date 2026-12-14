@@ -2,7 +2,9 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, type Ref } from "react";
+import { useSuppressNewListing } from "@/components/announcements/AnnouncementsProvider";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
+import { AccessLost } from "@/components/seller/AccessLost";
 import { CheckProgress } from "@/components/seller/CheckProgress";
 import { DocumentRefreshProblem } from "@/components/seller/DocumentRefreshProblem";
 import { ListingFiles, type ListingFilesHandle } from "@/components/seller/ListingFiles";
@@ -26,14 +28,18 @@ export function ChatListingFiles({ listingId, filesRef, onDocumentTarget }: Chat
   const t = useTranslations("seller");
   const router = useRouter();
   const { user } = useSession();
-  const { listing, problem, reload, recordDocument } = useSellerListing(listingId, user ?? undefined);
+  const owner = useSellerListing(listingId, user ?? undefined);
+  const { listing, problem, reload } = owner;
   const ownerListing = listing && isSellerView(listing) ? listing : null;
   const attachable = canAttachDocuments(ownerListing);
+  // NEW-2: a submission from the chat goes live while this is still on screen.
+  useSuppressNewListing(listing && !ownerListing ? null : listingId);
   useEffect(() => {
     onDocumentTarget(attachable ? listingId : null);
     return () => onDocumentTarget(null);
   }, [attachable, listingId, onDocumentTarget]);
 
+  if (owner.accessLost) return <AccessLost onRetry={owner.reopen} />;
   if (ownerListing) {
     return (
       <>
@@ -49,7 +55,12 @@ export function ChatListingFiles({ listingId, filesRef, onDocumentTarget }: Chat
             listing={ownerListing}
             onSubmitted={async () => router.push(`/sell/${listingId}`)}
             reload={reload}
-            recordDocument={recordDocument}
+            recordDocument={owner.recordDocument}
+            refreshFailed={problem !== null}
+            startGalleryWrite={owner.startGalleryWrite}
+            galleryReconciled={owner.galleryReconciled}
+            readsStarted={owner.readsStarted}
+            snapshotRead={owner.snapshotRead}
           />
         )}
       </>

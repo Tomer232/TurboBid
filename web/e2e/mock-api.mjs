@@ -5,7 +5,26 @@
 // more live cars when asked; GET /__calls lists the PATCH /users/me calls; GET /__bid_calls
 // lists the amount of every bid request, accepted or not; GET /__listing_reads lists each
 // GET of a listing path with its query (spec 059 B3, no fan-out). POST /__evaluate stands in for a
-// later 051 evaluation of a listing (spec 051e browser tests).
+// later 051 evaluation of a listing (spec 051e browser tests). POST /__notifications sets a
+// user's notifications and arms failures of the list; GET /__notification_reads lists every
+// mark-read request (spec 061 U6.4). 056 Demo B: GET /__auth lists the session checks, Google
+// sign-ins and return intents seen since the last reset; POST /__expire_returns ages every kept
+// return past its ten minutes; POST /__close_listing closes a live car as if its auction ended.
+// A Google credential here is `mock-google:<nonce>:<email>`, as the fake Google script in
+// e2e/google.ts makes it. The session check says in its `X-Google-Sign-In` header whether Google
+// is on, as listing-service does; `googleHeader` on /__reset sends another value, or none, to
+// test the page against it. The public live feed and its /__live/* controls are in
+// mock-live-feed.mjs (056 Demo F, G and H); a reset with `liveFeed: { enabled: true }` turns it on.
+// 056J2: `galleryReview` on /__reset turns on the gallery review with the pinned interface
+// (owner `gallery_review`, POST photos/review-retry, PUT photos/order, gated submit). The
+// review is faked from file names: "person", "receipt" and "screenshot" are not car photos,
+// "bmw" another make, "q5" another model, "wrongplate" another plate, "dark" a poor image and
+// "interior" a detail that needs an outside photo. Like the worker, a changed gallery waits
+// until it has been still for a moment, so a multi-select settles into one review: `queued`,
+// then `reviewing`, then decided on the owner's first read after it settled, as one model call
+// for that revision. `galleryOutages` makes that many reviews unavailable. GET /__gallery
+// counts model calls, retries and promotions per listing.
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import {
   asCard,
@@ -41,6 +60,7 @@ import {
   soldListing,
   USERS,
 } from "../test/fixtures.mjs";
+import { MockLiveFeed } from "./mock-live-feed.mjs";
 
 const PORT = Number(process.env.MOCK_API_PORT ?? 4010);
 const PREFIX = "/api/v1";
@@ -52,6 +72,12 @@ const MAX_PHOTOS = 8;
 // A submitted listing answers `checking` to this many reads by its seller, then goes live.
 const CHECKING_READS = 1;
 const DAY_MS = 24 * 60 * 60 * 1000;
+// The live car's price when a test asks for long auction figures (spec 046 RV-3).
+const LONG_AUCTION_PRICE = 123456789;
+// The accounts behind the fixtures' bids: the buyer placed the top live bid and won the sold
+// car; the earlier live bid belongs to someone with no account in the fixtures.
+const FIXTURE_BUYER_ID = USERS[1].id;
+const FIXTURE_OTHER_BIDDER_ID = "fixture-bidder-without-account";
 // A 1x1 grey PNG for every photo.
 const PHOTO = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==",
@@ -59,6 +85,11 @@ const PHOTO = Buffer.from(
 );
 
 let state;
+const liveFeed = new MockLiveFeed({
+  findListing: (id) => state.listings.find((listing) => listing.id === id),
+  addLiveListing: addPublishedListing,
+  highestBidder: (id) => state.bids[id]?.[0]?.bidder,
+});
 
 /** `count` photos of a listing, the first one its cover. */
 function photosOf(listingId, count) {
@@ -83,6 +114,25 @@ function extraLiveListings(now, count) {
   });
 }
 
+/** A new live car with one photo for `POST /__live/publish`, ending in two days. */
+function addPublishedListing({ title, car, starting_price: startingPrice } = {}) {
+  const now = Date.now();
+  const id = randomUUID();
+  const base = asSellerView(endingSoonListing(now));
+  const listing = {
+    ...base,
+    id,
+    title: title ?? { he: "רכב שעלה עכשיו", en: "Just published car" },
+    car: { ...base.car, ...car },
+    starting_price: startingPrice ?? base.starting_price,
+    minimum_bid: startingPrice ?? base.minimum_bid,
+    ends_at: new Date(now + 2 * DAY_MS).toISOString(),
+    photos: photosOf(id, 1),
+  };
+  state.listings.push(listing);
+  return listing;
+}
+
 /** Restores the fixtures. `extraLive` adds that many live cars after them, `noLive` leaves the
  * live ones out, and `failRank` makes the rank list answer 500 (spec 020 HM-19).
  * `listingLimit` is spec 024's L-18: the fixtures' seller already has 3 cars checking or live,
@@ -91,13 +141,19 @@ function extraLiveListings(now, count) {
 function reset({
   extraLive = 0, featuredPhotos = 5, featuredMazda = false, endingSoonHasUncoveredClaims = false,
   sellerComplete = false, endingSoonHasEmptyOwnershipWindow = false,
-  audiListing = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
-  disclosure = null, longAuctionFigures = false,
+  audiListing = false, automaticAudiTitle = false, hybridListing = false, noLive = false, failRank = false, listingLimit = Infinity,
+  disclosure = null, longAuctionFigures = false, google = false, sessionDown = false, googleHeader,
+  galleryReview = false, galleryOutages = 0,
 } = {}) {
   const now = Date.now();
   const live = { ...sellerLiveListing(now), photos: photosOf(LISTING_IDS.live, featuredPhotos) };
+  const liveBids = liveListingBids(now);
   if (longAuctionFigures) {
-    live.current_price = 123456789;
+    // One snapshot of the car for every read: its top bid, price and next minimum agree, so
+    // browse, detail and search show the same figures at the same bid count.
+    liveBids[0] = { ...liveBids[0], amount: LONG_AUCTION_PRICE };
+    live.current_price = LONG_AUCTION_PRICE;
+    live.minimum_bid = LONG_AUCTION_PRICE + MINIMUM_INCREMENT;
     live.ends_at = new Date(now + 30 * DAY_MS).toISOString();
   }
   if (featuredMazda) live.badges = greenBadges().map((badge) => ({ ...badge, nudges: [] }));
@@ -110,6 +166,11 @@ function reset({
     };
     live.title = { en: "Audi Q3, inspected in May", he: "אאודי Q3, נבדקה במאי" };
     live.description = { en: "Serviced in May.", he: "טופלה במאי." };
+  }
+  if (audiListing && automaticAudiTitle) {
+    // 059E: the same car created after 059E, so its stored title is the automatic one.
+    live.title = { en: "Audi Q3 2024", he: "Audi Q3 2024" };
+    live.title_source = { he: "automatic", en: "automatic" };
   }
   if (hybridListing) {
     live.car = {
@@ -138,9 +199,16 @@ function reset({
     failRank,
     listingLimit,
     bids: {
-      [live.id]: liveListingBids(now),
+      [live.id]: liveBids,
       [sold.id]: [{ id: "b-sold", amount: 74000, created_at: new Date(now - 3 * 60 * 60 * 1000).toISOString(), bidder: { display_name: "Avi Buyer" } }],
     },
+    // Which account placed each bid, by bid id. Public reads carry only the display name, which
+    // two accounts may share, so My bids decides mine, leading and won from this alone.
+    bidderIds: new Map([
+      [liveBids[0].id, FIXTURE_BUYER_ID],
+      [liveBids[1].id, FIXTURE_OTHER_BIDDER_ID],
+      ["b-sold", FIXTURE_BUYER_ID],
+    ]),
     // Every question of every listing, newest first, whatever its status.
     questions: liveListingQuestions(now),
     users: USERS.map((user) => ({ ...user })),
@@ -152,6 +220,23 @@ function reset({
     idsGiven: 0,
     revisions: 1,
     acceptedChoices: [],
+    // Each user's notifications, newest first, as POST /__notifications sets them.
+    notifications: {},
+    notificationFailures: { remaining: 0, pageSize: null },
+    notificationReads: [],
+    google,
+    // The session check's `X-Google-Sign-In` value as sent: `enabled` or `disabled` from
+    // `google` unless a test asks for another value, or for none with null.
+    googleHeader: googleHeader === undefined ? (google ? "enabled" : "disabled") : googleHeader,
+    sessionDown,
+    challenges: new Map(),
+    returns: new Map(),
+    auth: { sessionChecks: 0, googleSignIns: 0, returnsKept: 0, returnsRedeemed: 0 },
+    galleryReview,
+    galleryOutages,
+    // Listing id -> its proposed gallery under review; never part of a listing payload.
+    galleries: new Map(),
+    galleryStats: {},
   };
 }
 
@@ -289,6 +374,104 @@ function sessionUser(request) {
   return match ? state.users.find((user) => user.id === match[1]) : undefined;
 }
 
+function cookieValue(request, name) {
+  return new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(request.headers.cookie ?? "")?.[1];
+}
+
+/** 056 Demo B: the browser a challenge or a return belongs to, issuing its cookie if needed. */
+function handoffKey(request, headers) {
+  const known = cookieValue(request, "tb_handoff");
+  if (known) return known;
+  const fresh = randomUUID();
+  headers["Set-Cookie"] = `tb_handoff=${fresh}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`;
+  return fresh;
+}
+
+function currentSession(request, response, user) {
+  if (state.sessionDown) return problem(response, 503, "service_unavailable");
+  state.auth.sessionChecks += 1;
+  const headers = { "Cache-Control": "private, no-store" };
+  if (state.googleHeader !== null) headers["X-Google-Sign-In"] = state.googleHeader;
+  if (!user && !cookieValue(request, "tb_guest")) {
+    headers["Set-Cookie"] = `tb_guest=guest-${randomUUID()}; Path=/; HttpOnly; SameSite=Lax`;
+  }
+  return send(response, 200, { user: user ? publicUser(user) : null }, headers);
+}
+
+async function startGoogle(request, response, user) {
+  if (!state.google) return problem(response, 503, "provider_unavailable");
+  const { locale, purpose = "sign_in" } = await readJson(request);
+  if (purpose === "link" && !user) return problem(response, 401, "not_authenticated");
+  const headers = {};
+  const browser = handoffKey(request, headers);
+  const challenge = { challenge_id: randomUUID(), nonce: randomUUID(), client_id: "mock-client", expires_at: new Date(Date.now() + 600_000).toISOString() };
+  state.challenges.set(challenge.challenge_id, { ...challenge, browser, locale, purpose, userId: user?.id });
+  return send(response, 201, challenge, headers);
+}
+
+/** The Google account behind a credential, or null when its challenge does not match. */
+async function googleAccount(request, purpose, user) {
+  const { challenge_id, credential, locale } = await readJson(request);
+  const challenge = state.challenges.get(challenge_id);
+  state.challenges.delete(challenge_id);
+  const [prefix, nonce, email] = String(credential).split(":");
+  const valid =
+    challenge && prefix === "mock-google" && nonce === challenge.nonce && challenge.locale === locale &&
+    challenge.purpose === purpose && challenge.browser === cookieValue(request, "tb_handoff") &&
+    challenge.userId === user?.id;
+  return valid ? { email, subject: `google-${email}`, locale } : null;
+}
+
+async function signInWithGoogle(request, response) {
+  const account = await googleAccount(request, "sign_in", undefined);
+  if (!account) return problem(response, 401, "google_sign_in_failed");
+  state.auth.googleSignIns += 1;
+  let user = state.users.find((candidate) => candidate.googleSubject === account.subject);
+  if (!user) {
+    if (state.users.some((candidate) => candidate.email === account.email)) return problem(response, 409, "account_link_required");
+    user = { id: `user-${state.users.length + 1}`, email: account.email, display_name: "Noa Google", locale: account.locale, googleSubject: account.subject };
+    state.users.push(user);
+  }
+  return signedIn(response, 200, user);
+}
+
+async function linkGoogle(request, response, user) {
+  if (!user) return problem(response, 401, "not_authenticated");
+  const account = await googleAccount(request, "link", user);
+  if (!account) return problem(response, 401, "google_sign_in_failed");
+  user.googleSubject = account.subject;
+  return send(response, 200, publicUser(user));
+}
+
+async function keepReturn(request, response, user) {
+  if (user) return problem(response, 409, "already_signed_in");
+  const intent = await readJson(request);
+  const headers = {};
+  const browser = handoffKey(request, headers);
+  for (const [handle, kept] of state.returns) if (kept.browser === browser) state.returns.delete(handle);
+  const handle = randomUUID();
+  const expiresAt = Date.now() + 600_000;
+  state.returns.set(handle, { browser, intent, expiresAt });
+  state.auth.returnsKept += 1;
+  return send(response, 201, { handle, expires_at: new Date(expiresAt).toISOString() }, headers);
+}
+
+async function redeemReturn(request, response, user) {
+  if (!user) return problem(response, 401, "not_authenticated");
+  const { handle } = await readJson(request);
+  const kept = state.returns.get(handle);
+  state.returns.delete(handle);
+  if (!kept || kept.browser !== cookieValue(request, "tb_handoff") || kept.expiresAt <= Date.now()) {
+    return problem(response, 410, "return_expired");
+  }
+  state.auth.returnsRedeemed += 1;
+  const { intent } = kept;
+  return send(response, 200, {
+    listing_id: null, amount: null, text: null, ...intent,
+    destination: intent.action === "sell" ? "/" : `/listings/${intent.listing_id}`,
+  });
+}
+
 function publicUser({ id, display_name, locale }) {
   return { id, display_name, locale, created_at: "2026-12-01T00:00:00Z" };
 }
@@ -355,14 +538,16 @@ async function placeBid(request, response, listing) {
   state.bidCalls.push({ listing_id: listing.id, amount });
   if (amount > MAXIMUM_BID) return problem(response, 422, "bid_too_high", { maximum_bid: MAXIMUM_BID });
   if (amount < listing.minimum_bid) return problem(response, 409, "bid_too_low", { minimum_bid: listing.minimum_bid });
-  const bid = { id: `bid-${Date.now()}`, amount, created_at: new Date().toISOString(), bidder: { display_name: user.display_name } };
+  const bid = { id: randomUUID(), amount, created_at: new Date().toISOString(), bidder: { display_name: user.display_name } };
   state.bids[listing.id] = [bid, ...(state.bids[listing.id] ?? [])];
+  state.bidderIds.set(bid.id, user.id);
   Object.assign(listing, {
     current_price: amount,
     minimum_bid: amount + MINIMUM_INCREMENT,
     bid_count: listing.bid_count + 1,
     reserve_met: listing.has_reserve ? true : undefined,
   });
+  liveFeed.bidAccepted(listing, bid);
   send(response, 201, { id: bid.id, listing_id: listing.id, amount, created_at: bid.created_at, current_price: amount, minimum_bid: listing.minimum_bid, bid_count: listing.bid_count });
 }
 
@@ -402,6 +587,10 @@ async function createListing(request, response, user) {
   if (belowRegistry(lookup.car, body.mileage)) return mileageBelowRegistry(response, lookup.car);
   if (atListingLimit(user)) return problem(response, 409, "listing_limit_reached");
   if (openListingsOf(user).some((own) => own.plate === plate)) return problem(response, 409, "car_already_yours");
+  const legacyTitle = Object.values(body.title ?? {}).some((text) => String(text).trim() !== "");
+  if (legacyTitle && body.title_overrides) return problem(response, 422, "validation_error");
+  const invalid = titleOverrideErrors(body.title_overrides ?? {});
+  if (invalid.length > 0) return problem(response, 422, "validation_error", { errors: invalid });
   const listing = {
     ...draftListing(Date.now()),
     id: newId("0b5e7a10"),
@@ -410,7 +599,7 @@ async function createListing(request, response, user) {
     car: lookup.car,
     needs_odometer_photo: Boolean(lookup.car?.needs_odometer_photo),
     mileage: body.mileage,
-    title: bothLanguages(body.title),
+    ...newListingTitle(lookup.car, body),
     description: bothLanguages(body.description),
     starting_price: body.starting_price,
     minimum_bid: body.starting_price,
@@ -422,6 +611,60 @@ async function createListing(request, response, user) {
   };
   state.listings.push(listing);
   send(response, 201, withServerTime({ ...listing, documents: undefined, facts: undefined }));
+}
+
+/** 059E AT-1, AT-2, mirrored from listing-service for the mock: make, model without a repeated
+ * make or year, and year; a neutral phrase when neither make nor model is known. */
+function automaticTitle(car, language) {
+  const clean = (value) => String(value ?? "").trim().replace(/\s+/g, " ");
+  const make = clean(car?.make_en);
+  const year = Number.isInteger(car?.year) ? String(car.year) : "";
+  const makeWords = make.toLowerCase().split(" ").filter(Boolean);
+  const words = clean(car?.commercial_name).split(" ").filter(Boolean);
+  const model = [];
+  for (let index = 0; index < words.length; index += 1) {
+    const run = words.slice(index, index + makeWords.length).map((word) => word.toLowerCase());
+    if (makeWords.length > 0 && run.join(" ") === makeWords.join(" ")) index += makeWords.length - 1;
+    else if (words[index] !== year) model.push(words[index]);
+  }
+  const title = [make, model.join(" "), year].filter(Boolean).join(" ");
+  if ((make || model.length > 0) && title.length >= 5) return title;
+  const personalImport = car?.status === "personal_import";
+  if (language === "he") return personalImport ? "רכב ביבוא אישי" : "מודעת רכב";
+  return personalImport ? "Imported vehicle" : "Vehicle listing";
+}
+
+const TITLE_LANGUAGES = ["he", "en"];
+
+function normalizedTitle(text) {
+  return String(text).trim().replace(/\s+/g, " ");
+}
+
+/** 059E AT-4: each override within 5 to 120 code points, as listing-service (Python) counts them. */
+function titleOverrideErrors(overrides) {
+  return TITLE_LANGUAGES.filter((language) => typeof overrides[language] === "string").flatMap((language) => {
+    const length = [...normalizedTitle(overrides[language])].length;
+    if (length >= 5 && length <= 120) return [];
+    return [{ field: `title_overrides.${language}`, message: length < 5 ? "string_too_short" : "string_too_long" }];
+  });
+}
+
+/** 059E AT-3: one language's title from its override, or its automatic title. */
+function applyTitleOverride(listing, language, override) {
+  const manual = typeof override === "string";
+  listing.title[language] = manual ? normalizedTitle(override) : automaticTitle(listing.car, language);
+  listing.title_source[language] = manual ? "manual" : "automatic";
+}
+
+/** 059E AT-4: an older client's own title stays legacy; otherwise automatic or overridden. */
+function newListingTitle(car, body) {
+  const title_automatic = { he: automaticTitle(car, "he"), en: automaticTitle(car, "en") };
+  if (Object.values(body.title ?? {}).some((text) => String(text).trim() !== "")) {
+    return { title: bothLanguages(body.title), title_source: { he: "legacy", en: "legacy" }, title_automatic };
+  }
+  const listing = { car, title: { ...title_automatic }, title_source: { he: "automatic", en: "automatic" } };
+  for (const language of TITLE_LANGUAGES) applyTitleOverride(listing, language, body.title_overrides?.[language]);
+  return { title: listing.title, title_source: listing.title_source, title_automatic };
 }
 
 /** LS-6: a language left out or empty is a copy of the other. */
@@ -496,9 +739,224 @@ function advanceCheck(listing) {
   });
 }
 
+// ---------- 056J2 gallery review ----------
+
+// 056J2: the worker starts a review within 2 s of the last completed file.
+const REVIEW_START_MS = 500;
+const REVIEW_SETTLE_MS = 1500;
+
+const REJECTED_NAMES = [
+  [/person|receipt/, "non_vehicle_content"],
+  [/screenshot/, "screenshot_or_document"],
+  [/bmw/, "make_conflict"],
+  [/q5/, "model_conflict"],
+  [/wrongplate/, "plate_conflict"],
+];
+
+function galleryStatsOf(listingId) {
+  state.galleryStats[listingId] ??= { model_calls: 0, retries: 0, duplicate_retries: 0, promotions: 0 };
+  return state.galleryStats[listingId];
+}
+
+/** The gallery under review. A draft's existing photos start accepted; a public listing's
+ * published photos start as legacy, with no proposal until the seller changes them. */
+function galleryOf(listing) {
+  let gallery = state.galleries.get(listing.id);
+  if (!gallery) {
+    const legacy = PUBLIC_STATUSES.has(listing.status);
+    const proposal = legacy ? null : listing.photos.map((photo) => ({ ...photo, name: "front.png" }));
+    gallery = { evidence: 1, orderRevision: 0, proposal, job: null, decisions: legacy ? {} : decide(proposal) };
+    state.galleries.set(listing.id, gallery);
+  }
+  return gallery;
+}
+
+/** The fake J1 decision for each photo of one evidence set, from its file name. */
+function decide(entries) {
+  const decisions = {};
+  let reference = null;
+  for (const { id, name } of entries) {
+    const lower = name.toLowerCase();
+    const rejected = REJECTED_NAMES.find(([pattern]) => pattern.test(lower));
+    if (rejected) decisions[id] = { status: "rejected", role: "none", reasons: [rejected[1]], action: "replace" };
+    else if (lower.includes("dark")) decisions[id] = { status: "unclear", role: "none", reasons: ["poor_image"], action: "retake" };
+    else if (!lower.includes("interior")) {
+      decisions[id] = { status: "accepted", role: reference ? "exterior" : "reference", reasons: [], action: "none" };
+      reference ??= id;
+    }
+  }
+  for (const { id, name } of entries) {
+    if (decisions[id] || !name.toLowerCase().includes("interior")) continue;
+    decisions[id] = reference
+      ? { status: "accepted", role: "detail", reasons: [], action: "none" }
+      : { status: "needs_reference", role: "none", reasons: ["reference_required"], action: "add_reference" };
+  }
+  return decisions;
+}
+
+function galleryRevision(listing, gallery) {
+  return `${listing.id.slice(-4)}:gallery-${gallery.evidence}`;
+}
+
+const UNAVAILABLE = { status: "unavailable", role: "none", reasons: [], action: "retry" };
+
+function reviewItem(gallery, photo) {
+  const { id, url } = photo;
+  const job = gallery.job;
+  if (job?.unavailable) return { id, url, ...UNAVAILABLE };
+  if (job) {
+    const status = Date.now() - job.changedAt < REVIEW_START_MS ? "queued" : "reviewing";
+    return { id, url, status, role: "none", reasons: [], action: "none" };
+  }
+  // Like listing-service, a photo with no decision for this set is unavailable.
+  return { id, url, ...(gallery.decisions[id] ?? UNAVAILABLE) };
+}
+
+function canBeCover(item) {
+  return item.status === "accepted" && (item.role === "reference" || item.role === "exterior");
+}
+
+/** The owner's `gallery_review`, exactly as the pinned 056J2 interface names it. */
+function galleryReview(listing) {
+  const gallery = galleryOf(listing);
+  const items = (gallery.proposal ?? []).map((photo) => reviewItem(gallery, photo));
+  const ready = items.length > 0 && items.every((item) => item.status === "accepted") &&
+    items.some((item) => item.role === "reference") && canBeCover(items[0]);
+  return {
+    revision: galleryRevision(listing, gallery),
+    order_revision: gallery.orderRevision,
+    ready,
+    legacy: gallery.proposal === null,
+    items,
+  };
+}
+
+/** A photo was added or removed: a new evidence set, whose review starts again, and a new
+ * order version. A reorder alone advances only the order version. */
+function changeEvidence(listing, gallery) {
+  gallery.evidence += 1;
+  gallery.orderRevision += 1;
+  gallery.decisions = {};
+  gallery.job = gallery.proposal.length > 0 ? { changedAt: Date.now(), unavailable: false } : null;
+  if (!PUBLIC_STATUSES.has(listing.status)) listing.photos = gallery.proposal.map(({ id, url }) => ({ id, url }));
+}
+
+/** A live listing publishes only a complete approved set, in the proposed order. */
+function promoteIfReady(listing) {
+  if (listing.status !== "live") return;
+  const review = galleryReview(listing);
+  const published = listing.photos.map(({ id }) => id).join();
+  if (!review.ready || review.items.map(({ id }) => id).join() === published) return;
+  listing.photos = review.items.map(({ id, url }) => ({ id, url }));
+  galleryStatsOf(listing.id).promotions += 1;
+}
+
+/** The worker's part, faked: one model call per settled evidence revision, decided on the
+ * owner's first read after the gallery has been still for REVIEW_SETTLE_MS. */
+function advanceGallery(listing) {
+  const gallery = state.galleries.get(listing.id);
+  const job = gallery?.job;
+  if (!job || job.unavailable || Date.now() - job.changedAt < REVIEW_SETTLE_MS) return;
+  galleryStatsOf(listing.id).model_calls += 1;
+  if (state.galleryOutages > 0) {
+    state.galleryOutages -= 1;
+    job.unavailable = true;
+    return;
+  }
+  gallery.decisions = decide(gallery.proposal);
+  gallery.job = null;
+  promoteIfReady(listing);
+}
+
+/** A closed auction keeps its published photos and order and drops what was still under
+ * review, staged previews included. Nothing is reviewed again. */
+function discardProposal(listing) {
+  const gallery = state.galleries.get(listing.id);
+  if (!gallery?.proposal) return;
+  const proposed = gallery.proposal.map(({ id }) => id).join();
+  gallery.proposal = listing.photos.map((photo) => ({ ...photo, name: "published.png" }));
+  gallery.job = null;
+  if (proposed !== listing.photos.map(({ id }) => id).join()) {
+    gallery.evidence += 1;
+    gallery.decisions = {};
+  }
+}
+
+/** The proposal a write changes: a live listing's first change starts from its published set. */
+function editableProposal(listing) {
+  const gallery = galleryOf(listing);
+  gallery.proposal ??= listing.photos.map((photo) => ({ ...photo, name: "published.png" }));
+  return gallery;
+}
+
+function photoWritable(listing) {
+  return EDITABLE_STATUSES.has(listing.status) || (state.galleryReview && listing.status === "live");
+}
+
+async function retryReview(request, response, listing) {
+  const { revision } = await readJson(request);
+  if (!photoWritable(listing)) return problem(response, 409, "listing_not_editable");
+  const gallery = galleryOf(listing);
+  if (revision !== galleryRevision(listing, gallery)) return problem(response, 409, "gallery_changed");
+  const stats = galleryStatsOf(listing.id);
+  if (gallery.job?.unavailable) {
+    gallery.job = { changedAt: Date.now(), unavailable: false };
+    stats.retries += 1;
+  } else {
+    stats.duplicate_retries += 1;
+  }
+  send(response, 200, galleryReview(listing));
+}
+
+/** Why a photo cannot be the cover, by its review status, as listing-service answers. */
+const COVER_REFUSALS = {
+  queued: "photo_review_pending",
+  reviewing: "photo_review_pending",
+  unavailable: "photo_review_unavailable",
+  needs_reference: "photo_reference_required",
+};
+
+async function reorderPhotos(request, response, listing) {
+  const { revision, order_revision: orderRevision, photo_ids: photoIds } = await readJson(request);
+  if (!photoWritable(listing)) return problem(response, 409, "listing_not_editable");
+  const gallery = galleryOf(listing);
+  if (revision !== galleryRevision(listing, gallery) || orderRevision !== gallery.orderRevision || !gallery.proposal) {
+    return problem(response, 409, "gallery_changed");
+  }
+  const current = gallery.proposal.map(({ id }) => id);
+  const sameSet = Array.isArray(photoIds) && new Set(photoIds).size === photoIds.length &&
+    photoIds.length === current.length && photoIds.every((id) => current.includes(id));
+  if (!sameSet) return problem(response, 422, "validation_error");
+  const first = reviewItem(gallery, gallery.proposal.find(({ id }) => id === photoIds[0]));
+  if (!canBeCover(first)) return problem(response, 409, COVER_REFUSALS[first.status] ?? "photo_replacement_required", { photo_ids: [first.id] });
+  gallery.proposal = photoIds.map((id) => gallery.proposal.find((photo) => photo.id === id));
+  gallery.orderRevision += 1;
+  if (!PUBLIC_STATUSES.has(listing.status)) listing.photos = gallery.proposal.map(({ id, url }) => ({ id, url }));
+  promoteIfReady(listing);
+  send(response, 200, galleryReview(listing));
+}
+
+/** The 056J2 submit gate, in listing-service's order: pending, unavailable, a photo to
+ * replace, then a missing reference, then the cover. The refusal names the photos. */
+function galleryRefusal(listing) {
+  const { items } = galleryReview(listing);
+  const ids = (statuses) => items.filter((item) => statuses.includes(item.status)).map((item) => item.id);
+  if (ids(["queued", "reviewing"]).length) return ["photo_review_pending", ids(["queued", "reviewing"])];
+  if (ids(["unavailable"]).length) return ["photo_review_unavailable", ids(["unavailable"])];
+  if (ids(["rejected", "unclear"]).length) return ["photo_replacement_required", ids(["rejected", "unclear"])];
+  const needs = ids(["needs_reference"]);
+  if (needs.length || !items.some((item) => item.role === "reference")) {
+    return ["photo_reference_required", needs.length ? needs : items.map((item) => item.id)];
+  }
+  if (!canBeCover(items[0])) return ["photo_replacement_required", [items[0].id]];
+  return null;
+}
+
 function submit(response, listing, user) {
   if (!EDITABLE_STATUSES.has(listing.status)) return problem(response, 409, "invalid_transition");
   if (listing.photos.length === 0) return problem(response, 409, "photo_required");
+  const refusal = state.galleryReview ? galleryRefusal(listing) : null;
+  if (refusal) return problem(response, 409, refusal[0], { photo_ids: refusal[1] });
   if (atListingLimit(user)) return problem(response, 409, "listing_limit_reached");
   Object.assign(listing, {
     status: "checking",
@@ -511,12 +969,20 @@ function submit(response, listing, user) {
 
 async function addPhoto(request, response, listing) {
   const file = await readUpload(request);
-  if (listing.photos.length >= MAX_PHOTOS) return problem(response, 409, "too_many_photos");
+  if (state.galleryReview && !photoWritable(listing)) return problem(response, 409, "listing_not_editable");
+  const gallery = state.galleryReview ? editableProposal(listing) : null;
+  if ((gallery?.proposal ?? listing.photos).length >= MAX_PHOTOS) return problem(response, 409, "too_many_photos");
   if (!["image/jpeg", "image/png"].includes(file.type)) return problem(response, 415, "unsupported_file_type");
   const id = newId("a1000000");
   const photo = { id, url: `${PREFIX}/listings/${listing.id}/photos/${id}` };
-  listing.photos.push(photo);
-  send(response, 201, { ...photo, content_type: file.type, size_bytes: PHOTO.length, created_at: new Date().toISOString() });
+  const stored = { ...photo, content_type: file.type, size_bytes: PHOTO.length, created_at: new Date().toISOString() };
+  if (!gallery) {
+    listing.photos.push(photo);
+    return send(response, 201, stored);
+  }
+  gallery.proposal.push({ ...photo, name: file.name });
+  changeEvidence(listing, gallery);
+  send(response, 201, { ...stored, gallery_review: galleryReview(listing) });
 }
 
 async function addDocument(request, response, listing) {
@@ -599,11 +1065,28 @@ function recheckDocument(response, listing, id) {
 
 /** `/listings/{id}/photos/{photo}` and `/listings/{id}/documents/{document}`, DELETE. */
 function removeFile(response, listing, kind, fileId) {
+  if (kind === "photos" && state.galleryReview) return removeProposedPhoto(response, listing, fileId);
   const files = kind === "photos" ? listing.photos : listing.documents;
   const index = files.findIndex((file) => file.id === fileId);
   if (index === -1) return problem(response, 404, kind === "photos" ? "photo_not_found" : "document_not_found");
   files.splice(index, 1);
   if (kind === "documents") state.documentReads.delete(fileId);
+  response.writeHead(204);
+  response.end();
+}
+
+/** 056J2: a photo leaves the proposal. A still-public photo of a live listing stays public
+ * until an approved set replaces it. */
+function removeProposedPhoto(response, listing, photoId) {
+  if (!photoWritable(listing)) return problem(response, 409, "listing_not_editable");
+  const proposed = galleryOf(listing).proposal ?? listing.photos;
+  const index = proposed.findIndex((photo) => photo.id === photoId);
+  if (index === -1) return problem(response, 404, "photo_not_found");
+  // A refusal leaves both sets as they were, with no proposal started.
+  if (listing.status === "live" && proposed.length <= 1) return problem(response, 409, "photo_required");
+  const gallery = editableProposal(listing);
+  gallery.proposal.splice(index, 1);
+  changeEvidence(listing, gallery);
   response.writeHead(204);
   response.end();
 }
@@ -624,12 +1107,15 @@ function myListings(response, user) {
 function myBids(response, user) {
   const items = state.listings.flatMap((listing) => {
     const bids = state.bids[listing.id] ?? [];
-    const mine = bids.filter((bid) => bid.bidder.display_name === user.display_name);
+    const placedByUser = (bid) => state.bidderIds.get(bid.id) === user.id;
+    const mine = bids.filter(placedByUser);
     if (mine.length === 0) return [];
-    const isWinner = listing.status === "closed" ? listing.winner?.display_name === user.display_name : null;
+    const leads = placedByUser(bids[0]);
+    // A sold auction goes to its highest bid, as the live feed's close names the winner.
+    const isWinner = listing.status === "closed" ? listing.outcome === "sold" && leads : null;
     return [
       myBid(asPublicView(withServerTime(listing)), {
-        isHighestBidder: bids[0].bidder.display_name === user.display_name,
+        isHighestBidder: leads,
         isWinner,
         amount: Math.max(...mine.map((bid) => bid.amount)),
       }),
@@ -807,11 +1293,20 @@ async function readPlatePhoto(request, response) {
   send(response, 200, { plate: /filename="[^"]*blank/.test(head) ? null : PLATES.ok });
 }
 
-/** `PATCH /listings/{id}`: a draft's mileage, prices and length. */
+/** `PATCH /listings/{id}`: a draft's mileage, prices, length and, 059E, its title overrides. */
 async function updateListing(request, response, listing) {
   if (!EDITABLE_STATUSES.has(listing.status)) return problem(response, 409, "listing_not_editable");
   const body = await readJson(request);
+  const overrides = body.title_overrides ?? {};
+  const invalid = titleOverrideErrors(overrides);
+  if (invalid.length > 0) return problem(response, 422, "validation_error", { errors: invalid });
   for (const field of PATCHABLE_FIELDS) if (body[field] !== undefined) listing[field] = body[field];
+  if (Object.keys(overrides).length > 0) {
+    listing.title_source ??= { he: "legacy", en: "legacy" };
+    for (const language of TITLE_LANGUAGES) {
+      if (language in overrides) applyTitleOverride(listing, language, overrides[language]);
+    }
+  }
   listing.has_reserve = listing.reserve_price != null;
   send(response, 200, asCard(withServerTime(listing)));
 }
@@ -976,6 +1471,19 @@ function everyMatch(answer) {
 const SELL_WORDS = /\bsell\b|\bmy car\b|למכור|מוכר/i;
 const PLATE_ALONE = /^\s*\d[\d\s-]{5,9}\d\s*$/;
 
+/** A find answer's cars with their auction figures as they stand now. The canned answer
+ * decides which cars match; each card then shows the same price, minimum, bid count and end
+ * as browse and the car page, as one search over the live inventory would. */
+function withCurrentFigures(answer) {
+  const results = answer.results.map((result) => {
+    const current = state.listings.find((listing) => listing.id === result.listing.id);
+    if (!current) return result;
+    const { current_price, minimum_bid, bid_count, ends_at } = current;
+    return { ...result, listing: { ...result.listing, current_price, minimum_bid, bid_count, ends_at } };
+  });
+  return { ...answer, results };
+}
+
 /** `POST /listings/find`, faked from the words: "nothing" finds no live car, "limit" is over
  * the rate limit, "down" is agent-service failing, "two filters" applies two filters only;
  * the refinements of spec 049 apply theirs, a later line winning;
@@ -988,11 +1496,12 @@ async function find(request, response) {
   if (text.includes("limit")) return problem(response, 429, "rate_limited", {}, { "Retry-After": "1500" });
   if (text.includes("down")) return problem(response, 503, "find_unavailable");
   const answer = findAnswer(Date.now(), language);
+  const reply = (found) => send(response, 200, withCurrentFigures(found));
   if (SELL_WORDS.test(text) || PLATE_ALONE.test(text)) {
-    return send(response, 200, { ...answer, intent: "sell", filters: {}, results: [] });
+    return reply({ ...answer, intent: "sell", filters: {}, results: [] });
   }
-  if (text.includes("nothing")) return send(response, 200, { ...answer, results: [] });
-  if (EVERY_MATCH.test(text)) return send(response, 200, everyMatch(answer));
+  if (text.includes("nothing")) return reply({ ...answer, results: [] });
+  if (EVERY_MATCH.test(text)) return reply(everyMatch(answer));
   const refined = refinedFilters(text);
   if (refined) {
     const results = answer.results.filter(({ listing }) => !refined.max_price || (listing.current_price ?? listing.starting_price) <= refined.max_price);
@@ -1001,7 +1510,7 @@ async function find(request, response) {
     const criteria = /sports|ספורט/i.test(text) ? [{ key: "category", label: sports }] : [];
     const found = { ...answer, filters: refined, results, criteria };
     if (text.endsWith("80?")) {
-      return send(response, 200, {
+      return reply({
         ...found, filters: {}, results: [],
         clarification: {
           question: he ? "מה הכוונה ב־80?" : "What does 80 mean?",
@@ -1010,19 +1519,19 @@ async function find(request, response) {
       });
     }
     if (/up to 80k|ספורט עד 80 אלף/.test(text)) {
-      return send(response, 200, {
+      return reply({
         ...found, results: [],
         notices: [he ? "אין מידע על הטווח" : "Range is unknown"],
         alternatives: [{ label: he ? "ללא הגבלת מחיר" : "Remove price cap", text: sports }],
       });
     }
-    return send(response, 200, found);
+    return reply(found);
   }
-  if (text.includes("two filters")) return send(response, 200, { ...answer, filters: TWO_FILTERS });
+  if (text.includes("two filters")) return reply({ ...answer, filters: TWO_FILTERS });
   if (text.includes("green badges") || text.includes("תגים ירוקים")) {
-    return send(response, 200, { ...answer, filters: { green: ["seller", "car"], no_red: true } });
+    return reply({ ...answer, filters: { green: ["seller", "car"], no_red: true } });
   }
-  send(response, 200, answer);
+  reply(answer);
 }
 
 async function listingRoute(request, response, apiPath) {
@@ -1035,7 +1544,13 @@ async function listingRoute(request, response, apiPath) {
   const method = request.method;
 
   if (part === "photos" && method === "GET") {
-    response.writeHead(200, { "Content-Type": "image/png" });
+    // 056J2: only the published set is public; a staged photo is for its owner, never cached,
+    // and gone for everyone once it leaves the proposal.
+    const staged = isSeller ? state.galleries.get(listing.id)?.proposal ?? [] : [];
+    if (fileId && ![...listing.photos, ...staged].some((photo) => photo.id === fileId)) {
+      return problem(response, 404, "photo_not_found");
+    }
+    response.writeHead(200, { "Content-Type": "image/png", "Cache-Control": isSeller ? "private, no-store" : "public, max-age=60" });
     return response.end(PHOTO);
   }
   if (part === "bids" && method === "POST") return placeBid(request, response, listing);
@@ -1060,6 +1575,12 @@ async function listingRoute(request, response, apiPath) {
       return send(response, 204);
     }
     if (part === "submit") return submit(response, listing, user);
+    if (part === "photos" && state.galleryReview && fileId === "review-retry" && method === "POST") {
+      return retryReview(request, response, listing);
+    }
+    if (part === "photos" && state.galleryReview && fileId === "order" && method === "PUT") {
+      return reorderPhotos(request, response, listing);
+    }
     if (part === "badge-actions" && method === "PUT") return chooseBadgeAction(request, response, listing, fileId);
     if (part === "documents" && recheck && method === "POST") return recheckDocument(response, listing, fileId);
     if (method === "DELETE") return removeFile(response, listing, part, fileId);
@@ -1075,7 +1596,92 @@ async function listingRoute(request, response, apiPath) {
   }
   if (isSeller && listing.status === "live") advanceLiveDocuments(listing);
   if (isSeller && listing.status === "checking") advanceCheck(listing);
+  if (isSeller && state.galleryReview) {
+    advanceGallery(listing);
+    return send(response, 200, withServerTime({ ...listing, gallery_review: galleryReview(listing) }));
+  }
   return send(response, 200, withServerTime(isSeller ? listing : asPublicView(listing)));
+}
+
+const NOTIFICATION_KINDS = ["question_for_seller", "outbid", "listing_live", "check_failed", "question_answered"];
+
+/** listing-service's `notification_path`: the page a notification links to. */
+function notificationPath(kind, listingId) {
+  if (kind === "check_failed") return `sell/${listingId}`;
+  if (kind === "question_for_seller") return `listings/${listingId}#questions-heading`;
+  return `listings/${listingId}`;
+}
+
+/** `count` notifications about the live car, newest first; the first `unread` are unread. */
+function seededNotifications(count, unread) {
+  const live = state.listings.find((listing) => listing.id === LISTING_IDS.live);
+  const newest = Date.parse("2026-12-05T15:00:00Z");
+  return Array.from({ length: count }, (_, index) => {
+    const kind = NOTIFICATION_KINDS[index % NOTIFICATION_KINDS.length];
+    return {
+      id: `c0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      kind,
+      listing_id: live.id,
+      listing_title: live.title,
+      subject: `Notification ${index + 1}`,
+      body: `Notification ${index + 1}`,
+      read: index >= unread,
+      created_at: new Date(newest - index * 60_000).toISOString(),
+      path: notificationPath(kind, live.id),
+    };
+  });
+}
+
+/** POST /__notifications sets a user's notifications and makes the next `failNext` list
+ * requests (only those with `failPageSize`, when given) answer 500. */
+function setNotifications({ userId, count = 0, unread = count, failNext = 0, failPageSize = null }) {
+  state.notifications[userId] = seededNotifications(count, unread);
+  state.notificationFailures = { remaining: failNext, pageSize: failPageSize };
+}
+
+function unreadCount(items) {
+  return items.filter((item) => !item.read).length;
+}
+
+function takeNotificationFailure(pageSize) {
+  const failures = state.notificationFailures;
+  if (failures.remaining === 0 || (failures.pageSize !== null && failures.pageSize !== pageSize)) return false;
+  failures.remaining -= 1;
+  return true;
+}
+
+/** listing-service's `/users/me/notifications` routes: the signed-in user's list, newest
+ * first and paged, and marking one or all of them read. */
+function notificationRoute(request, response, apiPath, url, user) {
+  const items = (state.notifications[user.id] ??= []);
+  if (request.method === "GET" && apiPath === "/users/me/notifications") {
+    const page = Number(url.searchParams.get("page") ?? 1);
+    const pageSize = Number(url.searchParams.get("page_size") ?? 20);
+    const validPage = Number.isInteger(page) && page >= 1 && page <= 10_000;
+    if (!validPage || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      return problem(response, 422, "validation_error");
+    }
+    if (takeNotificationFailure(pageSize)) return problem(response, 500, "internal_error");
+    const start = (page - 1) * pageSize;
+    return send(response, 200, {
+      items: items.slice(start, start + pageSize),
+      page,
+      page_size: pageSize,
+      total: items.length,
+      unread_count: unreadCount(items),
+    });
+  }
+  if (request.method !== "POST") return problem(response, 405, "method_not_allowed");
+  state.notificationReads.push(apiPath);
+  if (apiPath === "/users/me/notifications/read") {
+    for (const item of items) item.read = true;
+    return send(response, 200, { unread_count: 0 });
+  }
+  const id = /^\/users\/me\/notifications\/([^/]+)\/read$/.exec(apiPath)?.[1];
+  const item = items.find((candidate) => candidate.id === id);
+  if (!item) return problem(response, 404, "notification_not_found");
+  item.read = true;
+  return send(response, 200, { unread_count: unreadCount(items) });
 }
 
 async function route(request, response) {
@@ -1084,7 +1690,9 @@ async function route(request, response) {
   const method = request.method;
 
   if (path === "/__reset" && method === "POST") {
-    reset(await readJson(request));
+    const options = await readJson(request);
+    reset(options);
+    liveFeed.reset(options.liveFeed);
     return send(response, 204);
   }
   if (path === "/__evaluate" && method === "POST") {
@@ -1094,8 +1702,28 @@ async function route(request, response) {
   if (path === "/__calls") return send(response, 200, state.languageCalls);
   if (path === "/__bid_calls") return send(response, 200, state.bidCalls);
   if (path === "/__listing_reads") return send(response, 200, state.listingReads);
+  if (path === "/__notifications" && method === "POST") {
+    setNotifications(await readJson(request));
+    return send(response, 204);
+  }
+  if (path === "/__notification_reads") return send(response, 200, state.notificationReads);
+  if (path === "/__auth") return send(response, 200, state.auth);
+  if (path === "/__gallery") return send(response, 200, state.galleryStats);
+  if (path === "/__expire_returns" && method === "POST") {
+    for (const kept of state.returns.values()) kept.expiresAt = 0;
+    return send(response, 204);
+  }
+  if (path.startsWith("/__live/")) return liveFeed.control(request, response, path);
+  if (path === "/__close_listing" && method === "POST") {
+    const { id } = await readJson(request);
+    const listing = state.listings.find((candidate) => candidate.id === id);
+    Object.assign(listing, { status: "closed", ends_at: new Date().toISOString() });
+    discardProposal(listing);
+    return send(response, 204);
+  }
   if (!path.startsWith(PREFIX)) return problem(response, 404, "not_found");
   const apiPath = path.slice(PREFIX.length);
+  if (liveFeed.handle(request, response, apiPath, url)) return;
   const user = sessionUser(request);
   if (method === "GET" && apiPath.startsWith("/listings")) state.listingReads.push(`${apiPath}${url.search}`);
 
@@ -1120,10 +1748,18 @@ async function route(request, response) {
     const account = state.users.find((candidate) => candidate.email === email && candidate.password === password);
     return account ? signedIn(response, 200, account) : problem(response, 401, "invalid_credentials");
   }
+  if (apiPath === "/sessions/current" && method === "GET") return currentSession(request, response, user);
   if (apiPath === "/sessions/current" && method === "DELETE") {
+    const browser = cookieValue(request, "tb_handoff");
+    for (const [handle, kept] of state.returns) if (kept.browser === browser) state.returns.delete(handle);
     response.writeHead(204, { "Set-Cookie": "tb_session=; Path=/; Max-Age=0" });
     return response.end();
   }
+  if (apiPath === "/sessions/google/challenges" && method === "POST") return startGoogle(request, response, user);
+  if (apiPath === "/sessions/google" && method === "POST") return signInWithGoogle(request, response);
+  if (apiPath === "/users/me/identities/google" && method === "POST") return linkGoogle(request, response, user);
+  if (apiPath === "/sessions/return-intents" && method === "POST") return keepReturn(request, response, user);
+  if (apiPath === "/sessions/return-intents/redeem" && method === "POST") return redeemReturn(request, response, user);
   const replyMatch = /^\/questions\/([^/]+)\/reply$/.exec(apiPath);
   if (replyMatch && method === "POST") return reply(request, response, replyMatch[1], user);
   if (replyMatch && method === "PATCH") return editReply(request, response, replyMatch[1], user);
@@ -1136,6 +1772,7 @@ async function route(request, response) {
     if (apiPath === "/users/me/listings") return myListings(response, user);
     if (apiPath === "/users/me/bids") return myBids(response, user);
     if (apiPath === "/users/me/questions/awaiting-reply") return awaitingReply(response, user);
+    if (apiPath.startsWith("/users/me/notifications")) return notificationRoute(request, response, apiPath, url, user);
     if (method === "PATCH") {
       const { locale } = await readJson(request);
       user.locale = locale;

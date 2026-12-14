@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { QuestionOut, UserOut } from "@/lib/api/types";
+import type { GoogleSignInState, QuestionOut, UserOut } from "@/lib/api/types";
 import { CLAIMS_ANSWER, liveListing, question, SELLER } from "../../../test/fixtures.mjs";
 import { TurnReply } from "@/components/conversation/TurnReply";
 import { SessionContext } from "@/components/session/SessionProvider";
@@ -35,12 +35,17 @@ function legacyQuestion(status: QuestionOut["status"], language: "he" | "en" = "
   };
 }
 
-function renderCarPage(questions: QuestionOut[], user: UserOut | null, locale: "he" | "en" = "en") {
+function renderCarPage(
+  questions: QuestionOut[],
+  user: UserOut | null,
+  locale: "he" | "en" = "en",
+  googleSignIn?: GoogleSignInState,
+) {
   return renderInApp(
     <CarQuestions listingId={LISTING.id} sellerId={SELLER.id} live initialQuestions={questions} car={comparedCarOf(LISTING, "Mazda 3")}>
       <QuestionsSection sellerId={SELLER.id} documents={LISTING.documents} facts={LISTING.facts} />
     </CarQuestions>,
-    { user, locale },
+    { user, locale, googleSignIn },
   );
 }
 
@@ -273,11 +278,12 @@ describe("059D D4: Sent to the seller only once the listing-service forwarded th
 
   it("signed out, the visitor is asked to sign in and nothing says sent", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
-    renderCarPage([], null);
+    renderCarPage([], null, "en", "enabled");
     await askAs("Was the gearbox replaced?");
     expect(screen.getByRole("link", { name: "Sign in to ask a question" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(SENT);
-    expect(fetchMock).not.toHaveBeenCalled();
+    // 056 Demo B: the only request is the inline Google button's sign-in challenge.
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(["/api/listing/sessions/google/challenges"]);
   });
 
   it("while the answer is pending, nothing says sent", async () => {

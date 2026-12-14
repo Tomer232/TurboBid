@@ -140,6 +140,22 @@ describe("059B RC-1: up to seven ranked live cars", () => {
     expect(indicators()).toHaveLength(0);
   });
 
+  it("RC-3: a finger's hold ends at its lift; a mouse button's release keeps the pointer's hold", () => {
+    renderInApp(<Masthead listings={rankedCars(3)} />);
+    const region = screen.getByRole("region");
+    fireEvent.pointerEnter(region, { pointerType: "mouse" });
+    fireEvent.pointerUp(region, { pointerType: "mouse" });
+    advance(20000);
+    expect(shownName()).toBe(carName(2001));
+    fireEvent.pointerLeave(region, { pointerType: "mouse" });
+    fireEvent.pointerEnter(region, { pointerType: "touch" });
+    advance(20000);
+    expect(shownName()).toBe(carName(2001));
+    fireEvent.pointerUp(region, { pointerType: "touch" });
+    advance(5000);
+    expect(shownName()).toBe(carName(2002));
+  });
+
   it("B1: a held carousel tracks where the shown car moves, so a later removal takes its next car", () => {
     const cars = rankedCars(5);
     const [a, b, c, d, e] = cars;

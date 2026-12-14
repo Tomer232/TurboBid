@@ -1,16 +1,18 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { GoogleButton } from "@/components/auth/GoogleButton";
+import { ReturnLink } from "@/components/auth/ReturnLink";
 import { ChatBar } from "@/components/chat/ChatBar";
 import { useComposerNotice } from "@/components/chat/useComposerNotice";
 import { newTurnId, useConversation } from "@/components/conversation/ConversationProvider";
 import { ComparisonReply } from "@/components/conversation/TurnReply";
 import { useSession } from "@/components/session/SessionProvider";
-import { Link } from "@/i18n/navigation";
+import { useReturnedIntent } from "@/components/session/useReturnedIntent";
 import { askQuestion } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
-import type { AuctionAnswer, Problem, QuestionOut } from "@/lib/api/types";
+import type { AuctionAnswer, Problem, QuestionOut, UserOut } from "@/lib/api/types";
 import { comparisonIntent, type ComparisonTurn, type QuestionTurn } from "@/lib/conversation";
 import { QUESTION_LIMITS, textProblem } from "@/lib/question-text";
 import { AuctionReply } from "./AuctionReply";
@@ -24,7 +26,9 @@ type PrivateOutcome = "declined" | "failed";
 type Notice =
   | { kind: "text"; problemKey: string }
   | { kind: "unclear" }
-  | { kind: "sign_in" }
+  | { kind: "sign_in"; text: string }
+  | { kind: "returned" }
+  | { kind: "return_expired" }
   | { kind: "refused"; problem: Problem }
   | { kind: "private"; outcome: PrivateOutcome }
   | { kind: "auction"; answer: AuctionAnswer; text: string }
@@ -40,8 +44,16 @@ function textErrorOf(problem: Problem): string | undefined {
   return problem.errors?.find((fieldError) => fieldError.field === "text")?.message;
 }
 
-function NoticeContent({ notice, listingId }: { notice: Notice; listingId: string }) {
+interface NoticeContentProps {
+  notice: Notice;
+  listingId: string;
+  onGoogleSignIn: (user: UserOut) => void;
+}
+
+function NoticeContent({ notice, listingId, onGoogleSignIn }: NoticeContentProps) {
   const t = useTranslations("questions");
+  const auth = useTranslations("auth");
+  const locale = useLocale();
   const conversation = useTranslations("conversation");
   const fieldErrors = useTranslations("field_errors");
   switch (notice.kind) {
@@ -49,12 +61,25 @@ function NoticeContent({ notice, listingId }: { notice: Notice; listingId: strin
       return fieldErrors(fieldErrors.has(notice.problemKey) ? notice.problemKey : "invalid");
     case "unclear":
       return <p role="alert">{conversation("comparison_unclear")}</p>;
-    case "sign_in":
+    case "sign_in": {
+      // 056 Demo B: the typed question comes back in the bar after sign-in, never sent.
+      const text = notice.text.trim();
+      const intent = text ? ({ action: "publish_question", locale, listing_id: listingId, text } as const) : null;
       return (
-        <p role="alert">
-          <Link href={{ pathname: "/sign-in", query: { next: `/listings/${listingId}` } }}>{t("sign_in_to_ask")}</Link>
-        </p>
+        <div className="flex flex-col gap-3">
+          <p role="alert">
+            <ReturnLink intent={intent} next={`/listings/${listingId}`}>
+              {t("sign_in_to_ask")}
+            </ReturnLink>
+          </p>
+          <GoogleButton onSignedIn={onGoogleSignIn} />
+        </div>
       );
+    }
+    case "returned":
+      return <p role="status">{t("return_review")}</p>;
+    case "return_expired":
+      return <p role="status">{auth("return_expired")}</p>;
     case "refused":
       return <QuestionProblemText problem={notice.problem} />;
     case "private":
@@ -105,7 +130,7 @@ function useReplyPlace(inConversation: boolean) {
  * is answered privately in the conversation and never sent. */
 export function AskBar({ listingId, title, onAsked }: AskBarProps) {
   const t = useTranslations("questions");
-  const { user } = useSession();
+  const { user, setUser } = useSession();
   const conversation = useConversation();
   const replyPlace = useReplyPlace(conversation.composerSlot !== null);
   const [text, setText] = useState("");
@@ -113,6 +138,30 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
   const { notice, setNotice, error } = useComposerNotice<Notice>(
     (item) => item.kind === "text" || item.kind === "refused" || (item.kind === "private" && item.outcome === "failed"),
   );
+
+  const keepForAccount = useReturnedIntent("publish_question", `/listings/${listingId}`, {
+    onReturned(redeemed) {
+      if (redeemed.kind === "expired") {
+        setNotice({ kind: "return_expired" });
+        return;
+      }
+      setText(redeemed.intent.text ?? "");
+      setNotice({ kind: "returned" });
+    },
+    // The question belonged to the account that signed in: nobody else sees it.
+    onOwnerLeft() {
+      setText("");
+      setNotice(null);
+    },
+  });
+
+  /** Google's window signed the visitor in on this page: the question is still in the bar, now
+   * the account's, so it leaves with that account. */
+  function signedInWithGoogle(signedIn: UserOut) {
+    keepForAccount(signedIn.id);
+    setUser(signedIn);
+    setNotice({ kind: "returned" });
+  }
 
   /** The reply in the thin card, unless the buyer has left this car or the conversation shows it. */
   function showReply(reply: Notice) {
@@ -139,7 +188,7 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
       return;
     }
     if (user === null) {
-      setNotice({ kind: "sign_in" });
+      setNotice({ kind: "sign_in", text });
       return;
     }
     const problemKey = textProblem(text, QUESTION_LIMITS);
@@ -181,7 +230,7 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
       const problem = problemOf(error);
       const textError = textErrorOf(problem);
       conversation.updateTurn(turn.id, () => ({ ...turn, status: "refused", problem }));
-      if (problem.code === "not_authenticated") showReply({ kind: "sign_in" });
+      if (problem.code === "not_authenticated") showReply({ kind: "sign_in", text: turn.text });
       else if (textError) showReply({ kind: "text", problemKey: textError });
       else showReply({ kind: "refused", problem });
     } finally {
@@ -201,7 +250,7 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
       onCompare={compare}
       pending={pending}
       pendingMessage={t("asking")}
-      notice={notice && <NoticeContent notice={notice} listingId={listingId} />}
+      notice={notice && <NoticeContent notice={notice} listingId={listingId} onGoogleSignIn={signedInWithGoogle} />}
       error={error}
       onCloseNotice={() => setNotice(null)}
     />

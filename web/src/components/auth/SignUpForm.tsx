@@ -7,14 +7,15 @@ import { TextField } from "@/components/form/TextField";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { signUp } from "@/lib/api/listing-browser";
-import { useAuthSubmit } from "./useAuthSubmit";
+import { useAuthSubmit, useFinishSignIn } from "./useAuthSubmit";
 
 /** W-5: email, display name and password; the page's locale becomes the account's language.
- * The limits mirror the server's (NF-28), which still has the last word. */
-export function SignUpForm({ nextPath }: { nextPath: string }) {
+ * The limits mirror the server's (NF-28), which still has the last word. `noticeId` names the
+ * page's confirmation-email notice, which the email field is described by (N-6). */
+export function SignUpForm({ nextPath, noticeId }: { nextPath: string; noticeId: string }) {
   const t = useTranslations("auth");
   const locale = useLocale();
-  const { submit, pending, problem, fieldError } = useAuthSubmit(nextPath);
+  const { submit, pending, problem, fieldError } = useAuthSubmit(useFinishSignIn(nextPath));
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,7 +36,7 @@ export function SignUpForm({ nextPath }: { nextPath: string }) {
         {problem && <ProblemMessage problem={problem} />}
         <TextField
           label={t("email")}
-          hint={t("email_hint")}
+          describedBy={noticeId}
           name="email"
           type="email"
           autoComplete="email"

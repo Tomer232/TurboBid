@@ -1,7 +1,9 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useRef, useState, type ReactNode } from "react";
+import { GoogleButton } from "@/components/auth/GoogleButton";
+import { ReturnLink } from "@/components/auth/ReturnLink";
 import { AttachButtons } from "@/components/chat/AttachButtons";
 import { ChatBar, SkipToChatBar } from "@/components/chat/ChatBar";
 import { useComposerNotice } from "@/components/chat/useComposerNotice";
@@ -18,10 +20,10 @@ import { SellChat } from "@/components/sell-chat/SellChat";
 import { DocumentConsent } from "@/components/seller/DocumentConsent";
 import { canAttachDocuments, useSellChat } from "@/components/sell-chat/useSellChat";
 import { useSession } from "@/components/session/SessionProvider";
-import { Link } from "@/i18n/navigation";
+import { useReturnedIntent } from "@/components/session/useReturnedIntent";
 import { findCars } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
-import type { FindFilters, FindOut, Problem } from "@/lib/api/types";
+import type { FindFilters, FindOut, Problem, UserOut } from "@/lib/api/types";
 import {
   comparisonIntent,
   isRefinement,
@@ -41,7 +43,9 @@ type Notice =
   | { kind: "text"; key: string }
   | { kind: "problem"; problem: Problem; namespace: "find" | "sell_chat" }
   | { kind: "unclear" }
-  | { kind: "sign_in" }
+  | { kind: "sign_in"; text: string }
+  | { kind: "returned" }
+  | { kind: "return_expired" }
   | { kind: "comparison"; turn: ComparisonTurn };
 
 /** 059A HR-1: the logo starts the home page again from nothing: a new key drops its search, its
@@ -59,7 +63,7 @@ export function HomeSearch({ children }: { children: ReactNode }) {
  * the search on screen, and a search brought back from the history shows against today's cars. */
 function HomeView({ children }: { children: ReactNode }) {
   const t = useTranslations();
-  const { user } = useSession();
+  const { user, setUser } = useSession();
   const sessionLoading = user === undefined;
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
@@ -84,10 +88,34 @@ function HomeView({ children }: { children: ReactNode }) {
     setNotice({ kind: "problem", problem, namespace: "sell_chat" });
   }
 
-  /** SW-4: selling needs a session. Signed out, the thin card says so and nothing is sent. */
-  function canSell(): boolean {
-    if (!user) setNotice({ kind: "sign_in" });
+  /** SW-4: selling needs a session. Signed out, the thin card says so and nothing is sent;
+   * 056 Demo B: the words come back in the bar after sign-in. */
+  function canSell(words: string): boolean {
+    if (!user) setNotice({ kind: "sign_in", text: words });
     return Boolean(user);
+  }
+
+  const keepForAccount = useReturnedIntent("sell", "/", {
+    onReturned(redeemed) {
+      if (redeemed.kind === "expired") {
+        setNotice({ kind: "return_expired" });
+        return;
+      }
+      setText(redeemed.intent.text ?? "");
+      setNotice({ kind: "returned" });
+    },
+    // The words belonged to the account that signed in: nobody else sees them.
+    onOwnerLeft() {
+      setText("");
+      setNotice(null);
+    },
+  });
+
+  /** Google's window signed the visitor in here: the words stay in the bar, now the account's. */
+  function signedInWithGoogle(signedIn: UserOut) {
+    keepForAccount(signedIn.id);
+    setUser(signedIn);
+    setNotice({ kind: "returned" });
   }
 
   function openSellView() {
@@ -165,7 +193,7 @@ function HomeView({ children }: { children: ReactNode }) {
     conversation.removeTurn(turn.id);
     if (mode !== "typed" || !stillActive()) return;
     // SW-4: the same words are the sell chat's first message.
-    if (!canSell()) {
+    if (!canSell(words)) {
       setText((draft) => draft || text);
       return;
     }
@@ -217,7 +245,7 @@ function HomeView({ children }: { children: ReactNode }) {
       setNotice({ kind: "problem", problem: { status: 0, code: refused, request_id: null }, namespace: "sell_chat" });
       return;
     }
-    if (!canSell()) return;
+    if (!canSell(text.trim())) return;
     openSellView();
     void afterSellStep(sell.sendPhoto(file, text.trim()));
   }
@@ -280,7 +308,7 @@ function HomeView({ children }: { children: ReactNode }) {
         pending={finding || sell.pending !== null}
         disabled={sessionLoading}
         pendingMessage={pendingMessage}
-        notice={notice && <NoticeText notice={notice} />}
+        notice={notice && <NoticeText notice={notice} onGoogleSignIn={signedInWithGoogle} />}
         error={error}
         onCloseNotice={() => setNotice(null)}
         inputRef={inputRef}
@@ -299,21 +327,35 @@ function HomeView({ children }: { children: ReactNode }) {
   );
 }
 
-function NoticeText({ notice }: { notice: Notice }) {
+function NoticeText({ notice, onGoogleSignIn }: { notice: Notice; onGoogleSignIn: (user: UserOut) => void }) {
   const t = useTranslations();
+  const locale = useLocale();
   switch (notice.kind) {
     case "text":
       return t(`field_errors.${notice.key}`);
     case "problem":
       return <FindProblem problem={notice.problem} namespace={notice.namespace} />;
-    case "sign_in":
+    case "sign_in": {
+      const intent = notice.text ? ({ action: "sell", locale, text: notice.text } as const) : null;
       return (
-        <p role="alert">
-          {t.rich("sell_chat.sign_in", {
-            link: (chunks) => <Link href={{ pathname: "/sign-in", query: { next: "/" } }}>{chunks}</Link>,
-          })}
-        </p>
+        <div className="flex flex-col gap-3">
+          <p role="alert">
+            {t.rich("sell_chat.sign_in", {
+              link: (chunks) => (
+                <ReturnLink intent={intent} next="/">
+                  {chunks}
+                </ReturnLink>
+              ),
+            })}
+          </p>
+          <GoogleButton onSignedIn={onGoogleSignIn} />
+        </div>
       );
+    }
+    case "returned":
+      return <p role="status">{t("sell_chat.return_review")}</p>;
+    case "return_expired":
+      return <p role="status">{t("auth.return_expired")}</p>;
     case "unclear":
       return <p role="alert">{t("conversation.comparison_unclear")}</p>;
     case "comparison":

@@ -8,7 +8,7 @@ import { BADGE_ORDER, type FindFilters, type FindGuidance } from "@/lib/api/type
 
 // A filter chip with its remove control: a rounded outline, not a status pill.
 // What the agent understood, in its lilac.
-const CHIP = "type-body-sm inline-flex max-w-full items-center gap-1 rounded-[2px] border border-agent-ink/40 bg-agent-tint ps-2.5 pe-1";
+const CHIP = "type-body-sm inline-flex max-w-full items-center gap-2 rounded-[2px] border border-agent-ink/40 bg-agent-tint ps-2.5 pe-1";
 
 interface Chip {
   filter: string;
@@ -66,7 +66,7 @@ export function FilterChips({ filters, criteria, onRemove }: FilterChipsProps) {
       <span id={`${id}-remove`} hidden>
         {t("find.remove_filter")}
       </span>
-      <ul className="flex flex-wrap gap-2" aria-labelledby={`${id}-label`}>
+      <ul className="flex flex-wrap gap-x-2 gap-y-4" aria-labelledby={`${id}-label`}>
         {chips.map(({ filter, label }) => (
           <li key={filter} className={CHIP} data-filter={filter}>
             <span id={`${id}-${filter}`}>{label}</span>

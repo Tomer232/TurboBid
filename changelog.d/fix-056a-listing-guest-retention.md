@@ -1,0 +1,6 @@
+### Fixed
+
+- Expired guest quota rows are now deleted by a background task the listing service runs from startup to shutdown, not only when another guest request succeeds: a pass at startup clears rows left from downtime, then one every 10 minutes, one bounded transaction per 200 rows and no connection held between passes. A row is kept at most about 2 hours 10 minutes; a failed pass is logged and retried (056 Demo A review).
+- A search waiting for a model slot can no longer start model work after its wait deadline when its last sleep ends late; it gets the existing retryable `503 find_unavailable`, and its place in line is always returned after a timeout or a cancellation (056 Demo A review).
+- The listing service refuses to start with a guest limit or `MODEL_CONCURRENCY` below 1, a negative `MODEL_QUEUE_LIMIT`, or a `MODEL_QUEUE_WAIT_SECONDS` that is negative, not finite, or 0 while searches may wait. `MODEL_QUEUE_LIMIT=0` stays valid and means a search is refused at once when every slot is busy (056 Demo A review).
+- A malformed `tb_guest` cookie, including a non-ASCII value, no longer fails the request with a server error: the session check issues a new guest cookie and searches and plate lookups count under the address fallback (056 Demo A review).

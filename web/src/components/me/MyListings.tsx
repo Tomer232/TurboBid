@@ -12,21 +12,27 @@ import type { SellerListingOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
 import { DeleteListing } from "./DeleteListing";
 import { EmptyItems, ItemRow } from "./ItemRow";
-import { useMyItems } from "./useMyItems";
+import type { AuctionFigures } from "./live-auctions";
+import { LiveAuctionFigures, LiveFiguresNotice } from "./LiveAuctionFigures";
+import { useLiveMyItems } from "./useLiveMyItems";
 
 interface MyListingRowProps {
   listing: SellerListingOut;
+  figures: AuctionFigures;
+  pulseKey: number;
   onDeleted: (listingId: string) => void;
 }
 
-function MyListingRow({ listing, onDeleted }: MyListingRowProps) {
+function MyListingRow({ listing, figures, pulseKey, onDeleted }: MyListingRowProps) {
   const locale = useLocale();
   const title = inLocale(listing.title, locale);
+  const hasAuction = figures.status === "live" || figures.status === "closed";
   return (
-    <ItemRow href={`/sell/${listing.id}`} title={title} status={<StatusPill status={listing.status} />}>
+    <ItemRow href={`/sell/${listing.id}`} title={title} status={<StatusPill status={figures.status} />}>
       <p className="type-body-sm">
         <Ltr>{listing.plate}</Ltr>
       </p>
+      {hasAuction && <LiveAuctionFigures figures={figures} pulseKey={pulseKey} />}
       <BadgeColours badges={listing.badges} />
       <div className="flex justify-end">
         <DeleteListing listingId={listing.id} title={title} onDeleted={onDeleted} />
@@ -35,15 +41,25 @@ function MyListingRow({ listing, onDeleted }: MyListingRowProps) {
   );
 }
 
+function listingOfOwn(listing: SellerListingOut) {
+  return listing;
+}
+
 /** W-4: the seller's listings, each with its status in words and its badge colours, each
- * opening its seller view. A deleted listing leaves the list at once. */
+ * opening its seller view. A running auction's price and number of bids follow the live feed,
+ * and its closure changes the row in place and reads the list again. A deleted listing leaves
+ * the list at once, and a later read cannot bring it back. */
 export function MyListings() {
   const t = useTranslations("my_listings");
-  const loaded = useMyItems(getMyListings);
+  const { result, auctions, connection, stale } = useLiveMyItems({
+    load: getMyListings,
+    listingOf: listingOfOwn,
+    rereadOn: ["auction.closed"],
+  });
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
-  if (loaded === null) return null;
-  if ("problem" in loaded) return <ProblemMessage problem={loaded.problem} />;
-  const listings = loaded.items.filter((listing) => !deletedIds.includes(listing.id));
+  if (result === null) return null;
+  if ("problem" in result) return <ProblemMessage problem={result.problem} />;
+  const listings = result.items.filter((listing) => !deletedIds.includes(listing.id));
   if (listings.length === 0) {
     return (
       <EmptyItems>
@@ -52,14 +68,19 @@ export function MyListings() {
     );
   }
   return (
-    <ul className="flex flex-col gap-2">
-      {listings.map((listing) => (
-        <MyListingRow
-          key={listing.id}
-          listing={listing}
-          onDeleted={(listingId) => setDeletedIds((ids) => [...ids, listingId])}
-        />
-      ))}
-    </ul>
+    <>
+      <LiveFiguresNotice connection={connection} stale={stale} />
+      <ul className="flex flex-col gap-2">
+        {listings.map((listing) => (
+          <MyListingRow
+            key={listing.id}
+            listing={listing}
+            figures={auctions.figures.get(listing.id) ?? listing}
+            pulseKey={auctions.pulseKeys.get(listing.id) ?? 0}
+            onDeleted={(listingId) => setDeletedIds((ids) => [...ids, listingId])}
+          />
+        ))}
+      </ul>
+    </>
   );
 }

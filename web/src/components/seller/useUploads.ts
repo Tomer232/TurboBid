@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useHoldNewListings } from "@/components/announcements/AnnouncementsProvider";
 import { problemOf } from "@/lib/api/request";
 import type { Problem } from "@/lib/api/types";
 import { fileProblem, type FileRules } from "@/lib/file-rules";
@@ -48,7 +49,8 @@ function reconcileRows<Item extends { id: string }>(
 }
 
 /** W-3, AC-22: each file uploads with its own progress and error. Reconciled targets update
- * the owner snapshot on each write, so their local rows only supply receipt and error state. */
+ * the owner snapshot on each write, so their local rows only supply receipt and error state.
+ * NEW-2: new-listing banners wait while a file is on its way and return as one summary. */
 export function useUploads<Item extends { id: string }>(
   items: Item[],
   target: UploadTarget<Item>,
@@ -101,5 +103,6 @@ export function useUploads<Item extends { id: string }>(
     setRows((current) => current.filter((candidate) => candidate.key !== row.key));
   }
 
+  useHoldNewListings(rows.some((row) => row.progress !== null));
   return { rows: reconcile ? reconcileRows(rows, items) : rows, add, remove };
 }

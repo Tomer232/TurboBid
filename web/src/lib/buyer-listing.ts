@@ -30,8 +30,20 @@ export function buyerModelName({ make, model }: ReturnType<typeof buyerCarFields
   return `${make} ${model}`;
 }
 
+/** The fields a buyer-facing name is built from. */
+export type ListingTitleFields = Pick<ListingOut, "car" | "title" | "title_source">;
+
+/** 059E AT-3, AT-6: the one buyer-facing name for gallery, detail, search, masthead, questions
+ * and share metadata. An automatic or edited title is shown as stored; a legacy one keeps
+ * spec 026's name. Each language is judged on its own. */
+export function buyerListingTitle(listing: ListingTitleFields, locale: Locale): string | null {
+  const source = listing.title_source?.[locale] ?? "legacy";
+  if (source === "legacy") return legacyListingTitle(listing, locale);
+  return cleanText(listing.title[locale]) || legacyListingTitle(listing, locale);
+}
+
 /** Spec 026 (CD-2, HM-5, CP-1): derive the buyer title from the existing snapshot. */
-export function buyerListingTitle({ car, title }: Pick<ListingOut, "car" | "title">, locale: Locale): string | null {
+function legacyListingTitle({ car, title }: ListingTitleFields, locale: Locale): string | null {
   if (isPersonalImport(car)) return inPageLanguage(locale, title.he, title.en);
 
   const fields = buyerCarFields(car);

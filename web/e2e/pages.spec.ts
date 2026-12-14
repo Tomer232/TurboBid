@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { LISTING_IDS } from "../test/fixtures.mjs";
-import { BUYER_ACCOUNT, LOCALES, openBadgeRows, PAGES, resetApi, signIn } from "./helpers";
+import { BUYER_ACCOUNT, LOCALES, openBadgeRows, PAGES, resetApi, signIn, signUpNewBidder, waitForSteadyColours } from "./helpers";
 
 test.beforeEach(async ({ request }) => {
   await resetApi(request);
@@ -82,6 +82,7 @@ test.describe("AC-17: accessibility", () => {
       test(`axe finds nothing serious on /${locale}${path}`, async ({ page }) => {
         await page.goto(`/${locale}${path}`);
         await openEveryPanel(page);
+        await waitForSteadyColours(page);
         const results = await new AxeBuilder({ page }).analyze();
         const serious = results.violations.filter((violation) =>
           ["serious", "critical"].includes(violation.impact ?? ""),
@@ -91,8 +92,9 @@ test.describe("AC-17: accessibility", () => {
     }
   }
 
-  test("a bid can be placed with the keyboard alone", async ({ page }) => {
-    await signIn(page, BUYER_ACCOUNT, "en", `/listings/${LISTING_IDS.live}`);
+  test("a bid can be placed with the keyboard alone", async ({ page, request }) => {
+    // 056 Demo G: the fixtures' buyer leads this car, and the leader cannot bid.
+    await signIn(page, await signUpNewBidder(request), "en", `/listings/${LISTING_IDS.live}`);
     const placeBid = page.getByRole("button", { name: "Place bid" });
     await expect(placeBid).toBeVisible();
     for (let presses = 0; presses < 60 && !(await placeBid.evaluate((button) => button === document.activeElement)); presses++) {

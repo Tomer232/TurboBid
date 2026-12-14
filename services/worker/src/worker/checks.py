@@ -319,6 +319,13 @@ def _failure_of_checks(
     block, followed by a stored card."""
     try:
         _read_uploaded_documents(listing, check_attempt, listings, agent)
+        # 056 J2: a licence read in this check can change the review's evidence; only an
+        # accepted gallery of the current evidence goes live.
+        with logged_step("gallery_review", listing.id):
+            gallery = listings.review_gallery(listing.id, None, check_attempt)
+        if not gallery.ready:
+            code = gallery.code or "photo_review_pending"
+            return _reason(code, {"photo_ids": list(gallery.photo_ids)})
         evaluation = _evaluate(listing.id, listings, check_attempt, review_colour=True)
         if evaluation.blocked is not None:
             _log_block(evaluation.blocked, listing.id)
@@ -468,6 +475,21 @@ def refresh_after_seller_answer(
         return
     with _rejections_logged(listing.id):
         _refresh_badges(listing.id, listings, agent)
+
+
+def review_gallery_revision(listing_id: str, revision: str, listings: ListingClient) -> None:
+    """056 J2: one review of a settled gallery revision. A newer revision has its own
+    event, so a superseded one is dropped."""
+    gate = listings.review_gallery(listing_id, revision)
+    log.info(
+        "gallery review delivered",
+        extra={
+            "listing_id": listing_id,
+            "ready": gate.ready,
+            "code": gate.code,
+            "superseded": gate.superseded,
+        },
+    )
 
 
 def recheck_photos(listing_id: str, listings: ListingClient, agent: AgentClient) -> None:

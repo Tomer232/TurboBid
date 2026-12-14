@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent, type PointerEvent } from "react";
 import type { BadgeName } from "@/lib/api/types";
 
 // RV-4: how long each car stays before the next one.
@@ -23,6 +23,7 @@ function prefersReducedMotion(): boolean {
 export interface HoldHandlers {
   onPointerEnter: () => void;
   onPointerLeave: () => void;
+  onPointerUp: (event: PointerEvent<HTMLElement>) => void;
   onFocus: (event: FocusEvent<HTMLElement>) => void;
   onBlur: (event: FocusEvent<HTMLElement>) => void;
 }
@@ -109,6 +110,11 @@ export function useCarousel(ids: string[], initialPosition: number | (() => numb
     holdHandlers: {
       onPointerEnter: () => setPointedAt(true),
       onPointerLeave: () => setPointedAt(false),
+      // A lifted finger points at nothing. Releasing here, not at the leave that follows, takes
+      // effect before the tap's click: React commits a pointerup at once, a pointerleave later.
+      onPointerUp: (event) => {
+        if (event.pointerType === "touch") setPointedAt(false);
+      },
       onFocus: (event) => {
         focusArea.current = event.currentTarget;
         setFocused(true);

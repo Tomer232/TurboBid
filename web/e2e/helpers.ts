@@ -44,6 +44,8 @@ interface ApiSetup {
   endingSoonHasEmptyOwnershipWindow?: boolean;
   sellerComplete?: boolean;
   audiListing?: boolean;
+  /** 059E: with `audiListing`, the Audi's title is stored as its automatic one. */
+  automaticAudiTitle?: boolean;
   hybridListing?: boolean;
   /** No live car at all. */
   noLive?: boolean;
@@ -53,6 +55,17 @@ interface ApiSetup {
   listingLimit?: number;
   /** Spec 051: the live car's disclosure case (see the mock API's `disclosureState`). */
   disclosure?: "audi" | "actions" | "retained" | "current" | "undated";
+  /** 056 Demo B: Google sign-in is configured; off by default, as without GOOGLE_CLIENT_ID. */
+  google?: boolean;
+  /** 056 Demo B: the session check answers 503. */
+  sessionDown?: boolean;
+  /** 056 Demo B: the session check's `X-Google-Sign-In` value as sent, or none with null;
+   * left out, it follows `google`. */
+  googleHeader?: string | null;
+  /** 056J2: the owner's gallery review, faked from file names (see the mock API). */
+  galleryReview?: boolean;
+  /** 056J2: that many reviews end unavailable, as a provider outage would. */
+  galleryOutages?: number;
 }
 
 /** Restores the mock API's fixtures, changed as `setup` asks. */
@@ -73,6 +86,18 @@ export async function languageCalls(request: APIRequestContext): Promise<{ local
   return (await request.get(`${MOCK_API_URL}/__calls`)).json();
 }
 
+/** 056J2: model calls, retries and promotions of each listing's gallery since the last reset. */
+export async function galleryStats(
+  request: APIRequestContext,
+): Promise<Record<string, { model_calls: number; retries: number; duplicate_retries: number; promotions: number }>> {
+  return (await request.get(`${MOCK_API_URL}/__gallery`)).json();
+}
+
+/** 056 Demo B, 056J2: closes a live car as if its auction ended. */
+export async function closeListing(request: APIRequestContext, id: string): Promise<void> {
+  await request.post(`${MOCK_API_URL}/__close_listing`, { data: { id } });
+}
+
 /** Every bid request the mock API received since the last reset, accepted or not. */
 /** Spec 059 B3: every listing GET the mock API answered since the last reset, with its query. */
 export async function listingReads(request: APIRequestContext): Promise<string[]> {
@@ -81,6 +106,21 @@ export async function listingReads(request: APIRequestContext): Promise<string[]
 
 export async function bidCalls(request: APIRequestContext): Promise<{ listing_id: string; amount: number }[]> {
   return (await request.get(`${MOCK_API_URL}/__bid_calls`)).json();
+}
+
+/** 056 Demo G: a buyer with no bid yet. The fixtures' buyer already holds the live car's high
+ * bid, and the leader cannot bid again. */
+export const NEW_BIDDER = {
+  display_name: "Noa Bidder",
+  email: "noa.bidder@example.test",
+  password: "noa-bidder-password",
+  locale: "en",
+} as const;
+
+export async function signUpNewBidder(request: APIRequestContext): Promise<typeof NEW_BIDDER> {
+  const response = await request.post(`${MOCK_API_URL}/api/v1/users`, { data: NEW_BIDDER });
+  expect(response.status()).toBe(201);
+  return NEW_BIDDER;
 }
 
 export async function signIn(
@@ -104,7 +144,12 @@ export async function submitSignIn(page: Page, account: Pick<Account, "email" | 
 
 /** A signed-in page in a given locale, once its data has arrived. Sign-in moves the user to
  * the account's language, so the page is opened again in the one asked for. */
-export async function openSignedIn(page: Page, account: Account, locale: string, path: string) {
+export async function openSignedIn(
+  page: Page,
+  account: Pick<Account, "email" | "password" | "display_name">,
+  locale: string,
+  path: string,
+) {
   await signIn(page, account, locale);
   await page.goto(`/${locale}${path}`);
   await page.waitForLoadState("networkidle");
@@ -115,6 +160,22 @@ export async function openSignedIn(page: Page, account: Account, locale: string,
 export async function openBadgeRows(page: Page): Promise<void> {
   const closed = page.locator('button[data-badge][aria-expanded="false"]');
   while ((await closed.count()) > 0) await closed.first().click();
+}
+
+/** AC-17: axe measures colours as drawn at that instant. The chat bar's send button arrives
+ * disabled in the server's HTML and is enabled once the page hydrates; its 150 ms colour
+ * transition passes frames near 2.6:1. Wait until the bar can send and colour changes end. */
+export async function waitForSteadyColours(page: Page): Promise<void> {
+  const send = page.locator('#chat-bar button[type="submit"]');
+  if ((await send.count()) > 0) await expect(send).toBeEnabled();
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
 }
 
 // A message key as it would show if a string were missing: `section.key`.

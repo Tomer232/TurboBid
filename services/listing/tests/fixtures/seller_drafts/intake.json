@@ -1,0 +1,79 @@
+{
+  "kind": "intake",
+  "id": "7f3c2a10-5b6e-4c1d-9a8f-0e2d4b6c8a01",
+  "revision": 2,
+  "state": "open",
+  "car": {
+    "make_code": "413",
+    "make_he": "טויוטה יפן",
+    "make_en": "Toyota",
+    "model_code": "1092",
+    "model_he": "ZRE211L",
+    "model_type": "P",
+    "commercial_name": "COROLLA",
+    "trim": "SUN",
+    "year": 2019,
+    "colour_he": "לבן",
+    "fuel_he": "בנזין",
+    "fuel": "petrol",
+    "owner_type_he": "פרטי",
+    "owner_type": "private",
+    "last_test_date": "2025-05-10",
+    "test_valid_until": "2026-05-09",
+    "first_registration": "2019-04",
+    "tyre_front": null,
+    "tyre_rear": null,
+    "engine_model": null,
+    "owners": [],
+    "owner_count": 0,
+    "last_test_km": 60000,
+    "never_tested": false,
+    "original_use": null,
+    "original_use_he": null,
+    "change_flags": {
+      "structural_change": null,
+      "lpg_added": null,
+      "colour_changed": null,
+      "tyre_changed": null
+    },
+    "recalls": [],
+    "list_price": null,
+    "specs": null,
+    "missing_joins": [
+      "model_specs",
+      "list_prices"
+    ],
+    "has_registry_history": true,
+    "needs_odometer_photo": false,
+    "data_date": "2026-12-01",
+    "stale": true
+  },
+  "title": {
+    "he": "Toyota COROLLA 2019",
+    "en": "Toyota COROLLA 2019"
+  },
+  "title_source": {
+    "he": "automatic",
+    "en": "automatic"
+  },
+  "title_automatic": {
+    "he": "Toyota COROLLA 2019",
+    "en": "Toyota COROLLA 2019"
+  },
+  "terms": {
+    "mileage": 70000
+  },
+  "description": null,
+  "deferred_steps": [
+    "photos"
+  ],
+  "missing": [
+    "starting_price",
+    "duration"
+  ],
+  "next_step": "starting_price",
+  "files": [],
+  "created_at": "2026-12-14T08:00:00Z",
+  "saved_at": "2026-12-14T08:05:00Z",
+  "server_time": "2026-12-14T08:05:00Z"
+}

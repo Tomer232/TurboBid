@@ -16,7 +16,6 @@ from agent import (
     INTERNAL_PREFIX,
     SERVICE_NAME,
     answers,
-    colour_review,
     document_reading,
     document_text,
     documents,
@@ -26,6 +25,7 @@ from agent import (
     listing_removal,
     listing_text,
     model_stats,
+    photo_review,
     retrieval,
     sell,
     transcription,
@@ -139,7 +139,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(find_filters.router, prefix=INTERNAL_PREFIX)
     app.include_router(listing_text.router, prefix=INTERNAL_PREFIX)
     app.include_router(sell.router, prefix=INTERNAL_PREFIX)
-    app.include_router(colour_review.router, prefix=INTERNAL_PREFIX)
+    app.include_router(photo_review.router, prefix=INTERNAL_PREFIX)
     app.include_router(translation.router, prefix=INTERNAL_PREFIX)
 
     logging.getLogger("agent").info("app created")

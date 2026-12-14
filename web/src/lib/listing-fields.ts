@@ -5,7 +5,6 @@ import { MAXIMUM_RESERVE_PRICE, MAXIMUM_STARTING_PRICE, MINIMUM_STARTING_PRICE }
  * client checks them before sending (NF-28); the server checks them again and wins. */
 const MILEAGE = { min: 0, max: 999_999 };
 const PRICE = { min: 1, max: 1_000_000_000 };
-const TITLE = { min: 5, max: 120 };
 const DESCRIPTION_MAX = 5000;
 
 const MINUTE_MS = 60 * 1000;
@@ -26,19 +25,12 @@ export interface ListingFields {
   duration: Duration;
   /** A `datetime-local` value, in the seller's own time zone; used when `duration` is `custom`. */
   custom_ends_at: string;
-  title: LocalizedText;
+  /** 059E: optional. The title is not typed here: listing-service supplies it. */
   description: LocalizedText;
 }
 
-/** A field the form can show a problem on. `title` alone means no title in either language. */
-export type FieldName =
-  | "mileage"
-  | "starting_price"
-  | "reserve_price"
-  | "custom_ends_at"
-  | "title"
-  | `title.${Language}`
-  | `description.${Language}`;
+/** A field the form can show a problem on. */
+export type FieldName = "mileage" | "starting_price" | "reserve_price" | "custom_ends_at" | `description.${Language}`;
 
 /** Per field, the `field_errors` catalogue key of its problem. */
 export type FieldProblems = Partial<Record<FieldName, string>>;
@@ -53,7 +45,6 @@ export function emptyFields(registryKm: number | null): ListingFields {
     reserve_price: "",
     duration: "7d",
     custom_ends_at: "",
-    title: NO_TEXT,
     description: NO_TEXT,
   };
 }
@@ -106,13 +97,10 @@ function customEndProblem(local: string, nowMs: number): string | null {
   return ahead < CUSTOM_END.minAheadMs || ahead > CUSTOM_END.maxAheadMs ? "custom_end_out_of_range" : null;
 }
 
-/** LS-6: a title in at least one language; each language that has one within the limits. */
-function textProblems(title: LocalizedText, description: LocalizedText): FieldProblems {
+/** LS-6: each language's description within the limit; both may be empty. */
+function descriptionProblems(description: LocalizedText): FieldProblems {
   const problems: FieldProblems = {};
-  if (title.he.trim() === "" && title.en.trim() === "") problems.title = "missing";
   for (const language of LANGUAGES) {
-    const titleProblem = title[language] === "" ? null : lengthProblem(title[language], TITLE);
-    if (titleProblem) problems[`title.${language}`] = titleProblem;
     const descriptionProblem = lengthProblem(description[language], { min: 0, max: DESCRIPTION_MAX });
     if (descriptionProblem) problems[`description.${language}`] = descriptionProblem;
   }
@@ -134,7 +122,7 @@ export function listingFieldProblems(fields: ListingFields, registryKm: number |
     const customEnd = customEndProblem(fields.custom_ends_at, nowMs);
     if (customEnd) problems.custom_ends_at = customEnd;
   }
-  return { ...problems, ...textProblems(fields.title, fields.description) };
+  return { ...problems, ...descriptionProblems(fields.description) };
 }
 
 /** The `datetime-local` value of a moment, in the browser's time zone. */
@@ -156,7 +144,8 @@ function filledLanguages(text: LocalizedText): LocalizedTextIn {
   return Object.fromEntries(LANGUAGES.filter((language) => text[language].trim() !== "").map((language) => [language, text[language]]));
 }
 
-/** The body of `POST /listings` for fields that passed `listingFieldProblems`. */
+/** The body of `POST /listings` for fields that passed `listingFieldProblems`. 059E: no title,
+ * so listing-service gives the listing its automatic one. */
 export function createRequest(plate: string, fields: ListingFields): ListingCreateIn {
   return {
     plate,
@@ -165,7 +154,6 @@ export function createRequest(plate: string, fields: ListingFields): ListingCrea
     reserve_price: fields.reserve_price.trim() === "" ? null : Number(fields.reserve_price),
     duration: fields.duration,
     custom_ends_at: fields.duration === "custom" ? new Date(fields.custom_ends_at).toISOString() : null,
-    title: filledLanguages(fields.title),
     description: filledLanguages(fields.description),
   };
 }

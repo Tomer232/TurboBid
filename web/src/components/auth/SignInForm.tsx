@@ -7,11 +7,19 @@ import { TextField } from "@/components/form/TextField";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { signIn } from "@/lib/api/listing-browser";
-import { useAuthSubmit } from "./useAuthSubmit";
+import type { UserOut } from "@/lib/api/types";
+import { useAuthSubmit, useFinishSignIn } from "./useAuthSubmit";
 
-export function SignInForm({ nextPath }: { nextPath: string }) {
+interface SignInFormProps {
+  nextPath: string;
+  /** Replaces the usual move to `nextPath`, for the page's offer to link Google. */
+  onSignedIn?: (user: UserOut) => void;
+}
+
+export function SignInForm({ nextPath, onSignedIn }: SignInFormProps) {
   const t = useTranslations("auth");
-  const { submit, pending, problem, fieldError } = useAuthSubmit(nextPath);
+  const finish = useFinishSignIn(nextPath);
+  const { submit, pending, problem, fieldError } = useAuthSubmit(onSignedIn ?? finish);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

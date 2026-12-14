@@ -758,6 +758,193 @@
         "title": "DroppedFilter",
         "type": "object"
       },
+      "ExpectedVehicle": {
+        "additionalProperties": false,
+        "description": "Registry facts, normalised by listing-service. A missing fact is null, never guessed.",
+        "properties": {
+          "licence_paint": {
+            "anyOf": [
+              {
+                "enum": [
+                  "beige",
+                  "black",
+                  "blue",
+                  "bronze",
+                  "brown",
+                  "dark beige",
+                  "dark black",
+                  "dark blue",
+                  "dark bronze",
+                  "dark brown",
+                  "dark gold",
+                  "dark green",
+                  "dark grey",
+                  "dark orange",
+                  "dark pink",
+                  "dark purple",
+                  "dark red",
+                  "dark silver",
+                  "dark turquoise",
+                  "dark white",
+                  "dark yellow",
+                  "gold",
+                  "green",
+                  "grey",
+                  "ivory white",
+                  "light beige",
+                  "light black",
+                  "light blue",
+                  "light bronze",
+                  "light brown",
+                  "light gold",
+                  "light green",
+                  "light grey",
+                  "light orange",
+                  "light pink",
+                  "light purple",
+                  "light red",
+                  "light silver",
+                  "light turquoise",
+                  "light white",
+                  "light yellow",
+                  "orange",
+                  "pink",
+                  "purple",
+                  "red",
+                  "silver",
+                  "turquoise",
+                  "white",
+                  "yellow"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence Paint"
+          },
+          "make": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9 \\-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Make"
+          },
+          "model_family": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9][a-z0-9 \\-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Family"
+          },
+          "official_colour_change": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Official Colour Change"
+          },
+          "paint": {
+            "anyOf": [
+              {
+                "enum": [
+                  "beige",
+                  "black",
+                  "blue",
+                  "bronze",
+                  "brown",
+                  "dark beige",
+                  "dark black",
+                  "dark blue",
+                  "dark bronze",
+                  "dark brown",
+                  "dark gold",
+                  "dark green",
+                  "dark grey",
+                  "dark orange",
+                  "dark pink",
+                  "dark purple",
+                  "dark red",
+                  "dark silver",
+                  "dark turquoise",
+                  "dark white",
+                  "dark yellow",
+                  "gold",
+                  "green",
+                  "grey",
+                  "ivory white",
+                  "light beige",
+                  "light black",
+                  "light blue",
+                  "light bronze",
+                  "light brown",
+                  "light gold",
+                  "light green",
+                  "light grey",
+                  "light orange",
+                  "light pink",
+                  "light purple",
+                  "light red",
+                  "light silver",
+                  "light turquoise",
+                  "light white",
+                  "light yellow",
+                  "orange",
+                  "pink",
+                  "purple",
+                  "red",
+                  "silver",
+                  "turquoise",
+                  "white",
+                  "yellow"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paint"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "make",
+          "model_family",
+          "year",
+          "paint",
+          "official_colour_change"
+        ],
+        "title": "ExpectedVehicle",
+        "type": "object"
+      },
       "FactIn": {
         "additionalProperties": false,
         "description": "A fact a buyer may see (008a QA-6): never an unverified one.",
@@ -887,6 +1074,48 @@
         ],
         "title": "FactSource",
         "type": "string"
+      },
+      "FieldChecks": {
+        "additionalProperties": false,
+        "properties": {
+          "make": {
+            "enum": [
+              "match",
+              "conflict",
+              "unknown",
+              "not_visible"
+            ],
+            "title": "Make",
+            "type": "string"
+          },
+          "model": {
+            "enum": [
+              "match",
+              "conflict",
+              "unknown",
+              "not_visible"
+            ],
+            "title": "Model",
+            "type": "string"
+          },
+          "paint": {
+            "enum": [
+              "match",
+              "conflict",
+              "unknown",
+              "not_visible"
+            ],
+            "title": "Paint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "make",
+          "model",
+          "paint"
+        ],
+        "title": "FieldChecks",
+        "type": "object"
       },
       "FieldError": {
         "properties": {
@@ -1338,6 +1567,10 @@
       "FindFiltersIn": {
         "additionalProperties": false,
         "properties": {
+          "purpose": {
+            "$ref": "#/components/schemas/FindPurpose",
+            "default": "search"
+          },
           "text": {
             "maxLength": 500,
             "minLength": 1,
@@ -1572,6 +1805,15 @@
         "title": "FindPreferences",
         "type": "object"
       },
+      "FindPurpose": {
+        "description": "056I: what the words are parsed for. A `watch` parse keeps no words: none reach\nLangfuse, the shared parse cache or the logs.",
+        "enum": [
+          "search",
+          "watch"
+        ],
+        "title": "FindPurpose",
+        "type": "string"
+      },
       "Fuel": {
         "description": "The same values as listing-service's `Fuel`.",
         "enum": [
@@ -1584,6 +1826,165 @@
         ],
         "title": "Fuel",
         "type": "string"
+      },
+      "GalleryPhoto": {
+        "additionalProperties": false,
+        "properties": {
+          "content_type": {
+            "enum": [
+              "image/jpeg",
+              "image/png"
+            ],
+            "title": "Content Type",
+            "type": "string"
+          },
+          "key": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "photo_id": {
+            "format": "uuid",
+            "title": "Photo Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "content_type",
+          "photo_id"
+        ],
+        "title": "GalleryPhoto",
+        "type": "object"
+      },
+      "GalleryReviewIn": {
+        "additionalProperties": false,
+        "properties": {
+          "bucket": {
+            "maxLength": 63,
+            "minLength": 1,
+            "title": "Bucket",
+            "type": "string"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
+          },
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/GalleryPhoto"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Photos",
+            "type": "array"
+          },
+          "registry": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registry"
+          },
+          "review_revision": {
+            "pattern": "^[A-Za-z0-9._:\\-]{1,128}$",
+            "title": "Review Revision",
+            "type": "string"
+          },
+          "vehicle": {
+            "$ref": "#/components/schemas/ExpectedVehicle"
+          },
+          "version": {
+            "const": 2,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "review_revision",
+          "bucket",
+          "photos",
+          "vehicle",
+          "licence",
+          "registry"
+        ],
+        "title": "GalleryReviewIn",
+        "type": "object"
+      },
+      "GalleryReviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "limitations": {
+            "items": {
+              "enum": [
+                "registry_make_missing",
+                "registry_model_missing",
+                "registry_paint_missing",
+                "colour_change_recorded"
+              ],
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "paint_evidence": {
+            "$ref": "#/components/schemas/ColourReviewOut"
+          },
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoReview"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Photos",
+            "type": "array"
+          },
+          "reference_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Reference Ids",
+            "type": "array"
+          },
+          "review_revision": {
+            "pattern": "^[A-Za-z0-9._:\\-]{1,128}$",
+            "title": "Review Revision",
+            "type": "string"
+          },
+          "version": {
+            "const": 2,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "review_revision",
+          "reference_ids",
+          "photos",
+          "limitations",
+          "paint_evidence"
+        ],
+        "title": "GalleryReviewOut",
+        "type": "object"
       },
       "Gearbox": {
         "enum": [
@@ -2325,6 +2726,104 @@
         "title": "ModelStatsStored",
         "type": "object"
       },
+      "ObservedVehicle": {
+        "additionalProperties": false,
+        "properties": {
+          "make": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9 .\\-]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Make"
+          },
+          "model_family": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9 .\\-]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Family"
+          },
+          "paint": {
+            "anyOf": [
+              {
+                "enum": [
+                  "beige",
+                  "black",
+                  "blue",
+                  "bronze",
+                  "brown",
+                  "dark beige",
+                  "dark black",
+                  "dark blue",
+                  "dark bronze",
+                  "dark brown",
+                  "dark gold",
+                  "dark green",
+                  "dark grey",
+                  "dark orange",
+                  "dark pink",
+                  "dark purple",
+                  "dark red",
+                  "dark silver",
+                  "dark turquoise",
+                  "dark white",
+                  "dark yellow",
+                  "gold",
+                  "green",
+                  "grey",
+                  "ivory white",
+                  "light beige",
+                  "light black",
+                  "light blue",
+                  "light bronze",
+                  "light brown",
+                  "light gold",
+                  "light green",
+                  "light grey",
+                  "light orange",
+                  "light pink",
+                  "light purple",
+                  "light red",
+                  "light silver",
+                  "light turquoise",
+                  "light white",
+                  "light yellow",
+                  "orange",
+                  "pink",
+                  "purple",
+                  "red",
+                  "silver",
+                  "turquoise",
+                  "white",
+                  "yellow"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paint"
+          }
+        },
+        "required": [
+          "make",
+          "model_family",
+          "paint"
+        ],
+        "title": "ObservedVehicle",
+        "type": "object"
+      },
       "PairJudgements": {
         "additionalProperties": false,
         "properties": {
@@ -2364,6 +2863,127 @@
         "title": "PairJudgements",
         "type": "object"
       },
+      "PhotoReview": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "none",
+              "replace",
+              "retake",
+              "add_reference"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "accepted",
+              "needs_reference",
+              "unclear",
+              "rejected"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/FieldChecks"
+          },
+          "main_vehicle_count": {
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Main Vehicle Count",
+            "type": "integer"
+          },
+          "observed": {
+            "$ref": "#/components/schemas/ObservedVehicle"
+          },
+          "photo_id": {
+            "format": "uuid",
+            "title": "Photo Id",
+            "type": "string"
+          },
+          "plate": {
+            "$ref": "#/components/schemas/PlateReading"
+          },
+          "plate_required": {
+            "title": "Plate Required",
+            "type": "boolean"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "non_vehicle_content",
+                "screenshot_or_document",
+                "unclear_subject",
+                "poor_image",
+                "multiple_vehicles",
+                "make_conflict",
+                "model_conflict",
+                "paint_conflict",
+                "colour_change_review",
+                "insufficient_support",
+                "reference_required",
+                "no_connecting_evidence",
+                "contradictory_cues",
+                "plate_check_required",
+                "image_unreadable",
+                "plate_conflict"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Reasons",
+            "type": "array"
+          },
+          "role": {
+            "enum": [
+              "reference",
+              "exterior",
+              "detail",
+              "none"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "shot_type": {
+            "enum": [
+              "exterior",
+              "vehicle_detail",
+              "interior",
+              "non_vehicle",
+              "document_or_screenshot",
+              "unclear"
+            ],
+            "title": "Shot Type",
+            "type": "string"
+          },
+          "supported_by": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Supported By",
+            "type": "array"
+          }
+        },
+        "required": [
+          "photo_id",
+          "decision",
+          "role",
+          "shot_type",
+          "main_vehicle_count",
+          "observed",
+          "fields",
+          "plate",
+          "plate_required",
+          "supported_by",
+          "reasons",
+          "action"
+        ],
+        "title": "PhotoReview",
+        "type": "object"
+      },
       "PlatePhotoOut": {
         "properties": {
           "plate": {
@@ -2388,6 +3008,38 @@
           "seen"
         ],
         "title": "PlatePhotoOut",
+        "type": "object"
+      },
+      "PlateReading": {
+        "additionalProperties": false,
+        "properties": {
+          "digits": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{5,8}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digits"
+          },
+          "visibility": {
+            "enum": [
+              "readable",
+              "partial",
+              "not_visible"
+            ],
+            "title": "Visibility",
+            "type": "string"
+          }
+        },
+        "required": [
+          "visibility",
+          "digits"
+        ],
+        "title": "PlateReading",
         "type": "object"
       },
       "PlateSeen": {
@@ -3901,12 +4553,21 @@
     },
     "/internal/v1/photos/review": {
       "post": {
+        "description": "Version 1: one aggregate paint observation. Version 2 (`\"version\": 2`): the same\nobservation plus one decision per photo ID, from the same single generation.",
         "operationId": "review_colour_internal_v1_photos_review_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ColourReviewIn"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ColourReviewIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/GalleryReviewIn"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },
@@ -3917,7 +4578,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ColourReviewOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ColourReviewOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GalleryReviewOut"
+                    }
+                  ],
+                  "title": "Response Review Colour Internal V1 Photos Review Post"
                 }
               }
             },

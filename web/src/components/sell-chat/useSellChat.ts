@@ -155,6 +155,14 @@ export function useSellChat() {
     setListing(draft);
   }
 
+  /** 059E AT-5, E3: a title saved or restored in the preview. Only the title of the draft it
+   * was saved for changes: after a reset or with another draft open the answer is dropped, and
+   * values the chat saved meanwhile stay. */
+  function retitled(draft: SellerListingOut) {
+    const { title, title_source, title_automatic } = draft;
+    setListing((current) => (current?.id === draft.id ? { ...current, title, title_source, title_automatic } : current));
+  }
+
   function reset() {
     photoUrls.current.forEach((url) => URL.revokeObjectURL(url));
     photoUrls.current = [];
@@ -167,7 +175,7 @@ export function useSellChat() {
 
   return {
     entries, turn, listing, pending, files, documentTarget, setDocumentTarget,
-    sendMessage, sendPhoto, chooseDuration, created, saved, reset,
+    sendMessage, sendPhoto, chooseDuration, created, saved, retitled, reset,
   };
 }
 

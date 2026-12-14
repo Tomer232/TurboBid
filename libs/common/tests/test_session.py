@@ -49,3 +49,20 @@ def test_nf22_secret_required():
         SessionCodec("")
     with pytest.raises(SettingsError):
         SessionCodec("short")
+
+
+@pytest.mark.parametrize(
+    "segment_to_replace",
+    ["payload", "signature"],
+)
+def test_ac5_non_ascii_segment_rejected(segment_to_replace: str):
+    """AC-5: a non-ASCII payload or signature is an invalid session, not an error."""
+    codec = SessionCodec(SECRET)
+    token, _ = codec.issue(uuid.uuid4(), now=1_000_000)
+    version, payload, signature = token.split(".")
+    if segment_to_replace == "payload":
+        malformed = f"{version}.{payload}é.{signature}"
+    else:
+        malformed = f"{version}.{payload}.{signature[:-1]}ש"
+    assert codec.verify(malformed, now=1_000_001) is None
+    assert codec.verify(token, now=1_000_001) is not None

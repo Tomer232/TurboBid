@@ -24,6 +24,7 @@ from pydantic import (
 from pydantic.json_schema import SkipJsonSchema
 from tb_common.colour_review import ColourCheckOut
 
+from listing.auction_rules import MAXIMUM_BID
 from listing.models import BodyType, DriveTechnology, Fuel, Gearbox
 from listing.registry import LookupOutcome, normalize_plate
 from listing.registry_sources import DRIVE_TECHNOLOGY_FROM_HE
@@ -38,8 +39,21 @@ OutcomeCode = Literal["sold", "reserve_not_met", "no_bids"]
 Mileage = Annotated[StrictInt, Field(ge=0, le=999_999)]
 Price = Annotated[StrictInt, Field(ge=1, le=1_000_000_000)]
 TITLE_MIN_LENGTH = 5
+TITLE_MAX_LENGTH = 120
 TitleText = Annotated[
-    StrictStr, Field(max_length=120, description=f"Empty, or {TITLE_MIN_LENGTH} to 120 characters")
+    StrictStr,
+    Field(
+        max_length=TITLE_MAX_LENGTH,
+        description=f"Empty, or {TITLE_MIN_LENGTH} to {TITLE_MAX_LENGTH} characters",
+    ),
+]
+TitleOverrideText = Annotated[
+    StrictStr,
+    Field(
+        min_length=TITLE_MIN_LENGTH,
+        max_length=TITLE_MAX_LENGTH,
+        description=f"{TITLE_MIN_LENGTH} to {TITLE_MAX_LENGTH} characters after trimming",
+    ),
 ]
 Description = Annotated[StrictStr, Field(max_length=5000)]
 
@@ -51,8 +65,20 @@ class RequestModel(BaseModel):
 # ---------- users and sessions ----------
 
 
+EMAIL_MAX_LENGTH = 254
+
+
+def normalized_email(value: str) -> str | None:
+    """An address as accounts store it, trimmed and lower-case, or None if it is not a
+    usable address under the sign-up rules. Google addresses go through the same check."""
+    value = value.strip().lower()
+    if len(value) > EMAIL_MAX_LENGTH or not _EMAIL.match(value):
+        return None
+    return value
+
+
 class SignUpIn(RequestModel):
-    email: Annotated[StrictStr, Field(max_length=254)]
+    email: Annotated[StrictStr, Field(max_length=EMAIL_MAX_LENGTH)]
     display_name: Annotated[StrictStr, Field(min_length=2, max_length=40)]
     password: Annotated[StrictStr, Field(min_length=8, max_length=256)]
     locale: Locale = "he"
@@ -60,10 +86,10 @@ class SignUpIn(RequestModel):
     @field_validator("email")
     @classmethod
     def _email(cls, value: str) -> str:
-        value = value.strip().lower()
-        if not _EMAIL.match(value):
+        email = normalized_email(value)
+        if email is None:
             raise ValueError("invalid_email")
-        return value
+        return email
 
     @field_validator("display_name")
     @classmethod
@@ -91,6 +117,81 @@ class UserOut(BaseModel):
 
 class UserMeOut(UserOut):
     email: str
+
+
+class CurrentSessionOut(BaseModel):
+    """ADR 015: null for a guest. Never carries the guest cookie's value."""
+
+    user: UserOut | None
+
+
+class GoogleChallengeIn(RequestModel):
+    """056 Demo B: start one Google sign-in, or link Google to the signed-in account."""
+
+    locale: Locale
+    purpose: Literal["sign_in", "link"] = "sign_in"
+
+
+class GoogleChallengeOut(BaseModel):
+    challenge_id: uuid.UUID
+    nonce: str = Field(description="Passed to Google; must come back inside the credential")
+    client_id: str
+    expires_at: datetime
+
+
+class GoogleCredentialIn(RequestModel):
+    challenge_id: uuid.UUID
+    credential: Annotated[StrictStr, Field(min_length=1, max_length=4096)]
+    locale: Locale = Field(description="Must be the language the challenge started in")
+
+
+# A return intent's text is what the user typed into a chat bar, held for review.
+IntentText = Annotated[StrictStr, Field(min_length=1, max_length=500)]
+
+
+class SellIntentIn(RequestModel):
+    action: Literal["sell"]
+    locale: Locale
+    text: IntentText
+
+
+class BidIntentIn(RequestModel):
+    action: Literal["bid"]
+    locale: Locale
+    listing_id: uuid.UUID
+    amount: Annotated[StrictInt, Field(ge=1, le=MAXIMUM_BID)]
+
+
+class MessageIntentIn(RequestModel):
+    action: Literal["publish_question", "contact_seller"]
+    locale: Locale
+    listing_id: uuid.UUID
+    text: IntentText
+
+
+ReturnIntentIn = Annotated[
+    SellIntentIn | BidIntentIn | MessageIntentIn, Field(discriminator="action")
+]
+
+
+class ReturnIntentCreatedOut(BaseModel):
+    handle: str = Field(description="Opaque and single-use; only this browser can redeem it")
+    expires_at: datetime
+
+
+class ReturnIntentRedeemIn(RequestModel):
+    handle: Annotated[StrictStr, Field(min_length=1, max_length=64)]
+
+
+class ReturnIntentOut(BaseModel):
+    """The action to put back in front of the user for review. Nothing has been sent."""
+
+    action: Literal["sell", "bid", "publish_question", "contact_seller"]
+    locale: Locale
+    destination: str = Field(description="A path on this site, without the language prefix")
+    listing_id: uuid.UUID | None = None
+    amount: int | None = None
+    text: str | None = None
 
 
 class UserContactOut(BaseModel):
@@ -468,21 +569,57 @@ class LocalizedText(BaseModel):
 
 
 class LocalizedTitleIn(RequestModel):
-    """LS-6: a language left out or empty is a copy of the other; one of them is required."""
+    """LS-6: a language left out or empty is a copy of the other. Sent by clients from before
+    059E, which wrote the title themselves; both languages empty is the same as no title."""
 
     he: TitleText = ""
     en: TitleText = ""
 
     @model_validator(mode="after")
     def _fill_missing_language(self) -> LocalizedTitleIn:
-        if not self.he and not self.en:
-            raise ValueError("title_required")
         for text in (self.he, self.en):
             if text and len(text) < TITLE_MIN_LENGTH:
                 raise ValueError("title_too_short")
         self.he = self.he or self.en
         self.en = self.en or self.he
         return self
+
+    @property
+    def is_blank(self) -> bool:
+        return not self.he.strip() and not self.en.strip()
+
+
+class TitleOverridesIn(RequestModel):
+    """059E AT-4: the seller's own title per language, saved only by Edit title. On PATCH a
+    language left out is unchanged and null restores the automatic title."""
+
+    he: TitleOverrideText | None = None
+    en: TitleOverrideText | None = None
+
+    @field_validator("he", "en", mode="before")
+    @classmethod
+    def _trim(cls, value: Any) -> Any:
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+    def text_for(self, locale: str) -> str | None:
+        return getattr(self, locale)
+
+
+TitleSourceCode = Literal["legacy", "automatic", "manual"]
+
+
+class LocalizedTitleSource(BaseModel):
+    """059E AT-3: where each language's title came from. `legacy` keeps spec 026's display."""
+
+    he: TitleSourceCode = "legacy"
+    en: TitleSourceCode = "legacy"
+
+
+def _reject_conflicting_titles(
+    title: LocalizedTitleIn | None, overrides: TitleOverridesIn | None
+) -> None:
+    if title is not None and not title.is_blank and overrides is not None:
+        raise ValueError("title_conflict")
 
 
 class LocalizedDescriptionIn(RequestModel):
@@ -507,22 +644,38 @@ CustomEnd = Annotated[
 class ListingCreateIn(RequestModel):
     plate: StrictStr
     mileage: Mileage
-    title: LocalizedTitleIn
+    title: LocalizedTitleIn | None = Field(
+        default=None, description="Before 059E only. New clients leave it out (AT-4)"
+    )
+    title_overrides: TitleOverridesIn | None = None
     description: LocalizedDescriptionIn = Field(default_factory=LocalizedDescriptionIn)
     starting_price: Price
     reserve_price: Price | None = None
     duration: DurationCode
     custom_ends_at: CustomEnd | None = None
 
+    @model_validator(mode="after")
+    def _one_kind_of_title(self) -> ListingCreateIn:
+        _reject_conflicting_titles(self.title, self.title_overrides)
+        return self
+
 
 class ListingPatchIn(RequestModel):
     mileage: Mileage | None = None
-    title: LocalizedTitleIn | None = None
+    title: LocalizedTitleIn | None = Field(
+        default=None, description="Before 059E only. New clients send title_overrides (AT-4)"
+    )
+    title_overrides: TitleOverridesIn | None = None
     description: LocalizedDescriptionIn | None = None
     starting_price: Price | None = None
     reserve_price: Price | None = None
     duration: DurationCode | None = None
     custom_ends_at: CustomEnd | None = None
+
+    @model_validator(mode="after")
+    def _one_kind_of_title(self) -> ListingPatchIn:
+        _reject_conflicting_titles(self.title, self.title_overrides)
+        return self
 
 
 class StatusReason(BaseModel):
@@ -569,6 +722,10 @@ class ListingOut(BaseModel):
     )
     mileage: int
     title: LocalizedText
+    title_source: LocalizedTitleSource = Field(
+        default_factory=LocalizedTitleSource,
+        description="059E: legacy titles keep spec 026's display; others show `title` as is",
+    )
     description: LocalizedText
     starting_price: int
     has_reserve: bool
@@ -614,6 +771,9 @@ class SellerListingOut(ListingOut):
     reserve_price: int | None
     status_reason: StatusReason | None
     custom_ends_at: datetime | None = Field(description="Set when duration is `custom` (LS-12)")
+    title_automatic: LocalizedText = Field(
+        description="059E: the title Restore automatic gives each language"
+    )
 
 
 class ListingPage(BaseModel):
@@ -695,6 +855,90 @@ class PhotoOut(PhotoRef):
     content_type: Literal["image/jpeg", "image/png"]
     size_bytes: int
     created_at: datetime
+
+
+GalleryItemStatus = Literal[
+    "queued", "reviewing", "accepted", "needs_reference", "unclear", "rejected", "unavailable"
+]
+GalleryItemRole = Literal["reference", "exterior", "detail", "none"]
+GalleryItemAction = Literal["none", "replace", "retake", "add_reference", "retry"]
+GalleryReason = Literal[
+    "non_vehicle_content",
+    "screenshot_or_document",
+    "unclear_subject",
+    "poor_image",
+    "multiple_vehicles",
+    "make_conflict",
+    "model_conflict",
+    "paint_conflict",
+    "colour_change_review",
+    "insufficient_support",
+    "reference_required",
+    "no_connecting_evidence",
+    "contradictory_cues",
+    "plate_check_required",
+    "image_unreadable",
+    "plate_conflict",
+]
+
+
+class GalleryReviewItem(PhotoRef):
+    """056 J2: one proposed photo and its review, for its seller only."""
+
+    status: GalleryItemStatus
+    role: GalleryItemRole = Field(description="An accepted reference is an exterior")
+    reasons: list[GalleryReason] = Field(description="Empty while queued, reviewing or unavailable")
+    action: GalleryItemAction
+
+
+class GalleryReviewOut(BaseModel):
+    """056 J2: the seller's proposed gallery, in display order, and whether it may go public.
+
+    A live listing's `photos` stay its last accepted public set; this is the proposal."""
+
+    revision: str = Field(
+        min_length=1, description="Identifies the evidence set; stable across a reorder"
+    )
+    order_revision: int = Field(ge=0, description="Send it back with a reorder")
+    ready: bool = Field(
+        description="Every photo accepted, a surviving reference, and an accepted exterior first"
+    )
+    legacy: bool = Field(
+        description="A published gallery from before per-photo review, with no proposal"
+    )
+    items: list[GalleryReviewItem]
+
+
+class GalleryRetryIn(RequestModel):
+    revision: str = Field(min_length=1, max_length=64)
+
+
+class GalleryOrderIn(RequestModel):
+    revision: str = Field(min_length=1, max_length=64)
+    order_revision: int = Field(ge=0)
+    photo_ids: list[uuid.UUID] = Field(min_length=1, max_length=16)
+
+
+class GalleryRunIn(RequestModel):
+    """The worker's review request: the revision its event names, or null for the current
+    gallery during a listing check."""
+
+    revision: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class GalleryGateOut(BaseModel):
+    """Whether the current gallery may go public, and the submit code that blocks it."""
+
+    revision: str | None
+    ready: bool
+    code: str | None
+    photo_ids: list[uuid.UUID]
+
+
+class PhotoUploadOut(PhotoOut):
+    gallery_review: GalleryReviewOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, description="056 J2, when enabled"
+    )
 
 
 class DocumentReceipt(BaseModel):
@@ -1108,6 +1352,9 @@ class SellerListingDetailOut(SellerListingOut):
     )
     badge_actions: list[BadgeActionOut] = Field(
         description="Spec 051c: the seller's private actions, one per gap or contradiction"
+    )
+    gallery_review: GalleryReviewOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, description="056 J2, when enabled"
     )
 
 
@@ -1674,8 +1921,16 @@ class FindClarification(BaseModel):
     choices: list[FindChoice] = Field(description="Explicit answers; may be empty")
 
 
+FindPurpose = Literal["search", "watch"]
+
+
 class FindIn(RequestModel):
     text: Annotated[StrictStr, Field(description="1 to 500 characters after trimming")]
+    purpose: FindPurpose = Field(
+        default="search",
+        description="056I: `watch` reads the words as a new-listing watch: the same parse "
+        "and allowance as a search, but nothing is searched or sold and `results` is empty",
+    )
 
     @field_validator("text")
     @classmethod
@@ -1690,8 +1945,78 @@ class FindResultOut(BaseModel):
 
 FindIntent = Literal["find", "sell"]
 
+WatchRefusal = Literal["ambiguous", "unsupported", "unknown_make", "contradictory", "empty"]
+WholeShekels = Annotated[int, Field(ge=1, description="Whole NIS, inclusive")]
+ModelYear = Annotated[int, Field(ge=1900, le=2100, description="Inclusive")]
 
-FIND_GUIDANCE_FIELDS = {"criteria", "clarification", "alternatives", "notices"}
+
+class WatchCriteria(_OmitUnset):
+    """056I: a new-listing watch, version 1, over `listing.live`'s `opening_price` and
+    `match` facts only. Unset fields are left out. Dimensions are ANDed; a list means "any
+    of", an `exclude_` list "none of". A fact the event leaves null never satisfies a set
+    field, an exclusion included. The browser keeps this object, never the words."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1]
+    body_type: list[BodyType] | None = None
+    exclude_body_type: list[BodyType] | None = None
+    make_code: list[Annotated[str, Field(pattern=r"^[0-9a-z_]+$")]] | None = Field(
+        default=None, description="Equal to `match.make_code`"
+    )
+    exclude_make_code: list[Annotated[str, Field(pattern=r"^[0-9a-z_]+$")]] | None = None
+    model_family_code: list[Annotated[str, Field(pattern=r"^[0-9A-Z]+$")]] | None = Field(
+        default=None,
+        description="`match.model_family_code` starts with one of these and no digit follows",
+    )
+    min_year: ModelYear | None = None
+    max_year: ModelYear | None = None
+    fuel: list[Fuel] | None = Field(
+        default=None, description="`match.fuel` or `match.also_matches_fuel` is one of these"
+    )
+    exclude_fuel: list[Fuel] | None = Field(
+        default=None,
+        description="Already widened as find widens it: excluding petrol lists "
+        "`hybrid_petrol` too. Neither `match.fuel` nor `match.also_matches_fuel` is listed",
+    )
+    gearbox: Gearbox | None = None
+    min_seats: Annotated[int, Field(ge=2, le=9)] | None = None
+    min_price: WholeShekels | None = Field(default=None, description="Of `opening_price`")
+    max_price: WholeShekels | None = Field(
+        default=None, description='Of `opening_price`; "under ₪150,000" is 149999'
+    )
+
+
+class WatchChip(BaseModel):
+    key: str = Field(description="The `WatchCriteria` field it shows")
+    label: str
+
+
+class WatchChips(BaseModel):
+    he: list[WatchChip]
+    en: list[WatchChip]
+
+
+class FindWatch(BaseModel):
+    """056I: whether the words make a watch. `ready` carries the criteria and the chips to
+    preview in both languages; `refused` carries why, and the previous watch stays."""
+
+    status: Literal["ready", "refused"]
+    criteria: WatchCriteria | None = None
+    chips: WatchChips | None = None
+    reason: WatchRefusal | None = None
+    unsupported: list[str] = Field(
+        default_factory=list,
+        description="With `unsupported` or `unknown_make`: each condition key a watch cannot "
+        "hold, such as `max_mileage_km`, `prefer.fuel`, `topic.reliability`, `query` or "
+        "`intent.sell`",
+    )
+    message: str | None = Field(
+        default=None, description="Why it was refused, in the request's language"
+    )
+
+
+FIND_GUIDANCE_FIELDS = {"criteria", "clarification", "alternatives", "notices", "watch"}
 
 
 class FindOut(BaseModel):
@@ -1723,11 +2048,16 @@ class FindOut(BaseModel):
     notices: list[str] = Field(
         default_factory=list, description="Spec 050.2: plain text caveats and ignored wishes"
     )
+    watch: FindWatch | None = Field(
+        default=None,
+        description="056I: always set for `purpose=watch`; on a search, set only when the "
+        "search can become a watch as it stands (`status` is `ready`)",
+    )
 
     @model_serializer(mode="wrap")
     def _omit_empty_guidance(self, handler: SerializerFunctionWrapHandler):
-        """Spec 050.2's fields are left out when they say nothing, so a plain search reads
-        exactly as it did before them."""
+        """Spec 050.2's and 056I's fields are left out when they say nothing, so a plain
+        search reads exactly as it did before them."""
         return {
             name: value
             for name, value in handler(self).items()
@@ -1747,6 +2077,8 @@ class TranslationRequest(BaseModel):
 
 class FindFiltersRequest(BaseModel):
     text: str
+    # Left out of a search's body, so agent-service sees exactly what it saw before 056I.
+    purpose: FindPurpose = Field(default="search", exclude_if=lambda value: value == "search")
 
 
 class FindFiltersResult(BaseModel):
@@ -1888,6 +2220,185 @@ class PlatePhotoOut(BaseModel):
     plate: str | None = Field(description="Digits only; null when no plate could be read")
 
 
+# ---------- 059F: private seller drafts before a listing exists ----------
+
+DraftStepCode = Literal[
+    "photos", "mileage", "starting_price", "reserve_price", "duration", "documents"
+]
+NextDraftStep = Literal[
+    "photos", "mileage", "starting_price", "reserve_price", "duration", "documents", "review"
+]
+MissingDraftTerm = Literal["mileage", "starting_price", "duration", "custom_ends_at"]
+DraftTitleSource = Literal["automatic", "manual"]
+
+
+class SellDraftStartIn(RequestModel):
+    plate: Annotated[StrictStr, Field(description="7 or 8 digits; dashes and spaces are ignored")]
+    operation_id: uuid.UUID = Field(description="New for each Sell this car; reused on retry")
+
+
+class DraftDescriptionIn(RequestModel):
+    """059F PD-3: only the languages sent change; the other keeps its saved text. A first
+    description, or an empty language, takes the other language's text, as on the sell form
+    (LS-6)."""
+
+    he: Description = ""
+    en: Description = ""
+
+
+class SellDraftPatchIn(RequestModel):
+    """PD-3: only the fields sent change. Null clears a value; plate and owner never change."""
+
+    expected_revision: Annotated[StrictInt, Field(ge=1)]
+    operation_id: uuid.UUID = Field(description="New for each change; reused on retry")
+    mileage: Mileage | None = None
+    starting_price: Price | None = None
+    reserve_price: Price | None = None
+    duration: DurationCode | None = None
+    custom_ends_at: CustomEnd | None = None
+    title_overrides: TitleOverridesIn | None = Field(
+        default=None, description="Per language; null for one language restores the automatic"
+    )
+    description: DraftDescriptionIn | None = Field(
+        default=None, description="Per language; null clears both"
+    )
+    deferred_steps: (
+        Annotated[list[DraftStepCode], Field(max_length=6, description="Replaces the set")] | None
+    ) = None
+    gallery_order: (
+        Annotated[
+            list[uuid.UUID],
+            Field(max_length=8, description="059G: every gallery file ID; the first is the cover"),
+        ]
+        | None
+    ) = None
+
+    @field_validator("deferred_steps")
+    @classmethod
+    def _distinct_steps(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None and len(set(value)) != len(value):
+            raise ValueError("duplicate_step")
+        return value
+
+
+class SellDraftTerms(BaseModel):
+    """The auction terms the seller has given. A term not given yet is left out."""
+
+    mileage: int | None = None
+    starting_price: int | None = None
+    reserve_price: int | None = None
+    duration: DurationCode | None = None
+    custom_ends_at: datetime | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unknown_terms(self, handler: SerializerFunctionWrapHandler):
+        return {name: value for name, value in handler(self).items() if value is not None}
+
+
+class DraftTitleSources(BaseModel):
+    he: DraftTitleSource
+    en: DraftTitleSource
+
+
+DraftFilePurposeCode = Literal["gallery", "odometer", "document"]
+DraftFileStatus = Literal[
+    "queued",
+    "reviewing",
+    "accepted",
+    "needs_reference",
+    "unclear",
+    "rejected",
+    "unavailable",
+    "stored",
+]
+
+
+class DraftFileOut(BaseModel):
+    """059G DF-2: one private file of a draft, for its owner only. Never its storage key."""
+
+    id: uuid.UUID
+    purpose: DraftFilePurposeCode
+    position: int = Field(description="Order within the gallery or the evidence; 1 is first")
+    original_filename: str
+    content_type: Literal["application/pdf", "image/jpeg", "image/png"]
+    size_bytes: int
+    page_count: int | None = Field(description="Null for images")
+    received_at: datetime = Field(description="When the file was received; kept on the listing")
+    status: DraftFileStatus = Field(
+        description="A gallery file's review (056 J2); evidence is `stored` until a submitted "
+        "listing reads it"
+    )
+    role: GalleryItemRole
+    reasons: list[GalleryReason]
+    action: GalleryItemAction
+
+
+class DraftFileUploadOut(BaseModel):
+    file: DraftFileOut
+    revision: int = Field(description="The draft's revision after this upload")
+
+
+class SellDraftCompleteIn(RequestModel):
+    """059G DF-5: make the draft an ordinary private listing draft. Nothing is checked or
+    published until the seller submits that listing."""
+
+    expected_revision: Annotated[StrictInt, Field(ge=1)]
+    operation_id: uuid.UUID = Field(description="New for each attempt; reused on retry")
+
+
+class SellDraftOut(BaseModel):
+    """PD-4: the owner's private draft. Never shown to anyone else."""
+
+    kind: Literal["intake"] = "intake"
+    id: uuid.UUID
+    revision: int
+    state: Literal["open"] = "open"
+    car: CarCard | PersonalImportCard = Field(description="The registry card, without the VIN")
+    title: LocalizedText
+    title_source: DraftTitleSources
+    title_automatic: LocalizedText
+    terms: SellDraftTerms
+    description: LocalizedText | None = Field(description="Null until the seller writes one")
+    deferred_steps: list[DraftStepCode] = Field(description="Steps the seller chose Later for")
+    missing: list[MissingDraftTerm] = Field(description="Terms a listing still needs")
+    next_step: NextDraftStep = Field(
+        description="The first step neither done nor deferred; review when none is left"
+    )
+    files: list[DraftFileOut] = Field(
+        default_factory=list, description="059G: the gallery in display order, then evidence"
+    )
+    created_at: datetime
+    saved_at: datetime
+    server_time: datetime
+
+
+class ListingDestinationOut(BaseModel):
+    """The seller's own listing that a draft became, or that already covers this car."""
+
+    kind: Literal["listing"] = "listing"
+    id: uuid.UUID
+    status: StatusCode
+
+
+SellDraftDestination = Annotated[SellDraftOut | ListingDestinationOut, Field(discriminator="kind")]
+
+
+class SellDraftSummary(BaseModel):
+    id: uuid.UUID
+    car_name: LocalizedText
+    revision: int
+    saved_at: datetime
+    next_step: NextDraftStep
+    missing: list[MissingDraftTerm]
+
+
+class SellDraftPage(BaseModel):
+    items: list[SellDraftSummary] = Field(description="Newest change first")
+    page: int
+    page_size: int
+    total: int
+
+
 # ---------- the calls to agent-service for selling (spec 024, section 4) ----------
 
 
@@ -1927,3 +2438,105 @@ class SellFieldsResult(BaseModel):
 class PlatePhotoResult(BaseModel):
     plate: PlateDigits | None
     seen: Literal["plate", "licence", "neither"]
+
+
+# ---------- 056 Demo F: the committed public change feed (ADR 015) ----------
+
+
+class MatchFactsV1(BaseModel):
+    """Public match facts, version 1. Codes are the canonical strings find uses, never
+    localized labels; null means the snapshot does not carry the fact, and a null never
+    satisfies a constrained watch."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1]
+    body_type: BodyType | None
+    make_code: str | None = Field(
+        pattern=r"^[0-9a-z_]+$",
+        description="One key per make, however many factory codes the registry gives it: "
+        "`audi` for codes 19, 21 and the rest",
+    )
+    model_family_code: str | None = Field(
+        pattern=r"^[0-9A-Z]+$",
+        description="The commercial name in upper case, letters and digits only (`MX5`, "
+        "`Q3`). A watch for model M matches when this starts with M written the same way and "
+        "no digit follows, as find's model rule does: `3` matches `3` and `3SPORT`, not `30`",
+    )
+    year: int | None
+    fuel: Fuel | None = Field(
+        description="A petrol or diesel car with a hybrid drive is `hybrid_petrol` or "
+        "`hybrid_diesel`; an electric record that names a hybrid drive is null"
+    )
+    also_matches_fuel: Literal["petrol", "diesel"] | None = Field(
+        default=None,
+        description="The base fuel a plain fuel search also admits the car under: `petrol` "
+        "or `diesel` for a petrol or diesel record whose hybrid drive makes `fuel` its "
+        "hybrid, null otherwise, including for a car registered as a hybrid. A watch matches "
+        "a fuel when it equals `fuel` or this value, and excludes the car when either is "
+        "excluded. Absent on events stored before it was added, which reads as null",
+    )
+    gearbox: Gearbox | None
+    seats: int | None
+
+
+class LiveEventBase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cursor: str = Field(description="Opaque: send it back as `after` or Last-Event-ID")
+    listing_id: uuid.UUID
+    committed_at: datetime
+
+
+class ListingLiveEvent(LiveEventBase):
+    """`listing.live`: a listing's first and only publication."""
+
+    type: Literal["listing.live"]
+    revision: int = Field(description="The submission that passed its checks, from 1")
+    title: LocalizedText
+    cover: PhotoRef | None
+    opening_price: int = Field(description="Whole NIS")
+    ends_at: datetime
+    match: MatchFactsV1
+
+
+class BidAcceptedEvent(LiveEventBase):
+    """`bid.accepted`: one committed bid. Deduplicate by `bid_id`."""
+
+    type: Literal["bid.accepted"]
+    bid_id: uuid.UUID
+    price: int = Field(description="Whole NIS; the listing's current price after this bid")
+    minimum_bid: int
+    bid_count: int
+    ends_at: datetime
+    accepted_at: datetime
+    bidder_display_name: str
+
+
+class AuctionClosedEvent(LiveEventBase):
+    """`auction.closed`: the auction ended. The public listing stays authoritative."""
+
+    type: Literal["auction.closed"]
+    final_price: int | None
+    bid_count: int
+    ends_at: datetime
+    outcome: Literal["sold", "reserve_not_met", "no_bids"]
+
+
+class LiveControlEvent(BaseModel):
+    """`ready`, `reset` and `heartbeat`: no listing data."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cursor: str
+    server_time: datetime
+
+
+class LivePublicationsOut(BaseModel):
+    """Recent first publications of listings that are still live, newest first."""
+
+    items: list[ListingLiveEvent]
+    cursor: str = Field(description="The stream's high-water mark: open the stream with it")
+    next_page_token: str | None = Field(description="Send as `page_token` for older entries")
+    reset: bool = Field(description="`since` could not be used; this is the latest page")
+    server_time: datetime

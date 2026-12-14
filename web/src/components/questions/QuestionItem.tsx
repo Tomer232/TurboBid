@@ -79,7 +79,8 @@ export function QuestionItem({
   }
 
   return (
-    <li id={questionAnchor(question.id)} className="scroll-mt-24" data-question-status={question.status}>
+    // CV13: focusable from a script, so a sources link can hand it focus.
+    <li id={questionAnchor(question.id)} tabIndex={-1} className="scroll-mt-24" data-question-status={question.status}>
       <Card className="gap-3 rounded-none border-0 border-b bg-transparent px-0 py-5">
         {context}
         <p className="type-body-sm text-ink-muted">

@@ -50,7 +50,8 @@ test.describe("AC-2 (I-13): every 010a page in both locales", () => {
 });
 
 test.describe("AC-4: the language switch", () => {
-  const listingPath = `/listings/${LISTING_IDS.live}?y=1`;
+  // A query a sign-in's way back may keep (056 Demo B keeps only the list's own parameters).
+  const listingPath = `/listings/${LISTING_IDS.live}?status=closed`;
 
   test("keeps the page and its query string", async ({ page }) => {
     await page.goto(`/he${listingPath}`);

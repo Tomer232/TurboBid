@@ -132,7 +132,7 @@ describe("notifications bell and menu", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("NL-4 / AC-4: fetches once per path or query navigation, and a failure clears the badge silently", async () => {
+  it("NL-4 / AC-4, 061D A8: fetches once per path or query navigation; a failure says the count is unavailable, never zero", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(jsonResponse(200, { unread_count: 3 }))
       .mockResolvedValueOnce(jsonResponse(200, { unread_count: 2 }))
@@ -157,7 +157,7 @@ describe("notifications bell and menu", () => {
     await screen.findByRole("button", { name: "2 unread notifications" });
     navigation.query = "status=closed";
     await user.click(screen.getByRole("button", { name: "Navigate 1" }));
-    expect((await screen.findByRole("button", { name: "Notifications" })).textContent).toBe("");
+    expect((await screen.findByRole("button", { name: "Notifications, unread count unavailable" })).textContent).toBe("–");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(urlsOf(fetchMock)).toEqual([COUNT_URL, COUNT_URL, COUNT_URL]);
   });

@@ -14,7 +14,9 @@ from sqlalchemy import select
 from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 
-from listing.auth import DB
+from listing.auth import DB, OptionalUser
+from listing.clock import Clock
+from listing.guest_quota import GuestLimits, Purpose, guest_keys, reserve
 from listing.model_stats import internal_model_stats, listing_model_stats
 from listing.models import Dataset
 from listing.registry import LookupOutcome, is_stale, lookup_plate, normalize_plate
@@ -37,14 +39,22 @@ internal_router = APIRouter(tags=["internal"])
 @router.get(
     "/registry/plates/{plate}",
     response_model=PlateLookupOut,
-    responses=errors((422, "invalid_plate")),
+    responses=errors((422, "invalid_plate"), (429, "rate_limited")),
 )
-def get_plate(plate: str, db: DB, request: Request) -> PlateLookupOut:
+def get_plate(
+    plate: str, visitor: OptionalUser, db: DB, request: Request, clock: Clock
+) -> PlateLookupOut:
+    """A signed-out lookup counts toward the guest and address limits (056 Demo A); a
+    signed-in one is not limited."""
     digits = normalize_plate(plate)
     if digits is None:
         raise ProblemError(
             422, "invalid_plate", "A plate is 7 or 8 digits; dashes and spaces are ignored."
         )
+    if visitor is None:
+        limits = GuestLimits.from_settings(request.app.state.settings)
+        reserve(db, guest_keys(request), Purpose.plate, clock(), limits)
+        db.commit()
     stale_days = request.app.state.settings.registry_stale_days
     result = lookup_plate(db, digits, stale_days)
     model_stats = (

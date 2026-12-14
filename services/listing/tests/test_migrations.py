@@ -1694,3 +1694,496 @@ def test_051d_populated_0027_shadow_replay_and_rollback(
         assert db.scalar(text("SELECT count(*) FROM listing.documents")) == 2
         assert max(db.scalars(select(Listing.rank_key))) == 99
     engine.dispose()
+
+
+def test_0036_056b_existing_accounts_keep_their_passwords_and_rollback_is_safe(
+    database_url: str,
+) -> None:
+    """056 Demo B: 0036 is additive. Existing users keep their password hash; a Google-only
+    account made after it cannot gain a usable password when 0036 is rolled back."""
+    from listing.auth import hash_password, verify_password
+
+    url, engine = _scratch_database(database_url, "_mig056b")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0035")
+    email_user, google_user = uuid.uuid4(), uuid.uuid4()
+    stored_hash = hash_password("existing-password")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'existing@example.com', 'Existing', :hash)"
+            ),
+            {"id": email_user, "hash": stored_hash},
+        )
+    command.upgrade(cfg, "0036")
+    with engine.begin() as conn:
+        assert (
+            conn.scalar(
+                text("SELECT password_hash FROM listing.users WHERE id = :id"), {"id": email_user}
+            )
+            == stored_hash
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'google@example.com', 'Google', NULL)"
+            ),
+            {"id": google_user},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.user_identities (provider, subject, user_id, created_at) "
+                "VALUES ('google', 'sub-1', :id, now())"
+            ),
+            {"id": google_user},
+        )
+        with pytest.raises(IntegrityError), conn.begin_nested():
+            conn.execute(
+                text(
+                    "INSERT INTO listing.user_identities (provider, subject, user_id, created_at)"
+                    " VALUES ('google', 'sub-1', :id, now())"
+                ),
+                {"id": email_user},
+            )
+    command.downgrade(cfg, "0035")
+    with engine.begin() as conn:
+        rows = dict(conn.execute(text("SELECT id, password_hash FROM listing.users")).all())
+    assert rows[email_user] == stored_hash
+    assert not verify_password(rows[google_user], "")
+    assert not verify_password(rows[google_user], "!")
+    assert "user_identities" not in inspect(engine).get_table_names(schema="listing")
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def test_0037_059e_e4_populated_rows_become_legacy_and_rollback_keeps_edits(
+    database_url: str,
+) -> None:
+    """059E E4, AT-3: 0037 is additive. Existing titles stay as stored and read as legacy in
+    both languages. After a rollback, a title edited under 0037 is still the stored text the
+    previous build shows."""
+    url, engine = _scratch_database(database_url, "_mig059e")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0036")
+    seller_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'title@example.com', 'Title', 'x')"
+            ),
+            {"id": seller_id},
+        )
+        old = _listing_030(conn, seller_id, "1000037", "live")
+    command.upgrade(cfg, "0037")
+    with engine.begin() as conn:
+        row = conn.execute(
+            text(
+                "SELECT title_he, title_en, title_source_he, title_source_en "
+                "FROM listing.listings WHERE id = :id"
+            ),
+            {"id": old},
+        ).one()
+        assert tuple(row) == ("a car", "a car", "legacy", "legacy")
+        with pytest.raises(IntegrityError), conn.begin_nested():
+            conn.execute(text("UPDATE listing.listings SET title_source_he = 'guessed'"))
+        conn.execute(
+            text(
+                "UPDATE listing.listings SET title_he = 'כותרת שלי', title_source_he = 'manual' "
+                "WHERE id = :id"
+            ),
+            {"id": old},
+        )
+    command.downgrade(cfg, "0036")
+    columns = {c["name"] for c in inspect(engine).get_columns("listings", schema="listing")}
+    assert {"title_source_he", "title_source_en"}.isdisjoint(columns)
+    with engine.begin() as conn:
+        titles = conn.execute(
+            text("SELECT title_he, title_en FROM listing.listings WHERE id = :id"), {"id": old}
+        ).one()
+    assert tuple(titles) == ("כותרת שלי", "a car")
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def _listing_columns(engine: Engine) -> list[tuple]:
+    return [
+        (c["name"], str(c["type"]), c["nullable"])
+        for c in inspect(engine).get_columns("listings", schema="listing")
+    ]
+
+
+def _draft_0038(
+    conn: Connection, owner_id: uuid.UUID, plate: str, card: dict = CARD_030, **values
+) -> uuid.UUID:
+    draft_id = uuid.uuid4()
+    columns = {"mileage": None, "starting_price": None, "reserve_price": None} | values
+    conn.execute(
+        text(
+            "INSERT INTO listing.seller_drafts (id, owner_id, plate, car, mileage, "
+            "starting_price, reserve_price, revision, created_at, updated_at) VALUES (:id, "
+            ":owner, :plate, :car, :mileage, :starting_price, :reserve_price, 1, now(), now())"
+        ),
+        {"id": draft_id, "owner": owner_id, "plate": plate, "car": json.dumps(card)} | columns,
+    )
+    return draft_id
+
+
+def test_0038_059f_f5_populated_upgrade_constraints_and_safe_rollback(
+    database_url: str, settings: Settings
+) -> None:
+    """059F F5: 0038 adds two tables and changes no listing. One open draft per seller and
+    car; a second seller's draft and a converted draft do not collide. Values that break the
+    auction rules cannot be stored. A downgrade refuses to drop saved drafts; with writes
+    off, the current build still reads them."""
+    url, engine = _scratch_database(database_url, "_mig059f")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0037")
+    with engine.begin() as conn:
+        seller_id, other_id = uuid.uuid4(), uuid.uuid4()
+        for user_id, email in ((seller_id, "a@example.com"), (other_id, "b@example.com")):
+            conn.execute(
+                text(
+                    "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                    "VALUES (:id, :email, 'Seller', 'x')"
+                ),
+                {"id": user_id, "email": email},
+            )
+        live = _listing_030(conn, seller_id, "1000038", "live")
+        _listing_030(conn, seller_id, "1000039", "closed")
+    columns_before = _listing_columns(engine)
+    command.upgrade(cfg, "0038")
+    assert _listing_columns(engine) == columns_before
+    with engine.begin() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM listing.listings")) == 2
+        with pytest.raises(IntegrityError), conn.begin_nested():
+            _listing_030(conn, other_id, "1000038", "live")
+        kept = _draft_0038(conn, seller_id, "1000040", mileage=50_000)
+        _draft_0038(conn, other_id, "1000040")
+        with pytest.raises(IntegrityError), conn.begin_nested():
+            _draft_0038(conn, seller_id, "1000040")
+        conn.execute(
+            text("UPDATE listing.seller_drafts SET state = 'converted' WHERE id = :id"),
+            {"id": kept},
+        )
+        _draft_0038(conn, seller_id, "1000040")
+        for bad in (
+            {"mileage": -1},
+            {"starting_price": 0},
+            {"starting_price": 50_000, "reserve_price": 40_000},
+        ):
+            with pytest.raises(IntegrityError), conn.begin_nested():
+                _draft_0038(conn, seller_id, "1000041", **bad)
+        with pytest.raises(IntegrityError), conn.begin_nested():
+            conn.execute(text("UPDATE listing.seller_drafts SET deferred_steps = '{review}'"))
+    with pytest.raises(RuntimeError, match="private drafts"):
+        command.downgrade(cfg, "0037")
+    tables = inspect(engine).get_table_names(schema="listing")
+    assert {"seller_drafts", "seller_draft_operations"} <= set(tables)
+
+    command.upgrade(cfg, "head")  # the current build reads drafts on its own schema (059G)
+    app = create_app(replace(settings, database_url=url), configure_logs=False)
+    try:
+        with TestClient(app) as client:
+            sign_up(client, email="reader@example.com")
+            reader = app.state.engine
+            with reader.begin() as conn:
+                reader_id = conn.scalar(
+                    text("SELECT id FROM listing.users WHERE email = 'reader@example.com'")
+                )
+                card = {"plate": "1000042", "status": "personal_import"}
+                saved = _draft_0038(conn, reader_id, "1000042", card, mileage=42_000)
+            assert app.state.settings.seller_drafts_enabled is False
+            draft = client.get(f"/api/v1/sell/drafts/{saved}").json()
+            assert draft["terms"] == {"mileage": 42_000}
+            assert client.get("/api/v1/sell/drafts").json()["total"] == 1
+            with reader.connect() as conn:
+                status = conn.scalar(
+                    text("SELECT status FROM listing.listings WHERE id = :id"), {"id": live}
+                )
+            assert status == "live"
+    finally:
+        app.state.engine.dispose()
+
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM listing.seller_drafts"))
+    command.downgrade(cfg, "0037")
+    assert "seller_drafts" not in inspect(engine).get_table_names(schema="listing")
+    assert _listing_columns(engine) == columns_before
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def test_0038_059f_f5_historic_listings_read_submit_and_delete_after_upgrade(
+    database_url: str, settings: Settings
+) -> None:
+    """059F F5 on a populated 0037 database: after 0038 a historic live listing reads as
+    before, a complete draft saved before the upgrade is submitted, another is deleted, and
+    with draft writes off a seller's saved intake is still read and deleted while no new
+    one can be started."""
+    from listing.auth import hash_password
+
+    url, engine = _scratch_database(database_url, "_mig059f5")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0037")
+    seller_id = uuid.uuid4()
+    plates = ("1000050", "1000051", "1000052")
+    with Session(engine) as db, db.begin():
+        db.add_all(Vehicle(**vehicle_row(plate)) for plate in plates)
+        db.flush()
+        cards = {plate: car_card(db, db.get(Vehicle, plate)) for plate in plates}
+        conn = db.connection()
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'historic@example.com', 'Seller', :hash)"
+            ),
+            {"id": seller_id, "hash": hash_password("historic-password")},
+        )
+        live = _listing_030(conn, seller_id, "1000050", "live", cards["1000050"])
+        complete = _listing_030(conn, seller_id, "1000051", "draft", cards["1000051"])
+        unwanted = _listing_030(conn, seller_id, "1000052", "draft", cards["1000052"])
+        conn.execute(
+            text("UPDATE listing.listings SET ends_at = now() + interval '1 day' WHERE id = :id"),
+            {"id": live},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.photos (id, listing_id, s3_key, content_type, size_bytes, "
+                "position) VALUES (:id, :listing, 'photos/historic.jpg', 'image/jpeg', 10, 0)"
+            ),
+            {"id": uuid.uuid4(), "listing": complete},
+        )
+    command.upgrade(cfg, "0038")
+    with engine.begin() as conn:
+        card = {"plate": "1000053", "status": "personal_import"}
+        saved = _draft_0038(conn, seller_id, "1000053", card, mileage=42_000)
+    # The current build runs on the current schema; later migrations add no listing rows.
+    command.upgrade(cfg, "head")
+
+    app = create_app(replace(settings, database_url=url), configure_logs=False)
+    try:
+        with TestClient(app) as client:
+            assert app.state.settings.seller_drafts_enabled is False
+            signed_in = client.post(
+                "/api/v1/sessions",
+                json={"email": "historic@example.com", "password": "historic-password"},
+            )
+            assert signed_in.status_code == 200, signed_in.text
+            read = client.get(f"/api/v1/listings/{live}")
+            assert read.status_code == 200, read.text
+            assert (read.json()["status"], read.json()["title"]["en"]) == ("live", "a car")
+            submitted = client.post(f"/api/v1/listings/{complete}/submit")
+            assert submitted.status_code == 202, submitted.text
+            assert submitted.json()["status"] == "checking"
+            assert client.delete(f"/api/v1/listings/{unwanted}").status_code == 204
+
+            refused = client.post(
+                "/api/v1/sell/drafts", json={"plate": "1000054", "operation_id": str(uuid.uuid4())}
+            )
+            assert refused.json()["code"] == "draft_writes_disabled"
+            assert client.get(f"/api/v1/sell/drafts/{saved}").json()["terms"] == {"mileage": 42_000}
+            removed = client.delete(
+                f"/api/v1/sell/drafts/{saved}",
+                params={"expected_revision": 1, "operation_id": str(uuid.uuid4())},
+            )
+            assert removed.status_code == 204
+            assert client.get("/api/v1/sell/drafts").json()["total"] == 0
+    finally:
+        app.state.engine.dispose()
+
+    with engine.begin() as conn:
+        statuses = dict(conn.execute(text("SELECT id, status FROM listing.listings")).all())
+    assert statuses == {live: "live", complete: "checking"}
+    command.downgrade(cfg, "0037")  # nothing private left, so the rollback may drop the tables
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def test_0039_056j2_populated_upgrade_keeps_legacy_galleries_and_guards_rollback(
+    database_url: str, settings: Settings
+) -> None:
+    """056 J2: 0039 adds two tables and creates no row, so a published gallery reads as
+    legacy and nothing is reviewed. A downgrade refuses while an upload or review is held;
+    switched off, the current build keeps the public set. Empty, it rolls back cleanly."""
+    from listing.auth import hash_password
+
+    url, engine = _scratch_database(database_url, "_mig056j2")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0038")
+    seller_id, photo_id = uuid.uuid4(), uuid.uuid4()
+    with Session(engine) as db, db.begin():
+        db.add(Vehicle(**vehicle_row("1000060")))
+        db.flush()
+        card = car_card(db, db.get(Vehicle, "1000060"))
+        conn = db.connection()
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'legacy@example.com', 'Seller', :hash)"
+            ),
+            {"id": seller_id, "hash": hash_password("legacy-password")},
+        )
+        live = _listing_030(conn, seller_id, "1000060", "live", card)
+        conn.execute(
+            text("UPDATE listing.listings SET ends_at = now() + interval '1 day' WHERE id = :id"),
+            {"id": live},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO listing.photos (id, listing_id, s3_key, content_type, size_bytes, "
+                "position) VALUES (:id, :listing, 'photos/legacy.jpg', 'image/jpeg', 10, 1)"
+            ),
+            {"id": photo_id, "listing": live},
+        )
+    columns_before = _listing_columns(engine)
+    command.upgrade(cfg, "0039")
+    assert _listing_columns(engine) == columns_before
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM listing.gallery_reviews")) == 0
+        assert conn.scalar(text("SELECT count(*) FROM listing.staged_photos")) == 0
+
+    app = create_app(
+        replace(settings, database_url=url, gallery_review_enabled=True), configure_logs=False
+    )
+    try:
+        with TestClient(app) as client:
+            signed_in = client.post(
+                "/api/v1/sessions",
+                json={"email": "legacy@example.com", "password": "legacy-password"},
+            )
+            assert signed_in.status_code == 200, signed_in.text
+            owner = client.get(f"/api/v1/listings/{live}").json()
+            assert owner["photos"][0]["id"] == str(photo_id)
+            review = owner["gallery_review"]
+            assert (review["legacy"], review["items"], review["ready"]) == (True, [], False)
+            with TestClient(app) as visitor:
+                public = visitor.get(f"/api/v1/listings/{live}").json()
+            assert [p["id"] for p in public["photos"]] == [str(photo_id)]
+            assert "gallery_review" not in public
+    finally:
+        app.state.engine.dispose()
+
+    staged_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.staged_photos (id, listing_id, s3_key, content_type, "
+                "size_bytes, created_at) VALUES (:id, :listing, 'photos/new.jpg', "
+                "'image/png', 10, now())"
+            ),
+            {"id": staged_id, "listing": live},
+        )
+        with pytest.raises(IntegrityError), conn.begin_nested():
+            conn.execute(
+                text(
+                    "INSERT INTO listing.gallery_reviews (listing_id, photo_ids, order_revision, "
+                    "state, attempts, updated_at) VALUES (:listing, '{}', 0, 'lost', 0, now())"
+                ),
+                {"listing": live},
+            )
+    with pytest.raises(RuntimeError, match="GALLERY_REVIEW_ENABLED off"):
+        command.downgrade(cfg, "0038")
+    with engine.connect() as conn:
+        old_reader = conn.execute(
+            text("SELECT id FROM listing.photos WHERE listing_id = :id"), {"id": live}
+        ).scalars()
+        assert list(old_reader) == [photo_id]
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM listing.staged_photos"))
+    command.downgrade(cfg, "0038")
+    tables = set(inspect(engine).get_table_names(schema="listing"))
+    assert {"staged_photos", "gallery_reviews"}.isdisjoint(tables)
+    command.upgrade(cfg, "head")
+    engine.dispose()
+
+
+def test_0040_059g_populated_upgrade_reads_drafts_and_guards_rollback(
+    database_url: str, settings: Settings
+) -> None:
+    """059G: 0040 adds three tables and a nullable column and changes no existing row. A
+    0039 draft and its receipt still read, with no files; with writes switched off the
+    owner can still read and delete. A downgrade refuses while a private file or an owed
+    cleanup exists, and rolls back cleanly once none is left."""
+    from listing.auth import hash_password
+
+    url, engine = _scratch_database(database_url, "_mig059g")
+    cfg = alembic_config(url)
+    command.upgrade(cfg, "0039")
+    seller_id, operation = uuid.uuid4(), uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO listing.users (id, email, display_name, password_hash) "
+                "VALUES (:id, 'drafter@example.com', 'Seller', :hash)"
+            ),
+            {"id": seller_id, "hash": hash_password("drafter-password")},
+        )
+        card = {"plate": "1000070", "status": "personal_import"}
+        draft_id = _draft_0038(conn, seller_id, "1000070", card, mileage=50_000)
+        conn.execute(
+            text(
+                "INSERT INTO listing.seller_draft_operations (owner_id, operation_id, draft_id, "
+                "request_digest, status_code, created_at) VALUES (:owner, :op, :draft, "
+                "repeat('a', 64), 201, now())"
+            ),
+            {"owner": seller_id, "op": operation, "draft": draft_id},
+        )
+    columns_before = _listing_columns(engine)
+    command.upgrade(cfg, "0040")
+    assert _listing_columns(engine) == columns_before
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT file_id FROM listing.seller_draft_operations")) is None
+        assert conn.scalar(text("SELECT count(*) FROM listing.seller_draft_files")) == 0
+
+    app = create_app(replace(settings, database_url=url), configure_logs=False)  # writes off
+    try:
+        with TestClient(app) as client:
+            signed_in = client.post(
+                "/api/v1/sessions",
+                json={"email": "drafter@example.com", "password": "drafter-password"},
+            )
+            assert signed_in.status_code == 200, signed_in.text
+            draft = client.get(f"/api/v1/sell/drafts/{draft_id}").json()
+            assert (draft["files"], draft["terms"]) == ([], {"mileage": 50_000})
+            file_id = uuid.uuid4()
+            with engine.begin() as conn:
+                conn.execute(
+                    text(
+                        "INSERT INTO listing.seller_draft_files (id, draft_id, purpose, s3_key, "
+                        "original_filename, content_type, size_bytes, sha256, position, "
+                        "created_at) VALUES (:id, :draft, 'gallery', 'drafts/x/files/y.png', "
+                        "'car.png', 'image/png', 10, repeat('b', 64), 1, now())"
+                    ),
+                    {"id": file_id, "draft": draft_id},
+                )
+                with pytest.raises(IntegrityError), conn.begin_nested():
+                    conn.execute(
+                        text(
+                            "UPDATE listing.seller_draft_files SET purpose = 'plate' WHERE id = :id"
+                        ),
+                        {"id": file_id},
+                    )
+            listed = client.get(f"/api/v1/sell/drafts/{draft_id}").json()["files"]
+            assert [f["id"] for f in listed] == [str(file_id)]
+            with pytest.raises(RuntimeError, match="private files"):
+                command.downgrade(cfg, "0039")
+            removed = client.delete(
+                f"/api/v1/sell/drafts/{draft_id}/files/{file_id}",
+                params={"expected_revision": 1, "operation_id": str(uuid.uuid4())},
+            )
+            assert removed.status_code == 204, removed.text
+    finally:
+        app.state.engine.dispose()
+    with engine.begin() as conn:  # the object is owed until storage confirms its deletion
+        conn.execute(text("DELETE FROM listing.seller_draft_file_cleanup"))
+    command.downgrade(cfg, "0039")
+    tables = set(inspect(engine).get_table_names(schema="listing"))
+    assert {"seller_draft_files", "seller_draft_galleries", "seller_draft_file_cleanup"}.isdisjoint(
+        tables
+    )
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT count(*) FROM listing.seller_drafts")) == 1
+    command.upgrade(cfg, "head")
+    engine.dispose()

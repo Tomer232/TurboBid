@@ -198,4 +198,42 @@ describe("059B RC-4: short badge tips", () => {
     expect(openTips()).toEqual([]);
     for (const name of ["seller", "car"] as const) expect(badgeButton(name).closest("a")).toBeNull();
   });
+
+  it.each(["en", "he"] as const)("U3.2a: %s one tip at a time when the mouse rests on one mark and focus is on the other", (locale) => {
+    renderInApp(<Masthead listings={[withBadges([seller(["basics", "service"]), car("clear_period")])]} />, { locale });
+    fireEvent.pointerEnter(badgeButton("seller").parentElement!, { pointerType: "mouse" });
+    expect(openTips()).toEqual(["seller"]);
+    act(() => badgeButton("car").focus());
+    expect(openTips()).toEqual(["car"]);
+    expect(screen.getAllByRole("tooltip")).toHaveLength(1);
+    fireEvent.pointerEnter(badgeButton("seller").parentElement!, { pointerType: "mouse" });
+    expect(openTips()).toEqual(["seller"]);
+    act(() => badgeButton("car").blur());
+    expect(openTips()).toEqual(["seller"]);
+  });
+
+  it("U3.2a: the open tip takes its own line under the marks, not a place over the facts", () => {
+    renderInApp(<Masthead listings={[withBadges([seller(["basics"]), car("clear_period")])]} />);
+    const line = document.querySelector<HTMLElement>("[data-badge-tips]")!;
+    expect(line).not.toBeVisible();
+    tap(mark("seller"));
+    expect(line).toBeVisible();
+    expect(line).toContainElement(screen.getByRole("tooltip"));
+    expect(document.querySelector("[data-badge-pair]")).not.toContainElement(line);
+  });
+
+  it("U3.2a: the pointer can move onto the open tip, and a tap on the tip neither closes it nor opens the car", () => {
+    renderInApp(<Masthead listings={[withBadges([seller(["basics"]), car("clear_period")])]} />);
+    const root = badgeButton("seller").parentElement!;
+    fireEvent.pointerEnter(root, { pointerType: "mouse" });
+    fireEvent.pointerLeave(root, { pointerType: "mouse", relatedTarget: tipOf("seller") });
+    expect(openTips()).toEqual(["seller"]);
+    fireEvent.pointerLeave(tipOf("seller"), { pointerType: "mouse" });
+    expect(openTips()).toEqual([]);
+    tap(mark("seller"));
+    fireEvent.pointerDown(tipOf("seller"), { pointerType: "touch" });
+    fireEvent.click(tipOf("seller"));
+    expect(openTips()).toEqual(["seller"]);
+    expect(tipOf("seller").closest("a")).toBeNull();
+  });
 });

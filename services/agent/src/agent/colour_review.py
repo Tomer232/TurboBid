@@ -7,7 +7,6 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
-from fastapi import APIRouter, Request
 from tb_common.colour_review import (
     PAINT_LABELS,
     ColourReviewIn,
@@ -16,14 +15,11 @@ from tb_common.colour_review import (
     ReviewPhoto,
 )
 from tb_common.errors import ProblemError
-from tb_common.openapi import errors
 
 from agent.bedrock import BedrockClient, ModelCall, ModelUnavailable
 from agent.document_source import file_block
-from agent.file_store import FileStore, ObjectNotFound, StorageUnavailable
+from agent.file_store import FileStore, ObjectNotFound
 from agent.image_scaling import ImageCannotBeOpened, fit_image
-
-router = APIRouter(tags=["photos"])
 
 SYSTEM = """Inspect the dominant vehicle's visible exterior body paint across the supplied
 photos as ONE source. Use only photos that clearly show the same vehicle's painted
@@ -50,7 +46,7 @@ OUTCOMES = (
 COMPARISON = {"enum": ["compatible", "conflict", "uncertain"], "type": "string"}
 
 
-def _object(properties: dict[str, Any]) -> dict[str, Any]:
+def json_object_schema(properties: dict[str, Any]) -> dict[str, Any]:
     return {
         "type": "object",
         "properties": properties,
@@ -59,17 +55,17 @@ def _object(properties: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-REPLY_SCHEMA = _object(
+REPLY_SCHEMA = json_object_schema(
     {
         "outcome": {"type": "string", "enum": list(OUTCOMES)},
         "paint": {"anyOf": [{"type": "string", "enum": sorted(PAINT_LABELS)}, {"type": "null"}]},
         "photo_indices": {"type": "array", "items": {"type": "integer"}},
-        "pairs": _object(dict.fromkeys(PairJudgements.model_fields, COMPARISON)),
+        "pairs": json_object_schema(dict.fromkeys(PairJudgements.model_fields, COMPARISON)),
     }
 )
 
 
-def _image(store: FileStore, bucket: str, photo: ReviewPhoto) -> dict[str, Any] | None:
+def scaled_image(store: FileStore, bucket: str, photo: ReviewPhoto) -> dict[str, Any] | None:
     try:
         data = store.read(bucket, photo.key, max_bytes=5 * 1024 * 1024)
         image = fit_image(data, photo.content_type, long_edge=1024)
@@ -78,7 +74,7 @@ def _image(store: FileStore, bucket: str, photo: ReviewPhoto) -> dict[str, Any] 
     return file_block("image", image.media_type, image.data)
 
 
-def _parse(output: dict[str, Any] | None, indices: set[int]) -> ColourReviewOut:
+def parse_paint_review(output: dict[str, Any] | None, indices: set[int]) -> ColourReviewOut:
     reply = ColourReviewOut.model_validate(output)
     used = set(reply.photo_indices)
     if reply.outcome not in OUTCOMES:
@@ -93,22 +89,11 @@ def _parse(output: dict[str, Any] | None, indices: set[int]) -> ColourReviewOut:
     return reply
 
 
-@router.post(
-    "/photos/review",
-    response_model=ColourReviewOut,
-    responses=errors((502, "photo_review_invalid"), (503, "photo_review_unavailable")),
-)
-def review_colour(body: ColourReviewIn, request: Request) -> ColourReviewOut:
-    state = request.app.state
-    try:
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            images = list(
-                pool.map(lambda photo: _image(state.file_store, body.bucket, photo), body.photos)
-            )
-    except StorageUnavailable as exc:
-        raise ProblemError(
-            503, "photo_review_unavailable", "Photos are temporarily unavailable."
-        ) from exc
+def review_paint(
+    body: ColourReviewIn, store: FileStore, bedrock: BedrockClient, model_id: str
+) -> ColourReviewOut:
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        images = list(pool.map(lambda photo: scaled_image(store, body.bucket, photo), body.photos))
 
     content = [
         {
@@ -134,7 +119,7 @@ def review_colour(body: ColourReviewIn, request: Request) -> ColourReviewOut:
                 licence_registry="uncertain",
             ),
         )
-    return _review(state.bedrock, state.find_model_id, content, indices)
+    return _review(bedrock, model_id, content, indices)
 
 
 def _review(
@@ -160,7 +145,7 @@ def _review(
             503, "photo_review_unavailable", "Photo review is temporarily unavailable."
         ) from exc
     try:
-        result = _parse(reply.output, indices)
+        result = parse_paint_review(reply.output, indices)
     except ValueError as exc:
         bedrock.tracer.end(trace, error="photo_review_invalid")
         raise ProblemError(

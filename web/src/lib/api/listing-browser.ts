@@ -1,4 +1,4 @@
-import { apiRequest, jsonBody } from "./request";
+import { apiExchange, apiRequest, jsonBody } from "./request";
 import type {
   AuctionAnswer,
   AwaitingReplyList,
@@ -7,8 +7,12 @@ import type {
   BadgeActionsOut,
   BidPage,
   BidPlacedOut,
+  CurrentSessionOut,
   DocumentOut,
   FindOut,
+  GalleryOrderIn,
+  GalleryReview,
+  GoogleChallengeOut,
   ListingCreateIn,
   ListingDetailOut,
   ListingPage,
@@ -22,6 +26,10 @@ import type {
   PlatePhotoOut,
   QuestionLanguage,
   QuestionOut,
+  ReturnIntentCreatedOut,
+  ReturnIntentIn,
+  ReturnIntentOut,
+  SessionCheck,
   SellerListingDetailOut,
   SellerListingOut,
   SellerListingPage,
@@ -58,8 +66,13 @@ export function placeBid(listingId: string, amount: number): Promise<BidPlacedOu
   return apiRequest(`${listingPath(listingId)}/bids`, { method: "POST", ...jsonBody({ amount }) });
 }
 
-export function getMe(): Promise<UserOut> {
-  return apiRequest(`${BASE}/users/me`, { cache: "no-store" });
+/** ADR 015: the page's one session check. A guest gets `{ user: null }`, never a 401. 056 Demo
+ * B: its `X-Google-Sign-In` header says whether Google sign-in is configured; anything but
+ * `enabled` or `disabled`, or no header at all, reads as `unknown`, and Google stays off. */
+export async function getCurrentSession(): Promise<SessionCheck> {
+  const { body, headers } = await apiExchange<CurrentSessionOut>(`${BASE}/sessions/current`, { cache: "no-store" });
+  const google = headers.get("X-Google-Sign-In");
+  return { user: body.user, googleSignIn: google === "enabled" || google === "disabled" ? google : "unknown" };
 }
 
 export function saveLanguage(locale: UserOut["locale"]): Promise<UserOut> {
@@ -83,6 +96,37 @@ export function signIn(fields: { email: string; password: string }): Promise<Use
 
 export function signOut(): Promise<void> {
   return apiRequest(`${BASE}/sessions/current`, { method: "DELETE" });
+}
+
+/** 056 Demo B: a single-use nonce for Google's button, bound to this browser and language. */
+export function startGoogleSignIn(
+  locale: UserOut["locale"],
+  purpose: "sign_in" | "link",
+): Promise<GoogleChallengeOut> {
+  return apiRequest(`${BASE}/sessions/google/challenges`, { method: "POST", ...jsonBody({ locale, purpose }) });
+}
+
+export interface GoogleCredential {
+  challenge_id: string;
+  credential: string;
+  locale: UserOut["locale"];
+}
+
+export function signInWithGoogle(body: GoogleCredential, signal?: AbortSignal): Promise<UserOut> {
+  return apiRequest(`${BASE}/sessions/google`, { method: "POST", signal, ...jsonBody(body) });
+}
+
+export function linkGoogle(body: GoogleCredential, signal?: AbortSignal): Promise<UserOut> {
+  return apiRequest(`${BASE}/users/me/identities/google`, { method: "POST", signal, ...jsonBody(body) });
+}
+
+/** 056 Demo B: the action a guest chose, kept on the server for ten minutes. */
+export function keepReturnIntent(intent: ReturnIntentIn, signal?: AbortSignal): Promise<ReturnIntentCreatedOut> {
+  return apiRequest(`${BASE}/sessions/return-intents`, { method: "POST", signal, ...jsonBody(intent) });
+}
+
+export function redeemReturnIntent(handle: string, signal?: AbortSignal): Promise<ReturnIntentOut> {
+  return apiRequest(`${BASE}/sessions/return-intents/redeem`, { method: "POST", signal, ...jsonBody({ handle }) });
 }
 
 // ---------- selling (W-3, W-4, W-6) ----------
@@ -121,6 +165,17 @@ export function deletePhoto(listingId: string, photoId: string): Promise<void> {
   return apiRequest(`${listingPath(listingId)}/photos/${encodeURIComponent(photoId)}`, { method: "DELETE" });
 }
 
+/** 056J2: runs the review of the failed gallery revision again. A second call for the same
+ * outstanding review starts nothing new. */
+export function retryGalleryReview(listingId: string, revision: string): Promise<GalleryReview> {
+  return apiRequest(`${listingPath(listingId)}/photos/review-retry`, { method: "POST", ...jsonBody({ revision }) });
+}
+
+/** 056J2: the complete proposed order; the server refuses an obsolete revision or set. */
+export function reorderGallery(listingId: string, order: GalleryOrderIn): Promise<GalleryReview> {
+  return apiRequest(`${listingPath(listingId)}/photos/order`, { method: "PUT", ...jsonBody(order) });
+}
+
 export function uploadDocument(
   listingId: string,
   file: File,
@@ -156,15 +211,18 @@ export function chooseBadgeAction(listingId: string, actionId: string, choice: B
   });
 }
 
-/** One page is enough for a person's own listings and bids: the API's largest. */
+/** The API's largest page. One is enough for a person's own listings and the My bids page;
+ * the car page reads further pages of bids to find one listing (findMyBid). */
 const LARGEST_PAGE = "page_size=100";
 
 export function getMyListings(): Promise<SellerListingPage> {
   return apiRequest(`${BASE}/users/me/listings?${LARGEST_PAGE}`, { cache: "no-store" });
 }
 
-export function getMyBids(): Promise<MyBidPage> {
-  return apiRequest(`${BASE}/users/me/bids?${LARGEST_PAGE}`, { cache: "no-store" });
+/** One page of my bids, most recently bid on first; the first page by default. */
+export function getMyBids(page = 1): Promise<MyBidPage> {
+  const pageParam = page === 1 ? "" : `page=${page}&`;
+  return apiRequest(`${BASE}/users/me/bids?${pageParam}${LARGEST_PAGE}`, { cache: "no-store" });
 }
 
 const MY_NOTIFICATIONS = `${BASE}/users/me/notifications`;
@@ -232,6 +290,12 @@ export function getAwaitingReplies(): Promise<AwaitingReplyList> {
 
 export function findCars(text: string): Promise<FindOut> {
   return apiRequest(`${BASE}/listings/find`, { method: "POST", ...jsonBody({ text }) });
+}
+
+/** 056I: the words as a new-listing watch. The same parse and allowance as a search; nothing is
+ * searched or sold, and the answer's `watch` says what would be watched or why it cannot be. */
+export function findWatch(text: string): Promise<FindOut> {
+  return apiRequest(`${BASE}/listings/find`, { method: "POST", ...jsonBody({ text, purpose: "watch" }) });
 }
 
 // ---------- sell in chat (spec 024) ----------

@@ -1,0 +1,17 @@
+{
+  "file": {
+    "id": "2b9d4e61-8c3a-4f7e-b1d2-6a5c9e0f3b12",
+    "purpose": "gallery",
+    "position": 1,
+    "original_filename": "car.png",
+    "content_type": "image/png",
+    "size_bytes": 69,
+    "page_count": null,
+    "received_at": "2026-12-14T10:00:00Z",
+    "status": "unavailable",
+    "role": "none",
+    "reasons": [],
+    "action": "retry"
+  },
+  "revision": 2
+}

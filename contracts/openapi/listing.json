@@ -743,6 +743,43 @@
         "title": "BidIn",
         "type": "object"
       },
+      "BidIntentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "bid",
+            "title": "Action",
+            "type": "string"
+          },
+          "amount": {
+            "maximum": 5000000.0,
+            "minimum": 1.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "locale",
+          "listing_id",
+          "amount"
+        ],
+        "title": "BidIntentIn",
+        "type": "object"
+      },
       "BidOut": {
         "description": "B-6.b: one row of public bid history. Display name only, never an email.",
         "properties": {
@@ -956,6 +993,39 @@
           "file"
         ],
         "title": "Body_upload_document_api_v1_listings__listing_id__documents_post",
+        "type": "object"
+      },
+      "Body_upload_draft_file_api_v1_sell_drafts__draft_id__files_post": {
+        "properties": {
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "Gallery: JPG or PNG, at most 5 MB. Evidence: PDF (at most 20 pages), JPG or PNG, at most 10 MB",
+            "title": "File",
+            "type": "string"
+          },
+          "operation_id": {
+            "description": "New for each file; reused on retry",
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/DraftFilePurpose",
+            "description": "gallery, odometer or document"
+          }
+        },
+        "required": [
+          "file",
+          "purpose",
+          "expected_revision",
+          "operation_id"
+        ],
+        "title": "Body_upload_draft_file_api_v1_sell_drafts__draft_id__files_post",
         "type": "object"
       },
       "Body_upload_photo_api_v1_listings__listing_id__photos_post": {
@@ -1786,6 +1856,26 @@
         "title": "CoverageOut",
         "type": "object"
       },
+      "CurrentSessionOut": {
+        "description": "ADR 015: null for a guest. Never carries the guest cookie's value.",
+        "properties": {
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "user"
+        ],
+        "title": "CurrentSessionOut",
+        "type": "object"
+      },
       "DatasetResultOut": {
         "additionalProperties": true,
         "properties": {
@@ -2359,6 +2449,216 @@
         "title": "DocumentReadingIn",
         "type": "object"
       },
+      "DraftDescriptionIn": {
+        "additionalProperties": false,
+        "description": "059F PD-3: only the languages sent change; the other keeps its saved text. A first\ndescription, or an empty language, takes the other language's text, as on the sell form\n(LS-6).",
+        "properties": {
+          "en": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "title": "DraftDescriptionIn",
+        "type": "object"
+      },
+      "DraftFileOut": {
+        "description": "059G DF-2: one private file of a draft, for its owner only. Never its storage key.",
+        "properties": {
+          "action": {
+            "enum": [
+              "none",
+              "replace",
+              "retake",
+              "add_reference",
+              "retry"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "content_type": {
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ],
+            "title": "Content Type",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "original_filename": {
+            "title": "Original Filename",
+            "type": "string"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for images",
+            "title": "Page Count"
+          },
+          "position": {
+            "description": "Order within the gallery or the evidence; 1 is first",
+            "title": "Position",
+            "type": "integer"
+          },
+          "purpose": {
+            "enum": [
+              "gallery",
+              "odometer",
+              "document"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "non_vehicle_content",
+                "screenshot_or_document",
+                "unclear_subject",
+                "poor_image",
+                "multiple_vehicles",
+                "make_conflict",
+                "model_conflict",
+                "paint_conflict",
+                "colour_change_review",
+                "insufficient_support",
+                "reference_required",
+                "no_connecting_evidence",
+                "contradictory_cues",
+                "plate_check_required",
+                "image_unreadable",
+                "plate_conflict"
+              ],
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "received_at": {
+            "description": "When the file was received; kept on the listing",
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "reference",
+              "exterior",
+              "detail",
+              "none"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "status": {
+            "description": "A gallery file's review (056 J2); evidence is `stored` until a submitted listing reads it",
+            "enum": [
+              "queued",
+              "reviewing",
+              "accepted",
+              "needs_reference",
+              "unclear",
+              "rejected",
+              "unavailable",
+              "stored"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "position",
+          "original_filename",
+          "content_type",
+          "size_bytes",
+          "page_count",
+          "received_at",
+          "status",
+          "role",
+          "reasons",
+          "action"
+        ],
+        "title": "DraftFileOut",
+        "type": "object"
+      },
+      "DraftFilePurpose": {
+        "description": "059G DF-1: what a draft file is for. An odometer photo is evidence, like a document.",
+        "enum": [
+          "gallery",
+          "odometer",
+          "document"
+        ],
+        "title": "DraftFilePurpose",
+        "type": "string"
+      },
+      "DraftFileUploadOut": {
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/DraftFileOut"
+          },
+          "revision": {
+            "description": "The draft's revision after this upload",
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file",
+          "revision"
+        ],
+        "title": "DraftFileUploadOut",
+        "type": "object"
+      },
+      "DraftTitleSources": {
+        "properties": {
+          "en": {
+            "enum": [
+              "automatic",
+              "manual"
+            ],
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "enum": [
+              "automatic",
+              "manual"
+            ],
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "required": [
+          "he",
+          "en"
+        ],
+        "title": "DraftTitleSources",
+        "type": "object"
+      },
       "DriveTechnology": {
         "enum": [
           "conventional",
@@ -2686,6 +2986,16 @@
       "FindIn": {
         "additionalProperties": false,
         "properties": {
+          "purpose": {
+            "default": "search",
+            "description": "056I: `watch` reads the words as a new-listing watch: the same parse and allowance as a search, but nothing is searched or sold and `results` is empty",
+            "enum": [
+              "search",
+              "watch"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
           "text": {
             "description": "1 to 500 characters after trimming",
             "title": "Text",
@@ -2780,6 +3090,17 @@
             },
             "title": "Results",
             "type": "array"
+          },
+          "watch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindWatch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "056I: always set for `purpose=watch`; on a search, set only when the search can become a watch as it stands (`status` is `ready`)"
           }
         },
         "required": [
@@ -2811,6 +3132,82 @@
         "title": "FindResultOut",
         "type": "object"
       },
+      "FindWatch": {
+        "description": "056I: whether the words make a watch. `ready` carries the criteria and the chips to\npreview in both languages; `refused` carries why, and the previous watch stays.",
+        "properties": {
+          "chips": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WatchChips"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "criteria": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WatchCriteria"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was refused, in the request's language",
+            "title": "Message"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ambiguous",
+                  "unsupported",
+                  "unknown_make",
+                  "contradictory",
+                  "empty"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "refused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unsupported": {
+            "description": "With `unsupported` or `unknown_make`: each condition key a watch cannot hold, such as `max_mileage_km`, `prefer.fuel`, `topic.reliability`, `query` or `intent.sell`",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unsupported",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "FindWatch",
+        "type": "object"
+      },
       "Fuel": {
         "enum": [
           "petrol",
@@ -2823,6 +3220,252 @@
         "title": "Fuel",
         "type": "string"
       },
+      "GalleryGateOut": {
+        "description": "Whether the current gallery may go public, and the submit code that blocks it.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "photo_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Photo Ids",
+            "type": "array"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "required": [
+          "revision",
+          "ready",
+          "code",
+          "photo_ids"
+        ],
+        "title": "GalleryGateOut",
+        "type": "object"
+      },
+      "GalleryOrderIn": {
+        "additionalProperties": false,
+        "properties": {
+          "order_revision": {
+            "minimum": 0.0,
+            "title": "Order Revision",
+            "type": "integer"
+          },
+          "photo_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Photo Ids",
+            "type": "array"
+          },
+          "revision": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "order_revision",
+          "photo_ids"
+        ],
+        "title": "GalleryOrderIn",
+        "type": "object"
+      },
+      "GalleryRetryIn": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "GalleryRetryIn",
+        "type": "object"
+      },
+      "GalleryReviewItem": {
+        "description": "056 J2: one proposed photo and its review, for its seller only.",
+        "properties": {
+          "action": {
+            "enum": [
+              "none",
+              "replace",
+              "retake",
+              "add_reference",
+              "retry"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Empty while queued, reviewing or unavailable",
+            "items": {
+              "enum": [
+                "non_vehicle_content",
+                "screenshot_or_document",
+                "unclear_subject",
+                "poor_image",
+                "multiple_vehicles",
+                "make_conflict",
+                "model_conflict",
+                "paint_conflict",
+                "colour_change_review",
+                "insufficient_support",
+                "reference_required",
+                "no_connecting_evidence",
+                "contradictory_cues",
+                "plate_check_required",
+                "image_unreadable",
+                "plate_conflict"
+              ],
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "role": {
+            "description": "An accepted reference is an exterior",
+            "enum": [
+              "reference",
+              "exterior",
+              "detail",
+              "none"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "reviewing",
+              "accepted",
+              "needs_reference",
+              "unclear",
+              "rejected",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "url": {
+            "description": "The listing-service route that streams the image",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "status",
+          "role",
+          "reasons",
+          "action"
+        ],
+        "title": "GalleryReviewItem",
+        "type": "object"
+      },
+      "GalleryReviewOut": {
+        "description": "056 J2: the seller's proposed gallery, in display order, and whether it may go public.\n\nA live listing's `photos` stay its last accepted public set; this is the proposal.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GalleryReviewItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "legacy": {
+            "description": "A published gallery from before per-photo review, with no proposal",
+            "title": "Legacy",
+            "type": "boolean"
+          },
+          "order_revision": {
+            "description": "Send it back with a reorder",
+            "minimum": 0.0,
+            "title": "Order Revision",
+            "type": "integer"
+          },
+          "ready": {
+            "description": "Every photo accepted, a surviving reference, and an accepted exterior first",
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "Identifies the evidence set; stable across a reorder",
+            "minLength": 1,
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "order_revision",
+          "ready",
+          "legacy",
+          "items"
+        ],
+        "title": "GalleryReviewOut",
+        "type": "object"
+      },
+      "GalleryRunIn": {
+        "additionalProperties": false,
+        "description": "The worker's review request: the revision its event names, or null for the current\ngallery during a listing check.",
+        "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "title": "GalleryRunIn",
+        "type": "object"
+      },
       "Gearbox": {
         "enum": [
           "automatic",
@@ -2830,6 +3473,97 @@
         ],
         "title": "Gearbox",
         "type": "string"
+      },
+      "GoogleChallengeIn": {
+        "additionalProperties": false,
+        "description": "056 Demo B: start one Google sign-in, or link Google to the signed-in account.",
+        "properties": {
+          "locale": {
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "purpose": {
+            "default": "sign_in",
+            "enum": [
+              "sign_in",
+              "link"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "locale"
+        ],
+        "title": "GoogleChallengeIn",
+        "type": "object"
+      },
+      "GoogleChallengeOut": {
+        "properties": {
+          "challenge_id": {
+            "format": "uuid",
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "nonce": {
+            "description": "Passed to Google; must come back inside the credential",
+            "title": "Nonce",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "nonce",
+          "client_id",
+          "expires_at"
+        ],
+        "title": "GoogleChallengeOut",
+        "type": "object"
+      },
+      "GoogleCredentialIn": {
+        "additionalProperties": false,
+        "properties": {
+          "challenge_id": {
+            "format": "uuid",
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "credential": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Credential",
+            "type": "string"
+          },
+          "locale": {
+            "description": "Must be the language the challenge started in",
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "credential",
+          "locale"
+        ],
+        "title": "GoogleCredentialIn",
+        "type": "object"
       },
       "HealthOut": {
         "properties": {
@@ -3288,17 +4022,67 @@
             "type": "integer"
           },
           "title": {
-            "$ref": "#/components/schemas/LocalizedTitleIn"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalizedTitleIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Before 059E only. New clients leave it out (AT-4)"
+          },
+          "title_overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleOverridesIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "plate",
           "mileage",
-          "title",
           "starting_price",
           "duration"
         ],
         "title": "ListingCreateIn",
+        "type": "object"
+      },
+      "ListingDestinationOut": {
+        "description": "The seller's own listing that a draft became, or that already covers this car.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "listing",
+            "default": "listing",
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "checking",
+              "live",
+              "check_failed",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "ListingDestinationOut",
         "type": "object"
       },
       "ListingDetailOut": {
@@ -3544,6 +4328,10 @@
           "title": {
             "$ref": "#/components/schemas/LocalizedText"
           },
+          "title_source": {
+            "$ref": "#/components/schemas/LocalizedTitleSource",
+            "description": "059E: legacy titles keep spec 026's display; others show `title` as is"
+          },
           "winner": {
             "anyOf": [
               {
@@ -3704,6 +4492,77 @@
           "listing_ids"
         ],
         "title": "ListingIdsOut",
+        "type": "object"
+      },
+      "ListingLiveEvent": {
+        "additionalProperties": false,
+        "description": "`listing.live`: a listing's first and only publication.",
+        "properties": {
+          "committed_at": {
+            "format": "date-time",
+            "title": "Committed At",
+            "type": "string"
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhotoRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cursor": {
+            "description": "Opaque: send it back as `after` or Last-Event-ID",
+            "title": "Cursor",
+            "type": "string"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "match": {
+            "$ref": "#/components/schemas/MatchFactsV1"
+          },
+          "opening_price": {
+            "description": "Whole NIS",
+            "title": "Opening Price",
+            "type": "integer"
+          },
+          "revision": {
+            "description": "The submission that passed its checks, from 1",
+            "title": "Revision",
+            "type": "integer"
+          },
+          "title": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "type": {
+            "const": "listing.live",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cursor",
+          "listing_id",
+          "committed_at",
+          "type",
+          "revision",
+          "title",
+          "cover",
+          "opening_price",
+          "ends_at",
+          "match"
+        ],
+        "title": "ListingLiveEvent",
         "type": "object"
       },
       "ListingModelStatsOut": {
@@ -4168,6 +5027,10 @@
           "title": {
             "$ref": "#/components/schemas/LocalizedText"
           },
+          "title_source": {
+            "$ref": "#/components/schemas/LocalizedTitleSource",
+            "description": "059E: legacy titles keep spec 026's display; others show `title` as is"
+          },
           "winner": {
             "anyOf": [
               {
@@ -4333,6 +5196,17 @@
               {
                 "type": "null"
               }
+            ],
+            "description": "Before 059E only. New clients send title_overrides (AT-4)"
+          },
+          "title_overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleOverridesIn"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
@@ -4406,6 +5280,54 @@
           "status"
         ],
         "title": "LiveDocumentCheckOut",
+        "type": "object"
+      },
+      "LivePublicationsOut": {
+        "description": "Recent first publications of listings that are still live, newest first.",
+        "properties": {
+          "cursor": {
+            "description": "The stream's high-water mark: open the stream with it",
+            "title": "Cursor",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ListingLiveEvent"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_page_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Send as `page_token` for older entries",
+            "title": "Next Page Token"
+          },
+          "reset": {
+            "description": "`since` could not be used; this is the latest page",
+            "title": "Reset",
+            "type": "boolean"
+          },
+          "server_time": {
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "cursor",
+          "next_page_token",
+          "reset",
+          "server_time"
+        ],
+        "title": "LivePublicationsOut",
         "type": "object"
       },
       "LoadIn": {
@@ -4591,7 +5513,7 @@
       },
       "LocalizedTitleIn": {
         "additionalProperties": false,
-        "description": "LS-6: a language left out or empty is a copy of the other; one of them is required.",
+        "description": "LS-6: a language left out or empty is a copy of the other. Sent by clients from before\n059E, which wrote the title themselves; both languages empty is the same as no title.",
         "properties": {
           "en": {
             "default": "",
@@ -4611,6 +5533,33 @@
         "title": "LocalizedTitleIn",
         "type": "object"
       },
+      "LocalizedTitleSource": {
+        "description": "059E AT-3: where each language's title came from. `legacy` keeps spec 026's display.",
+        "properties": {
+          "en": {
+            "default": "legacy",
+            "enum": [
+              "legacy",
+              "automatic",
+              "manual"
+            ],
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "default": "legacy",
+            "enum": [
+              "legacy",
+              "automatic",
+              "manual"
+            ],
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "title": "LocalizedTitleSource",
+        "type": "object"
+      },
       "LookupOutcome": {
         "description": "All six outcomes of G-8, each a stable code.",
         "enum": [
@@ -4623,6 +5572,164 @@
         ],
         "title": "LookupOutcome",
         "type": "string"
+      },
+      "MatchFactsV1": {
+        "additionalProperties": false,
+        "description": "Public match facts, version 1. Codes are the canonical strings find uses, never\nlocalized labels; null means the snapshot does not carry the fact, and a null never\nsatisfies a constrained watch.",
+        "properties": {
+          "also_matches_fuel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "petrol",
+                  "diesel"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The base fuel a plain fuel search also admits the car under: `petrol` or `diesel` for a petrol or diesel record whose hybrid drive makes `fuel` its hybrid, null otherwise, including for a car registered as a hybrid. A watch matches a fuel when it equals `fuel` or this value, and excludes the car when either is excluded. Absent on events stored before it was added, which reads as null",
+            "title": "Also Matches Fuel"
+          },
+          "body_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BodyType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fuel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fuel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A petrol or diesel car with a hybrid drive is `hybrid_petrol` or `hybrid_diesel`; an electric record that names a hybrid drive is null"
+          },
+          "gearbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gearbox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "make_code": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-z_]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One key per make, however many factory codes the registry gives it: `audi` for codes 19, 21 and the rest",
+            "title": "Make Code"
+          },
+          "model_family_code": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9A-Z]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The commercial name in upper case, letters and digits only (`MX5`, `Q3`). A watch for model M matches when this starts with M written the same way and no digit follows, as find's model rule does: `3` matches `3` and `3SPORT`, not `30`",
+            "title": "Model Family Code"
+          },
+          "seats": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seats"
+          },
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "version",
+          "body_type",
+          "make_code",
+          "model_family_code",
+          "year",
+          "fuel",
+          "gearbox",
+          "seats"
+        ],
+        "title": "MatchFactsV1",
+        "type": "object"
+      },
+      "MessageIntentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "publish_question",
+              "contact_seller"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "listing_id": {
+            "format": "uuid",
+            "title": "Listing Id",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "locale",
+          "listing_id",
+          "text"
+        ],
+        "title": "MessageIntentIn",
+        "type": "object"
       },
       "MileageCorrection": {
         "additionalProperties": false,
@@ -5510,7 +6617,27 @@
         "title": "PersonalImportCard",
         "type": "object"
       },
-      "PhotoOut": {
+      "PhotoRef": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "url": {
+            "description": "The listing-service route that streams the image",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ],
+        "title": "PhotoRef",
+        "type": "object"
+      },
+      "PhotoUploadOut": {
         "properties": {
           "content_type": {
             "enum": [
@@ -5524,6 +6651,17 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "gallery_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GalleryReviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "056 J2, when enabled"
           },
           "id": {
             "format": "uuid",
@@ -5547,27 +6685,7 @@
           "size_bytes",
           "created_at"
         ],
-        "title": "PhotoOut",
-        "type": "object"
-      },
-      "PhotoRef": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "url": {
-            "description": "The listing-service route that streams the image",
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "url"
-        ],
-        "title": "PhotoRef",
+        "title": "PhotoUploadOut",
         "type": "object"
       },
       "PlateLookupOut": {
@@ -6232,6 +7350,111 @@
         "title": "ReplyIn",
         "type": "object"
       },
+      "ReturnIntentCreatedOut": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "handle": {
+            "description": "Opaque and single-use; only this browser can redeem it",
+            "title": "Handle",
+            "type": "string"
+          }
+        },
+        "required": [
+          "handle",
+          "expires_at"
+        ],
+        "title": "ReturnIntentCreatedOut",
+        "type": "object"
+      },
+      "ReturnIntentOut": {
+        "description": "The action to put back in front of the user for review. Nothing has been sent.",
+        "properties": {
+          "action": {
+            "enum": [
+              "sell",
+              "bid",
+              "publish_question",
+              "contact_seller"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "destination": {
+            "description": "A path on this site, without the language prefix",
+            "title": "Destination",
+            "type": "string"
+          },
+          "listing_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Id"
+          },
+          "locale": {
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "action",
+          "locale",
+          "destination"
+        ],
+        "title": "ReturnIntentOut",
+        "type": "object"
+      },
+      "ReturnIntentRedeemIn": {
+        "additionalProperties": false,
+        "properties": {
+          "handle": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Handle",
+            "type": "string"
+          }
+        },
+        "required": [
+          "handle"
+        ],
+        "title": "ReturnIntentRedeemIn",
+        "type": "object"
+      },
       "SellDraft": {
         "additionalProperties": false,
         "description": "The values the sell chat has collected; the browser carries it between turns (SL-4).\nUnset fields are left out of the JSON.",
@@ -6307,6 +7530,545 @@
           }
         },
         "title": "SellDraft",
+        "type": "object"
+      },
+      "SellDraftCompleteIn": {
+        "additionalProperties": false,
+        "description": "059G DF-5: make the draft an ordinary private listing draft. Nothing is checked or\npublished until the seller submits that listing.",
+        "properties": {
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "operation_id": {
+            "description": "New for each attempt; reused on retry",
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "operation_id"
+        ],
+        "title": "SellDraftCompleteIn",
+        "type": "object"
+      },
+      "SellDraftOut": {
+        "description": "PD-4: the owner's private draft. Never shown to anyone else.",
+        "properties": {
+          "car": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarCard"
+              },
+              {
+                "$ref": "#/components/schemas/PersonalImportCard"
+              }
+            ],
+            "description": "The registry card, without the VIN",
+            "title": "Car"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deferred_steps": {
+            "description": "Steps the seller chose Later for",
+            "items": {
+              "enum": [
+                "photos",
+                "mileage",
+                "starting_price",
+                "reserve_price",
+                "duration",
+                "documents"
+              ],
+              "type": "string"
+            },
+            "title": "Deferred Steps",
+            "type": "array"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalizedText"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the seller writes one"
+          },
+          "files": {
+            "description": "059G: the gallery in display order, then evidence",
+            "items": {
+              "$ref": "#/components/schemas/DraftFileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "intake",
+            "default": "intake",
+            "title": "Kind",
+            "type": "string"
+          },
+          "missing": {
+            "description": "Terms a listing still needs",
+            "items": {
+              "enum": [
+                "mileage",
+                "starting_price",
+                "duration",
+                "custom_ends_at"
+              ],
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "next_step": {
+            "description": "The first step neither done nor deferred; review when none is left",
+            "enum": [
+              "photos",
+              "mileage",
+              "starting_price",
+              "reserve_price",
+              "duration",
+              "documents",
+              "review"
+            ],
+            "title": "Next Step",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "saved_at": {
+            "format": "date-time",
+            "title": "Saved At",
+            "type": "string"
+          },
+          "server_time": {
+            "format": "date-time",
+            "title": "Server Time",
+            "type": "string"
+          },
+          "state": {
+            "const": "open",
+            "default": "open",
+            "title": "State",
+            "type": "string"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/SellDraftTerms"
+          },
+          "title": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "title_automatic": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "title_source": {
+            "$ref": "#/components/schemas/DraftTitleSources"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "car",
+          "title",
+          "title_source",
+          "title_automatic",
+          "terms",
+          "description",
+          "deferred_steps",
+          "missing",
+          "next_step",
+          "created_at",
+          "saved_at",
+          "server_time"
+        ],
+        "title": "SellDraftOut",
+        "type": "object"
+      },
+      "SellDraftPage": {
+        "properties": {
+          "items": {
+            "description": "Newest change first",
+            "items": {
+              "$ref": "#/components/schemas/SellDraftSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "SellDraftPage",
+        "type": "object"
+      },
+      "SellDraftPatchIn": {
+        "additionalProperties": false,
+        "description": "PD-3: only the fields sent change. Null clears a value; plate and owner never change.",
+        "properties": {
+          "custom_ends_at": {
+            "anyOf": [
+              {
+                "description": "UTC; 10 minutes to 30 days ahead. Only with duration `custom` (LS-9)",
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Ends At"
+          },
+          "deferred_steps": {
+            "anyOf": [
+              {
+                "description": "Replaces the set",
+                "items": {
+                  "enum": [
+                    "photos",
+                    "mileage",
+                    "starting_price",
+                    "reserve_price",
+                    "duration",
+                    "documents"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deferred Steps"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftDescriptionIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Per language; null clears both"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "enum": [
+                  "10m",
+                  "1h",
+                  "24h",
+                  "7d",
+                  "30d",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "gallery_order": {
+            "anyOf": [
+              {
+                "description": "059G: every gallery file ID; the first is the cover",
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gallery Order"
+          },
+          "mileage": {
+            "anyOf": [
+              {
+                "maximum": 999999.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mileage"
+          },
+          "operation_id": {
+            "description": "New for each change; reused on retry",
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "reserve_price": {
+            "anyOf": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Price"
+          },
+          "starting_price": {
+            "anyOf": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starting Price"
+          },
+          "title_overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TitleOverridesIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Per language; null for one language restores the automatic"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "operation_id"
+        ],
+        "title": "SellDraftPatchIn",
+        "type": "object"
+      },
+      "SellDraftStartIn": {
+        "additionalProperties": false,
+        "properties": {
+          "operation_id": {
+            "description": "New for each Sell this car; reused on retry",
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "plate": {
+            "description": "7 or 8 digits; dashes and spaces are ignored",
+            "title": "Plate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plate",
+          "operation_id"
+        ],
+        "title": "SellDraftStartIn",
+        "type": "object"
+      },
+      "SellDraftSummary": {
+        "properties": {
+          "car_name": {
+            "$ref": "#/components/schemas/LocalizedText"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "enum": [
+                "mileage",
+                "starting_price",
+                "duration",
+                "custom_ends_at"
+              ],
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "next_step": {
+            "enum": [
+              "photos",
+              "mileage",
+              "starting_price",
+              "reserve_price",
+              "duration",
+              "documents",
+              "review"
+            ],
+            "title": "Next Step",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "saved_at": {
+            "format": "date-time",
+            "title": "Saved At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "car_name",
+          "revision",
+          "saved_at",
+          "next_step",
+          "missing"
+        ],
+        "title": "SellDraftSummary",
+        "type": "object"
+      },
+      "SellDraftTerms": {
+        "description": "The auction terms the seller has given. A term not given yet is left out.",
+        "properties": {
+          "custom_ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Ends At"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "enum": [
+                  "10m",
+                  "1h",
+                  "24h",
+                  "7d",
+                  "30d",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "mileage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mileage"
+          },
+          "reserve_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Price"
+          },
+          "starting_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starting Price"
+          }
+        },
+        "title": "SellDraftTerms",
+        "type": "object"
+      },
+      "SellIntentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "sell",
+            "title": "Action",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "he",
+              "en"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "locale",
+          "text"
+        ],
+        "title": "SellIntentIn",
         "type": "object"
       },
       "SellProblem": {
@@ -6772,6 +8534,17 @@
             "description": "Set when outcome is sold",
             "title": "Final Price"
           },
+          "gallery_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GalleryReviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "056 J2, when enabled"
+          },
           "has_reserve": {
             "title": "Has Reserve",
             "type": "boolean"
@@ -6945,6 +8718,14 @@
           "title": {
             "$ref": "#/components/schemas/LocalizedText"
           },
+          "title_automatic": {
+            "$ref": "#/components/schemas/LocalizedText",
+            "description": "059E: the title Restore automatic gives each language"
+          },
+          "title_source": {
+            "$ref": "#/components/schemas/LocalizedTitleSource",
+            "description": "059E: legacy titles keep spec 026's display; others show `title` as is"
+          },
           "winner": {
             "anyOf": [
               {
@@ -6987,6 +8768,7 @@
           "reserve_price",
           "status_reason",
           "custom_ends_at",
+          "title_automatic",
           "documents",
           "facts",
           "model_stats",
@@ -7401,6 +9183,14 @@
           "title": {
             "$ref": "#/components/schemas/LocalizedText"
           },
+          "title_automatic": {
+            "$ref": "#/components/schemas/LocalizedText",
+            "description": "059E: the title Restore automatic gives each language"
+          },
+          "title_source": {
+            "$ref": "#/components/schemas/LocalizedTitleSource",
+            "description": "059E: legacy titles keep spec 026's display; others show `title` as is"
+          },
           "winner": {
             "anyOf": [
               {
@@ -7441,7 +9231,8 @@
           "registry_data_date",
           "reserve_price",
           "status_reason",
-          "custom_ends_at"
+          "custom_ends_at",
+          "title_automatic"
         ],
         "title": "SellerListingOut",
         "type": "object"
@@ -7734,6 +9525,42 @@
         "title": "StatusReason",
         "type": "object"
       },
+      "TitleOverridesIn": {
+        "additionalProperties": false,
+        "description": "059E AT-4: the seller's own title per language, saved only by Edit title. On PATCH a\nlanguage left out is unchanged and null restores the automatic title.",
+        "properties": {
+          "en": {
+            "anyOf": [
+              {
+                "description": "5 to 120 characters after trimming",
+                "maxLength": 120,
+                "minLength": 5,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "En"
+          },
+          "he": {
+            "anyOf": [
+              {
+                "description": "5 to 120 characters after trimming",
+                "maxLength": 120,
+                "minLength": 5,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "He"
+          }
+        },
+        "title": "TitleOverridesIn",
+        "type": "object"
+      },
       "TransitionIn": {
         "additionalProperties": false,
         "properties": {
@@ -7927,6 +9754,249 @@
         "title": "UserPatchIn",
         "type": "object"
       },
+      "WatchChip": {
+        "properties": {
+          "key": {
+            "description": "The `WatchCriteria` field it shows",
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "WatchChip",
+        "type": "object"
+      },
+      "WatchChips": {
+        "properties": {
+          "en": {
+            "items": {
+              "$ref": "#/components/schemas/WatchChip"
+            },
+            "title": "En",
+            "type": "array"
+          },
+          "he": {
+            "items": {
+              "$ref": "#/components/schemas/WatchChip"
+            },
+            "title": "He",
+            "type": "array"
+          }
+        },
+        "required": [
+          "he",
+          "en"
+        ],
+        "title": "WatchChips",
+        "type": "object"
+      },
+      "WatchCriteria": {
+        "additionalProperties": false,
+        "description": "056I: a new-listing watch, version 1, over `listing.live`'s `opening_price` and\n`match` facts only. Unset fields are left out. Dimensions are ANDed; a list means \"any\nof\", an `exclude_` list \"none of\". A fact the event leaves null never satisfies a set\nfield, an exclusion included. The browser keeps this object, never the words.",
+        "properties": {
+          "body_type": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyType"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Type"
+          },
+          "exclude_body_type": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyType"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Body Type"
+          },
+          "exclude_fuel": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Fuel"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Already widened as find widens it: excluding petrol lists `hybrid_petrol` too. Neither `match.fuel` nor `match.also_matches_fuel` is listed",
+            "title": "Exclude Fuel"
+          },
+          "exclude_make_code": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[0-9a-z_]+$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Make Code"
+          },
+          "fuel": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Fuel"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`match.fuel` or `match.also_matches_fuel` is one of these",
+            "title": "Fuel"
+          },
+          "gearbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Gearbox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "make_code": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[0-9a-z_]+$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Equal to `match.make_code`",
+            "title": "Make Code"
+          },
+          "max_price": {
+            "anyOf": [
+              {
+                "description": "Whole NIS, inclusive",
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of `opening_price`; \"under ₪150,000\" is 149999",
+            "title": "Max Price"
+          },
+          "max_year": {
+            "anyOf": [
+              {
+                "description": "Inclusive",
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Year"
+          },
+          "min_price": {
+            "anyOf": [
+              {
+                "description": "Whole NIS, inclusive",
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of `opening_price`",
+            "title": "Min Price"
+          },
+          "min_seats": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Seats"
+          },
+          "min_year": {
+            "anyOf": [
+              {
+                "description": "Inclusive",
+                "maximum": 2100.0,
+                "minimum": 1900.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Year"
+          },
+          "model_family_code": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[0-9A-Z]+$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`match.model_family_code` starts with one of these and no digit follows",
+            "title": "Model Family Code"
+          },
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "WatchCriteria",
+        "type": "object"
+      },
       "WinnerRef": {
         "properties": {
           "display_name": {
@@ -7943,7 +10013,7 @@
     }
   },
   "info": {
-    "description": "Users, sessions, listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a), find me a car (spec 015b), the generated listing text (spec 021b), sell in chat (spec 024b).",
+    "description": "Users, sessions, Google sign-in and the return to a protected action (056 Demo B), listings (spec 001), the registry copy (spec 014), bids and auction close (spec 002), photos and documents (spec 003), facts, badges and the trust rank (spec 006a), questions answered with quotes (spec 008a), email notification records (spec 009a), find me a car (spec 015b), the generated listing text (spec 021b), sell in chat (spec 024b), the committed public change feed (056 Demo F).",
     "title": "TurboBid listing-service",
     "version": "0.7.0"
   },
@@ -8345,7 +10415,7 @@
                 }
               }
             },
-            "description": "car_already_yours, listing_limit_reached"
+            "description": "car_already_yours, draft_exists, listing_limit_reached"
           },
           "422": {
             "content": {
@@ -8366,7 +10436,7 @@
     },
     "/api/v1/listings/find": {
       "post": {
-        "description": "FB-1 to FB-8. No sign-in needed. No transaction is open while agent-service works.",
+        "description": "FB-1 to FB-8. No sign-in needed. The limit is checked and the request stored before\nany model work; then the search waits for a model slot (056 Demo A) without holding a\nthread or a database connection.",
         "operationId": "find_cars_api_v1_listings_find_post",
         "requestBody": {
           "content": {
@@ -9477,7 +11547,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PhotoOut"
+                  "$ref": "#/components/schemas/PhotoUploadOut"
                 }
               }
             },
@@ -9521,7 +11591,7 @@
                 }
               }
             },
-            "description": "too_many_photos, listing_not_editable"
+            "description": "too_many_photos, listing_not_editable, photo_review_unavailable"
           },
           "413": {
             "content": {
@@ -9555,6 +11625,194 @@
           }
         },
         "summary": "Upload Photo",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v1/listings/{listing_id}/photos/order": {
+      "put": {
+        "description": "Set the display order of the whole proposed gallery. The order is versioned apart\nfrom the evidence: it never changes an image or asks for a review. An accepted gallery\ntakes the new order at once, publicly too for a live listing.",
+        "operationId": "reorder_gallery_api_v1_listings__listing_id__photos_order_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GalleryOrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GalleryReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_owner"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "gallery_changed, listing_not_editable, photo_review_unavailable, photo_review_pending, photo_reference_required, photo_replacement_required"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Reorder Gallery",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v1/listings/{listing_id}/photos/review-retry": {
+      "post": {
+        "description": "Ask again for the review of this revision. Idempotent: an outstanding or finished\nreview of the same revision is answered as it is, with no second job.",
+        "operationId": "retry_gallery_review_api_v1_listings__listing_id__photos_review_retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GalleryRetryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GalleryReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_owner"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "gallery_changed, listing_not_editable, photo_review_unavailable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Retry Gallery Review",
         "tags": [
           "photos"
         ]
@@ -9971,7 +12229,7 @@
                 }
               }
             },
-            "description": "invalid_transition, photo_required, plate_already_listed, custom_end_out_of_range, listing_limit_reached"
+            "description": "invalid_transition, photo_required, photo_review_pending, photo_review_unavailable, photo_reference_required, photo_replacement_required, plate_already_listed, custom_end_out_of_range, listing_limit_reached"
           },
           "422": {
             "content": {
@@ -9987,6 +12245,656 @@
         "summary": "Submit Listing",
         "tags": [
           "listings"
+        ]
+      }
+    },
+    "/api/v1/live/events": {
+      "get": {
+        "description": "LIVE-1, NEW-1: committed public changes, in commit order, for one visible tab.",
+        "operationId": "live_events_api_v1_live_events_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "header",
+            "name": "last-event-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "examples": {
+                  "auction.closed": {
+                    "value": {
+                      "bid_count": 1,
+                      "committed_at": "2026-12-16T09:30:00Z",
+                      "cursor": "43",
+                      "ends_at": "2026-12-17T09:30:00Z",
+                      "final_price": 150500,
+                      "listing_id": "6f1c2d4e-8a3b-4c5d-9e7f-0a1b2c3d4e5f",
+                      "outcome": "sold",
+                      "type": "auction.closed"
+                    }
+                  },
+                  "bid.accepted": {
+                    "value": {
+                      "accepted_at": "2026-12-16T09:30:00Z",
+                      "bid_count": 1,
+                      "bid_id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+                      "bidder_display_name": "Dana",
+                      "committed_at": "2026-12-16T09:30:00Z",
+                      "cursor": "42",
+                      "ends_at": "2026-12-17T09:30:00Z",
+                      "listing_id": "6f1c2d4e-8a3b-4c5d-9e7f-0a1b2c3d4e5f",
+                      "minimum_bid": 151000,
+                      "price": 150500,
+                      "type": "bid.accepted"
+                    }
+                  },
+                  "listing.live": {
+                    "value": {
+                      "committed_at": "2026-12-16T09:30:00Z",
+                      "cover": {
+                        "id": "0b7e6a9c-2f1d-4e3b-8a5c-6d7e8f9a0b1c",
+                        "url": "/api/v1/listings/6f1c2d4e-8a3b-4c5d-9e7f-0a1b2c3d4e5f/photos/0b7e6a9c-2f1d-4e3b-8a5c-6d7e8f9a0b1c"
+                      },
+                      "cursor": "41",
+                      "ends_at": "2026-12-17T09:30:00Z",
+                      "listing_id": "6f1c2d4e-8a3b-4c5d-9e7f-0a1b2c3d4e5f",
+                      "match": {
+                        "body_type": "suv",
+                        "fuel": "petrol",
+                        "gearbox": "automatic",
+                        "make_code": "audi",
+                        "model_family_code": "Q3",
+                        "seats": 5,
+                        "version": 1,
+                        "year": 2024
+                      },
+                      "opening_price": 150000,
+                      "revision": 1,
+                      "title": {
+                        "en": "Audi Q3 2024",
+                        "he": "אאודי Q3 2024"
+                      },
+                      "type": "listing.live"
+                    }
+                  },
+                  "ready, reset, heartbeat": {
+                    "value": {
+                      "cursor": "43",
+                      "server_time": "2026-12-16T09:30:05Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Server-Sent Events. Every event has `id:` (its cursor) and `event:` (its type). It opens with `retry: 3000`. Without a cursor the stream starts at the high-water mark with `ready` and replays nothing. With `Last-Event-ID` (preferred) or `after`, it replays every retained change after that cursor in commit order, then sends `ready`. A cursor that is malformed, older than retention (at least 30 minutes) or never issued gives `reset` instead of a replay: reload canonical data once and carry on. `heartbeat` follows any 15 s without an event. Event data is the JSON object of the matching schema."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "too_many_streams"
+          }
+        },
+        "summary": "Live Events",
+        "tags": [
+          "live"
+        ],
+        "x-event-schemas": {
+          "auction.closed": {
+            "additionalProperties": false,
+            "description": "`auction.closed`: the auction ended. The public listing stays authoritative.",
+            "properties": {
+              "bid_count": {
+                "title": "Bid Count",
+                "type": "integer"
+              },
+              "committed_at": {
+                "format": "date-time",
+                "title": "Committed At",
+                "type": "string"
+              },
+              "cursor": {
+                "description": "Opaque: send it back as `after` or Last-Event-ID",
+                "title": "Cursor",
+                "type": "string"
+              },
+              "ends_at": {
+                "format": "date-time",
+                "title": "Ends At",
+                "type": "string"
+              },
+              "final_price": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Final Price"
+              },
+              "listing_id": {
+                "format": "uuid",
+                "title": "Listing Id",
+                "type": "string"
+              },
+              "outcome": {
+                "enum": [
+                  "sold",
+                  "reserve_not_met",
+                  "no_bids"
+                ],
+                "title": "Outcome",
+                "type": "string"
+              },
+              "type": {
+                "const": "auction.closed",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cursor",
+              "listing_id",
+              "committed_at",
+              "type",
+              "final_price",
+              "bid_count",
+              "ends_at",
+              "outcome"
+            ],
+            "title": "AuctionClosedEvent",
+            "type": "object"
+          },
+          "bid.accepted": {
+            "additionalProperties": false,
+            "description": "`bid.accepted`: one committed bid. Deduplicate by `bid_id`.",
+            "properties": {
+              "accepted_at": {
+                "format": "date-time",
+                "title": "Accepted At",
+                "type": "string"
+              },
+              "bid_count": {
+                "title": "Bid Count",
+                "type": "integer"
+              },
+              "bid_id": {
+                "format": "uuid",
+                "title": "Bid Id",
+                "type": "string"
+              },
+              "bidder_display_name": {
+                "title": "Bidder Display Name",
+                "type": "string"
+              },
+              "committed_at": {
+                "format": "date-time",
+                "title": "Committed At",
+                "type": "string"
+              },
+              "cursor": {
+                "description": "Opaque: send it back as `after` or Last-Event-ID",
+                "title": "Cursor",
+                "type": "string"
+              },
+              "ends_at": {
+                "format": "date-time",
+                "title": "Ends At",
+                "type": "string"
+              },
+              "listing_id": {
+                "format": "uuid",
+                "title": "Listing Id",
+                "type": "string"
+              },
+              "minimum_bid": {
+                "title": "Minimum Bid",
+                "type": "integer"
+              },
+              "price": {
+                "description": "Whole NIS; the listing's current price after this bid",
+                "title": "Price",
+                "type": "integer"
+              },
+              "type": {
+                "const": "bid.accepted",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cursor",
+              "listing_id",
+              "committed_at",
+              "type",
+              "bid_id",
+              "price",
+              "minimum_bid",
+              "bid_count",
+              "ends_at",
+              "accepted_at",
+              "bidder_display_name"
+            ],
+            "title": "BidAcceptedEvent",
+            "type": "object"
+          },
+          "listing.live": {
+            "$defs": {
+              "BodyType": {
+                "description": "Spec 015 F-2: the registry's body type (`merkav`) through registry_body_types.",
+                "enum": [
+                  "sedan",
+                  "hatchback",
+                  "station",
+                  "suv",
+                  "mpv",
+                  "coupe",
+                  "convertible",
+                  "pickup",
+                  "van",
+                  "other"
+                ],
+                "title": "BodyType",
+                "type": "string"
+              },
+              "Fuel": {
+                "enum": [
+                  "petrol",
+                  "diesel",
+                  "electric",
+                  "hybrid_petrol",
+                  "hybrid_diesel",
+                  "lpg"
+                ],
+                "title": "Fuel",
+                "type": "string"
+              },
+              "Gearbox": {
+                "enum": [
+                  "automatic",
+                  "manual"
+                ],
+                "title": "Gearbox",
+                "type": "string"
+              },
+              "LocalizedText": {
+                "description": "A listing's title or description in both languages (spec 021 L-17).",
+                "properties": {
+                  "en": {
+                    "title": "En",
+                    "type": "string"
+                  },
+                  "he": {
+                    "title": "He",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "he",
+                  "en"
+                ],
+                "title": "LocalizedText",
+                "type": "object"
+              },
+              "MatchFactsV1": {
+                "additionalProperties": false,
+                "description": "Public match facts, version 1. Codes are the canonical strings find uses, never\nlocalized labels; null means the snapshot does not carry the fact, and a null never\nsatisfies a constrained watch.",
+                "properties": {
+                  "also_matches_fuel": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "petrol",
+                          "diesel"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The base fuel a plain fuel search also admits the car under: `petrol` or `diesel` for a petrol or diesel record whose hybrid drive makes `fuel` its hybrid, null otherwise, including for a car registered as a hybrid. A watch matches a fuel when it equals `fuel` or this value, and excludes the car when either is excluded. Absent on events stored before it was added, which reads as null",
+                    "title": "Also Matches Fuel"
+                  },
+                  "body_type": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/BodyType"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "fuel": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Fuel"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A petrol or diesel car with a hybrid drive is `hybrid_petrol` or `hybrid_diesel`; an electric record that names a hybrid drive is null"
+                  },
+                  "gearbox": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Gearbox"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "make_code": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[0-9a-z_]+$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "One key per make, however many factory codes the registry gives it: `audi` for codes 19, 21 and the rest",
+                    "title": "Make Code"
+                  },
+                  "model_family_code": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[0-9A-Z]+$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The commercial name in upper case, letters and digits only (`MX5`, `Q3`). A watch for model M matches when this starts with M written the same way and no digit follows, as find's model rule does: `3` matches `3` and `3SPORT`, not `30`",
+                    "title": "Model Family Code"
+                  },
+                  "seats": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Seats"
+                  },
+                  "version": {
+                    "const": 1,
+                    "title": "Version",
+                    "type": "integer"
+                  },
+                  "year": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Year"
+                  }
+                },
+                "required": [
+                  "version",
+                  "body_type",
+                  "make_code",
+                  "model_family_code",
+                  "year",
+                  "fuel",
+                  "gearbox",
+                  "seats"
+                ],
+                "title": "MatchFactsV1",
+                "type": "object"
+              },
+              "PhotoRef": {
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "title": "Id",
+                    "type": "string"
+                  },
+                  "url": {
+                    "description": "The listing-service route that streams the image",
+                    "title": "Url",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "url"
+                ],
+                "title": "PhotoRef",
+                "type": "object"
+              }
+            },
+            "additionalProperties": false,
+            "description": "`listing.live`: a listing's first and only publication.",
+            "properties": {
+              "committed_at": {
+                "format": "date-time",
+                "title": "Committed At",
+                "type": "string"
+              },
+              "cover": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/PhotoRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cursor": {
+                "description": "Opaque: send it back as `after` or Last-Event-ID",
+                "title": "Cursor",
+                "type": "string"
+              },
+              "ends_at": {
+                "format": "date-time",
+                "title": "Ends At",
+                "type": "string"
+              },
+              "listing_id": {
+                "format": "uuid",
+                "title": "Listing Id",
+                "type": "string"
+              },
+              "match": {
+                "$ref": "#/$defs/MatchFactsV1"
+              },
+              "opening_price": {
+                "description": "Whole NIS",
+                "title": "Opening Price",
+                "type": "integer"
+              },
+              "revision": {
+                "description": "The submission that passed its checks, from 1",
+                "title": "Revision",
+                "type": "integer"
+              },
+              "title": {
+                "$ref": "#/$defs/LocalizedText"
+              },
+              "type": {
+                "const": "listing.live",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cursor",
+              "listing_id",
+              "committed_at",
+              "type",
+              "revision",
+              "title",
+              "cover",
+              "opening_price",
+              "ends_at",
+              "match"
+            ],
+            "title": "ListingLiveEvent",
+            "type": "object"
+          },
+          "ready, reset, heartbeat": {
+            "additionalProperties": false,
+            "description": "`ready`, `reset` and `heartbeat`: no listing data.",
+            "properties": {
+              "cursor": {
+                "title": "Cursor",
+                "type": "string"
+              },
+              "server_time": {
+                "format": "date-time",
+                "title": "Server Time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cursor",
+              "server_time"
+            ],
+            "title": "LiveControlEvent",
+            "type": "object"
+          }
+        }
+      }
+    },
+    "/api/v1/live/publications": {
+      "get": {
+        "description": "NEW-3: first publications from the last 30 minutes whose listing is still live,\nnewest first. `since` keeps only newer ones; `page_token` walks older ones and never\nmoves `cursor`, which is always the stream's high-water mark.",
+        "operationId": "recent_publications_api_v1_live_publications_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Token"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivePublicationsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Recent Publications",
+        "tags": [
+          "live"
         ]
       }
     },
@@ -10423,6 +13331,7 @@
     },
     "/api/v1/registry/plates/{plate}": {
       "get": {
+        "description": "A signed-out lookup counts toward the guest and address limits (056 Demo A); a\nsigned-in one is not limited.",
         "operationId": "get_plate_api_v1_registry_plates__plate__get",
         "parameters": [
           {
@@ -10455,6 +13364,16 @@
               }
             },
             "description": "invalid_plate"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "rate_limited"
           }
         },
         "summary": "Get Plate",
@@ -10482,6 +13401,882 @@
         "summary": "Registry Status",
         "tags": [
           "registry"
+        ]
+      }
+    },
+    "/api/v1/sell/drafts": {
+      "get": {
+        "description": "PD-4: the caller's own drafts that are not listings yet, newest change first.",
+        "operationId": "list_drafts_api_v1_sell_drafts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellDraftPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "List Drafts",
+        "tags": [
+          "sell drafts"
+        ]
+      },
+      "post": {
+        "description": "PD-2: Sell this car. Resumes the seller's open listing or draft for the car, or\nstarts a draft with only the plate. A lookup never gets here. A retry returns what the\nfirst request found, as it is now; 404 if that has been deleted since.",
+        "operationId": "start_draft_api_v1_sell_drafts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellDraftStartIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "intake": "#/components/schemas/SellDraftOut",
+                      "listing": "#/components/schemas/ListingDestinationOut"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SellDraftOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ListingDestinationOut"
+                    }
+                  ],
+                  "title": "Response 200 Start Draft Api V1 Sell Drafts Post"
+                }
+              }
+            },
+            "description": "The draft or listing this seller already has for the car"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "intake": "#/components/schemas/SellDraftOut",
+                      "listing": "#/components/schemas/ListingDestinationOut"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SellDraftOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ListingDestinationOut"
+                    }
+                  ],
+                  "title": "Response Start Draft Api V1 Sell Drafts Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "plate_already_listed, listing_limit_reached, operation_conflict, draft_writes_disabled"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error, invalid_plate, vehicle_class_not_supported, vehicle_inactive, vehicle_cancelled, plate_not_found"
+          }
+        },
+        "summary": "Start Draft",
+        "tags": [
+          "sell drafts"
+        ]
+      }
+    },
+    "/api/v1/sell/drafts/{draft_id}": {
+      "delete": {
+        "description": "PD-4: the owner removes a draft for good. Never touches a listing. Its files' objects\ngo after the commit, through 059G's cleanup.",
+        "operationId": "delete_draft_api_v1_sell_drafts__draft_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_revision",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Expected Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_changed, draft_converted, operation_conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Delete Draft",
+        "tags": [
+          "sell drafts"
+        ]
+      },
+      "get": {
+        "description": "PD-4: the owner's draft, or the listing it became.",
+        "operationId": "get_draft_api_v1_sell_drafts__draft_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "intake": "#/components/schemas/SellDraftOut",
+                      "listing": "#/components/schemas/ListingDestinationOut"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SellDraftOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ListingDestinationOut"
+                    }
+                  ],
+                  "title": "Response Get Draft Api V1 Sell Drafts  Draft Id  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Get Draft",
+        "tags": [
+          "sell drafts"
+        ]
+      },
+      "patch": {
+        "description": "PD-3: save the fields sent, as one revision. A retry of an accepted change returns\nthe draft as it is now and changes nothing.",
+        "operationId": "change_draft_api_v1_sell_drafts__draft_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellDraftPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_changed, draft_converted, operation_conflict, draft_writes_disabled, photo_replacement_required"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error, starting_price_too_low, starting_price_too_high, reserve_price_too_high, reserve_below_start, mileage_below_registry, custom_end_out_of_range"
+          }
+        },
+        "summary": "Change Draft",
+        "tags": [
+          "sell drafts"
+        ]
+      }
+    },
+    "/api/v1/sell/drafts/{draft_id}/complete": {
+      "post": {
+        "description": "DF-5: the draft becomes a private listing draft under the same ID. A retry answers\nthat listing; another request on a converted draft gets 409 `draft_converted` naming it.\nSubmitting the listing stays a separate, explicit step.",
+        "operationId": "complete_draft_api_v1_sell_drafts__draft_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellDraftCompleteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDestinationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_changed, draft_converted, operation_conflict, draft_writes_disabled, car_already_yours, plate_already_listed, listing_limit_reached"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_incomplete, mileage_below_registry, custom_end_out_of_range, vehicle_class_not_supported, vehicle_inactive, vehicle_cancelled, plate_not_found"
+          }
+        },
+        "summary": "Complete Draft",
+        "tags": [
+          "sell drafts"
+        ]
+      }
+    },
+    "/api/v1/sell/drafts/{draft_id}/files": {
+      "post": {
+        "description": "DF-2: add one file. A retry of an accepted upload answers that file, or 404 once it\nhas been deleted; the same operation with another file, purpose or draft is a conflict.",
+        "operationId": "upload_draft_file_api_v1_sell_drafts__draft_id__files_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_draft_file_api_v1_sell_drafts__draft_id__files_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftFileUploadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found, draft_file_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_changed, draft_converted, operation_conflict, draft_writes_disabled, too_many_photos, too_many_documents, duplicate_document"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "file_too_large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "unsupported_file_type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "too_many_pages, validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_storage_unavailable"
+          }
+        },
+        "summary": "Upload Draft File",
+        "tags": [
+          "sell drafts"
+        ]
+      }
+    },
+    "/api/v1/sell/drafts/{draft_id}/files/review-retry": {
+      "post": {
+        "description": "056 J2's retry for a draft: ask again for the review of this gallery revision.\nIdempotent: an outstanding or finished review is answered as it is, with no new job.",
+        "operationId": "retry_draft_gallery_review_api_v1_sell_drafts__draft_id__files_review_retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GalleryRetryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellDraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_converted, gallery_changed, photo_review_unavailable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Retry Draft Gallery Review",
+        "tags": [
+          "sell drafts"
+        ]
+      }
+    },
+    "/api/v1/sell/drafts/{draft_id}/files/{file_id}": {
+      "delete": {
+        "description": "DF-3: remove one file. The object goes after the commit; if storage fails it stays\nowed to the cleanup. A retry changes nothing and brings nothing back.",
+        "operationId": "delete_draft_file_api_v1_sell_drafts__draft_id__files__file_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_revision",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Expected Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found, draft_file_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_changed, draft_converted, operation_conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Delete Draft File",
+        "tags": [
+          "sell drafts"
+        ]
+      },
+      "get": {
+        "description": "DF-2: the owner's own file. Anyone else gets 404, a conditional request included.",
+        "operationId": "read_draft_file_api_v1_sell_drafts__draft_id__files__file_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {},
+              "image/jpeg": {},
+              "image/png": {}
+            },
+            "description": "The file, exactly as uploaded"
+          },
+          "304": {
+            "description": "Not modified (If-None-Match matched the ETag)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found, draft_file_not_found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Read Draft File",
+        "tags": [
+          "sell drafts"
         ]
       }
     },
@@ -10722,6 +14517,7 @@
     },
     "/api/v1/sessions/current": {
       "delete": {
+        "description": "056 Demo B: an action kept for after sign-in never outlives the session.",
         "operationId": "sign_out_api_v1_sessions_current_delete",
         "responses": {
           "204": {
@@ -10739,6 +14535,344 @@
           }
         },
         "summary": "Sign Out",
+        "tags": [
+          "users"
+        ]
+      },
+      "get": {
+        "description": "ADR 015: the browser's one session check. Always 200: the user for a valid session,\notherwise null and a guest cookie that only names a quota bucket (056 Demo A).",
+        "operationId": "current_session_api_v1_sessions_current_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentSessionOut"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Google-Sign-In": {
+                "description": "Whether Continue with Google is configured, so the page can skip it without a failing request. Email sign-in works either way.",
+                "schema": {
+                  "enum": [
+                    "enabled",
+                    "disabled"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Current Session",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/sessions/google": {
+      "post": {
+        "operationId": "sign_in_with_google_api_v1_sessions_google_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCredentialIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "google_sign_in_failed"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "origin_rejected"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "account_link_required"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "provider_unavailable"
+          }
+        },
+        "summary": "Sign In With Google",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/sessions/google/challenges": {
+      "post": {
+        "operationId": "start_google_sign_in_api_v1_sessions_google_challenges_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleChallengeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleChallengeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "origin_rejected"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "provider_unavailable"
+          }
+        },
+        "summary": "Start Google Sign In",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/sessions/return-intents": {
+      "post": {
+        "description": "A guest's one chosen action. A newer one replaces it, in one statement, so two tabs\nkeeping at once still leave a single action, unclaimed by any account.",
+        "operationId": "keep_return_intent_api_v1_sessions_return_intents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "discriminator": {
+                  "mapping": {
+                    "bid": "#/components/schemas/BidIntentIn",
+                    "contact_seller": "#/components/schemas/MessageIntentIn",
+                    "publish_question": "#/components/schemas/MessageIntentIn",
+                    "sell": "#/components/schemas/SellIntentIn"
+                  },
+                  "propertyName": "action"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SellIntentIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BidIntentIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MessageIntentIn"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnIntentCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "origin_rejected"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "already_signed_in"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Keep Return Intent",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/sessions/return-intents/redeem": {
+      "post": {
+        "description": "Once, by the account that owns it, in the browser that kept it, before it expires.\nExpired, used and foreign handles get the same answer.",
+        "operationId": "redeem_return_intent_api_v1_sessions_return_intents_redeem_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnIntentRedeemIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnIntentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "origin_rejected"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "return_expired"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Redeem Return Intent",
         "tags": [
           "users"
         ]
@@ -10940,6 +15074,88 @@
         "summary": "My Bids",
         "tags": [
           "bids",
+          "users"
+        ]
+      }
+    },
+    "/api/v1/users/me/identities/google": {
+      "post": {
+        "description": "The signed-in owner adds Google to their account, proving both sides at once.",
+        "operationId": "link_google_api_v1_users_me_identities_google_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCredentialIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated, google_sign_in_failed"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "origin_rejected"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "identity_taken, identity_already_linked"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "provider_unavailable"
+          }
+        },
+        "summary": "Link Google",
+        "tags": [
           "users"
         ]
       }
@@ -12019,6 +16235,99 @@
         ]
       }
     },
+    "/internal/v1/listings/{listing_id}/gallery-review": {
+      "post": {
+        "description": "One review of the current gallery, for a `listing.gallery_review_requested` delivery\n(its revision) or a listing check (null). Repeats and late results make no extra call.\n059G: an ID with no listing yet is a seller draft's, reviewed before it becomes one.",
+        "operationId": "run_gallery_review_internal_v1_listings__listing_id__gallery_review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "listing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Listing Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The submission the calling check belongs to (spec 017). When given, the call is accepted only while the listing is `checking` on this attempt.",
+            "in": "query",
+            "name": "check_attempt",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The submission the calling check belongs to (spec 017). When given, the call is accepted only while the listing is `checking` on this attempt.",
+              "title": "Check Attempt"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GalleryRunIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GalleryGateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "listing_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "gallery_changed, listing_not_editable, stale_check"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Run Gallery Review",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
     "/internal/v1/listings/{listing_id}/transitions": {
       "post": {
         "description": "Worker-driven transitions. Repeating the current status is a no-op (idempotent).\n\nSpec 002 L-live: going live also writes a `listing.live` outbox row, in the same\ntransaction, so the worker can schedule the close at `ends_at`. Spec 009 NA-2: failing\nthe checks writes a `listing.check_failed` row the same way. Spec 017 CA-3: a check's\ntransition is refused once the listing has left that check.",
@@ -12093,7 +16402,7 @@
                 }
               }
             },
-            "description": "invalid_transition, stale_check"
+            "description": "invalid_transition, stale_check, photo_review_pending, photo_review_unavailable, photo_reference_required, photo_replacement_required"
           },
           "422": {
             "content": {

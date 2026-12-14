@@ -1,0 +1,2 @@
+### Added
+- The auction detail state can recover from a bid request whose outcome is unknown, such as a lost 201: it reads the listing, its history and then the viewer's own bids afresh, and says whether another attempt may be offered (`clear` at the current count), the bid was accepted (`leading`), the auction is `closed`, or the reads did not settle it (`unverified`, retried only on request). It never bids by itself (056 Demo G2).

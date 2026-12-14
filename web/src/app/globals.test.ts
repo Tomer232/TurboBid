@@ -77,3 +77,60 @@ describe("the theme (spec 023 TW-2)", () => {
     expect(glow?.replace("var(--top-pick)", "")).not.toMatch(/var\(--/);
   });
 });
+
+/** The body of the first block that opens with `opening`, braces balanced. */
+function block(css: string, opening: string): string {
+  const start = css.indexOf(opening);
+  if (start === -1) return "";
+  let depth = 0;
+  for (let index = css.indexOf("{", start); index < css.length; index += 1) {
+    if (css[index] === "{") depth += 1;
+    if (css[index] === "}") depth -= 1;
+    if (depth === 0) return css.slice(start, index + 1);
+  }
+  return "";
+}
+
+describe("the base layer (spec 061B U1.2)", () => {
+  it("draws the 3px focus ring with a 2px offset on every interactive element", () => {
+    const ring = block(GLOBALS_CSS, ":focus-visible {");
+    expect(ring).toContain("outline: 3px solid var(--focus);");
+    expect(ring).toContain("outline-offset: 2px;");
+  });
+
+  it("stops every animation and transition under reduced motion, over any utility", () => {
+    const guard = block(GLOBALS_CSS, "@media (prefers-reduced-motion: reduce)");
+    for (const rule of [
+      "animation-duration: 0.01ms !important;",
+      "animation-iteration-count: 1 !important;",
+      "transition-duration: 0s !important;",
+      "scroll-behavior: auto !important;",
+    ]) {
+      expect(guard).toContain(rule);
+    }
+  });
+
+  it("never hides content under reduced motion, so loading and error states stay visible", () => {
+    const guard = block(GLOBALS_CSS, "@media (prefers-reduced-motion: reduce)");
+    expect(guard).not.toMatch(/animation:\s*none|display:\s*none|visibility:\s*hidden|opacity:/);
+  });
+
+  it("selects text in agent lilac on ink", () => {
+    const selection = block(GLOBALS_CSS, "::selection {");
+    expect(selection).toContain("background: var(--agent);");
+    expect(selection).toContain("color: var(--ink);");
+  });
+});
+
+describe("the 44px target (spec 061C U2.3)", () => {
+  it("grows a smaller control's tap area evenly to whole pixels and leaves a 44px one alone", () => {
+    const target = block(GLOBALS_CSS, "@utility touch-target {");
+    expect(target).toContain("position: absolute;");
+    expect(target).toContain("inset-block: min(0px, round(down, (100% - 44px) / 2, 1px));");
+    expect(target).toContain("inset-inline: min(0px, round(down, (100% - 44px) / 2, 1px));");
+  });
+
+  it("offers the 2px photo radius as a Tailwind radius of the same name", () => {
+    expect(declarations(GLOBALS_CSS).get("radius-photo")).toBe("var(--radius-photo)");
+  });
+});

@@ -129,6 +129,65 @@ export interface PhotoRef {
   url: string;
 }
 
+/** 056J2: where one proposed gallery photo is in its review. */
+export type GalleryReviewStatus =
+  | "queued"
+  | "reviewing"
+  | "accepted"
+  | "needs_reference"
+  | "unclear"
+  | "rejected"
+  | "unavailable";
+
+export type GalleryPhotoRole = "reference" | "exterior" | "detail" | "none";
+
+export type GalleryPhotoAction = "none" | "replace" | "retake" | "add_reference" | "retry";
+
+/** 056J1 v2 reason codes, plus listing-service's own plate veto (`plate_conflict`). */
+export type GalleryReason =
+  | "non_vehicle_content"
+  | "screenshot_or_document"
+  | "unclear_subject"
+  | "poor_image"
+  | "multiple_vehicles"
+  | "make_conflict"
+  | "model_conflict"
+  | "paint_conflict"
+  | "colour_change_review"
+  | "insufficient_support"
+  | "reference_required"
+  | "no_connecting_evidence"
+  | "contradictory_cues"
+  | "plate_check_required"
+  | "image_unreadable"
+  | "plate_conflict";
+
+export interface GalleryReviewItem extends PhotoRef {
+  status: GalleryReviewStatus;
+  role: GalleryPhotoRole;
+  reasons: GalleryReason[];
+  action: GalleryPhotoAction;
+}
+
+/** 056J2: the owner's private view of the proposed gallery. Never in a buyer payload. */
+export interface GalleryReview {
+  /** Opaque: identifies the evidence set, unchanged by a reorder. */
+  revision: string;
+  order_revision: number;
+  /** Every proposed photo accepted, a reference survives and the first is an accepted exterior. */
+  ready: boolean;
+  /** A gallery published before reviews, with no proposal yet: `items` is empty. */
+  legacy: boolean;
+  /** The proposed gallery in display order. */
+  items: GalleryReviewItem[];
+}
+
+export interface GalleryOrderIn {
+  revision: string;
+  order_revision: number;
+  photo_ids: string[];
+}
+
 export interface DocumentFactOut {
   id: string;
   name: string;
@@ -163,11 +222,17 @@ export interface LocalizedText {
   en: string;
 }
 
+/** 059E AT-3: where one language of a title came from. `legacy` keeps spec 026's display. */
+export type TitleSource = "legacy" | "automatic" | "manual";
+export type LocalizedTitleSource = Record<keyof LocalizedText, TitleSource>;
+
 interface ListingFields {
   evaluation_revision?: number;
   id: string;
   status: ListingStatus;
   title: LocalizedText;
+  /** Absent from responses older than 059E, which are all legacy. */
+  title_source?: LocalizedTitleSource;
   description: LocalizedText;
   plate: string;
   car: CarCard | PersonalImportCard;
@@ -270,10 +335,15 @@ export type Duration = "10m" | "1h" | "24h" | "7d" | "30d" | "custom";
 /** LS-6: a language left out is stored as a copy of the other. */
 export type LocalizedTextIn = Partial<LocalizedText>;
 
+/** 059E AT-4: the seller's own title per language. On PATCH, a language left out is unchanged
+ * and null restores the automatic title. */
+export type TitleOverridesIn = Partial<Record<keyof LocalizedText, string | null>>;
+
+/** 059E: a new client sends no title; the server supplies the automatic one. */
 export interface ListingCreateIn {
   plate: string;
   mileage: number;
-  title: LocalizedTextIn;
+  title_overrides?: TitleOverridesIn;
   description: LocalizedTextIn;
   starting_price: number;
   reserve_price: number | null;
@@ -313,6 +383,8 @@ export interface SellerListingOut extends ListingOut {
   custom_ends_at: string | null;
   reserve_price: number | null;
   status_reason: StatusReason | null;
+  /** 059E: what Restore automatic gives each language. */
+  title_automatic?: LocalizedText;
 }
 
 export interface SellerBadgeOut extends BadgeOut {
@@ -372,6 +444,8 @@ export interface SellerListingDetailOut extends Omit<SellerListingOut, "badges">
   /** 051c: one private list for both badges and the mileage; replaces the nudges when sent. */
   badge_actions?: BadgeActionOut[];
   evaluation_revision?: number;
+  /** 056J2: absent or null from a listing-service with gallery reviews off or older. */
+  gallery_review?: GalleryReview | null;
 }
 
 export type BadgeActionKind = "missing_evidence" | "service_gap" | "seller_conflict";
@@ -430,6 +504,7 @@ export interface BadgeActionsOut {
 export interface PhotoOut extends PhotoRef {
   content_type: string;
   size_bytes: number;
+  gallery_review?: GalleryReview | null;
 }
 
 export type DocumentOut = SellerListingDocumentOut;
@@ -518,6 +593,54 @@ export interface UserOut {
   locale: "he" | "en";
 }
 
+export interface CurrentSessionOut {
+  user: UserOut | null;
+}
+
+/** 056 Demo B: whether Google sign-in is configured, from the session check's
+ * `X-Google-Sign-In` header; `unknown` when the header is missing or unrecognized. */
+export type GoogleSignInState = "enabled" | "disabled" | "unknown";
+
+/** The session check as the browser reads it: its body and its Google header. */
+export interface SessionCheck extends CurrentSessionOut {
+  googleSignIn: GoogleSignInState;
+}
+
+/** 056 Demo B: what Google's button needs to start one sign-in. */
+export interface GoogleChallengeOut {
+  challenge_id: string;
+  nonce: string;
+  client_id: string;
+  expires_at: string;
+}
+
+/** 056 Demo B: the one protected action a guest chose before signing in. */
+export type ReturnIntentIn =
+  | { action: "sell"; locale: UserOut["locale"]; text: string }
+  | { action: "bid"; locale: UserOut["locale"]; listing_id: string; amount: number }
+  | {
+      action: "publish_question" | "contact_seller";
+      locale: UserOut["locale"];
+      listing_id: string;
+      text: string;
+    };
+
+export type ReturnAction = ReturnIntentIn["action"];
+
+export interface ReturnIntentCreatedOut {
+  handle: string;
+  expires_at: string;
+}
+
+export interface ReturnIntentOut {
+  action: ReturnAction;
+  locale: UserOut["locale"];
+  destination: string;
+  listing_id: string | null;
+  amount: number | null;
+  text: string | null;
+}
+
 export interface FieldError {
   field: string;
   message: string;
@@ -530,6 +653,8 @@ export interface Problem {
   detail?: string;
   request_id: string | null;
   errors?: FieldError[] | null;
+  /** 056J2: the photos a gallery refusal is about. */
+  photo_ids?: string[];
   minimum_bid?: number;
   /** Spec 044: the limit sent with `bid_too_high`, `starting_price_too_low`,
    * `starting_price_too_high` and `reserve_price_too_high`. */
@@ -696,6 +821,54 @@ export interface FindOut extends FindGuidance {
   /** Q-16 (spec 024 SL-3): `sell` when the words were about selling a car of one's own; then
    * nothing was searched. */
   intent: "find" | "sell";
+  /** 056I: always set for `purpose=watch`; on a search, only when the search is a watch as it
+   * stands (`ready`), so Watch this search needs no second model call. */
+  watch?: FindWatch | null;
+}
+
+// ---------- new-listing watch (056I) ----------
+
+/** 056I: a new-listing watch, version 1, over `listing.live`'s `opening_price` and `match`
+ * facts only. Unset fields are absent. Dimensions are ANDed; a list means "any of", an
+ * `exclude_` list "none of". A fact the event leaves null never satisfies a set field. */
+export interface WatchCriteria {
+  version: 1;
+  body_type?: BodyType[];
+  exclude_body_type?: BodyType[];
+  make_code?: string[];
+  exclude_make_code?: string[];
+  /** `match.model_family_code` starts with one of these and no digit follows. */
+  model_family_code?: string[];
+  min_year?: number;
+  max_year?: number;
+  /** `match.fuel` or `match.also_matches_fuel` is one of these. */
+  fuel?: Fuel[];
+  /** Already widened by the API: excluding petrol lists `hybrid_petrol` too. */
+  exclude_fuel?: Fuel[];
+  gearbox?: "automatic" | "manual";
+  min_seats?: number;
+  /** Whole NIS of the opening price, inclusive. */
+  min_price?: number;
+  max_price?: number;
+}
+
+export interface WatchChip {
+  /** The `WatchCriteria` field it shows. */
+  key: string;
+  label: string;
+}
+
+export type WatchRefusal = "ambiguous" | "unsupported" | "unknown_make" | "contradictory" | "empty";
+
+export interface FindWatch {
+  status: "ready" | "refused";
+  criteria?: WatchCriteria | null;
+  chips?: { he: WatchChip[]; en: WatchChip[] } | null;
+  reason?: WatchRefusal | null;
+  /** Each condition key a watch cannot hold, such as `max_mileage_km` or `intent.sell`. */
+  unsupported?: string[];
+  /** Why it was refused, in the request's language. */
+  message?: string | null;
 }
 
 // ---------- sell in chat (spec 024) ----------
@@ -751,4 +924,6 @@ export interface PlatePhotoOut {
 }
 
 /** `PATCH /listings/{id}`: only the fields that change. */
-export type ListingPatchIn = Partial<Pick<SellerListingOut, "mileage" | "starting_price" | "reserve_price" | "duration">>;
+export type ListingPatchIn = Partial<Pick<SellerListingOut, "mileage" | "starting_price" | "reserve_price" | "duration">> & {
+  title_overrides?: TitleOverridesIn;
+};

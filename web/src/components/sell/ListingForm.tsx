@@ -24,7 +24,7 @@ import {
 } from "@/lib/listing-fields";
 import { PRICE_LIMIT_OF_CODE } from "@/lib/price-limits";
 import { DurationField } from "./DurationField";
-import { ListingText, type TextPart } from "./ListingText";
+import { ListingText } from "./ListingText";
 import { forgetSellForm, readSavedListing, saveListing, type SavedListing } from "./saved-sell-form";
 
 /** Problems the form shows on a field rather than above the form (UI-5, AC-21). */
@@ -56,7 +56,7 @@ function registryReadingOf(car: CarCard | null): RegistryReading | null {
 }
 
 function hasTextProblem(problems: FieldProblems, language: Language): boolean {
-  return Boolean(problems[`title.${language}`] || problems[`description.${language}`]);
+  return Boolean(problems[`description.${language}`]);
 }
 
 /** The tab to show after a check: the open one, unless only the other language has a problem. */
@@ -72,7 +72,9 @@ interface ListingFormProps {
 }
 
 /** W-3, L-1, NF-28: the listing's own details, checked against spec 001's limits before
- * sending. A created draft opens its seller page, where photos and documents are added.
+ * sending. 059E E1: no title to type; listing-service gives the draft its automatic title,
+ * and the draft's page offers Edit title. A created draft opens its seller page, where photos
+ * and documents are added.
  * WS-5: every field is saved for this tab as it is typed, so a language switch keeps it. */
 export function ListingForm({ plate, car }: ListingFormProps) {
   const t = useTranslations("sell");
@@ -104,17 +106,18 @@ export function ListingForm({ plate, car }: ListingFormProps) {
     setProblems((current) => ({ ...current, mileage: undefined }));
   }
 
-  function editText(part: TextPart, language: Language, value: string) {
+  function editDescription(language: Language, value: string) {
     setSaved((current) => ({
       ...current,
-      fields: { ...current.fields, [part]: { ...current.fields[part], [language]: value } },
+      fields: { ...current.fields, description: { ...current.fields.description, [language]: value } },
     }));
   }
 
-  function keepWrittenText(text: ListingTextOut) {
+  /** 059E AT-1: the model's title is never used; the listing gets the registry's. */
+  function keepWrittenDescription(text: ListingTextOut) {
     setSaved((current) => ({
       ...current,
-      fields: { ...current.fields, title: text.title, description: text.description },
+      fields: { ...current.fields, description: text.description },
       generated: text,
     }));
   }
@@ -150,10 +153,8 @@ export function ListingForm({ plate, car }: ListingFormProps) {
     return fieldErrors.rich(key, { amount: formats.price(limit), ...BIDI_TAGS });
   }
 
-  function textErrors(part: TextPart): Partial<Record<Language, string>> {
-    return Object.fromEntries(
-      LANGUAGES.map((language) => [language, errorFor(`${part}.${language}`) ?? (part === "title" ? errorFor("title") : undefined)]),
-    );
+  function descriptionErrors(): Partial<Record<Language, string>> {
+    return Object.fromEntries(LANGUAGES.map((language) => [language, errorFor(`description.${language}`)]));
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -161,8 +162,6 @@ export function ListingForm({ plate, car }: ListingFormProps) {
     setServerProblem(null);
     const found = listingFieldProblems(fields, registryKm, Date.now());
     setProblems(found);
-    // No title yet: the fields open, so the seller can type one (WS-4).
-    if (found.title) setTextOpened(true);
     setTextLanguage(tabToShow(found, textLanguage));
     if (Object.keys(found).length > 0) return;
     setPending(true);
@@ -180,7 +179,7 @@ export function ListingForm({ plate, car }: ListingFormProps) {
   }
 
   const validMileage = mileageCheck === null ? Number(fields.mileage) : null;
-  const hasText = [fields.title, fields.description].some((text) => text.he !== "" || text.en !== "");
+  const hasText = fields.description.he !== "" || fields.description.en !== "";
   return (
     <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate aria-labelledby="details-heading">
       <h2 id="details-heading" className="type-h2">
@@ -232,14 +231,14 @@ export function ListingForm({ plate, car }: ListingFormProps) {
       <ListingText
         plate={plate}
         mileage={validMileage}
-        text={{ title: fields.title, description: fields.description }}
+        description={fields.description}
         generated={generated}
         open={textOpened || generated !== null || hasText}
         language={textLanguage}
-        errors={{ title: textErrors("title"), description: textErrors("description") }}
+        errors={descriptionErrors()}
         onLanguage={setTextLanguage}
-        onEdit={editText}
-        onWritten={keepWrittenText}
+        onEdit={editDescription}
+        onWritten={keepWrittenDescription}
         onOpen={() => setTextOpened(true)}
         onMileageProblem={showServerMileageProblem}
       />

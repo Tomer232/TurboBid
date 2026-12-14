@@ -50,8 +50,8 @@ export function readSavedListing(plate: string): SavedListing | null {
 
 export const saveListing = (saved: SavedListing) => write(LISTING_KEY, saved);
 
-/** Spec 024 SW-9: the sell chat hands its car, its values and any text it had written to the
- * form, which opens with them filled in. */
+/** Spec 024 SW-9: the sell chat hands its car, its values and any description it had written
+ * to the form, which opens with them filled in. 059E: a written title is not carried over. */
 export function saveFromChat(lookup: PlateLookupOut, values: SellDraft, generated: ListingTextOut | null) {
   const registryKm = lookup.car && !isPersonalImport(lookup.car) ? (lookup.car.last_test_km ?? null) : null;
   const empty = emptyFields(registryKm);
@@ -62,7 +62,7 @@ export function saveFromChat(lookup: PlateLookupOut, values: SellDraft, generate
     starting_price: typed(values.starting_price, ""),
     reserve_price: typed(values.reserve_price, ""),
     duration: values.duration ?? empty.duration,
-    ...(generated ?? {}),
+    description: generated?.description ?? empty.description,
   };
   savePlate({ typed: lookup.plate, result: lookup });
   saveListing({ plate: lookup.plate, fields, generated });

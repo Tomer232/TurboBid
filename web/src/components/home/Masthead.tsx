@@ -2,13 +2,16 @@
 
 import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Image from "next/image";
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useBadgeTip, useSpokenBadge } from "@/components/badges/badge-headline";
 import { BadgeTip } from "@/components/badges/BadgeTip";
 import { CarMark } from "@/components/badges/CarMark";
 import { ShieldMark } from "@/components/badges/ShieldMark";
 import { FactsLine } from "@/components/card/CarSummary";
+import { CoverPhoto } from "@/components/card/CoverPhoto";
+import { PriceAnnouncement } from "@/components/card/PriceAnnouncement";
+import { PulsingPrice } from "@/components/card/PulsingPrice";
+import { useHeldCards, useLiveCard } from "@/components/card/useLiveCard";
 import { CHAT_INPUT_ID } from "@/components/chat/chat-ids";
 import { useConversation } from "@/components/conversation/ConversationProvider";
 import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
@@ -17,7 +20,6 @@ import { Foreign, Ltr } from "@/components/text/Bidi";
 import { useFormats } from "@/i18n/format";
 import { Link } from "@/i18n/navigation";
 import { isPersonalImport } from "@/lib/car";
-import { photoSource } from "@/lib/api/listing-browser";
 import { BADGE_ORDER, type BadgeName, type ListingOut } from "@/lib/api/types";
 import { timeLeft } from "@/lib/time-left";
 import { cn } from "@/lib/utils";
@@ -139,78 +141,122 @@ interface MastheadBadgesProps extends Pick<ListingOut, "badges"> {
  * mark and its caption together are as tall as a Figure, so the captions add no height.
  * RC-4: each mark is its own button, at least 44px, whose tip lists only that badge's earned
  * groups, conflict or finding. Each mark sits at its button's inline end, so the button's start
- * padding is most of the gap between the marks and the last mark still ends the row. */
+ * padding is most of the gap between the marks and the last mark still ends the row.
+ * U3.2a: one tip is open at a time, whichever input opened it last, and it takes its own line
+ * under the figures, so it never covers the facts and name above or the two ways in below. */
 function MastheadBadges({ badges, onTipOpenChange }: MastheadBadgesProps) {
   const t = useTranslations();
   const spoken = useSpokenBadge();
   const tip = useBadgeTip();
+  const tipId = useId();
+  const [openBadge, setOpenBadge] = useState<BadgeName | null>(null);
+  const setOpen = (name: BadgeName) => (open: boolean) =>
+    setOpenBadge((current) => (open ? name : current === name ? null : current));
+
+  // The open tip holds the carousel, and releases it when it closes or leaves with its car.
+  const holdCarousel = useRef(onTipOpenChange);
+  useEffect(() => {
+    holdCarousel.current = onTipOpenChange;
+  });
+  useEffect(() => {
+    if (openBadge === null) return;
+    holdCarousel.current(openBadge, true);
+    return () => holdCarousel.current(openBadge, false);
+  }, [openBadge]);
+
+  // WCAG 1.4.13: the pointer can move from a mark onto its tip; leaving both closes it.
+  const closeOnMouseLeave = (event: PointerEvent) => {
+    if (event.pointerType === "mouse") setOpenBadge(null);
+  };
+
   return (
-    <div
-      data-badge-pair
-      className="ms-auto flex shrink-0 items-end gap-[max(0px,min(3.2cqi,16px)_-_8px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]"
-    >
-      {BADGE_ORDER.map((name) => {
-        const badge = badges.find((item) => item.badge === name);
-        const colour = badge?.colour ?? "grey";
-        const status = badge ? spoken(badge) : t("card.badge_colour", {
-          badge: t(`badges.${name}`), colour: t("card.not_checked"),
-        });
-        const label = badge?.has_notice ? `${status}. ${t("badges.notice_heading")}` : status;
-        return (
-          <BadgeTip
+    <div className="contents" onPointerLeave={closeOnMouseLeave}>
+      <div
+        data-badge-pair
+        className="ms-auto flex shrink-0 items-end gap-[max(0px,min(3.2cqi,16px)_-_8px)] @[480px]:border-s @[480px]:border-line @[480px]:ps-[4cqi]"
+      >
+        {BADGE_ORDER.map((name) => {
+          const badge = badges.find((item) => item.badge === name);
+          const colour = badge?.colour ?? "grey";
+          const status = badge ? spoken(badge) : t("card.badge_colour", {
+            badge: t(`badges.${name}`), colour: t("card.not_checked"),
+          });
+          const label = badge?.has_notice ? `${status}. ${t("badges.notice_heading")}` : status;
+          return (
+            <BadgeTip
+              key={name}
+              open={openBadge === name}
+              onOpenChange={setOpen(name)}
+              tipId={`${tipId}-${name}`}
+              buttonClassName="flex min-h-11 min-w-11 justify-end ps-2"
+            >
+              <span
+                role="img"
+                aria-label={label}
+                data-badge-mark={name}
+                data-colour={colour}
+                className={cn(
+                  "flex flex-col items-center gap-0.5",
+                  MARK_TONES[colour],
+                  name === "seller" ? "[&_svg]:h-[min(7.6cqi,36px)] [&_svg]:w-auto" : "[&_svg]:size-[min(8.4cqi,40px)]",
+                )}
+              >
+                <span className="flex h-10 items-center">
+                  {name === "seller" ? (
+                    <ShieldMark level={badge?.seller_level} groups={undefined} colour={colour} size="masthead" />
+                  ) : (
+                    <CarMark colour={colour} size={48} />
+                  )}
+                </span>
+                {/* The status above is what a screen reader hears; the caption only names the mark.
+                    In a narrow column the Hebrew caption drops to the English label size, leaving
+                    room for a long Hebrew countdown. */}
+                <span
+                  aria-hidden="true"
+                  data-badge-caption
+                  className="type-label whitespace-nowrap text-ink-muted @max-[340px]:rtl:text-[11px]"
+                >
+                  {t(`masthead.badge_captions.${name}`)}
+                </span>
+              </span>
+            </BadgeTip>
+          );
+        })}
+      </div>
+      {/* The tips' line under the figures, shown only while a tip is open. Its empty part lets a
+          click through to the car's link; the tip itself takes the click, so a tap on it opens
+          nothing, and its edge above bridges the gap from the marks. */}
+      <div hidden={openBadge === null} data-badge-tips className="pointer-events-none flex basis-full justify-end">
+        {BADGE_ORDER.map((name) => (
+          <span
             key={name}
-            onOpenChange={(open) => onTipOpenChange(name, open)}
-            buttonClassName="flex min-h-11 min-w-11 justify-end ps-2"
-            tip={tip(badge).map((item) => (
+            id={`${tipId}-${name}`}
+            role="tooltip"
+            hidden={openBadge !== name}
+            className="type-body-sm pointer-events-auto relative w-max max-w-[min(100%,16rem)] rounded-sm border border-ink bg-surface-0 px-2.5 py-1.5 text-start text-ink shadow-float before:absolute before:inset-x-0 before:bottom-full before:h-2"
+          >
+            {tip(badges.find((item) => item.badge === name)).map((item) => (
               <span key={item} className="block">
                 {item}
               </span>
             ))}
-          >
-            <span
-              role="img"
-              aria-label={label}
-              data-badge-mark={name}
-              data-colour={colour}
-              className={cn(
-                "flex flex-col items-center gap-0.5",
-                MARK_TONES[colour],
-                name === "seller" ? "[&_svg]:h-[min(7.6cqi,36px)] [&_svg]:w-auto" : "[&_svg]:size-[min(8.4cqi,40px)]",
-              )}
-            >
-              <span className="flex h-10 items-center">
-                {name === "seller" ? (
-                  <ShieldMark level={badge?.seller_level} groups={undefined} colour={colour} size="masthead" />
-                ) : (
-                  <CarMark colour={colour} size={48} />
-                )}
-              </span>
-              {/* The status above is what a screen reader hears; the caption only names the mark.
-                  In a narrow column the Hebrew caption drops to the English label size, leaving
-                  room for a long Hebrew countdown. */}
-              <span
-                aria-hidden="true"
-                data-badge-caption
-                className="type-label whitespace-nowrap text-ink-muted @max-[340px]:rtl:text-[11px]"
-              >
-                {t(`masthead.badge_captions.${name}`)}
-              </span>
-            </span>
-          </BadgeTip>
-        );
-      })}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
 
 interface AuctionFiguresProps {
   listing: ListingOut;
+  /** 056 Demo G: the key of a newly accepted price's pulse, or null. */
+  pulseKey: number | null;
   onTipOpenChange: (badge: BadgeName, open: boolean) => void;
 }
 
 /** Size the figures against the text column, which can be narrower beside chat than on a phone.
  * RC-2: the figures lie above the car's link but let a click through; only the marks take it. */
-function AuctionFigures({ listing, onTipOpenChange }: AuctionFiguresProps) {
+function AuctionFigures({ listing, pulseKey, onTipOpenChange }: AuctionFiguresProps) {
   const t = useTranslations("auction");
   const formats = useFormats();
   const price = listing.current_price ?? listing.starting_price;
@@ -227,7 +273,9 @@ function AuctionFigures({ listing, onTipOpenChange }: AuctionFiguresProps) {
               "font-mono leading-10 font-semibold tracking-[-0.03em]",
               longPrice ? "text-[clamp(13px,4.6cqi,32px)]" : "text-[clamp(18px,6.8cqi,32px)]",
             )}>
-              <Ltr>{formats.price(price)}</Ltr>
+              <PulsingPrice pulseKey={pulseKey}>
+                <Ltr>{formats.price(price)}</Ltr>
+              </PulsingPrice>
             </span>
           </Figure>
           {listing.ends_at && (
@@ -259,10 +307,13 @@ function opensHere(event: MouseEvent): boolean {
 }
 
 /** RV-3: the current car's name and year (the page's h1), its facts, its price and time left.
- * RC-2: the name is the car's one link, stretched over the whole masthead, photo included. */
-function CarOnSale({ listing, hold }: CarOnSaleProps) {
+ * RC-2: the name is the car's one link, stretched over the whole masthead, photo included.
+ * 056 Demo G: its price and time left follow the live feed. */
+function CarOnSale({ listing: snapshot, hold }: CarOnSaleProps) {
   const t = useTranslations();
-  const [name, year] = splitYear(useBuyerListingTitle(listing), listing);
+  const { listing, pulse, announcedPrice, announces } = useLiveCard(snapshot);
+  const title = useBuyerListingTitle(listing);
+  const [name, year] = splitYear(title, listing);
 
   return (
     <div className="flex flex-col gap-4">
@@ -286,7 +337,12 @@ function CarOnSale({ listing, hold }: CarOnSaleProps) {
         </Link>
       </h1>
       <FactsLine listing={listing} className="text-[18px] text-ink-soft" />
-      <AuctionFigures listing={listing} onTipOpenChange={(badge, open) => hold(`tip:${badge}`, open)} />
+      <AuctionFigures
+        listing={listing}
+        pulseKey={pulse?.key ?? null}
+        onTipOpenChange={(badge, open) => hold(`tip:${badge}`, open)}
+      />
+      {announces && <PriceAnnouncement name={title} price={announcedPrice} />}
     </div>
   );
 }
@@ -351,7 +407,6 @@ function CarPosition({ current, total }: { current: number; total: number }) {
  * car's link and lets a click through to it; only the controls take one. */
 function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: Carousel }) {
   const t = useTranslations();
-  const listing = listings[carousel.index];
 
   return (
     <div
@@ -359,21 +414,18 @@ function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: C
       className="pointer-events-none relative z-2 aspect-5/3 min-w-0 overflow-hidden bg-surface-2 @container/photo max-lg:order-first"
     >
       <div className="absolute inset-0 grid place-items-center text-ink">
-        {listings.map((car, index) =>
-          car.photos[0] ? (
-            <Image
-              key={car.id}
-              src={photoSource(car.photos[0].url)}
-              alt=""
-              fill
-              preload={index === 0}
-              unoptimized
-              sizes="(max-width: 1000px) 100vw, 60vw"
-              className={cn(COVER, index === carousel.index ? "opacity-100" : "opacity-0")}
-            />
-          ) : null,
-        )}
-        {listing.photos.length === 0 && <span className="type-body-sm">{t("card.no_photo")}</span>}
+        {/* Every car keeps its own cover, so a cover that fails after the car changed leaves
+            the car on show intact. Only the car on show shows its "No photo" text. */}
+        {listings.map((car, index) => (
+          <CoverPhoto
+            key={car.id}
+            path={car.photos[0]?.url}
+            sizes="(max-width: 1000px) 100vw, 60vw"
+            preload={index === 0}
+            className={cn(COVER, index === carousel.index ? "opacity-100" : "opacity-0")}
+            fallbackClassName={index === carousel.index ? "type-body-sm" : undefined}
+          />
+        ))}
       </div>
       {listings.length > 1 && (
         <div className="absolute inset-x-2 bottom-1 flex items-center justify-between gap-2">
@@ -438,6 +490,9 @@ function useCarsOnSale(listings: ListingOut[]): ListingOut[] {
 export function Masthead({ listings }: { listings: ListingOut[] }) {
   const t = useTranslations("masthead");
   const cars = useCarsOnSale(listings);
+  // 056 Demo G: the cars not on show stay current too. Live data never changes which cars
+  // show or their order, so nothing moves under a finger.
+  useHeldCards(cars);
   const ids = useMemo(() => cars.map((car) => car.id), [cars]);
   // CC-3: Back from a car asked about features that car again, with a full interval.
   const carousel = useCarousel(ids, () => returnIndex(ids));

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/request";
 import type { CarCard, ColourCheck, SellerListingDetailOut, SellerListingDocumentOut, UserOut } from "@/lib/api/types";
 import { uploadFile } from "@/lib/api/upload";
+import type { Feed } from "@/lib/live/feed";
 import {
   audiDisclosureBadges,
   claimsPeriodAction,
@@ -23,6 +24,18 @@ import { SellerListingView } from "./SellerListingView";
 import { CHECKING_POLL_INTERVAL_MS } from "./useSellerListing";
 
 vi.mock("@/lib/api/upload", () => ({ uploadFile: vi.fn() }));
+// A healthy live feed with no auction activity, so these tests count only document reads.
+// LivePrivateViews.test.tsx covers the seller view following its auction's closure.
+vi.mock("@/lib/live/feed", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/live/feed")>();
+  const quietFeed: Feed = {
+    subscribe: (_topic, listener) => {
+      listener.onStatus?.("live");
+      return () => {};
+    },
+  };
+  return { ...actual, liveFeed: () => quietFeed };
+});
 
 const NOW = Date.parse("2026-12-05T10:00:00Z");
 const SELLER_USER: UserOut = { ...SELLER, locale: "en" };

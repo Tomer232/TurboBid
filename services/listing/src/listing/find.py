@@ -9,7 +9,6 @@ facts. The model never sees a listing, never writes SQL and writes no word the v
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import time
 import uuid
@@ -24,8 +23,9 @@ from tb_common.openapi import errors
 
 from listing import find_registry, publication
 from listing.agent_client import AgentClient, AgentUnavailable
-from listing.auth import DB, OptionalUser
-from listing.clock import Clock
+from listing.auth import optional_user
+from listing.clock import Clock, ClockFn
+from listing.db import run_with_session
 from listing.find_criteria import Search, additional_criteria
 from listing.find_guidance import (
     MAX_ALTERNATIVES,
@@ -34,7 +34,14 @@ from listing.find_guidance import (
     notices,
     relaxable_keys,
 )
+from listing.find_watch import selling_watch, watch_of
 from listing.find_why import ListingFacts, why_line
+from listing.guest_quota import (
+    GuestLimits,
+    Purpose,
+    guest_keys,
+    reserve,
+)
 from listing.listing_evidence import badges_of
 from listing.listing_filters import (
     badge_matches,
@@ -43,6 +50,7 @@ from listing.listing_filters import (
     seat_count,
 )
 from listing.listings import listings_with_sellers, public_cards, rank_order
+from listing.model_gate import ModelBusy, ModelGate
 from listing.models import (
     FindRanking,
     FindRequest,
@@ -61,7 +69,9 @@ from listing.schemas import (
     FindIn,
     FindOut,
     FindPreferences,
+    FindPurpose,
     FindResultOut,
+    FindWatch,
     UnsupportedRequest,
 )
 from listing.sports_cars import (
@@ -86,44 +96,49 @@ SELL_INTENT = "sell"
 # 048 B072 (Tomer, 12 Dec 2026): a family car seats at least five, with no body type implied.
 FAMILY_CAR_SEATS = 5
 REQUIRED_FAMILY = UnsupportedRequest(topic="family", required=True)
+# 056I: a watch keeps only its normalized criteria, in the visitor's tab. Its request row
+# still counts toward the limits, so it holds this fixed marker in place of the words.
+WATCH_REQUEST_TEXT = "[watch]"
 
 
-# ---------- who is asking (FB-1) ----------
-
-
-def client_address(request: Request) -> str:
-    """Caddy, the one proxy in front of the service, appends the address it saw to
-    X-Forwarded-For. Anything to the left of that entry was sent by the client and is never
-    trusted. Without the header (a local run, no proxy) the peer's own address is used."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[-1].strip()
-    return request.client.host if request.client else ""
-
-
-def address_hash(address: str, salt: str) -> str:
-    """FB-1: only this is stored, never the address itself."""
-    return hashlib.sha256(f"{salt}{address}".encode()).hexdigest()
+# ---------- who is asking (FB-1, 056 Demo A) ----------
 
 
 def open_find_request(
-    db: Session, visitor: User | None, hashed: str | None, text: str, now: datetime, limit: int
+    db: Session,
+    visitor: User | None,
+    request: Request,
+    text: str,
+    now: datetime,
+    purpose: Purpose,
 ) -> FindRequest:
-    """FB-1, as QA-2: check the limit and store the request, in one transaction. The request
-    stays `failed` until results are stored, so a request that dies midway reads as one."""
+    """FB-1, as QA-2: check the limit and store the request, in one transaction. A signed-in
+    user is counted by account; a guest by the guest quotas (056 Demo A), where a watch parse
+    draws on the search allowance (056I). The request stays `failed` until results are
+    stored, so a request that dies midway reads as one. A watch's words are never stored,
+    not even for a request that fails."""
+    settings = request.app.state.settings
+    hashed = None
     if visitor is not None:
-        visitor_key, counted_by = f"user:{visitor.id}", FindRequest.user_id == visitor.id
+        limit = settings.find_rate_limit_per_hour
+        lock_requester(db, f"user:{visitor.id}")
+        check_hourly_limit(
+            db,
+            FindRequest.created_at,
+            FindRequest.user_id == visitor.id,
+            now,
+            limit,
+            f"At most {limit} searches an hour.",
+        )
     else:
-        visitor_key, counted_by = f"address:{hashed}", FindRequest.address_hash == hashed
-    lock_requester(db, visitor_key)
-    check_hourly_limit(
-        db, FindRequest.created_at, counted_by, now, limit, f"At most {limit} searches an hour."
-    )
+        keys = guest_keys(request)
+        hashed = keys.address_key
+        reserve(db, keys, purpose, now, GuestLimits.from_settings(settings))
     find_request = FindRequest(
         id=uuid.uuid4(),
         user_id=visitor.id if visitor is not None else None,
         address_hash=hashed,
-        text=text,
+        text=WATCH_REQUEST_TEXT if purpose is Purpose.watch else text,
         status=FindStatus.failed.value,
         created_at=now,
     )
@@ -268,6 +283,16 @@ def results(
     ]
 
 
+def store_watch_result(db: Session, find_request: FindRequest, language: str) -> None:
+    """056I: a watch request ends `ok` with no filters, results or ranking of its own words;
+    the parser's values can echo them, as an unknown make does."""
+    find_request.filters = {}
+    find_request.language = language
+    find_request.result_ids = []
+    find_request.status = FindStatus.ok.value
+    db.commit()
+
+
 def store_results(
     db: Session,
     find_request: FindRequest,
@@ -286,17 +311,22 @@ def store_results(
 # ---------- the filters ----------
 
 
-def filters_from_agent(agent: AgentClient, text: str) -> FindFiltersResult:
-    """FB-8: agent-service's 503 and 502 both reach the visitor as 503 find_unavailable."""
+def find_unavailable() -> ProblemError:
+    return ProblemError(
+        503,
+        "find_unavailable",
+        "Finding cars is unavailable. Try again later.",
+        headers={"Retry-After": str(FIND_RETRY_AFTER_SECONDS)},
+    )
+
+
+def filters_from_agent(agent: AgentClient, text: str, purpose: FindPurpose) -> FindFiltersResult:
+    """FB-8: agent-service's 503 and 502 both reach the visitor as 503 find_unavailable, as
+    does a search that finds every model slot taken (056 Demo A)."""
     try:
-        return agent.find_filters(text)
+        return agent.find_filters(text, purpose)
     except AgentUnavailable as exc:
-        raise ProblemError(
-            503,
-            "find_unavailable",
-            "Finding cars is unavailable. Try again later.",
-            headers={"Retry-After": str(FIND_RETRY_AFTER_SECONDS)},
-        ) from exc
+        raise find_unavailable() from exc
 
 
 def without_guessed_body_type(wanted: FindFiltersResult) -> FindFiltersResult:
@@ -317,6 +347,17 @@ def read_family_car(wanted: FindFiltersResult) -> tuple[FindFiltersResult, bool]
         return wanted.model_copy(update={"unsupported": unsupported}), False
     filters = wanted.filters.model_copy(update={"min_seats": FAMILY_CAR_SEATS})
     return wanted.model_copy(update={"unsupported": unsupported, "filters": filters}), True
+
+
+def prepared_search(
+    text: str, wanted: FindFiltersResult, sports: SportsRequest | None
+) -> tuple[FindFiltersResult, Search, bool]:
+    """The request after the local rules, as a search, and whether the family car's 5 seats
+    were added."""
+    if sports is not None and not names_body_type(text):
+        wanted = without_guessed_body_type(wanted)
+    wanted, family_seats_added = read_family_car(wanted)
+    return wanted, search_of(wanted, sports), family_seats_added
 
 
 def search_of(wanted: FindFiltersResult, sports_in_words: SportsRequest | None) -> Search:
@@ -356,38 +397,46 @@ def alternatives(
     response_model=FindOut,
     responses=errors((422, "validation_error"), (429, "rate_limited"), (503, "find_unavailable")),
 )
-def find_cars(
-    body: FindIn, visitor: OptionalUser, db: DB, request: Request, clock: Clock
-) -> FindOut:
-    """FB-1 to FB-8. No sign-in needed. No transaction is open while agent-service works."""
+async def find_cars(body: FindIn, request: Request, clock: Clock) -> FindOut:
+    """FB-1 to FB-8. No sign-in needed. The limit is checked and the request stored before
+    any model work; then the search waits for a model slot (056 Demo A) without holding a
+    thread or a database connection."""
+    # Each database step takes a session of its own, so searches in line or stalled on the
+    # model leave every request session to browsing and bids (056 Demo F, F3).
     started = time.monotonic()
-    settings = request.app.state.settings
-    hashed = None
-    if visitor is None:
-        hashed = address_hash(client_address(request), settings.address_hash_salt)
-    find_request = open_find_request(
-        db, visitor, hashed, body.text, clock(), settings.find_rate_limit_per_hour
+    find_request = await run_with_session(
+        request, open_visitor_request, request, body.text, clock(), Purpose(body.purpose)
     )
+    gate: ModelGate = request.app.state.model_gate
+    try:
+        async with gate.slot():
+            return await answer_find_request(body, request, clock, find_request, started)
+    except ModelBusy as exc:
+        raise find_unavailable() from exc
+
+
+def open_visitor_request(
+    db: Session, request: Request, text: str, now: datetime, purpose: Purpose
+) -> FindRequest:
+    """Who is asking and the stored request, in one transaction on one session."""
+    return open_find_request(db, optional_user(request, db), request, text, now, purpose)
+
+
+async def answer_find_request(
+    body: FindIn,
+    request: Request,
+    clock: ClockFn,
+    find_request: FindRequest,
+    started: float,
+) -> FindOut:
+    """Everything after the limit: the filters, the candidates, the ranking, the results.
+    Model calls run in the gate's threads, database steps each in a session of their own."""
     agent: AgentClient = request.app.state.agent_client
-    registry = find_registry.extract(body.text)
-    remaining = registry.remaining
-    sports = sports_request_of(remaining)
-    if not remaining or (sports is not None and is_standalone_sports_request(remaining)):
-        # Local rules cover the whole request, leaving no free words to rank.
-        wanted = FindFiltersResult(
-            filters=FindFilters(), query="", language=request_language(body.text)
-        )
-    else:
-        wanted = filters_from_agent(agent, remaining)
-    if registry.mixed_alternatives:
-        wanted.unsupported.append(UnsupportedRequest(topic="combined_alternatives", required=True))
-    if registry.required:
-        wanted.constraints = FindConstraints.model_validate(
-            {**wanted.constraints.model_dump(), **registry.required}
-        )
-    if registry.preferred:
-        wanted.preferences = FindPreferences.model_validate(
-            {**wanted.preferences.model_dump(), **registry.preferred}
+    gate: ModelGate = request.app.state.model_gate
+    wanted, sports = await gate.run(interpret, agent, body.text, body.purpose)
+    if body.purpose == "watch":
+        return await run_with_session(
+            request, store_watch_request, body.text, wanted, sports, find_request
         )
 
     selling = wanted.intent == SELL_INTENT
@@ -399,22 +448,27 @@ def find_cars(
             filters=FindFilters(), query="", language=wanted.language, intent=SELL_INTENT
         )
         sports = None
-    elif sports is not None and not names_body_type(body.text):
-        wanted = without_guessed_body_type(wanted)
-    wanted, family_seats_added = read_family_car(wanted)
-    search = search_of(wanted, sports)
+    wanted, search, family_seats_added = prepared_search(body.text, wanted, sports)
     question = None if selling else clarification(search, wanted)
     searched = not selling and question is None
-    candidates = candidates_in_trust_order(db, search, clock()) if searched else []
-    ordered_ids, ranking = rank_candidates(agent, wanted.query, candidates)
-    if candidates and publication.mode(db) == "live":
-        fresh = candidates_in_trust_order(db, search, clock())
-        if fresh != candidates:
-            ordered_ids, ranking = [row.id for row in fresh], FindRanking.trust_only
-    matches = results(db, ordered_ids, search, wanted.language, clock())
-    found, more = matches[:MAX_RESULTS], matches[MAX_RESULTS:]
-    offered = alternatives(db, search, wanted, clock()) if searched and not found else []
-    store_results(db, find_request, wanted, found, ranking)
+    candidates = (
+        await run_with_session(request, candidates_in_trust_order, search, clock())
+        if searched
+        else []
+    )
+    ordered_ids, ranking = await gate.run(rank_candidates, agent, wanted.query, candidates)
+    found, more, offered, ranking = await run_with_session(
+        request,
+        finish_search,
+        find_request,
+        wanted,
+        search,
+        searched,
+        candidates,
+        ordered_ids,
+        ranking,
+        clock,
+    )
     log.info(
         "find request",
         extra={
@@ -443,4 +497,103 @@ def find_cars(
         )
         if searched
         else [],
+        watch=eligible_watch(search, wanted) if searched else None,
+    )
+
+
+def finish_search(
+    db: Session,
+    find_request: FindRequest,
+    wanted: FindFiltersResult,
+    search: Search,
+    searched: bool,
+    candidates: list[Any],
+    ordered_ids: list[uuid.UUID],
+    ranking: FindRanking,
+    clock: ClockFn,
+) -> tuple[list[FindResultOut], list[FindResultOut], list[FindChoice], FindRanking]:
+    """After the card ranking, in one transaction: the results as they stand now, the
+    alternatives when a search matched nothing, and the stored request. Returns (found,
+    more, alternatives, ranking)."""
+    if candidates and publication.mode(db) == "live":
+        fresh = candidates_in_trust_order(db, search, clock())
+        if fresh != candidates:
+            ordered_ids, ranking = [row.id for row in fresh], FindRanking.trust_only
+    matches = results(db, ordered_ids, search, wanted.language, clock())
+    found, more = matches[:MAX_RESULTS], matches[MAX_RESULTS:]
+    offered = alternatives(db, search, wanted, clock()) if searched and not found else []
+    db.add(find_request)  # stored by an earlier step's session, now closed
+    store_results(db, find_request, wanted, found, ranking)
+    return found, more, offered, ranking
+
+
+def store_watch_request(
+    db: Session,
+    text: str,
+    wanted: FindFiltersResult,
+    sports: SportsRequest | None,
+    find_request: FindRequest,
+) -> FindOut:
+    db.add(find_request)  # stored by an earlier step's session, now closed
+    return answer_watch_request(text, wanted, sports, db, find_request)
+
+
+def interpret(
+    agent: AgentClient, text: str, purpose: FindPurpose
+) -> tuple[FindFiltersResult, SportsRequest | None]:
+    """The one parse of the words: the local registry rules first, then the filter model
+    for whatever words they leave, unless the sports rules cover them all. A watch's
+    purpose goes with them, so agent-service keeps none of its words (056I)."""
+    registry = find_registry.extract(text)
+    remaining = registry.remaining
+    sports = sports_request_of(remaining)
+    if not remaining or (sports is not None and is_standalone_sports_request(remaining)):
+        # Local rules cover the whole request, leaving no free words to rank.
+        wanted = FindFiltersResult(filters=FindFilters(), query="", language=request_language(text))
+    else:
+        wanted = filters_from_agent(agent, remaining, purpose)
+    if registry.mixed_alternatives:
+        wanted.unsupported.append(UnsupportedRequest(topic="combined_alternatives", required=True))
+    if registry.required:
+        wanted.constraints = FindConstraints.model_validate(
+            {**wanted.constraints.model_dump(), **registry.required}
+        )
+    if registry.preferred:
+        wanted.preferences = FindPreferences.model_validate(
+            {**wanted.preferences.model_dump(), **registry.preferred}
+        )
+    return wanted, sports
+
+
+def eligible_watch(search: Search, wanted: FindFiltersResult) -> FindWatch | None:
+    """056I: the search offered as a watch only when it can be one exactly as it stands, so
+    Watch this search needs no second parse."""
+    watch = watch_of(search, wanted, None)
+    return watch if watch.status == "ready" else None
+
+
+def answer_watch_request(
+    text: str,
+    wanted: FindFiltersResult,
+    sports: SportsRequest | None,
+    db: Session,
+    find_request: FindRequest,
+) -> FindOut:
+    """056I: the words as a new-listing watch. Nothing is searched, ranked or sold, and no
+    current match is needed; the request is stored and counted like a search."""
+    if wanted.intent == SELL_INTENT:
+        watch = selling_watch(wanted.language)
+        wanted = FindFiltersResult(filters=FindFilters(), query="", language=wanted.language)
+    else:
+        wanted, search, _family_seats_added = prepared_search(text, wanted, sports)
+        watch = watch_of(search, wanted, clarification(search, wanted))
+    store_watch_result(db, find_request, wanted.language)
+    log.info("find watch", extra={"status": watch.status, "reason": watch.reason})
+    return FindOut(
+        intent="find",
+        filters=wanted.filters,
+        language=wanted.language,
+        ranking=FindRanking.trust_only.value,
+        results=[],
+        watch=watch,
     )

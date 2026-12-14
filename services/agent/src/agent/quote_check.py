@@ -6,6 +6,10 @@ found word for word in that source's text. Both sides are normalised the same wa
 further: Unicode NFC, every run of whitespace to one space, trimmed. No case folding and no
 punctuation or niqqud removal.
 
+A sentence of a source that addresses the assistant is never evidence (056E E7, E10): a quote
+must be one contiguous run of the source's text, after the normalisation above, entirely
+inside a stretch with no such sentence. It cannot stitch the facts on both sides of one.
+
 A sentence with passing citations still falls when it states a number or a month that its
 evidence does not hold (spec 050 package 4): a found quote does not stop the sentence beside
 it from giving a different mileage, date or count.
@@ -21,6 +25,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from agent.answer_sources import Source, fact_source
+from agent.instruction_text import citable_spans
 from agent.schemas import AnswerSentence, Citation, CitationKind, FactIn, FactSource
 
 _WHITESPACE = re.compile(r"\s+")
@@ -149,6 +154,11 @@ def quote_found(quote: str, source_text: str) -> bool:
     return False
 
 
+def citable_quote_found(quote: str, source_text: str) -> bool:
+    """The quote check's test: found in one stretch of the source free of instructions."""
+    return any(quote_found(quote, span) for span in citable_spans(source_text))
+
+
 def checked_sentences(
     sentences: list[ProposedSentence],
     sources: Mapping[str, Source],
@@ -168,7 +178,7 @@ def checked_sentences(
         passing = [
             c
             for c in sentence.citations
-            if c.source_id in sources and quote_found(c.quote, sources[c.source_id].text)
+            if c.source_id in sources and citable_quote_found(c.quote, sources[c.source_id].text)
         ]
         if not passing or not sentence.text.strip():
             continue

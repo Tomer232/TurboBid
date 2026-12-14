@@ -19,6 +19,7 @@ from sqlalchemy import (
     Index,
     Integer,
     MetaData,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -58,6 +59,14 @@ class Outcome(enum.StrEnum):
     sold = "sold"
     reserve_not_met = "reserve_not_met"
     no_bids = "no_bids"
+
+
+class TitleSource(enum.StrEnum):
+    """059E AT-3: where one language of a listing's title came from."""
+
+    legacy = "legacy"
+    automatic = "automatic"
+    manual = "manual"
 
 
 class Duration(enum.StrEnum):
@@ -198,9 +207,80 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True)
     display_name: Mapped[str] = mapped_column(String(40))
-    password_hash: Mapped[str] = mapped_column(Text)
+    # 056 Demo B: None for an account that signs in only with Google.
+    password_hash: Mapped[str | None] = mapped_column(Text)
     locale: Mapped[str] = mapped_column(String(2), server_default=text("'he'"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserIdentity(Base):
+    """056 Demo B: an external sign-in identity, by the provider's stable subject. One per
+    provider per user, and one user per subject."""
+
+    __tablename__ = "user_identities"
+    __table_args__ = (
+        CheckConstraint("provider IN ('google')", name="provider"),
+        UniqueConstraint("user_id", "provider"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    provider: Mapped[str] = mapped_column(String(16), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id", ondelete="CASCADE")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SignInChallenge(Base):
+    """056 Demo B: one Google sign-in attempt. The nonce goes to Google and must come back
+    inside the credential; only its hash is kept. Used once, by the browser that holds the
+    handoff cookie, in the language it started in."""
+
+    __tablename__ = "sign_in_challenges"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('sign_in', 'link')", name="purpose"),
+        CheckConstraint("locale IN ('he', 'en')", name="locale"),
+        Index("ix_sign_in_challenges_expires_at", "expires_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(8))
+    browser_key: Mapped[str] = mapped_column(String(64))
+    nonce_hash: Mapped[str] = mapped_column(String(64))
+    locale: Mapped[str] = mapped_column(String(2))
+    # The signed-in account a `link` challenge belongs to.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id", ondelete="CASCADE")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ReturnIntent(Base):
+    """056 Demo B: the one protected action a guest chose before signing in, kept for ten
+    minutes and returned once to the same browser and the first account that signs in
+    there. Only the handle's hash is stored."""
+
+    __tablename__ = "return_intents"
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('sell', 'bid', 'publish_question', 'contact_seller')", name="action"
+        ),
+        UniqueConstraint("browser_key"),
+        Index("ix_return_intents_expires_at", "expires_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    handle_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    browser_key: Mapped[str] = mapped_column(String(64))
+    # Null until the first successful sign-in in this browser.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id", ondelete="CASCADE")
+    )
+    action: Mapped[str] = mapped_column(String(24))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Listing(Base):
@@ -228,6 +308,8 @@ class Listing(Base):
             f"mileage_label IS NULL OR mileage_label IN ({_in(MileageLabel)})",
             name="mileage_label",
         ),
+        CheckConstraint(f"title_source_he IN ({_in(TitleSource)})", name="title_source_he"),
+        CheckConstraint(f"title_source_en IN ({_in(TitleSource)})", name="title_source_en"),
         {"schema": LISTING_SCHEMA},
     )
 
@@ -247,6 +329,13 @@ class Listing(Base):
     # Spec 021 LS-5: the title and description in both languages (L-17).
     title_he: Mapped[str] = mapped_column(String(120))
     title_en: Mapped[str] = mapped_column(String(120))
+    # 059E AT-3: rows from before 059E are legacy; title_he and title_en stay the shown text.
+    title_source_he: Mapped[str] = mapped_column(
+        String(16), server_default=text("'legacy'"), default=TitleSource.legacy.value
+    )
+    title_source_en: Mapped[str] = mapped_column(
+        String(16), server_default=text("'legacy'"), default=TitleSource.legacy.value
+    )
     description_he: Mapped[str] = mapped_column(Text, server_default=text("''"))
     description_en: Mapped[str] = mapped_column(Text, server_default=text("''"))
     starting_price: Mapped[int] = mapped_column(BigInteger)
@@ -676,6 +765,71 @@ class Photo(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class StagedPhoto(Base):
+    """A gallery upload not yet in an accepted gallery (056 J2). Only the seller can read
+    it. It moves to `photos`, keeping its ID and object, when its gallery is accepted, so
+    a reader that knows only `photos` never sees an unreviewed image."""
+
+    __tablename__ = "staged_photos"
+    __table_args__ = (
+        CheckConstraint("size_bytes > 0", name="size_bytes"),
+        Index("ix_staged_photos_listing", "listing_id"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id")
+    )
+    s3_key: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class GalleryJobState(enum.StrEnum):
+    """Where the review of `requested_revision` is (056 J2); `idle` when none is asked."""
+
+    idle = "idle"
+    queued = "queued"
+    reviewing = "reviewing"
+    decided = "decided"
+    failed = "failed"
+
+
+class GalleryReview(Base):
+    """The seller's proposed gallery and its per-photo review (056 J2).
+
+    `photo_ids` is the proposal in display order, from `photos` and `staged_photos`.
+    `decisions` hold one status per photo ID for `decided_revision` only; a different
+    evidence revision has no decisions until it is reviewed. `paint_*` keep the review's
+    aggregate paint for the colour check (C-20) on exactly the inputs it was made from."""
+
+    __tablename__ = "gallery_reviews"
+    __table_args__ = (
+        CheckConstraint("order_revision >= 0", name="order_revision"),
+        CheckConstraint("attempts >= 0", name="attempts"),
+        CheckConstraint(f"state IN ({_in(GalleryJobState)})", name="state"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id"), primary_key=True
+    )
+    photo_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)))
+    order_revision: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(16))
+    requested_revision: Mapped[str | None] = mapped_column(String(64))
+    not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer)
+    attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_revision: Mapped[str | None] = mapped_column(String(64))
+    decisions: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    paint_inputs: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    paint_review: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class QuestionStatus(enum.StrEnum):
     """Spec 008 QA-3: `pending` until agent-service answers; `not_provided` and
     `partly_answered` (spec 031) until the seller replies, or, for `partly_answered`, until
@@ -835,6 +989,75 @@ class AuctionRequest(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class GuestQuotaEvent(Base):
+    """One accepted signed-out request (056 Demo A), kept only for the rolling-hour guest,
+    address and all-guest limits. Both keys are salted hashes; no address, cookie value or
+    request text is stored, and rows older than two hours are deleted."""
+
+    __tablename__ = "guest_quota_events"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('search', 'watch', 'question', 'plate')", name="purpose"),
+        Index("ix_guest_quota_events_guest", "guest_key", "created_at"),
+        Index("ix_guest_quota_events_address", "address_key", "created_at"),
+        Index("ix_guest_quota_events_created", "created_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(16))
+    guest_key: Mapped[str] = mapped_column(String(64))
+    address_key: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PublicEventType(enum.StrEnum):
+    """056 Demo F: the public changes the live feed carries."""
+
+    listing_live = "listing.live"
+    bid_accepted = "bid.accepted"
+    auction_closed = "auction.closed"
+
+
+class PublicEvent(Base):
+    """One committed public change (056 Demo F, ADR 015), written in the transaction that
+    made it. `position` is the stream cursor: it is taken from `PublicEventCursor` as the
+    transaction's last write, so positions become visible in commit order and a reader that
+    asks for everything after a position never skips one. `payload` holds only the
+    allowlisted public projection; `source_id` (the bid, or the listing for a first
+    publication or a close) makes each logical change unique."""
+
+    __tablename__ = "public_events"
+    __table_args__ = (
+        UniqueConstraint("event_type", "source_id"),
+        CheckConstraint(f"event_type IN ({_in(PublicEventType)})", name="event_type"),
+        Index("ix_public_events_listing", "listing_id"),
+        Index("ix_public_events_committed", "committed_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    position: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    event_type: Mapped[str] = mapped_column(String(16))
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id")
+    )
+    source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    payload: Mapped[dict] = mapped_column(JSONB)
+    committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PublicEventCursor(Base):
+    """The single row that hands out stream positions (056 Demo F). Every writer locks it
+    for the last moment of its transaction only. `pruned_through` is the highest position
+    retention has deleted: a cursor below it can no longer be replayed."""
+
+    __tablename__ = "public_event_cursor"
+    __table_args__ = (CheckConstraint("id = 1", name="single_row"), {"schema": LISTING_SCHEMA})
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    position: Mapped[int] = mapped_column(BigInteger)
+    pruned_through: Mapped[int] = mapped_column(BigInteger)
+
+
 class ListingTextRequest(Base):
     """One request for a generated listing text (spec 021 LS-3), kept only so the hourly
     limit can count it. Neither the plate nor the text is stored."""
@@ -873,6 +1096,204 @@ class SellRequest(Base):
         UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id")
     )
     kind: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SellerDraftState(enum.StrEnum):
+    open = "open"
+    converted = "converted"
+
+
+class DraftStep(enum.StrEnum):
+    """059F PD-4: the sell chat's steps in the order a seller meets them."""
+
+    photos = "photos"
+    mileage = "mileage"
+    starting_price = "starting_price"
+    reserve_price = "reserve_price"
+    duration = "duration"
+    documents = "documents"
+
+
+SELLER_DRAFT_OPEN_PLATE_INDEX = "uq_seller_drafts_open_plate"
+
+
+class SellerDraft(Base):
+    """059F PD-1: one seller's private, incomplete draft of one car, before a listing exists.
+
+    Owner-only and never public. Holds only values the server validated; a value the seller
+    has not given stays null. `revision` grows by one with each accepted change. A converted
+    draft keeps its ID as the listing's ID (ADR 013 §3)."""
+
+    __tablename__ = "seller_drafts"
+    __table_args__ = (
+        CheckConstraint("plate ~ '^[0-9]{7,8}$'", name="plate_digits"),
+        CheckConstraint("mileage BETWEEN 0 AND 999999", name="mileage"),
+        CheckConstraint("starting_price >= 1", name="starting_price"),
+        CheckConstraint("reserve_price >= 1", name="reserve_price"),
+        CheckConstraint(
+            "reserve_price IS NULL OR starting_price IS NULL OR reserve_price >= starting_price",
+            name="reserve",
+        ),
+        CheckConstraint(f"duration IN ({_in(Duration)})", name="duration"),
+        CheckConstraint("custom_ends_at IS NULL OR duration = 'custom'", name="custom_end"),
+        CheckConstraint(
+            f"deferred_steps <@ ARRAY[{_in(DraftStep)}]::varchar[]", name="deferred_steps"
+        ),
+        CheckConstraint(f"state IN ({_in(SellerDraftState)})", name="state"),
+        CheckConstraint("revision >= 1", name="revision"),
+        # PD-2: one open draft per seller and car. Another seller's draft reserves nothing.
+        Index(
+            SELLER_DRAFT_OPEN_PLATE_INDEX,
+            "owner_id",
+            "plate",
+            unique=True,
+            postgresql_where=text("state = 'open'"),
+        ),
+        Index("ix_seller_drafts_owner_updated", "owner_id", text("updated_at DESC")),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.users.id", ondelete="CASCADE")
+    )
+    plate: Mapped[str] = mapped_column(String(8))
+    car: Mapped[dict] = mapped_column(JSONB)
+    mileage: Mapped[int | None] = mapped_column(Integer)
+    starting_price: Mapped[int | None] = mapped_column(BigInteger)
+    reserve_price: Mapped[int | None] = mapped_column(BigInteger)
+    duration: Mapped[str | None] = mapped_column(String(6))
+    custom_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    title_override_he: Mapped[str | None] = mapped_column(String(120))
+    title_override_en: Mapped[str | None] = mapped_column(String(120))
+    description_he: Mapped[str | None] = mapped_column(Text)
+    description_en: Mapped[str | None] = mapped_column(Text)
+    deferred_steps: Mapped[list[str]] = mapped_column(
+        ARRAY(String(16)), server_default=text("'{}'"), default=list
+    )
+    state: Mapped[str] = mapped_column(
+        String(16), server_default=text("'open'"), default=SellerDraftState.open.value
+    )
+    revision: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SellerDraftOperation(Base):
+    """059F: one accepted seller draft mutation, by the client's operation ID, so a retried
+    request is answered without changing anything twice. Kept for 24 hours; after that the
+    revision check and the one-open-draft index still refuse a duplicate change."""
+
+    __tablename__ = "seller_draft_operations"
+    __table_args__ = (
+        Index("ix_seller_draft_operations_created_at", "created_at"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(f"{LISTING_SCHEMA}.users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    operation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    # The draft, or the seller's listing when a start found one and no draft.
+    draft_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    # SHA-256 of the request, so a reused ID with a different request is refused.
+    request_digest: Mapped[str] = mapped_column(String(64))
+    status_code: Mapped[int] = mapped_column(SmallInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # 059G: the file an upload created, so a replay answers with that file or nothing.
+    file_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+class DraftFilePurpose(enum.StrEnum):
+    """059G DF-1: what a draft file is for. An odometer photo is evidence, like a document."""
+
+    gallery = "gallery"
+    odometer = "odometer"
+    document = "document"
+
+
+class SellerDraftFile(Base):
+    """059G DF-1: one private attachment of an open draft, readable by its owner only.
+
+    The ID and the object are kept when the draft becomes a listing: the row moves into
+    `staged_photos` (gallery) or `documents` (evidence) and this row goes, so one object is
+    never owned twice. `created_at` is when the file was received, kept across the move for
+    date-sensitive mileage checks."""
+
+    __tablename__ = "seller_draft_files"
+    __table_args__ = (
+        CheckConstraint(f"purpose IN ({_in(DraftFilePurpose)})", name="purpose"),
+        CheckConstraint("size_bytes > 0", name="size_bytes"),
+        CheckConstraint("position >= 1", name="position"),
+        Index("ix_seller_draft_files_draft", "draft_id"),
+        # DF-3: the same evidence file is never attached twice to one draft.
+        Index(
+            "uq_seller_draft_files_evidence_digest",
+            "draft_id",
+            "sha256",
+            unique=True,
+            postgresql_where=text("purpose <> 'gallery'"),
+        ),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    draft_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.seller_drafts.id")
+    )
+    purpose: Mapped[str] = mapped_column(String(16))
+    s3_key: Mapped[str] = mapped_column(Text)
+    original_filename: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    page_count: Mapped[int | None] = mapped_column(Integer)
+    # Display order within its purpose; the first gallery file is the cover.
+    position: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SellerDraftGallery(Base):
+    """059G DF-4: the gallery review of an open draft, with the columns `gallery_reviews`
+    uses for one, so the J2 job rules apply unchanged and an accepted decision moves to the
+    listing with its revision. The proposal is the draft's gallery files in position order."""
+
+    __tablename__ = "seller_draft_galleries"
+    __table_args__ = (
+        CheckConstraint("attempts >= 0", name="attempts"),
+        CheckConstraint(f"state IN ({_in(GalleryJobState)})", name="state"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    draft_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(f"{LISTING_SCHEMA}.seller_drafts.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    state: Mapped[str] = mapped_column(String(16))
+    requested_revision: Mapped[str | None] = mapped_column(String(64))
+    not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer)
+    attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_revision: Mapped[str | None] = mapped_column(String(64))
+    decisions: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    paint_inputs: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    paint_review: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SellerDraftFileCleanup(Base):
+    """059G DF-3: an object that no row may own any more, or that an upload put before its
+    row was committed. It is deleted only while no file, photo or document row names it."""
+
+    __tablename__ = "seller_draft_file_cleanup"
+    __table_args__ = ({"schema": LISTING_SCHEMA},)
+
+    s3_key: Mapped[str] = mapped_column(Text, primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
