@@ -765,6 +765,71 @@ class Photo(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class StagedPhoto(Base):
+    """A gallery upload not yet in an accepted gallery (056 J2). Only the seller can read
+    it. It moves to `photos`, keeping its ID and object, when its gallery is accepted, so
+    a reader that knows only `photos` never sees an unreviewed image."""
+
+    __tablename__ = "staged_photos"
+    __table_args__ = (
+        CheckConstraint("size_bytes > 0", name="size_bytes"),
+        Index("ix_staged_photos_listing", "listing_id"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id")
+    )
+    s3_key: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class GalleryJobState(enum.StrEnum):
+    """Where the review of `requested_revision` is (056 J2); `idle` when none is asked."""
+
+    idle = "idle"
+    queued = "queued"
+    reviewing = "reviewing"
+    decided = "decided"
+    failed = "failed"
+
+
+class GalleryReview(Base):
+    """The seller's proposed gallery and its per-photo review (056 J2).
+
+    `photo_ids` is the proposal in display order, from `photos` and `staged_photos`.
+    `decisions` hold one status per photo ID for `decided_revision` only; a different
+    evidence revision has no decisions until it is reviewed. `paint_*` keep the review's
+    aggregate paint for the colour check (C-20) on exactly the inputs it was made from."""
+
+    __tablename__ = "gallery_reviews"
+    __table_args__ = (
+        CheckConstraint("order_revision >= 0", name="order_revision"),
+        CheckConstraint("attempts >= 0", name="attempts"),
+        CheckConstraint(f"state IN ({_in(GalleryJobState)})", name="state"),
+        {"schema": LISTING_SCHEMA},
+    )
+
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{LISTING_SCHEMA}.listings.id"), primary_key=True
+    )
+    photo_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)))
+    order_revision: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(16))
+    requested_revision: Mapped[str | None] = mapped_column(String(64))
+    not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer)
+    attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_revision: Mapped[str | None] = mapped_column(String(64))
+    decisions: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    paint_inputs: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    paint_review: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class QuestionStatus(enum.StrEnum):
     """Spec 008 QA-3: `pending` until agent-service answers; `not_provided` and
     `partly_answered` (spec 031) until the seller replies, or, for `partly_answered`, until

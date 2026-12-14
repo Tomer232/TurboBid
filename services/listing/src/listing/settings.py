@@ -74,6 +74,11 @@ class Settings:
     # 059F: starting and changing private seller drafts. Off until the draft files (059G)
     # and the seller chat (059I) can use them; reading and deleting saved drafts stays on.
     seller_drafts_enabled: bool = False
+    # 056 J2: review every gallery photo before it can be public. Off until real-image
+    # approval; a listing already under review stays protected while it is off.
+    gallery_review_enabled: bool = False
+    # 056 J2: the review of a multi-select starts this long after the last file settles.
+    gallery_review_settle_ms: int = 1500
     # Spec 008 QA-2: questions per user per rolling hour, on one listing and across all.
     questions_per_listing_per_hour: int = 30
     questions_per_user_per_hour: int = 100
@@ -102,6 +107,8 @@ class Settings:
                 f"SESSION_SECRET is required and must be at least {MIN_SECRET_LENGTH} characters"
             )
         self._check_guest_capacity()
+        if not 0 <= self.gallery_review_settle_ms <= 2000:
+            raise SettingsError("GALLERY_REVIEW_SETTLE_MS must be 0 to 2000 (056 J2: within 2 s)")
 
     def _check_guest_capacity(self) -> None:
         """056 Demo A: refuse to start with a limit that would block every guest, or a
@@ -160,6 +167,8 @@ class Settings:
             seller_listing_limit=env_int("SELLER_LISTING_LIMIT", 3),
             sell_rate_limit_per_hour=env_int("SELL_RATE_LIMIT_PER_HOUR", 30),
             seller_drafts_enabled=env_bool("SELLER_DRAFTS_ENABLED", False),
+            gallery_review_enabled=env_bool("GALLERY_REVIEW_ENABLED", False),
+            gallery_review_settle_ms=env_int("GALLERY_REVIEW_SETTLE_MS", 1500),
             questions_per_listing_per_hour=env_int("QUESTIONS_PER_LISTING_PER_HOUR", 30),
             questions_per_user_per_hour=env_int("QUESTIONS_PER_USER_PER_HOUR", 100),
             seller_review_before_publish=env_bool("SELLER_REVIEW_BEFORE_PUBLISH", False),
