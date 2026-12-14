@@ -5,15 +5,16 @@ import { useState } from "react";
 import { BadgeColours } from "@/components/badges/BadgeColours";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { StatusPill } from "@/components/seller/StatusPill";
-import { Ltr } from "@/components/text/Bidi";
+import { BIDI_TAGS } from "@/components/text/Bidi";
 import { Link } from "@/i18n/navigation";
 import { getMyListings } from "@/lib/api/listing-browser";
 import type { SellerListingOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
 import { DeleteListing } from "./DeleteListing";
-import { EmptyItems, ItemRow } from "./ItemRow";
+import { ItemFigures } from "./ItemFigures";
+import { EmptyItems, ItemFacts, ItemRow } from "./ItemRow";
 import type { AuctionFigures } from "./live-auctions";
-import { LiveAuctionFigures, LiveFiguresNotice } from "./LiveAuctionFigures";
+import { LiveFiguresNotice } from "./LiveAuctionFigures";
 import { useLiveMyItems } from "./useLiveMyItems";
 
 interface MyListingRowProps {
@@ -24,16 +25,23 @@ interface MyListingRowProps {
 }
 
 function MyListingRow({ listing, figures, pulseKey, onDeleted }: MyListingRowProps) {
+  const t = useTranslations("my_listings");
   const locale = useLocale();
   const title = inLocale(listing.title, locale);
   const hasAuction = figures.status === "live" || figures.status === "closed";
   return (
-    <ItemRow href={`/sell/${listing.id}`} title={title} status={<StatusPill status={figures.status} />}>
-      <p className="type-body-sm">
-        <Ltr>{listing.plate}</Ltr>
-      </p>
-      {hasAuction && <LiveAuctionFigures figures={figures} pulseKey={pulseKey} />}
+    <ItemRow
+      href={`/sell/${listing.id}`}
+      title={title}
+      photoPath={listing.photos[0]?.url}
+      status={<StatusPill status={figures.status} />}
+    >
+      <ItemFacts
+        listing={listing}
+        plate={t.rich("plate", { plate: listing.plate, ...BIDI_TAGS })}
+      />
       <BadgeColours badges={listing.badges} />
+      {hasAuction && <ItemFigures figures={figures} pulseKey={pulseKey} />}
       <div className="flex justify-end">
         <DeleteListing listingId={listing.id} title={title} onDeleted={onDeleted} />
       </div>

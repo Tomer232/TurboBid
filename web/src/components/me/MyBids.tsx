@@ -3,15 +3,19 @@
 import { useLocale, useTranslations } from "next-intl";
 import type { ComponentProps } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import { BIDI_TAGS } from "@/components/text/Bidi";
+import { CardBadges } from "@/components/card/CardBadges";
+import { Ltr } from "@/components/text/Bidi";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { useFormats } from "@/i18n/format";
+import { Link } from "@/i18n/navigation";
 import { getMyBids } from "@/lib/api/listing-browser";
 import type { MyBidOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
-import { EmptyItems, ItemRow } from "./ItemRow";
+import { ItemFigures } from "./ItemFigures";
+import { EmptyItems, ItemFacts, ItemFigure, ItemRow } from "./ItemRow";
 import type { AuctionFigures } from "./live-auctions";
-import { LiveAuctionFigures, LiveFiguresNotice } from "./LiveAuctionFigures";
+import { LiveFiguresNotice } from "./LiveAuctionFigures";
 import { useLiveMyItems } from "./useLiveMyItems";
 
 export type Standing = "winning" | "outbid" | "won" | "lost";
@@ -48,22 +52,44 @@ interface MyBidRowProps {
 }
 
 /** The standing is shown only while it answers for the bids shown: after a newer bid or a
- * closure the private read has not seen yet, it waits for that read instead of guessing. */
+ * closure the private read has not seen yet, it waits for that read instead of guessing.
+ * An outbid row offers Bid again, which opens the car page where bids are placed. */
 function MyBidRow({ bid, figures, pulseKey }: MyBidRowProps) {
   const t = useTranslations("my_bids");
   const locale = useLocale();
   const formats = useFormats();
   const standingIsCurrent = figures.bid_count === bid.listing.bid_count && figures.status === bid.listing.status;
+  const standing = standingIsCurrent ? standingOf(bid) : null;
+  const title = inLocale(bid.listing.title, locale);
+  const href = `/listings/${bid.listing.id}`;
   return (
     <ItemRow
-      href={`/listings/${bid.listing.id}`}
-      title={inLocale(bid.listing.title, locale)}
-      status={standingIsCurrent ? <StandingPill standing={standingOf(bid)} /> : null}
+      href={href}
+      title={title}
+      photoPath={bid.listing.photos[0]?.url}
+      status={standing && <StandingPill standing={standing} />}
     >
-      <LiveAuctionFigures figures={figures} pulseKey={pulseKey} />
-      <p className="type-body-sm">
-        {t.rich("my_highest", { amount: formats.price(bid.my_highest_bid), ...BIDI_TAGS })}
-      </p>
+      <ItemFacts listing={bid.listing} />
+      <CardBadges badges={bid.listing.badges} />
+      <ItemFigures figures={figures} pulseKey={pulseKey}>
+        <ItemFigure label={t("your_bid")}>
+          <span className="font-semibold text-ink">
+            <Ltr>{formats.price(bid.my_highest_bid)}</Ltr>
+          </span>
+        </ItemFigure>
+        <ItemFigure label={t("bid_placed")}>
+          <time dateTime={bid.my_last_bid_at}>
+            <Ltr>{formats.dateTime(bid.my_last_bid_at)}</Ltr>
+          </time>
+        </ItemFigure>
+      </ItemFigures>
+      {standing === "outbid" && figures.status === "live" && (
+        <div className="flex justify-end">
+          <Link href={href} className={buttonVariants({ className: "no-underline" })} aria-label={t("bid_again_named", { title })}>
+            {t("bid_again")}
+          </Link>
+        </div>
+      )}
     </ItemRow>
   );
 }
