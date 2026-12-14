@@ -249,6 +249,7 @@
     }
   },
   "card": {
+    "opening": "נפתח…",
     "no_photo": "אין תמונה",
     "not_checked": "הבדיקות עוד לא מוכנות",
     "current_price": "הצעה נוכחית",

@@ -249,6 +249,7 @@
     }
   },
   "card": {
+    "opening": "Opening…",
     "no_photo": "No photo",
     "not_checked": "Checks not ready",
     "current_price": "Current bid",
