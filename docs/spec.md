@@ -77,7 +77,7 @@ The web UI uses the Photo Finish design in Hebrew and English: cream paper, ink 
 | Plate lookup | Only active private and light-commercial cars; every other outcome has its own error code |
 | Extraction | Each field is stored with its source text; a field failing validation (plate, VIN, date, odometer) is stored unverified, never corrected |
 | Badges | Set by fixed rules in code; no model output can make a badge green or red, and no rule gives red from missing data. Each is stored with at least one reason: source, value and date |
-| Q&A | Each factual sentence carries a quote code finds word for word in its source; else "the listing doesn't say", forwarded to the seller. Buyers see evidence and its limits. Seller guidance stays private |
+| Q&A | Each factual sentence carries a quote code finds word for word in its source; else "the listing doesn't say", forwarded to the seller. Distinguish catalog facts from this car. Seller guidance stays private |
 | Auction | A bid must beat the highest bid before the end time, else `409`. Sold only if it meets the hidden reserve |
 
 | NFR | |
@@ -136,7 +136,7 @@ flowchart TB
 |---|---|---|---|---|
 | 1 | Document reader | Sonnet (vision) | file → catalogue facts with quotes, then a transcript | Structured output validated in code; no private data or money in facts. Odometer photo read twice, kept only if both agree. Photo colour discrepancies prompt private review |
 | 2 | Ask about this car (LangGraph) | Sonnet, embeddings | question → quoted answer or "not provided" | Tools: `get_facts`, `search_chunks`, `ask_seller`. Quote check and private-data guard in code. The document that would answer reaches only the seller |
-| 3 | Find me a car | Sonnet, embeddings | description → ranked listings | Cache parsed filters and query vectors. Check sports models and trims against registry data before ranking live matches by relevance and trust |
+| 3 | Find me a car | Sonnet, embeddings | description → ranked listings | Cache parsed filters and query vectors. Check typed catalog constraints, then rank by supported preferences, relevance and trust |
 | 4 | Sell in chat | Sonnet (vision) | words or plate photo → draft fields | Typed values only, each validated in code; the form's own route creates the draft on the seller's click |
 | 5 | Evaluation judge | Sonnet, Nova backup | answer, sources → faithful? | 20 verdicts checked by hand; each records its model |
 
