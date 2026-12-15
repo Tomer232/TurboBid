@@ -1,6 +1,6 @@
 import { changeSellDraft, getSellDraft, startSellDraft } from "@/lib/api/listing-browser";
-import { problemOf } from "@/lib/api/request";
-import type { Duration, ListingDestinationOut, Problem, SellDraftOut, SellDraftPatchIn } from "@/lib/api/types";
+import { ApiError, problemOf } from "@/lib/api/request";
+import type { DraftFileOut, Duration, ListingDestinationOut, Problem, SellDraftOut, SellDraftPatchIn } from "@/lib/api/types";
 import { newOperationId, type DraftRevision, type Written } from "@/components/sell-uploads/draft-revision";
 
 /** The terms the seller conversation collects for one car. */
@@ -79,6 +79,11 @@ export class DraftWrites implements DraftRevision {
     return this.starting || this.inFlight !== null || Object.keys(this.unsaved).length > 0;
   }
 
+  /** The draft's revision as the last write or read left it. */
+  get currentRevision(): number {
+    return this.revision;
+  }
+
   /** True while `field` holds a value the server has not acknowledged. */
   isUnsaved(field: TermField): boolean {
     return field in this.unsaved;
@@ -133,6 +138,21 @@ export class DraftWrites implements DraftRevision {
     const turn = this.fileWrites.then(() => this.fileTurn(send));
     this.fileWrites = turn.catch(() => undefined);
     return turn;
+  }
+
+  /** 065D: the draft's files as the server holds them now, read in turn with the writes. The
+   * conversation adopts the fresh draft, so the listing card (E) sees the same files. */
+  async refresh(): Promise<DraftFileOut[]> {
+    const draft = await this.write(async () => {
+      const found = await getSellDraft(this.intakeId!);
+      if (found.kind === "listing") {
+        if (!this.stopped) this.end({ kind: "destination", destination: found });
+        throw new ApiError({ status: 409, code: "draft_converted", request_id: null });
+      }
+      return { revision: found.revision, value: found };
+    });
+    if (!this.stopped) this.report({ kind: "saved", draft });
+    return draft.files ?? [];
   }
 
   private async fileTurn<T>(send: (expectedRevision: number) => Promise<Written<T>>): Promise<T> {

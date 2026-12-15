@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { DragEvent } from "react";
 import { ReturnLink } from "@/components/auth/ReturnLink";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
@@ -16,7 +17,7 @@ import { Link } from "@/i18n/navigation";
 import type { ListingDestinationOut } from "@/lib/api/types";
 import { isPersonalImport, registryHasNoMileage } from "@/lib/car";
 import { cn } from "@/lib/utils";
-import { registryKm, type IntakeEntry, type IntakeLine, type SaveState } from "./seller-intake";
+import type { IntakeEntry, IntakeLine, SaveState } from "./seller-intake";
 import type { SellerIntakeConversation } from "./useSellerIntake";
 
 // Each line of the log comes into view below the sticky desktop header (77px), as in the sell chat.
@@ -97,23 +98,6 @@ function SaveStatus({ save, onRetry }: { save: SaveState; onRetry: () => void })
   );
 }
 
-/** 065D: once photos are asked for and the draft is saved, the files go straight into it. One
- * queue per draft: another car mounts a new one. */
-function IntakeUploads({ intake }: { intake: SellerIntakeConversation }) {
-  const { photosAsked, intakeId, draftRevision, files, readingSource, terms, car, filesSettled } = intake;
-  if (!photosAsked || !intakeId || !draftRevision) return null;
-  return (
-    <DraftUploads
-      key={intakeId}
-      draftId={intakeId}
-      revision={draftRevision}
-      storedFiles={files}
-      resumedMeterKm={readingSource === "meter" ? (terms.mileage ?? null) : null}
-      lowestKm={registryKm(car)}
-      onSettled={filesSettled}
-    />
-  );
-}
 
 interface SellerIntakeViewProps {
   intake: SellerIntakeConversation;
@@ -125,8 +109,19 @@ interface SellerIntakeViewProps {
 export function SellerIntakeView({ intake, onBack }: SellerIntakeViewProps) {
   const t = useTranslations();
   const { logRef, endRef } = useRevealNewest(intake.entries.length);
+  const { uploads, uploadQueue } = intake;
+  // 065D: files dropped on the conversation go into the same queue as the bar's attach button.
+  const dropFiles = uploadQueue
+    ? {
+        onDragOver: (event: DragEvent) => event.preventDefault(),
+        onDrop: (event: DragEvent) => {
+          event.preventDefault();
+          intake.addFiles([...event.dataTransfer.files]);
+        },
+      }
+    : {};
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" {...dropFiles}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="type-h1">{t("sell_chat.heading")}</h1>
         <Button type="button" variant="quiet" size="inline" className="ms-auto min-h-11" onClick={onBack}>
@@ -140,7 +135,7 @@ export function SellerIntakeView({ intake, onBack }: SellerIntakeViewProps) {
           ))}
         </ol>
       </div>
-      <IntakeUploads intake={intake} />
+      {uploads && uploadQueue && <DraftUploads uploads={uploads} queue={uploadQueue} />}
       <SaveStatus save={intake.save} onRetry={intake.retrySave} />
       <div ref={endRef} aria-hidden="true" />
     </div>

@@ -1,5 +1,3 @@
-import { problemOf } from "@/lib/api/request";
-
 /** A write's answer: the draft's revision after it, and what the caller wants back. */
 export interface Written<T> {
   revision: number;
@@ -10,38 +8,6 @@ export interface Written<T> {
  * 065B's conversation and 065D's uploads must share one of these, or they refuse each other. */
 export interface DraftRevision {
   write<T>(send: (expectedRevision: number) => Promise<Written<T>>): Promise<T>;
-}
-
-// A draft changed elsewhere is reloaded and the write sent again, this many times in a row.
-const MOST_CONFLICTS = 2;
-
-/** Runs writes in the order they were asked for. A stale revision reloads the draft and sends
- * the write again with the new one; any other failure goes back to the caller. */
-export class SerialDraftRevision implements DraftRevision {
-  private queue: Promise<unknown> = Promise.resolve();
-
-  constructor(
-    private revision: number,
-    private readonly reload: () => Promise<number>,
-  ) {}
-
-  write<T>(send: (expectedRevision: number) => Promise<Written<T>>): Promise<T> {
-    const run = this.queue.then(() => this.attempt(send, 0));
-    this.queue = run.catch(() => undefined);
-    return run;
-  }
-
-  private async attempt<T>(send: (expectedRevision: number) => Promise<Written<T>>, conflicts: number): Promise<T> {
-    try {
-      const written = await send(this.revision);
-      this.revision = written.revision;
-      return written.value;
-    } catch (error) {
-      if (problemOf(error).code !== "draft_changed" || conflicts >= MOST_CONFLICTS) throw error;
-      this.revision = await this.reload();
-      return this.attempt(send, conflicts + 1);
-    }
-  }
 }
 
 /** A version 4 UUID; `crypto.randomUUID` needs a secure context, which a demo address may lack. */

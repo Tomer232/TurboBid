@@ -1,16 +1,16 @@
 import { problemOf } from "@/lib/api/request";
-import type { Problem } from "@/lib/api/types";
+import type { DraftFileOut, Problem } from "@/lib/api/types";
 import { DOCUMENT_RULES, fileProblem, PHOTO_RULES } from "@/lib/file-rules";
 import {
   deleteDraftFile,
   inspectDraftFile,
-  saveGalleryOrder,
   uploadDraftFile,
   type DraftFilePurpose,
   type FileInspectionOut,
   type StoredDraftFile,
 } from "./draft-files-api";
 import { newOperationId, type DraftRevision } from "./draft-revision";
+import { GalleryOrdering, type OrderingState } from "./gallery-ordering";
 
 /** Where one selected file is on its way into the draft. */
 export type UploadStage =
@@ -49,12 +49,23 @@ export interface UploadQueueOptions {
   storedFiles: StoredDraftFile[];
   /** The km a resumed draft's meter photos gave, when its km came from them. */
   resumedMeterKm: number | null;
+  /** The draft's files as the server holds them now; reading them also refreshes the draft. */
+  readFiles: () => Promise<DraftFileOut[]>;
+  /** How long the gallery ordering waits between reads; replaced in tests. */
+  wait?: (ms: number) => Promise<void>;
+}
+
+/** What the conversation and the listing card (E) read: the rows, and whether anything is still
+ * on its way or waiting for the seller, which keeps the listing from being published. */
+export interface UploadSnapshot {
+  entries: UploadEntry[];
+  busy: boolean;
+  ordering: OrderingState;
 }
 
 interface QueuedFile {
   entry: UploadEntry;
   file: File | null;
-  role: StoredDraftFile["role"];
   /** Reused when the same write is retried at the same revision. */
   operation: { id: string; revision: number } | null;
   inspecting: boolean;
@@ -64,17 +75,12 @@ interface QueuedFile {
 /** At most this many files are identified at once (065D). */
 const MOST_INSPECTIONS = 2;
 const MOST_KM = 999_999;
-/** Stages that still change what the draft holds. */
-const BUSY: UploadStage[] = ["checking", "held", "waiting", "uploading", "removing"];
-/** A failed file also keeps the files from settling, until it is sent again or skipped. */
-const UNSETTLED: UploadStage[] = [...BUSY, "failed"];
+/** Stages that keep the files from settling: on their way, or waiting for the seller to
+ * choose, send again or skip. */
+const UNSETTLED: UploadStage[] = ["checking", "held", "waiting", "uploading", "removing", "failed"];
 
 function isRetryable(problem: Problem): boolean {
   return problem.status === 0 || problem.status >= 500 || problem.status === 429;
-}
-
-function sameOrder(first: string[], second: string[]): boolean {
-  return first.length === second.length && first.every((id, index) => id === second[index]);
 }
 
 /** 065D: one drop of photos, licence and meter into a private draft. Each file is identified
@@ -85,16 +91,15 @@ export class UploadQueue {
   private lowestKm: number | null = null;
   private onSettled: (reading: number | null) => void = () => {};
   private items: QueuedFile[];
-  private snapshot: UploadEntry[] = [];
+  private snapshot: UploadSnapshot = { entries: [], busy: false, ordering: "settled" };
+  private readonly ordering: GalleryOrdering;
   private readonly listeners = new Set<() => void>();
   private nextKey = 0;
   private inspections = 0;
   private committing = false;
   private stopped = false;
-  /** The gallery order the server holds, as far as this queue knows. */
-  private galleryOrder: string[];
-  private orderSaving = false;
-  private refusedOrder: string[] | null = null;
+  /** Files were added or removed since the gallery was last arranged. */
+  private batchPending = false;
   /** Whether the seller added or removed a file here; resumed files alone never settle. */
   private changedHere = false;
   /** The reading last signalled; undefined before the first. */
@@ -103,7 +108,14 @@ export class UploadQueue {
   constructor(private readonly options: UploadQueueOptions) {
     const stored = [...options.storedFiles].sort((first, second) => first.position - second.position);
     this.items = stored.map((file) => this.resumed(file));
-    this.galleryOrder = stored.filter((file) => file.purpose === "gallery").map((file) => file.id);
+    this.ordering = new GalleryOrdering({
+      draftId: options.draftId,
+      revision: options.revision,
+      readFiles: options.readFiles,
+      resumedOrder: stored.filter((file) => file.purpose === "gallery").map((file) => file.id),
+      onChange: () => this.publish(),
+      wait: options.wait,
+    });
     this.publish();
   }
 
@@ -112,7 +124,7 @@ export class UploadQueue {
     return () => this.listeners.delete(listener);
   };
 
-  readonly entries = (): UploadEntry[] => this.snapshot;
+  readonly read = (): UploadSnapshot => this.snapshot;
 
   /** L-16: `lowestKm` is the registry's lower bound for the odometer; a reading below it is not
    * used. `onSettled` hears, once every selected file is stored or skipped, the one plausible
@@ -122,18 +134,20 @@ export class UploadQueue {
     this.onSettled = onSettled;
   }
 
-  /** Starts after `stop`, as when a component mounts again. */
-  start(): void {
-    this.stopped = false;
-  }
-
   stop(): void {
     this.stopped = true;
+    this.ordering.stop();
+  }
+
+  /** Arranges the gallery again after it gave up (a failed read or a review that never ended). */
+  retryOrdering(): void {
+    this.ordering.retry();
   }
 
   add(files: File[]): void {
     for (const file of files) this.items.push(this.selected(file));
     this.changedHere ||= files.length > 0;
+    this.batchPending ||= files.length > 0;
     this.changed();
     this.inspectNext();
   }
@@ -177,6 +191,7 @@ export class UploadQueue {
     const { stage } = item.entry;
     if (stage === "removing") return;
     this.changedHere = true;
+    this.batchPending = true;
     if (stage === "uploading") {
       item.removeRequested = true;
       this.update(item, { stage: "removing" });
@@ -200,7 +215,7 @@ export class UploadQueue {
         inspectionFailed: false, progress: null, problem: null, fileId: file.id,
         meterKm: file.purpose === "odometer" ? this.options.resumedMeterKm : null,
       },
-      file: null, role: file.role, operation: null, inspecting: false, removeRequested: false,
+      file: null, operation: null, inspecting: false, removeRequested: false,
     };
   }
 
@@ -210,7 +225,7 @@ export class UploadQueue {
         key: this.nextKey++, name: file.name, stage: "checking", destination: null, hold: null,
         inspectionFailed: false, progress: null, problem: null, meterKm: null, fileId: null,
       },
-      file, role: "none", operation: null, inspecting: false, removeRequested: false,
+      file, operation: null, inspecting: false, removeRequested: false,
     };
   }
 
@@ -230,7 +245,7 @@ export class UploadQueue {
 
   private drop(item: QueuedFile): void {
     this.items = this.items.filter((other) => other !== item);
-    this.galleryOrder = this.galleryOrder.filter((id) => id !== item.entry.fileId);
+    if (item.entry.fileId) this.ordering.removed(item.entry.fileId);
     this.changed();
     this.commitNext();
   }
@@ -323,8 +338,7 @@ export class UploadQueue {
   private stored(item: QueuedFile, file: StoredDraftFile): void {
     // A resumed entry for the same file, as a retried upload answers, is the same file.
     this.items = this.items.filter((other) => other === item || other.entry.fileId !== file.id);
-    item.role = file.role;
-    if (file.purpose === "gallery" && !this.galleryOrder.includes(file.id)) this.galleryOrder.push(file.id);
+    if (file.purpose === "gallery") this.ordering.uploaded(file.id);
     this.update(item, { stage: "stored", progress: null, fileId: file.id });
     if (item.removeRequested) void this.deleteStored(item);
   }
@@ -364,19 +378,26 @@ export class UploadQueue {
   private changed(): void {
     this.publish();
     if (this.stopped) return;
-    this.saveGalleryOrder();
+    if (this.items.some((item) => UNSETTLED.includes(item.entry.stage))) return;
     this.signalSettled();
+    this.arrangeGallery();
   }
 
   private publish(): void {
-    this.snapshot = this.items.map((item) => item.entry);
+    const unsettled = this.items.some((item) => UNSETTLED.includes(item.entry.stage));
+    this.snapshot = {
+      entries: this.items.map((item) => item.entry),
+      // A settled batch is still busy until its gallery has been arranged.
+      busy: unsettled || this.batchPending || this.ordering.state !== "settled",
+      ordering: this.ordering.state,
+    };
     for (const listener of this.listeners) listener();
   }
 
   /** The conversation asks for the km once files settle without a reading. Later, only a
    * changed reading is signalled again: a meter added, removed or contradicted. */
   private signalSettled(): void {
-    if (!this.changedHere || this.items.some((item) => UNSETTLED.includes(item.entry.stage))) return;
+    if (!this.changedHere) return;
     const reading = this.reading();
     if (reading === this.signalled) return;
     this.signalled = reading;
@@ -397,34 +418,13 @@ export class UploadQueue {
     return plausible ? km : null;
   }
 
-  /** The cover is the first exterior photo when the review has named one, else the first photo
-   * selected. Only gallery files are ever in the order, so evidence never becomes the cover. */
-  private saveGalleryOrder(): void {
-    if (this.orderSaving || this.items.some((item) => BUSY.includes(item.entry.stage))) return;
+  /** Once a batch settles, the gallery takes the order the files were selected in and then its
+   * cover (see GalleryOrdering). Only gallery files are ever in the order, so evidence never
+   * becomes the cover. */
+  private arrangeGallery(): void {
+    if (!this.batchPending) return;
+    this.batchPending = false;
     const gallery = this.items.filter((item) => item.entry.stage === "stored" && item.entry.destination === "gallery");
-    const exterior = gallery.find((item) => item.role === "exterior");
-    const ordered = exterior ? [exterior, ...gallery.filter((item) => item !== exterior)] : gallery;
-    const order = ordered.map((item) => item.entry.fileId!);
-    if (order.length < 2 || sameOrder(order, this.galleryOrder)) return;
-    if (this.refusedOrder && sameOrder(order, this.refusedOrder)) return;
-    this.orderSaving = true;
-    this.options.revision
-      .write(async (expectedRevision) => {
-        const answer = await saveGalleryOrder(this.options.draftId, order, expectedRevision, newOperationId());
-        return { revision: answer.revision, value: undefined };
-      })
-      .then(
-        () => {
-          this.galleryOrder = order;
-        },
-        // The server keeps the order the files arrived in; this order is not sent again.
-        () => {
-          this.refusedOrder = order;
-        },
-      )
-      .finally(() => {
-        this.orderSaving = false;
-        if (!this.stopped) this.changed();
-      });
+    this.ordering.arrange(gallery.map((item) => item.entry.fileId!));
   }
 }

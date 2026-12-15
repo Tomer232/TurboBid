@@ -718,6 +718,7 @@
     "reserve_price_too_high": "The reserve price can be at most <ltr>{amount}</ltr>.",
     "plate_already_listed": "This car already has a listing that is being checked or is live.",
     "plate_required_first": "The plate number comes first. The other details are asked once the car is found.",
+    "plate_not_read": "No plate could be read in the photo. Type the plate number instead.",
     "photo_required": "Add at least one photo first.",
     "too_many_photos": "A listing has at most 8 photos.",
     "too_many_documents": "A listing has at most 10 documents.",
@@ -1595,6 +1596,8 @@
     "skip_file": "Skip {name}",
     "remove": "Remove",
     "remove_file": "Remove {name}",
+    "ordering": "Arranging the photos and choosing the cover",
+    "ordering_failed": "The photo order could not be checked, so the listing waits.",
     "status": {
       "checking": "Checking what this file is",
       "choose": "We could not tell what this file is. Only you can see it until you choose where it goes.",

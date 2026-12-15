@@ -16,10 +16,12 @@ interface AttachButtonsProps {
   cameraLabel: string;
   accept: string[];
   disabled: boolean;
-  onFile: (file: File) => void;
+  /** 065D: the seller conversation takes several files at once; elsewhere one. */
+  multiple?: boolean;
+  onFiles: (files: File[]) => void;
 }
 
-export function AttachButtons({ attachLabel, cameraLabel, accept, disabled, onFile }: AttachButtonsProps) {
+export function AttachButtons({ attachLabel, cameraLabel, accept, disabled, multiple = false, onFiles }: AttachButtonsProps) {
   const input = useRef<HTMLInputElement>(null);
   const attach = () => input.current?.click();
 
@@ -34,13 +36,14 @@ export function AttachButtons({ attachLabel, cameraLabel, accept, disabled, onFi
         type="file"
         hidden
         accept={accept.join(",")}
+        multiple={multiple}
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const files = [...(event.target.files ?? [])];
           event.target.value = "";
-          if (file) onFile(file);
+          if (files.length) onFiles(files);
         }}
       />
-      <CameraButton label={cameraLabel} className={ICON_BUTTON} disabled={disabled} onFile={onFile} onAttach={attach} />
+      <CameraButton label={cameraLabel} className={ICON_BUTTON} disabled={disabled} onFile={(file) => onFiles([file])} onAttach={attach} />
     </div>
   );
 }

@@ -9,7 +9,7 @@ function renderCamera() {
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
   const onFile = vi.fn();
   const { unmount } = renderInApp(
-    <AttachButtons attachLabel="Attach" cameraLabel="Camera" accept={["image/jpeg"]} disabled={false} onFile={onFile} />,
+    <AttachButtons attachLabel="Attach" cameraLabel="Camera" accept={["image/jpeg"]} disabled={false} onFiles={onFile} />,
     { locale: "en" },
   );
   const open = () => userEvent.click(screen.getByRole("button", { name: "Camera" }));

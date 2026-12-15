@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import { DocumentConsent } from "@/components/seller/DocumentConsent";
 import { FileButton } from "@/components/seller/FileButton";
 import { FileRowBody, RowCard } from "@/components/seller/RowCard";
 import { BIDI_TAGS, Foreign } from "@/components/text/Bidi";
@@ -10,29 +9,39 @@ import { Button } from "@/components/ui/button";
 import { useFormats } from "@/i18n/format";
 import { DOCUMENT_RULES } from "@/lib/file-rules";
 import type { DraftFilePurpose } from "./draft-files-api";
-import type { UploadEntry, UploadQueue } from "./upload-queue";
-import { useUploadQueue, type UploadQueueProps } from "./useUploadQueue";
+import type { UploadEntry, UploadQueue, UploadSnapshot } from "./upload-queue";
 
 const DESTINATIONS: DraftFilePurpose[] = ["gallery", "document", "odometer"];
 
-/** 065D: one picker for photos, the licence and the meter together. Each file shows where it
- * is going, its progress, and what the seller can do when it cannot go on by itself. */
-export function DraftUploads(props: UploadQueueProps) {
+interface DraftUploadsProps {
+  uploads: UploadSnapshot;
+  queue: UploadQueue;
+}
+
+/** 065D: the seller's files on their way into the draft. They come from the chat bar's attach
+ * and camera buttons or a drop, never a second picker. Each row shows where the file is going,
+ * its progress, and what the seller can do when it cannot go on by itself. */
+export function DraftUploads({ uploads, queue }: DraftUploadsProps) {
   const t = useTranslations("sell_uploads");
-  const { queue, entries } = useUploadQueue(props);
+  if (uploads.entries.length === 0) return null;
   return (
     <section aria-label={t("label")} className="flex flex-col gap-3">
-      {entries.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {entries.map((entry) => (
-            <UploadLine key={entry.key} entry={entry} queue={queue} />
-          ))}
-        </ul>
+      <ul className="flex flex-col gap-2">
+        {uploads.entries.map((entry) => (
+          <UploadLine key={entry.key} entry={entry} queue={queue} />
+        ))}
+      </ul>
+      {uploads.ordering === "settling" && (
+        <p role="status" className="type-body-sm text-ink-muted">{t("ordering")}</p>
       )}
-      <div className="flex flex-col gap-2">
-        <FileButton label={t("add")} rules={DOCUMENT_RULES} onFiles={(files) => queue.add(files)} />
-        <DocumentConsent />
-      </div>
+      {uploads.ordering === "failed" && (
+        <p role="alert" className="type-body-sm flex flex-wrap items-center gap-2">
+          {t("ordering_failed")}
+          <Button type="button" variant="secondary" size="sm" onClick={() => queue.retryOrdering()}>
+            {t("retry")}
+          </Button>
+        </p>
+      )}
     </section>
   );
 }

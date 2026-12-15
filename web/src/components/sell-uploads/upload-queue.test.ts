@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/request";
-import type { Problem } from "@/lib/api/types";
+import type { DraftFileOut, Problem } from "@/lib/api/types";
+import { SerialDraftRevision } from "../../../test/serial-draft-revision";
 import {
   deleteDraftFile,
   inspectDraftFile,
@@ -10,7 +11,6 @@ import {
   type FileInspectionOut,
   type StoredDraftFile,
 } from "./draft-files-api";
-import { SerialDraftRevision } from "./draft-revision";
 import { UploadQueue, type UploadEntry } from "./upload-queue";
 
 vi.mock("./draft-files-api", () => ({
@@ -57,6 +57,10 @@ class FakeDraft {
   mostInspecting = 0;
   inspections = new Map<string, FileInspectionOut | Promise<FileInspectionOut>>();
   failNextUpload: ApiError | null = null;
+  /** The gallery review's answer for each stored photo, by file name. */
+  reviews = new Map<string, Pick<DraftFileOut, "status" | "role">>();
+  reads = 0;
+  onRead: ((reads: number) => void) | null = null;
   holdUploads = false;
   heldUploads: (() => void)[] = [];
 
@@ -93,11 +97,23 @@ class FakeDraft {
       this.revision += 1;
       this.stored = this.stored.filter((stored) => stored.id !== fileId);
     });
-    vi.mocked(saveGalleryOrder).mockImplementation(async (_draft, _order, revision) => {
+    vi.mocked(saveGalleryOrder).mockImplementation(async (_draft, order, revision) => {
       if (revision !== this.revision) throw problem(409, "draft_changed");
       this.revision += 1;
+      for (const file of this.stored) if (order.includes(file.id)) file.position = order.indexOf(file.id) + 1;
       return { revision: this.revision };
     });
+  }
+
+  /** `GET /sell/drafts/{id}`'s files: gallery photos reviewed as `reviews` says, else stored. */
+  files(): DraftFileOut[] {
+    this.reads += 1;
+    this.onRead?.(this.reads);
+    return this.stored.map((file) => ({
+      ...file,
+      status: "stored",
+      ...(file.purpose === "gallery" ? this.reviews.get(file.original_filename) : undefined),
+    }));
   }
 }
 
@@ -118,6 +134,8 @@ function queueFor(options: QueueSetup = {}) {
     revision,
     storedFiles: options.storedFiles ?? [],
     resumedMeterKm: options.resumedMeterKm ?? null,
+    readFiles: async () => server.files(),
+    wait: async () => undefined,
   });
   queue.follow(options.lowestKm ?? null, (reading) => settled.push(reading));
   return queue;
@@ -130,7 +148,7 @@ async function settle(): Promise<void> {
 }
 
 function byName(queue: UploadQueue, name: string): UploadEntry {
-  const entry = queue.entries().find((candidate) => candidate.name === name);
+  const entry = queue.read().entries.find((candidate) => candidate.name === name);
   if (!entry) throw new Error(`no entry ${name}`);
   return entry;
 }
@@ -157,7 +175,7 @@ describe("065D D1: one mixed selection", () => {
     const queue = queueFor();
 
     queue.add(names.map(image));
-    expect(queue.entries().map((entry) => entry.stage)).toEqual(Array(6).fill("checking"));
+    expect(queue.read().entries.map((entry) => entry.stage)).toEqual(Array(6).fill("checking"));
     await settle();
 
     expect(server.mostInspecting).toBe(2);
@@ -169,7 +187,7 @@ describe("065D D1: one mixed selection", () => {
       ["photo-3.jpg", "gallery"],
       ["photo-4.jpg", "gallery"],
     ]);
-    expect(queue.entries().every((entry) => entry.stage === "stored")).toBe(true);
+    expect(queue.read().entries.every((entry) => entry.stage === "stored")).toBe(true);
     expect(byName(queue, "meter.jpg").meterKm).toBe(85_000);
     expect(settled).toEqual([85_000]);
     // Uploaded in selection order, the gallery already starts with the first photo.
@@ -228,7 +246,7 @@ describe("065D D2: out of order, removed, failed and switched files", () => {
     await settle();
 
     expect(deleteDraftFile).toHaveBeenCalledWith(DRAFT, "id-gone.jpg", expect.any(Number), expect.any(String));
-    expect(queue.entries().map((entry) => entry.name)).toEqual(["kept.jpg"]);
+    expect(queue.read().entries.map((entry) => entry.name)).toEqual(["kept.jpg"]);
     expect(server.stored.map((file) => file.id)).toEqual(["id-kept.jpg"]);
     expect(server.uploads.map(({ name }) => name)).not.toContain("unchecked.jpg");
     expect(settled).toEqual([null]);
@@ -349,7 +367,7 @@ describe("065D D2: out of order, removed, failed and switched files", () => {
     queue.replace(byName(queue, "wrong.jpg").key, image("right.jpg"));
     await settle();
 
-    expect(queue.entries().map((entry) => [entry.name, entry.stage])).toEqual([["right.jpg", "stored"]]);
+    expect(queue.read().entries.map((entry) => [entry.name, entry.stage])).toEqual([["right.jpg", "stored"]]);
     expect(server.uploads.map(({ purpose }) => purpose)).toEqual(["document"]);
     expect(settled).toEqual([null]);
   });
@@ -405,11 +423,40 @@ describe("065D: files that cannot be identified never default to the gallery", (
   });
 });
 
+describe("065D: the gallery after a batch settles", () => {
+  it("stays busy until the review names a cover, then makes the first outside photo the cover", async () => {
+    for (const name of ["inside.jpg", "outside.jpg"]) {
+      server.inspections.set(name, PHOTO);
+      server.reviews.set(name, { status: "queued", role: "none" });
+    }
+    server.onRead = (reads) => {
+      if (reads < 3) return;
+      server.reviews.set("inside.jpg", { status: "accepted", role: "detail" });
+      server.reviews.set("outside.jpg", { status: "accepted", role: "exterior" });
+    };
+    const queue = queueFor();
+    const busyWhileStored: boolean[] = [];
+    queue.subscribe(() => {
+      const { entries, busy } = queue.read();
+      if (entries.every((entry) => entry.stage === "stored")) busyWhileStored.push(busy);
+    });
+
+    queue.add([image("inside.jpg"), image("outside.jpg")]);
+    await settle();
+
+    expect(busyWhileStored[0]).toBe(true);
+    expect(queue.read()).toMatchObject({ busy: false, ordering: "settled" });
+    expect(saveGalleryOrder).toHaveBeenLastCalledWith(DRAFT, ["id-outside.jpg", "id-inside.jpg"], expect.any(Number), expect.any(String));
+    expect(settled).toEqual([null]);
+  });
+});
+
 describe("065D: revisions and resumed drafts", () => {
   it("after a reload counts the resumed meter's km, until that meter is removed", async () => {
     const photo: StoredDraftFile = { id: "id-photo", purpose: "gallery", position: 1, original_filename: "photo.jpg", role: "none" };
     const meterFile: StoredDraftFile = { id: "id-meter", purpose: "odometer", position: 1, original_filename: "meter.jpg", role: "none" };
     server.revision = 3;
+    server.stored.push({ ...photo }, { ...meterFile });
     const queue = queueFor({ storedFiles: [photo, meterFile], resumedMeterKm: 88_000 });
 
     queue.remove(byName(queue, "photo.jpg").key);
@@ -419,7 +466,7 @@ describe("065D: revisions and resumed drafts", () => {
     queue.remove(byName(queue, "meter.jpg").key);
     await settle();
     expect(settled).toEqual([88_000, null]);
-    expect(queue.entries()).toEqual([]);
+    expect(queue.read().entries).toEqual([]);
   });
 
   it("reloads a stale revision and sends the upload again with a new operation", async () => {
@@ -439,14 +486,15 @@ describe("065D: revisions and resumed drafts", () => {
   it("shows a resumed draft's files and counts its photos in the cover order", async () => {
     const resumed: StoredDraftFile = { id: "id-old.jpg", purpose: "gallery", position: 1, original_filename: "old.jpg", role: "exterior" };
     server.inspections.set("new.jpg", PHOTO);
+    server.stored.push({ ...resumed });
     const queue = queueFor({ storedFiles: [resumed] });
-    expect(queue.entries()).toMatchObject([{ name: "old.jpg", stage: "stored", fileId: "id-old.jpg" }]);
+    expect(queue.read().entries).toMatchObject([{ name: "old.jpg", stage: "stored", fileId: "id-old.jpg" }]);
     expect(settled).toEqual([]);
 
     queue.add([image("new.jpg")]);
     await settle();
 
-    expect(queue.entries().map((entry) => entry.name)).toEqual(["old.jpg", "new.jpg"]);
+    expect(queue.read().entries.map((entry) => entry.name)).toEqual(["old.jpg", "new.jpg"]);
     expect(saveGalleryOrder).not.toHaveBeenCalled();
     expect(settled).toEqual([null]);
   });

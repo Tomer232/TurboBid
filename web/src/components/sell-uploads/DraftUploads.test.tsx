@@ -1,10 +1,12 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderInApp } from "../../../test/render";
+import { SerialDraftRevision } from "../../../test/serial-draft-revision";
 import { inspectDraftFile, uploadDraftFile, type FileInspectionOut } from "./draft-files-api";
-import { SerialDraftRevision } from "./draft-revision";
 import { DraftUploads } from "./DraftUploads";
+import { UploadQueue } from "./upload-queue";
 
 vi.mock("./draft-files-api", () => ({
   inspectDraftFile: vi.fn(),
@@ -24,15 +26,25 @@ function image(name: string): File {
   return new File(["x"], name, { type: "image/jpeg" });
 }
 
-function renderUploads(locale: "en" | "he" = "en") {
-  const onSettled = vi.fn();
-  const revision = new SerialDraftRevision(1, async () => 1);
-  renderInApp(<DraftUploads draftId="draft-1" revision={revision} lowestKm={null} onSettled={onSettled} />, { locale });
-  return { onSettled };
+function Uploads({ queue }: { queue: UploadQueue }) {
+  const uploads = useSyncExternalStore(queue.subscribe, queue.read, queue.read);
+  return <DraftUploads uploads={uploads} queue={queue} />;
 }
 
-async function choose(...names: string[]) {
-  await userEvent.upload(screen.getByLabelText(/add photos, licence or odometer|הוספת תמונות/i), names.map(image));
+function renderUploads(locale: "en" | "he" = "en") {
+  const onSettled = vi.fn();
+  const queue = new UploadQueue({
+    draftId: "draft-1",
+    revision: new SerialDraftRevision(1, async () => 1),
+    storedFiles: [],
+    resumedMeterKm: null,
+    readFiles: async () => [],
+    wait: async () => undefined,
+  });
+  queue.follow(null, onSettled);
+  renderInApp(<Uploads queue={queue} />, { locale });
+  const add = (...names: string[]) => act(async () => queue.add(names.map(image)));
+  return { onSettled, add };
 }
 
 function row(name: string): HTMLElement {
@@ -50,22 +62,22 @@ beforeEach(() => {
 });
 
 describe("065D DraftUploads", () => {
-  it("shows each file at once, then where it went and the km read from the meter", async () => {
-    const { onSettled } = renderUploads();
+  it("shows each file at once, then where it went and the km read from the meter, with no picker of its own", async () => {
+    const { onSettled, add } = renderUploads();
 
-    await choose("photo.jpg", "meter.jpg");
+    await add("photo.jpg", "meter.jpg");
     expect(screen.getAllByTestId("draft-upload")).toHaveLength(2);
 
     expect(await within(row("meter.jpg")).findByText(/read from it/i)).toHaveTextContent("85,000");
     expect(within(row("photo.jpg")).getByText("In the photos")).toBeInTheDocument();
     expect(onSettled).toHaveBeenCalledExactlyOnceWith(85_000);
-    expect(screen.getByText(/buyers/i, { selector: "p.type-body-sm" })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/add photos, licence or odometer/i)).not.toBeInTheDocument();
   });
 
   it("asks where an unidentified file goes, and stores it where the seller chose", async () => {
-    const { onSettled } = renderUploads();
+    const { onSettled, add } = renderUploads();
 
-    await choose("unclear.jpg");
+    await add("unclear.jpg");
     const held = row("unclear.jpg");
     expect(await within(held).findByText(/could not tell what this file is/i)).toBeInTheDocument();
     expect(uploadDraftFile).not.toHaveBeenCalled();
@@ -78,16 +90,14 @@ describe("065D DraftUploads", () => {
   });
 
   it("offers to replace or remove another car's licence, in Hebrew", async () => {
-    renderUploads("he");
+    const { add } = renderUploads("he");
 
-    await choose("wrong.jpg");
+    await add("wrong.jpg");
     const held = row("wrong.jpg");
     expect(await within(held).findByText(/שייך לרכב אחר/)).toBeInTheDocument();
     expect(within(held).getByRole("button", { name: "החלפת wrong.jpg" })).toBeInTheDocument();
 
-    await act(async () => {
-      await userEvent.click(within(held).getByRole("button", { name: "הסרת wrong.jpg" }));
-    });
+    await userEvent.click(within(held).getByRole("button", { name: "הסרת wrong.jpg" }));
 
     expect(screen.queryAllByTestId("draft-upload")).toHaveLength(0);
     expect(uploadDraftFile).not.toHaveBeenCalled();
