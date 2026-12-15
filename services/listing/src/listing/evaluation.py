@@ -55,6 +55,7 @@ from listing.models import (
     ListingColourReview,
     ListingStatus,
 )
+from listing.presentation_disclosure import with_simulated_seller
 from listing.registry import car_seat_count
 from listing.schemas import BlockedOut, EvaluateOut, SellerBadgeOut
 from listing.trust_rank import rank_key
@@ -259,6 +260,7 @@ def evaluate_in_transaction(
             first_publication=first_publication,
             accepted_document=accepted_document,
         )
+        history = with_simulated_seller(db, listing, history)
         if any(a.kind == "seller_conflict" and a.item == "mileage" for a in actions):
             # 051c also checks the entered reading against the accepted photo.
             seller = history.disclosure.seller
