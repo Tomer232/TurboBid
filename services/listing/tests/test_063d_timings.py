@@ -129,9 +129,23 @@ def test_sample_timings(app, engine, buyer, cars, stack, language):  # noqa: F81
         card = dict(db.get(Listing, uuid.UUID(cars["sedan_f"])).car)
     for _ in range(205):
         set_trust(engine, str(copy_listing(engine, cars["sedan_f"], card, card["year"])), 0)
+    # Words no earlier sample used, so the first sample is a parse cache miss.
+    large_text = f"{compound_text} (217)"
     for index in range(WARM + 1):
         reply = compound if index == 0 else None
-        sampler.run("compound_find_217_listings", partial(search, compound_text + " ", reply))
+        sampler.run("compound_find_217_listings", partial(search, large_text, reply))
+
+    # Each scripted parse was used exactly once: one model call on a miss, none on a hit.
+    assert list(stack.replies) == []
+    calls = {path: [s["model_calls"] for s in samples] for path, samples in sampler.samples.items()}
+    for path in (
+        "simple_find_same_words",
+        "compound_find_same_words",
+        "compound_find_217_listings",
+    ):
+        assert calls[path] == [1] + [0] * WARM, (path, calls[path])
+    for path in ("simple_find_new_words", "compound_find_new_words"):
+        assert calls[path] == [1] * (WARM + 1), (path, calls[path])
 
     with Session(engine) as db:
         live = db.scalar(select(func.count()).select_from(Listing))
