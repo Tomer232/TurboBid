@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionContext } from "@/components/session/SessionProvider";
 import { getListing, getMyBids, keepReturnIntent, placeBid, redeemReturnIntent } from "@/lib/api/listing-browser";
@@ -113,6 +113,36 @@ afterEach(() => {
 });
 
 describe("065J J1: the exact bid, sent only on Confirm", () => {
+  it.each(["asking", "confirming"] as const)("accepts input on the first commit of %s, before passive effects", async (phase) => {
+    const handled = vi.fn();
+    if (phase === "confirming") vi.mocked(placeBid).mockResolvedValueOnce(placed(88_000));
+    function ImmediateInput() {
+      const bid = useChatBid();
+      const { startBid } = bid;
+      useEffect(() => {
+        startBid(bidDecision(phase === "asking" ? "תציע עליו" : "תציע 88000 על המיצובישי"));
+      }, [startBid]);
+      // Exercise the committed controls before React flushes passive effects.
+      useLayoutEffect(() => {
+        if (bid.state.phase !== phase) return;
+        if (phase === "asking") handled(bid.takeAmountReply("88 אלף"));
+        else screen.getByRole("button", { name: "אישור" }).click();
+      }, [bid]);
+      return <ChatBidTurn bid={bid} />;
+    }
+    await act(async () => {
+      renderInApp(<ImmediateInput />, { locale: "he", user: BUYER });
+    });
+    if (phase === "asking") {
+      expect(handled).toHaveBeenCalledExactlyOnceWith(true);
+      expect(screen.getByTestId("chat-bid-amount")).toHaveTextContent("88,000");
+      expect(placeBid).not.toHaveBeenCalled();
+    } else {
+      expect(placeBid).toHaveBeenCalledExactlyOnceWith(MITSUBISHI, 88_000);
+      expect(screen.getByTestId("chat-bid-placed")).toBeInTheDocument();
+    }
+  });
+
   it("skips the question when the amount was said, and posts exactly that bid once on Confirm", async () => {
     vi.mocked(placeBid).mockResolvedValue(placed(88_000));
     start("תציע 88000 על המיצובישי");

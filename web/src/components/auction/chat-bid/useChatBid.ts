@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import { useSession } from "@/components/session/SessionProvider";
 import { useReturnedIntent } from "@/components/session/useReturnedIntent";
 import { getListing, placeBid } from "@/lib/api/listing-browser";
@@ -91,9 +91,10 @@ export function useChatBid({ returnListingId = null, onReturned }: Options = {})
   const { user } = useSession();
   const viewerId = user === undefined ? undefined : (user?.id ?? null);
   const latest = useRef(state);
-  useEffect(() => {
+  // A reply or Confirm can arrive as soon as the controls appear, before passive effects.
+  useLayoutEffect(() => {
     latest.current = state;
-  });
+  }, [state]);
   const sessions = useRef(0);
   // A second Confirm in the same frame, before React re-renders, sends nothing.
   const sending = useRef(false);
