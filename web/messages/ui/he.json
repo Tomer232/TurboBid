@@ -376,8 +376,6 @@
       "groups_none": "עוד לא הושלם אף רכיב.",
       "simulated_level": "גילוי המוכר מדומה {level} מתוך 3 (מודעת הדמיה)",
       "simulated_none": "גילוי המוכר מדומה — (מודעת הדמיה)",
-      "short_simulated_level": "מוכר {level} · הדמיה",
-      "short_simulated_none": "מוכר — · הדמיה",
       "groups_simulated": "מדומה לצורך ההדגמה, לא נבדק: {groups}."
     },
     "groups": {
@@ -416,6 +414,7 @@
     },
     "car_pending": "היסטוריית הרכב עוד לא נבדקה",
     "notice_spoken": "יש הערה",
+    "notice_named": "הערה: {notices}",
     "detail": {
       "seller_heading": "גילוי המוכר",
       "car_heading": "היסטוריית הרכב",
@@ -507,8 +506,7 @@
         "service_recall_open": "קריאת שירות פתוחה",
         "inspection_expired": "אין בדיקה עדכנית",
         "station_not_licensed": "מכון לא אומת"
-      },
-      "simulated": "רמה מדומה {level}"
+      }
     }
   },
   "document_types": {

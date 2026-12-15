@@ -30,25 +30,26 @@ export function hasDisclosureLevel(badge: BadgeSummary): boolean {
 export function useBadgeHeadlines() {
   const t = useTranslations("badges");
 
-  function seller(badge: BadgeSummary, form: "full" | "short"): string {
+  function seller(badge: BadgeSummary, form: "full" | "short" | "spoken"): string {
     if (badge.seller_level === undefined) {
       const legacy = `headlines.seller.${badge.colour}`;
       return form === "short" || !t.has(legacy) ? t("seller") : t(legacy);
     }
-    const prefix = form === "short" ? "short_" : "";
-    if (isSimulated(badge)) {
-      if (badge.seller_level === null) return t(`disclosure.${prefix}simulated_none`);
-      return t(`disclosure.${prefix}simulated_level`, { level: badge.seller_level });
+    // 065O: the detail row retains the disclosure. Cards show and speak only the level.
+    if (form === "full" && isSimulated(badge)) {
+      if (badge.seller_level === null) return t("disclosure.simulated_none");
+      return t("disclosure.simulated_level", { level: badge.seller_level });
     }
+    const prefix = form === "short" ? "short_" : "";
     if (badge.colour === "red") return t(`disclosure.${prefix}conflict`);
-    if (badge.seller_level === null) return t(`disclosure.${prefix}no_basics`);
+    if (badge.seller_level === null) {
+      return form === "spoken" ? t("disclosure.no_basics_spoken") : t(`disclosure.${prefix}no_basics`);
+    }
     return t(`disclosure.${prefix}level`, { level: badge.seller_level });
   }
 
-  /** What a screen reader hears for the shield: the dash is never read as a bare symbol. */
   function sellerSpoken(badge: BadgeSummary): string {
-    if (badge.seller_level === null && badge.colour !== "red" && !isSimulated(badge)) return t("disclosure.no_basics_spoken");
-    return seller(badge, "full");
+    return seller(badge, isSimulated(badge) ? "full" : "spoken");
   }
 
   function car(badge: BadgeSummary, reasons: ReasonOut[], form: "full" | "short"): string {
@@ -79,7 +80,7 @@ export function useSpokenBadge(): (badge: BadgeColourOut) => string {
     if (!hasDisclosureLevel(badge)) {
       return t("card.badge_colour", { badge: t(`badges.${badge.badge}`), colour: t(`badge_colours.${badge.colour}`) });
     }
-    if (badge.badge === "seller") return headlines.sellerSpoken(badge);
+    if (badge.badge === "seller") return headlines.seller(badge, "spoken");
     return `${t("badges.car")}: ${headlines.car(badge, [], "full")}`;
   };
 }
@@ -91,7 +92,10 @@ export function useBadgeTip(): (badge: BadgeColourOut | undefined) => string[] {
   const t = useTranslations();
 
   function sellerItems(badge: BadgeColourOut): string[] {
-    if (isSimulated(badge)) return [t("badges.tip.simulated", { level: badge.seller_level ?? "—" })];
+    // 065O: a demo listing's tip names its level only, never a group as completed.
+    if (isSimulated(badge)) {
+      return [badge.seller_level ? t("badges.tip.level", { level: badge.seller_level }) : t("badges.tip.unverified")];
+    }
     const earned =
       badge.completed_groups?.map((group) => t(`badges.tip.groups.${group}`)) ??
       (badge.seller_level ? [t("badges.tip.level", { level: badge.seller_level })] : []);

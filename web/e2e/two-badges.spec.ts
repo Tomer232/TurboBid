@@ -6,7 +6,8 @@ const listingPath = `/listings/${LISTING_IDS.live}`;
 const endingSoonPath = `/listings/${LISTING_IDS.endingSoon}`;
 const copy = {
   en: {
-    noticeSpoken: "Has a notice", notices: "Notices", seller: "Disclosure complete", car: "Findings to review",
+    noticeSpoken: "Notice: Originally commercial and Open service campaign",
+    notices: "Notices", seller: "Disclosure complete", car: "Findings to review",
     sellerReason: "The seller provided the required evidence for 01/05/2024 to 09/11/2026",
     carReason: "Insurance claims were reported",
     noticeReasons: ["The car originally had commercial or fleet use", "Open service campaign"],
@@ -22,7 +23,8 @@ const copy = {
     carName: "Car", claimsNudge: "Get the Har HaBituach insurance history report. It covers every insurer for three years.",
   },
   he: {
-    noticeSpoken: "יש הערה", notices: "הערות", seller: "כל האסמכתאות הוצגו", car: "יש ממצאים שכדאי לבדוק",
+    noticeSpoken: "הערה: מקור מסחרי וקריאת שירות פתוחה",
+    notices: "הערות", seller: "כל האסמכתאות הוצגו", car: "יש ממצאים שכדאי לבדוק",
     sellerReason: "המוכר הציג את כל האסמכתאות הנדרשות לתקופה מ־1.5.2024 עד 9.11.2026",
     carReason: "דווח על תביעות ביטוח",
     noticeReasons: ["הרכב שימש במקור לצרכים מסחריים או כחלק מצי רכב", "קריאת שירות שטרם בוצעה"],
@@ -76,7 +78,12 @@ for (const locale of LOCALES) {
     await page.goto(`/${locale}${listingPath}`);
     await page.waitForLoadState("networkidle");
     const car = page.locator('[data-badge-row] button[data-badge="car"]');
-    await expect(car.locator("[data-notice]")).toContainText(labels.noticeSpoken);
+    const notice = car.locator("[data-notice]");
+    const mark = notice.locator('[aria-hidden="true"]');
+    await expect(mark).toBeVisible();
+    await expect(mark).toHaveText("!");
+    await expect(notice).toHaveAttribute("title", labels.noticeSpoken);
+    await expect(car).toHaveAccessibleName(`${labels.carName}: ${labels.car} ${labels.noticeSpoken}`);
     await car.focus();
     await page.keyboard.press("Enter");
     const panel = page.locator("#badge-panel-car");
