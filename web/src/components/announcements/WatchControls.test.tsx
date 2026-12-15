@@ -94,7 +94,7 @@ function chips(): string[] {
 /** The banner mode the Just listed menu shows. */
 async function checkedMode(): Promise<string> {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: /^(Just listed|עלה למכירה)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Notifications|התראות)/ }));
     await vi.advanceTimersByTimeAsync(0);
   });
   const list = screen.getByRole("dialog");
@@ -206,7 +206,7 @@ describe("the one question (MATCH-1, Q-11/12)", () => {
 describe("from Just listed → Matches only (MATCH-1)", () => {
   async function openMenu(): Promise<HTMLElement> {
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /^Just listed/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
       await vi.advanceTimersByTimeAsync(0);
     });
     return screen.getByRole("dialog");

@@ -52,29 +52,60 @@ async function streamReady(): Promise<void> {
   });
 }
 
-describe("the header's Just listed list (056H NEW-3)", () => {
+describe("the header's one bell (056H NEW-3, 065L)", () => {
   it.each([
-    ["en", "Just listed, 1 car"],
-    ["he", "עלה למכירה, רכב אחד"],
-  ] as const)("in /%s a guest finds the recent car's count in the header", async (locale, name) => {
+    ["en", "Notifications, 1 car just listed"],
+    ["he", "התראות, רכב אחד עלה למכירה"],
+  ] as const)("in /%s a guest's icon-only bell names the recent car's count", async (locale, name) => {
     renderHeader(locale, null);
     await streamReady();
     const header = screen.getByRole("banner");
-    expect(await within(header).findByRole("button", { name })).toBeInTheDocument();
+    const bell = await within(header).findByRole("button", { name });
+    expect(bell).not.toHaveTextContent(locale === "en" ? "Just listed" : "עלה למכירה");
+    expect(bell.querySelector("[data-unread]")).toHaveAttribute("data-unread", "1");
   });
 
-  it("stands apart from the signed-in buyer's bell, whose unread count it leaves alone", async () => {
+  it("a guest's bell opens the Just listed list under the Notifications heading", async () => {
+    renderHeader("en", null);
+    await streamReady();
+    act(() => within(screen.getByRole("banner")).getByRole("button", { name: /^Notifications/ }).click());
+    const popup = await screen.findByRole("dialog");
+    expect(within(popup).getByRole("heading", { level: 2, name: "Notifications" })).toBeInTheDocument();
+    expect(within(popup).getByRole("heading", { level: 3, name: "Just listed" })).toBeInTheDocument();
+    expect(within(popup).getByRole("radio", { name: "All new listings" })).toBeChecked();
+    expect(within(popup).getByRole("button", { name: "Close notifications" })).toBeInTheDocument();
+  });
+
+  it("signed in, one bell holds the unread notifications and the cars just listed", async () => {
     renderHeader("en", BUYER);
     await streamReady();
     const header = screen.getByRole("banner");
-    expect(await within(header).findByRole("button", { name: "Just listed, 1 car" })).toBeInTheDocument();
-    expect(await within(header).findByRole("button", { name: "2 unread notifications" })).toBeInTheDocument();
+    const bell = await within(header).findByRole("button", { name: "2 unread notifications, 1 car just listed" });
+    expect(within(header).getAllByRole("button", { name: /notifications/i })).toHaveLength(1);
+    expect(bell.querySelector("[data-unread]")).toHaveAttribute("data-unread", "3");
+
+    act(() => bell.click());
+    const popup = await screen.findByRole("dialog");
+    expect(within(popup).getByRole("heading", { level: 2, name: "Notifications" })).toBeInTheDocument();
+    expect(within(popup).getByRole("heading", { level: 3, name: "Just listed" })).toBeInTheDocument();
   });
 
-  it("without the provider the header shows no list and opens no stream", () => {
+  it("without the provider a guest has no bell and opens no stream", () => {
     renderInApp(<SiteHeader />, { user: null });
-    expect(screen.queryByRole("button", { name: /^Just listed/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Notifications/ })).toBeNull();
     expect(harness.sources).toHaveLength(0);
+  });
+});
+
+describe("Buy and Sell at the header's centre (065L)", () => {
+  it("from 768px the row is three columns, the outer two of equal share", () => {
+    renderHeader("he", null);
+    const row = screen.getByRole("banner").firstElementChild as HTMLElement;
+    expect(row).toHaveClass("md:grid", "md:grid-cols-[1fr_auto_1fr]");
+    const [wordmark, nav, controls] = [...row.children] as HTMLElement[];
+    expect(wordmark).toHaveClass("justify-self-start");
+    expect(within(nav).getByRole("navigation")).toBeInTheDocument();
+    expect(controls).toHaveClass("justify-self-end");
   });
 });
 

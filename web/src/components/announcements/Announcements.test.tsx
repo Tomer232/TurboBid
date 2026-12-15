@@ -41,7 +41,7 @@ function spoken(): string {
 
 async function openJustListed(): Promise<HTMLElement> {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: /^Just listed/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
     await vi.advanceTimersByTimeAsync(0);
   });
   return screen.getByRole("dialog");
@@ -117,7 +117,7 @@ describe("new-listing banner (056H)", () => {
     expect(within(banner()!).getByText("3 new listings")).toBeInTheDocument();
     expect(spoken()).toBe("Just listed: Audi Q3 · 2024");
     await advance(5_000);
-    expect(spoken()).toBe("3 new listings. Open Just listed to see them.");
+    expect(spoken()).toBe("3 new listings. Open Notifications to see them.");
 
     await act(async () => {
       fireEvent.click(within(banner()!).getByRole("button", { name: "Show all" }));
@@ -330,7 +330,7 @@ describe("new-listing banner (056H)", () => {
     await streamReady(harness);
     const list = await openJustListed();
     fireEvent.click(within(list).getByRole("radio", { name: "Matches only" }));
-    fireEvent.click(within(list).getByRole("button", { name: "Close Just listed" }));
+    fireEvent.click(within(list).getByRole("button", { name: "Close notifications" }));
     await sendLive(harness, published(AUDI));
     expect(banner()).toBeNull();
     await sendLive(harness, published(KIA, { match: { version: 2 } }));
@@ -402,7 +402,7 @@ describe("recovery (NEW-3)", () => {
       "href",
       `/he/listings/${AUDI}`,
     );
-    fireEvent.click(screen.getByRole("button", { name: /^עלה למכירה/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^התראות/ }));
     await advance(0);
     expect(screen.queryByText("מאזדה MX-5 · 2024")).toBeNull();
   });
