@@ -206,9 +206,9 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 | Q-8 | Rate limit: 30 questions per user per listing per hour, and 100 per user per hour across all listings, else `429`. At $0.03 a question at most, one user can spend at most $3 an hour | S |
 | Q-9 | Published seller replies become retrievable for later questions, at the "seller's statement" level | S |
 | Q-10 | Follow-up questions that use the earlier turns of the same chat | C |
-| Q-11 | **Find me a car.** A visitor describes a car in plain words. At most one model call fills the typed filters. Repeated searches may reuse the interpretation and query embedding. Each request searches current live listings and shows the best 5 with a factual reason for each match, the best one marked, and the rest on request | M |
+| Q-11 | **Find me a car.** A visitor describes a car in plain words. At most one model call fills the typed filters. Repeated searches may reuse the interpretation and query embedding. Each request searches current live listings and shows the best 5 with a factual reason for each match, the best one marked, the exact eligible count and the rest of the ordered prefix on request | M |
 | Q-11.a | Explicit sports car searches require a dedicated sports model or a genuine performance variant supported by registry data. Exclude styling packages and leave unused result slots empty. Apply the visitor's other constraints too (spec 015, 12 Dec amendment) | M |
-| Q-12 | Typed filters include the finite catalog predicates in ADR 016 plus maximum price, minimum year, body type, fuel, gearbox, seats, make, badge colours, minimum Seller level, maximum owner count ("hands", spec 038). The model never writes SQL. Apply all requirements before the candidate cap. Rank supported preferences first, then similarity on listing cards (R-5) blended with trust | M |
+| Q-12 | Typed filters include the finite catalog predicates in ADR 016 plus maximum price, minimum year, body type, fuel, gearbox, seats, make, badge colours, minimum Seller level, maximum owner count ("hands", spec 038). The model never writes SQL. Apply all requirements and the requested order across the full inventory before the candidate cap. Break equal values, or rank by default, using badge strength (C-16), then request-specific evidence and preferences. Card similarity (R-5) may break remaining relevance ties | M |
 | Q-13 | Statements from per-model statistics are worded as about the model, never about this car | M |
 | Q-14 | The assistant answers in the language of the question, Hebrew or English, whatever the page's locale (I-10) | M |
 | Q-15 | The question agent's tools: `get_facts`, `search_chunks`, `ask_seller`, and `get_price_range` once the price range is resumed. No others. `search_listings` is the MCP tool and the find route, not an agent tool | M |
@@ -331,7 +331,7 @@ Not a separate service: listing-service mounts the endpoint on its own app (ADR 
 | DJ-2 | Explicit sale starts private intake. Ask opening price during lookup. Default to ILS, 7 days, no reserve | M |
 | DJ-3 | Route mixed photos and optional evidence privately. Ask current km unless already typed or read from an unambiguous meter | M |
 | DJ-4 | One editable evidence-based preview, one publication approval, real status through live | M |
-| DJ-5 | Return immediate ranked recommendations for lifestyle queries while preserving hard constraints | M |
+| DJ-5 | Return immediate ranked recommendations for lifestyle queries. Check suitability before sorting and preserve hard constraints through refinements | M |
 | DJ-6 | Resolve visible references from the view before submit, deduplicate listing IDs and clarify genuine ambiguity | M |
 | DJ-7 | Ask, compare and remember the resolved car without opening its page | M |
 | DJ-8 | Ask only for missing bid details. Require confirmation of exact car and amount before submission | M |

@@ -54,3 +54,20 @@ def disclosure_rank(
     share = covered * _SHARE_SCALE // requested if requested else 0
     tier = int(not red) * 4 + (seller_level or 0)
     return (tier * _VISIT_BASE + visits) * (_SHARE_SCALE + 1) + share
+
+
+# 065P: Find orders by the badge part of a key first and its documentation part only to
+# break ties. A published key is a disclosure rank, an unpublished one a legacy rank key.
+_TIER_PLACES = _VISIT_BASE * (_SHARE_SCALE + 1)
+
+
+def badge_strength(key: int, published: bool) -> int:
+    """The badge part of a key, stronger higher: no red, then the disclosure level for a
+    published key, or the green badge count for a legacy one."""
+    return key // (_TIER_PLACES if published else _GREEN_PLACES)
+
+
+def documentation_strength(key: int, published: bool) -> int:
+    """The rest of a key, better documented higher: routine visits and covered share for a
+    published key, or sources present and the newest document day for a legacy one."""
+    return key % (_TIER_PLACES if published else _GREEN_PLACES)

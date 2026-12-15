@@ -724,6 +724,19 @@ class DroppedFilter(BaseModel):
     value: Any = Field(description="The value the model gave, as it gave it")
 
 
+class FindSort(enum.StrEnum):
+    """065P: an explicit order the visitor asked for; `relevance` is the default order."""
+
+    relevance = "relevance"
+    price_asc = "price_asc"
+    price_desc = "price_desc"
+    year_desc = "year_desc"
+    year_asc = "year_asc"
+    mileage_asc = "mileage_asc"
+    mileage_desc = "mileage_desc"
+    documentation_desc = "documentation_desc"
+
+
 class Intent(enum.StrEnum):
     """Spec 024 SA-1: what the visitor's words are for."""
 
@@ -750,6 +763,9 @@ class FindFiltersOut(BaseModel):
     )
     ambiguity: Ambiguity | None = Field(
         default=None, description="Spec 050.2: set when one question must come first"
+    )
+    sort: FindSort | None = Field(
+        default=None, description="065P: an explicit order the visitor asked for"
     )
 
 

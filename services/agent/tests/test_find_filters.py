@@ -104,6 +104,7 @@ def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
     assert set(conditions["properties"]) == (F1_FIELDS - F1_NUMBERS) | SPEC_050_FIELDS | {
         "min_seller_level",
         "catalog",  # 063C catalog groups
+        "sort",  # 065P explicit order
     }
     bound = conditions["properties"]["bounds"]["items"]["properties"]
     assert "owners" in bound["field"]["enum"] and bound["value"] == {"type": "number"}

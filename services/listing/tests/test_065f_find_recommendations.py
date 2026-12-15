@@ -228,13 +228,13 @@ def test_f2_a_hard_price_decides_eligibility_before_the_lower_price_point(
         filters=FindFilters(max_price=70_000),
         preferences=FindPreferences(signals=["affordability"]),
     )
-    found = find.candidates_in_trust_order(db, search, clock(), STALE_DAYS)
+    found = find.eligible_candidates(db, search, clock(), STALE_DAYS).prefix
     lower = {candidate.id for candidate in found if candidate.lower_priced}
     assert lower == {uuid.UUID(cars["hatch_camera"])}
 
 
 def candidate(price: int) -> find.Candidate:
-    return find.Candidate(id=uuid.uuid4(), ends_at=None, car={}, preference=0, price=price)
+    return find.Candidate(id=uuid.uuid4(), ends_at=None, preference=0, price=price)
 
 
 def test_f2_one_car_or_equal_prices_earn_no_affordability_point():
@@ -261,7 +261,7 @@ def test_f2_a_cheap_car_earns_the_point_when_the_median_is_the_highest_price():
 def test_f2_unknown_equipment_earns_no_parking_point(db, clock, cars):
     """The plain hatchback's parking aids are unknown, so parking gives it nothing."""
     search = Search(filters=FindFilters(), preferences=FindPreferences(signals=["parking"]))
-    found = find.candidates_in_trust_order(db, search, clock(), STALE_DAYS)
+    found = find.eligible_candidates(db, search, clock(), STALE_DAYS).prefix
     points = {candidate.id: candidate.preference for candidate in found}
     assert points[uuid.UUID(cars["hatch_plain"])] == 0
     assert points[uuid.UUID(cars["hatch_camera"])] == 1
@@ -361,19 +361,19 @@ def test_f2_a_price_change_during_ranking_refreshes_order_notice_and_reasons(
     """The only full match turns dearest while the cards are ranked. The order, the
     affordability reasons and the partial notice all come from the refreshed candidates:
     ₪200k for the camera hatchback makes ₪90k the lower median, so no car meets all three."""
-    rank = find.rank_candidates
 
-    def rank_then_reprice(*arguments: Any) -> Any:
-        ranked = rank(*arguments)
+    def reprice_during_card_call(query: str, ids: list[uuid.UUID]) -> list[uuid.UUID]:
         set_price(engine, cars["hatch_camera"], 200_000)
-        return ranked
+        return ids
 
     live = replace(app.state.settings, history_origin="presentation", disclosure_publication="live")
     # Restored here, before the fixtures that changed the settings restore theirs.
     with pytest.MonkeyPatch.context() as patch:
         patch.setitem(app.state._state, "settings", live)
-        patch.setattr(find, "rank_candidates", rank_then_reprice)
-        body = find_cars(client, model, STUDENT_IN_TEL_AVIV["en"], "en", LIFESTYLE)
+        patch.setattr(app.state.agent_client, "rank_listing_cards", reprice_during_card_call)
+        reply = parse("en", LIFESTYLE) | {"query": "city commuting"}
+        model.return_value = ModelReply(reply, "end_turn", 0, 0)
+        body = client.post("/api/v1/listings/find", json={"text": STUDENT_IN_TEL_AVIV["en"]}).json()
 
     # Refreshed points: hatch_plain 2 (compact, ₪60k), sedan_braking 2 (parking, ₪90k),
     # hatch_camera 2 (compact, parking), suv_large 1. Live mode ranks by the publication's
@@ -387,3 +387,19 @@ def test_f2_a_price_change_during_ranking_refreshes_order_notice_and_reasons(
     assert "lower half" not in why["hatch_camera"]
     assert "₪60,000, in the lower half of these matches" in why["hatch_plain"]
     assert "₪90,000, in the lower half of these matches" in why["sedan_braking"]
+
+
+def test_p3_cached_student_search_with_new_order_and_bid(client, model, cars, engine) -> None:
+    """Q-11, DJ-5: the same cached criteria see live prices and a replaced order."""
+    base = STUDENT_IN_TEL_AVIV["en"]
+    first = find_cars(client, model, base + "\ncheapest first", "en", LIFESTYLE)
+    assert names_of(first, cars)[0] == "hatch_camera"
+    set_price(engine, cars["hatch_camera"], 200_000)
+    again = find_cars(client, model, base + "\ncheapest first", "en", LIFESTYLE)
+    assert names_of(again, cars)[0] == "hatch_plain"
+    changed = find_cars(client, model, base + "\ncheapest first\nmost expensive", "en", LIFESTYLE)
+    assert names_of(changed, cars)[0] == "hatch_camera"
+    assert changed["sort"] == "price_desc"
+    reset = find_cars(client, model, base, "en", LIFESTYLE)
+    assert reset["sort"] == "relevance"
+    assert model.call_count == 1

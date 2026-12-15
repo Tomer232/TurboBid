@@ -12,7 +12,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from listing.find_criteria import CATALOG_PARTS, Search, catalog_criteria, criteria_of, value_label
+from listing.find_criteria import (
+    CATALOG_PARTS,
+    FAMILY,
+    Search,
+    catalog_criteria,
+    criteria_of,
+    value_label,
+)
 from listing.find_guidance import EXPLANATIONS
 from listing.listing_filters import HYBRID_FUEL_BY_BASE
 from listing.models import Fuel
@@ -61,6 +68,8 @@ MESSAGES = {
         "watchable": "A new-listing alert can only watch body type, make, model, year, fuel, "
         "gearbox, seats and opening price.",
         "unsupported": "It cannot watch: {items}.",
+        "family": "Alerts cannot verify the family body and door requirements. "
+        "Seat count alone is insufficient.",
         "ambiguous": "Say exactly what the alert should watch.",
         "unknown_make": "The alert does not know the make {items}. Write it as the registry "
         "does, for example Toyota.",
@@ -73,6 +82,8 @@ MESSAGES = {
         "watchable": "התראה על מודעות חדשות עוקבת רק אחרי מרכב, יצרן, דגם, שנה, דלק, תיבת "
         "הילוכים, מושבים ומחיר פתיחה.",
         "unsupported": "אי אפשר לעקוב אחרי: {items}.",
+        "family": "התראות לא יכולות לבדוק את דרישות המרכב ומספר הדלתות לרכב משפחתי. "
+        "מספר המושבים לבדו אינו מספיק.",
         "ambiguous": "כדאי לנסח בדיוק אחרי מה ההתראה תעקוב.",
         "unknown_make": "ההתראה לא מכירה את היצרן {items}. כדאי לכתוב אותו כמו ברישוי, למשל "
         "טויוטה.",
@@ -104,6 +115,8 @@ def unsupported_keys(search: Search, wanted: FindFiltersResult) -> list[str]:
     ]
     if search.sports is not None:
         keys.append("category")
+    if search.family:
+        keys.append(FAMILY)
     keys += [
         name
         for name, value in search.constraints
@@ -133,6 +146,8 @@ def _unsupported_message(language: str, keys: list[str], search: Search, query: 
     sentences = [words["watchable"]]
     if items:
         sentences.append(words["unsupported"].format(items=words["list"].join(items)))
+    if FAMILY in keys:
+        sentences.append(words[FAMILY])
     topics = [key.removeprefix("topic.") for key in keys if key.startswith("topic.")]
     sentences += [EXPLANATIONS[language][topic] for topic in topics]
     return " ".join(sentences)

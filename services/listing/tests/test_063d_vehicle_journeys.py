@@ -26,6 +26,7 @@ from document_flow_testkit import in_process, migrated_agent_database, running_a
 from fastapi.testclient import TestClient
 from listing.agent_client import AgentClient
 from listing.models import Listing, Outbox
+from listing.trust_rank import rank_key
 from listing_testkit import sign_up
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -229,47 +230,44 @@ def family_reading(*, roof: str | None = None) -> dict[str, Any]:
     return reading
 
 
-# V01: five seats from the family rule; family_access (4+ doors), larger_body (SUV, MPV,
-# station) and performance (reviewed variants: the Polo GTIs) each earn a point; equal
-# points go by known horsepower, highest first, unknown last.
-V01_TIERS = [
-    {"suv_e"},  # 2 points, 250 hp
-    {"suv_a", "polo_yes", "polo_no", "polo_unknown"},  # 2 points, 207 hp
-    {"suv_g"},  # 2 points, 180 hp
-    {"wagon_b"},  # 2 points, 150 hp
-    {"ev_i"},  # 1 point, 204 hp
-    {"sedan_h"},  # 1 point, 140 hp
-    {"sedan_f"},  # 1 point, 120 hp
-    {"hatch_c"},  # 1 point, unknown power
-]
-# V02: + roof listed and ₪600,000 inclusive: the ₪600,001 SUV, the roofless and the
-# unknown-roof cars go; the 4-seat sports car stays out.
-V02_TIERS = [{"suv_a", "polo_yes"}, {"wagon_b"}, {"sedan_h"}]
-# V03: the roof only earns a point; unknown roof earns none and excludes nothing.
-V03_TIERS = [
-    {"suv_a", "polo_yes"},  # 3 points, 207 hp
-    {"wagon_b"},  # 3 points, 150 hp
-    {"polo_no", "polo_unknown"},  # 2 points, 207 hp
-    {"suv_g"},  # 2 points, 180 hp
-    {"sedan_h"},  # 2 points, 140 hp
-    {"ev_i"},  # 1 point, 204 hp
-    {"sedan_f"},  # 1 point, 120 hp
-    {"hatch_c"},  # 1 point, unknown power
-]
+# 065P/Q: the fixture keys 1–13 have equal badge strength. Only verified family
+# bodies qualify. The SUVs and wagon earn both access and larger-body points,
+# ordered by power. The sedans earn access only, so the manual wins their tie.
+V01_ORDER = ["suv_e", "suv_a", "suv_g", "wagon_b", "sedan_f", "sedan_h"]
+# The wagon costs exactly ₪600,000. The ₪600,001 SUV and roofless cars are out.
+V02_ORDER = ["suv_a", "wagon_b", "sedan_h"]
+# A roof adds one point. The roofless SUV now ties the automatic sedan on
+# points and wins on power. The roofless manual sedan earns only access.
+V03_ORDER = ["suv_a", "wagon_b", "suv_g", "sedan_h", "sedan_f"]
+
+
+def assert_family_order(body: dict[str, Any], cars: dict[str, str], expected: list[str]) -> None:
+    ranked = names(body, cars)
+    assert body["family"] and body["filters"]["min_seats"] == 5
+    assert "family" in keys(body)
+    assert "sports_d" not in ranked  # four seats
+    # Five doors, five seats and even a GTI trim cannot establish family space.
+    assert {"hatch_c", "ev_i", "polo_yes", "polo_no", "polo_unknown"}.isdisjoint(ranked)
+    assert ranked == expected
+    assert body["total_matches"] == len(expected)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_v01_big_family_car_that_is_fun(buyer, cars, stack, language):
+def test_v01_big_family_car_that_is_fun(buyer, cars, stack, engine, language):
     body = find(buyer, stack, words("V01", language), parse(language, family_reading()))
 
-    ranked = names(body, cars)
-    assert "sports_d" not in ranked  # four seats
-    assert in_tiers(ranked, V01_TIERS), ranked
+    assert_family_order(body, cars, V01_ORDER)
     assert {f"prefer.signal.{signal}" for signal in FAMILY_SIGNALS} <= set(keys(body))
     assert body["language"] == language and in_language(visible_texts(body), language)
-    why = {name: item["why"] for name, item in zip(ranked, body["results"], strict=False)}
+    why = {name: item["why"] for name, item in zip(V01_ORDER, body["results"], strict=False)}
     assert "250" in why["suv_e"]  # the matched horsepower is quoted
     assert not any(re.search(r"\bfun\b|\bsafe\b|כיף|בטוח", text, re.I) for text in why.values())
+
+    # C-16: stronger badges beat soft preferences only among eligible cars.
+    for name in ("sedan_h", "polo_yes"):
+        set_trust(engine, cars[name], rank_key([], None))
+    refreshed = find(buyer, stack, words("V01", language), None)
+    assert_family_order(refreshed, cars, ["sedan_h", *V01_ORDER[:-1]])
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -278,8 +276,7 @@ def test_v02_also_a_sunroof_up_to_600k(buyer, cars, stack, language):
     text = conversation(language, "V01", "V02")
     body = find(buyer, stack, text, parse(language, family_reading(roof="required")))
 
-    ranked = names(body, cars)
-    assert in_tiers(ranked, V02_TIERS), ranked
+    assert_family_order(body, cars, V02_ORDER)
     assert body["filters"]["max_price"] == 600_000
     assert catalog_key(alternative(ROOF, "eq", True)) in keys(body)
     assert {f"prefer.signal.{signal}" for signal in FAMILY_SIGNALS} <= set(keys(body))
@@ -297,8 +294,8 @@ def test_v03_the_roof_becomes_optional(buyer, cars, stack, language):
     text = conversation(language, "V01", "V02", "V03")
     body = find(buyer, stack, text, parse(language, family_reading(roof="preferred")))
 
-    ranked = names(body, cars)
-    assert in_tiers(ranked, V03_TIERS), ranked
+    assert_family_order(required, cars, V02_ORDER)
+    assert_family_order(body, cars, V03_ORDER)
     # Only the roof changed strength: the budget, seats and signals are the same.
     assert body["filters"] == required["filters"]
     required_keys = set(keys(required)) - {catalog_key(alternative(ROOF, "eq", True))}
@@ -655,7 +652,7 @@ def test_search_then_ask_the_same_feature_then_refresh_and_reprice(
     text = conversation(language, "V01", "V02")
     reply = parse(language, family_reading(roof="required"))
     body = find(buyer, stack, text, reply)
-    assert "suv_a" in names(body, cars)
+    assert_family_order(body, cars, V02_ORDER)
     why_a = next(i["why"] for i in body["results"] if i["listing"]["id"] == cars["suv_a"])
     assert any(label in why_a for label in labels(ROOF))
 
@@ -666,7 +663,7 @@ def test_search_then_ask_the_same_feature_then_refresh_and_reprice(
 
     change_catalog(engine, cars["suv_a"], halon_bagg_ind="0")
     refreshed = find(buyer, stack, text, None)  # same words: the parse is remembered
-    assert "suv_a" not in names(refreshed, cars)
+    assert_family_order(refreshed, cars, ["wagon_b", "sedan_h"])
     second = ask(buyer, cars["suv_a"], ROOF_QUESTION[language])
     assert second["status"] == "answered" and quotes(second)[0] != present
     stored = client.get(f"/api/v1/listings/{cars['suv_a']}/questions").json()["items"]
@@ -675,7 +672,7 @@ def test_search_then_ask_the_same_feature_then_refresh_and_reprice(
 
     set_price(engine, cars["wagon_b"], 600_001)
     repriced = find(buyer, stack, text, None)
-    assert "wagon_b" not in names(repriced, cars)
+    assert_family_order(repriced, cars, ["sedan_h"])
     assert relayed(engine, cars["suv_a"]) == 0
 
 
@@ -696,16 +693,15 @@ def test_an_eligible_car_past_200_candidates_with_bounded_queries(buyer, cars, s
             card = dict(db.get(Listing, uuid.UUID(cars["sedan_f"])).car)
         for _ in range(205):
             copy = copy_listing(engine, cars["sedan_f"], card, card["year"])
-            set_trust(engine, str(copy), 0)
+            set_trust(engine, str(copy), rank_key([], None))
         with log.measuring():
             large = find(buyer, stack, text, None)
         large_count = log.count
     finally:
         log.detach(engine)
 
-    assert in_tiers(names(large, cars), V02_TIERS)
-    assert names(large, cars) == names(small, cars)
-    assert len(large["results"]) + len(large.get("more", [])) == 4
+    assert_family_order(small, cars, V02_ORDER)
+    assert_family_order(large, cars, V02_ORDER)
     assert large_count == small_count, (small_count, large_count)
 
 

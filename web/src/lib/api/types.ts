@@ -841,7 +841,25 @@ export interface FindOut extends FindGuidance {
   /** 056I: always set for `purpose=watch`; on a search, only when the search is a watch as it
    * stands (`ready`), so Watch this search needs no second model call. */
   watch?: FindWatch | null;
+  /** 065P: the order applied to every match before `results` and `more` were cut from it.
+   * Optional so older answers and fixtures still read as `relevance`. */
+  sort?: FindSort;
+  /** 065P: every eligible match, counted before the display limits. */
+  total_matches?: number;
+  /** 065P, 065Q: whether the family car condition was applied. */
+  family?: boolean;
 }
+
+/** 065P: an explicit order the visitor asked for; `relevance` is the default order. */
+export type FindSort =
+  | "relevance"
+  | "price_asc"
+  | "price_desc"
+  | "year_desc"
+  | "year_asc"
+  | "mileage_asc"
+  | "mileage_desc"
+  | "documentation_desc";
 
 // ---------- new-listing watch (056I) ----------
 

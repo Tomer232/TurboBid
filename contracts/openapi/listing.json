@@ -3118,6 +3118,12 @@
             "title": "Criteria",
             "type": "array"
           },
+          "family": {
+            "default": false,
+            "description": "065P, 065Q: whether the family car condition was applied",
+            "title": "Family",
+            "type": "boolean"
+          },
           "filters": {
             "$ref": "#/components/schemas/FindFilters",
             "description": "The filters that were applied"
@@ -3171,6 +3177,29 @@
             },
             "title": "Results",
             "type": "array"
+          },
+          "sort": {
+            "default": "relevance",
+            "description": "065P: the order applied to every match before `results` and `more` were cut from it",
+            "enum": [
+              "relevance",
+              "price_asc",
+              "price_desc",
+              "year_desc",
+              "year_asc",
+              "mileage_asc",
+              "mileage_desc",
+              "documentation_desc"
+            ],
+            "title": "Sort",
+            "type": "string"
+          },
+          "total_matches": {
+            "default": 0,
+            "description": "065P: every live listing meeting the request's hard conditions, counted before the display limits; `results` and `more` are its first ones in `sort` order",
+            "minimum": 0.0,
+            "title": "Total Matches",
+            "type": "integer"
           },
           "watch": {
             "anyOf": [

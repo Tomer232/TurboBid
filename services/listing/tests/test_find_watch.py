@@ -346,6 +346,39 @@ def test_i5_any_condition_a_watch_cannot_hold_refuses_the_whole_watch(
     assert watch["message"].startswith("A new-listing alert can only watch")
 
 
+@pytest.mark.parametrize(
+    ("language", "text", "filters", "explanation"),
+    [
+        ("en", "family car", {}, "family body and door requirements"),
+        ("he", "רכב משפחתי עד 80000", {"max_price": 80000}, "דרישות המרכב ומספר הדלתות"),
+    ],
+)
+def test_i5_family_watch_cannot_fall_back_to_seats(
+    client, agent: FakeFindAgent, language, text, filters, explanation
+) -> None:
+    """065Q, Q-12: neither watch path can preserve verified family eligibility."""
+    agent.language = language
+    agent.query = ""
+    agent.filters = filters
+    agent.unsupported = [{"topic": "family", "required": True}]
+
+    search = ask(client, text, "search").json()
+    assert search["family"] and search["filters"] == {**filters, "min_seats": 5}
+    assert "watch" not in search
+    watch = refused(client, text)
+    assert watch["reason"] == "unsupported"
+    assert watch["unsupported"] == ["family"] and explanation in watch["message"]
+
+
+def test_i5_seats_only_watch_still_matches_the_search(client, agent: FakeFindAgent) -> None:
+    agent.filters = {"min_seats": 5}
+    search = ask(client, "at least five seats", "search").json()
+    watch = ask(client, "at least five seats").json()["watch"]
+    assert not search["family"] and search["watch"] == watch
+    assert watch["status"] == "ready"
+    assert watch["criteria"] == {"version": 1, "min_seats": 5}
+
+
 def test_i5_unknown_makes_are_refused_not_guessed(client, agent: FakeFindAgent):
     agent.filters = {"make": "Zorgo"}
     assert refused(client)["reason"] == "unknown_make"
@@ -438,7 +471,7 @@ def test_a_search_that_cannot_be_a_watch_reads_as_before(client, agent: FakeFind
 
     assert "watch" not in body
     assert set(body) == {"intent", "filters", "language", "ranking", "results", "more",
-                         "criteria"}  # fmt: skip
+                         "criteria", "sort", "family", "total_matches"}  # fmt: skip
 
 
 def test_purpose_must_be_search_or_watch(client, agent: FakeFindAgent):

@@ -116,7 +116,7 @@ CARS: dict[str, tuple[dict[str, Any], dict[str, bool], dict[str, str], int]] = {
         {"halon_bagg_ind": "1", "mispar_dlatot": "5", "kosher_grira_bli_blamim": "1600"},
         8,
     ),
-    # Eligible, but neither big nor four-door: it ranks last despite the most horsepower.
+    # Three doors rule it out for required family searches, even with the most horsepower.
     "coupe_like_sedan": (
         dict(merkav=SEDAN, price=300_000, horsepower=300, commercial_name="ARTEON"),
         {"reverse_camera": False},
@@ -200,7 +200,7 @@ def eligible(db, clock, cars: dict[str, str], **parts: Any) -> set[str]:
         preferences=FindPreferences(**parts.get("preferences", {})),
     )
     names = {uuid.UUID(listing_id): name for name, listing_id in cars.items()}
-    found = find.candidates_in_trust_order(db, search, clock(), STALE_DAYS)
+    found = find.eligible_candidates(db, search, clock(), STALE_DAYS).prefix
     return {names[candidate.id] for candidate in found if candidate.id in names}
 
 
@@ -230,12 +230,12 @@ def test_c1_big_family_fun_car_with_a_sunroof(client, agent, cars, language):
         "suv_207hp",
         "suv_150hp_at_budget",
         "suv_unknown_power",
-        "coupe_like_sedan",
     ]
+    assert body["family"] and body["total_matches"] == 3
     keys = [criterion["key"] for criterion in body["criteria"]]
     assert ROOF_KEY in keys
     assert {f"prefer.signal.{signal}" for signal in FAMILY_SIGNALS} <= set(keys)
-    assert len(body["notices"]) >= 4  # family seats, then one per signal
+    assert len(body["notices"]) >= 4  # price, catalog and signals
     hebrew = re.compile("[֐-׿]")
     assert all(bool(hebrew.search(notice)) == (language == "he") for notice in body["notices"])
 
@@ -423,13 +423,13 @@ def test_c2_one_piece_of_evidence_earns_one_point(db, clock, cars, engine):
         constraints=FindConstraints(catalog=[ROOF_GROUP]),
         preferences=FindPreferences(catalog=[camera], signals=["parking"]),
     )
-    found = find.candidates_in_trust_order(db, search, clock(), STALE_DAYS)
+    found = find.eligible_candidates(db, search, clock(), STALE_DAYS).prefix
     points = {candidate.id: candidate.preference for candidate in found}
     assert points[uuid.UUID(cars["suv_207hp"])] == 1  # camera only
     assert points[uuid.UUID(cars["suv_150hp_at_budget"])] == 1  # reverse braking only
     assert points[uuid.UUID(cars["suv_unknown_power"])] == 0
     with_catalog(engine, cars["suv_207hp"], {"reverse_auto_braking": True})
-    found = find.candidates_in_trust_order(db, search, clock(), STALE_DAYS)
+    found = find.eligible_candidates(db, search, clock(), STALE_DAYS).prefix
     assert {c.id: c.preference for c in found}[uuid.UUID(cars["suv_207hp"])] == 2
 
 

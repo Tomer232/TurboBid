@@ -34,6 +34,7 @@ from agent.schemas import (
     DroppedFilter,
     FindConstraints,
     FindPreferences,
+    FindSort,
     Fuel,
     Gearbox,
     Powertrain,
@@ -140,6 +141,7 @@ EXTRA_REPLY_PROPERTIES: dict[str, Any] = {
     "category": {"type": "string", "enum": _enum_values(CarCategory)},
     "exclude_category": {"type": "string", "enum": ["sports"]},
     "catalog": _CATALOG,
+    "sort": {"type": "string", "enum": _enum_values(FindSort)},
     "prefer": {
         "type": "object",
         "properties": {
@@ -222,7 +224,7 @@ CONSTRAINT_FIELDS = (
     "exclude_category",
 )
 # Dropping one of these would only rank or ask differently, never widen a search.
-_SOFT_PARTS = ("prefer.", "ambiguity")
+_SOFT_PARTS = ("prefer.", "ambiguity", "sort")
 
 
 class Interpretation(BaseModel):
@@ -234,6 +236,7 @@ class Interpretation(BaseModel):
     unsupported: list[UnsupportedRequest]
     ambiguity: Ambiguity | None
     dropped: list[DroppedFilter]
+    sort: FindSort | None = None
 
     def spec_050_fields(self) -> dict[str, Any]:
         """Only the parts that say something, so a plain F-1 reply is answered exactly as
@@ -243,6 +246,7 @@ class Interpretation(BaseModel):
             "preferences": self.preferences,
             "unsupported": self.unsupported,
             "ambiguity": self.ambiguity,
+            "sort": self.sort,
         }
         return {
             name: value
@@ -558,6 +562,17 @@ def _unique(requests: list[UnsupportedRequest]) -> list[UnsupportedRequest]:
     return [UnsupportedRequest(topic=topic, required=req) for topic, req in by_topic.items()]
 
 
+def _sort(raw: Any, dropped: list[DroppedFilter]) -> FindSort | None:
+    """065P: an explicit order; an unknown one is dropped and the default order kept."""
+    if raw is None:
+        return None
+    try:
+        return FindSort(raw)
+    except ValueError:
+        dropped.append(DroppedFilter(field="sort", value=raw))
+        return None
+
+
 def _list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else []
 
@@ -612,6 +627,7 @@ def interpretation_of_reply(output: dict[str, Any], *, log_values: bool = True) 
         valid_fields(FindPreferences, preference_values, "prefer.", dropped, log_values=log_values)
     )
     ambiguity = _ambiguity(output.get("ambiguity"), dropped)
+    sort = _sort(output.get("sort"), dropped)
     if any(not entry.field.startswith(_SOFT_PARTS) for entry in dropped):
         # 048 S3: a hard condition that could not be read must not silently widen the
         # search, so the visitor is asked to restate it.
@@ -623,4 +639,5 @@ def interpretation_of_reply(output: dict[str, Any], *, log_values: bool = True) 
         unsupported=_unique(unsupported),
         ambiguity=ambiguity,
         dropped=dropped,
+        sort=sort,
     )

@@ -11,10 +11,11 @@ import uuid
 from collections import namedtuple
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
+from catalog_evidence_testkit import copy_listing
 from find_testkit import FakeFindAgent, live_car
 from listing import find
 from listing.agent_client import AgentClient
@@ -22,7 +23,7 @@ from listing.app import create_app
 from listing.find import blend
 from listing.find_why import ListingFacts, why_line
 from listing.guest_quota import client_address
-from listing.models import Badge, FindRequest, Listing, Ownership
+from listing.models import Badge, Dataset, FindRequest, Listing, Ownership
 from listing.schemas import FindFilters
 from listing_testkit import TEST_ADDRESS_HASH_SALT, close_now, sign_up
 from sqlalchemy import select
@@ -251,6 +252,9 @@ def test_fb4_no_candidates_returns_no_results_and_no_card_call(client, agent, db
     assert resp.json() == {
         "intent": "find",
         "filters": {"max_price": 1000, "no_red": True},
+        "family": False,
+        "sort": "relevance",
+        "total_matches": 0,
         "language": "he",
         "ranking": "trust_only",
         "results": [],
@@ -278,6 +282,9 @@ def test_024_ac8_a_sell_intent_searches_nothing_and_is_stored(
     assert resp.status_code == 200, resp.text
     assert resp.json() == {
         "intent": "sell",
+        "family": False,
+        "sort": "relevance",
+        "total_matches": 0,
         "filters": {},
         "language": "en",
         "ranking": "trust_only",
@@ -651,3 +658,116 @@ def test_ac9_why_is_in_the_request_language(client, engine, add_vehicle, agent):
     assert body["language"] == "he"
     assert [r["why"] for r in body["results"]] == ["2019 · אוטומטית"]
     assert len(agent.filter_requests) == 1 and agent.card_requests == []
+
+
+@pytest.fixture
+def fresh_catalog(db, no_listing_limit) -> None:
+    db.add(Dataset(name="model_specs", resource_id="made-up", data_date=date.today()))
+    db.commit()
+
+
+def test_p1_sports_evidence_survives_fallback(
+    client, engine, add_vehicle, agent, fresh_catalog, db
+):
+    """Q-11.a, DJ-5: equal badges, model, year and colour. Manual, then power."""
+    sign_up(client)
+
+    def roadster(plate: str, gearbox: str, power: int, price: int) -> str:
+        return live_car(
+            client,
+            engine,
+            add_vehicle,
+            plate,
+            make_en="Mazda",
+            commercial_name="MX 5",
+            trim="S",
+            gearbox=gearbox,
+            horsepower=power,
+            price=price,
+        )
+
+    auto = roadster("8650001", "automatic", 225, 30000)
+    manual = roadster("8650002", "manual", 145, 50000)
+    best = roadster("8650003", "manual", 180, 80000)
+    live_car(
+        client, engine, add_vehicle, "8650004", make_en="Audi", commercial_name="Q3", trim="S LINE"
+    )
+    agent.query = "fun"
+    agent.cards_status = 503
+    for price, colour in [(100000, "לבן"), (20000, "לבן"), (20000, "שחור")]:
+        row = db.get(Listing, uuid.UUID(best))
+        row.car = {**row.car, "colour_he": colour}
+        row.starting_price = price
+        db.commit()
+        body = find_cars(client, "fun sports car").json()
+        assert body["ranking"] == "trust_only"
+        assert [card["listing"]["id"] for card in body["results"]] == [best, manual, auto]
+    assert len(agent.card_requests) == 3
+
+
+def test_p2_cheapest_family_across_inventory(
+    client, engine, add_vehicle, agent, fresh_catalog, db, clock, monkeypatch
+):
+    """Q-11, Q-12, Q-14, C-16: strict order before either display limit."""
+    sign_up(client)
+    monkeypatch.setattr(find, "CANDIDATE_BATCH_SIZE", 100)
+    cheap = live_car(client, engine, add_vehicle, "8650011", price=75000)
+    next_car = live_car(client, engine, add_vehicle, "8650012", price=79500)
+    template = live_car(client, engine, add_vehicle, "8650013", price=80500)
+    stale = live_car(client, engine, add_vehicle, "8650014", price=10000)
+    live_car(client, engine, add_vehicle, "8650015", price=10000, gearbox="manual")
+    live_car(client, engine, add_vehicle, "8650016", price=81000)
+    live_car(client, engine, add_vehicle, "8650017", price=9000, merkav="קבריולט")
+    db.get(Listing, uuid.UUID(stale)).ends_at = clock() - timedelta(seconds=1)
+    row = db.get(Listing, uuid.UUID(template))
+    row.rank_key = 110000000
+    db.commit()
+    for _ in range(201):
+        copy_listing(engine, template, row.car, row.car_year)
+    agent.language = "he"
+    agent.unsupported = [{"topic": "family", "required": True}]
+    agent.filters = {"max_price": 80500, "gearbox": "automatic"}
+    agent.query = "family"
+
+    def ordered() -> list[str]:
+        body = find_cars(client, "רכב המשפחה הזול ביותר, אוטומטי עד 80500").json()
+        assert body["family"] and body["sort"] == "price_asc" and body["total_matches"] == 204
+        assert body["notices"] and len(body["results"]) == 5
+        assert {"sort", "family"} <= {item["key"] for item in body["criteria"]}
+        ids = [item["listing"]["id"] for item in body["results"] + body["more"]]
+        assert len(ids) == len(set(ids)) == 200
+        return ids
+
+    first = ordered()
+    assert first[:2] == [cheap, next_car]
+    assert ordered() == first
+    db.get(Listing, uuid.UUID(cheap)).current_price = 80000
+    db.commit()
+    assert ordered()[:2] == [next_car, cheap]
+    assert agent.card_requests == []
+
+
+def test_q1_family_requires_positive_evidence(
+    client, engine, add_vehicle, agent, fresh_catalog, db
+):
+    """Q-12, DJ-5: five seats alone do not establish a family body."""
+    sign_up(client)
+    mini = live_car(client, engine, add_vehicle, "8650021", price=20000, merkav="הצ'בק")
+    unknown = live_car(client, engine, add_vehicle, "8650022", price=30000, merkav=None)
+    sedan = live_car(client, engine, add_vehicle, "8650023", price=75000)
+    agent.unsupported = [{"topic": "family", "required": True}]
+    body = find_cars(client, "cheapest family car").json()
+    assert body["family"] and body["total_matches"] == 1
+    assert body["results"][0]["listing"]["id"] == sedan
+    db.get(Listing, uuid.UUID(sedan)).current_price = 85000
+    db.commit()
+    agent.filters = {"max_price": 80000}
+    empty = find_cars(client, "family car up to 80000").json()
+    assert empty["filters"] == {"min_seats": 5, "max_price": 80000}
+    assert empty["family"] and empty["total_matches"] == 0
+    assert empty["results"] == empty["more"] == []
+    agent.filters["min_seats"] = 5
+    agent.unsupported = []
+    seats = find_cars(client, "cheapest five seats up to 80000").json()
+    assert not seats["family"] and seats["total_matches"] == 2
+    assert [item["listing"]["id"] for item in seats["results"]] == [mini, unknown]
