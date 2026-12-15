@@ -834,6 +834,41 @@ class PlatePhotoOut(BaseModel):
     )
 
 
+# ---------- file inspection (065C) ----------
+
+
+class FileKind(enum.StrEnum):
+    gallery = "gallery"
+    licence = "licence"
+    odometer = "odometer"
+    document = "document"
+    uncertain = "uncertain"
+
+
+class InspectionReason(enum.StrEnum):
+    """Why a kind is uncertain or a meter gave no kilometres."""
+
+    unclear_image = "unclear_image"
+    mixed_content = "mixed_content"
+    trip_meter = "trip_meter"
+    miles = "miles"
+    model_reply_invalid = "model_reply_invalid"
+
+
+class FileInspectionOut(BaseModel):
+    kind: FileKind
+    mileage_km: int | None = Field(
+        description="The odometer's total in km, only when read without doubt; else null"
+    )
+    plate: str | None = Field(
+        description="7 or 8 digits seen on a plate or licence, for listing-service to compare; "
+        "never shown to the seller"
+    )
+    reason: InspectionReason | None = Field(
+        description="Why the kind is uncertain or an odometer gave no km; null otherwise"
+    )
+
+
 # ---------- listing text (spec 021a) ----------
 
 ShortText = Annotated[StrictStr, Field(max_length=200)]

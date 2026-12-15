@@ -5,6 +5,7 @@
 - `POST /internal/v1/retrieval/listing-cards`: rank listing cards by a query (spec 004).
 - `POST /internal/v1/listing-texts`: write a listing's title and description (spec 021).
 - `POST /internal/v1/sell/fields` and `/sell/plate-photo`: the sell chat (spec 024).
+- `POST /internal/v1/sell/inspect-file`: what one image a seller sends is (065C).
 - `POST /internal/v1/translations`: translate a question or a reply (spec 040b).
 - `DELETE /internal/v1/listings/{listing_id}`: forget a deleted listing's chunks and text.
 - `POST /internal/v1/photos/review`: the colour review (spec 029) or, as version 2, one
@@ -32,6 +33,7 @@ from listing.schemas import (
     AnswerResult,
     CardRankRequest,
     CardRankResults,
+    FileInspectionResult,
     FindFiltersRequest,
     FindFiltersResult,
     FindPurpose,
@@ -53,12 +55,15 @@ LISTING_CARDS_PATH = "/internal/v1/retrieval/listing-cards"
 LISTING_TEXTS_PATH = "/internal/v1/listing-texts"
 SELL_FIELDS_PATH = "/internal/v1/sell/fields"
 SELL_PLATE_PHOTO_PATH = "/internal/v1/sell/plate-photo"
+SELL_INSPECT_FILE_PATH = "/internal/v1/sell/inspect-file"
 TRANSLATIONS_PATH = "/internal/v1/translations"
 LISTING_DATA_PATH = "/internal/v1/listings/{listing_id}"
 PHOTO_REVIEW_PATH = "/internal/v1/photos/review"
 # Spec 024 NFR: a turn answers within 4 s and a photo within 6 s at p95; past this, the
 # seller is better served by "try again".
 SELL_TIMEOUT_SECONDS = 15
+# 065C C2: past this the seller says what the file is by hand.
+INSPECTION_TIMEOUT_SECONDS = 12
 # Spec 021 LS-4: the seller waits at most this long for the generated text.
 LISTING_TEXT_TIMEOUT_SECONDS = 20
 # Spec 040b: the web gives up after 15 s, so listing-service answers its 503 before that.
@@ -155,6 +160,15 @@ class AgentClient:
         if response.status_code == 422:
             raise UnreadableImage
         return self._parse(SELL_PLATE_PHOTO_PATH, response, PlatePhotoResult)
+
+    def inspect_file(self, image: bytes, content_type: str) -> FileInspectionResult:
+        """065C: the image is passed on as the request body, byte for byte."""
+        response = self._send(
+            SELL_INSPECT_FILE_PATH, image, content_type, INSPECTION_TIMEOUT_SECONDS
+        )
+        if response.status_code == 422:
+            raise UnreadableImage
+        return self._parse(SELL_INSPECT_FILE_PATH, response, FileInspectionResult)
 
     def review_colour(self, evidence: ColourReviewIn) -> ColourReviewOut:
         return self._post(PHOTO_REVIEW_PATH, evidence, ColourReviewOut, REVIEW_TIMEOUT_SECONDS)

@@ -24,6 +24,7 @@ from listing import (
     badge_action_routes,
     documents,
     draft_completion,
+    draft_file_inspection,
     draft_files,
     evaluation,
     facts,
@@ -77,7 +78,7 @@ PATH_BODY_LIMITS = [
     ),
     # 059G: the larger evidence limit; the route holds a gallery file to the photo limit.
     PathBodyLimit(
-        re.compile(re.escape(API_PREFIX) + r"/sell/drafts/[^/]+/files"),
+        re.compile(re.escape(API_PREFIX) + r"/sell/drafts/[^/]+/(files|inspect-file)"),
         documents.MAX_DOCUMENT_BYTES + MULTIPART_OVERHEAD_BYTES,
         "file_too_large",
     ),
@@ -186,6 +187,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(sell_chat.router, prefix=API_PREFIX)
     app.include_router(seller_drafts.router, prefix=API_PREFIX)
     app.include_router(draft_files.router, prefix=API_PREFIX)
+    app.include_router(draft_file_inspection.router, prefix=API_PREFIX)
     app.include_router(draft_completion.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
     app.include_router(badge_action_routes.router, prefix=API_PREFIX)

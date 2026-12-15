@@ -2332,6 +2332,29 @@ class PlatePhotoOut(BaseModel):
     plate: str | None = Field(description="Digits only; null when no plate could be read")
 
 
+# ---------- 065C: what a seller's file is, before it is stored ----------
+
+FileKind = Literal["gallery", "licence", "odometer", "document", "uncertain"]
+InspectionReason = Literal[
+    "unclear_image", "mixed_content", "trip_meter", "miles", "model_reply_invalid"
+]
+
+
+class FileInspectionOut(BaseModel):
+    """Never names the plate the file shows: only whether it is the draft's car."""
+
+    kind: FileKind = Field(description="Where the file belongs; uncertain is never the gallery")
+    mileage_km: int | None = Field(
+        description="An odometer's total in km, read without doubt; null otherwise"
+    )
+    plate_match: Literal["match", "mismatch", "unknown"] = Field(
+        description="Whether a plate read from the file is the draft's plate"
+    )
+    reason: InspectionReason | None = Field(
+        description="Why the kind is uncertain or an odometer gave no km; null otherwise"
+    )
+
+
 # ---------- 059F: private seller drafts before a listing exists ----------
 
 DraftStepCode = Literal[
@@ -2550,6 +2573,15 @@ class SellFieldsResult(BaseModel):
 class PlatePhotoResult(BaseModel):
     plate: PlateDigits | None
     seen: Literal["plate", "licence", "neither"]
+
+
+class FileInspectionResult(BaseModel):
+    """agent-service's answer to `POST /internal/v1/sell/inspect-file` (065C)."""
+
+    kind: FileKind
+    mileage_km: Mileage | None
+    plate: PlateDigits | None
+    reason: InspectionReason | None
 
 
 # ---------- 056 Demo F: the committed public change feed (ADR 015) ----------

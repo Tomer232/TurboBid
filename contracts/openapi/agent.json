@@ -1314,6 +1314,67 @@
         "title": "FieldStatus",
         "type": "string"
       },
+      "FileInspectionOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FileKind"
+          },
+          "mileage_km": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The odometer's total in km, only when read without doubt; else null",
+            "title": "Mileage Km"
+          },
+          "plate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "7 or 8 digits seen on a plate or licence, for listing-service to compare; never shown to the seller",
+            "title": "Plate"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InspectionReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the kind is uncertain or an odometer gave no km; null otherwise"
+          }
+        },
+        "required": [
+          "kind",
+          "mileage_km",
+          "plate",
+          "reason"
+        ],
+        "title": "FileInspectionOut",
+        "type": "object"
+      },
+      "FileKind": {
+        "enum": [
+          "gallery",
+          "licence",
+          "odometer",
+          "document",
+          "uncertain"
+        ],
+        "title": "FileKind",
+        "type": "string"
+      },
       "FindConstraints": {
         "additionalProperties": false,
         "description": "Spec 050.2: the hard conditions F-1 has no field for. Every bound is inclusive and\nin whole units (NIS, km, model year, seats, owners, horsepower); a list means \"any of\"\nand an `exclude_` list means \"none of\". A car with an unknown value never matches.",
@@ -2236,6 +2297,18 @@
         ],
         "title": "HealthOut",
         "type": "object"
+      },
+      "InspectionReason": {
+        "description": "Why a kind is uncertain or a meter gave no kilometres.",
+        "enum": [
+          "unclear_image",
+          "mixed_content",
+          "trip_meter",
+          "miles",
+          "model_reply_invalid"
+        ],
+        "title": "InspectionReason",
+        "type": "string"
       },
       "Intent": {
         "description": "Spec 024 SA-1: what the visitor's words are for.",
@@ -4068,7 +4141,7 @@
     }
   },
   "info": {
-    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 037a); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a); writing a listing's title and description (spec 021a); reading a seller's chat message and plate photo (spec 024a); transcribing read documents behind the buyer guard (spec 043).",
+    "description": "Document chunks, listing cards, model statistics and retrieval (spec 004); reading uploaded documents (spec 037a); answering questions on a listing (spec 008b); turning a visitor's words into search filters (spec 015a); writing a listing's title and description (spec 021a); reading a seller's chat message and plate photo (spec 024a); saying what a seller's image is (065C); transcribing read documents behind the buyer guard (spec 043).",
     "title": "TurboBid agent-service",
     "version": "0.7.0"
   },
@@ -5043,6 +5116,85 @@
           }
         },
         "summary": "Read Sell Fields",
+        "tags": [
+          "sell"
+        ]
+      }
+    },
+    "/internal/v1/sell/inspect-file": {
+      "post": {
+        "description": "What one JPEG or PNG image is, with one vision call and no retry (065C).",
+        "operationId": "inspect_file_internal_v1_sell_inspect_file_post",
+        "requestBody": {
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileInspectionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "payload_too_large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "unsupported_image"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "validation_error, unreadable_image"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "sell_unavailable"
+          }
+        },
+        "summary": "Inspect File",
         "tags": [
           "sell"
         ]
