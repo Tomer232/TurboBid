@@ -19,7 +19,6 @@ import { amountInBidWords, amountReply, type TypedAmount } from "./bid-amount";
 export interface BidTarget {
   session: number;
   listingId: string;
-  explorationId: number;
 }
 
 /** Why the buyer is asked for the amount again. */
@@ -88,9 +87,9 @@ export const NO_BID: ChatBid = Object.freeze({ phase: "idle" });
 type Stamped = { session: number };
 
 export type ChatBidAction =
-  | { type: "bid_turn"; session: number; listingId: string; explorationId: number; words: string }
+  | { type: "bid_turn"; session: number; listingId: string; words: string }
   /** A guest's bid kept through the sign-in page (056 Demo B), back on the car's page. */
-  | { type: "returned"; session: number; listingId: string; explorationId: number; amount: number | null }
+  | { type: "returned"; session: number; listingId: string; amount: number | null }
   | ({ type: "read"; listing: ListingDetailOut; viewerId: string | null } & Stamped)
   | ({ type: "read_failed"; problem: Problem } & Stamped)
   | { type: "amount"; amount: TypedAmount }
@@ -117,19 +116,20 @@ export function sessionOf(state: ChatBid): number | null {
   return isActive(state) ? state.target.session : null;
 }
 
-/** What 065H's decision for a sent turn does to the bid in progress, or null for nothing.
- * A question about the same car leaves it alone ("מה המחיר?" never bids); another car, a
- * choice still to make, or a new search drops it. The amount of a turn that needs a car
- * chosen first stays in 065H's pending words and comes back with the chosen car. */
-export function actionForDecision(decision: RoutingDecision, state: ChatBid, session: number): ChatBidAction | null {
-  if (decision.route === "bid" && decision.listingIds.length === 1) {
-    const [listingId] = decision.listingIds;
-    return { type: "bid_turn", session, listingId, explorationId: decision.explorationId, words: decision.words };
-  }
-  if (!isActive(state)) return null;
-  if (decision.explorationId !== state.target.explorationId || decision.route === "find" || decision.route === "sell") {
-    return { type: "end", reason: "new_search" };
-  }
+/** The bid turn 065H handed over, for exactly one car. The amount of a turn that needed a car
+ * chosen first stays in 065H's pending words and comes back here with the chosen car. */
+export function bidTurnAction(turn: Pick<RoutingDecision, "listingIds" | "words">, session: number): ChatBidAction | null {
+  if (turn.listingIds.length !== 1) return null;
+  return { type: "bid_turn", session, listingId: turn.listingIds[0], words: turn.words };
+}
+
+/** What any other routed turn does to the bid in progress, or null for nothing. A question
+ * about the same car leaves it alone ("מה המחיר?" never bids); another car, a choice still to
+ * make, or a search or sale drops it. A bid turn is left to {@link bidTurnAction}, so its one
+ * taker starts it once. */
+export function followingAction(decision: RoutingDecision, state: ChatBid): ChatBidAction | null {
+  if (decision.route === "bid" || !isActive(state)) return null;
+  if (decision.route === "find" || decision.route === "sell") return { type: "end", reason: "new_search" };
   const sameCar = decision.listingIds.length === 1 && decision.listingIds[0] === state.target.listingId;
   return decision.route === "ask" && sameCar ? null : { type: "end", reason: "target_changed" };
 }
@@ -239,12 +239,12 @@ export function chatBidReducer(state: ChatBid, action: ChatBidAction): ChatBid {
   if ("session" in action && !startsSession && action.session !== sessionOf(state)) return state;
   switch (action.type) {
     case "bid_turn": {
-      const target = { session: action.session, listingId: action.listingId, explorationId: action.explorationId };
+      const target = { session: action.session, listingId: action.listingId };
       return { phase: "reading", target, amount: amountInBidWords(action.words) };
     }
     case "returned": {
       // Read again and confirmed again: what was chosen before sign-in is never sent as it was.
-      const target = { session: action.session, listingId: action.listingId, explorationId: action.explorationId };
+      const target = { session: action.session, listingId: action.listingId };
       const amount: TypedAmount = action.amount === null ? { kind: "none" } : { kind: "amount", value: action.amount };
       return { phase: "reading", target, amount };
     }

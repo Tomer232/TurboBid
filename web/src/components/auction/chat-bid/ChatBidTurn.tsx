@@ -162,8 +162,9 @@ function Placed({ state }: { state: Extract<ChatBid, { phase: "placed" }> }) {
 }
 
 /** A guest goes to the sign-in page through the existing kept action (056 Demo B): a valid
- * amount is kept on the server and comes back to the car's page, where it is read again and
- * confirmed again. Any other amount is not kept; the guest signs in and asks again. */
+ * amount is kept on the server and comes back to the car's page, to the conversation alone
+ * (never the page's own bid bar), where it is read again and confirmed again. Any other
+ * amount is not kept; the guest signs in and asks again. */
 function GuestSignIn({ state }: { state: Extract<ChatBid, { phase: "stopped" }> }) {
   const t = useTranslations("auction");
   const locale = useLocale() as "he" | "en";
@@ -175,7 +176,7 @@ function GuestSignIn({ state }: { state: Extract<ChatBid, { phase: "stopped" }> 
   const intent = kept === null ? null : ({ action: "bid", locale, listing_id: listingId, amount: kept } as const);
   return (
     <Button asChild className="self-start">
-      <ReturnLink intent={intent} next={`/listings/${listingId}`}>
+      <ReturnLink intent={intent} next={`/listings/${listingId}`} origin="chat">
         {kept === null
           ? t("sign_in_to_bid")
           : t.rich("sign_in_to_bid_amount", { amount: formats.price(kept), ...BIDI_TAGS })}

@@ -12,7 +12,7 @@ import type { RoutingDecision } from "@/lib/references/route-turn";
 import { forgetReturn } from "@/lib/return-intent";
 import { renderInApp } from "../../../../test/render";
 import { ChatBidTurn } from "./ChatBidTurn";
-import { BID_ANSWER_TIMEOUT_MS, useChatBid, type BidReturnPage, type ChatBidControls } from "./useChatBid";
+import { BID_ANSWER_TIMEOUT_MS, useChatBid, type ChatBidControls } from "./useChatBid";
 
 vi.mock("@/lib/api/listing-browser", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/listing-browser")>()),
@@ -74,20 +74,20 @@ function placed(amount: number): BidPlacedOut {
 
 const harness: { bid: ChatBidControls | null; signIn: ((user: UserOut | null) => void) | null } = { bid: null, signIn: null };
 
-function Conversation({ user: initialUser, returnTo = null }: { user: UserOut | null; returnTo?: BidReturnPage | null }) {
+function Conversation({ user: initialUser, returnListingId = null }: { user: UserOut | null; returnListingId?: string | null }) {
   const [user, setUser] = useState(initialUser);
   useEffect(() => {
     harness.signIn = setUser;
   }, []);
   return (
     <SessionContext.Provider value={{ user, unavailable: false, setUser }}>
-      <BidTurn returnTo={returnTo} />
+      <BidTurn returnListingId={returnListingId} />
     </SessionContext.Provider>
   );
 }
 
-function BidTurn({ returnTo }: { returnTo: BidReturnPage | null }) {
-  const bid = useChatBid({ returnTo });
+function BidTurn({ returnListingId }: { returnListingId: string | null }) {
+  const bid = useChatBid({ returnListingId });
   useEffect(() => {
     harness.bid = bid;
   });
@@ -96,7 +96,7 @@ function BidTurn({ returnTo }: { returnTo: BidReturnPage | null }) {
 
 function start(words: string, { user = BUYER as UserOut | null, locale = "he" as Locale } = {}) {
   renderInApp(<Conversation user={user} />, { locale });
-  act(() => harness.bid?.followDecision(bidDecision(words)));
+  act(() => harness.bid?.startBid(bidDecision(words)));
 }
 
 const problem = (status: number, code: string, extra: Partial<Problem> = {}): Problem => ({ status, code, request_id: null, ...extra });
@@ -272,7 +272,7 @@ describe("065J J2: edit, cancel, eligibility and failures", () => {
     });
     vi.mocked(getListing).mockClear();
     vi.mocked(getListing).mockResolvedValue(mitsubishi({ minimum_bid: 87_000 }));
-    renderInApp(<Conversation user={{ ...BUYER, locale: "en" }} returnTo={{ listingId: MITSUBISHI, explorationId: 0 }} />, { locale: "en" });
+    renderInApp(<Conversation user={{ ...BUYER, locale: "en" }} returnListingId={MITSUBISHI} />, { locale: "en" });
     expect(await screen.findByTestId("chat-bid-amount")).toHaveTextContent("88,000");
     expect(getListing).toHaveBeenCalledTimes(1);
     expect(placeBid).not.toHaveBeenCalled();
@@ -281,7 +281,7 @@ describe("065J J2: edit, cancel, eligibility and failures", () => {
   it("asks again, never raising, when a returned amount fell below the new minimum", async () => {
     sessionStorage.setItem(
       "turbobid.return",
-      JSON.stringify({ handle: "h".repeat(43), action: "bid", destination: `/listings/${MITSUBISHI}`, locale: "en", expiresAt: "2999-01-01T00:00:00Z" }),
+      JSON.stringify({ handle: "h".repeat(43), origin: "chat", action: "bid", destination: `/listings/${MITSUBISHI}`, locale: "en", expiresAt: "2999-01-01T00:00:00Z" }),
     );
     vi.mocked(redeemReturnIntent).mockResolvedValue({
       action: "bid",
@@ -292,7 +292,7 @@ describe("065J J2: edit, cancel, eligibility and failures", () => {
       text: null,
     });
     vi.mocked(getListing).mockResolvedValue(mitsubishi({ minimum_bid: 90_500 }));
-    renderInApp(<Conversation user={{ ...BUYER, locale: "en" }} returnTo={{ listingId: MITSUBISHI, explorationId: 0 }} />, { locale: "en" });
+    renderInApp(<Conversation user={{ ...BUYER, locale: "en" }} returnListingId={MITSUBISHI} />, { locale: "en" });
     expect(await screen.findByTestId("chat-bid-correction")).toHaveTextContent("The minimum bid is ₪90,500.");
     expect(screen.getByLabelText("Your bid (NIS)")).toHaveValue("88000");
     expect(placeBid).not.toHaveBeenCalled();
@@ -301,10 +301,22 @@ describe("065J J2: edit, cancel, eligibility and failures", () => {
   it("says so when the kept bid can no longer be brought back", async () => {
     sessionStorage.setItem(
       "turbobid.return",
-      JSON.stringify({ handle: "h".repeat(43), action: "bid", destination: `/listings/${MITSUBISHI}`, locale: "en", expiresAt: "2000-01-01T00:00:00Z" }),
+      JSON.stringify({ handle: "h".repeat(43), origin: "chat", action: "bid", destination: `/listings/${MITSUBISHI}`, locale: "en", expiresAt: "2000-01-01T00:00:00Z" }),
     );
-    renderInApp(<Conversation user={{ ...BUYER, locale: "en" }} returnTo={{ listingId: MITSUBISHI, explorationId: 0 }} />, { locale: "en" });
+    renderInApp(<Conversation user={{ ...BUYER, locale: "en" }} returnListingId={MITSUBISHI} />, { locale: "en" });
     expect(await screen.findByText("Your earlier action couldn't be brought back. Nothing was sent.")).toBeInTheDocument();
     expect(placeBid).not.toHaveBeenCalled();
+  });
+
+  it("leaves a bid kept by the car page's own bar to that bar", async () => {
+    sessionStorage.setItem(
+      "turbobid.return",
+      JSON.stringify({ handle: "h".repeat(43), action: "bid", destination: `/listings/${MITSUBISHI}`, locale: "en", expiresAt: "2999-01-01T00:00:00Z" }),
+    );
+    renderInApp(<Conversation user={{ ...BUYER, locale: "en" }} returnListingId={MITSUBISHI} />, { locale: "en" });
+    await act(async () => {});
+    expect(redeemReturnIntent).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("turbobid.return")).toContain("h".repeat(43));
+    expect(getListing).not.toHaveBeenCalled();
   });
 });

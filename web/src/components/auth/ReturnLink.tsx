@@ -5,13 +5,15 @@ import { useEffect, useRef, useState, type ComponentProps, type MouseEvent, type
 import { Button } from "@/components/ui/button";
 import { Link, useRouter } from "@/i18n/navigation";
 import type { ReturnIntentIn } from "@/lib/api/types";
-import { cancelReturnSave, rememberReturn } from "@/lib/return-intent";
+import { cancelReturnSave, rememberReturn, type ReturnOrigin } from "@/lib/return-intent";
 
 interface ReturnLinkProps extends Omit<ComponentProps<typeof Link>, "href" | "onClick" | "children"> {
   /** The action to bring back after sign-in, or `null` to sign in without one. */
   intent: ReturnIntentIn | null;
   /** Where the sign-in page goes afterwards when no action waits. */
   next: string;
+  /** Who takes the action back: the page's own controls unless the conversation kept it. */
+  origin?: ReturnOrigin;
   children: ReactNode;
 }
 
@@ -22,7 +24,7 @@ type Saving = "idle" | "saving" | "failed";
  * address carries only the page to return to, never the action's details. If the action cannot
  * be kept (a refusal, or no answer in ten seconds) the page stays, with the draft as it was,
  * and offers to try again or to sign in without it. */
-export function ReturnLink({ intent, next, children, ...linkProps }: ReturnLinkProps) {
+export function ReturnLink({ intent, next, origin = "page", children, ...linkProps }: ReturnLinkProps) {
   const t = useTranslations("auth");
   const router = useRouter();
   const href = { pathname: "/sign-in", query: { next } };
@@ -40,7 +42,7 @@ export function ReturnLink({ intent, next, children, ...linkProps }: ReturnLinkP
   async function keepThenGo(chosen: ReturnIntentIn) {
     setSaving("saving");
     saveInFlight.current = true;
-    const outcome = await rememberReturn(chosen);
+    const outcome = await rememberReturn(chosen, origin);
     saveInFlight.current = false;
     if (outcome === "superseded") return;
     if (outcome === "kept") router.push(href);

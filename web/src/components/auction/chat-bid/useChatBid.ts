@@ -5,7 +5,7 @@ import { useSession } from "@/components/session/SessionProvider";
 import { useReturnedIntent } from "@/components/session/useReturnedIntent";
 import { getListing, placeBid } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
-import type { BidPlacedOut, ListingDetailOut } from "@/lib/api/types";
+import type { ListingDetailOut } from "@/lib/api/types";
 import { applyFeedEvents, liveAuction } from "@/lib/live/auction-state";
 import { liveFeed } from "@/lib/live/feed";
 import type { RoutingDecision } from "@/lib/references/route-turn";
@@ -15,9 +15,10 @@ import { findMyBid } from "../my-bid-search";
 import { amountReply } from "./bid-amount";
 import {
   NO_BID,
-  actionForDecision,
   amountReplyAction,
+  bidTurnAction,
   chatBidReducer,
+  followingAction,
   isActive,
   sessionOf,
   type ChatBid,
@@ -35,7 +36,9 @@ export interface ChatBidControls {
   /** For each sent turn, before 065H routes it: true when the words were the amount asked
    * for, which then keeps the car the bid is for and is not routed. */
   takeAmountReply: (words: string) => boolean;
-  /** For each turn 065H routed. */
+  /** The bid turn 065H handed to this conversation's one bid taker. */
+  startBid: (turn: Pick<RoutingDecision, "listingIds" | "words">) => void;
+  /** Every turn 065H routed; a bid turn itself is left to `startBid`. */
   followDecision: (decision: RoutingDecision) => void;
   /** The amount typed into the inline field. */
   submitAmount: (typed: string) => void;
@@ -49,18 +52,10 @@ export interface ChatBidControls {
   end: (reason: Ending) => void;
 }
 
-/** The car page open now, and the exploration it belongs to: a bid a guest kept through the
- * sign-in page comes back here (056 Demo B). */
-export interface BidReturnPage {
-  listingId: string;
-  explorationId: number;
-}
-
 interface Options {
-  /** A 201: the shell passes it on to every copy of the car the page shows. */
-  onBidPlaced?: (listingId: string, placed: BidPlacedOut) => void;
-  /** Null away from a car page: no kept bid returns there. */
-  returnTo?: BidReturnPage | null;
+  /** The car page open now: a bid the conversation kept through the sign-in page comes back
+   * there (056 Demo B). Null elsewhere. */
+  returnListingId?: string | null;
 }
 
 // No kept bid ever returns to this destination.
@@ -90,23 +85,22 @@ function withinDeadline<T>(request: Promise<T>): Promise<T | typeof TIMED_OUT> {
 }
 
 /** 065J: a bid prepared in the conversation for the car 065H resolved, sent only on Confirm. */
-export function useChatBid({ onBidPlaced, returnTo = null }: Options = {}): ChatBidControls {
+export function useChatBid({ returnListingId = null }: Options = {}): ChatBidControls {
   const [state, dispatch] = useReducer(chatBidReducer, NO_BID);
   const { user } = useSession();
   const viewerId = user === undefined ? undefined : (user?.id ?? null);
   const latest = useRef(state);
-  const onPlaced = useRef(onBidPlaced);
   useEffect(() => {
     latest.current = state;
-    onPlaced.current = onBidPlaced;
   });
   const sessions = useRef(0);
   // A second Confirm in the same frame, before React re-renders, sends nothing.
   const sending = useRef(false);
 
   // A full redirect through the sign-in page: the kept amount is read again and confirmed again.
-  const returnExploration = returnTo?.explorationId ?? 0;
-  useReturnedIntent("bid", returnTo === null ? NO_RETURN_PAGE : `/listings/${returnTo.listingId}`, {
+  // Only bids the conversation kept come back here; the car page's own bar takes back its own.
+  const returnPage = returnListingId === null ? NO_RETURN_PAGE : `/listings/${returnListingId}`;
+  useReturnedIntent("bid", returnPage, {
     onReturned(redeemed) {
       if (redeemed.kind === "expired" || redeemed.intent.listing_id === null) {
         dispatch({ type: "end", reason: "return_expired" });
@@ -114,12 +108,12 @@ export function useChatBid({ onBidPlaced, returnTo = null }: Options = {}): Chat
       }
       sessions.current += 1;
       const { listing_id: listingId, amount } = redeemed.intent;
-      dispatch({ type: "returned", session: sessions.current, listingId, explorationId: returnExploration, amount });
+      dispatch({ type: "returned", session: sessions.current, listingId, amount });
     },
     onOwnerLeft() {
       dispatch({ type: "end", reason: "signed_out" });
     },
-  });
+  }, "chat");
 
   const stillCurrent = useCallback((session: number) => sessionOf(latest.current) === session, []);
 
@@ -191,7 +185,6 @@ export function useChatBid({ onBidPlaced, returnTo = null }: Options = {}): Chat
         (answer) => {
           if (answer === TIMED_OUT) return dispatch({ type: "outcome_unknown", session });
           dispatch({ type: "placed", session, placed: answer });
-          onPlaced.current?.(listingId, answer);
         },
         (error: unknown) => {
           const problem = problemOf(error);
@@ -209,11 +202,16 @@ export function useChatBid({ onBidPlaced, returnTo = null }: Options = {}): Chat
     return action !== null;
   }, []);
 
-  const followDecision = useCallback((decision: RoutingDecision) => {
-    const action = actionForDecision(decision, latest.current, sessions.current + 1);
+  const startBid = useCallback((turn: Pick<RoutingDecision, "listingIds" | "words">) => {
+    const action = bidTurnAction(turn, sessions.current + 1);
     if (action === null) return;
-    if (action.type === "bid_turn") sessions.current += 1;
+    sessions.current += 1;
     dispatch(action);
+  }, []);
+
+  const followDecision = useCallback((decision: RoutingDecision) => {
+    const action = followingAction(decision, latest.current);
+    if (action !== null) dispatch(action);
   }, []);
 
   const submitAmount = useCallback((typed: string) => {
@@ -223,6 +221,7 @@ export function useChatBid({ onBidPlaced, returnTo = null }: Options = {}): Chat
   return {
     state,
     takeAmountReply,
+    startBid,
     followDecision,
     submitAmount,
     confirm,

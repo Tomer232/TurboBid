@@ -7,9 +7,10 @@ import { INITIAL_REFERENCE_STATE, chooseListing, routeTurn, type ReferenceState,
 import { unverified, type BidRecovery } from "../bid-recovery";
 import {
   NO_BID,
-  actionForDecision,
   amountReplyAction,
+  bidTurnAction,
   chatBidReducer,
+  followingAction,
   type ChatBid,
   type ChatBidAction,
 } from "./chat-bid-state";
@@ -49,7 +50,10 @@ function say(conversation: { refs: ReferenceState; bid: ChatBid; session: number
   const reply = amountReplyAction(conversation.bid, words);
   if (reply !== null) return { ...conversation, bid: chatBidReducer(conversation.bid, reply), decision: null };
   const routed = routeTurn(conversation.refs, { turnId: words, words, view: view() });
-  const action = actionForDecision(routed.decision, conversation.bid, conversation.session + 1);
+  const action =
+    routed.decision.route === "bid"
+      ? bidTurnAction(routed.decision, conversation.session + 1)
+      : followingAction(routed.decision, conversation.bid);
   const session = action?.type === "bid_turn" ? conversation.session + 1 : conversation.session;
   const bid = action === null ? conversation.bid : chatBidReducer(conversation.bid, action);
   return { refs: routed.state, bid, session, decision: routed.decision };
@@ -96,6 +100,11 @@ describe("065J J1: a bid from the conversation, for the car being talked about",
     expect(followUp.bid).toBe(confirming.bid);
   });
 
+  it("leaves a bid turn to its one taker: following it does nothing", () => {
+    const turn = say(start, "תציע 88000 על המיצובישי");
+    expect(followingAction(turn.decision as RoutingDecision, turn.bid)).toBeNull();
+  });
+
   it("drops the bid when the buyer moves to another car or starts a new search", () => {
     const turn = say(start, "תציע 88000 על המיצובישי");
     const confirming = { ...turn, bid: readBack(turn.bid) };
@@ -112,16 +121,16 @@ describe("065J J1: a bid from the conversation, for the car being talked about",
       turnId: "t1",
       explorationId: 0,
     };
-    expect(actionForDecision(decision, NO_BID, 1)).toBeNull();
+    expect(followingAction(decision, NO_BID)).toBeNull();
     // 065H returns the pending words with the chosen car.
-    const chosen = actionForDecision({ ...decision, route: "bid", listingIds: [MITSUBISHI], clarification: null }, NO_BID, 1);
+    const chosen = bidTurnAction({ words: decision.words, listingIds: [MITSUBISHI] }, 1);
     expect(readBack(chatBidReducer(NO_BID, chosen as ChatBidAction))).toMatchObject({ phase: "confirming", amount: 88_000 });
   });
 });
 
 describe("065J J2: corrections, eligibility and answers", () => {
   function confirming(amount = 88_000, listing = mitsubishi()): Extract<ChatBid, { phase: "confirming" }> {
-    const reading = chatBidReducer(NO_BID, { type: "bid_turn", session: 1, listingId: MITSUBISHI, explorationId: 0, words: `תציע ${amount}` });
+    const reading = chatBidReducer(NO_BID, { type: "bid_turn", session: 1, listingId: MITSUBISHI, words: `תציע ${amount}` });
     const state = readBack(reading, listing);
     if (state.phase !== "confirming") throw new Error(state.phase);
     return state;
@@ -130,12 +139,12 @@ describe("065J J2: corrections, eligibility and answers", () => {
   const problem = (status: number, code: string, extra: Partial<Problem> = {}): Problem => ({ status, code, request_id: null, ...extra });
 
   it("keeps a below-minimum amount in chat as a correction and never raises it", () => {
-    const reading = chatBidReducer(NO_BID, { type: "bid_turn", session: 1, listingId: MITSUBISHI, explorationId: 0, words: "תציע 80000" });
+    const reading = chatBidReducer(NO_BID, { type: "bid_turn", session: 1, listingId: MITSUBISHI, words: "תציע 80000" });
     expect(readBack(reading)).toMatchObject({ phase: "asking", correction: "below_minimum", draft: 80_000 });
   });
 
   it("stops a guest, the seller, a closed auction and a capped one before any confirmation", () => {
-    const reading = chatBidReducer(NO_BID, { type: "bid_turn", session: 1, listingId: MITSUBISHI, explorationId: 0, words: "תציע 88000" });
+    const reading = chatBidReducer(NO_BID, { type: "bid_turn", session: 1, listingId: MITSUBISHI, words: "תציע 88000" });
     expect(readBack(reading, mitsubishi(), null)).toMatchObject({ phase: "stopped", reason: "sign_in", amount: 88_000 });
     expect(readBack(reading, mitsubishi(), "seller")).toMatchObject({ phase: "stopped", reason: "own_listing" });
     expect(readBack(reading, mitsubishi({ status: "closed" }))).toMatchObject({ phase: "stopped", reason: "closed" });
@@ -144,7 +153,7 @@ describe("065J J2: corrections, eligibility and answers", () => {
   });
 
   it("brings a guest's amount back for a fresh read after sign-in, never straight to sending", () => {
-    const reading = chatBidReducer(NO_BID, { type: "bid_turn", session: 1, listingId: MITSUBISHI, explorationId: 0, words: "תציע 88000" });
+    const reading = chatBidReducer(NO_BID, { type: "bid_turn", session: 1, listingId: MITSUBISHI, words: "תציע 88000" });
     const guest = readBack(reading, mitsubishi(), null);
     const reread = chatBidReducer(guest, { type: "signed_in" });
     expect(reread).toMatchObject({ phase: "reading", amount: { kind: "amount", value: 88_000 } });
@@ -152,7 +161,7 @@ describe("065J J2: corrections, eligibility and answers", () => {
   });
 
   it("sends only from a confirmation, for the account that saw it", () => {
-    const reading = chatBidReducer(NO_BID, { type: "bid_turn", session: 1, listingId: MITSUBISHI, explorationId: 0, words: "תציע עליו" });
+    const reading = chatBidReducer(NO_BID, { type: "bid_turn", session: 1, listingId: MITSUBISHI, words: "תציע עליו" });
     const asking = readBack(reading);
     expect(chatBidReducer(asking, { type: "send", viewerId: BUYER })).toBe(asking);
     expect(chatBidReducer(confirming(), { type: "send", viewerId: "someone-else" })).toEqual({ phase: "ended", reason: "signed_out" });
@@ -201,7 +210,7 @@ describe("065J J2: corrections, eligibility and answers", () => {
   });
 
   it("ignores an answer for an earlier bid", () => {
-    const later = chatBidReducer(sending(), { type: "bid_turn", session: 2, listingId: KIA, explorationId: 0, words: "תציע" });
+    const later = chatBidReducer(sending(), { type: "bid_turn", session: 2, listingId: KIA, words: "תציע" });
     const placed = { id: "b", amount: 88_000, current_price: 88_000, minimum_bid: 88_500, bid_count: 4 };
     expect(chatBidReducer(later, { type: "placed", session: 1, placed })).toBe(later);
   });
@@ -233,11 +242,11 @@ describe("065J: two matching cars are chosen first, keeping the amount", () => {
     };
     const routed = routeTurn(INITIAL_REFERENCE_STATE, { turnId: "t1", words: "תציע 88000 על הלבן", view: twoCars });
     expect(routed.decision).toMatchObject({ route: "clarify", clarification: { intent: "bid" } });
-    expect(actionForDecision(routed.decision, NO_BID, 1)).toBeNull();
+    expect(followingAction(routed.decision, NO_BID)).toBeNull();
 
     const chosen = chooseListing(routed.state, { turnId: "t2", listingId: MITSUBISHI, available: [MITSUBISHI, KIA] });
     expect(chosen.decision).toMatchObject({ route: "bid", listingIds: [MITSUBISHI], words: "תציע 88000 על הלבן" });
-    const action = actionForDecision(chosen.decision, NO_BID, 1) as ChatBidAction;
+    const action = bidTurnAction(chosen.decision, 1) as ChatBidAction;
     expect(readBack(chatBidReducer(NO_BID, action))).toMatchObject({ phase: "confirming", amount: 88_000 });
   });
 
@@ -251,8 +260,8 @@ describe("065J: two matching cars are chosen first, keeping the amount", () => {
       words: "תציע 90000 על הלבן",
       clarification: { reason: "several_match", intent: "bid" },
       turnId: "t3",
-      explorationId: confirming.target.explorationId,
+      explorationId: 1,
     };
-    expect(chatBidReducer(confirming, actionForDecision(clarify, confirming, 2) as ChatBidAction)).toEqual({ phase: "ended", reason: "target_changed" });
+    expect(chatBidReducer(confirming, followingAction(clarify, confirming) as ChatBidAction)).toEqual({ phase: "ended", reason: "target_changed" });
   });
 });

@@ -19,8 +19,16 @@ const LOCALES: readonly UserOut["locale"][] = ["he", "en"];
 const HANDLE = /^[A-Za-z0-9_-]{16,256}$/;
 const LISTING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Who kept the action and takes it back: the car page's own controls, or the conversation
+ * (065J). Each page part redeems only its own, so one kept action has one claimant. The origin
+ * stays in this tab's pointer; the server's intent is the same for both. */
+export type ReturnOrigin = "page" | "chat";
+const ORIGINS: readonly ReturnOrigin[] = ["page", "chat"];
+
 export interface ReturnPointer {
   handle: string;
+  /** Absent in a pointer kept before origins existed: the page's. */
+  origin?: ReturnOrigin;
   action: ReturnAction;
   destination: string;
   locale: UserOut["locale"];
@@ -43,6 +51,7 @@ function isPointer(value: unknown): value is ReturnPointer {
   return (
     typeof pointer.handle === "string" &&
     HANDLE.test(pointer.handle) &&
+    (pointer.origin === undefined || ORIGINS.includes(pointer.origin)) &&
     ACTIONS.includes(pointer.action as ReturnAction) &&
     LOCALES.includes(pointer.locale as UserOut["locale"]) &&
     typeof pointer.expiresAt === "string" &&
@@ -151,6 +160,7 @@ export type Redeemed = { kind: "intent"; intent: ReturnIntentOut } | { kind: "ex
  * one account. It outlives a remount of its page, never the page itself. */
 interface Attempt {
   action: ReturnAction;
+  origin: ReturnOrigin;
   destination: string;
   userId: string;
   expiresAt: number;
@@ -181,13 +191,15 @@ export function cancelReturnSave(): void {
   saveGeneration += 1;
 }
 
-function pointerFrom(intent: ReturnIntentIn, handle: unknown, expiresAt: unknown): ReturnPointer | null {
+function pointerFrom(intent: ReturnIntentIn, origin: ReturnOrigin, handle: unknown, expiresAt: unknown): ReturnPointer | null {
   const pointer = {
     handle,
     action: intent.action,
     destination: returnDestination(intent.action, "listing_id" in intent ? intent.listing_id : null),
     locale: intent.locale,
     expiresAt,
+    // A page's pointer stays as it was before origins: only the conversation marks its own.
+    ...(origin === "chat" ? { origin } : {}),
   };
   return isPointer(pointer) ? pointer : null;
 }
@@ -198,7 +210,7 @@ export type KeepOutcome = "kept" | "failed" | "superseded";
  * nothing, after a refusal, {@link RETURN_SAVE_TIMEOUT_MS} without an answer or a tab that
  * cannot store the pointer, so the page can leave the draft where it is; `superseded` means
  * something newer took over meanwhile. */
-export async function rememberReturn(intent: ReturnIntentIn): Promise<KeepOutcome> {
+export async function rememberReturn(intent: ReturnIntentIn, origin: ReturnOrigin = "page"): Promise<KeepOutcome> {
   forgetReturn();
   const generation = saveGeneration;
   const abort = new AbortController();
@@ -206,7 +218,7 @@ export async function rememberReturn(intent: ReturnIntentIn): Promise<KeepOutcom
   try {
     const kept = await keepReturnIntent(intent, abort.signal);
     if (generation !== saveGeneration) return "superseded";
-    const pointer = pointerFrom(intent, kept.handle, kept.expires_at);
+    const pointer = pointerFrom(intent, origin, kept.handle, kept.expires_at);
     // A pointer this tab cannot read back would leave the guest signed in without the action.
     return pointer && writePointer(JSON.stringify(pointer)) ? "kept" : "failed";
   } catch {
@@ -246,21 +258,27 @@ export interface Redemption {
  * here. A pointer whose ten minutes are over is reported as expired without asking. Asking
  * again before the result is claimed (React's strict-mode repeat, or the page mounting again)
  * shares the same redemption. */
-export function redeemReturn(action: ReturnAction, destination: string, userId: string): Redemption | null {
+export function redeemReturn(
+  action: ReturnAction,
+  destination: string,
+  userId: string,
+  origin: ReturnOrigin = "page",
+): Redemption | null {
   // Another account never receives it; another action on the page simply is not the one kept.
   if (attempt && attempt.userId !== userId) abandonAttempt();
-  if (attempt && (attempt.action !== action || attempt.destination !== destination)) return null;
+  if (attempt && (attempt.action !== action || attempt.destination !== destination || attempt.origin !== origin)) return null;
   if (attempt && attempt.expiresAt <= Date.now()) {
     abandonAttempt();
-    attempt = { action, destination, userId, expiresAt: 0, result: Promise.resolve({ kind: "expired" }), abort: new AbortController() };
+    attempt = { action, origin, destination, userId, expiresAt: 0, result: Promise.resolve({ kind: "expired" }), abort: new AbortController() };
   }
   if (!attempt) {
     const pointer = waitingReturn();
-    if (!pointer || pointer.action !== action || pointer.destination !== destination) return null;
+    const pointerOrigin = pointer?.origin ?? "page";
+    if (!pointer || pointer.action !== action || pointer.destination !== destination || pointerOrigin !== origin) return null;
     clearPointer();
     const abort = new AbortController();
     const expiresAt = Date.parse(pointer.expiresAt);
-    attempt = { action, destination, userId, expiresAt, result: redeem(pointer, abort), abort };
+    attempt = { action, origin, destination, userId, expiresAt, result: redeem(pointer, abort), abort };
   }
   const mine = attempt;
   return {
