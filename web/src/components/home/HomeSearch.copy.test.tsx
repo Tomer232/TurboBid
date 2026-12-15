@@ -342,6 +342,37 @@ describe("065S S3: the order applied, said plainly", () => {
     expect(again[1]).toBe("הכי זול קודם");
   });
 
+  describe.each([
+    ["en", "year_desc", "newest first", "newest first", "Newest"],
+    ["en", "year_asc", "oldest first", "oldest first", "Oldest"],
+    ["he", "year_desc", "הכי חדש קודם", "החדשים ראשונים", "החדש ביותר"],
+    ["he", "year_asc", "הכי ישן קודם", "הוותיקים ראשונים", "הוותיק ביותר"],
+  ] as const)("065S S3: %s %s", (locale, sort, order, description, label) => {
+    it.each(["unknown", "personal import", "known"])("keeps the order with a %s lead year", async (year) => {
+      const response = answer(2, { sort, total_matches: 2, criteria: [{ key: "sort", label: order }] }, locale);
+      for (const [index, { listing }] of response.results.entries()) {
+        if (year === "personal import" && index === 0) {
+          listing.car = { status: "personal_import", plate: listing.plate };
+        } else if ("year" in listing.car && (year !== "known" || index > 0)) {
+          listing.car = { ...listing.car, year: null };
+        }
+      }
+      answerRequests(response);
+      renderApp(locale);
+      await search(order);
+
+      expect(heading()).toHaveTextContent(description);
+      expect(resultChips()).toEqual([order]);
+      expect(understoodChips()).toEqual([order]);
+      const [lead, next] = screen.getAllByRole("article");
+      expect(within(lead).queryByText(label) !== null).toBe(year === "known");
+      const frame = lead.querySelector('[data-slot="card"]')!;
+      expect(frame.classList.contains("border-top-pick")).toBe(year === "known");
+      expect(frame.classList.contains("shadow-top-pick")).toBe(year === "known");
+      expect(within(next).queryByText(label)).toBeNull();
+    });
+  });
+
   it("en: newest first is said as an order, with no price claim and no top match", async () => {
     answerRequests(answer(9, { sort: "year_desc", total_matches: 9, criteria: [{ key: "sort", label: "Newest first" }] }));
     renderApp("en");

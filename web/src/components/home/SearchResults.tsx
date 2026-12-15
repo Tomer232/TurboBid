@@ -47,6 +47,10 @@ function FoundCars({ answer, expanded, onShowMore }: { answer: FindOut; expanded
   // A question with no cars searched nothing, so it is not "no match" (061 D-4).
   if (answer.results.length === 0) return answer.clarification ? null : <EmptyNotice>{t("no_results")}</EmptyNotice>;
   const { total, exact, sort } = summaryOf(answer);
+  // Unknown years tie on relevance, so the order alone cannot establish a newest or oldest car.
+  const lead = answer.results[0].listing.car;
+  const byYear = sort === "year_desc" || sort === "year_asc";
+  const markFirst = byYear ? "year" in lead && lead.year != null : total > 1 || sort !== "relevance";
   const matches = t("results_count", { count: total, exact: exact ? "yes" : "no" });
   const shown = expanded ? [...answer.results, ...answer.more] : answer.results;
   return (
@@ -64,7 +68,7 @@ function FoundCars({ answer, expanded, onShowMore }: { answer: FindOut; expanded
             <ListingCard
               listing={listing}
               why={{ text: why, language: answer.language }}
-              firstLabel={index === 0 && (total > 1 || sort !== "relevance") ? t(`first_card.${sort}`) : undefined}
+              firstLabel={index === 0 && markFirst ? t(`first_card.${sort}`) : undefined}
             />
           </li>
         ))}
